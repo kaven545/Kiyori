@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package com.kiyori.feature.settings.sections
 
 import androidx.compose.animation.AnimatedVisibility
@@ -40,12 +42,23 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.feature.settings.ModelConfigSaveCoordinator
+import com.kiyori.feature.settings.RegisterModelConfigSaveAction
+import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -54,16 +67,24 @@ import kotlinx.serialization.json.Json
 fun ModelParametersSection(
         config: ModelConfigData,
         configManager: ModelConfigManager,
+        saveCoordinator: ModelConfigSaveCoordinator,
         showNotification: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var showAddParameterDialog by remember { mutableStateOf(false) }
+    val latestConfig by rememberUpdatedState(config)
+    val currentShowNotification by rememberUpdatedState(showNotification)
 
     // 参数状态
-    var parameters by remember { mutableStateOf<List<ModelParameter<*>>>(emptyList()) }
+    var parameters by remember(config.id) { mutableStateOf<List<ModelParameter<*>>>(emptyList()) }
+    var parametersLoaded by remember(config.id) { mutableStateOf(false) }
+    var lastSavedSignature by remember(config.id) { mutableStateOf<String?>(null) }
 
     // 参数错误状态
-    val parameterErrors = remember { mutableStateMapOf<String, String>() }
+    val parameterErrors = remember(config.id) { mutableStateMapOf<String, String>() }
+    val parameterSaveMutex = remember(config.id) { Mutex() }
+    val parameterAutoSaveRequests =
+        remember(config.id) { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
 
     // 获取字符串资源
     val maxTokensName = stringResource(R.string.max_tokens_name)
@@ -93,6 +114,48 @@ fun ModelParametersSection(
     val addCustomParameterText = stringResource(R.string.add_custom_parameter)
     val customParametersSectionText = stringResource(R.string.custom_parameters_section)
     val customParameterUpdatedText = stringResource(R.string.custom_parameter_updated)
+    val saveFailedText = stringResource(R.string.save_failed)
+
+    fun markParametersChanged() {
+        if (parametersLoaded) {
+            parameterAutoSaveRequests.tryEmit(Unit)
+        }
+    }
+
+    suspend fun persistCurrentParameters() {
+        if (!parametersLoaded) return
+        parameterSaveMutex.withLock {
+            val snapshot = parameters
+            val signature = snapshot.toString()
+            if (signature == lastSavedSignature) return@withLock
+            try {
+                val current = latestConfig
+                withContext(Dispatchers.IO) {
+                    configManager.updateParameters(current.id, snapshot)
+                }
+                EnhancedAIService.refreshAllServices(configManager.appContext)
+                lastSavedSignature = signature
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e("ModelParametersSection", "Failed to save model parameters", e)
+                currentShowNotification(
+                    saveFailedText + (e.message?.let { ": $it" } ?: "")
+                )
+            }
+        }
+    }
+
+    RegisterModelConfigSaveAction(
+        coordinator = saveCoordinator,
+        key = "parameters:${config.id}"
+    ) { persistCurrentParameters() }
+
+    LaunchedEffect(config.id) {
+        parameterAutoSaveRequests
+            .debounce(600)
+            .collect { persistCurrentParameters() }
+    }
 
     // 初始化参数
     LaunchedEffect(config) {
@@ -153,149 +216,92 @@ fun ModelParametersSection(
                         config.customParameters
                     )
                 for (customParam in customParamsList) {
-                    val param =
-                        when (ParameterValueType.valueOf(customParam.valueType)) {
-                            ParameterValueType.INT -> {
-                ModelParameter(
-                                    id = customParam.id,
-                                    name = customParam.name,
-                                    apiName = customParam.apiName,
-                                    description = customParam.description,
-                                    defaultValue = customParam.defaultValue.toInt(),
-                                    currentValue = customParam.currentValue.toInt(),
-                                    isEnabled = customParam.isEnabled,
-                        valueType = ParameterValueType.INT,
-                                    minValue = customParam.minValue?.toInt(),
-                                    maxValue = customParam.maxValue?.toInt(),
-                                    category =
-                                    ParameterCategory.valueOf(customParam.category),
-                                    isCustom = true
-                                )
-                            }
-
-                            ParameterValueType.FLOAT -> {
-                ModelParameter(
-                                    id = customParam.id,
-                                    name = customParam.name,
-                                    apiName = customParam.apiName,
-                                    description = customParam.description,
-                                    defaultValue = customParam.defaultValue.toFloat(),
-                                    currentValue = customParam.currentValue.toFloat(),
-                                    isEnabled = customParam.isEnabled,
-                        valueType = ParameterValueType.FLOAT,
-                                    minValue = customParam.minValue?.toFloat(),
-                                    maxValue = customParam.maxValue?.toFloat(),
-                                    category =
-                                    ParameterCategory.valueOf(customParam.category),
-                                    isCustom = true
-                                )
-                            }
-
-                            ParameterValueType.STRING -> {
-                ModelParameter(
-                                    id = customParam.id,
-                                    name = customParam.name,
-                                    apiName = customParam.apiName,
-                                    description = customParam.description,
-                                    defaultValue = customParam.defaultValue,
-                                    currentValue = customParam.currentValue,
-                                    isEnabled = customParam.isEnabled,
-                                    valueType = ParameterValueType.STRING,
-                                    category =
-                                    ParameterCategory.valueOf(customParam.category),
-                                    isCustom = true
-                                )
-                            }
-
-                            ParameterValueType.BOOLEAN -> {
-                ModelParameter(
-                                    id = customParam.id,
-                                    name = customParam.name,
-                                    apiName = customParam.apiName,
-                                    description = customParam.description,
-                                    defaultValue = customParam.defaultValue.toBoolean(),
-                                    currentValue = customParam.currentValue.toBoolean(),
-                                    isEnabled = customParam.isEnabled,
-                                    valueType = ParameterValueType.BOOLEAN,
-                                    category =
-                                    ParameterCategory.valueOf(customParam.category),
-                                    isCustom = true
-                                )
-                            }
-                            ParameterValueType.OBJECT -> {
-                ModelParameter(
-                                    id = customParam.id,
-                                    name = customParam.name,
-                                    apiName = customParam.apiName,
-                                    description = customParam.description,
-                                    defaultValue = customParam.defaultValue,
-                                    currentValue = customParam.currentValue,
-                                    isEnabled = customParam.isEnabled,
-                                    valueType = ParameterValueType.OBJECT,
-                                    category =
-                                    ParameterCategory.valueOf(customParam.category),
-                                    isCustom = true
-                                )
-                            }
-                        }
-                    paramList.add(param)
+                    try {
+                        paramList.add(convertCustomParameterDataToModelParameter(customParam))
+                    } catch (e: Exception) {
+                        AppLogger.e(
+                            "ModelParametersSection",
+                            "Skipping invalid persisted custom parameter '${customParam.id}'",
+                            e,
+                        )
+                    }
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                AppLogger.e(
+                    "ModelParametersSection",
+                    "Failed to decode persisted custom parameters",
+                    e,
+                )
             }
         }
 
-        // 更新参数列表
-        parameters = paramList
+        val persistedSignature = paramList.toString()
+        val localSignature = parameters.toString()
+        when {
+            !parametersLoaded -> {
+                parameters = paramList
+                parametersLoaded = true
+                lastSavedSignature = persistedSignature
+                parameterErrors.clear()
+            }
+            persistedSignature == localSignature -> {
+                // Own save echo: keep the local draft and remember the persisted signature.
+                lastSavedSignature = persistedSignature
+            }
+            persistedSignature != lastSavedSignature -> {
+                // External reset/import replaced this config: refresh the editor state.
+                parameters = paramList
+                lastSavedSignature = persistedSignature
+                parameterErrors.clear()
+            }
+            // Otherwise a local edit is still pending the debounce; keep it.
+        }
     }
 
     // 更新参数值
-    val updateParameterValue = { parameter: ModelParameter<*>, newValue: Any ->
+    val updateParameterValue = { parameterId: String, newValue: Any ->
         val newParameters =
                 parameters.map { p ->
-                    if (p.id == parameter.id) {
+                    if (p.id == parameterId) {
                         p.withCurrentValue(newValue)
                     } else {
                         p
                     }
                 }
         parameters = newParameters
-        scope.launch { configManager.updateParameters(config.id, newParameters) }
+        markParametersChanged()
     }
 
     // 切换参数启用状态
-    val toggleParameter = { parameter: ModelParameter<*>, isEnabled: Boolean ->
+    val toggleParameter = { parameterId: String, isEnabled: Boolean ->
         val newParameters =
                 parameters.map { p ->
-                    if (p.id == parameter.id) {
+                    if (p.id == parameterId) {
                         p.copyErased(isEnabled = isEnabled)
                     } else {
                         p
                     }
                 }
         parameters = newParameters
-        scope.launch { configManager.updateParameters(config.id, newParameters) }
+        markParametersChanged()
     }
 
     // 重置所有参数
     val resetParameters = {
         scope.launch {
-            try {
-                // 重置所有参数为默认值
-                val resetParams =
-                        parameters.map { param ->
-                            param.copyErased(
-                                currentValue = param.defaultValue,
-                                isEnabled = false
-                            )
-                        }
-                parameters = resetParams
-
-                // 保存重置后的参数
-                configManager.updateParameters(config.id, resetParams)
+            // 重置所有参数为默认值
+            val resetParams =
+                    parameters.map { param ->
+                        param.copyErased(
+                            currentValue = param.defaultValue,
+                            isEnabled = false
+                        )
+                    }
+            parameters = resetParams
+            parameterErrors.clear()
+            persistCurrentParameters()
+            if (lastSavedSignature == resetParams.toString()) {
                 showNotification(parametersResetText)
-            } catch (e: Exception) {
-                e.printStackTrace()
             }
         }
     }
@@ -317,9 +323,10 @@ fun ModelParametersSection(
                 parameterToEdit = null
             },
             onSave = { newParamData ->
+                val editingExisting = parameterToEdit != null
                 scope.launch {
                     try {
-                        val updatedParameters = if (parameterToEdit != null) {
+                        val updatedParameters = if (editingExisting) {
                             // 更新现有参数
                             parameters.map {
                                 if (it.id == newParamData.id) {
@@ -334,13 +341,22 @@ fun ModelParametersSection(
                             parameters + newModelParam
                         }
                         parameters = updatedParameters
+                        parameterErrors.remove(newParamData.id)
 
                         // 保存到存储
-                        configManager.updateParameters(config.id, updatedParameters)
+                        persistCurrentParameters()
 
-                        showNotification(if (parameterToEdit != null) customParameterUpdatedText else customParameterAddedText)
+                        if (lastSavedSignature == updatedParameters.toString()) {
+                            showNotification(
+                                if (editingExisting) customParameterUpdatedText else customParameterAddedText
+                            )
+                        }
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        AppLogger.e(
+                            "ModelParametersSection",
+                            "Failed to convert custom parameter before saving",
+                            e,
+                        )
                         showNotification(
                             addCustomParameterFailedText.format(
                                 e.message ?: "Unknown error"
@@ -525,12 +541,15 @@ fun ModelParametersSection(
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 displayedParams.forEach { parameter ->
-                                    ParameterItem(
+                                    key(parameter.id, parameter.valueType) {
+                                        ParameterItem(
                                             parameter = parameter,
                                             onValueChange = { newValue ->
-                                                updateParameterValue(parameter, newValue)
+                                                updateParameterValue(parameter.id, newValue)
                                             },
-                                            onToggle = { isEnabled -> toggleParameter(parameter, isEnabled) },
+                                            onToggle = { isEnabled ->
+                                                toggleParameter(parameter.id, isEnabled)
+                                            },
                                             onEditClick = {
                                                 if (parameter.isCustom) {
                                                     parameterToEdit =
@@ -543,10 +562,8 @@ fun ModelParametersSection(
                                                         val updatedParameters =
                                                                 parameters.filterNot { it.id == parameter.id }
                                                         parameters = updatedParameters
-                                                        configManager.updateParameters(
-                                                                config.id,
-                                                                updatedParameters
-                                                        )
+                                                        parameterErrors.remove(parameter.id)
+                                                        persistCurrentParameters()
                                                     }
                                                 }
                                             },
@@ -558,10 +575,7 @@ fun ModelParametersSection(
                                                     parameterErrors.remove(parameter.id)
                                                 }
                                             }
-                                    )
-
-                                    if (parameter.apiName == "temperature") {
-                                        TemperatureRecommendationRow()
+                                        )
                                     }
                                 }
                             }
@@ -634,34 +648,36 @@ private fun convertCustomParameterDataToModelParameter(
 ): ModelParameter<*> {
     return when (ParameterValueType.valueOf(customParam.valueType)) {
         ParameterValueType.INT -> {
+            val defaultInt = customParam.defaultValue.trim().toIntOrNull() ?: 0
             ModelParameter(
                 id = customParam.id,
                 name = customParam.name,
                 apiName = customParam.apiName,
                 description = customParam.description,
-                defaultValue = customParam.defaultValue.toInt(),
-                currentValue = customParam.currentValue.toInt(),
+                defaultValue = defaultInt,
+                currentValue = customParam.currentValue.trim().toIntOrNull() ?: defaultInt,
                 isEnabled = customParam.isEnabled,
                 valueType = ParameterValueType.INT,
-                minValue = customParam.minValue?.toInt(),
-                maxValue = customParam.maxValue?.toInt(),
+                minValue = customParam.minValue?.trim()?.toIntOrNull(),
+                maxValue = customParam.maxValue?.trim()?.toIntOrNull(),
                 category = ParameterCategory.valueOf(customParam.category),
                 isCustom = true
             )
         }
 
         ParameterValueType.FLOAT -> {
+            val defaultFloat = ModelConfigInputPolicy.parseDecimal(customParam.defaultValue) ?: 0f
             ModelParameter(
                 id = customParam.id,
                 name = customParam.name,
                 apiName = customParam.apiName,
                 description = customParam.description,
-                defaultValue = customParam.defaultValue.toFloat(),
-                currentValue = customParam.currentValue.toFloat(),
+                defaultValue = defaultFloat,
+                currentValue = ModelConfigInputPolicy.parseDecimal(customParam.currentValue) ?: defaultFloat,
                 isEnabled = customParam.isEnabled,
                 valueType = ParameterValueType.FLOAT,
-                minValue = customParam.minValue?.toFloat(),
-                maxValue = customParam.maxValue?.toFloat(),
+                minValue = customParam.minValue?.let(ModelConfigInputPolicy::parseDecimal),
+                maxValue = customParam.maxValue?.let(ModelConfigInputPolicy::parseDecimal),
                 category = ParameterCategory.valueOf(customParam.category),
                 isCustom = true
             )
@@ -688,8 +704,8 @@ private fun convertCustomParameterDataToModelParameter(
                 name = customParam.name,
                 apiName = customParam.apiName,
                 description = customParam.description,
-                defaultValue = customParam.defaultValue.toBoolean(),
-                currentValue = customParam.currentValue.toBoolean(),
+                defaultValue = customParam.defaultValue.trim().toBoolean(),
+                currentValue = customParam.currentValue.trim().toBoolean(),
                 isEnabled = customParam.isEnabled,
                 valueType = ParameterValueType.BOOLEAN,
                 category = ParameterCategory.valueOf(customParam.category),
@@ -793,6 +809,7 @@ private fun AddCustomParameterDialog(
     val mustBeFloatText = stringResource(R.string.must_be_float)
     val mustBeBooleanText = stringResource(R.string.must_be_boolean)
     val mustBeJsonText = stringResource(R.string.must_be_valid_json)
+    val rangeFormatText = stringResource(R.string.parameter_range_format)
 
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
@@ -860,6 +877,11 @@ private fun AddCustomParameterDialog(
                                         ParameterValueType.BOOLEAN -> "true"
                                         ParameterValueType.OBJECT -> "{}"
                                     }
+                                    minValue = ""
+                                    maxValue = ""
+                                    defaultValueError = null
+                                    minValueError = null
+                                    maxValueError = null
                                 }
                             )
                         }
@@ -874,12 +896,7 @@ private fun AddCustomParameterDialog(
                         defaultValue = it
                         // 实时校验 JSON 格式（仅在对象类型时）
                         if (valueType == ParameterValueType.OBJECT) {
-                            val isValid = try {
-                                Json.parseToJsonElement(it)
-                                true
-                            } catch (e: Exception) {
-                                false
-                            }
+                            val isValid = ModelConfigInputPolicy.isValidObjectParameterJson(it)
                             defaultValueError = if (isValid) null else mustBeJsonText
                         } else {
                             defaultValueError = null
@@ -921,7 +938,10 @@ private fun AddCustomParameterDialog(
                     Row(Modifier.fillMaxWidth()) {
                         KiyoriOutlinedTextField(
                             value = minValue,
-                            onValueChange = { minValue = it },
+                            onValueChange = {
+                                minValue = it
+                                minValueError = null
+                            },
                             label = { Text(parameterMinValueText) },
                             isError = minValueError != null,
                             modifier = Modifier.weight(1f),
@@ -930,7 +950,10 @@ private fun AddCustomParameterDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                         KiyoriOutlinedTextField(
                             value = maxValue,
-                            onValueChange = { maxValue = it },
+                            onValueChange = {
+                                maxValue = it
+                                maxValueError = null
+                            },
                             label = { Text(parameterMaxValueText) },
                             isError = maxValueError != null,
                             modifier = Modifier.weight(1f),
@@ -1007,9 +1030,14 @@ private fun AddCustomParameterDialog(
                     }
 
                     // Value validation
+                    val numericType =
+                        valueType == ParameterValueType.INT || valueType == ParameterValueType.FLOAT
                     when (valueType) {
                         ParameterValueType.INT -> {
-                            if (defaultValue.toIntOrNull() == null) {
+                            val parsedDefault = defaultValue.trim().toIntOrNull()
+                            val parsedMin = if (minValue.isNotBlank()) minValue.trim().toIntOrNull() else null
+                            val parsedMax = if (maxValue.isNotBlank()) maxValue.trim().toIntOrNull() else null
+                            if (parsedDefault == null) {
                                 defaultValueError = mustBeIntegerText
                                 hasError = true
                             }
@@ -1021,25 +1049,58 @@ private fun AddCustomParameterDialog(
                                 maxValueError = mustBeIntegerText
                                 hasError = true
                             }
+                            if (parsedMin != null && parsedMax != null && parsedMin > parsedMax) {
+                                maxValueError = rangeFormatText.format(parsedMin, parsedMax)
+                                hasError = true
+                            } else if (
+                                parsedDefault != null &&
+                                    ((parsedMin != null && parsedDefault < parsedMin) ||
+                                        (parsedMax != null && parsedDefault > parsedMax))
+                            ) {
+                                defaultValueError =
+                                    rangeFormatText.format(
+                                        parsedMin ?: minValue.trim().ifBlank { "…" },
+                                        parsedMax ?: maxValue.trim().ifBlank { "…" }
+                                    )
+                                hasError = true
+                            }
                         }
                         ParameterValueType.FLOAT -> {
-                            if (defaultValue.toFloatOrNull() == null) {
+                            val parsedDefault = ModelConfigInputPolicy.parseDecimal(defaultValue)
+                            val parsedMin = ModelConfigInputPolicy.parseDecimal(minValue)
+                            val parsedMax = ModelConfigInputPolicy.parseDecimal(maxValue)
+                            if (parsedDefault == null) {
                                 defaultValueError = mustBeFloatText
                                 hasError = true
                             }
-                             if (minValue.isNotBlank() && minValue.toFloatOrNull() == null) {
+                            if (minValue.isNotBlank() && parsedMin == null) {
                                 minValueError = mustBeFloatText
                                 hasError = true
                             }
-                            if (maxValue.isNotBlank() && maxValue.toFloatOrNull() == null) {
+                            if (maxValue.isNotBlank() && parsedMax == null) {
                                 maxValueError = mustBeFloatText
+                                hasError = true
+                            }
+                            if (parsedMin != null && parsedMax != null && parsedMin > parsedMax) {
+                                maxValueError = rangeFormatText.format(parsedMin, parsedMax)
+                                hasError = true
+                            } else if (
+                                parsedDefault != null &&
+                                    ((parsedMin != null && parsedDefault < parsedMin) ||
+                                        (parsedMax != null && parsedDefault > parsedMax))
+                            ) {
+                                defaultValueError =
+                                    rangeFormatText.format(
+                                        parsedMin ?: minValue.trim().ifBlank { "…" },
+                                        parsedMax ?: maxValue.trim().ifBlank { "…" }
+                                    )
                                 hasError = true
                             }
                         }
                         ParameterValueType.BOOLEAN -> {
                             if (
-                                defaultValue.lowercase() != "true" &&
-                                defaultValue.lowercase() != "false"
+                                defaultValue.trim().lowercase() != "true" &&
+                                defaultValue.trim().lowercase() != "false"
                             ) {
                                 defaultValueError = mustBeBooleanText
                                 hasError = true
@@ -1049,13 +1110,7 @@ private fun AddCustomParameterDialog(
                             // No validation needed for string
                         }
                         ParameterValueType.OBJECT -> {
-                            val isValid = try {
-                                kotlinx.serialization.json.Json.parseToJsonElement(defaultValue)
-                                true
-                            } catch (e: Exception) {
-                                false
-                            }
-                            if (!isValid) {
+                            if (!ModelConfigInputPolicy.isValidObjectParameterJson(defaultValue)) {
                                 defaultValueError = mustBeJsonText
                                 hasError = true
                             }
@@ -1071,11 +1126,19 @@ private fun AddCustomParameterDialog(
                             apiName = if (apiName.isBlank()) name.replace(" ", "_").lowercase() else apiName,
                             description = description,
                             defaultValue = defaultValue,
-                            currentValue = existingParam?.currentValue ?: defaultValue,
+                            currentValue =
+                                ModelConfigInputPolicy.currentValueForTypeSwitch(
+                                    originalTypeName = existingParam?.valueType,
+                                    originalValue = existingParam?.currentValue,
+                                    newType = valueType,
+                                    newDefaultValue = defaultValue,
+                                    newMinValue = if (numericType) minValue.ifBlank { null } else null,
+                                    newMaxValue = if (numericType) maxValue.ifBlank { null } else null,
+                                ),
                             isEnabled = existingParam?.isEnabled ?: true,
                             valueType = valueType.name,
-                            minValue = minValue.ifBlank { null },
-                            maxValue = maxValue.ifBlank { null },
+                            minValue = if (numericType) minValue.ifBlank { null } else null,
+                            maxValue = if (numericType) maxValue.ifBlank { null } else null,
                             category = category.name
                         )
                     onSave(newParam)
@@ -1165,6 +1228,7 @@ private fun ParameterItem(
     val rangeFormatText = stringResource(R.string.parameter_range_format)
     val mustBeIntegerText = stringResource(R.string.must_be_integer)
     val mustBeFloatText = stringResource(R.string.must_be_float)
+    val mustBeJsonText = stringResource(R.string.must_be_valid_json)
 
     Surface(
             modifier = Modifier
@@ -1243,7 +1307,15 @@ private fun ParameterItem(
                         }
                     }
 
-                    IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(48.dp)) {
+                    IconButton(
+                        onClick = {
+                            if (expanded) {
+                                onErrorChange(null)
+                            }
+                            expanded = !expanded
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                                 imageVector =
                                         if (expanded) Icons.Default.ExpandLess
@@ -1286,20 +1358,36 @@ private fun ParameterItem(
                         val currentValue = parameter.requireCurrentValue<Int>()
                         val minValue = parameter.minValue as? Int
                         val maxValue = parameter.maxValue as? Int
-                        var textValue by remember {
+                        var textValue by remember(parameter.id, parameter.valueType) {
                             mutableStateOf(currentValue.toString())
                         }
+                        LaunchedEffect(parameter.id, parameter.valueType, currentValue) {
+                            if (textValue.trim().toIntOrNull() != currentValue) {
+                                textValue = currentValue.toString()
+                            }
+                        }
+                        val rangeErrorText = rangeFormatText.format(minValue ?: "…", maxValue ?: "…")
 
                         KiyoriOutlinedTextField(
                                 value = textValue,
-                                onValueChange = {
-                                    textValue = it
-                                    try {
-                                        val intValue = it.toInt()
-                                        onErrorChange(null)
-                                        onValueChange(intValue)
-                                    } catch (e: NumberFormatException) {
-                                    onErrorChange(mustBeIntegerText)
+                                onValueChange = { newText ->
+                                    textValue = newText
+                                    when (
+                                        val result =
+                                            ModelConfigInputPolicy.validateInt(
+                                                newText,
+                                                minValue,
+                                                maxValue
+                                            )
+                                    ) {
+                                        is ModelConfigInputPolicy.NumericInputResult.Valid -> {
+                                            onErrorChange(null)
+                                            onValueChange(result.value)
+                                        }
+                                        ModelConfigInputPolicy.NumericInputResult.InvalidFormat ->
+                                            onErrorChange(mustBeIntegerText)
+                                        ModelConfigInputPolicy.NumericInputResult.OutOfRange ->
+                                            onErrorChange(rangeErrorText)
                                     }
                                 },
                                 label = { Text(valueText) },
@@ -1326,20 +1414,36 @@ private fun ParameterItem(
                         val currentValue = parameter.requireCurrentValue<Float>()
                         val minValue = parameter.minValue as? Float
                         val maxValue = parameter.maxValue as? Float
-                        var textValue by remember {
-                            mutableStateOf(currentValue.toString())
+                        var textValue by remember(parameter.id, parameter.valueType) {
+                            mutableStateOf(ModelConfigInputPolicy.formatDecimal(currentValue))
                         }
+                        LaunchedEffect(parameter.id, parameter.valueType, currentValue) {
+                            if (ModelConfigInputPolicy.parseDecimal(textValue) != currentValue) {
+                                textValue = ModelConfigInputPolicy.formatDecimal(currentValue)
+                            }
+                        }
+                        val rangeErrorText = rangeFormatText.format(minValue ?: "…", maxValue ?: "…")
 
                         KiyoriOutlinedTextField(
                                 value = textValue,
-                                onValueChange = {
-                                    textValue = it
-                                    try {
-                                        val floatValue = it.toFloat()
-                                        onErrorChange(null)
-                                        onValueChange(floatValue)
-                                    } catch (e: NumberFormatException) {
-                                    onErrorChange(mustBeFloatText)
+                                onValueChange = { newText ->
+                                    textValue = newText
+                                    when (
+                                        val result =
+                                            ModelConfigInputPolicy.validateFloat(
+                                                newText,
+                                                minValue,
+                                                maxValue
+                                            )
+                                    ) {
+                                        is ModelConfigInputPolicy.NumericInputResult.Valid -> {
+                                            onErrorChange(null)
+                                            onValueChange(result.value)
+                                        }
+                                        ModelConfigInputPolicy.NumericInputResult.InvalidFormat ->
+                                            onErrorChange(mustBeFloatText)
+                                        ModelConfigInputPolicy.NumericInputResult.OutOfRange ->
+                                            onErrorChange(rangeErrorText)
                                     }
                                 },
                                 label = { Text(valueText) },
@@ -1364,10 +1468,21 @@ private fun ParameterItem(
 
                     ParameterValueType.STRING -> {
                         val currentValue = parameter.requireCurrentValue<String>()
+                        var textValue by remember(parameter.id, parameter.valueType) {
+                            mutableStateOf(currentValue)
+                        }
+                        LaunchedEffect(parameter.id, parameter.valueType, currentValue) {
+                            if (textValue != currentValue) {
+                                textValue = currentValue
+                            }
+                        }
 
                         KiyoriOutlinedTextField(
-                                value = currentValue,
-                                onValueChange = { onValueChange(it) },
+                                value = textValue,
+                                onValueChange = {
+                                    textValue = it
+                                    onValueChange(it)
+                                },
                                 label = { Text(valueText) },
                                 modifier = Modifier.fillMaxWidth()
                         )
@@ -1393,21 +1508,25 @@ private fun ParameterItem(
                     }
                     ParameterValueType.OBJECT -> {
                         val currentValue = parameter.requireCurrentValue<String>()
-                        var textValue by remember { mutableStateOf(currentValue) }
-                        val mustBeJsonTextLocal = stringResource(R.string.must_be_valid_json)
+                        var textValue by remember(parameter.id, parameter.valueType) {
+                            mutableStateOf(currentValue)
+                        }
+                        LaunchedEffect(parameter.id, parameter.valueType, currentValue) {
+                            if (textValue != currentValue) {
+                                textValue = currentValue
+                            }
+                        }
                         KiyoriOutlinedTextField(
                                 value = textValue,
                                 onValueChange = {
                                     textValue = it
                                     // 实时校验 JSON
-                                    val isValid = try {
-                                        Json.parseToJsonElement(it)
-                                        true
-                                    } catch (e: Exception) {
-                                        false
+                                    val isValid =
+                                        ModelConfigInputPolicy.isValidObjectParameterJson(it)
+                                    onErrorChange(if (isValid) null else mustBeJsonText)
+                                    if (isValid) {
+                                        onValueChange(it)
                                     }
-                                    onErrorChange(if (isValid) null else mustBeJsonTextLocal)
-                                    onValueChange(it)
                                 },
                                 isError = error != null,
                                 supportingText = { if (error != null) Text(error) },
@@ -1434,39 +1553,6 @@ private fun ParameterItem(
             }
         }
 
-        }
-    }
-}
-
-@Composable
-private fun TemperatureRecommendationRow() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp, horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = stringResource(R.string.temperature_recommendation),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-        )
-
-        Card(
-                shape = KiyoriUiShapes.card,
-                colors =
-                        CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-        ) {
-            Text(
-                    text = "1.3",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-            )
         }
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CustomEmoji
@@ -53,7 +54,9 @@ fun CustomEmojiManagementScreen(
 ) {
     val context = LocalContext.current
     val settingsColors = LocalKiyoriSettingsColors.current
-    val viewModel = remember { CustomEmojiViewModel(context) }
+    // ViewModel 必须进入当前导航条目的 ViewModelStore，否则 viewModelScope 永不取消。
+    val viewModel: CustomEmojiViewModel =
+        viewModel(factory = CustomEmojiViewModel.Factory(context.applicationContext))
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -228,7 +231,9 @@ fun CustomEmojiManagementScreen(
             // 提示信息
             if (emojis.isEmpty()) {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -247,8 +252,14 @@ fun CustomEmojiManagementScreen(
                     onEmojiLongClick = { emoji ->
                         showDeleteEmojiDialog = emoji
                     },
+                    onEmojiDeleteClick = { emoji ->
+                        showDeleteEmojiDialog = emoji
+                    },
                     getEmojiUri = { viewModel.getEmojiUri(it) },
-                    modifier = Modifier.fillMaxSize()
+                    // 网格必须让出剩余高度，否则后续的加载指示器会被挤出 Column。
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
                 )
             }
 
@@ -452,6 +463,7 @@ private fun EmojiGrid(
     emojis: List<CustomEmoji>,
     onEmojiClick: (CustomEmoji) -> Unit,
     onEmojiLongClick: (CustomEmoji) -> Unit,
+    onEmojiDeleteClick: (CustomEmoji) -> Unit,
     getEmojiUri: (CustomEmoji) -> Uri,
     modifier: Modifier = Modifier
 ) {
@@ -467,6 +479,7 @@ private fun EmojiGrid(
                 emoji = emoji,
                 onClick = { onEmojiClick(emoji) },
                 onLongClick = { onEmojiLongClick(emoji) },
+                onDeleteClick = { onEmojiDeleteClick(emoji) },
                 uri = getEmojiUri(emoji),
                 showDeleteIcon = true
             )
@@ -483,6 +496,7 @@ private fun EmojiCard(
     emoji: CustomEmoji,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDeleteClick: () -> Unit,
     uri: Uri,
     showDeleteIcon: Boolean
 ) {
@@ -503,15 +517,20 @@ private fun EmojiCard(
             )
 
             if (showDeleteIcon) {
-                Icon(
-                    Icons.Outlined.Delete,
-                    contentDescription = stringResource(R.string.delete),
+                IconButton(
+                    onClick = onDeleteClick,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(18.dp),
-                    tint = MaterialTheme.colorScheme.error
-                )
+                        .padding(2.dp)
+                        .size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = stringResource(R.string.delete),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }

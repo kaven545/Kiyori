@@ -1,0 +1,191 @@
+package com.kiyori.app.ai.shell
+
+import com.ai.assistance.operit.R
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 界面定制 / 数据备份 / 我的账号从硬编码中文收敛为资源，并保持 7 套翻译完整。 */
+class KiyoriApplicationSettingsLocalizationTest {
+    private val locales =
+        listOf(
+            "values",
+            "values-en",
+            "values-es",
+            "values-id",
+            "values-ko",
+            "values-ms",
+            "values-pt-rBR",
+        )
+
+    private val expectedKeys = listOf(
+        "kiyori_account_settings_title",
+        "kiyori_appearance_settings_title",
+        "kiyori_appearance_settings_group_appearance_title",
+        "kiyori_appearance_settings_group_appearance_desc",
+        "kiyori_appearance_settings_language_title",
+        "kiyori_appearance_settings_language_desc",
+        "kiyori_appearance_settings_theme_title",
+        "kiyori_appearance_settings_theme_desc",
+        "kiyori_appearance_settings_group_display_title",
+        "kiyori_appearance_settings_group_display_desc",
+        "kiyori_appearance_settings_global_display_title",
+        "kiyori_appearance_settings_global_display_desc",
+        "kiyori_appearance_settings_layout_title",
+        "kiyori_appearance_settings_layout_desc",
+        "kiyori_appearance_summary_follow_system",
+        "kiyori_appearance_summary_dark",
+        "kiyori_appearance_summary_light",
+        "kiyori_appearance_summary_bubble",
+        "kiyori_appearance_summary_classic",
+        "kiyori_data_settings_title",
+        "kiyori_data_settings_group_backup_title",
+        "kiyori_data_settings_group_backup_desc",
+        "kiyori_data_settings_backup_title",
+        "kiyori_data_settings_backup_desc",
+        "kiyori_data_settings_chat_group_title",
+        "kiyori_data_settings_chat_group_desc",
+        "kiyori_data_settings_chat_history_title",
+        "kiyori_data_settings_chat_history_desc",
+        "kiyori_data_settings_chat_count",
+    )
+
+    @Test
+    fun `appearance data and account copy is complete in all seven locales`() {
+        val parsed = locales.associateWith { locale -> readStrings(locale) }
+        for ((locale, strings) in parsed) {
+            for (key in expectedKeys) {
+                val value = strings[key]
+                assertTrue("$locale missing string resource $key", !value.isNullOrBlank())
+            }
+            val chatCount = strings.getValue("kiyori_data_settings_chat_count")
+            assertEquals(
+                "$locale chat count must keep exactly one %1\$d placeholder",
+                listOf("%1\$d"),
+                Regex("%\\d+\\$[sd]").findAll(chatCount).map { it.value }.toList(),
+            )
+        }
+        val chinese = parsed.getValue("values")
+        assertEquals("界面定制", chinese["kiyori_appearance_settings_title"])
+        assertEquals("数据备份", chinese["kiyori_data_settings_title"])
+        assertEquals("我的账号", chinese["kiyori_account_settings_title"])
+        assertEquals("%1\$d 条对话", chinese["kiyori_data_settings_chat_count"])
+        assertEquals("跟随系统", chinese["kiyori_appearance_summary_follow_system"])
+        assertTrue(
+            "translations must not reuse the Chinese copy",
+            locales.filterNot { it == "values" }.all { locale ->
+                parsed.getValue(locale)["kiyori_appearance_settings_title"] != "界面定制"
+            },
+        )
+    }
+
+    @Test
+    fun `application settings pages contain no hardcoded Chinese UI copy`() {
+        val source = repositoryFile(SETTINGS_PAGES_SOURCE).readText()
+        assertFalse(
+            "KiyoriApplicationSettingsPages.kt still contains raw Chinese text",
+            Regex("[\\u4e00-\\u9fff]").containsMatchIn(source),
+        )
+        assertTrue(source.contains("@StringRes val titleRes: Int"))
+        assertTrue(source.contains("@StringRes val descriptionRes: Int"))
+        assertTrue(source.contains("internal val KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES"))
+        assertTrue(source.contains("internal val KIYORI_DATA_SETTINGS_PAGE_TITLE_RES"))
+        assertTrue(source.contains("stringResource(R.string.kiyori_appearance_settings_title)"))
+        assertTrue(source.contains("stringResource(KIYORI_DATA_SETTINGS_PAGE_TITLE_RES)"))
+        assertTrue(source.contains("stringResource(KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES)"))
+        assertTrue(source.contains("stringResource(R.string.kiyori_data_settings_chat_count, chatHistories.size)"))
+    }
+
+    @Test
+    fun `search catalog resolves appearance data and account path segments from resources`() {
+        val resolve: (Int) -> String = { resourceId -> "resource-$resourceId" }
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
+        val root = resolve(R.string.settings_title)
+        val appearanceRoot = resolve(R.string.kiyori_appearance_settings_title)
+        val accountRoot = resolve(R.string.kiyori_account_settings_title)
+
+        val theme =
+            catalog.single { entry ->
+                entry.id == "appearance.${KiyoriAppearanceSettingsAction.OPEN_THEME}"
+            }
+        assertEquals(resolve(R.string.kiyori_appearance_settings_theme_title), theme.title)
+        assertEquals(resolve(R.string.kiyori_appearance_settings_theme_desc), theme.description)
+        assertEquals(
+            "$root › $appearanceRoot › ${resolve(R.string.kiyori_appearance_settings_group_appearance_title)}",
+            theme.path,
+        )
+
+        val chatHistory =
+            catalog.single { entry ->
+                entry.id == "data.${KiyoriDataSettingsAction.OPEN_CHAT_HISTORY}"
+            }
+        assertEquals(resolve(R.string.kiyori_data_settings_chat_history_title), chatHistory.title)
+        assertEquals(resolve(R.string.kiyori_data_settings_chat_history_desc), chatHistory.description)
+        assertEquals(
+            "$root › ${resolve(R.string.kiyori_data_settings_title)} › " +
+                resolve(R.string.kiyori_data_settings_chat_group_title),
+            chatHistory.path,
+        )
+
+        val displayEntries = catalog.filter { entry -> entry.id.startsWith("display.") }
+        assertTrue(displayEntries.isNotEmpty())
+        displayEntries.forEach { entry ->
+            assertEquals(
+                "$root › $appearanceRoot › " +
+                    resolve(R.string.kiyori_appearance_settings_group_display_title),
+                entry.path,
+            )
+        }
+
+        val accountEntries = catalog.filter { entry -> entry.id.startsWith("account.") }
+        assertTrue(accountEntries.isNotEmpty())
+        accountEntries.forEach { entry ->
+            assertEquals("$root › $accountRoot", entry.path)
+        }
+
+        val localizedPaths =
+            (catalog.filter { entry ->
+                entry.id.startsWith("appearance.") ||
+                    entry.id.startsWith("data.") ||
+                    entry.id.startsWith("display.") ||
+                    entry.id.startsWith("account.")
+            }).map { entry -> entry.path }
+        assertTrue(
+            "appearance/data/account paths must not embed Chinese literals",
+            localizedPaths.none { path -> Regex("[\\u4e00-\\u9fff]").containsMatchIn(path) },
+        )
+    }
+
+    private fun readStrings(locale: String): Map<String, String> {
+        val file = repositoryFile("apps/android/src/main/res/$locale/strings.xml")
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val nodes = document.getElementsByTagName("string")
+        val strings = LinkedHashMap<String, String>()
+        for (index in 0 until nodes.length) {
+            val node = nodes.item(index)
+            val name = node.attributes?.getNamedItem("name")?.nodeValue
+                ?: error("$locale contains an unnamed string")
+            val previous = strings.put(name, node.textContent.orEmpty())
+            assertTrue("$locale contains duplicate string $name", previous == null)
+        }
+        return strings
+    }
+
+    private fun repositoryFile(relativePath: String): File {
+        var current: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
+        repeat(6) {
+            val candidate = current?.let { File(it, relativePath) }
+            if (candidate?.exists() == true) return candidate
+            current = current?.parentFile
+        }
+        error("Unable to locate $relativePath")
+    }
+
+    private companion object {
+        const val SETTINGS_PAGES_SOURCE =
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt"
+    }
+}

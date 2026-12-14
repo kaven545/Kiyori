@@ -3,12 +3,17 @@ package com.kiyori.runtime.api.chat.llmprovider
 
 
 /**
- * Owns the cancellable handles of one provider stream generation.
+ * Owns the cancellable handles of every active provider stream generation.
  *
  * Provider streams are eagerly collected outside the message collector Job. A cancelled upstream
  * can therefore finish after the next turn has started. Every bind and clear operation is scoped to
  * a session so that a stale upstream cannot cancel, clear, or inherit the cancellation state of a
  * newer request.
+ *
+ * One cached AIService can serve several concurrent requests when maxConcurrentRequests > 1, so
+ * sessions are isolated from each other: starting a request must not cancel another live request.
+ * cancelActive() cancels every currently active generation of this service; a single-session stream
+ * keeps the original stop semantics because it is the only active generation.
  */
 internal class ProviderStreamSessionGate {
     internal class Session internal constructor(
@@ -16,6 +21,9 @@ internal class ProviderStreamSessionGate {
     ) {
         @Volatile
         internal var cancelled: Boolean = false
+
+        @Volatile
+        internal var closed: Boolean = false
     }
 
     private data class BoundHandle(
@@ -26,22 +34,16 @@ internal class ProviderStreamSessionGate {
 
     private val lock = Any()
     private var nextGeneration = 0L
-    private var activeSession: Session? = null
-    private var activeCall: BoundHandle? = null
-    private var activeResponse: BoundHandle? = null
+    private val activeSessions = linkedSetOf<Session>()
+    private val activeCalls = mutableMapOf<Session, BoundHandle>()
+    private val activeResponses = mutableMapOf<Session, BoundHandle>()
 
     fun begin(): Session {
-        val staleHandles: List<BoundHandle>
         val session: Session
         synchronized(lock) {
-            activeSession?.cancelled = true
-            staleHandles = listOfNotNull(activeResponse, activeCall)
-            activeResponse = null
-            activeCall = null
             session = Session(generation = ++nextGeneration)
-            activeSession = session
+            activeSessions.add(session)
         }
-        staleHandles.forEach { handle -> runCatching(handle.cancel) }
         return session
     }
 
@@ -66,14 +68,15 @@ internal class ProviderStreamSessionGate {
     fun cancelActive(): Boolean {
         val handles: List<BoundHandle>
         synchronized(lock) {
-            val session = activeSession ?: return false
-            if (session.cancelled && activeResponse == null && activeCall == null) {
+            val sessionsToCancel = activeSessions.filter { !it.cancelled }
+            val pendingHandles = (activeResponses.values + activeCalls.values)
+            if (sessionsToCancel.isEmpty() && pendingHandles.isEmpty()) {
                 return false
             }
-            session.cancelled = true
-            handles = listOfNotNull(activeResponse, activeCall)
-            activeResponse = null
-            activeCall = null
+            sessionsToCancel.forEach { session -> session.cancelled = true }
+            handles = pendingHandles.toList()
+            activeResponses.clear()
+            activeCalls.clear()
         }
         handles.forEach { handle -> runCatching(handle.cancel) }
         return true
@@ -81,10 +84,10 @@ internal class ProviderStreamSessionGate {
 
     fun complete(session: Session) {
         synchronized(lock) {
-            if (activeSession !== session) return
-            activeSession = null
-            activeCall = null
-            activeResponse = null
+            session.closed = true
+            activeSessions.remove(session)
+            activeCalls.remove(session)
+            activeResponses.remove(session)
         }
     }
 
@@ -97,17 +100,15 @@ internal class ProviderStreamSessionGate {
         val replaced: BoundHandle?
         val accepted: Boolean
         synchronized(lock) {
-            accepted = activeSession === session && !session.cancelled
+            accepted = activeSessions.contains(session) && !session.cancelled && !session.closed
             if (!accepted) {
                 replaced = null
             } else {
                 val binding = BoundHandle(session, owner, cancel)
                 if (isResponse) {
-                    replaced = activeResponse
-                    activeResponse = binding
+                    replaced = activeResponses.put(session, binding)
                 } else {
-                    replaced = activeCall
-                    activeCall = binding
+                    replaced = activeCalls.put(session, binding)
                 }
             }
         }
@@ -120,13 +121,10 @@ internal class ProviderStreamSessionGate {
 
     private fun clear(session: Session, owner: Any, isResponse: Boolean) {
         synchronized(lock) {
-            val binding = if (isResponse) activeResponse else activeCall
+            val handles = if (isResponse) activeResponses else activeCalls
+            val binding = handles[session]
             if (binding?.session !== session || binding.owner !== owner) return
-            if (isResponse) {
-                activeResponse = null
-            } else {
-                activeCall = null
-            }
+            handles.remove(session)
         }
     }
 }

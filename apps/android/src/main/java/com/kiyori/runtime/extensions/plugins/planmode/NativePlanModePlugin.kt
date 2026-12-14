@@ -224,7 +224,8 @@ object NativePlanModePlugin : OperitPlugin {
         override val id: String = "native.plan_mode.system_prompt"
 
         override fun onEvent(context: PromptHookContext): PromptHookMutation? {
-            if (!usesChatPrompt(context)) return null
+            // 前置阶段返回 systemPrompt 会阻止基础模板、角色卡与工作区规则生成。
+            if (context.stage != "after_compose_system_prompt" || !usesChatPrompt(context)) return null
             val chatId = context.chatId?.takeIf { it.isNotBlank() } ?: return null
             if (!isPlanModeEnabledSync(appContext, chatId)) return null
             val useEnglish = context.useEnglish ?: isEnglishUi(appContext)

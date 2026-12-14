@@ -27,6 +27,70 @@ data class ImageRegistrationOptions(
     val maxLongEdge: Int? = null
 )
 
+internal data class ImageDecodePlan(
+    val inSampleSize: Int,
+    val targetWidth: Int,
+    val targetHeight: Int,
+)
+
+internal data class ImageDimensions(val width: Int, val height: Int)
+
+/** 选择解码期降采样倍数：解码后的长边不得小于目标长边，避免把最终图再放大。 */
+internal fun calculateImageSampleSize(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetLongEdge: Int,
+): Int {
+    if (sourceWidth <= 0 || sourceHeight <= 0 || targetLongEdge <= 0) return 1
+    val sourceLongEdge = maxOf(sourceWidth, sourceHeight).toLong()
+    val target = targetLongEdge.toLong()
+    var sample = 1
+    while (sample < (1 shl 30) && sourceLongEdge / (sample * 2L) >= target) {
+        sample *= 2
+    }
+    return sample
+}
+
+/** 与旧全尺寸解码后的 scalePercent + maxLongEdge 缩放公式保持完全一致的最终尺寸。 */
+internal fun computeImageRegistrationDimensions(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    scalePercent: Int,
+    maxLongEdge: Int?,
+): ImageDimensions {
+    require(sourceWidth > 0 && sourceHeight > 0) { "Source dimensions must be positive" }
+    val percent = scalePercent.coerceIn(1, 100)
+    val widthAfterScale = (sourceWidth * percent / 100f).toInt().coerceAtLeast(1)
+    val heightAfterScale = (sourceHeight * percent / 100f).toInt().coerceAtLeast(1)
+    val limit = maxLongEdge?.takeIf { it > 0 } ?: return ImageDimensions(widthAfterScale, heightAfterScale)
+    val currentLongEdge = maxOf(widthAfterScale, heightAfterScale)
+    if (currentLongEdge <= limit) return ImageDimensions(widthAfterScale, heightAfterScale)
+    val scale = limit.toFloat() / currentLongEdge.toFloat()
+    return ImageDimensions(
+        (widthAfterScale * scale).toInt().coerceAtLeast(1),
+        (heightAfterScale * scale).toInt().coerceAtLeast(1),
+    )
+}
+
+internal fun planImageDecode(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    scalePercent: Int,
+    maxLongEdge: Int?,
+): ImageDecodePlan? {
+    if (sourceWidth <= 0 || sourceHeight <= 0) return null
+    val dimensions = computeImageRegistrationDimensions(sourceWidth, sourceHeight, scalePercent, maxLongEdge)
+    return ImageDecodePlan(
+        inSampleSize = calculateImageSampleSize(
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight,
+            targetLongEdge = maxOf(dimensions.width, dimensions.height),
+        ),
+        targetWidth = dimensions.width,
+        targetHeight = dimensions.height,
+    )
+}
+
 /**
  * 全局图片池管理器
  * 支持内存缓存和本地持久化缓存，使用LRU策略。
@@ -50,6 +114,8 @@ object ImagePoolManager {
         )
 
     private const val DEFAULT_MAX_MEMORY_BYTES = 24L * 1024L * 1024L
+    private const val DEFAULT_MAX_DISK_ENTRIES = 256
+    private const val DEFAULT_MAX_DISK_BYTES = 256L * 1024L * 1024L
 
     var maxPoolSize = 20
         set(value) {
@@ -57,6 +123,17 @@ object ImagePoolManager {
                 field = value
                 AppLogger.d(TAG, "池子大小限制已更新为: $value")
             }
+        }
+
+    /** 磁盘池容量与内存 LRU 上限解耦：内存仍按 maxPoolSize/maxMemoryBytes 淘汰，磁盘按条目与字节双重封顶。 */
+    var maxDiskEntries: Int = DEFAULT_MAX_DISK_ENTRIES
+        set(value) {
+            if (value > 0) field = value
+        }
+
+    var maxDiskBytes: Long = DEFAULT_MAX_DISK_BYTES
+        set(value) {
+            if (value > 0L) field = value
         }
 
     /** 内存缓存总字节预算（按 Base64 字符估算）；仅淘汰内存副本，绝不删除仍在磁盘上的历史池 ID。 */
@@ -72,6 +149,8 @@ object ImagePoolManager {
 
     private var cacheDir: File? = null
     private val cacheIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
+    /** 已确认 MIME 与真实编码一致的当前内存条目；避免每次 getImage 都 Base64 解码。 */
+    private val mimeNormalizedIds = HashSet<String>()
 
     data class ImageData(
         val base64: String,
@@ -98,16 +177,24 @@ object ImagePoolManager {
     private fun estimateBytes(data: ImageData): Long = data.base64.length.toLong() + 128L
 
     private fun putInMemoryLocked(id: String, data: ImageData) {
-        imagePool.remove(id)?.let { old -> currentMemoryBytes = (currentMemoryBytes - estimateBytes(old)).coerceAtLeast(0L) }
+        removeFromMemoryLocked(id)
         imagePool[id] = data
         currentMemoryBytes += estimateBytes(data)
         enforceMemoryBudgetLocked()
+    }
+
+    private fun removeFromMemoryLocked(id: String): ImageData? {
+        mimeNormalizedIds.remove(id)
+        val removed = imagePool.remove(id) ?: return null
+        currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
+        return removed
     }
 
     private fun enforceMemoryBudgetLocked() {
         val iterator = imagePool.entries.iterator()
         while (imagePool.size > 1 && (imagePool.size > maxPoolSize || currentMemoryBytes > maxMemoryBytes) && iterator.hasNext()) {
             val eldest = iterator.next()
+            mimeNormalizedIds.remove(eldest.key)
             currentMemoryBytes = (currentMemoryBytes - estimateBytes(eldest.value)).coerceAtLeast(0L)
             iterator.remove()
             AppLogger.d(TAG, "图片池内存预算触发淘汰(保留磁盘): ${eldest.key}")
@@ -126,6 +213,7 @@ object ImagePoolManager {
 
         if (cacheDir?.absolutePath != targetDir.absolutePath) {
             imagePool.clear()
+            mimeNormalizedIds.clear()
             currentMemoryBytes = 0L
         }
         cacheDir = targetDir
@@ -147,7 +235,31 @@ object ImagePoolManager {
                 return "error"
             }
 
-            val bitmap = decodeBitmapFromFile(file.absolutePath) ?: run {
+            val resolvedOptions = resolveOptions(options)
+            val bounds = readImageBoundsFromFile(file.absolutePath) ?: run {
+                AppLogger.e(TAG, "无法读取图片尺寸: $filePath")
+                return "error"
+            }
+            val orientation =
+                if (resolvedOptions.normalizeExif) {
+                    readExifOrientation(file.absolutePath)
+                } else {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
+            val swapped = swapsDimensionsForExifOrientation(orientation)
+            val orientedWidth = if (swapped) bounds.second else bounds.first
+            val orientedHeight = if (swapped) bounds.first else bounds.second
+            val decodePlan =
+                planImageDecode(
+                    sourceWidth = orientedWidth,
+                    sourceHeight = orientedHeight,
+                    scalePercent = resolvedOptions.scalePercent,
+                    maxLongEdge = resolvedOptions.maxLongEdge,
+                ) ?: run {
+                    AppLogger.e(TAG, "图片尺寸无效: $filePath")
+                    return "error"
+                }
+            val bitmap = decodeBitmapFromFile(file.absolutePath, decodePlan) ?: run {
                 AppLogger.e(TAG, "无法将文件解码为位图: $filePath")
                 return "error"
             }
@@ -158,7 +270,8 @@ object ImagePoolManager {
                 sourceMimeType = sourceMimeType,
                 options = options,
                 sourcePath = file.absolutePath,
-                recycleSource = true
+                recycleSource = true,
+                decodePlan = decodePlan,
             )
         } catch (e: Exception) {
             AppLogger.e(TAG, "添加图片时发生异常: $filePath", e)
@@ -175,7 +288,19 @@ object ImagePoolManager {
         return try {
             val normalized = normalizeBase64Input(base64, mimeType)
             val bytes = Base64.decode(normalized.base64, Base64.DEFAULT)
-            val bitmap = decodeBitmapFromBytes(bytes) ?: run {
+            val resolvedOptions = resolveOptions(options)
+            val bounds = readImageBoundsFromBytes(bytes) ?: run {
+                AppLogger.e(TAG, "无法读取 base64 图片尺寸")
+                return "error"
+            }
+            val decodePlan =
+                planImageDecode(
+                    sourceWidth = bounds.first,
+                    sourceHeight = bounds.second,
+                    scalePercent = resolvedOptions.scalePercent,
+                    maxLongEdge = resolvedOptions.maxLongEdge,
+                ) ?: return "error"
+            val bitmap = decodeBitmapFromBytes(bytes, decodePlan) ?: run {
                 AppLogger.e(TAG, "无法将 base64 解码为位图")
                 return "error"
             }
@@ -184,7 +309,8 @@ object ImagePoolManager {
                 sourceBitmap = bitmap,
                 sourceMimeType = normalized.mimeType,
                 options = options,
-                recycleSource = true
+                recycleSource = true,
+                decodePlan = decodePlan,
             )
         } catch (e: Exception) {
             AppLogger.e(TAG, "从base64添加图片时发生异常", e)
@@ -215,22 +341,31 @@ object ImagePoolManager {
     fun getImage(id: String): ImageData? {
         // 模型输出中的 ID 不是文件路径，禁止越过池目录读取任意 .dat/.meta。
         if (!cacheIdPattern.matches(id)) return null
-        imagePool[id]?.let {
-            val normalized = normalizeImageDataMimeTypeIfNeeded(id, it)
-            if (normalized !== it) {
-                putInMemoryLocked(id, normalized)
-                saveToDisk(id, normalized)
+        imagePool[id]?.let { cached ->
+            var current = cached
+            if (id !in mimeNormalizedIds) {
+                val normalized = normalizeImageDataMimeTypeIfNeeded(id, current)
+                mimeNormalizedIds.add(id)
+                if (normalized !== current) {
+                    putInMemoryLocked(id, normalized)
+                    mimeNormalizedIds.add(id)
+                    saveToDisk(id, normalized)
+                }
+                current = normalized
             }
             AppLogger.d(TAG, "从内存缓存获取图片: $id")
             touchDiskEntry(id)
-            return normalized
+            return current
         }
 
         val imageData = loadFromDisk(id)
         if (imageData != null) {
-            val normalized = normalizeImageDataMimeTypeIfNeeded(id, imageData)
+            val alreadyNormalized = id in mimeNormalizedIds
+            val normalized = if (alreadyNormalized) imageData else normalizeImageDataMimeTypeIfNeeded(id, imageData)
+            mimeNormalizedIds.add(id)
             AppLogger.d(TAG, "从磁盘缓存加载图片到内存: $id")
             putInMemoryLocked(id, normalized)
+            mimeNormalizedIds.add(id)
             if (normalized !== imageData) {
                 saveToDisk(id, normalized)
             }
@@ -248,10 +383,7 @@ object ImagePoolManager {
     @Synchronized
     fun removeImage(id: String) {
         if (!cacheIdPattern.matches(id)) return
-        imagePool.remove(id)?.let { removed ->
-            currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
-            AppLogger.d(TAG, "从内存缓存移除图片: $id")
-        }
+        removeFromMemoryLocked(id)?.let { AppLogger.d(TAG, "从内存缓存移除图片: $id") }
         deleteFromDisk(id)
     }
 
@@ -260,6 +392,7 @@ object ImagePoolManager {
     fun trimMemory() {
         val released = imagePool.size
         imagePool.clear()
+        mimeNormalizedIds.clear()
         currentMemoryBytes = 0L
         if (released > 0) {
             AppLogger.d(TAG, "响应内存回收，已释放 $released 张图片内存缓存（磁盘保留）")
@@ -269,6 +402,7 @@ object ImagePoolManager {
     @Synchronized
     fun clear() {
         imagePool.clear()
+        mimeNormalizedIds.clear()
         currentMemoryBytes = 0L
         clearDiskCache()
         AppLogger.d(TAG, "清空图片池和磁盘缓存")
@@ -290,7 +424,8 @@ object ImagePoolManager {
         sourceMimeType: String,
         options: ImageRegistrationOptions?,
         sourcePath: String? = null,
-        recycleSource: Boolean
+        recycleSource: Boolean,
+        decodePlan: ImageDecodePlan? = null,
     ): String {
         val resolvedOptions = resolveOptions(options)
         var workingBitmap = sourceBitmap
@@ -308,23 +443,42 @@ object ImagePoolManager {
                 }
             }
 
-            val scaledBitmap = scaleBitmapIfNeeded(workingBitmap, resolvedOptions.scalePercent)
-            if (scaledBitmap !== workingBitmap) {
-                if (ownsWorkingBitmap) {
-                    workingBitmap.recycle()
+            if (decodePlan != null) {
+                // 文件/base64 解码已按最终目标长边采样，这里只做精确尺寸归一，避免再次套用 scalePercent 造成双重缩放。
+                if (workingBitmap.width != decodePlan.targetWidth || workingBitmap.height != decodePlan.targetHeight) {
+                    val resized = Bitmap.createScaledBitmap(
+                        workingBitmap,
+                        decodePlan.targetWidth,
+                        decodePlan.targetHeight,
+                        true,
+                    )
+                    if (resized !== workingBitmap) {
+                        if (ownsWorkingBitmap) {
+                            workingBitmap.recycle()
+                        }
+                        workingBitmap = resized
+                        ownsWorkingBitmap = true
+                    }
                 }
-                workingBitmap = scaledBitmap
-                ownsWorkingBitmap = true
-            }
+            } else {
+                val scaledBitmap = scaleBitmapIfNeeded(workingBitmap, resolvedOptions.scalePercent)
+                if (scaledBitmap !== workingBitmap) {
+                    if (ownsWorkingBitmap) {
+                        workingBitmap.recycle()
+                    }
+                    workingBitmap = scaledBitmap
+                    ownsWorkingBitmap = true
+                }
 
-            val longEdgeLimitedBitmap =
-                limitBitmapLongEdgeIfNeeded(workingBitmap, resolvedOptions.maxLongEdge)
-            if (longEdgeLimitedBitmap !== workingBitmap) {
-                if (ownsWorkingBitmap) {
-                    workingBitmap.recycle()
+                val longEdgeLimitedBitmap =
+                    limitBitmapLongEdgeIfNeeded(workingBitmap, resolvedOptions.maxLongEdge)
+                if (longEdgeLimitedBitmap !== workingBitmap) {
+                    if (ownsWorkingBitmap) {
+                        workingBitmap.recycle()
+                    }
+                    workingBitmap = longEdgeLimitedBitmap
+                    ownsWorkingBitmap = true
                 }
-                workingBitmap = longEdgeLimitedBitmap
-                ownsWorkingBitmap = true
             }
 
             val finalFormat = resolveOutputFormat(workingBitmap, resolvedOptions.outputFormat)
@@ -377,6 +531,7 @@ object ImagePoolManager {
 
             val id = UUID.randomUUID().toString()
             putInMemoryLocked(id, imageData)
+            mimeNormalizedIds.add(id)
             saveToDisk(id, imageData)
 
             AppLogger.d(
@@ -436,10 +591,39 @@ object ImagePoolManager {
         )
     }
 
-    private fun decodeBitmapFromFile(filePath: String): Bitmap? {
+    private fun readImageBoundsFromFile(filePath: String): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        return try {
+            BitmapFactory.decodeFile(filePath, options)
+            if (options.outWidth > 0 && options.outHeight > 0) {
+                options.outWidth to options.outHeight
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readImageBoundsFromBytes(bytes: ByteArray): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        return try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            if (options.outWidth > 0 && options.outHeight > 0) {
+                options.outWidth to options.outHeight
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun decodeBitmapFromFile(filePath: String, plan: ImageDecodePlan): Bitmap? {
         val options =
             BitmapFactory.Options().apply {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
+                inSampleSize = plan.inSampleSize
             }
         return try {
             BitmapFactory.decodeFile(filePath, options)
@@ -448,10 +632,11 @@ object ImagePoolManager {
         }
     }
 
-    private fun decodeBitmapFromBytes(bytes: ByteArray): Bitmap? {
+    private fun decodeBitmapFromBytes(bytes: ByteArray, plan: ImageDecodePlan): Bitmap? {
         val options =
             BitmapFactory.Options().apply {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
+                inSampleSize = plan.inSampleSize
             }
         return try {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -493,17 +678,28 @@ object ImagePoolManager {
         return imageData.copy(mimeType = detectedMimeType)
     }
 
-    private fun normalizeBitmapOrientationIfNeeded(bitmap: Bitmap, filePath: String): Bitmap {
-        val orientation =
-            try {
-                ExifInterface(filePath).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "读取 EXIF 方向失败: $filePath", e)
+    private fun readExifOrientation(filePath: String): Int =
+        try {
+            ExifInterface(filePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
                 ExifInterface.ORIENTATION_NORMAL
-            }
+            )
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "读取 EXIF 方向失败: $filePath", e)
+            ExifInterface.ORIENTATION_NORMAL
+        }
+
+    private fun swapsDimensionsForExifOrientation(orientation: Int): Boolean =
+        when (orientation) {
+            ExifInterface.ORIENTATION_TRANSPOSE,
+            ExifInterface.ORIENTATION_ROTATE_90,
+            ExifInterface.ORIENTATION_TRANSVERSE,
+            ExifInterface.ORIENTATION_ROTATE_270 -> true
+            else -> false
+        }
+
+    private fun normalizeBitmapOrientationIfNeeded(bitmap: Bitmap, filePath: String): Bitmap {
+        val orientation = readExifOrientation(filePath)
 
         if (orientation == ExifInterface.ORIENTATION_NORMAL ||
             orientation == ExifInterface.ORIENTATION_UNDEFINED
@@ -726,17 +922,35 @@ object ImagePoolManager {
 
     /** 懒加载启动也必须限制磁盘容量，不能靠内存 LRU 触发才清理旧会话图片。 */
     private fun trimDiskCache(keepId: String? = null) {
-        val entries = cacheDir?.listFiles { file ->
+        val dir = cacheDir ?: return
+        val entries = dir.listFiles { file ->
             file.isFile && file.extension == "meta" && cacheIdPattern.matches(file.nameWithoutExtension)
         } ?: return
-        // 同毫秒写入或系统时钟校正时，当前成功注册的图也必须保留。
-        entries.sortedWith(compareByDescending<File> { it.nameWithoutExtension == keepId }
-            .thenByDescending { it.lastModified() }).drop(maxPoolSize).forEach { file ->
-            val id = file.nameWithoutExtension
-            imagePool.remove(id)?.let { removed ->
-                currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
-            }
+        if (entries.isEmpty()) return
+        // 优先级：本次刚写入的 keepId > 当前内存中的活跃图（按 LRU 新到旧）> 磁盘最近访问。
+        // 同毫秒写入或系统时钟校正时，当前成功注册的图也必须保留；默认磁盘容量(256)大于内存上限(20)，
+        // 因此活跃会话的内存图不会被磁盘清理误删；条目数与字节数双重封顶，避免池无限膨胀。
+        val memoryOrder = imagePool.keys.withIndex().associate { (position, id) -> id to position }
+        val sorted = entries.sortedWith(
+            compareByDescending<File> { it.nameWithoutExtension == keepId }
+                .thenByDescending { memoryOrder[it.nameWithoutExtension] ?: -1 }
+                .thenByDescending { it.lastModified() }
+        )
+        val sizes = sorted.associate { meta ->
+            val id = meta.nameWithoutExtension
+            id to (meta.length() + File(dir, "$id.dat").length())
+        }
+        var totalBytes = sizes.values.sum()
+        var remaining = sorted.size
+        var index = sorted.lastIndex
+        while (remaining > 1 && index >= 0 && (remaining > maxDiskEntries || totalBytes > maxDiskBytes)) {
+            val meta = sorted[index]
+            val id = meta.nameWithoutExtension
+            removeFromMemoryLocked(id)
             deleteFromDisk(id)
+            totalBytes -= sizes[id] ?: 0L
+            remaining -= 1
+            index -= 1
         }
     }
 

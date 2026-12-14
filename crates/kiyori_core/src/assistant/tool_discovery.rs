@@ -7,8 +7,8 @@ const EAGER_NAMES: &[&str] = &[
     "read_file_part",
     "list_files",
     "grep_code",
-    "file_exists",
-    "calculate",
+    "edit_file",
+    "create_file",
     "use_package",
     "package_proxy",
 ];

@@ -4,11 +4,29 @@ import org.json.JSONObject
 
 /** 思考开关控制推理本身，includeThoughts 仅请求摘要，不能代替开关或档位。 */
 internal object GeminiReasoningCompiler {
+    private val GEMINI_25 = Regex("gemini-2\\.5-(?:pro|flash)(?:-|$).*")
+    private val GEMINI_3 = Regex("gemini-3(?:\\.(?:1|5|6|7|8))?-(?:pro|flash)(?:-|$).*")
+
+    private fun normalizeName(model: String): String =
+        model.trim().lowercase().removePrefix("models/")
+
+    private fun isGemini25(name: String): Boolean = GEMINI_25.matches(name)
+
+    private fun isGemini3(name: String): Boolean = GEMINI_3.matches(name)
+
+    /** 与 apply 的 require 使用同一模型识别规则，供测活/辅助调用选择真实思考开关。 */
+    fun requiresThinking(model: String): Boolean {
+        val name = normalizeName(model)
+        val is25 = isGemini25(name)
+        val is3 = isGemini3(name)
+        return is3 || (is25 && !name.contains("flash"))
+    }
+
     fun apply(config: JSONObject, model: String, enabled: Boolean, quality: Int) {
         require(quality in 1..5) { "thinkingQualityLevel must be in 1..5" }
-        val name = model.trim().lowercase().removePrefix("models/")
-        val is25 = Regex("gemini-2\\.5-(?:pro|flash)(?:-|$).*").matches(name)
-        val is3 = Regex("gemini-3(?:\\.(?:1|5|6|7|8))?-(?:pro|flash)(?:-|$).*").matches(name)
+        val name = normalizeName(model)
+        val is25 = isGemini25(name)
+        val is3 = isGemini3(name)
         val custom = config.optJSONObject("thinkingConfig")
         require(!config.has("thinkingConfig") || custom != null) { "Gemini thinkingConfig must be an object" }
         if (!is25 && !is3) {

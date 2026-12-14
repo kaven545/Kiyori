@@ -54,6 +54,7 @@ import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.model.getValidModelIndex
+import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.skill.SkillRepository
@@ -1639,7 +1640,8 @@ internal fun CompactTextFieldWithExpand(
             } else {
                 TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
             },
-            shape = KiyoriUiShapes.field
+            shape = KiyoriUiShapes.field,
+            colors = kiyoriSettingsOutlinedTextFieldColors(),
         )
         
         // 右上角展开按钮
@@ -1732,6 +1734,7 @@ internal fun FullScreenEditDialog(
                         .fillMaxWidth()
                         .weight(1f),
                     shape = KiyoriUiShapes.field,
+                    colors = kiyoriSettingsOutlinedTextFieldColors(),
                     placeholder = { Text(stringResource(R.string.character_card_fullscreen_edit_placeholder)) }
                 )
                 

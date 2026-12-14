@@ -5,6 +5,7 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.platform.util.AppLogger
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.random.Random
 
 /**
  * API密钥提供程序接口
@@ -40,7 +41,8 @@ class SingleApiKeyProvider(private val apiKey: String) : ApiKeyProvider {
  */
 class MultiApiKeyProvider(
     private val configId: String,
-    private val modelConfigManager: ModelConfigManager
+    private val modelConfigManager: ModelConfigManager,
+    private val random: Random = Random.Default,
 ) : ApiKeyProvider {
     private val mutex = Mutex()
 
@@ -83,8 +85,13 @@ class MultiApiKeyProvider(
                 throw IllegalStateException("API key pool for ${config.name} is empty or all keys are disabled, and no fallback API key is available.")
             }
 
-            // 从当前索引开始寻找下一个有效的key
-            val startIndex = config.currentKeyIndex % candidateKeys.size
+            // 从当前索引开始寻找下一个有效的key。RANDOM 仅改变选择方式，不改变候选筛选规则。
+            val isRandomRotation = config.keyRotationMode.trim().equals("RANDOM", ignoreCase = true)
+            val startIndex = if (isRandomRotation) {
+                random.nextInt(candidateKeys.size)
+            } else {
+                ((config.currentKeyIndex % candidateKeys.size) + candidateKeys.size) % candidateKeys.size
+            }
             val selectedKey = candidateKeys[startIndex]
             
             AppLogger.d(
@@ -92,9 +99,11 @@ class MultiApiKeyProvider(
                 "Config ${config.name}: selectedKeyIndex=${startIndex + 1}/${candidateKeys.size}"
             )
 
-            // 更新并保存下一个索引
-            val nextIndex = (startIndex + 1) % candidateKeys.size
-            modelConfigManager.updateConfigKeyIndex(configId, nextIndex)
+            if (!isRandomRotation) {
+                // 更新并保存下一个索引；随机模式没有可顺序推进的游标。
+                val nextIndex = (startIndex + 1) % candidateKeys.size
+                modelConfigManager.updateConfigKeyIndex(configId, nextIndex)
+            }
 
             selectedKey.key
         }

@@ -60,6 +60,7 @@ import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.attachments.AttachmentViewerDialog
 import com.kiyori.feature.chat.components.attachments.ChatAttachment
 import com.kiyori.feature.chat.components.style.common.HiddenUserMessagePlaceholderContent
+import com.kiyori.platform.services.core.AttachmentMarkupCodec
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ImageBitmapLimiter
@@ -945,12 +946,17 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
                 val startIndex = matchResult.range.first
 
                 // Extract attachment data
-                val id = matchResult.groupValues[1]
-                val filename = matchResult.groupValues[2]
-                val type = matchResult.groupValues[3]
+                val id = AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues[1])
+                val filename = AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues[2])
+                val type = AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues[3])
                 val size = matchResult.groupValues[4].toLongOrNull() ?: 0L
                 // For paired tags, content is in group 5; for self-closing, it's also in group 5
-                val attachmentContent = matchResult.groupValues[5]
+                val attachmentContent =
+                        if (isPaired) {
+                                AttachmentMarkupCodec.unescapeBody(matchResult.groupValues[5])
+                        } else {
+                                AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues[5])
+                        }
 
                 // Create attachment data object, including content if available
                 val attachment =

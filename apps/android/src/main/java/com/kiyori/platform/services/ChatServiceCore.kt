@@ -104,6 +104,10 @@ class ChatServiceCore(
             coroutineScope = coroutineScope,
             getEnhancedAiService = { enhancedAiService }
         )
+        val releaseChatSession: suspend (String) -> Unit = { chatId ->
+            tokenStatisticsDelegate.unbindChatService(chatId)
+            EnhancedAIService.releaseChatInstance(chatId)
+        }
 
         // 初始化附件委托
         attachmentDelegate = AttachmentDelegate(
@@ -155,11 +159,17 @@ class ChatServiceCore(
             },
             onSelectionFailed = {
                 uiStateDelegate.showErrorMessage(context.getString(com.ai.assistance.operit.R.string.chat_selection_failed))
-            }
+            },
+            onChatSessionReleased = releaseChatSession,
         )
 
         coroutineScope.launch {
+            var lastBoundChatId: String? = null
             chatHistoryDelegate.currentChatId.collect { chatId ->
+                if (lastBoundChatId != null && lastBoundChatId != chatId) {
+                    tokenStatisticsDelegate.unbindChatService(lastBoundChatId)
+                }
+                lastBoundChatId = chatId
                 tokenStatisticsDelegate.setActiveChatId(chatId)
                 if (::messageProcessingDelegate.isInitialized) {
                     messageProcessingDelegate.setActiveDraftChat(chatId)
@@ -218,14 +228,15 @@ class ChatServiceCore(
             retractStreamingMessages = { chatId, timestamps ->
                 chatHistoryDelegate.retractStreamingMessages(chatId, timestamps)
             },
-            saveCurrentChat = {
-                val (inputTokens, outputTokens) = tokenStatisticsDelegate.getCumulativeTokenCounts()
-                val windowSize = tokenStatisticsDelegate.getLastCurrentWindowSize()
+            saveCurrentChat = { chatId ->
+                val (inputTokens, outputTokens) = tokenStatisticsDelegate.getCumulativeTokenCounts(chatId)
+                val windowSize = tokenStatisticsDelegate.getLastCurrentWindowSize(chatId)
                 chatHistoryDelegate.saveCurrentChat(
                     inputTokens = inputTokens,
                     outputTokens = outputTokens,
                     actualContextWindowSize = windowSize,
-                    providerUsage = tokenStatisticsDelegate.getCumulativeProviderUsage(),
+                    providerUsage = tokenStatisticsDelegate.getCumulativeProviderUsage(chatId),
+                    chatIdOverride = chatId,
                 )
             },
             showErrorMessage = { error ->
@@ -637,11 +648,13 @@ class ChatServiceCore(
     /** 检查是否已初始化 */
     fun isInitialized(): Boolean = initialized
     
-    /** 设置 EnhancedAIService 就绪回调 */
-    fun setOnEnhancedAiServiceReady(callback: (EnhancedAIService) -> Unit) {
+    /** 设置 EnhancedAIService 就绪回调；传 null 解除 ViewModel 持有的回调。 */
+    fun setOnEnhancedAiServiceReady(callback: ((EnhancedAIService) -> Unit)?) {
         onEnhancedAiServiceReady = callback
         // 如果已经初始化，立即调用回调
-        enhancedAiService?.let { callback(it) }
+        if (callback != null) {
+            enhancedAiService?.let { callback(it) }
+        }
     }
     
     /** 设置额外的 onTurnComplete 回调（用于悬浮窗通知应用等场景） */

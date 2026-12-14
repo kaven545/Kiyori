@@ -3,6 +3,7 @@ package com.kiyori.runtime.api.chat.llmprovider
 import android.content.Context
 import android.util.Base64
 import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
+import com.ai.assistance.operit.api.chat.llmprovider.safeStringOrEmpty
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.data.model.ApiProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
@@ -87,17 +88,21 @@ class OpenAIResponsesProvider(
         providerRequestContext: ProviderRequestContext?,
     ): RequestBody {
         val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
-        return createJsonRequestBody(createRequestJson(
-            context = context,
-            chatHistory = chatHistory,
-            modelParameters = modelParameters,
-            enableThinking = enableThinking,
-            stream = stream,
-            availableTools = availableTools,
-            preserveThinkInHistory = preserveThinkInHistory,
-            thinkingQualityLevel = quality,
-            sessionCacheKey = providerRequestContext?.chatId,
-        ).toString())
+        return createJsonRequestBody(
+            ProviderToolCallIdentityContract.canonicalJsonText(
+                createRequestJson(
+                    context = context,
+                    chatHistory = chatHistory,
+                    modelParameters = modelParameters,
+                    enableThinking = enableThinking,
+                    stream = stream,
+                    availableTools = availableTools,
+                    preserveThinkInHistory = preserveThinkInHistory,
+                    thinkingQualityLevel = quality,
+                    sessionCacheKey = providerRequestContext?.chatId,
+                ).toString()
+            )
+        )
     }
 
     internal fun createRequestJson(
@@ -331,19 +336,19 @@ object OpenAIResponsesPayloadAdapter {
                                 val part = contentArray.optJSONObject(j) ?: continue
                                 when (part.optString("type", "")) {
                                     "output_text", "text" -> {
-                                        val text = part.optString("text", "")
+                                        val text = part.safeStringOrEmpty("text")
                                         if (text.isNotEmpty()) {
                                             textChunks.add(text)
                                         }
                                     }
 
                                     "refusal" -> {
-                                        val refusal = part.optString("refusal", "")
+                                        val refusal = part.safeStringOrEmpty("refusal")
                                         if (refusal.isNotEmpty()) textChunks.add(refusal)
                                     }
 
                                     "reasoning_text" -> {
-                                        val text = part.optString("text", "")
+                                        val text = part.safeStringOrEmpty("text")
                                         if (text.isNotEmpty()) {
                                             reasoningChunks.add(text)
                                         }
@@ -360,7 +365,7 @@ object OpenAIResponsesPayloadAdapter {
                         if (summaryArray != null) {
                             for (j in 0 until summaryArray.length()) {
                                 val summaryPart = summaryArray.optJSONObject(j) ?: continue
-                                val text = summaryPart.optString("text", "")
+                                val text = summaryPart.safeStringOrEmpty("text")
                                 if (text.isNotEmpty()) {
                                     reasoningChunks.add(text)
                                 }
@@ -371,7 +376,7 @@ object OpenAIResponsesPayloadAdapter {
                             for (j in 0 until contentArray.length()) {
                                 val part = contentArray.optJSONObject(j) ?: continue
                                 if (part.optString("type") == "reasoning_text") {
-                                    val text = part.optString("text")
+                                    val text = part.safeStringOrEmpty("text")
                                     if (text.isNotEmpty()) reasoningChunks.add(text)
                                 }
                             }
@@ -403,8 +408,8 @@ object OpenAIResponsesPayloadAdapter {
             return null
         }
 
-        val id = item.optString("id", "").trim()
-        val encryptedContent = item.optString("encrypted_content", "").trim()
+        val id = item.safeStringOrEmpty("id").trim()
+        val encryptedContent = item.safeStringOrEmpty("encrypted_content").trim()
         if (id.isEmpty() || encryptedContent.isEmpty()) {
             return null
         }
@@ -421,11 +426,11 @@ object OpenAIResponsesPayloadAdapter {
     }
 
     private fun convertFunctionCallItemToChatToolCall(item: JSONObject): JSONObject? {
-        val name = item.optString("name", "")
+        val name = item.safeStringOrEmpty("name")
         if (name.isEmpty()) return null
 
-        val arguments = item.optString("arguments", "{}").ifBlank { "{}" }
-        val callId = item.optString("call_id", item.optString("id", ""))
+        val arguments = item.safeStringOrEmpty("arguments").ifBlank { "{}" }
+        val callId = item.safeStringOrEmpty("call_id").ifEmpty { item.safeStringOrEmpty("id") }
 
         return JSONObject().apply {
             if (callId.isNotEmpty()) {

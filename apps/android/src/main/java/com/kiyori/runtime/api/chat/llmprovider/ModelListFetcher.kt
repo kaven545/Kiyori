@@ -12,6 +12,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import java.io.File
 import java.io.IOException
+import java.net.URI
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
@@ -129,9 +130,9 @@ object ModelListFetcher {
                     ApiProviderType.OPENAI_RESPONSES_GENERIC,
                     ApiProviderType.OPENAI_GENERIC,
                     ApiProviderType.XAI,
-                    ApiProviderType.OPENAI_LOCAL -> "${extractBaseUrl(apiEndpoint)}/v1/models"
+                    ApiProviderType.OPENAI_LOCAL -> endpointWithListPath(apiEndpoint, "/v1/models")
                     ApiProviderType.ANTHROPIC,
-                    ApiProviderType.ANTHROPIC_GENERIC -> "${extractBaseUrl(apiEndpoint)}/v1/models"
+                    ApiProviderType.ANTHROPIC_GENERIC -> endpointWithListPath(apiEndpoint, "/v1/models")
                     ApiProviderType.GOOGLE,
                     ApiProviderType.GEMINI_GENERIC -> {
                         // 对于Gemini API，直接使用提供的端点或默认端点
@@ -163,25 +164,25 @@ object ModelListFetcher {
                             "https://generativelanguage.googleapis.com/v1beta/models"
                         }
                     }
-                    ApiProviderType.ZHIPU -> "${extractBaseUrl(apiEndpoint)}/v4/models"
-                    ApiProviderType.DEEPSEEK -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.OPENROUTER -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.FOUR_ROUTER -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.NOUS_PORTAL -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.MOONSHOT -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.MIMO -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.SILICONFLOW -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.IFLOW -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.DOUBAO -> "${extractBaseUrl(apiEndpoint)}/v3/models"
-                    ApiProviderType.NVIDIA -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.BAICHUAN -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.INFINIAI -> "${extractBaseUrl(apiEndpoint)}/maas/v1/models"
-                    ApiProviderType.ALIPAY_BAILING -> "${extractBaseUrl(apiEndpoint)}/llm/v1/models"
-                    ApiProviderType.LMSTUDIO -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.OLLAMA -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.PPINFRA -> "${extractBaseUrl(apiEndpoint)}/v1/models"
+                    ApiProviderType.ZHIPU -> endpointWithListPath(apiEndpoint, "/v4/models")
+                    ApiProviderType.DEEPSEEK -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.OPENROUTER -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.FOUR_ROUTER -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.NOUS_PORTAL -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.MOONSHOT -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.MIMO -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.SILICONFLOW -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.IFLOW -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.DOUBAO -> endpointWithListPath(apiEndpoint, "/v3/models")
+                    ApiProviderType.NVIDIA -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.BAICHUAN -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.INFINIAI -> endpointWithListPath(apiEndpoint, "/maas/v1/models")
+                    ApiProviderType.ALIPAY_BAILING -> endpointWithListPath(apiEndpoint, "/llm/v1/models")
+                    ApiProviderType.LMSTUDIO -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.OLLAMA -> endpointWithListPath(apiEndpoint, "/v1/models")
+                    ApiProviderType.PPINFRA -> endpointWithListPath(apiEndpoint, "/v1/models")
                     // 其他API提供商可能需要特殊处理
-                    else -> "${extractBaseUrl(apiEndpoint)}/v1/models" // 默认尝试OpenAI兼容格式
+                    else -> endpointWithListPath(apiEndpoint, "/v1/models") // 默认尝试OpenAI兼容格式
                 }
 
         AppLogger.d(TAG, "生成的模型列表URL: ${sanitizeUrlForLog(modelsUrl)}")
@@ -205,6 +206,20 @@ object ModelListFetcher {
 
     private fun isKimiCodingEndpoint(apiEndpoint: String): Boolean {
         return apiEndpoint.contains("api.kimi.com/coding/v1", ignoreCase = true)
+    }
+
+    /**
+     * 模型列表路径补在 base path 之后，查询串/片段沿用原端点（Azure 的 api-version 等），
+     * 不能随路径截断丢失；无查询参数的旧端点输出保持不变。
+     */
+    private fun endpointWithListPath(apiEndpoint: String, listPath: String): String {
+        val base = extractBaseUrl(apiEndpoint)
+        val uri = runCatching { URI(apiEndpoint.trim()) }.getOrNull() ?: return "$base$listPath"
+        return buildString {
+            append(base).append(listPath)
+            uri.rawQuery?.takeIf { it.isNotEmpty() }?.let { append('?').append(it) }
+            uri.rawFragment?.takeIf { it.isNotEmpty() }?.let { append('#').append(it) }
+        }
     }
 
     private fun getKimiCodingModels(): List<ModelOption> {

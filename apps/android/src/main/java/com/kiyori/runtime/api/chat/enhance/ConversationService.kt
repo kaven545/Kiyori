@@ -207,6 +207,7 @@ class ConversationService(
             customRules: String? = null,
             providerRequestContext: ProviderRequestContext? = null,
     ): GeneratedConversationSummaryContent = withContext(Dispatchers.Default) {
+        var summaryLease: MultiServiceManager.ServiceLease? = null
         try {
             val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
             val activePromptMetadata = buildActivePromptHookMetadata(context)
@@ -221,12 +222,12 @@ class ConversationService(
                     retainedKinds = emptySet(),
                 )
 
-            // Get all model parameters from preferences (with enabled state)
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.SUMMARY)
+            // 获取SUMMARY功能类型的AIService租约；必须归还，否则压缩服务实例永远无法回收。
+            val activeSummaryLease = multiServiceManager.acquireServiceForFunction(FunctionType.SUMMARY)
+            summaryLease = activeSummaryLease
+            val summaryService = activeSummaryLease.service
+            val modelParameters = activeSummaryLease.modelParameters
             val serializedModelParameters = serializeSummaryHookModelParameters(modelParameters)
-
-            // 获取SUMMARY功能类型的AIService实例
-            val summaryService = multiServiceManager.getServiceForFunction(FunctionType.SUMMARY)
             var summaryHistory = sanitizedMessages
             var summaryPrompt = FunctionalPrompts.summaryUserMessage(useEnglish)
             val baseSummaryMetadata =
@@ -301,7 +302,7 @@ class ConversationService(
             )
 
             data class Stage(
-                val matchers: List<(String) -> Boolean>,
+                val matchers: List<(CharSequence) -> Boolean>,
                 val progress: Float,
                 val message: String
             )
@@ -342,10 +343,10 @@ class ConversationService(
             var lastStageIndex = -1
             fun updateStageIfNeeded() {
                 if (lastStageIndex + 1 >= stages.size) return
-                val snapshot = contentBuilder.toString()
+                // 直接扫描 StringBuilder，避免每个流式分片都 toString() 造成 O(N^2) 复制。
                 while (lastStageIndex + 1 < stages.size) {
                     val next = stages[lastStageIndex + 1]
-                    val matched = next.matchers.any { it(snapshot) }
+                    val matched = next.matchers.any { it(contentBuilder) }
                     if (!matched) break
                     lastStageIndex += 1
                     ToolProgressBus.update(
@@ -363,6 +364,7 @@ class ConversationService(
                             enableThinking = summaryService.requiresThinking,
                             chatHistory = preparedHistory,
                             modelParameters = modelParameters,
+                            stream = true,
                             providerRequestContext = providerRequestContext,
                     )
 
@@ -465,6 +467,12 @@ class ConversationService(
             AppLogger.e(TAG, "生成总结时出错", e)
             // return "对话摘要：生成摘要时出错，但对话仍在继续。"
             throw e
+        } finally {
+            summaryLease?.let { lease ->
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    lease.close()
+                }
+            }
         }
     }
 
@@ -479,6 +487,7 @@ class ConversationService(
         attachmentFileNames: List<String>,
         multiServiceManager: MultiServiceManager
     ): String {
+        var titleLease: MultiServiceManager.ServiceLease? = null
         return try {
             val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
             val systemPrompt = FunctionalPrompts.conversationTitleSystemPrompt(useEnglish)
@@ -491,14 +500,19 @@ class ConversationService(
                 PromptTurn(kind = PromptTurnKind.SYSTEM, content = systemPrompt),
                 PromptTurn(kind = PromptTurnKind.USER, content = userPrompt)
             )
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.TITLE_GENERATION)
-            val titleService = multiServiceManager.getServiceForFunction(FunctionType.TITLE_GENERATION)
+            val activeTitleLease = multiServiceManager.acquireServiceForFunction(FunctionType.TITLE_GENERATION)
+            titleLease = activeTitleLease
+            val titleService = activeTitleLease.service
+            val modelParameters = activeTitleLease.modelParameters
             val contentBuilder = StringBuilder()
             titleService.sendMessage(
                 context = context,
                 chatHistory = preparedHistory,
                 modelParameters = modelParameters,
-                stream = false,
+                enableThinking = titleService.requiresThinking,
+                // 与连接探测一致：Codex 兼容中转（如 Sekiro）在 stream=false 时会挂起或失败，
+                // 标题只消费完整响应流，不需要依赖非流式返回。
+                stream = true,
                 enableRetry = false
             ).collect { content -> contentBuilder.append(content) }
 
@@ -523,9 +537,17 @@ class ConversationService(
             }
 
             title
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "生成对话标题时出错", e)
             ""
+        } finally {
+            titleLease?.let { lease ->
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    lease.close()
+                }
+            }
         }
     }
 
@@ -675,13 +697,21 @@ class ConversationService(
                 val enableTools = apiPreferences.enableToolsFlow.first()
                 val disableUserPreferenceDescription =
                         apiPreferences.disableUserPreferenceDescriptionFlow.first()
-                val toolPromptVisibility = runCatching {
+                val toolPromptVisibility = try {
                     apiPreferences.toolPromptVisibilityFlow.first()
-                }.getOrElse { emptyMap() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyMap()
+                }
 
-                val safBookmarkNames = runCatching {
+                val safBookmarkNames = try {
                     apiPreferences.safBookmarksFlow.first().map { it.name }
-                }.getOrElse { emptyList() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
 
                 val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
                 resolvedUseEnglish = useEnglish
@@ -790,32 +820,6 @@ class ConversationService(
                 }
             }
 
-            // DeepSeek Harness / Codex 风格静态前缀分层：动态会话计划在历史尾部（最后一条 user 之前或末尾）注入，
-            // 既让模型每轮看到最新任务状态，又不改变首条 system 消息的 KV 缓存前缀。
-            if (!chatId.isNullOrBlank()) {
-                val planUseEnglish = resolvedUseEnglish
-                    ?: LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
-                val dynamicPlanContext = runCatching {
-                    val db = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
-                    com.kiyori.data.agent.ConversationWorkspaceRepository(db)
-                        .buildPromptContext(chatId, planUseEnglish)
-                }.getOrDefault("")
-                if (dynamicPlanContext.isNotBlank()) {
-                    val lastUserIdx = preparedHistory.indexOfLast { it.kind == PromptTurnKind.USER }
-                    val planBlock = "\n\n<conversation_plan_state>\n$dynamicPlanContext\n</conversation_plan_state>"
-                    if (lastUserIdx >= 0) {
-                        val target = preparedHistory[lastUserIdx]
-                        preparedHistory[lastUserIdx] = target.copy(content = target.content + planBlock)
-                    } else {
-                        preparedHistory.add(
-                            PromptTurn(
-                                kind = PromptTurnKind.USER,
-                                content = planBlock.trim(),
-                            )
-                        )
-                    }
-                }
-            }
         }
         val afterContext =
             dispatchHistoryHooks(
@@ -826,6 +830,33 @@ class ConversationService(
                 )
             )
         return ConversationInputProjection.toolMode(afterContext.preparedHistory, useToolCallApi)
+    }
+
+    /**
+     * 在最终请求历史的末尾追加当前会话计划。
+     *
+     * 计划属于动态装饰上下文：读取失败不能中断正在发送的用户回合，但必须留下诊断日志。
+     * [useEnglish] 应与系统提示词组装时使用的语言一致，避免中英文混用两套模板。
+     */
+    suspend fun appendCurrentPlan(
+        history: List<PromptTurn>,
+        chatId: String?,
+        useEnglish: Boolean? = null,
+    ): List<PromptTurn> {
+        if (chatId.isNullOrBlank() || history.lastOrNull()?.kind != PromptTurnKind.USER) return history
+        val resolvedUseEnglish =
+            useEnglish ?: LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
+        val plan = try {
+            val db = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
+            com.kiyori.data.agent.ConversationWorkspaceRepository(db)
+                .buildPromptContext(chatId, resolvedUseEnglish)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "读取当前对话计划上下文失败，本轮跳过计划注入: chatId=$chatId", e)
+            ""
+        }
+        return ConversationInputProjection.withPlan(history, plan)
     }
 
     /**
@@ -1108,6 +1139,8 @@ class ConversationService(
             val availableCategories = try {
                 customEmojiRepository.initializeBuiltinEmojis(activePrompt)
                 customEmojiRepository.getAllCategories(activePrompt).first()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 com.kiyori.platform.util.AppLogger.e("ConversationService", "获取表情分组失败", e)
                 emptyList()
@@ -1230,14 +1263,15 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
         val contentBuilder = StringBuilder()
         
         try {
-            // 获取翻译功能的AIService实例
-            val translationService = multiServiceManager.getServiceForFunction(FunctionType.TRANSLATION)
-            
-            // 获取模型参数
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.TRANSLATION)
+            // 获取翻译功能的AIService租约（必须 finally 归还不能泄漏服务实例）
+            val lease = multiServiceManager.acquireServiceForFunction(FunctionType.TRANSLATION)
+            try {
+            val translationService = lease.service
+            val modelParameters = lease.modelParameters
             
             val stream = translationService.sendMessage(
                 context = context,
+                enableThinking = translationService.requiresThinking,
                 chatHistory = chatHistory + PromptTurn(kind = PromptTurnKind.USER, content = translationPrompt),
                 modelParameters = modelParameters
             )
@@ -1247,7 +1281,10 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
             }
             
             return contentBuilder.toString().trim()
-        } catch (e: Exception) {
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable) { lease.close() }
+            }
+        } catch (e: CancellationException) {
             throw e
         }
     }
@@ -1289,11 +1326,11 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
         val contentBuilder = StringBuilder()
         
         try {
-            // 获取总结功能的AIService实例
-            val summaryService = multiServiceManager.getServiceForFunction(FunctionType.SUMMARY)
-            
-            // 获取模型参数
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.SUMMARY)
+            // 获取总结功能的AIService租约
+            val lease = multiServiceManager.acquireServiceForFunction(FunctionType.SUMMARY)
+            try {
+            val summaryService = lease.service
+            val modelParameters = lease.modelParameters
             
             val stream = summaryService.sendMessage(
                 context = context,
@@ -1314,6 +1351,11 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
             } else {
                 result
             }
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable) { lease.close() }
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "生成工具包描述时出错", e)
             return ""
@@ -1332,43 +1374,51 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
         userIntent: String?,
         multiServiceManager: MultiServiceManager
     ): String {
+        var lease: MultiServiceManager.ServiceLease? = null
+        var imageId: String? = null
         return try {
-            val service = multiServiceManager.getServiceForFunction(FunctionType.IMAGE_RECOGNITION)
-            
             // 添加图片到池子并获取ID
-            val imageId = com.kiyori.platform.util.ImagePoolManager.addImage(imagePath)
-            if (imageId == "error") {
+            val addedImageId = com.kiyori.platform.util.ImagePoolManager.addImage(imagePath)
+            if (addedImageId == "error") {
                 return "Failed to load image: $imagePath"
             }
+            imageId = addedImageId
+            val activeLease = multiServiceManager.acquireServiceForFunction(FunctionType.IMAGE_RECOGNITION)
+            lease = activeLease
+            val service = activeLease.service
 
             // 构建提示词，包含用户意图和图片链接
-            val imageLink = MediaLinkBuilder.image(context, imageId)
+            val imageLink = MediaLinkBuilder.image(context, addedImageId)
             val prompt = if (userIntent.isNullOrBlank()) {
                 "$imageLink\n${context.getString(R.string.conversation_analyze_image_prompt)}"
             } else {
                 "$imageLink\n$userIntent"
             }
             
-            // 获取模型参数
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.IMAGE_RECOGNITION)
+            val modelParameters = activeLease.modelParameters
             
             // 调用AI服务分析图片
             val result = StringBuilder()
             service.sendMessage(
                 context = context,
+                enableThinking = service.requiresThinking,
                 chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = prompt)),
                 modelParameters = modelParameters
             ).collect { chunk ->
                 result.append(chunk)
             }
             
-            // 清理图片缓存
-            com.kiyori.platform.util.ImagePoolManager.removeImage(imageId)
-            
             ChatUtils.removeThinkingContent(result.toString()).trim()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "识图分析失败", e)
             "Image recognition failed: ${e.message}"
+        } finally {
+            imageId?.let { com.kiyori.platform.util.ImagePoolManager.removeImage(it) }
+            lease?.let { activeLease ->
+                withContext(kotlinx.coroutines.NonCancellable) { activeLease.close() }
+            }
         }
     }
 
@@ -1377,41 +1427,52 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
         userIntent: String?,
         multiServiceManager: MultiServiceManager
     ): String {
+        var lease: MultiServiceManager.ServiceLease? = null
+        var mediaId: String? = null
         return try {
-            val service = multiServiceManager.getServiceForFunction(FunctionType.AUDIO_RECOGNITION)
-
             val mimeType = android.webkit.MimeTypeMap.getSingleton()
                 .getMimeTypeFromExtension(java.io.File(audioPath).extension.lowercase())
                 ?: "audio/*"
 
-            val mediaId = com.kiyori.platform.util.MediaPoolManager.addMedia(audioPath, mimeType)
-            if (mediaId == "error") {
+            val addedMediaId = com.kiyori.platform.util.MediaPoolManager.addMedia(audioPath, mimeType)
+            if (addedMediaId == "error") {
                 return "Failed to load audio: $audioPath"
             }
+            mediaId = addedMediaId
+            val activeLease = multiServiceManager.acquireServiceForFunction(FunctionType.AUDIO_RECOGNITION)
+            lease = activeLease
+            val service = activeLease.service
 
-            val audioLink = MediaLinkBuilder.audio(context, mediaId)
+            val audioLink = MediaLinkBuilder.audio(context, addedMediaId)
             val prompt = if (userIntent.isNullOrBlank()) {
                 "$audioLink\n${context.getString(R.string.conversation_analyze_audio_prompt)}"
             } else {
                 "$audioLink\n$userIntent"
             }
 
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.AUDIO_RECOGNITION)
+            val modelParameters = activeLease.modelParameters
 
             val result = StringBuilder()
             service.sendMessage(
                 context = context,
+                enableThinking = service.requiresThinking,
                 chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = prompt)),
                 modelParameters = modelParameters
             ).collect { chunk ->
                 result.append(chunk)
             }
 
-            com.kiyori.platform.util.MediaPoolManager.removeMedia(mediaId)
             ChatUtils.removeThinkingContent(result.toString()).trim()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "音频识别失败", e)
             "Audio recognition failed: ${e.message}"
+        } finally {
+            mediaId?.let { com.kiyori.platform.util.MediaPoolManager.removeMedia(it) }
+            lease?.let { activeLease ->
+                withContext(kotlinx.coroutines.NonCancellable) { activeLease.close() }
+            }
         }
     }
 
@@ -1420,41 +1481,52 @@ ${FunctionalPrompts.translationUserPrompt(targetLanguage, text)}
         userIntent: String?,
         multiServiceManager: MultiServiceManager
     ): String {
+        var lease: MultiServiceManager.ServiceLease? = null
+        var mediaId: String? = null
         return try {
-            val service = multiServiceManager.getServiceForFunction(FunctionType.VIDEO_RECOGNITION)
-
             val mimeType = android.webkit.MimeTypeMap.getSingleton()
                 .getMimeTypeFromExtension(java.io.File(videoPath).extension.lowercase())
                 ?: "video/*"
 
-            val mediaId = com.kiyori.platform.util.MediaPoolManager.addMedia(videoPath, mimeType)
-            if (mediaId == "error") {
+            val addedMediaId = com.kiyori.platform.util.MediaPoolManager.addMedia(videoPath, mimeType)
+            if (addedMediaId == "error") {
                 return "Failed to load video: $videoPath"
             }
+            mediaId = addedMediaId
+            val activeLease = multiServiceManager.acquireServiceForFunction(FunctionType.VIDEO_RECOGNITION)
+            lease = activeLease
+            val service = activeLease.service
 
-            val videoLink = MediaLinkBuilder.video(context, mediaId)
+            val videoLink = MediaLinkBuilder.video(context, addedMediaId)
             val prompt = if (userIntent.isNullOrBlank()) {
                 "$videoLink\n${context.getString(R.string.conversation_analyze_video_prompt)}"
             } else {
                 "$videoLink\n$userIntent"
             }
 
-            val modelParameters = multiServiceManager.getModelParametersForFunction(FunctionType.VIDEO_RECOGNITION)
+            val modelParameters = activeLease.modelParameters
 
             val result = StringBuilder()
             service.sendMessage(
                 context = context,
+                enableThinking = service.requiresThinking,
                 chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = prompt)),
                 modelParameters = modelParameters
             ).collect { chunk ->
                 result.append(chunk)
             }
 
-            com.kiyori.platform.util.MediaPoolManager.removeMedia(mediaId)
             ChatUtils.removeThinkingContent(result.toString()).trim()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "视频识别失败", e)
             "Video recognition failed: ${e.message}"
+        } finally {
+            mediaId?.let { com.kiyori.platform.util.MediaPoolManager.removeMedia(it) }
+            lease?.let { activeLease ->
+                withContext(kotlinx.coroutines.NonCancellable) { activeLease.close() }
+            }
         }
     }
 }

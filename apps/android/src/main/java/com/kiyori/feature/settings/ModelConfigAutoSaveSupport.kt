@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -26,21 +27,35 @@ private val modelConfigSaveCoordinatorScope =
     CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 @Stable
-class ModelConfigSaveCoordinator {
-    private val saveActions = LinkedHashMap<String, suspend (Boolean) -> Unit>()
+class ModelConfigSaveCoordinator(
+    private val backgroundScope: CoroutineScope = modelConfigSaveCoordinatorScope,
+) {
+    private data class Registration(
+        val token: Long,
+        val action: suspend (Boolean) -> Unit,
+    )
+
+    private val saveActions = LinkedHashMap<String, Registration>()
+    private var nextToken = 0L
     private val backgroundFlushJobs = LinkedHashSet<Job>()
     private val backgroundFlushFailures = LinkedHashMap<String, Exception>()
     private val lock = Any()
 
     fun register(key: String, action: suspend (Boolean) -> Unit) {
         synchronized(lock) {
-            saveActions[key] = action
+            saveActions[key] = Registration(++nextToken, action)
+            // A fresh owner of the same key must not inherit a failure from a disposed owner.
+            backgroundFlushFailures.remove(key)
         }
     }
 
     fun unregister(key: String) {
         synchronized(lock) {
             saveActions.remove(key)
+            // Failures are only meaningful while their owner can still surface/retry them.
+            // Keeping them after unregister used to make every later flushAll throw the same
+            // stale exception forever.
+            backgroundFlushFailures.remove(key)
         }
     }
 
@@ -55,18 +70,26 @@ class ModelConfigSaveCoordinator {
 
         val actions =
             synchronized(lock) {
-                saveActions.entries.map { it.key to it.value }
+                saveActions.entries.map { Triple(it.key, it.value.token, it.value.action) }
             }
         var firstFailure: Exception? = null
-        actions.forEach { (key, action) ->
+        actions.forEach { (key, token, action) ->
             try {
                 action(showSuccess)
                 synchronized(lock) {
-                    backgroundFlushFailures.remove(key)
+                    if (saveActions[key]?.token == token) {
+                        backgroundFlushFailures.remove(key)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val stillOwned = synchronized(lock) { saveActions[key]?.token == token }
+                if (!stillOwned) {
+                    // The owner disposed/replaced while the action was running; its failure must
+                    // not poison a later owner or an unrelated flushAll.
+                    return@forEach
+                }
                 synchronized(lock) {
                     backgroundFlushFailures[key] = e
                 }
@@ -81,7 +104,7 @@ class ModelConfigSaveCoordinator {
     }
 
     fun flushAllInBackground(showSuccess: Boolean = false) {
-        modelConfigSaveCoordinatorScope.launch {
+        backgroundScope.launch {
             runCatching {
                 flushAll(showSuccess)
             }
@@ -89,22 +112,29 @@ class ModelConfigSaveCoordinator {
     }
 
     fun flushInBackground(key: String, showSuccess: Boolean = false) {
-        val action =
+        val registration =
             synchronized(lock) {
                 saveActions[key]
             } ?: return
+        val token = registration.token
 
-        val job = modelConfigSaveCoordinatorScope.launch(start = CoroutineStart.LAZY) {
+        val job = backgroundScope.launch(start = CoroutineStart.LAZY) {
             try {
-                action(showSuccess)
+                registration.action(showSuccess)
                 synchronized(lock) {
-                    backgroundFlushFailures.remove(key)
+                    if (saveActions[key]?.token == token) {
+                        backgroundFlushFailures.remove(key)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 synchronized(lock) {
-                    backgroundFlushFailures[key] = e
+                    // Do not attach a completion failure to a key that has since been
+                    // unregistered or re-registered by a different owner.
+                    if (saveActions[key]?.token == token) {
+                        backgroundFlushFailures[key] = e
+                    }
                 }
             }
         }
@@ -131,11 +161,16 @@ fun RegisterModelConfigSaveAction(
     key: String,
     action: suspend (Boolean) -> Unit
 ) {
-    val latestAction by rememberUpdatedState(action)
+    // Keep the action state scoped to the key. When the key changes (config switch),
+    // DisposableEffect disposes the OLD key after composition has already produced the new
+    // action lambda; a shared rememberUpdatedState would make the old key's final flush run
+    // the new config's action and lose the previous config's pending edits.
+    val actionState = remember(key) { mutableStateOf(action) }
+    actionState.value = action
 
-    DisposableEffect(coordinator, key) {
+    DisposableEffect(coordinator, key, actionState) {
         coordinator.register(key) { showSuccess ->
-            latestAction(showSuccess)
+            actionState.value(showSuccess)
         }
 
         onDispose {

@@ -59,6 +59,7 @@ import com.kiyori.feature.settings.components.ModelSettingsActionShape
 import com.kiyori.feature.settings.rememberModelConfigSaveCoordinator
 import com.kiyori.feature.settings.sections.AdvancedSettingsSection
 import com.kiyori.feature.settings.sections.ModelApiSettingsSection
+import com.kiyori.feature.settings.sections.ModelConfigInputPolicy
 import com.kiyori.feature.settings.sections.ModelParametersSection
 import com.kiyori.feature.settings.sections.SettingsInfoBanner
 import com.kiyori.feature.settings.sections.SettingsSectionHeader
@@ -76,13 +77,16 @@ import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -217,9 +221,18 @@ fun ModelConfigScreen(
     var testedModelName by remember { mutableStateOf("") }
     var connectionTestJob by remember { mutableStateOf<Job?>(null) }
     var activeConnectionTestService by remember { mutableStateOf<AIService?>(null) }
+    val persistedTestModelNames =
+        selectedConfig.value?.let { selected -> getModelList(selected.modelName) }.orEmpty()
 
     DisposableEffect(keyAvailabilityTester) {
         onDispose { keyAvailabilityTester.close() }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeConnectionTestService?.cancelStreaming()
+            connectionTestJob?.cancel()
+        }
     }
 
     // 初始化配置，并默认定位到“对话功能模型”所使用的配置
@@ -249,6 +262,12 @@ fun ModelConfigScreen(
 
     // 加载选中的配置（同时感知 Ready / Missing / Corrupted 显式状态，R2-18）
     LaunchedEffect(selectedConfigId) {
+        activeConnectionTestService?.cancelStreaming()
+        activeConnectionTestService = null
+        val runningJob = connectionTestJob
+        connectionTestJob = null
+        isTestingConnection = false
+        runningJob?.cancel()
         testResults = null
         testedModelName = ""
         selectedConfig.value = null
@@ -374,7 +393,7 @@ fun ModelConfigScreen(
                 }
             }
 
-            item {
+            item(key = "config_selector") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = KiyoriUiShapes.card,
@@ -564,19 +583,32 @@ fun ModelConfigScreen(
                                 onClick = {
                                     if (isTestingConnection) {
                                         activeConnectionTestService?.cancelStreaming()
-                                        connectionTestJob?.cancel()
+                                        activeConnectionTestService = null
+                                        val runningJob = connectionTestJob
+                                        connectionTestJob = null
+                                        isTestingConnection = false
+                                        runningJob?.cancel()
                                         return@FilledTonalButton
                                     }
 
-                                    connectionTestJob = scope.launch {
+                                    val testedConfigId = selectedConfigId
+                                    val fallbackTestedModelName =
+                                        persistedTestModelNames.firstOrNull().orEmpty()
+                                    val job =
+                                        scope.launch(start = CoroutineStart.LAZY) {
+                                            val thisJob = coroutineContext[Job]
+                                            var testedName = fallbackTestedModelName
                                         try {
                                             isTestingConnection = true
                                             val results = mutableListOf<ConnectionTestItem>()
                                             try {
                                                 saveCoordinator.flushAll(showSuccess = false)
+                                                if (!isActive || selectedConfigId != testedConfigId) {
+                                                    return@launch
+                                                }
 
                                                 val latestConfig =
-                                                    configManager.getModelConfig(selectedConfigId)
+                                                    configManager.getModelConfig(testedConfigId)
 
                                                 latestConfig?.let { config ->
                                                     val report =
@@ -584,11 +616,13 @@ fun ModelConfigScreen(
                                                             context = context,
                                                             modelConfigManager = configManager,
                                                             config = config,
-                                                            onActiveServiceChanged = {
-                                                                activeConnectionTestService = it
+                                                            onActiveServiceChanged = { service ->
+                                                                if (connectionTestJob === thisJob) {
+                                                                    activeConnectionTestService = service
+                                                                }
                                                             }
                                                         )
-                                                    testedModelName = report.testedModelName
+                                                    testedName = report.testedModelName
 
                                                     report.items.forEach { item ->
                                                         results.add(
@@ -615,6 +649,9 @@ fun ModelConfigScreen(
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
+                                                if (!isActive || selectedConfigId != testedConfigId) {
+                                                    return@launch
+                                                }
                                                 results.add(
                                                     ConnectionTestItem(
                                                         labelResId = R.string.test_item_chat,
@@ -624,13 +661,21 @@ fun ModelConfigScreen(
                                                     )
                                                 )
                                             }
+                                            if (!isActive || selectedConfigId != testedConfigId) {
+                                                return@launch
+                                            }
+                                            testedModelName = testedName
                                             testResults = results
                                         } finally {
-                                            activeConnectionTestService = null
-                                            isTestingConnection = false
-                                            connectionTestJob = null
+                                            if (connectionTestJob === thisJob) {
+                                                activeConnectionTestService = null
+                                                isTestingConnection = false
+                                                connectionTestJob = null
+                                            }
                                         }
                                     }
+                                    connectionTestJob = job
+                                    job.start()
                                 },
                                 modifier =
                                     Modifier
@@ -650,9 +695,7 @@ fun ModelConfigScreen(
                                 shape = ModelSettingsActionShape,
                                 enabled =
                                     isTestingConnection ||
-                                        selectedConfig.value?.let { selected ->
-                                            getModelList(selected.modelName).isNotEmpty()
-                                        } == true
+                                        selectedConfig.value != null
                             ) {
                                 if (isTestingConnection) {
                                     CircularProgressIndicator(
@@ -830,11 +873,12 @@ fun ModelConfigScreen(
             }
 
             selectedConfig.value?.let { config ->
-                item {
+                item(key = "model_api_${config.id}") {
                     ModelApiSettingsSection(
                         config = config,
                         configManager = configManager,
                         saveCoordinator = saveCoordinator,
+                        keyAvailabilityTester = keyAvailabilityTester,
                         showNotification = { message -> showNotification(message) },
                         showUndoableNotification = { message ->
                             snackbarHostState.showSnackbar(
@@ -848,24 +892,26 @@ fun ModelConfigScreen(
                     )
                 }
 
-                item {
+                item(key = "context_summary_${config.id}") {
                     ContextSummarySettingsSection(
                         config = config,
                         configManager = configManager,
+                        saveCoordinator = saveCoordinator,
                         scope = scope,
                         showNotification = { message -> showNotification(message) }
                     )
                 }
 
-                item {
+                item(key = "model_parameters_${config.id}") {
                     ModelParametersSection(
                         config = config,
                         configManager = configManager,
+                        saveCoordinator = saveCoordinator,
                         showNotification = { message -> showNotification(message) }
                     )
                 }
 
-                item {
+                item(key = "custom_headers_${config.id}") {
                     CustomHeadersSettingsSection(
                         config = config,
                         configManager = configManager,
@@ -874,7 +920,7 @@ fun ModelConfigScreen(
                     )
                 }
 
-                item {
+                item(key = "advanced_${config.id}") {
                     AdvancedSettingsSection(
                         config = config,
                         configManager = configManager,
@@ -1082,6 +1128,15 @@ private fun CustomHeadersSettingsSection(
     val saveMutex = remember(config.id) { Mutex() }
 
     LaunchedEffect(config.id, config.customHeaders) {
+        val currentState = headersState
+        if (
+            currentState is HeaderEntriesState.Ready &&
+                serializeHeaderEntries(currentState.entries) == config.customHeaders
+        ) {
+            // Our own debounced save round-trips through config.customHeaders. Re-parsing it
+            // would drop freshly added blank rows before the user can type a header key.
+            return@LaunchedEffect
+        }
         headersState = parseHeaderEntries(config.customHeaders)
     }
 
@@ -1317,13 +1372,15 @@ private fun CustomHeadersSettingsSection(
 private fun ContextSummarySettingsSection(
     config: ModelConfigData,
     configManager: ModelConfigManager,
+    saveCoordinator: com.kiyori.feature.settings.ModelConfigSaveCoordinator,
     scope: CoroutineScope,
     showNotification: (String) -> Unit
 ) {
     val latestConfig by rememberUpdatedState(config)
+    val saveMutex = remember(config.id) { Mutex() }
     var contextLengthInput by remember(config.id) { mutableStateOf(formatFloatValue(config.contextLength)) }
     var maxContextLengthInput by remember(config.id) { mutableStateOf(formatFloatValue(config.maxContextLength)) }
-    var contextError by remember { mutableStateOf<String?>(null) }
+    var contextError by remember(config.id) { mutableStateOf<String?>(null) }
 
     var enableSummary by remember(config.id) { mutableStateOf(config.enableSummary) }
     var summaryTokenThresholdInput by remember(config.id) { mutableStateOf(formatFloatValue(config.summaryTokenThreshold)) }
@@ -1333,9 +1390,11 @@ private fun ContextSummarySettingsSection(
     var summaryTokenLimitInput by remember(config.id) { mutableStateOf(formatFloatValue(config.summaryTokenLimit)) }
     LaunchedEffect(config.id, config.summaryTriggerMode, config.summaryTokenLimit) {
         useAbsoluteSummaryThreshold = config.summaryTriggerMode == SummaryTriggerMode.TOKENS
-        summaryTokenLimitInput = formatFloatValue(config.summaryTokenLimit)
+        if (ModelConfigInputPolicy.parseDecimal(summaryTokenLimitInput) != config.summaryTokenLimit) {
+            summaryTokenLimitInput = formatFloatValue(config.summaryTokenLimit)
+        }
     }
-    var summaryError by remember { mutableStateOf<String?>(null) }
+    var summaryError by remember(config.id) { mutableStateOf<String?>(null) }
 
     var contextExpanded by rememberSaveable { mutableStateOf(false) }
     var summaryExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1347,23 +1406,155 @@ private fun ContextSummarySettingsSection(
     val errorAbsoluteThresholdRange = stringResource(R.string.settings_summary_token_limit_error)
     val errorValidMessageCount = stringResource(id = R.string.model_config_error_valid_message_count)
 
+    fun contextErrorText(error: ModelConfigInputPolicy.ContextSettingsInputError): String =
+        when (error) {
+            ModelConfigInputPolicy.ContextSettingsInputError.INVALID_CONTEXT_LENGTH ->
+                errorValidContextLength
+            ModelConfigInputPolicy.ContextSettingsInputError.INVALID_MAX_CONTEXT_LENGTH ->
+                errorValidMaxContextLength
+        }
+
+    fun summaryErrorText(error: ModelConfigInputPolicy.SummarySettingsInputError): String =
+        when (error) {
+            ModelConfigInputPolicy.SummarySettingsInputError.INVALID_RATIO_THRESHOLD ->
+                errorSummaryThresholdRange
+            ModelConfigInputPolicy.SummarySettingsInputError.INVALID_ABSOLUTE_THRESHOLD ->
+                errorAbsoluteThresholdRange
+            ModelConfigInputPolicy.SummarySettingsInputError.INVALID_MESSAGE_COUNT ->
+                errorValidMessageCount
+        }
+
+    suspend fun persistContextIfNeeded() {
+        val configId = latestConfig.id
+        saveMutex.withLock {
+            val current = configManager.getModelConfig(configId) ?: latestConfig
+            when (
+                val resolution =
+                    ModelConfigInputPolicy.resolveContextSettings(
+                        contextText = contextLengthInput,
+                        maxText = maxContextLengthInput,
+                        current = current,
+                    )
+            ) {
+                ModelConfigInputPolicy.ContextSettingsResolution.NoOp -> {
+                    contextError = null
+                }
+                is ModelConfigInputPolicy.ContextSettingsResolution.Invalid -> {
+                    contextError = contextErrorText(resolution.error)
+                }
+                is ModelConfigInputPolicy.ContextSettingsResolution.Persist -> {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            configManager.updateContextSettings(
+                                configId = current.id,
+                                contextLength = resolution.contextLength,
+                                maxContextLength = resolution.maxContextLength,
+                                enableMaxContextMode = false
+                            )
+                        }
+                        contextError = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.e(
+                            MODEL_CONFIG_LOG_TAG,
+                            "Failed to save context settings",
+                            e,
+                        )
+                        contextError = errorSaveFailed
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun persistSummaryIfNeeded() {
+        val configId = latestConfig.id
+        saveMutex.withLock {
+            val current = configManager.getModelConfig(configId) ?: latestConfig
+            when (
+                val resolution =
+                    ModelConfigInputPolicy.resolveSummarySettings(
+                        enableSummary = enableSummary,
+                        summaryTokenThresholdText = summaryTokenThresholdInput,
+                        enableSummaryByMessageCount = enableSummaryByMessageCount,
+                        summaryMessageCountThresholdText = summaryMessageCountThresholdInput,
+                        useAbsoluteSummaryThreshold = useAbsoluteSummaryThreshold,
+                        summaryTokenLimitText = summaryTokenLimitInput,
+                        current = current,
+                    )
+            ) {
+                ModelConfigInputPolicy.SummarySettingsResolution.NoOp -> {
+                    summaryError = null
+                }
+                is ModelConfigInputPolicy.SummarySettingsResolution.Invalid -> {
+                    summaryError = summaryErrorText(resolution.error)
+                }
+                is ModelConfigInputPolicy.SummarySettingsResolution.Persist -> {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            configManager.updateSummarySettings(
+                                configId = current.id,
+                                enableSummary = resolution.enableSummary,
+                                summaryTokenThreshold = resolution.summaryTokenThreshold,
+                                summaryTriggerMode = resolution.summaryTriggerMode,
+                                summaryTokenLimit = resolution.summaryTokenLimit,
+                                enableSummaryByMessageCount = resolution.enableSummaryByMessageCount,
+                                summaryMessageCountThreshold = resolution.summaryMessageCountThreshold
+                            )
+                        }
+                        summaryError = null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.e(
+                            MODEL_CONFIG_LOG_TAG,
+                            "Failed to save automatic summary settings",
+                            e,
+                        )
+                        summaryError = errorSaveFailed
+                    }
+                }
+            }
+        }
+    }
+
+    RegisterModelConfigSaveAction(
+        coordinator = saveCoordinator,
+        key = "context-summary:context:${config.id}",
+        action = { persistContextIfNeeded() }
+    )
+    RegisterModelConfigSaveAction(
+        coordinator = saveCoordinator,
+        key = "context-summary:summary:${config.id}",
+        action = { persistSummaryIfNeeded() }
+    )
+
     LaunchedEffect(config.id, config.contextLength) {
-        contextLengthInput = formatFloatValue(config.contextLength)
+        if (ModelConfigInputPolicy.parseDecimal(contextLengthInput) != config.contextLength) {
+            contextLengthInput = formatFloatValue(config.contextLength)
+        }
     }
     LaunchedEffect(config.id, config.maxContextLength) {
-        maxContextLengthInput = formatFloatValue(config.maxContextLength)
+        if (ModelConfigInputPolicy.parseDecimal(maxContextLengthInput) != config.maxContextLength) {
+            maxContextLengthInput = formatFloatValue(config.maxContextLength)
+        }
     }
     LaunchedEffect(config.id, config.enableSummary) {
         enableSummary = config.enableSummary
     }
     LaunchedEffect(config.id, config.summaryTokenThreshold) {
-        summaryTokenThresholdInput = formatFloatValue(config.summaryTokenThreshold)
+        if (ModelConfigInputPolicy.parseDecimal(summaryTokenThresholdInput) != config.summaryTokenThreshold) {
+            summaryTokenThresholdInput = formatFloatValue(config.summaryTokenThreshold)
+        }
     }
     LaunchedEffect(config.id, config.enableSummaryByMessageCount) {
         enableSummaryByMessageCount = config.enableSummaryByMessageCount
     }
     LaunchedEffect(config.id, config.summaryMessageCountThreshold) {
-        summaryMessageCountThresholdInput = config.summaryMessageCountThreshold.toString()
+        if (summaryMessageCountThresholdInput.toIntOrNull() != config.summaryMessageCountThreshold) {
+            summaryMessageCountThresholdInput = config.summaryMessageCountThreshold.toString()
+        }
     }
 
     LaunchedEffect(config.id) {
@@ -1371,48 +1562,7 @@ private fun ContextSummarySettingsSection(
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest { (contextText, maxText) ->
-                val contextValue = contextText.toFloatOrNull()
-                val maxValue = maxText.toFloatOrNull()
-
-                when {
-                    contextValue == null || !contextValue.isFinite() || contextValue <= 0f -> {
-                        contextError = errorValidContextLength
-                    }
-
-                    maxValue == null || !maxValue.isFinite() || maxValue < contextValue -> {
-                        contextError = errorValidMaxContextLength
-                    }
-
-                    else -> {
-                        val current = latestConfig
-                        val isNoOp =
-                            current.contextLength == contextValue &&
-                                    current.maxContextLength == maxValue
-                        if (isNoOp) {
-                            contextError = null
-                            return@collectLatest
-                        }
-
-                        try {
-                            configManager.updateContextSettings(
-                                configId = current.id,
-                                contextLength = contextValue,
-                                maxContextLength = maxValue,
-                                enableMaxContextMode = false
-                            )
-                            contextError = null
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                MODEL_CONFIG_LOG_TAG,
-                                "Failed to save context settings",
-                                e,
-                            )
-                            contextError = errorSaveFailed
-                        }
-                    }
-                }
-            }
+            .collect { persistContextIfNeeded() }
     }
 
     LaunchedEffect(config.id) {
@@ -1429,86 +1579,7 @@ private fun ContextSummarySettingsSection(
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest {
-                val current = latestConfig
-                if (!enableSummary) {
-                    if (current.enableSummary) {
-                        try {
-                            configManager.updateSummarySettings(
-                                configId = current.id,
-                                enableSummary = false,
-                                summaryTokenThreshold = current.summaryTokenThreshold,
-                                enableSummaryByMessageCount = current.enableSummaryByMessageCount,
-                                summaryMessageCountThreshold = current.summaryMessageCountThreshold
-                            )
-                            summaryError = null
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                MODEL_CONFIG_LOG_TAG,
-                                "Failed to disable automatic summary",
-                                e,
-                            )
-                            summaryError = errorSaveFailed
-                        }
-                    }
-                    return@collectLatest
-                }
-
-                val threshold = if (useAbsoluteSummaryThreshold) current.summaryTokenThreshold else summaryTokenThresholdInput.toFloatOrNull()
-                val tokenLimit = if (useAbsoluteSummaryThreshold) summaryTokenLimitInput.toFloatOrNull() else current.summaryTokenLimit
-                val triggerMode = if (useAbsoluteSummaryThreshold) SummaryTriggerMode.TOKENS else SummaryTriggerMode.RATIO
-                val messageCount = summaryMessageCountThresholdInput.toIntOrNull()
-
-                when {
-                    useAbsoluteSummaryThreshold && (tokenLimit == null || !tokenLimit.isFinite() || tokenLimit <= 0f || tokenLimit >= minOf(current.contextLength, current.maxContextLength)) -> { summaryError = errorAbsoluteThresholdRange }
-                    !useAbsoluteSummaryThreshold && (threshold == null || !threshold.isFinite() || threshold <= 0f || threshold >= 1f) -> {
-                        summaryError = errorSummaryThresholdRange
-                    }
-
-                    enableSummaryByMessageCount && (messageCount == null || messageCount <= 0) -> {
-                        summaryError = errorValidMessageCount
-                    }
-
-                    else -> {
-                        val nextMessageCount =
-                            if (enableSummaryByMessageCount) messageCount
-                                ?: current.summaryMessageCountThreshold
-                            else current.summaryMessageCountThreshold
-
-                        val isNoOp =
-                            current.enableSummary == enableSummary &&
-                                    current.summaryTokenThreshold == threshold &&
-                                current.summaryTriggerMode == triggerMode &&
-                                current.summaryTokenLimit == tokenLimit &&
-                                    current.enableSummaryByMessageCount == enableSummaryByMessageCount &&
-                                    current.summaryMessageCountThreshold == nextMessageCount
-                        if (isNoOp) {
-                            summaryError = null
-                            return@collectLatest
-                        }
-
-                        try {
-                            configManager.updateSummarySettings(
-                                configId = current.id,
-                                enableSummary = enableSummary,
-                                summaryTokenThreshold = threshold ?: current.summaryTokenThreshold,
-                                summaryTriggerMode = triggerMode,
-                                summaryTokenLimit = tokenLimit,
-                                enableSummaryByMessageCount = enableSummaryByMessageCount,
-                                summaryMessageCountThreshold = nextMessageCount
-                            )
-                            summaryError = null
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                MODEL_CONFIG_LOG_TAG,
-                                "Failed to save automatic summary settings",
-                                e,
-                            )
-                            summaryError = errorSaveFailed
-                        }
-                    }
-                }
-            }
+            .collect { persistSummaryIfNeeded() }
     }
 
     Column(
@@ -1780,5 +1851,5 @@ private fun ModelConnectionTestType.toLabelResId(): Int {
 }
 
 private fun formatFloatValue(value: Float): String {
-    return if (value % 1f == 0f) value.toInt().toString() else String.format(java.util.Locale.getDefault(), "%.2f", value)
+    return ModelConfigInputPolicy.formatDecimal(value)
 }

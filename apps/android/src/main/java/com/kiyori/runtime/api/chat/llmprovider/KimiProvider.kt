@@ -2,6 +2,7 @@ package com.kiyori.runtime.api.chat.llmprovider
 
 import android.content.Context
 import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
+import com.ai.assistance.operit.api.chat.llmprovider.ProviderToolResultCallMatcher
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.data.model.ApiProviderType
@@ -66,13 +67,27 @@ open class KimiProvider(
             val baseRequestBodyJson =
                 super.createRequestBodyInternal(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
             val jsonObject = JSONObject(baseRequestBodyJson)
+            if (stream && !jsonObject.has("stream_options")) {
+                jsonObject.put(
+                    "stream_options",
+                    JSONObject().put("include_usage", true),
+                )
+            }
             applyThinkingParams(jsonObject)
-            return createJsonRequestBody(jsonObject.toString())
+            return createJsonRequestBody(
+                ProviderToolCallIdentityContract.canonicalJsonText(jsonObject.toString())
+            )
         }
 
         val jsonObject = JSONObject()
         jsonObject.put("model", modelName)
         jsonObject.put("stream", stream)
+        if (stream) {
+            jsonObject.put(
+                "stream_options",
+                JSONObject().put("include_usage", true),
+            )
+        }
         applyThinkingParams(jsonObject)
 
         for (param in modelParameters) {
@@ -134,7 +149,9 @@ open class KimiProvider(
             )
         jsonObject.put("messages", messagesArray)
 
-        return createJsonRequestBody(jsonObject.toString())
+        return createJsonRequestBody(
+            ProviderToolCallIdentityContract.canonicalJsonText(jsonObject.toString())
+        )
     }
 
     private fun buildMessagesWithReasoning(
@@ -200,7 +217,7 @@ open class KimiProvider(
                     if (!queuedAssistantToolText.isNullOrBlank()) {
                         put("content", buildContentField(context, queuedAssistantToolText!!))
                     } else {
-                        put("content", null)
+                        put("content", JSONObject.NULL)
                     }
                     put("tool_calls", queuedToolCalls)
                 }
@@ -281,7 +298,8 @@ open class KimiProvider(
                         }
 
                         PromptTurnKind.TOOL_CALL -> {
-                            val (textContent, parsedToolCalls) = parseXmlToolCalls(originalContent)
+                            val (content, reasoningContent) = ChatUtils.extractThinkingContent(originalContent)
+                            val (textContent, parsedToolCalls) = parseXmlToolCalls(content)
                             val toolCalls =
                                 if (parsedToolCalls != null) {
                                     wrapPackageToolCallsWithProxy(parsedToolCalls)
@@ -293,7 +311,7 @@ open class KimiProvider(
                                 if (openToolCallIds.isNotEmpty()) {
                                     requireNoOpenToolCalls("typed_tool_call_before_result")
                                 }
-                                queueToolCalls(textContent, toolCalls)
+                                queueToolCalls(textContent, toolCalls, reasoningContent)
                             } else {
                                 throw ProviderToolHistoryProtocolException(
                                     violation = ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD,
@@ -304,7 +322,7 @@ open class KimiProvider(
 
                         PromptTurnKind.TOOL_RESULT -> {
                             emitQueuedToolCallsIfNeeded()
-                            val (textContent, toolResults) = parseXmlToolResults(originalContent)
+                            val (textContent, toolResults) = parseXmlToolResultRecords(originalContent)
                             val resultsList =
                                 toolResults
                                     ?: throw ProviderToolHistoryProtocolException(
@@ -317,18 +335,20 @@ open class KimiProvider(
                                     resultCount = resultsList.size,
                                     boundary = "kimi_tool_result",
                                 )
-                                repeat(resultsList.size) { index ->
-                                    val (_, resultContent) = resultsList[index]
+                                resultsList.forEach { result ->
+                                    val toolCallId =
+                                        ProviderToolResultCallMatcher.takePendingCallId(
+                                            openCallIds = openToolCallIds,
+                                            providerCallId = result.callId,
+                                            boundary = "kimi_tool_result",
+                                        )
                                     messagesArray.put(
                                         JSONObject().apply {
                                             put("role", "tool")
-                                            put("tool_call_id", openToolCallIds[index])
-                                            put("content", resultContent)
+                                            put("tool_call_id", toolCallId)
+                                            put("content", result.content)
                                         }
                                     )
-                                }
-                                repeat(resultsList.size) {
-                                    openToolCallIds.removeAt(0)
                                 }
 
                                 if (textContent.isNotEmpty()) {

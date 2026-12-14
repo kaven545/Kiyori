@@ -416,13 +416,13 @@ object AIServiceFactory {
         return LlamaSession.Config(
             nThreads = safeThreadCount,
             nCtx = config.llamaContextSize.coerceAtLeast(1),
-            nBatch = 512,
-            nUBatch = 512,
+            nBatch = config.llamaBatchSize.coerceAtLeast(1),
+            nUBatch = config.llamaUBatchSize.coerceAtLeast(1),
             nGpuLayers = config.llamaGpuLayers.coerceAtLeast(0),
-            useMmap = false,
-            flashAttention = false,
-            kvUnified = true,
-            offloadKqv = false
+            useMmap = config.llamaUseMmap,
+            flashAttention = config.llamaFlashAttention,
+            kvUnified = config.llamaKvUnified,
+            offloadKqv = config.llamaOffloadKqv
         )
     }
 

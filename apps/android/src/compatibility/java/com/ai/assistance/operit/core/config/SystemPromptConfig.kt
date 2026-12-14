@@ -288,19 +288,15 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     val packageSystemVisible =
         toolExposureMode == ToolExposureMode.FULL && enableTools && (toolVisibility["use_package"] ?: true)
     val packagesSection = StringBuilder()
-    if (packageSystemVisible) {
+    // 原生调用的目录由 use_package 的 schema 携带。
+    if (packageSystemVisible && !useToolCallApi) {
       packagesSection.appendLine(PackageDiscoveryCatalog.describe(
           context, packageManager, useEnglish, allowedPackageNames, allowedSkillNames, allowedMcpServerNames,
       ))
       // Information about using packages
       packagesSection.appendLine()
       packagesSection.appendLine("To use a package:")
-      // 原生模式不能混入 XML 调用示例，否则模型可能将激活请求作为普通正文输出。
-      packagesSection.appendLine(if (useToolCallApi) {
-          "Call the native use_package function with package_name set to a name from this catalog."
-      } else {
-          "<tool name=\"use_package\"><param name=\"package_name\">package_name_here</param></tool>"
-      })
+      packagesSection.appendLine("<tool name=\"use_package\"><param name=\"package_name\">package_name_here</param></tool>")
     }
 
     // Select appropriate template based on custom template or language preference
@@ -323,7 +319,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     // 动态会话计划（Goal / Tasks）移至 ConversationService 尾部动态注入，
     // 保证首条系统提示词在整场会话中字节级稳定，避免 manage_conversation_plan 更新击穿前缀缓存。
     val combinedGuidelines = workspaceGuidelines
-    val artifactPolicy = KiyoriArtifactStoragePolicy.prompt(context, useEnglish)
+    val artifactPolicy = if (enableTools) KiyoriArtifactStoragePolicy.prompt(context, useEnglish) else ""
     var prompt = templateToUse
         .replace("ACTIVE_PACKAGES_SECTION", if (enableTools) packagesSection.toString() else "")
 
@@ -383,7 +379,8 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
             prompt = prompt
                 .replace("TOOL_USAGE_GUIDELINES_SECTION", "")
                 .replace("PACKAGE_SYSTEM_GUIDELINES_SECTION", if (packageSystemVisible) packageGuidelines else "")
-                .replace("AVAILABLE_TOOLS_SECTION", "")
+                .replace("AVAILABLE_TOOLS_SECTION", if (useEnglish) SystemToolPrompts.memoryTools.categoryFooter
+                    else SystemToolPrompts.memoryToolsCn.categoryFooter)
         } else {
             prompt = prompt
                 .replace("TOOL_USAGE_GUIDELINES_SECTION", if (useEnglish) TOOL_USAGE_GUIDELINES_EN else TOOL_USAGE_GUIDELINES_CN)

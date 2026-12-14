@@ -99,6 +99,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
@@ -112,11 +113,126 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** 单轮对话内最多允许的连续自动恢复次数（纯思考告警、截断工具修复等）。 */
+internal const val MAX_CONSECUTIVE_RECOVERIES_PER_TURN = 3
+
+/** 单轮对话内 Provider 请求总次数上限；覆盖首轮、工具后续轮次与自动恢复轮次，防止无限计费。 */
+internal const val MAX_PROVIDER_HOPS_PER_TURN = 64
+
+/**
+ * 单次 sendMessage 回合的恢复预算。
+ *
+ * processStreamCompletion ↔ handleToolInvocation ↔ processToolResults 会相互递归并再次请求模型；
+ * 预算必须在每一层递归前显式检查，超限后由调用方终止并向上报错，而不是继续 silently retry。
+ */
+internal class ConversationTurnBudget(
+    val maxConsecutiveRecoveries: Int = MAX_CONSECUTIVE_RECOVERIES_PER_TURN,
+    val maxProviderHops: Int = MAX_PROVIDER_HOPS_PER_TURN,
+) {
+    init {
+        require(maxConsecutiveRecoveries >= 0) { "maxConsecutiveRecoveries must be >= 0" }
+        require(maxProviderHops >= 1) { "maxProviderHops must be >= 1" }
+    }
+
+    var consecutiveRecoveries: Int = 0
+        private set
+    var providerHops: Int = 0
+        private set
+
+    /** 只有在预算内才计入一次连续恢复；返回 false 表示本轮必须终止。 */
+    fun tryBeginRecovery(): Boolean {
+        if (consecutiveRecoveries >= maxConsecutiveRecoveries) return false
+        consecutiveRecoveries += 1
+        return true
+    }
+
+    /** 只有在预算内才计入一次 Provider 请求；返回 false 表示本轮必须终止。 */
+    fun tryBeginProviderHop(): Boolean {
+        if (providerHops >= maxProviderHops) return false
+        providerHops += 1
+        return true
+    }
+
+    /** 真实工具结果被模型消费说明任务在推进，连续恢复计数重新开始；总 hop 预算不重置。 */
+    fun onToolProgress() {
+        consecutiveRecoveries = 0
+    }
+}
+
+/** Prompt Hook 工具 schema 的纯逻辑编解码，供发送与估算路径共用并保留完整字段。 */
+internal object PromptHookToolSchemaCodec {
+    fun serialize(toolPrompts: List<ToolPrompt>?): List<Map<String, Any?>> {
+        return toolPrompts.orEmpty().map { tool ->
+            mapOf(
+                "categoryName" to "",
+                "name" to tool.name,
+                "description" to tool.description,
+                "parameters" to tool.parameters,
+                "details" to tool.details,
+                "notes" to tool.notes,
+                "parametersStructured" to
+                    tool.parametersStructured.orEmpty().map { parameter ->
+                        mapOf(
+                            "name" to parameter.name,
+                            "type" to parameter.type,
+                            "description" to parameter.description,
+                            "required" to parameter.required,
+                            "default" to parameter.default,
+                            "enumValues" to parameter.enumValues,
+                            "itemType" to parameter.itemType,
+                        )
+                    }
+            )
+        }
+    }
+
+    fun deserialize(toolItems: List<Map<String, Any?>>): List<ToolPrompt> {
+        return toolItems.mapNotNull { item ->
+            val name = item["name"] as? String ?: return@mapNotNull null
+            val description = item["description"] as? String ?: return@mapNotNull null
+            val parametersStructured = deserializeParameters(item["parametersStructured"])
+            ToolPrompt(
+                name = name,
+                description = description,
+                parameters = item["parameters"] as? String ?: "",
+                parametersStructured = parametersStructured.ifEmpty { null },
+                details = item["details"] as? String ?: "",
+                notes = item["notes"] as? String ?: ""
+            )
+        }
+    }
+
+    private fun deserializeParameters(value: Any?): List<ToolParameterSchema> {
+        val items = value as? List<*> ?: return emptyList()
+        return items.mapNotNull { item ->
+            val parameter = item as? Map<*, *> ?: return@mapNotNull null
+            val name = parameter["name"] as? String ?: return@mapNotNull null
+            val description = parameter["description"] as? String ?: return@mapNotNull null
+            val enumValues = (parameter["enumValues"] as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.takeIf { it.isNotEmpty() }
+            val itemType = (parameter["itemType"] as? String)?.takeIf { it.isNotBlank() }
+            ToolParameterSchema(
+                name = name,
+                type = parameter["type"] as? String ?: "string",
+                description = description,
+                required = parameter["required"] as? Boolean ?: true,
+                default = (parameter["default"] as? String) ?: parameter["default"]?.toString(),
+                enumValues = enumValues,
+                itemType = itemType,
+            )
+        }
+    }
+}
+
 /**
  * Enhanced AI service that provides advanced conversational capabilities by integrating various
  * components like tool execution, conversation management, user preferences, and problem library.
  */
-class EnhancedAIService private constructor(private val context: Context) {
+class EnhancedAIService private constructor(
+    private val context: Context,
+    internal val ownedChatId: String? = null,
+) {
     data class TurnTokenSnapshot(
         val inputTokens: Int,
         val outputTokens: Int,
@@ -152,16 +268,18 @@ class EnhancedAIService private constructor(private val context: Context) {
             return CHAT_INSTANCES[chatId]
                 ?: synchronized(CHAT_INSTANCES) {
                     CHAT_INSTANCES[chatId]
-                        ?: EnhancedAIService(appContext).also { CHAT_INSTANCES[chatId] = it }
+                        ?: EnhancedAIService(appContext, chatId).also { CHAT_INSTANCES[chatId] = it }
                 }
         }
 
-        fun releaseChatInstance(chatId: String) {
+        suspend fun releaseChatInstance(chatId: String) {
             val instance = CHAT_INSTANCES.remove(chatId) ?: return
-            runCatching {
-                instance.cancelConversation()
-            }.onFailure { e ->
-                AppLogger.e(TAG, "释放chat实例资源失败: chatId=$chatId", e)
+            withContext(NonCancellable) {
+                runCatching {
+                    instance.releaseResources()
+                }.onFailure { e ->
+                    AppLogger.e(TAG, "释放chat实例资源失败: chatId=$chatId", e)
+                }
             }
         }
 
@@ -391,6 +509,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val initMutex = Mutex()
     @Volatile private var isServiceManagerInitialized = false
+    private val releaseStarted = AtomicBoolean(false)
 
     // 添加ConversationService实例
     private val conversationService = ConversationService(context, CustomEmojiRepository.getInstance(context))
@@ -471,8 +590,10 @@ class EnhancedAIService private constructor(private val context: Context) {
         val providerRequestContext: ProviderRequestContext?,
         val subtaskExecution: SubtaskExecutionState? = null,
         var modelExecutionSnapshot: ModelExecutionSnapshot? = null,
+        val turnBudget: ConversationTurnBudget = ConversationTurnBudget(),
+        val foregroundServiceHeld: AtomicBoolean = AtomicBoolean(false),
     ) {
-        var emittedLength: Int = 0
+        val emittedLength: AtomicInteger = AtomicInteger(0)
         private val nextProviderHopOrdinal = AtomicInteger(0)
 
         fun nextProviderRequestContext(): ProviderRequestContext? {
@@ -911,6 +1032,46 @@ class EnhancedAIService private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * 完成最终请求历史的唯一投影点：当前轮 finalize 去重/合并全部结束后，再按 chatId 追加一次计划。
+     *
+     * 群组编排、子任务、无当前用户输入（自动续聊/纯工具尾轮）不得把计划附加到旧 USER 轮上。
+     * 真实发送与 estimateRequestWindowFromMemory 共用本函数，保证估算和请求看到相同历史。
+     */
+    private suspend fun buildFinalRequestHistory(
+        preparedHistory: List<PromptTurn>,
+        originalCurrentMessage: String,
+        finalizedCurrentMessage: String,
+        chatId: String?,
+        isGroupOrchestration: Boolean,
+        isSubTask: Boolean,
+    ): List<PromptTurn> {
+        val mergedHistory =
+            applyFinalizedCurrentUserTurn(
+                preparedHistory = preparedHistory,
+                originalCurrentMessage = originalCurrentMessage,
+                finalizedCurrentMessage = finalizedCurrentMessage
+            ).mergeAdjacentTurns { previous, current ->
+                previous.kind == PromptTurnKind.USER &&
+                    current.kind == PromptTurnKind.USER &&
+                    previous.toolName == current.toolName
+            }
+        if (chatId.isNullOrBlank() ||
+            isSubTask ||
+            isGroupOrchestration ||
+            originalCurrentMessage.isBlank() ||
+            finalizedCurrentMessage.isBlank()
+        ) {
+            return mergedHistory
+        }
+        val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
+        return conversationService.appendCurrentPlan(
+            history = mergedHistory,
+            chatId = chatId,
+            useEnglish = useEnglish,
+        )
+    }
+
     suspend fun estimateRequestWindowFromMemory(
         message: String,
         chatHistory: List<PromptTurn>,
@@ -1036,15 +1197,14 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
 
         val requestHistory =
-            applyFinalizedCurrentUserTurn(
+            buildFinalRequestHistory(
                 preparedHistory = finalPreparedHistory,
                 originalCurrentMessage = message,
-                finalizedCurrentMessage = finalProcessedInput
-            ).mergeAdjacentTurns { previous, current ->
-                previous.kind == PromptTurnKind.USER &&
-                    current.kind == PromptTurnKind.USER &&
-                    previous.toolName == current.toolName
-            }
+                finalizedCurrentMessage = finalProcessedInput,
+                chatId = chatId,
+                isGroupOrchestration = enableGroupOrchestrationHint,
+                isSubTask = isSubTask,
+            )
 
         return estimatePreparedRequestWindow(
             serviceForFunction = serviceForFunction,
@@ -1139,13 +1299,20 @@ class EnhancedAIService private constructor(private val context: Context) {
                             callbacks?.onSubtaskToolResult(recordJson)
                         }.also { if (reviewGate != null) it.restrictToReview() }
                     },
+                    turnBudget =
+                        ConversationTurnBudget(
+                            maxProviderHops =
+                                subtaskMaxToolCalls?.let { maximum ->
+                                    maxOf(MAX_PROVIDER_HOPS_PER_TURN, maximum + 2)
+                                } ?: MAX_PROVIDER_HOPS_PER_TURN
+                        ),
                 )
             registerExecutionContext(execContext)
             // 每个工具轮的 Provider 坐标从零开始；对外流包含此前所有轮次与工具文本。
             val outerCollector = this
             val countingCollector = object : StreamCollector<String> {
                 override suspend fun emit(value: String) {
-                    execContext.emittedLength += value.length
+                    execContext.emittedLength.addAndGet(value.length)
                     outerCollector.emit(value)
                 }
             }
@@ -1155,7 +1322,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 withContext(Dispatchers.IO) {
                     // 仅当会话首次启动时开启服务，并更新前台通知为“运行中”
                     if (!isSubTask) {
-                        startAiService(characterName, avatarUri)
+                        execContext.foregroundServiceHeld.set(startAiService(characterName, avatarUri))
                     }
 
                     // Update state to show we're processing
@@ -1295,15 +1462,14 @@ class EnhancedAIService private constructor(private val context: Context) {
                             retainedKinds = retainedReplayMetadataKinds,
                         )
                     val requestHistory =
-                        applyFinalizedCurrentUserTurn(
+                        buildFinalRequestHistory(
                             preparedHistory = finalPreparedHistory,
                             originalCurrentMessage = message,
-                            finalizedCurrentMessage = finalProcessedInput
-                        ).mergeAdjacentTurns { previous, current ->
-                            previous.kind == PromptTurnKind.USER &&
-                                current.kind == PromptTurnKind.USER &&
-                                previous.toolName == current.toolName
-                        }
+                            finalizedCurrentMessage = finalProcessedInput,
+                            chatId = chatId,
+                            isGroupOrchestration = enableGroupOrchestrationHint,
+                            isSubTask = isSubTask,
+                        )
                     execContext.conversationHistory.clear()
                     execContext.conversationHistory.addAll(requestHistory)
                     val preparedTokens = estimatePreparedRequestWindow(
@@ -1317,6 +1483,11 @@ class EnhancedAIService private constructor(private val context: Context) {
                         reviewGate(modelSnapshot.config, preparedTokens)
                     }
                     
+                    if (!execContext.turnBudget.tryBeginProviderHop()) {
+                        throw IllegalStateException(
+                            "本轮模型请求次数已达上限（${execContext.turnBudget.maxProviderHops}），已停止继续请求以免重复计费。"
+                        )
+                    }
                     // 使用新的Stream API
                     AppLogger.d(TAG, "sendMessage请求前准备耗时: ${tAfterGetTools - startTime}ms, 流式输出: $stream")
                     val requestStartTime = messageTimingNow()
@@ -1378,7 +1549,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     var lastLogTime = messageTimingNow()
 
                     coroutineScope {
-                        val roundStartLength = execContext.emittedLength
+                        val roundStartLength = execContext.emittedLength.get()
                         var generationCompleted = false
                         try {
                             responseStream.collectWithRevisionRelay(
@@ -1504,7 +1675,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                     _inputProcessingState.value =
                             InputProcessingState.Error(message = context.getString(R.string.enhanced_error_with_message, e.message ?: ""))
                 }
-                if (!isSubTask) stopAiService()
                 throw e
             } finally {
                 try {
@@ -1564,7 +1734,13 @@ class EnhancedAIService private constructor(private val context: Context) {
                         }
                     } finally {
                         withContext(NonCancellable) {
-                            releaseModelExecutionSnapshot(execContext)
+                            try {
+                                releaseModelExecutionSnapshot(execContext)
+                            } finally {
+                                if (!isSubTask) {
+                                    releaseForegroundService(execContext, characterName, avatarUri)
+                                }
+                            }
                         }
                     }
                 }
@@ -1642,6 +1818,8 @@ class EnhancedAIService private constructor(private val context: Context) {
             } else {
                 content
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // 如果流处理失败，返回原始内容并记录错误
             AppLogger.e(TAG, "增强工具检测失败: ${e.message}", e)
@@ -2044,6 +2222,11 @@ class EnhancedAIService private constructor(private val context: Context) {
                                         R.string.enhanced_pure_thinking_only_warning
                                 )
                         )
+                if (!context.turnBudget.tryBeginRecovery()) {
+                    throw IllegalStateException(
+                        "连续自动恢复次数已达上限（${context.turnBudget.maxConsecutiveRecoveries}），已停止继续请求以免重复计费。"
+                    )
+                }
                 val warningDisplayContent = "\n$pureThinkingWarning"
                 context.roundManager.appendContent(warningDisplayContent)
                 collector.emit(warningDisplayContent)
@@ -2162,6 +2345,11 @@ class EnhancedAIService private constructor(private val context: Context) {
                                         R.string.enhanced_truncated_tool_call_warning
                                 )
                         )
+                if (!context.turnBudget.tryBeginRecovery()) {
+                    throw IllegalStateException(
+                        "连续自动恢复次数已达上限（${context.turnBudget.maxConsecutiveRecoveries}），已停止继续请求以免重复计费。"
+                    )
+                }
                 val warningDisplayContent = "\n$warningStatus"
                 context.roundManager.appendContent(warningDisplayContent)
                 collector.emit(warningDisplayContent)
@@ -2281,7 +2469,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                             )
                         )
                 }
-                stopAiService(characterName, avatarUri)
             }
             // processStreamCompletion 属于主响应流；这里吞错或改写为 Idle 会让消息层把失败回合
             // 收成空白 Completed。
@@ -2324,7 +2511,7 @@ class EnhancedAIService private constructor(private val context: Context) {
         }
 
         if (enableMemoryAutoUpdate && !isSubTask && content.isNotBlank()) {
-            runCatching {
+            try {
                 val currentChatId = chatId?.takeIf { it.isNotBlank() }
                 val profileId =
                     memorySpaceIdOverride?.takeIf { it.isNotBlank() }
@@ -2338,7 +2525,9 @@ class EnhancedAIService private constructor(private val context: Context) {
                             triggerMessageTimestamp = System.currentTimeMillis()
                         )
                 }
-            }.onFailure { e ->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 AppLogger.e(TAG, "自动保存长期记忆候选入队失败", e)
                 onNonFatalError(
                     this@EnhancedAIService.context.getString(
@@ -2351,7 +2540,6 @@ class EnhancedAIService private constructor(private val context: Context) {
 
         if (!isSubTask) {
             notifyReplyCompleted(chatId, characterName, avatarUri, notifyReplyOverride)
-            stopAiService(characterName, avatarUri)
         }
     }
 
@@ -2447,6 +2635,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     chatModelConfigIdOverride, chatModelIndexOverride, memorySpaceIdOverride, stream, enableGroupOrchestrationHint,
                     disableWarning = disableWarning,
                     toolSubtreeTrace = toolSubtreeTrace,
+                    toolInvocations = uniqueToolInvocations,
                 )
             } else if (!toolResultOverrideMessage.isNullOrEmpty()) {
                 AppLogger.d(TAG, "0工具路由命中，使用覆盖消息继续请求AI。")
@@ -2527,11 +2716,16 @@ class EnhancedAIService private constructor(private val context: Context) {
             toolResultMessageOverride: String? = null,
             disableWarning: Boolean = false,
             toolSubtreeTrace: ToolSubtreeTrace,
+            toolInvocations: List<ToolInvocation> = emptyList(),
     ) {
         val startTime = messageTimingNow()
         if (context.subtaskExecution?.isStopped() == true) {
             context.isConversationActive.set(false)
             return
+        }
+        if (results.isNotEmpty()) {
+            // 真实工具结果说明模型正在推进任务，重置"连续恢复"计数；总请求上限仍由预算约束。
+            context.turnBudget.onToolProgress()
         }
         val toolNames = results.joinToString(", ") { it.toolName }
         val modelSnapshot = getModelExecutionSnapshot(
@@ -2540,8 +2734,22 @@ class EnhancedAIService private constructor(private val context: Context) {
         // 并行工具完成期间媒体池可能淘汰早先结果；在结构预算前最后核对，保留完整失败信封。
         val mediaInputs = ModelMediaInputCapabilities.resolve(modelSnapshot.config)
         val resultsForModel = results.map { ToolExecutionManager.projectMediaResult(it, mediaInputs) }
+        // 与 ToolExecutionManager 的实时结果发布使用同一调用身份；稳定标签/重放属性因此不再
+        // 依赖随机后缀或结果数组位置，重载历史后前缀保持一致。
+        val replayIdentities =
+            toolInvocations.map { invocation ->
+                ConversationMarkupManager.ToolResultReplayIdentity(
+                    providerToolName = invocation.tool.name,
+                    providerCallId = invocation.providerCallId,
+                    providerResultTerminal = true,
+                )
+            }
         val rawToolResultMessage =
-            toolResultMessageOverride ?: ConversationMarkupManager.buildBoundedToolResultMessage(resultsForModel)
+            toolResultMessageOverride
+                ?: ConversationMarkupManager.buildBoundedToolResultMessage(
+                    resultsForModel,
+                    replayIdentities,
+                )
         // 普通工具结果已在 XML 构建层完成结构化预算；这里仅断言调用方没有绕过该合同，
         // 不能再按字符截断并把不完整的工具协议提交给 Provider。
         check(rawToolResultMessage.length <= ToolExecutionLimits.MAX_FINAL_TOOL_RESULT_MESSAGE_CHARS) {
@@ -2639,9 +2847,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                 )
                 onTokenLimitExceeded?.invoke()
                 context.isConversationActive.set(false)
-                if (!isSubTask) {
-                    stopAiService(characterName, avatarUri)
-                }
                 // 关键修复：在触发总结后，直接返回，因为后续流程将由回调处理
                 return
             }
@@ -2657,6 +2862,11 @@ class EnhancedAIService private constructor(private val context: Context) {
         // 使用新的Stream API处理工具执行结果
         withContext(Dispatchers.IO) {
             try {
+                if (!context.turnBudget.tryBeginProviderHop()) {
+                    throw IllegalStateException(
+                        "本轮模型请求次数已达上限（${context.turnBudget.maxProviderHops}），已停止继续请求以免重复计费。"
+                    )
+                }
                 // 发送消息并获取响应流
                 val aiStartTime = messageTimingNow()
                 val generationTracker = generationSpeedMonitor.start(stream, ::messageTimingNow)
@@ -2709,7 +2919,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 var isFirstChunk = true
 
                 coroutineScope {
-                    val roundStartLength = context.emittedLength
+                    val roundStartLength = context.emittedLength.get()
                     var generationCompleted = false
                     try {
                         responseStream.collectWithRevisionRelay(
@@ -2929,6 +3139,22 @@ class EnhancedAIService private constructor(private val context: Context) {
     }
 
     /**
+     * 仅重置本会话实例持有的服务计数。
+     *
+     * 供 TokenStatisticsDelegate 按 chatId 重置使用，不能调用会遍历全局 CHAT_INSTANCES 的
+     * [resetTokenCounters]。
+     */
+    fun resetOwnedTokenCounters() {
+        initScope.launch {
+            runCatching {
+                multiServiceManager.resetAllTokenCounters()
+            }.onFailure { e ->
+                AppLogger.e(TAG, "重置本会话token计数器失败", e)
+            }
+        }
+    }
+
+    /**
      * 重置指定功能类型或所有功能类型的token计数器
      * @param functionType 功能类型，如果为null则重置所有功能类型
      */
@@ -3118,62 +3344,13 @@ class EnhancedAIService private constructor(private val context: Context) {
     private fun serializePromptHookToolPrompts(
         toolPrompts: List<ToolPrompt>?
     ): List<Map<String, Any?>> {
-        return toolPrompts.orEmpty().map { tool ->
-            mapOf(
-                "categoryName" to "",
-                "name" to tool.name,
-                "description" to tool.description,
-                "parameters" to tool.parameters,
-                "details" to tool.details,
-                "notes" to tool.notes,
-                "parametersStructured" to
-                    tool.parametersStructured.orEmpty().map { parameter ->
-                        mapOf(
-                            "name" to parameter.name,
-                            "type" to parameter.type,
-                            "description" to parameter.description,
-                            "required" to parameter.required,
-                            "default" to parameter.default
-                        )
-                    }
-            )
-        }
+        return PromptHookToolSchemaCodec.serialize(toolPrompts)
     }
 
     private fun deserializePromptHookToolPrompts(
         toolItems: List<Map<String, Any?>>
     ): List<ToolPrompt> {
-        return toolItems.mapNotNull { item ->
-            val name = item["name"] as? String ?: return@mapNotNull null
-            val description = item["description"] as? String ?: return@mapNotNull null
-            val parametersStructured = deserializePromptHookToolParameters(item["parametersStructured"])
-            ToolPrompt(
-                name = name,
-                description = description,
-                parameters = item["parameters"] as? String ?: "",
-                parametersStructured = parametersStructured.ifEmpty { null },
-                details = item["details"] as? String ?: "",
-                notes = item["notes"] as? String ?: ""
-            )
-        }
-    }
-
-    private fun deserializePromptHookToolParameters(
-        value: Any?
-    ): List<ToolParameterSchema> {
-        val items = value as? List<*> ?: return emptyList()
-        return items.mapNotNull { item ->
-            val parameter = item as? Map<*, *> ?: return@mapNotNull null
-            val name = parameter["name"] as? String ?: return@mapNotNull null
-            val description = parameter["description"] as? String ?: return@mapNotNull null
-            ToolParameterSchema(
-                name = name,
-                type = parameter["type"] as? String ?: "string",
-                description = description,
-                required = parameter["required"] as? Boolean ?: true,
-                default = (parameter["default"] as? String) ?: parameter["default"]?.toString()
-            )
-        }
+        return PromptHookToolSchemaCodec.deserialize(toolItems)
     }
 
     private fun applyToolPromptComposeHooksToAvailableTools(
@@ -3237,10 +3414,39 @@ class EnhancedAIService private constructor(private val context: Context) {
         currentResponseCallback = null
         currentCompleteCallback = null
 
-        // 停止AI服务并关闭屏幕常亮
-        stopAiService()
+        // 前台服务引用由所属 sendMessage 回合的 finally 配对释放；空闲 cancel 不能误减。
 
         AppLogger.d(TAG, "Conversation cancellation complete")
+    }
+
+    /**
+     * 释放单个会话实例持有的全部资源；只执行一次，可由删除/清空/服务生命周期重复调用。
+     *
+     * 先取消流、工具子任务和已登记执行上下文，再回收 MultiServiceManager 中的服务缓存；
+     * 活跃租约会在其 finally 关闭时由管理器释放本地模型句柄。
+     */
+    private suspend fun releaseResources() {
+        if (!releaseStarted.compareAndSet(false, true)) return
+        invalidateAllExecutionContexts("releaseChatInstance")
+        cancelAllToolExecutions()
+        runCatching {
+            multiServiceManager.cancelAllStreaming()
+        }.onFailure { e ->
+            AppLogger.e(TAG, "释放chat实例时取消流失败", e)
+        }
+        runCatching {
+            multiServiceManager.refreshAllServices()
+        }.onFailure { e ->
+            AppLogger.e(TAG, "释放chat实例时回收服务失败", e)
+        }
+        _inputProcessingState.value = InputProcessingState.Idle
+        _perRequestTokenCounts.value = null
+        generationSpeedMonitor.clear()
+        currentResponseCallback = null
+        currentCompleteCallback = null
+        toolProcessingScope.coroutineContext[Job]?.cancel()
+        initScope.cancel()
+        AppLogger.d(TAG, "已释放chat实例资源: chatId=$ownedChatId")
     }
 
     /** Cancel all tool executions */
@@ -3408,9 +3614,11 @@ class EnhancedAIService private constructor(private val context: Context) {
 
     // --- Service Lifecycle Management ---
 
-    /** 启动或更新前台服务为“AI 正在运行”状态，以保持应用活跃 */
-    private fun startAiService(characterName: String? = null, avatarUri: String? = null) {
-        val refCount = FOREGROUND_REF_COUNT.incrementAndGet()
+    /**
+     * 启动或更新前台服务为“AI 正在运行”状态，以保持应用活跃。
+     * @return 只有实际占用了一次前台引用时才返回 true，调用方必须在回合 finally 中配对释放。
+     */
+    private fun startAiService(characterName: String? = null, avatarUri: String? = null): Boolean {
         val appInForeground = ActivityLifecycleManager.getCurrentActivity() != null
         val alwaysListeningEnabled = runCatching {
             runBlocking { WakeWordPreferences(context).alwaysListeningEnabledFlow.first() }
@@ -3424,8 +3632,9 @@ class EnhancedAIService private constructor(private val context: Context) {
             !externalHttpEnabled
         ) {
             AppLogger.d(TAG, "应用不在前台，跳过启动 AIForegroundService")
-            return
+            return false
         }
+        val refCount = FOREGROUND_REF_COUNT.incrementAndGet()
         try {
             val updateIntent = Intent(context, AIForegroundService::class.java).apply {
                 putExtra(AIForegroundService.EXTRA_STATE, AIForegroundService.STATE_RUNNING)
@@ -3443,6 +3652,18 @@ class EnhancedAIService private constructor(private val context: Context) {
 
         if (refCount == 1) {
             ActivityLifecycleManager.checkAndApplyKeepScreenOn(true)
+        }
+        return true
+    }
+
+    /** 与 startAiService 的返回值配对；成功、失败、取消及空闲路径都不会重复减计数。 */
+    private fun releaseForegroundService(
+        context: MessageExecutionContext,
+        characterName: String? = null,
+        avatarUri: String? = null,
+    ) {
+        if (context.foregroundServiceHeld.compareAndSet(true, false)) {
+            stopAiService(characterName, avatarUri)
         }
     }
 

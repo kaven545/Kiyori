@@ -202,7 +202,7 @@ fun GlobalDisplaySettingsScreen(
                                     onClick = {
                                         scope.launch {
                                             displayPreferencesManager.saveDisplaySettings(globalUserName = userNameInput)
-                                            feedback.show(resources.getString(R.string.theme_saved))
+                                            feedback.show(resources.getString(R.string.settings_saved_message))
                                         }
                                     },
                                 ) {
@@ -306,6 +306,7 @@ fun GlobalDisplaySettingsScreen(
                     title = stringResource(R.string.enable_reply_notification_sound),
                     description = stringResource(R.string.enable_reply_notification_sound_description),
                     checked = enableReplyNotificationSound,
+                    enabled = enableReplyNotification,
                     onCheckedChange = {
                         scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationSound = it) }
                     },
@@ -315,6 +316,7 @@ fun GlobalDisplaySettingsScreen(
                     title = stringResource(R.string.enable_reply_notification_vibration),
                     description = stringResource(R.string.enable_reply_notification_vibration_description),
                     checked = enableReplyNotificationVibration,
+                    enabled = enableReplyNotification,
                     onCheckedChange = {
                         scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationVibration = it) }
                     },
@@ -490,26 +492,28 @@ fun GlobalDisplaySettingsScreen(
                         scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotFormat = fmt) }
                     },
                 )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSliderRow(
-                    title = stringResource(id = R.string.global_display_image_quality),
-                    value = qualitySliderValue,
-                    valueRange = 50f..100f,
-                    valueLabel = "${qualitySliderValue.roundToInt()}%",
-                    defaultValue = 75f,
-                    onValueChange = { qualitySliderValue = it.roundToInt().toFloat() },
-                    onValueChangeFinished = { committed ->
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(
-                                screenshotQuality = committed.roundToInt().coerceIn(50, 100),
-                            )
-                        }
-                    },
-                    onReset = {
-                        qualitySliderValue = 75f
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotQuality = 75) }
-                    },
-                )
+                if (normalizedFormat == "JPG") {
+                    KiyoriSettingsSectionDivider()
+                    KiyoriSettingsSliderRow(
+                        title = stringResource(id = R.string.global_display_image_quality),
+                        value = qualitySliderValue,
+                        valueRange = 50f..100f,
+                        valueLabel = "${qualitySliderValue.roundToInt()}%",
+                        defaultValue = 75f,
+                        onValueChange = { qualitySliderValue = it.roundToInt().toFloat() },
+                        onValueChangeFinished = { committed ->
+                            scope.launch {
+                                displayPreferencesManager.saveDisplaySettings(
+                                    screenshotQuality = committed.roundToInt().coerceIn(50, 100),
+                                )
+                            }
+                        },
+                        onReset = {
+                            qualitySliderValue = 75f
+                            scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotQuality = 75) }
+                        },
+                    )
+                }
                 KiyoriSettingsSectionDivider()
                 KiyoriSettingsSliderRow(
                     title = stringResource(id = R.string.global_display_resolution_scale),
@@ -561,7 +565,7 @@ fun GlobalDisplaySettingsScreen(
                                         onClick = {
                                             scope.launch {
                                                 androidPermissionPreferences.saveCustomSuCommand(customSuCommandInput)
-                                                feedback.show(resources.getString(R.string.theme_saved))
+                                                feedback.show(resources.getString(R.string.settings_saved_message))
                                             }
                                         },
                                     ) {

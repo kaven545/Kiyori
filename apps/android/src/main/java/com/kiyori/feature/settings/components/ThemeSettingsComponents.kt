@@ -147,7 +147,7 @@ fun PresetColorItem(color: Color, onSelect: (Color) -> Unit) {
         modifier = Modifier.size(40.dp)
             .clip(CircleShape)
             .background(color)
-            .border(1.dp, Color.White, CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
             .clickable { onSelect(color) }
     )
 }

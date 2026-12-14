@@ -2,6 +2,7 @@ package com.kiyori.runtime.api.chat.llmprovider
 
 import android.content.Context
 import com.ai.assistance.operit.api.chat.llmprovider.OpenAIProvider
+import com.ai.assistance.operit.api.chat.llmprovider.ProviderToolResultCallMatcher
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.data.model.ModelParameter
@@ -276,7 +277,7 @@ open class DeepseekProvider(
                     if (!queuedAssistantToolText.isNullOrBlank()) {
                         put("content", buildContentField(context, queuedAssistantToolText!!))
                     } else {
-                        put("content", null)
+                        put("content", JSONObject.NULL)
                     }
                     put("tool_calls", queuedToolCalls)
                 }
@@ -398,10 +399,13 @@ open class DeepseekProvider(
                                     },
                                 boundary = "deepseek_tool_result",
                             )
-                            val pendingCallIds = openToolCallIds.toList()
-                            repeat(resultsList.size) { index ->
-                                val result = resultsList[index]
-                                val resultCallId = result.callId ?: pendingCallIds[index]
+                            resultsList.forEach { result ->
+                                val resultCallId =
+                                    ProviderToolResultCallMatcher.takePendingCallId(
+                                        openCallIds = openToolCallIds,
+                                        providerCallId = result.callId,
+                                        boundary = "deepseek_tool_result",
+                                    )
                                 messagesArray.put(
                                     JSONObject().apply {
                                         put("role", "tool")
@@ -409,9 +413,6 @@ open class DeepseekProvider(
                                         put("content", result.content)
                                     }
                                 )
-                            }
-                            repeat(resultsList.size) {
-                                openToolCallIds.removeAt(0)
                             }
                             if (textContent.isNotEmpty()) {
                                 toolHistoryState.requireClosed("deepseek_tool_result_text_boundary")

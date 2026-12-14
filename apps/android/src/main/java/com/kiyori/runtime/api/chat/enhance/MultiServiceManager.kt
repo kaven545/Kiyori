@@ -221,8 +221,13 @@ class MultiServiceManager(
         expectedModelIndex: Int,
         currentConfig: ModelConfigData
     ): Boolean {
+        // currentKeyIndex 是 MultiApiKeyProvider 每次取 Key 后持久化的轮询游标，不是服务构造
+        // 输入：provider 每次 getApiKey() 都重新读取 DataStore，因此游标变化不能使缓存服务失效，
+        // 否则多 Key 模式下每次请求都会重建并释放仍被租约使用的服务实例。
+        val cachedConfig = cachedService.modelConfig.copy(currentKeyIndex = 0)
+        val persistedConfig = currentConfig.copy(currentKeyIndex = 0)
         return !cachedService.leaseState.retired && !cachedService.leaseState.released &&
-                cachedService.modelConfig == currentConfig &&
+                cachedConfig == persistedConfig &&
                 cachedService.modelConfig.id == expectedConfigId &&
                 cachedService.modelIndex == expectedModelIndex
     }

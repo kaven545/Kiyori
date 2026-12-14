@@ -69,10 +69,15 @@ import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.ModelConfigSaveCoordinator
+import com.kiyori.feature.settings.RegisterModelConfigSaveAction
+import com.kiyori.feature.settings.rememberModelConfigSaveCoordinator
+import com.kiyori.feature.settings.sections.ModelConfigInputPolicy
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -80,6 +85,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private const val CONTEXT_SUMMARY_LOG_TAG = "ContextSummarySettings"
 
@@ -94,6 +101,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollState = rememberScrollState()
     val resetHistoryDoneMessage = stringResource(R.string.context_reset_history_done)
+    val saveCoordinator = rememberModelConfigSaveCoordinator()
 
     var maxImageHistoryUserTurnsInput by remember { mutableStateOf("") }
     var maxMediaHistoryUserTurnsInput by remember { mutableStateOf("") }
@@ -135,7 +143,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     var maxContextLengthInput by remember(currentConfig?.id) {
         mutableStateOf(formatFloatValue(currentConfig?.maxContextLength))
     }
-    var contextError by remember { mutableStateOf<String?>(null) }
+    var contextError by remember(currentConfig?.id) { mutableStateOf<String?>(null) }
 
     var enableSummary by remember(currentConfig?.id) {
         mutableStateOf(currentConfig?.enableSummary ?: false)
@@ -156,28 +164,53 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     var summaryTokenLimitInput by remember(currentConfig?.id) { mutableStateOf(formatFloatValue(currentConfig?.summaryTokenLimit)) }
     LaunchedEffect(currentConfig?.id, currentConfig?.summaryTriggerMode, currentConfig?.summaryTokenLimit) {
         useAbsoluteSummaryThreshold = currentConfig?.summaryTriggerMode == SummaryTriggerMode.TOKENS
-        summaryTokenLimitInput = formatFloatValue(currentConfig?.summaryTokenLimit)
+        if (
+            ModelConfigInputPolicy.parseDecimal(summaryTokenLimitInput) !=
+                currentConfig?.summaryTokenLimit
+        ) {
+            summaryTokenLimitInput = formatFloatValue(currentConfig?.summaryTokenLimit)
+        }
     }
-    var summaryError by remember { mutableStateOf<String?>(null) }
+    var summaryError by remember(currentConfig?.id) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(currentConfig?.id, currentConfig?.contextLength) {
-        contextLengthInput = formatFloatValue(currentConfig?.contextLength)
+        if (
+            ModelConfigInputPolicy.parseDecimal(contextLengthInput) !=
+                currentConfig?.contextLength
+        ) {
+            contextLengthInput = formatFloatValue(currentConfig?.contextLength)
+        }
     }
     LaunchedEffect(currentConfig?.id, currentConfig?.maxContextLength) {
-        maxContextLengthInput = formatFloatValue(currentConfig?.maxContextLength)
+        if (
+            ModelConfigInputPolicy.parseDecimal(maxContextLengthInput) !=
+                currentConfig?.maxContextLength
+        ) {
+            maxContextLengthInput = formatFloatValue(currentConfig?.maxContextLength)
+        }
     }
     LaunchedEffect(currentConfig?.id, currentConfig?.enableSummary) {
         enableSummary = currentConfig?.enableSummary ?: false
     }
     LaunchedEffect(currentConfig?.id, currentConfig?.summaryTokenThreshold) {
-        summaryTokenThresholdInput = formatFloatValue(currentConfig?.summaryTokenThreshold)
+        if (
+            ModelConfigInputPolicy.parseDecimal(summaryTokenThresholdInput) !=
+                currentConfig?.summaryTokenThreshold
+        ) {
+            summaryTokenThresholdInput = formatFloatValue(currentConfig?.summaryTokenThreshold)
+        }
     }
     LaunchedEffect(currentConfig?.id, currentConfig?.enableSummaryByMessageCount) {
         enableSummaryByMessageCount = currentConfig?.enableSummaryByMessageCount ?: false
     }
     LaunchedEffect(currentConfig?.id, currentConfig?.summaryMessageCountThreshold) {
-        summaryMessageCountThresholdInput =
-            currentConfig?.summaryMessageCountThreshold?.toString().orEmpty()
+        if (
+            summaryMessageCountThresholdInput.toIntOrNull() !=
+                currentConfig?.summaryMessageCountThreshold
+        ) {
+            summaryMessageCountThresholdInput =
+                currentConfig?.summaryMessageCountThreshold?.toString().orEmpty()
+        }
     }
     LaunchedEffect(currentConfig?.id, currentConfig?.summaryCustomRules) {
         summaryCustomRulesInput = currentConfig?.summaryCustomRules.orEmpty()
@@ -194,6 +227,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
 
     var showResetHistoryDialog by remember { mutableStateOf(false) }
     var historyError by remember { mutableStateOf<String?>(null) }
+    val configSaveMutex = remember { Mutex() }
+    val historySaveMutex = remember { Mutex() }
 
     val currentConfigDisplayName = remember(currentConfig, currentChatConfigId) {
         buildBoundConfigDisplayName(currentConfig, currentChatConfigId)
@@ -213,6 +248,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
             )
         },
         modelConfigManager = modelConfigManager,
+        saveCoordinator = saveCoordinator,
+        saveMutex = configSaveMutex,
         errorValidContextLength = errorValidContextLength,
         errorValidMaxContextLength = errorValidMaxContextLength,
         errorSaveFailed = errorSaveFailed,
@@ -230,6 +267,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
             savedMaxImageHistoryUserTurns to savedMaxMediaHistoryUserTurns
         },
         apiPreferences = apiPreferences,
+        saveCoordinator = saveCoordinator,
+        saveMutex = historySaveMutex,
         errorSaveFailed = errorSaveFailed,
         onHistoryErrorChange = { historyError = it }
     )
@@ -267,6 +306,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                     currentConfig = currentConfig,
                     summaryCustomRulesInputProvider = { summaryCustomRulesInput },
                     modelConfigManager = modelConfigManager,
+                    saveCoordinator = saveCoordinator,
+                    saveMutex = configSaveMutex,
                     errorSaveFailed = errorSaveFailed,
                     onSummaryErrorChange = { summaryError = it }
                 )
@@ -337,15 +378,19 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                         showResetHistoryDialog = false
                         scope.launch {
                             try {
-                                historyError = null
-                                apiPreferences.resetHistoryRetentionSettings()
-                                maxImageHistoryUserTurnsInput =
-                                    apiPreferences.maxImageHistoryUserTurnsFlow.first().toString()
-                                maxMediaHistoryUserTurnsInput =
-                                    apiPreferences.maxMediaHistoryUserTurnsFlow.first().toString()
+                                historySaveMutex.withLock {
+                                    historyError = null
+                                    apiPreferences.resetHistoryRetentionSettings()
+                                    maxImageHistoryUserTurnsInput =
+                                        apiPreferences.maxImageHistoryUserTurnsFlow.first().toString()
+                                    maxMediaHistoryUserTurnsInput =
+                                        apiPreferences.maxMediaHistoryUserTurnsFlow.first().toString()
+                                }
                                 snackbarHostState.showSnackbar(
                                     resetHistoryDoneMessage
                                 )
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 AppLogger.e(
                                     CONTEXT_SUMMARY_LOG_TAG,
@@ -379,6 +424,8 @@ private fun ContextSummaryAutoSaveEffects(
     contextInputsProvider: () -> Pair<String, String>,
     summaryInputsProvider: () -> List<Any>,
     modelConfigManager: ModelConfigManager,
+    saveCoordinator: ModelConfigSaveCoordinator,
+    saveMutex: Mutex,
     errorValidContextLength: String,
     errorValidMaxContextLength: String,
     errorSaveFailed: String,
@@ -390,138 +437,151 @@ private fun ContextSummaryAutoSaveEffects(
 ) {
     val latestConfig by rememberUpdatedState(currentConfig)
 
+    fun contextErrorText(error: ModelConfigInputPolicy.ContextSettingsInputError): String =
+        when (error) {
+            ModelConfigInputPolicy.ContextSettingsInputError.INVALID_CONTEXT_LENGTH ->
+                errorValidContextLength
+            ModelConfigInputPolicy.ContextSettingsInputError.INVALID_MAX_CONTEXT_LENGTH ->
+                errorValidMaxContextLength
+        }
+
+    fun summaryErrorText(error: ModelConfigInputPolicy.SummarySettingsInputError): String =
+        when (error) {
+            ModelConfigInputPolicy.SummarySettingsInputError.INVALID_RATIO_THRESHOLD ->
+                errorSummaryThresholdRange
+            ModelConfigInputPolicy.SummarySettingsInputError.INVALID_ABSOLUTE_THRESHOLD ->
+                errorAbsoluteThresholdRange
+            ModelConfigInputPolicy.SummarySettingsInputError.INVALID_MESSAGE_COUNT ->
+                errorValidMessageCount
+        }
+
+    suspend fun persistContext(configSnapshot: ModelConfigData?) {
+        val configId = configSnapshot?.id ?: return
+        saveMutex.withLock {
+            val (contextText, maxText) = contextInputsProvider()
+            val current = modelConfigManager.getModelConfig(configId) ?: return@withLock
+            when (
+                val resolution =
+                    ModelConfigInputPolicy.resolveContextSettings(
+                        contextText = contextText,
+                        maxText = maxText,
+                        current = current,
+                    )
+            ) {
+                ModelConfigInputPolicy.ContextSettingsResolution.NoOp -> {
+                    onContextErrorChange(null)
+                }
+                is ModelConfigInputPolicy.ContextSettingsResolution.Invalid -> {
+                    onContextErrorChange(contextErrorText(resolution.error))
+                }
+                is ModelConfigInputPolicy.ContextSettingsResolution.Persist -> {
+                    try {
+                        modelConfigManager.updateContextSettings(
+                            configId = current.id,
+                            contextLength = resolution.contextLength,
+                            maxContextLength = resolution.maxContextLength,
+                            enableMaxContextMode = false
+                        )
+                        onContextErrorChange(null)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.e(
+                            CONTEXT_SUMMARY_LOG_TAG,
+                            "Failed to save context window settings",
+                            e,
+                        )
+                        onContextErrorChange(errorSaveFailed)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun persistSummary(configSnapshot: ModelConfigData?) {
+        val configId = configSnapshot?.id ?: return
+        saveMutex.withLock {
+            val inputs = summaryInputsProvider()
+            val enableSummary = inputs[0] as Boolean
+            val summaryTokenThresholdInput = inputs[1] as String
+            val enableSummaryByMessageCount = inputs[2] as Boolean
+            val summaryMessageCountThresholdInput = inputs[3] as String
+            val useAbsoluteSummaryThreshold = inputs[4] as Boolean
+            val summaryTokenLimitInput = inputs[5] as String
+            val current = modelConfigManager.getModelConfig(configId) ?: return@withLock
+            when (
+                val resolution =
+                    ModelConfigInputPolicy.resolveSummarySettings(
+                        enableSummary = enableSummary,
+                        summaryTokenThresholdText = summaryTokenThresholdInput,
+                        enableSummaryByMessageCount = enableSummaryByMessageCount,
+                        summaryMessageCountThresholdText = summaryMessageCountThresholdInput,
+                        useAbsoluteSummaryThreshold = useAbsoluteSummaryThreshold,
+                        summaryTokenLimitText = summaryTokenLimitInput,
+                        current = current,
+                    )
+            ) {
+                ModelConfigInputPolicy.SummarySettingsResolution.NoOp -> {
+                    onSummaryErrorChange(null)
+                }
+                is ModelConfigInputPolicy.SummarySettingsResolution.Invalid -> {
+                    onSummaryErrorChange(summaryErrorText(resolution.error))
+                }
+                is ModelConfigInputPolicy.SummarySettingsResolution.Persist -> {
+                    try {
+                        modelConfigManager.updateSummarySettings(
+                            configId = current.id,
+                            enableSummary = resolution.enableSummary,
+                            summaryTokenThreshold = resolution.summaryTokenThreshold,
+                            summaryTriggerMode = resolution.summaryTriggerMode,
+                            summaryTokenLimit = resolution.summaryTokenLimit,
+                            enableSummaryByMessageCount = resolution.enableSummaryByMessageCount,
+                            summaryMessageCountThreshold = resolution.summaryMessageCountThreshold
+                        )
+                        onSummaryErrorChange(null)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.e(
+                            CONTEXT_SUMMARY_LOG_TAG,
+                            "Failed to save automatic summary settings",
+                            e,
+                        )
+                        onSummaryErrorChange(errorSaveFailed)
+                    }
+                }
+            }
+        }
+    }
+
+    val configId = currentConfig?.id
+    if (configId != null) {
+        RegisterModelConfigSaveAction(
+            coordinator = saveCoordinator,
+            key = "context-summary:context:$configId"
+        ) { persistContext(currentConfig) }
+        RegisterModelConfigSaveAction(
+            coordinator = saveCoordinator,
+            key = "context-summary:summary:$configId"
+        ) { persistSummary(currentConfig) }
+    }
+
     LaunchedEffect(currentConfig?.id) {
-        val configId = currentConfig?.id ?: return@LaunchedEffect
+        if (currentConfig?.id == null) return@LaunchedEffect
         snapshotFlow { contextInputsProvider() }
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest { (contextText, maxText) ->
-                val contextValue = contextText.toFloatOrNull()
-                val maxValue = maxText.toFloatOrNull()
-                when {
-                    contextValue == null || !contextValue.isFinite() || contextValue <= 0f ->
-                        onContextErrorChange(errorValidContextLength)
-                    maxValue == null || !maxValue.isFinite() || maxValue < contextValue ->
-                        onContextErrorChange(errorValidMaxContextLength)
-                    else -> {
-                        val current = latestConfig ?: return@collectLatest
-                        if (current.id != configId) return@collectLatest
-                        if (current.contextLength == contextValue && current.maxContextLength == maxValue) {
-                            onContextErrorChange(null)
-                            return@collectLatest
-                        }
-                        try {
-                            modelConfigManager.updateContextSettings(
-                                configId = current.id,
-                                contextLength = contextValue,
-                                maxContextLength = maxValue,
-                                enableMaxContextMode = false
-                            )
-                            onContextErrorChange(null)
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                CONTEXT_SUMMARY_LOG_TAG,
-                                "Failed to save context window settings",
-                                e,
-                            )
-                            onContextErrorChange(errorSaveFailed)
-                        }
-                    }
-                }
-            }
+            .collect { persistContext(latestConfig) }
     }
 
     LaunchedEffect(currentConfig?.id) {
-        val configId = currentConfig?.id ?: return@LaunchedEffect
+        if (currentConfig?.id == null) return@LaunchedEffect
         snapshotFlow { summaryInputsProvider() }
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest {
-                val current = latestConfig ?: return@collectLatest
-                if (current.id != configId) return@collectLatest
-
-                val enableSummary = it[0] as Boolean
-                val summaryTokenThresholdInput = it[1] as String
-                val enableSummaryByMessageCount = it[2] as Boolean
-                val summaryMessageCountThresholdInput = it[3] as String
-                val useAbsoluteSummaryThreshold = it[4] as Boolean
-                val summaryTokenLimitInput = it[5] as String
-
-                if (!enableSummary) {
-                    if (current.enableSummary) {
-                        try {
-                            modelConfigManager.updateSummarySettings(
-                                configId = current.id,
-                                enableSummary = false,
-                                summaryTokenThreshold = current.summaryTokenThreshold,
-                                enableSummaryByMessageCount = current.enableSummaryByMessageCount,
-                                summaryMessageCountThreshold = current.summaryMessageCountThreshold
-                            )
-                            onSummaryErrorChange(null)
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                CONTEXT_SUMMARY_LOG_TAG,
-                                "Failed to disable automatic summary",
-                                e,
-                            )
-                            onSummaryErrorChange(errorSaveFailed)
-                        }
-                    }
-                    return@collectLatest
-                }
-
-                val threshold = if (useAbsoluteSummaryThreshold) current.summaryTokenThreshold else summaryTokenThresholdInput.toFloatOrNull()
-                val tokenLimit = if (useAbsoluteSummaryThreshold) summaryTokenLimitInput.toFloatOrNull() else current.summaryTokenLimit
-                val triggerMode = if (useAbsoluteSummaryThreshold) SummaryTriggerMode.TOKENS else SummaryTriggerMode.RATIO
-                val messageCount = summaryMessageCountThresholdInput.toIntOrNull()
-                when {
-                    useAbsoluteSummaryThreshold && (tokenLimit == null || !tokenLimit.isFinite() || tokenLimit <= 0f || tokenLimit >= minOf(current.contextLength, current.maxContextLength)) -> onSummaryErrorChange(errorAbsoluteThresholdRange)
-                    !useAbsoluteSummaryThreshold && (threshold == null || !threshold.isFinite() || threshold <= 0f || threshold >= 1f) ->
-                        onSummaryErrorChange(errorSummaryThresholdRange)
-                    enableSummaryByMessageCount && (messageCount == null || messageCount <= 0) ->
-                        onSummaryErrorChange(errorValidMessageCount)
-                    else -> {
-                        val nextMessageCount =
-                            if (enableSummaryByMessageCount) {
-                                messageCount ?: current.summaryMessageCountThreshold
-                            } else {
-                                current.summaryMessageCountThreshold
-                            }
-                        val isNoOp =
-                            current.enableSummary == enableSummary &&
-                                current.summaryTokenThreshold == threshold &&
-                                current.summaryTriggerMode == triggerMode &&
-                                current.summaryTokenLimit == tokenLimit &&
-                                current.enableSummaryByMessageCount == enableSummaryByMessageCount &&
-                                current.summaryMessageCountThreshold == nextMessageCount
-                        if (isNoOp) {
-                            onSummaryErrorChange(null)
-                            return@collectLatest
-                        }
-                        try {
-                            modelConfigManager.updateSummarySettings(
-                                configId = current.id,
-                                enableSummary = enableSummary,
-                                summaryTokenThreshold = threshold ?: current.summaryTokenThreshold,
-                                summaryTriggerMode = triggerMode,
-                                summaryTokenLimit = tokenLimit,
-                                enableSummaryByMessageCount = enableSummaryByMessageCount,
-                                summaryMessageCountThreshold = nextMessageCount
-                            )
-                            onSummaryErrorChange(null)
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                CONTEXT_SUMMARY_LOG_TAG,
-                                "Failed to save automatic summary settings",
-                                e,
-                            )
-                            onSummaryErrorChange(errorSaveFailed)
-                        }
-                    }
-                }
-            }
+            .collect { persistSummary(latestConfig) }
     }
 }
 
@@ -530,42 +590,54 @@ private fun HistoryRetentionAutoSaveEffects(
     historyInputsProvider: () -> Pair<String, String>,
     savedHistoryValuesProvider: () -> Pair<Int, Int>,
     apiPreferences: ApiPreferences,
+    saveCoordinator: ModelConfigSaveCoordinator,
+    saveMutex: Mutex,
     errorSaveFailed: String,
     onHistoryErrorChange: (String?) -> Unit
 ) {
     val latestSavedHistoryValues by rememberUpdatedState(savedHistoryValuesProvider())
+
+    suspend fun persistHistory() {
+        saveMutex.withLock {
+            val (imageTurnsText, mediaTurnsText) = historyInputsProvider()
+            val imageTurns = imageTurnsText.toIntOrNull()
+            val mediaTurns = mediaTurnsText.toIntOrNull()
+            if (imageTurns == null || imageTurns < 0 || mediaTurns == null || mediaTurns < 0) {
+                return@withLock
+            }
+            val (savedImageTurns, savedMediaTurns) = latestSavedHistoryValues
+            if (imageTurns == savedImageTurns && mediaTurns == savedMediaTurns) {
+                onHistoryErrorChange(null)
+                return@withLock
+            }
+            try {
+                apiPreferences.saveMaxImageHistoryUserTurns(imageTurns)
+                apiPreferences.saveMaxMediaHistoryUserTurns(mediaTurns)
+                onHistoryErrorChange(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(
+                    CONTEXT_SUMMARY_LOG_TAG,
+                    "Failed to save history retention settings",
+                    e,
+                )
+                onHistoryErrorChange(errorSaveFailed)
+            }
+        }
+    }
+
+    RegisterModelConfigSaveAction(
+        coordinator = saveCoordinator,
+        key = "context-summary:history"
+    ) { persistHistory() }
 
     LaunchedEffect(apiPreferences) {
         snapshotFlow { historyInputsProvider() }
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest { (imageTurnsText, mediaTurnsText) ->
-                val imageTurns = imageTurnsText.toIntOrNull()
-                val mediaTurns = mediaTurnsText.toIntOrNull()
-                if (imageTurns == null || imageTurns < 0 || mediaTurns == null || mediaTurns < 0) {
-                    return@collectLatest
-                }
-
-                val (savedImageTurns, savedMediaTurns) = latestSavedHistoryValues
-                if (imageTurns == savedImageTurns && mediaTurns == savedMediaTurns) {
-                    onHistoryErrorChange(null)
-                    return@collectLatest
-                }
-
-                try {
-                    apiPreferences.saveMaxImageHistoryUserTurns(imageTurns)
-                    apiPreferences.saveMaxMediaHistoryUserTurns(mediaTurns)
-                    onHistoryErrorChange(null)
-                } catch (e: Exception) {
-                    AppLogger.e(
-                        CONTEXT_SUMMARY_LOG_TAG,
-                        "Failed to save history retention settings",
-                        e,
-                    )
-                    onHistoryErrorChange(errorSaveFailed)
-                }
-            }
+            .collect { persistHistory() }
     }
 }
 
@@ -574,40 +646,60 @@ private fun ContextSummaryCustomRulesAutoSaveEffect(
     currentConfig: ModelConfigData?,
     summaryCustomRulesInputProvider: () -> String,
     modelConfigManager: ModelConfigManager,
+    saveCoordinator: ModelConfigSaveCoordinator,
+    saveMutex: Mutex,
     errorSaveFailed: String,
     onSummaryErrorChange: (String?) -> Unit
 ) {
     val latestConfig by rememberUpdatedState(currentConfig)
 
+    suspend fun persistRules(configSnapshot: ModelConfigData?) {
+        val configId = configSnapshot?.id ?: return
+        saveMutex.withLock {
+            val rulesText = summaryCustomRulesInputProvider()
+            val current = modelConfigManager.getModelConfig(configId) ?: return@withLock
+            if (current.summaryCustomRules == rulesText) {
+                onSummaryErrorChange(null)
+                return@withLock
+            }
+            try {
+                modelConfigManager.updateSummarySettings(
+                    configId = current.id,
+                    enableSummary = current.enableSummary,
+                    summaryTokenThreshold = current.summaryTokenThreshold,
+                    enableSummaryByMessageCount = current.enableSummaryByMessageCount,
+                    summaryMessageCountThreshold = current.summaryMessageCountThreshold,
+                    summaryCustomRules = rulesText
+                )
+                onSummaryErrorChange(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(
+                    CONTEXT_SUMMARY_LOG_TAG,
+                    "Failed to save custom summary rules",
+                    e,
+                )
+                onSummaryErrorChange(errorSaveFailed)
+            }
+        }
+    }
+
+    val configId = currentConfig?.id
+    if (configId != null) {
+        RegisterModelConfigSaveAction(
+            coordinator = saveCoordinator,
+            key = "context-summary:custom-rules:$configId"
+        ) { persistRules(currentConfig) }
+    }
+
     LaunchedEffect(currentConfig?.id) {
-        val configId = currentConfig?.id ?: return@LaunchedEffect
+        if (currentConfig?.id == null) return@LaunchedEffect
         snapshotFlow { summaryCustomRulesInputProvider() }
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest { rulesText ->
-                val current = latestConfig ?: return@collectLatest
-                if (current.id != configId) return@collectLatest
-                if (current.summaryCustomRules == rulesText) return@collectLatest
-                try {
-                    modelConfigManager.updateSummarySettings(
-                        configId = current.id,
-                        enableSummary = current.enableSummary,
-                        summaryTokenThreshold = current.summaryTokenThreshold,
-                        enableSummaryByMessageCount = current.enableSummaryByMessageCount,
-                        summaryMessageCountThreshold = current.summaryMessageCountThreshold,
-                        summaryCustomRules = rulesText
-                    )
-                    onSummaryErrorChange(null)
-                } catch (e: Exception) {
-                    AppLogger.e(
-                        CONTEXT_SUMMARY_LOG_TAG,
-                        "Failed to save custom summary rules",
-                        e,
-                    )
-                    onSummaryErrorChange(errorSaveFailed)
-                }
-            }
+            .collect { persistRules(latestConfig) }
     }
 }
 
@@ -809,8 +901,7 @@ private fun RenderHistoryRetentionSection(
 }
 
 private fun formatFloatValue(value: Float?): String {
-    if (value == null) return ""
-    return if (value % 1f == 0f) value.toInt().toString() else value.toString()
+    return ModelConfigInputPolicy.formatDecimal(value)
 }
 
 private fun buildBoundConfigDisplayName(config: ModelConfigData?, fallbackConfigId: String): String {
@@ -1004,13 +1095,13 @@ private fun filterDecimalInput(input: String): String {
     input.forEachIndexed { index, c ->
         when {
             c.isDigit() -> result.append(c)
-            c == '.' && !dotSeen -> {
+            (c == '.' || c == ',') && !dotSeen -> {
                 dotSeen = true
                 if (result.isEmpty() && index == 0) result.append("0.") else result.append(c)
             }
         }
     }
-    return result.toString()
+    return result.toString().replace(',', '.')
 }
 
 @Composable

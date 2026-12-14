@@ -19,6 +19,9 @@ import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,6 +31,149 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+
+/** 附件 XML 的统一编码/上限规则；解析端仍按既有 `<attachment ...>body</attachment>` 正则读取。 */
+object AttachmentMarkupCodec {
+    const val MAX_ATTACHMENT_BYTES = 64L * 1024L * 1024L
+    const val MAX_WORKSPACE_MENTION_SOURCE_BYTES = 1024L * 1024L
+    const val MAX_WORKSPACE_MENTION_CHARS = 32_000
+
+    fun escapeAttribute(value: String): String = buildString(value.length) {
+        value.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;")
+                '"' -> append("&quot;")
+                '<' -> append("&lt;")
+                '>' -> append("&gt;")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private val attributeEntityPattern = Regex("&(amp|lt|gt|quot);")
+
+    /** 读取展示/恢复路径还原属性实体；单趟匹配，不会把 `&amp;lt;` 二次解成 `<`。 */
+    fun unescapeAttribute(value: String): String =
+        attributeEntityPattern.replace(value) { match ->
+            when (match.groupValues[1]) {
+                "amp" -> "&"
+                "lt" -> "<"
+                "gt" -> ">"
+                "quot" -> "\""
+                else -> match.value
+            }
+        }
+
+    /**
+     * 正文只阻断结束标签序列，避免附件内容注入新的 `<attachment>` 边界；普通正文保持原样，
+     * 现有非转义历史与读取方正则仍可解析。
+     */
+    private val closingAttachmentPattern = Regex("</(attachment)", RegexOption.IGNORE_CASE)
+
+    fun escapeBody(value: String): String =
+        closingAttachmentPattern.replace(value) { match ->
+            "&lt;/${match.groupValues[1]}"
+        }
+
+    private val escapedClosingAttachmentPattern = Regex("&lt;/(attachment)", RegexOption.IGNORE_CASE)
+
+    /** 仅还原正文中被阻断的结束标签；其余正文保持原样。 */
+    fun unescapeBody(value: String): String =
+        escapedClosingAttachmentPattern.replace(value) { match ->
+            "</${match.groupValues[1]}"
+        }
+
+    private val safeExtensionPattern = Regex("[A-Za-z0-9]{1,10}")
+    private val mimeExtensions = mapOf(
+        "image/jpeg" to "jpg",
+        "image/jpg" to "jpg",
+        "image/png" to "png",
+        "image/gif" to "gif",
+        "image/webp" to "webp",
+        "image/bmp" to "bmp",
+        "image/heic" to "heic",
+        "image/heif" to "heif",
+        "image/avif" to "avif",
+        "image/svg+xml" to "svg",
+        "application/pdf" to "pdf",
+        "application/json" to "json",
+        "application/xml" to "xml",
+        "application/zip" to "zip",
+        "application/msword" to "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+        "application/vnd.ms-excel" to "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+        "application/vnd.ms-powerpoint" to "ppt",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+        "audio/mpeg" to "mp3",
+        "audio/mp4" to "m4a",
+        "audio/aac" to "aac",
+        "audio/ogg" to "ogg",
+        "audio/flac" to "flac",
+        "audio/wav" to "wav",
+        "audio/x-wav" to "wav",
+        "video/mp4" to "mp4",
+        "video/x-matroska" to "mkv",
+        "video/webm" to "webm",
+        "video/3gpp" to "3gp",
+        "video/x-msvideo" to "avi",
+        "video/quicktime" to "mov",
+        "text/plain" to "txt",
+        "text/csv" to "csv",
+        "text/html" to "html",
+    )
+
+    /** 扩展名只来自可信文件名后缀或 MIME；都没有时用通用 .bin，绝不默认伪造 .jpg。 */
+    fun resolveFileExtension(fileName: String, mimeType: String?): String {
+        val lastDot = fileName.lastIndexOf('.')
+        if (lastDot > 0 && lastDot < fileName.lastIndex) {
+            val extension = fileName.substring(lastDot + 1).lowercase(Locale.ROOT)
+            if (safeExtensionPattern.matches(extension)) return extension
+        }
+        val normalizedMime = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+        if (!normalizedMime.isNullOrBlank()) {
+            mimeExtensions[normalizedMime]?.let { return it }
+            if (normalizedMime.startsWith("text/")) return "txt"
+        }
+        return "bin"
+    }
+}
+
+internal class AttachmentTooLargeException(maxBytes: Long) : IOException(
+    "File exceeds maximum attachment size of ${maxBytes / (1024L * 1024L)}MB"
+)
+
+/** 逐块复制并在写出前检查总字节数；返回实际写入字节数。 */
+internal fun copyAttachmentBounded(
+    input: InputStream,
+    output: OutputStream,
+    maxBytes: Long = AttachmentMarkupCodec.MAX_ATTACHMENT_BYTES,
+): Long {
+    val buffer = ByteArray(16 * 1024)
+    var total = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (read == 0) continue
+        total += read
+        if (total > maxBytes) throw AttachmentTooLargeException(maxBytes)
+        output.write(buffer, 0, read)
+    }
+    return total
+}
+
+internal fun boundWorkspaceMentionContent(
+    content: String,
+    maxChars: Int = AttachmentMarkupCodec.MAX_WORKSPACE_MENTION_CHARS,
+): String {
+    if (maxChars <= 0) return ""
+    if (content.length <= maxChars) return content
+    val suffix = "\n\n[Content truncated: ${content.length} characters total, limit $maxChars]"
+    if (suffix.length >= maxChars) return content.take(maxChars)
+    var keep = maxChars - suffix.length
+    if (keep > 0 && content[keep - 1].isHighSurrogate()) keep -= 1
+    return content.take(keep).trimEnd() + suffix
+}
 
 /**
  * Manages attachment operations for the chat feature Handles adding, removing, and referencing
@@ -133,9 +279,9 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     fun createAttachmentReference(attachment: AttachmentInfo): String {
         // Generate XML reference for the attachment
         val attachmentRef = StringBuilder("<attachment ")
-        attachmentRef.append("id=\"${attachment.filePath}\" ")
-        attachmentRef.append("filename=\"${attachment.fileName}\" ")
-        attachmentRef.append("type=\"${attachment.mimeType}\" ")
+        attachmentRef.append("id=\"${AttachmentMarkupCodec.escapeAttribute(attachment.filePath)}\" ")
+        attachmentRef.append("filename=\"${AttachmentMarkupCodec.escapeAttribute(attachment.fileName)}\" ")
+        attachmentRef.append("type=\"${AttachmentMarkupCodec.escapeAttribute(attachment.mimeType)}\" ")
 
         // Add size property
         if (attachment.fileSize > 0) {
@@ -144,7 +290,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
 
         // Add content property (if exists)
         if (attachment.content.isNotEmpty()) {
-            attachmentRef.append("content=\"${attachment.content}\" ")
+            attachmentRef.append("content=\"${AttachmentMarkupCodec.escapeAttribute(attachment.content)}\" ")
         }
 
         attachmentRef.append("/>")
@@ -247,7 +393,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                     }
 
                     AppLogger.d(TAG, "Copying attachment source to a local temporary file: $resolvedUri")
-                    val tempFile = createTempFileFromUri(resolvedUri, resolvedFileName)
+                    val tempFile = createTempFileFromUri(resolvedUri, resolvedFileName, resolvedMimeType)
                     if (tempFile == null || !tempFile.exists()) {
                         AppLogger.e(TAG, "Failed to create temp file from source: $resolvedUri")
                         _toastEvent.emit(context.getString(R.string.attachment_cannot_attach, resolvedFileName))
@@ -309,10 +455,18 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         }
 
     /** 从URI创建临时文件 */
-    private suspend fun createTempFileFromUri(uri: Uri, fileName: String): java.io.File? =
+    private suspend fun createTempFileFromUri(
+        uri: Uri,
+        fileName: String,
+        mimeTypeHint: String? = null,
+    ): java.io.File? =
             withContext(Dispatchers.IO) {
+                var tempFile: java.io.File? = null
                 try {
-                    val fileExtension = fileName.substringAfterLast('.', "jpg")
+                    val mimeType =
+                        mimeTypeHint?.takeIf { it.isNotBlank() }
+                            ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                    val fileExtension = AttachmentMarkupCodec.resolveFileExtension(fileName, mimeType)
 
                     // 使用 Kiyori 公共临时目录，确保文件工具可以读取附件。
                     val externalDir = OperitPaths.cleanOnExitDir()
@@ -328,19 +482,35 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                         noMediaFile.createNewFile()
                     }
 
-                    val tempFile = java.io.File.createTempFile("attachment_", ".$fileExtension", externalDir)
+                    val target = java.io.File.createTempFile("attachment_", ".$fileExtension", externalDir)
+                    tempFile = target
 
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        tempFile.outputStream().use { output -> input.copyTo(output) }
+                    val input = context.contentResolver.openInputStream(uri) ?: run {
+                        target.delete()
+                        return@withContext null
+                    }
+                    input.use { source ->
+                        target.outputStream().use { output ->
+                            copyAttachmentBounded(source, output, AttachmentMarkupCodec.MAX_ATTACHMENT_BYTES)
+                        }
                     }
 
-                    if (tempFile.exists() && tempFile.length() > 0) {
-                        AppLogger.d(TAG, "Successfully created temp image file: ${tempFile.absolutePath}")
-                        return@withContext tempFile
+                    if (target.exists() && target.length() > 0) {
+                        AppLogger.d(TAG, "Successfully created temp attachment file: ${target.absolutePath}")
+                        return@withContext target
                     }
 
+                    target.delete()
                     return@withContext null
+                } catch (e: AttachmentTooLargeException) {
+                    tempFile?.delete()
+                    AppLogger.w(TAG, "Attachment exceeds size limit: ${e.message}")
+                    throw e
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    tempFile?.delete()
+                    throw e
                 } catch (e: Exception) {
+                    tempFile?.delete()
                     AppLogger.e(TAG, "Failed to create temp file", e)
                     return@withContext null
                 }
@@ -424,6 +594,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                     fullPath = fullPath,
                     relativePath = normalizedRelativePath,
                     workspaceEnv = workspaceEnv,
+                    sourceSize = existsData.size,
                 )
             }
 
@@ -507,7 +678,17 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         fullPath: String,
         relativePath: String,
         workspaceEnv: String?,
+        sourceSize: Long,
     ): String {
+        if (sourceSize > AttachmentMarkupCodec.MAX_WORKSPACE_MENTION_SOURCE_BYTES) {
+            return buildString {
+                appendLine("Selected workspace file: $relativePath")
+                appendLine("This file was referenced via @ mention.")
+                appendLine()
+                appendLine("File content:")
+                append("[File content omitted: $sourceSize bytes exceeds the ${AttachmentMarkupCodec.MAX_WORKSPACE_MENTION_SOURCE_BYTES} byte @mention limit.]")
+            }
+        }
         val parameters =
             buildList {
                 add(ToolParameter("path", fullPath))
@@ -524,12 +705,13 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                 ),
             )
         val content = (result.result as? FileContentData)?.content.orEmpty()
+        val boundedContent = boundWorkspaceMentionContent(content)
         return buildString {
             appendLine("Selected workspace file: $relativePath")
             appendLine("This file was referenced via @ mention.")
             appendLine()
             appendLine("File content:")
-            append(content)
+            append(boundedContent)
         }
     }
 

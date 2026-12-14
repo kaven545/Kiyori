@@ -637,6 +637,13 @@ class ChatViewModel(
     private fun setupInputProcessingStateListener(service: EnhancedAIService) {
         AppLogger.d(TAG, "EnhancedAIService 已就绪，开始监听输入处理状态")
         inputProcessingStateListenerJob?.cancel()
+        // 全局/旧会话实例不属于当前聊天：只允许拥有明确 chatId 的实例写入其归属会话，
+        // 避免旧 session 的迟到状态覆盖当前页面的输入状态。
+        val serviceChatId = service.ownedChatId
+        if (serviceChatId.isNullOrBlank()) {
+            AppLogger.d(TAG, "忽略未绑定会话的 EnhancedAIService 输入状态监听")
+            return
+        }
         inputProcessingStateListenerJob = viewModelScope.launch {
             try {
                 service.inputProcessingState.collect { state ->
@@ -662,10 +669,7 @@ class ChatViewModel(
                             )
                         }
                     } else if (::messageProcessingDelegate.isInitialized) {
-                        val currentChatId = chatHistoryDelegate.currentChatId.value
-                        if (currentChatId != null) {
-                            messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, state)
-                        }
+                        messageProcessingDelegate.setInputProcessingStateForChat(serviceChatId, state)
                     }
                 }
             } catch (e: CancellationException) {
@@ -2789,6 +2793,7 @@ class ChatViewModel(
         if (::mainChatCore.isInitialized) {
             mainChatCore.setUiBridge(EmptyChatServiceUiBridge)
             mainChatCore.setSpeakMessageHandler { _, _ -> }
+            mainChatCore.setOnEnhancedAiServiceReady(null)
         }
         
         // 清理语音服务资源

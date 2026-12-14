@@ -155,6 +155,14 @@ class TokenStatisticsDelegate(
     @Synchronized
     fun bindChatService(chatId: String?, service: EnhancedAIService) {
         val key = chatKey(chatId)
+        // 一个 UI 委托只绑定当前会话：切换会话时必须停止旧会话的 3 条常驻 Flow collector，
+        // 否则每打开一个会话都会在其服务实例上永久保留订阅，累积泄漏。
+        val staleKeys =
+            (tokenCollectorJobsByChatKey.keys + boundServicesByChatKey.keys).filter { it != key }
+        staleKeys.forEach { staleKey ->
+            tokenCollectorJobsByChatKey.remove(staleKey)?.cancel()
+            boundServicesByChatKey.remove(staleKey)
+        }
         boundServicesByChatKey[key] = service
 
         tokenCollectorJobsByChatKey[key]?.cancel()
@@ -190,31 +198,36 @@ class TokenStatisticsDelegate(
         }
     }
 
-    /** 重置token统计 */
+    /** 解除一个会话的服务订阅；切换会话、删除/清空会话或服务释放时调用。 */
     @Synchronized
-    fun resetTokenStatistics() {
-        _cumulativeInputTokens.value = 0L
-        _cumulativeOutputTokens.value = 0L
-        _currentWindowSize.value = 0L
-        _perRequestTokenCount.value = null
-        _cumulativeProviderUsage.value = ProviderUsageAggregate()
-        _generationSpeed.value = null
-        lastCurrentWindowSize = 0L
+    fun unbindChatService(chatId: String?) {
+        val key = chatKey(chatId)
+        tokenCollectorJobsByChatKey.remove(key)?.cancel()
+        boundServicesByChatKey.remove(key)
+    }
 
-        cumulativeInputTokensByChatKey.clear()
-        cumulativeOutputTokensByChatKey.clear()
-        lastWindowSizeByChatKey.clear()
-        perRequestTokenCountByChatKey.clear()
-        cumulativeProviderUsageByChatKey.clear()
-        generationSpeedByChatKey.clear()
-
-        // 同时重置服务中的token计数
-        val services = buildSet {
-            getEnhancedAiService()?.let { add(it) }
-            addAll(boundServicesByChatKey.values)
+    /** 只重置指定会话（默认当前会话）的 token 统计，绝不误清其他会话与全局计数器。 */
+    @Synchronized
+    fun resetTokenStatistics(chatId: String? = activeChatId) {
+        val key = chatKey(chatId)
+        cumulativeInputTokensByChatKey.remove(key)
+        cumulativeOutputTokensByChatKey.remove(key)
+        lastWindowSizeByChatKey.remove(key)
+        perRequestTokenCountByChatKey.remove(key)
+        cumulativeProviderUsageByChatKey.remove(key)
+        generationSpeedByChatKey.remove(key)
+        if (isActiveKey(key)) {
+            _cumulativeInputTokens.value = 0L
+            _cumulativeOutputTokens.value = 0L
+            _currentWindowSize.value = 0L
+            _perRequestTokenCount.value = null
+            _cumulativeProviderUsage.value = ProviderUsageAggregate()
+            _generationSpeed.value = null
+            lastCurrentWindowSize = 0L
         }
-        services.forEach { it.resetTokenCounters() }
-        AppLogger.d(TAG, "token统计已重置")
+        // 仅重置该会话绑定服务自身持有的模型计数，不能调用会遍历全局实例的重置入口。
+        boundServicesByChatKey[key]?.resetOwnedTokenCounters()
+        AppLogger.d(TAG, "token统计已重置: chatId=$chatId")
     }
 
     /** 更新累计的token统计信息 */

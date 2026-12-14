@@ -2,7 +2,6 @@ package com.kiyori.feature.settings.screens
 
 import android.os.Environment
 import android.provider.DocumentsContract
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,8 +28,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
-import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
-import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.platform.storage.ArtifactPathRules
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
@@ -55,8 +52,6 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
     val focus = LocalFocusManager.current
     val snackbar = remember { SnackbarHostState() }
     val isCurrentScreen = LocalIsCurrentScreen.current
-    val setSoftInputMode = LocalSetScreenSoftInputMode.current
-    val setUseImePadding = LocalSetUseScreenImePadding.current
     val defaults = remember { KiyoriArtifactStoragePolicy.normalizeRoots(null, null) }
     // 分别读取以保留可修复的非法旧值；不存在的键仍显示真正默认值。
     val initial = remember(context) {
@@ -80,12 +75,6 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
     val dirty = androidRoot != savedAndroid || linuxRoot != savedLinux
     val valid = androidValidation.isSuccess && linuxValidation.isSuccess
 
-    SideEffect {
-        if (isCurrentScreen) {
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setUseImePadding(true)
-        }
-    }
     fun back() {
         if (busy) return
         if (dirty) showLeaveDialog = true else onBackPressed()

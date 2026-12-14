@@ -94,7 +94,9 @@ object ModelConfigConnectionTester {
                     history,
                     parameters,
                     stream = streamForTest,
-                    enableThinking = thinkingForTest,
+                    // Always-Thinking 模型（Claude 5.x/Always 系列、Gemini 2.5 Pro/3.x）
+                    // 即使全局关闭思考也必须按服务能力开启，否则会在本地被 require 拒绝。
+                    enableThinking = thinkingForTest || service.requiresThinking,
                     enableRetry = false,
                     availableTools = tools,
                 ).collect { chunk ->

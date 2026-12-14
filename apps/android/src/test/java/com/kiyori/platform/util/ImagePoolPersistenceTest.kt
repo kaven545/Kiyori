@@ -24,12 +24,16 @@ class ImagePoolPersistenceTest {
         root = temporary.newFolder("first")
         otherRoot = temporary.newFolder("other")
         ImagePoolManager.maxPoolSize = 20
+        ImagePoolManager.maxDiskEntries = 256
+        ImagePoolManager.maxDiskBytes = 256L * 1024L * 1024L
         ImagePoolManager.initialize(root, preloadNow = false)
     }
 
     @After fun clean() {
         ImagePoolManager.clear()
         ImagePoolManager.maxPoolSize = 20
+        ImagePoolManager.maxDiskEntries = 256
+        ImagePoolManager.maxDiskBytes = 256L * 1024L * 1024L
         ImagePoolManager.maxMemoryBytes = 24L * 1024L * 1024L
     }
 
@@ -62,7 +66,7 @@ class ImagePoolPersistenceTest {
     }
 
     @Test fun diskLimitAlsoAppliesWhenOldEntriesAreNotLoaded() {
-        ImagePoolManager.maxPoolSize = 2
+        ImagePoolManager.maxDiskEntries = 2
         val oldest = add()
         val kept = add()
         // 固定磁盘时间，避免快速注册时毫秒时间戳相同导致淘汰顺序不确定。
@@ -84,7 +88,7 @@ class ImagePoolPersistenceTest {
     }
 
     @Test fun newlySavedImageSurvivesDiskLimitEvenIfClockMovedBackwards() {
-        ImagePoolManager.maxPoolSize = 1
+        ImagePoolManager.maxDiskEntries = 1
         val old = add()
         File(OperitPaths.imagePoolDir(root), "$old.meta").setLastModified(System.currentTimeMillis() + 60_000)
         reopen()
@@ -93,6 +97,43 @@ class ImagePoolPersistenceTest {
         assertNull(ImagePoolManager.getImage(old))
         reopen()
         assertNotNull(ImagePoolManager.getImage(current))
+    }
+
+    @Test fun memoryLruLimitDoesNotDeleteDiskHistory() {
+        ImagePoolManager.maxPoolSize = 1
+        val first = add()
+        val second = add()
+        assertEquals(1, ImagePoolManager.size())
+        val metas = OperitPaths.imagePoolDir(root).listFiles { file -> file.extension == "meta" }!!
+        assertEquals(2, metas.size)
+        assertNotNull(ImagePoolManager.getImage(first))
+        assertNotNull(ImagePoolManager.getImage(second))
+    }
+
+    @Test fun diskTrimPrefersActiveMemoryImagesOverOldUnloadedEntries() {
+        ImagePoolManager.maxDiskEntries = 2
+        val oldA = add()
+        val oldB = add()
+        reopen()
+        val activeA = add()
+        val activeB = add()
+        assertNotNull(ImagePoolManager.getImage(activeA))
+        assertNotNull(ImagePoolManager.getImage(activeB))
+        assertNull(ImagePoolManager.getImage(oldA))
+        assertNull(ImagePoolManager.getImage(oldB))
+        val metas = OperitPaths.imagePoolDir(root).listFiles { file -> file.extension == "meta" }!!
+        assertEquals(2, metas.size)
+    }
+
+    @Test fun diskByteBudgetIsBoundedAndKeepsNewestEntry() {
+        ImagePoolManager.maxDiskEntries = 256
+        ImagePoolManager.maxDiskBytes = 1L
+        val first = add()
+        val second = add()
+        assertNotNull(ImagePoolManager.getImage(second))
+        assertNull(ImagePoolManager.getImage(first))
+        val metas = OperitPaths.imagePoolDir(root).listFiles { file -> file.extension == "meta" }!!
+        assertEquals(1, metas.size)
     }
 
     @Test fun clearingRemainsEffectiveAfterReopen() {

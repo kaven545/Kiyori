@@ -234,13 +234,13 @@ class OpenAIProviderAttemptBoundaryTest {
     }
 
     @Test
-    fun explicitServerFailureDoesNotCreateSecondChatCompletionPost() = runTest {
+    fun nonRetryableClientFailureDoesNotCreateSecondChatCompletionPost() = runTest {
         Mockito.mockStatic(Log::class.java).use {
             MockWebServer().use { server ->
                 server.enqueue(
                     MockResponse()
-                        .setResponseCode(503)
-                        .setBody("{\"error\":{\"message\":\"temporary outage\"}}")
+                        .setResponseCode(400)
+                        .setBody("{\"error\":{\"message\":\"invalid request\"}}")
                 )
                 server.start()
 
@@ -289,17 +289,122 @@ class OpenAIProviderAttemptBoundaryTest {
         }
     }
 
+    @Test
+    fun rateLimitAndServerFailureRetryWithRotatedKeys() = runTest {
+        Mockito.mockStatic(Log::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(429)
+                        .setHeader("Retry-After", "1")
+                        .setBody("{\"error\":{\"message\":\"rate limited\"}}")
+                )
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(503)
+                        .setBody("{\"error\":{\"message\":\"temporary outage\"}}")
+                )
+                server.enqueue(
+                    MockResponse().setBody(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"recovered\"}}]}\n\n" +
+                            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+                            "data: [DONE]\n\n"
+                    )
+                )
+                server.start()
+
+                val keys = ArrayDeque(listOf("key-1", "key-2", "key-3"))
+                val keyProvider =
+                    object : ApiKeyProvider {
+                        override suspend fun getApiKey(): String =
+                            keys.removeFirstOrNull() ?: error("No key available")
+
+                        override suspend fun getCandidateKeyCount(): Int = 3
+                    }
+                val context = mock<Context>()
+                whenever(context.getString(any())).thenReturn("request failed")
+                whenever(context.getString(any(), any(), any())).thenReturn("request failed")
+                val provider =
+                    FaultInjectionProvider(
+                        apiEndpoint = server.url("/v1/chat/completions").toString(),
+                        client =
+                            OkHttpClient.Builder()
+                                .retryOnConnectionFailure(false)
+                                .readTimeout(10, TimeUnit.SECONDS)
+                                .build(),
+                        keyProvider = keyProvider,
+                    )
+                val retryNotifications = AtomicInteger(0)
+                val output = StringBuilder()
+                provider.sendMessage(
+                    context = context,
+                    chatHistory = listOf(PromptTurn(PromptTurnKind.USER, "retry explicit rejection")),
+                    modelParameters = emptyList(),
+                    enableThinking = false,
+                    stream = true,
+                    availableTools = null,
+                    providerRequestContext = null,
+                    onNonFatalError = { retryNotifications.incrementAndGet() },
+                    enableRetry = true,
+                ).collect { output.append(it) }
+
+                assertEquals("recovered", output.toString())
+                assertEquals(3, server.requestCount)
+                assertEquals("Bearer key-1", server.takeRequest(5, TimeUnit.SECONDS)?.getHeader("Authorization"))
+                assertEquals("Bearer key-2", server.takeRequest(5, TimeUnit.SECONDS)?.getHeader("Authorization"))
+                assertEquals("Bearer key-3", server.takeRequest(5, TimeUnit.SECONDS)?.getHeader("Authorization"))
+                // 多 Key 的 429 中间提示被抑制；503 只提示一次，最终由成功流收尾。
+                assertEquals(1, retryNotifications.get())
+            }
+        }
+    }
+
+    @Test
+    fun literalNullTextIsPreservedWhileJsonNullFieldsAreIgnored() = runTest {
+        Mockito.mockStatic(Log::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(
+                    MockResponse().setBody(
+                        "data: {\"choices\":[{\"delta\":{\"content\":null,\"reasoning_content\":null}}]}\n\n" +
+                            "data: {\"choices\":[{\"delta\":{\"content\":\"null\"}}]}\n\n" +
+                            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"null\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                            "data: [DONE]\n\n"
+                    )
+                )
+                server.start()
+                val provider =
+                    FaultInjectionProvider(
+                        server.url("/v1/chat/completions").toString(),
+                        OkHttpClient(),
+                    )
+                val output = StringBuilder()
+                provider.sendMessage(
+                    mock<Context>(),
+                    listOf(PromptTurn(PromptTurnKind.USER, "hello")),
+                    emptyList(),
+                    false,
+                    true,
+                    null,
+                    providerRequestContext = null,
+                ).collect { output.append(it) }
+                assertEquals("null<think>null</think>", output.toString())
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
     private class FaultInjectionProvider(
         apiEndpoint: String,
         client: OkHttpClient,
-    ) : OpenAIProvider(
-        apiEndpoint = apiEndpoint,
-        apiKeyProvider =
+        keyProvider: ApiKeyProvider =
             object : ApiKeyProvider {
                 override suspend fun getApiKey(): String = "local-test-key"
 
                 override suspend fun getCandidateKeyCount(): Int = 1
             },
+    ) : OpenAIProvider(
+        apiEndpoint = apiEndpoint,
+        apiKeyProvider = keyProvider,
         modelName = "local-test-model",
         client = client,
         providerType = ApiProviderType.OPENAI,

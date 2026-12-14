@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -100,6 +98,7 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
     var savedNotice by remember { mutableStateOf(false) }
+    var pendingDeleteNoticeId by remember { mutableStateOf<String?>(null) }
     val edited = draft?.edited
     val validation = edited?.let { validateSpeechProfile(it.serviceType, it.httpConfig) }
     val dirty = draft?.dirty == true
@@ -123,8 +122,7 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .imePadding(),
+                .padding(padding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
@@ -133,7 +131,6 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                     .widthIn(max = 840.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -597,13 +594,23 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
             busy = state.saving,
             onConfirm = {
                 deleteId?.let { id ->
+                    pendingDeleteNoticeId = id
                     model.delete(id)
-                    feedback.show(localizedResources.getString(R.string.speech_stt_profile_deleted))
                 }
                 deleteId = null
             },
             onDismiss = { deleteId = null }
         )
+    }
+
+    // 删除成功提示必须等待异步写入完成，失败时由 state.error 呈现真实错误。
+    LaunchedEffect(state.saving, state.error, pendingDeleteNoticeId) {
+        if (pendingDeleteNoticeId != null && !state.saving) {
+            pendingDeleteNoticeId = null
+            if (state.error == null) {
+                feedback.show(localizedResources.getString(R.string.speech_stt_profile_deleted))
+            }
+        }
     }
 }
 

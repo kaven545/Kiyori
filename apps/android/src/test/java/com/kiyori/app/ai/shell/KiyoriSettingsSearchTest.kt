@@ -1,38 +1,44 @@
 package com.kiyori.app.ai.shell
 
+import com.ai.assistance.operit.R
+import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriSettingsSearchTest {
+    private val resolve: (Int) -> String = { "resource-$it" }
+    private val settingsRoot = resolve(R.string.settings_title)
+    private val toolboxRoot = resolve(R.string.toolbox)
+
     @Test fun `local generation models and download source are searchable in toolbox settings`() {
-        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         for (query in listOf("Anima", "Harem", "NPU", "天玑 9400", "模型库")) {
             val result = searchKiyoriSettings(catalog, query).single { it.id == "toolbox.anima.models" }
             assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.ANIMA_MODELS), result.target)
-            assertEquals("设置 › 工具箱 › 本地生图", result.path)
+            assertEquals("$settingsRoot › $toolboxRoot › 本地生图", result.path)
         }
     }
     @Test fun `speech converters are unique toolbox results and wakeup stays with the assistant`() {
-        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         for (entry in kiyoriToolboxSpeechSettings) {
             val results = catalog.filter { it.target == KiyoriSettingsSearchTarget.Detail(entry.detail) }
             assertEquals(1, results.size)
-            assertEquals("设置 › 工具箱 › 语音转换", results.single().path)
+            assertEquals("$settingsRoot › $toolboxRoot › 语音转换", results.single().path)
             val alias = entry.keywords.substringBefore(' ')
             assertEquals(results, searchKiyoriSettings(catalog, alias))
         }
         assertTrue(catalog.single {
             it.target == KiyoriSettingsSearchTarget.Detail(com.kiyori.capability.settings.navigation.KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS)
-        }.path.contains("AI 助手"))
+        }.path.contains(resolve(R.string.kiyori_ai_settings_title)))
     }
     @Test fun `removed global document settings cannot be reached through search`() {
-        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         assertTrue(catalog.none { it.id == "toolbox.documents" || it.id.startsWith("documents.") })
         assertTrue(searchKiyoriSettings(catalog, "文档工作台").isEmpty())
     }
     @Test fun `catalog covers existing directories and all targets are real settings pages`() {
-        val catalog = buildKiyoriSettingsSearchCatalog { "resource-$it" }
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
         assertEquals(kiyoriSettingsHomeGroups.flatten().size, catalog.count { it.id.startsWith("home.") })
         assertEquals(kiyoriAiAssistantSettingsGroups.sumOf { it.entries.size }, catalog.count { it.id.startsWith("ai.") })
@@ -40,7 +46,7 @@ class KiyoriSettingsSearchTest {
         assertTrue(catalog.all { it.title.isNotBlank() && it.path.isNotBlank() })
         val bangumi = searchKiyoriSettings(catalog,"Bangumi").first()
         assertEquals("account.bangumi",bangumi.id)
-        assertEquals("设置 › 我的账号",bangumi.path)
+        assertEquals("$settingsRoot › ${resolve(R.string.kiyori_account_settings_title)}", bangumi.path)
         assertTrue(searchKiyoriSettings(catalog,"追番 令牌").any { it.id == "account.bangumi" })
         assertTrue(catalog.filter { it.target is KiyoriSettingsSearchTarget.Page }.all {
             (it.target as KiyoriSettingsSearchTarget.Page).route !in listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.SEARCH, KiyoriSettingsRoute.SCANNER)
@@ -48,6 +54,37 @@ class KiyoriSettingsSearchTest {
         assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.BROWSER_PASSWORD_MANAGER),
             searchKiyoriSettings(catalog, "网站密码管理").first().target)
         assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.MUSIC), searchKiyoriSettings(catalog, "歌词字号").first().target)
+    }
+
+    @Test fun `all ai assistant entries expose bilingual keywords`() {
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
+        val aiEntries = catalog.filter { it.id.startsWith("ai.") }
+        assertEquals(kiyoriAiAssistantSettingsGroups.sumOf { it.entries.size }, aiEntries.size)
+        assertTrue(aiEntries.all { it.keywords.isNotBlank() })
+        assertTrue(searchKiyoriSettings(catalog, "selfie").any { it.id == "ai.${KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE}" })
+        assertTrue(searchKiyoriSettings(catalog, "麦克风").any { it.id == "ai.${KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS}" })
+        assertTrue(searchKiyoriSettings(catalog, "artifact storage").any {
+            it.target == KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS)
+        })
+        assertTrue(searchKiyoriSettings(catalog, "KernelSU").none { it.id.startsWith("ai.") })
+    }
+
+    @Test fun `global display controls are searchable through existing detail target`() {
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
+        val target = KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS)
+        for (query in listOf("虚拟屏幕", "Shizuku", "后台保活", "KernelSU", "ToolPkg")) {
+            // 同一关键词也可能命中权限页等其它合法入口；这里确认显示与排版页内定位项可被搜到。
+            val result =
+                searchKiyoriSettings(catalog, query).firstOrNull {
+                    it.target == target && it.id.startsWith("display.")
+                }
+            assertNotNull("query=$query should locate GlobalDisplay control", result)
+            assertEquals(
+                "$settingsRoot › ${resolve(R.string.kiyori_appearance_settings_title)} › " +
+                    resolve(R.string.kiyori_appearance_settings_group_display_title),
+                result!!.path,
+            )
+        }
     }
 
     private fun entry(id: String, title: String, path: String = "设置", description: String = "", keywords: String = "") =

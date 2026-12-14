@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import com.ai.assistance.operit.R
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import java.util.Locale
@@ -20,6 +21,8 @@ internal data class KiyoriSettingsSearchEntry(
 
 /** 仅投影现有设置目录；结果进入原页面，搜索不读取或改写设置值。 */
 internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): List<KiyoriSettingsSearchEntry> = buildList {
+    val settingsRoot = resolveString(R.string.settings_title)
+    val toolboxRoot = resolveString(R.string.toolbox)
     fun page(route: KiyoriSettingsRoute) = KiyoriSettingsSearchTarget.Page(route)
     fun detail(destination: KiyoriSettingsDetail) = KiyoriSettingsSearchTarget.Detail(destination)
     fun addEntry(id: String, title: String, path: String, description: String, target: KiyoriSettingsSearchTarget, keywords: String = "") {
@@ -41,7 +44,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriSettingsHomeAction.OPEN_AD_BLOCK_SETTINGS -> page(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW)
             KiyoriSettingsHomeAction.OPEN_MORE_FEATURES -> page(KiyoriSettingsRoute.MORE_FEATURES)
         }
-        if (target != null) addEntry("home.${entry.action}", entry.title, "设置", "打开${entry.title}设置", target)
+        if (target != null) addEntry("home.${entry.action}", entry.title, settingsRoot, "打开${entry.title}设置", target)
     }
     kiyoriAiAssistantSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
@@ -58,22 +61,44 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> KiyoriSettingsDetail.EXTERNAL_HTTP_CHAT_SETTINGS
             KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE -> KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS
         }
-        addEntry("ai.${entry.action}", resolveString(entry.titleRes), "设置 › AI 助手 › ${resolveString(group.titleRes)}",
+        addEntry("ai.${entry.action}", resolveString(entry.titleRes), "$settingsRoot › ${resolveString(R.string.kiyori_ai_settings_title)} › ${resolveString(group.titleRes)}",
             resolveString(entry.descriptionRes), detail(screen), when (entry.action) {
-                KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> "API Key APIKEY 密钥 接口 模型 地址 token"
-                else -> ""
+                KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG ->
+                    "API Key APIKEY 密钥 接口 模型 地址 token provider 供应商 端点 模型列表 请求参数 连接测试 DeepSeek OpenAI"
+                KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
+                    "function model 功能模型 分配 对话 总结 记忆 多媒体识别 摘要 嵌入 embedding 视觉 语音"
+                KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
+                    "角色卡 提示词 人设 群组 标签 标签市场 人设卡 生成 prompt role character card persona tag market"
+                KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
+                    "用户资料 user.md 个人资料 偏好 用户上下文 profile user preferences"
+                KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS ->
+                    "虚拟形象 模型 3D 动作 情绪 映射 预览 avatar model emotion animation preview"
+                KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE ->
+                    "回复与表情 分句 节奏 标点 表情 自拍 自定义回复 自定义提示词 waifu selfie emoticon reply prompt"
+                KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS ->
+                    "语音唤醒 唤醒词 后台监听 语音响应 麦克风 wake word voice wakeup microphone"
+                KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY ->
+                    "上下文 自动总结 窗口 规则 历史 媒体保留 context summary token window retention"
+                KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS ->
+                    "AI 工具授权 工具权限 允许 询问 禁止 例外 全局开关 tool permission allow ask forbid security"
+                KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE ->
+                    "AI 用量 费用 token 请求 汇率 自定义定价 账单 usage cost pricing statistics exchange rate"
+                KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT ->
+                    "局域网 自动化 HTTP Web 服务 端口 令牌 curl Tasker 广播 intent external chat LAN"
+                KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE ->
+                    "AI 产物 保存位置 目录 Android Ubuntu 路径 导出 下载 artifact storage path directory"
             })
     } }
     kiyoriToolboxSpeechSettings.forEach { entry ->
-        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "设置 › 工具箱 › 语音转换",
+        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › $toolboxRoot › 语音转换",
             resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)
     }
     listOf("工具箱布局", "常用工具", "AI 抽屉快捷工具", "管理分组", "恢复工具颜色", "恢复默认分组与排序").forEachIndexed { index, title ->
-        addEntry("toolbox.layout.$index", title, "设置 › 工具箱", "管理工具箱布局、快捷入口与外观", page(KiyoriSettingsRoute.MINI_APPS), "胶囊 列表 排序 配色 抽屉")
+        addEntry("toolbox.layout.$index", title, "$settingsRoot › $toolboxRoot", "管理工具箱布局、快捷入口与外观", page(KiyoriSettingsRoute.MINI_APPS), "胶囊 列表 排序 配色 抽屉")
     }
-    addEntry("toolbox.anima.models", "图片生成模型管理", "设置 › 工具箱 › 本地生图",
+    addEntry("toolbox.anima.models", "图片生成模型管理", "$settingsRoot › $toolboxRoot › 本地生图",
         "下载源、模型安装与删除、档位适配状态", page(KiyoriSettingsRoute.ANIMA_MODELS), "Anima Nightmare NPU 天玑 9400 Harem 生图 量化 模型库 图片生成")
-    addEntry("toolbox.reading.settings", "阅读设置与书源管理", "设置 › 工具箱 › 影音与阅读",
+    addEntry("toolbox.reading.settings", "阅读设置与书源管理", "$settingsRoot › $toolboxRoot › 影音与阅读",
         "阅读排版、翻页、缓存代理、AI 翻译与书源管理", page(KiyoriSettingsRoute.MINI_APPS), "Legado 小说 漫画 书架 听书")
     kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
@@ -82,7 +107,9 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS
             KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> KiyoriSettingsDetail.LAYOUT_ADJUSTMENT_SETTINGS
         }
-        addEntry("appearance.${entry.action}", entry.title, "设置 › 界面定制 › ${group.title}", entry.description,
+        addEntry("appearance.${entry.action}", resolveString(entry.titleRes),
+            "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)} › ${resolveString(group.titleRes)}",
+            resolveString(entry.descriptionRes),
             detail(screen), if (entry.action == KiyoriAppearanceSettingsAction.OPEN_THEME) "深色 浅色 字体 壁纸 背景 颜色" else "")
     } }
     kiyoriDataSettingsGroups.forEach { group -> group.entries.forEach { entry ->
@@ -90,7 +117,9 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriDataSettingsAction.OPEN_BACKUP -> KiyoriSettingsDetail.CHAT_BACKUP_SETTINGS
             KiyoriDataSettingsAction.OPEN_CHAT_HISTORY -> KiyoriSettingsDetail.CHAT_HISTORY_SETTINGS
         }
-        addEntry("data.${entry.action}", entry.title, "设置 › 数据备份 › ${group.title}", entry.description, detail(screen))
+        addEntry("data.${entry.action}", resolveString(entry.titleRes),
+            "$settingsRoot › ${resolveString(R.string.kiyori_data_settings_title)} › ${resolveString(group.titleRes)}",
+            resolveString(entry.descriptionRes), detail(screen))
     } }
     kiyoriBrowserSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val route = when (entry.action) {
@@ -100,10 +129,10 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriBrowserSettingsAction.OPEN_PASSWORD_MANAGER -> KiyoriSettingsRoute.BROWSER_PASSWORD_MANAGER
             else -> KiyoriSettingsRoute.BROWSER
         }
-        addEntry("browser.${entry.action}", entry.title, "设置 › 网页浏览器 › ${group.title}", entry.description, page(route))
+        addEntry("browser.${entry.action}", entry.title, "$settingsRoot › 网页浏览器 › ${group.title}", entry.description, page(route))
     } }
     kiyoriDownloadSettingsGroups.forEach { group -> group.entries.forEach { entry ->
-        addEntry("download.${entry.action}", entry.title, "设置 › 下载管理 › ${group.title}", entry.description, page(KiyoriSettingsRoute.DOWNLOAD))
+        addEntry("download.${entry.action}", entry.title, "$settingsRoot › 下载管理 › ${group.title}", entry.description, page(KiyoriSettingsRoute.DOWNLOAD))
     } }
     kiyoriPlayerSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val keywords =
@@ -119,7 +148,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
                 KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE -> "GPU Next Vulkan OpenGL libplacebo 渲染"
                 else -> ""
             }
-        addEntry("player.${entry.action}", entry.title, "设置 › 视频播放器 › ${group.title}", entry.description, page(KiyoriSettingsRoute.PLAYER), keywords)
+        addEntry("player.${entry.action}", entry.title, "$settingsRoot › 视频播放器 › ${group.title}", entry.description, page(KiyoriSettingsRoute.PLAYER), keywords)
     } }
     listOf(
         Triple("subtitle", KIYORI_PLAYER_DETAIL_SUBTITLE, "大小 颜色 描边 字体 ASS 语言优先"),
@@ -127,7 +156,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         Triple("danmaku", KIYORI_PLAYER_DETAIL_DANMAKU, "弹幕 屏蔽 弹弹Play B站 透明度 字号"),
         Triple("controls", KIYORI_PLAYER_DETAIL_CONTROLS, "时钟 电量 网速 自动隐藏 片头 片尾 进度线"),
     ).forEach { (id, title, keywords) ->
-        addEntry("player.experience.$id", title, "设置 › 视频播放器 › 播放体验", "打开播放器$title", page(KiyoriSettingsRoute.PLAYER), keywords)
+        addEntry("player.experience.$id", title, "$settingsRoot › 视频播放器 › 播放体验", "打开播放器$title", page(KiyoriSettingsRoute.PLAYER), keywords)
     }
     kiyoriMoreFeaturesSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val route = when (entry.action) {
@@ -140,27 +169,49 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT -> KiyoriSettingsRoute.USER_AGREEMENT
             KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY -> KiyoriSettingsRoute.PRIVACY_POLICY
         }
-        addEntry("more.${entry.action}", entry.title, "设置 › 更多功能 › ${group.title}", entry.description, page(route))
+        addEntry("more.${entry.action}", entry.title, "$settingsRoot › 更多功能 › ${group.title}", entry.description, page(route))
     } }
     FileSettingsPanel.entries.forEach { panel ->
-        addEntry("files.$panel", panel.title, "设置 › 文件管理器", "打开文件管理器设置", page(KiyoriSettingsRoute.FILE_MANAGER))
+        addEntry("files.$panel", panel.title, "$settingsRoot › ${resolveString(R.string.file_manager_title)}", "打开文件管理器设置", page(KiyoriSettingsRoute.FILE_MANAGER))
     }
-    addEntry("files.open", "按格式设置默认打开方式", "设置 › 文件管理器", "文件格式、默认应用与每次询问", page(KiyoriSettingsRoute.FILE_MANAGER))
-    addEntry("account.kiyori", "Kiyori 账号", "设置 › 我的账号", "登录、注册、找回账号、设备会话与本机授权", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "密码 邮箱 换绑邮箱 UID 卡密 激活 设备 换绑 重命名 撤销 会话 下线 安全动态 昵称 网页账号中心")
-    addEntry("account.doubao", "豆包账号", "设置 › 我的账号", "登录豆包以使用语音服务", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "语音 豆包 Doubao")
-    addEntry("account.bilibili", "哔哩哔哩账号", "设置 › 我的账号", "登录、Cookie 与浏览器导入", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "B站 Bilibili")
-    addEntry("account.github", "GitHub 账号", "设置 › 我的账号", "连接或退出 GitHub", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS))
-    addEntry("account.bangumi", "Bangumi 账号", "设置 › 我的账号", "Access Token、Cookie 与浏览器登录；与番剧共用账号", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "bgm 追番 令牌")
+    addEntry("files.open", "按格式设置默认打开方式", "$settingsRoot › ${resolveString(R.string.file_manager_title)}", "文件格式、默认应用与每次询问", page(KiyoriSettingsRoute.FILE_MANAGER))
+    val accountRoot = "$settingsRoot › ${resolveString(R.string.kiyori_account_settings_title)}"
+    addEntry("account.kiyori", "Kiyori 账号", accountRoot, "登录、注册、找回账号、设备会话与本机授权", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "密码 邮箱 换绑邮箱 UID 卡密 激活 设备 换绑 重命名 撤销 会话 下线 安全动态 昵称 网页账号中心")
+    addEntry("account.doubao", "豆包账号", accountRoot, "登录豆包以使用语音服务", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "语音 豆包 Doubao")
+    addEntry("account.bilibili", "哔哩哔哩账号", accountRoot, "登录、Cookie 与浏览器导入", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "B站 Bilibili")
+    addEntry("account.github", "GitHub 账号", accountRoot, "连接或退出 GitHub", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS))
+    addEntry("account.bangumi", "Bangumi 账号", accountRoot, "Access Token、Cookie 与浏览器登录；与番剧共用账号", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "bgm 追番 令牌")
     listOf("自动匹配在线歌曲", "资料匹配平台", "播放音质", "播放模式", "音量", "播放速度", "封面旋转", "显示歌词翻译",
         "歌词对齐方式", "允许通过拖拽歌词调整播放进度", "保持屏幕常亮", "歌词字号", "歌词时间偏移", "点击歌曲播放整个列表",
         "显示歌曲封面", "显示歌曲来源", "显示专辑名称", "显示歌曲时长", "显示搜索历史", "清空搜索历史", "清空播放历史")
-        .forEachIndexed { index, title -> addEntry("music.$index", title, "设置 › 音乐播放器", "打开音乐播放器设置", page(KiyoriSettingsRoute.MUSIC)) }
+        .forEachIndexed { index, title -> addEntry("music.$index", title, "$settingsRoot › 音乐播放器", "打开音乐播放器设置", page(KiyoriSettingsRoute.MUSIC)) }
     listOf(
         KiyoriSettingsRoute.AD_BLOCK_URL_RULES to "网址规则",
         KiyoriSettingsRoute.AD_BLOCK_ELEMENT_RULES to "元素规则",
         KiyoriSettingsRoute.AD_BLOCK_ALLOW_LIST to "白名单",
         KiyoriSettingsRoute.AD_BLOCK_SUBSCRIPTIONS to "订阅管理",
-    ).forEach { (route, title) -> addEntry("adblock.$route", title, "设置 › 广告拦截器", "管理广告过滤$title", page(route)) }
+    ).forEach { (route, title) -> addEntry("adblock.$route", title, "$settingsRoot › 广告拦截器", "管理广告过滤$title", page(route)) }
+
+    // 显示与行为页内的高频定位项：目标已由 DETAILS 路由映射到 Screen.GlobalDisplaySettings。
+    listOf(
+        Triple(R.string.experimental_virtual_display, R.string.experimental_virtual_display_description,
+            "虚拟屏幕 自动化 ADB Shizuku virtual display virtual screen automation"),
+        Triple(R.string.enable_background_keep_alive, R.string.enable_background_keep_alive_description,
+            "后台保活 前台服务 常驻 通知 keep alive background foreground service"),
+        Triple(R.string.root_execution_mode_title, R.string.root_execution_mode_description,
+            "Root su KernelSU Magisk 执行模式 权限 自定义命令 custom su command"),
+        Triple(R.string.toolpkg_hook_timeout_title, R.string.toolpkg_hook_timeout_description,
+            "ToolPkg Hook 超时 插件 前置 timeout plugin"),
+    ).forEachIndexed { index, (titleRes, descriptionRes, keywords) ->
+        addEntry(
+            "display.$index",
+            resolveString(titleRes),
+            "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)} › ${resolveString(R.string.kiyori_appearance_settings_group_display_title)}",
+            resolveString(descriptionRes),
+            detail(KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS),
+            keywords,
+        )
+    }
 }
 
 /** 多词必须全部命中；标题优先于路径、说明和别名，目录顺序作为稳定次序。 */

@@ -3,6 +3,11 @@ package com.kiyori.feature.settings.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,9 +57,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -120,34 +127,54 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
         }
     }
 
-    val accessUrls = remember(savedPort) {
+    // 默认网络切换（如 Wi-Fi 换网）不会改变已保存端口，必须由系统网络回调触发 IP 重新枚举。
+    var networkGeneration by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val connectivityManager =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val mainHandler = Handler(Looper.getMainLooper())
+        val refreshNetwork = Runnable { networkGeneration++ }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun refresh() {
+                mainHandler.post(refreshNetwork)
+            }
+
+            override fun onAvailable(network: Network) = refresh()
+            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities,
+            ) = refresh()
+        }
+        val registered = runCatching {
+            connectivityManager?.registerDefaultNetworkCallback(callback)
+            connectivityManager != null
+        }.getOrDefault(false)
+        onDispose {
+            mainHandler.removeCallbacks(refreshNetwork)
+            if (registered) {
+                runCatching { connectivityManager?.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
+    val accessUrls = remember(savedPort, networkGeneration) {
         ExternalChatHttpNetworkInfo.getLocalIpv4Addresses().map { ip ->
             "http://$ip:$savedPort"
         }
     }
-    val curlToken = bearerToken.ifBlank { "<bearer-token>" }
     val sampleBaseUrl = "http://127.0.0.1:$savedPort"
     val webEntryUrl = "$sampleBaseUrl/"
     val webApiBaseUrl = "$sampleBaseUrl/api/"
-    val syncCurl = remember(sampleBaseUrl, curlToken) {
-        """
-curl -X POST "$sampleBaseUrl/api/external-chat" \
-  -H "Authorization: Bearer $curlToken" \
-  -H "Content-Type: application/json; charset=utf-8" \
-  -d '{"message":"你好","response_mode":"sync","show_floating":true,"initial_mode":"WINDOW","return_tool_status":false}'
-        """.trimIndent()
+    val exampleScripts = remember(sampleBaseUrl, bearerToken, isTokenVisible) {
+        buildExternalHttpExampleScripts(
+            baseUrl = sampleBaseUrl,
+            token = bearerToken,
+            revealToken = isTokenVisible,
+        )
     }
-    val asyncCurl = remember(sampleBaseUrl, curlToken) {
-        """
-curl -X POST "$sampleBaseUrl/api/external-chat" \
-  -H "Authorization: Bearer $curlToken" \
-  -H "Content-Type: application/json; charset=utf-8" \
-  -d '{"message":"你好","response_mode":"async_callback","callback_url":"http://YOUR_PC:8080/callback"}'
-        """.trimIndent()
-    }
-    val healthCurl = remember(sampleBaseUrl, curlToken) {
-        "curl -H \"Authorization: Bearer $curlToken\" \"$sampleBaseUrl/api/health\""
-    }
+    val syncCurl = exampleScripts.syncCurl
+    val asyncCurl = exampleScripts.asyncCurl
+    val healthCurl = exampleScripts.healthCurl
     val intentOverview = remember(context, resourceConfiguration) {
         localizedResources.getString(
             R.string.external_http_chat_intent_overview,
@@ -155,19 +182,7 @@ curl -X POST "$sampleBaseUrl/api/external-chat" \
             EXTERNAL_CHAT_RESULT_ACTION
         )
     }
-    val intentAdbExample = remember(curlToken) {
-        """
-adb shell am broadcast \
-  -a $EXTERNAL_CHAT_INTENT_ACTION \
-  --es auth_token "$curlToken" \
-  --es request_id "req-001" \
-  --es message "你好" \
-  --ez show_floating true \
-  --ez return_tool_status false \
-  --es initial_mode "WINDOW" \
-  --es reply_package "YOUR.APP.PACKAGE"
-        """.trimIndent()
-    }
+    val intentAdbExample = exampleScripts.intentAdbExample
     val sectionContainerColor = settingsColors.cardBackground
     val exampleContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     val cardBorderColor = settingsColors.divider
@@ -212,7 +227,8 @@ adb shell am broadcast \
     }
 
     fun saveToken() {
-        val tokenSnapshot = bearerTokenText
+        val tokenSnapshot = bearerTokenText.trim()
+        bearerTokenText = tokenSnapshot
         if (tokenSnapshot.length < 6) {
             showMessage(localizedResources.getString(R.string.external_http_chat_token_length_error))
             return
@@ -532,7 +548,7 @@ adb shell am broadcast \
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(enabled = !saving && !resettingToken && bearerTokenText != bearerToken, onClick = ::saveToken) {
+                    Button(enabled = !saving && !resettingToken && bearerTokenText.trim() != bearerToken, onClick = ::saveToken) {
                         Text(stringResource(R.string.external_http_chat_save_token))
                     }
                     TextButton(
@@ -678,6 +694,7 @@ adb shell am broadcast \
                         )
                     }
                 ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                     Text(stringResource(R.string.external_http_chat_copy_example))
                 }
             }
@@ -692,6 +709,18 @@ adb shell am broadcast \
                 }
             ) {
                 ExampleBlock(asyncCurl, exampleContainerColor)
+                TextButton(
+                    onClick = {
+                        copyText(
+                            text = asyncCurl,
+                            label = "external-http-async-curl",
+                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                        )
+                    }
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                    Text(stringResource(R.string.external_http_chat_copy_example))
+                }
             }
 
             SettingsCard(
@@ -704,6 +733,18 @@ adb shell am broadcast \
                 }
             ) {
                 ExampleBlock(healthCurl, exampleContainerColor)
+                TextButton(
+                    onClick = {
+                        copyText(
+                            text = healthCurl,
+                            label = "external-http-health-curl",
+                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                        )
+                    }
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                    Text(stringResource(R.string.external_http_chat_copy_example))
+                }
             }
 
             SettingsCard(
@@ -795,6 +836,50 @@ adb shell am broadcast \
 
 private const val EXTERNAL_CHAT_INTENT_ACTION = "com.kiyori.EXTERNAL_CHAT"
 private const val EXTERNAL_CHAT_RESULT_ACTION = "com.kiyori.EXTERNAL_CHAT_RESULT"
+
+internal data class ExternalHttpExampleScripts(
+    val syncCurl: String,
+    val asyncCurl: String,
+    val healthCurl: String,
+    val intentAdbExample: String,
+)
+
+/** 示例中的令牌只在用户主动显示凭据时呈现，防止隐藏状态仍从示例区泄漏。 */
+internal fun maskExternalHttpToken(token: String, revealToken: Boolean): String =
+    if (revealToken && token.isNotBlank()) token else "<bearer-token>"
+
+internal fun buildExternalHttpExampleScripts(
+    baseUrl: String,
+    token: String,
+    revealToken: Boolean,
+): ExternalHttpExampleScripts {
+    val shownToken = maskExternalHttpToken(token, revealToken)
+    val syncCurl = """
+curl -X POST "$baseUrl/api/external-chat" \
+  -H "Authorization: Bearer $shownToken" \
+  -H "Content-Type: application/json; charset=utf-8" \
+  -d '{"message":"你好","response_mode":"sync","show_floating":true,"initial_mode":"WINDOW","return_tool_status":false}'
+    """.trimIndent()
+    val asyncCurl = """
+curl -X POST "$baseUrl/api/external-chat" \
+  -H "Authorization: Bearer $shownToken" \
+  -H "Content-Type: application/json; charset=utf-8" \
+  -d '{"message":"你好","response_mode":"async_callback","callback_url":"http://YOUR_PC:8080/callback"}'
+    """.trimIndent()
+    val healthCurl = "curl -H \"Authorization: Bearer $shownToken\" \"$baseUrl/api/health\""
+    val intentAdbExample = """
+adb shell am broadcast \
+  -a $EXTERNAL_CHAT_INTENT_ACTION \
+  --es auth_token "$shownToken" \
+  --es request_id "req-001" \
+  --es message "你好" \
+  --ez show_floating true \
+  --ez return_tool_status false \
+  --es initial_mode "WINDOW" \
+  --es reply_package "YOUR.APP.PACKAGE"
+    """.trimIndent()
+    return ExternalHttpExampleScripts(syncCurl, asyncCurl, healthCurl, intentAdbExample)
+}
 
 @Composable
 private fun SettingsCard(

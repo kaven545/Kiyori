@@ -11,7 +11,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.kiyori.runtime.api.chat.llmprovider.AIService
+import com.kiyori.runtime.api.chat.llmprovider.MultiApiKeyProvider
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
+import com.ai.assistance.operit.data.model.ApiKeyInfo
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
@@ -379,5 +381,41 @@ class MultiServiceManagerConfigRefreshTest {
         assertEquals(0, service.releases)
         job.cancelAndJoin()
         assertEquals(1, service.releases)
+    }
+
+    @Test
+    fun `api key rotation cursor update keeps the cached service instance`() = runBlocking {
+        val models = TestPreferencesDataStore(MutableStateFlow(mutablePreferencesOf()))
+        val functions = TestPreferencesDataStore(MutableStateFlow(mutablePreferencesOf()))
+        val config =
+            ModelConfigData(
+                id = "cfg",
+                name = "cfg",
+                modelName = "model",
+                apiProviderType = ApiProviderType.OPENAI_GENERIC,
+                apiProviderTypeId = ApiProviderType.OPENAI_GENERIC.name,
+                useMultipleApiKeys = true,
+                apiKeyPool =
+                    listOf(
+                        ApiKeyInfo(id = "first", key = "key-1"),
+                        ApiKeyInfo(id = "second", key = "key-2"),
+                    ),
+            )
+        writeModelConfig(models, config)
+        writeFunctionalMapping(functions, "cfg")
+        var createdInstances = 0
+        val manager = buildManager(models, functions) {
+            createdInstances++
+            FakeAIService(it)
+        }
+        val first = manager.getServiceForFunction(FunctionType.IMAGE_RECOGNITION) as FakeAIService
+        val provider = MultiApiKeyProvider("cfg", ModelConfigManager(RuntimeEnvironment.getApplication(), models))
+
+        assertEquals("key-1", provider.getApiKey())
+        assertSame(first, manager.getServiceForFunction(FunctionType.IMAGE_RECOGNITION))
+        assertEquals("key-2", provider.getApiKey())
+        assertSame(first, manager.getServiceForFunction(FunctionType.IMAGE_RECOGNITION))
+        assertEquals(1, createdInstances)
+        assertEquals(0, first.releases)
     }
 }

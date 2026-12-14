@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.backup.RawSnapshotBackupManager
 import com.ai.assistance.operit.data.converter.ChatFormat
 import com.ai.assistance.operit.data.converter.ExportFormat
@@ -403,6 +404,17 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                             if (jsonContent != null) {
                                 val (newCount, updatedCount, skippedCount) =
                                     modelConfigManager.importConfigs(jsonContent)
+                                try {
+                                    EnhancedAIService.refreshAllServices(context)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (e: Exception) {
+                                    AppLogger.e(
+                                        "ChatBackupSettings",
+                                        "Failed to refresh AI services after model config import",
+                                        e,
+                                    )
+                                }
                                 modelConfigOperationState = ModelConfigOperation.IMPORTED
                                 val skippedText =
                                     if (skippedCount > 0) {

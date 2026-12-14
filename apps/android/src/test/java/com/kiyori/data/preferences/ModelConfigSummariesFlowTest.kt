@@ -67,7 +67,8 @@ class ModelConfigSummariesFlowTest {
             assertEquals(id, withTimeout(2000) { events.receive() }.single().id)
             manager.saveModelConfig(ModelConfigData(
                 id = id, name = "renamed", modelName = "model-b",
-                apiProviderType = ApiProviderType.OPENAI_GENERIC,
+                apiProviderType = ApiProviderType.OPENAI,
+                apiProviderTypeId = ApiProviderType.OPENAI.name,
                 apiProtocol = ApiProtocol.OPENAI_RESPONSES,
             ))
             val updated = withTimeout(2000) { events.receive() }.single()

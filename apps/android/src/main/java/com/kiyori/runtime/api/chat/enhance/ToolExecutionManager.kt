@@ -56,6 +56,39 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/**
+ * 连续只读工具组成一个并行波次（parallel 非空）；有副作用的调用是独立屏障（serial 非空），
+ * 必须等待前一波次完成。
+ */
+internal data class ToolExecutionWave<T>(
+    val parallel: List<T> = emptyList(),
+    val serial: T? = null,
+)
+
+internal fun <T> planToolExecutionWaves(
+    items: List<T>,
+    isParallelizable: (T) -> Boolean,
+): List<ToolExecutionWave<T>> {
+    val waves = mutableListOf<ToolExecutionWave<T>>()
+    val parallelBuffer = mutableListOf<T>()
+    fun flushParallel() {
+        if (parallelBuffer.isNotEmpty()) {
+            waves += ToolExecutionWave(parallel = parallelBuffer.toList())
+            parallelBuffer.clear()
+        }
+    }
+    for (item in items) {
+        if (isParallelizable(item)) {
+            parallelBuffer += item
+        } else {
+            flushParallel()
+            waves += ToolExecutionWave(serial = item)
+        }
+    }
+    flushParallel()
+    return waves
+}
+
 /** Utility class for managing tool executions */
 object ToolExecutionManager {
     private const val TAG = "ToolExecutionManager"
@@ -891,17 +924,33 @@ object ToolExecutionManager {
             }
 
         val subtaskRecordedIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
-        val publication = ToolResultPublication(normalizedInvocations.size, prepare = { result ->
-            // 执行账本与原始审计已提交后再保存对话投影；结果落盘被取消不能让已执行副作用重跑。
-            com.kiyori.runtime.tools.ToolResponseBudget.project(context, result, callerChatId)
-        }) { index, result ->
+        val publication = ToolResultPublication(
+            count = normalizedInvocations.size,
+            prepare = { result ->
+                // 执行账本与原始审计已提交后再保存对话投影；结果落盘被取消不能让已执行副作用重跑。
+                com.kiyori.runtime.tools.ToolResponseBudget.project(context, result, callerChatId)
+            },
+            publishIntermediate = { index, result ->
+                // 中间结果也走同一发布互斥锁，不能与终态结果或其它并行调用交错写入共享流。
+                emitToolResult(
+                    result = result,
+                    invocation = normalizedInvocations[index],
+                    collector = collector,
+                    providerResultTerminal = false,
+                )
+            },
+        ) { index, result ->
             val invocation = normalizedInvocations[index]
             val published = if (subtaskExecution == null || index in subtaskRecordedIndices) result else {
                 val target = runCatching { resolveSubtaskTarget(invocation.tool) }.getOrElse { invocation.tool }
                 val evidence = subtaskExecution.recordToolResult(target, result, executed = false)
                 withSubtaskEvidence(result, evidence.id)
             }
-            emitToolResult(published.copy(toolName = resolveDisplayToolName(invocation.tool)), invocation, collector)
+            emitToolResult(
+                published.copy(toolName = resolveDisplayToolName(invocation.tool)),
+                invocation,
+                collector,
+            )
         }
 
         // 在权限弹窗前登记稳定身份。已完成结果仍经过原权限/暴露检查，避免权限撤销后泄露结果。
@@ -1058,6 +1107,8 @@ object ToolExecutionManager {
             when (val prepared = preparePackageCallContext(invocation, jsPackageNames, callerName, toolRuntimeContext)) {
                 is PackageContextInjection.Ready -> injectedInvocations.add(IndexedValue(index, prepared.invocation))
                 is PackageContextInjection.Rejected -> {
+                    // 已通过权限检查的调用在上下文校验失败时必须结算为 DENIED，否则账本停在 AUTHORIZED。
+                    recordAuthorization(index, false)
                     subtaskExecution?.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, prepared.result.error)
                     appendToolResultAudit(conversationAuditRepository, callerChatId, invocation, prepared.result,
                         "TOOL_CALL_FAILED", "工具上下文校验失败")
@@ -1076,7 +1127,8 @@ object ToolExecutionManager {
                     if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
                         ToolResult(invocation.tool.name, false, StringResultData(""), subtaskExecution.stopMessage())
                     } else { executed = true; null }
-                })
+                },
+                emitIntermediate = { intermediate -> publication.intermediate(index, intermediate) })
             return if (subtaskExecution == null) execute() else collectSubtaskToolResult(
                 subtaskExecution, resolveSubtaskTarget(invocation.tool), resolveDisplayToolName(invocation.tool),
                 source = { flow { emit(execute()) } },
@@ -1085,38 +1137,35 @@ object ToolExecutionManager {
         }
 
 
-        // 4. 按并行/串行对工具进行分组
+        // 4. 按模型调用顺序分波次：连续只读工具并行，遇到有副作用的串行工具先等待前序波次完成，
+        // 避免 read_file(A)+edit_file(A) 同批竞争，同时保持同一批串行工具的顺序。
         val parallelizableToolNames = setOf(
             "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
             "find_files", "file_info", "grep_code", "calculate", "ffmpeg_info",
             "visit_web", "download_file"
         )
-        val (parallelInvocations, serialInvocations) = injectedInvocations.partition {
-            parallelizableToolNames.contains(
-                it.value.tool.name
-            )
+        val executionWaves = planToolExecutionWaves(injectedInvocations) { indexed ->
+            indexed.value.tool.name in parallelizableToolNames
         }
 
-        // 5. 执行工具并收集聚合结果
-
-        // 启动并行工具
-        val parallelJobs = parallelInvocations.map { (index, invocation) ->
-            async {
-                val result =
-                    executeAdmitted(index, invocation)
+        // 5. 逐波次执行；每波结束（含并行 awaitAll）后才会启动后续调用。
+        for (wave in executionWaves) {
+            val serial = wave.serial
+            if (serial != null) {
+                val (index, invocation) = serial
+                val result = executeAdmitted(index, invocation)
                 publication.complete(index, result)
+            } else if (wave.parallel.isNotEmpty()) {
+                coroutineScope {
+                    wave.parallel.map { (index, invocation) ->
+                        async {
+                            val result = executeAdmitted(index, invocation)
+                            publication.complete(index, result)
+                        }
+                    }.awaitAll()
+                }
             }
         }
-
-        // 顺序执行串行工具
-        for ((index, invocation) in serialInvocations) {
-            val result =
-                executeAdmitted(index, invocation)
-            publication.complete(index, result)
-        }
-
-        // 等待所有并行任务完成
-        parallelJobs.awaitAll()
 
         publication.results()
     }
@@ -1135,6 +1184,7 @@ object ToolExecutionManager {
         conversationAuditRepository: ConversationAuditRepository?,
         callerChatId: String?,
         admitExecution: (() -> ToolResult?)? = null,
+        emitIntermediate: suspend (ToolResult) -> Unit,
     ): ToolResult {
         val toolName = invocation.tool.name
         val displayToolName = resolveDisplayToolName(invocation.tool)
@@ -1250,13 +1300,7 @@ object ToolExecutionManager {
                     // 保留一个元素即可在不猜测 Flow 未来状态的前提下标出中间结果；下一元素到达
                     // 时前一项必然不是 Provider 最终结果，Flow 正常结束后缓冲项才是最终结果。
                     bufferedResult?.let { intermediateResult ->
-                        val toolResultStatusContent =
-                            formatToolResultForMessage(
-                                result = intermediateResult,
-                                invocation = invocation,
-                                providerResultTerminal = false,
-                            )
-                        collector.emit(ensureOwnLine(toolResultStatusContent))
+                        emitIntermediate(intermediateResult)
                     }
                     bufferedResult = result
                 }
@@ -1446,8 +1490,9 @@ object ToolExecutionManager {
         result: ToolResult,
         invocation: ToolInvocation,
         collector: StreamCollector<String>,
+        providerResultTerminal: Boolean = true,
     ) {
-        val content = formatToolResultForMessage(result, invocation)
+        val content = formatToolResultForMessage(result, invocation, providerResultTerminal)
         collector.emit(ensureOwnLine(content))
     }
 

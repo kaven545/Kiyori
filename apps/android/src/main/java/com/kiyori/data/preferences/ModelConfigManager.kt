@@ -21,6 +21,8 @@ import com.ai.assistance.operit.data.model.ParameterValueType
 import com.ai.assistance.operit.data.model.StandardModelParameters
 import com.ai.assistance.operit.data.model.decodeModelConfigDataWithLegacyProtocol
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.backup.DataMaintenanceCoordinator
+import com.kiyori.data.collects.ApiProviderConfigs
 import com.kiyori.platform.util.AppLogger
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 
 /**
  * Thrown when a persisted model config record cannot be parsed.
@@ -48,13 +51,46 @@ class CorruptedModelConfigException(
     cause
 )
 
+/**
+ * 将模型配置校准到当前数据契约。
+ *
+ * - Max 上下文模式已移除，旧意图等价迁移为显式 contextLength 预算，避免后续
+ *   updateContextSettings 的 `require(!enableMaxContextMode)` 拒绝历史配置。
+ * - AIServiceFactory/ChatConfigReadiness 以 apiProviderTypeId 解析供应商，再按
+ *   ApiProviderConfigs 声明的协议能力路由。合法的显式协议必须原样保留；只有协议不属于
+ *   该供应商能力集合时才回退到既有 fromProviderType 推导规则（与旧数据默认值一致），
+ *   防止持久化 GOOGLE + OPENAI_RESPONSES 这类会在建服务时抛异常的组合。
+ * - 自定义/插件 providerTypeId 不在标准枚举内，保留其协议供插件自行解释。
+ */
+internal fun normalizeModelConfig(config: ModelConfigData): ModelConfigData {
+    var normalized = config
+    if (normalized.enableMaxContextMode) {
+        normalized = normalized.copy(
+            contextLength = normalized.maxContextLength,
+            enableMaxContextMode = false,
+        )
+    }
+    val provider = ApiProviderType.fromProviderTypeId(normalized.apiProviderTypeId) ?: return normalized
+    if (normalized.apiProviderType != provider) {
+        normalized = normalized.copy(apiProviderType = provider)
+    }
+    val supportedProtocols = ApiProviderConfigs.getSupportedProtocols(provider)
+    if (normalized.apiProtocol in supportedProtocols) {
+        return normalized
+    }
+    val legacyDerived = ApiProtocol.fromProviderType(provider)
+    val calibrated =
+        if (legacyDerived in supportedProtocols) {
+            legacyDerived
+        } else {
+            ApiProviderConfigs.getDefaultProtocol(provider)
+        }
+    return normalized.copy(apiProtocol = calibrated)
+}
+
 // 为ModelConfig创建专用的DataStore
 private val Context.modelConfigDataStore: DataStore<Preferences> by
         preferencesDataStore(name = "model_configs")
-
-// 获取ApiPreferences的DataStore
-private val Context.apiDataStore: DataStore<Preferences> by
-        preferencesDataStore(name = "api_settings")
 
 class ModelConfigManager(
     private val context: Context,
@@ -77,6 +113,15 @@ class ModelConfigManager(
         // Default API provider type
         private val DEFAULT_API_PROVIDER_TYPE = ApiProviderType.DEEPSEEK
         private const val MAX_CORRUPTED_CONFIG_BACKUPS_PER_ID = 10
+
+        // 损坏标记是进程级的数据观察结果，不能按 ModelConfigManager 实例各存一份：
+        // 同一进程内多处都会 new ModelConfigManager(context)，各自持有会让 UI 读取到过期状态。
+        private val sharedCorruptedConfigIds = MutableStateFlow<Set<String>>(emptySet())
+
+        /** 仅用于隔离进程级损坏标记的单测/恢复后重置。 */
+        internal fun resetCorruptedConfigStateForTesting() {
+            sharedCorruptedConfigIds.value = emptySet()
+        }
     }
 
     // Json解析器，支持宽松模式
@@ -88,6 +133,30 @@ class ModelConfigManager(
     private fun readConfigIds(preferences: Preferences): List<String> {
         val value = preferences[CONFIG_LIST_KEY].orEmpty()
         return if (value.isEmpty()) emptyList() else json.decodeFromString(value)
+    }
+
+    private fun markCorruptedConfig(configId: String, corrupted: Boolean) {
+        sharedCorruptedConfigIds.update { ids ->
+            if (corrupted) ids + configId else ids - configId
+        }
+    }
+
+    /**
+     * 所有写入都经 DataMaintenanceCoordinator 的挂起写租约，并在同一个 DataStore edit 事务里
+     * 完成读取-修改-写回；这样配置记录与 CONFIG_LIST_KEY 不会被并发操作撕成两个版本，
+     * 也不会在备份/恢复维护窗口内漏写。
+     */
+    private suspend fun <T : Any> editConfigs(
+        operation: String,
+        block: (MutablePreferences) -> T
+    ): T {
+        var result: T? = null
+        DataMaintenanceCoordinator.withSuspendWriteAccess(operation) {
+            configDataStore.edit { preferences ->
+                result = block(preferences)
+            }
+        }
+        return requireNotNull(result) { "Model config edit '$operation' did not execute" }
     }
 
     val configListFlow: Flow<List<String>> =
@@ -114,17 +183,23 @@ class ModelConfigManager(
 
     // 初始化，确保至少有一个默认配置
     suspend fun initializeIfNeeded() {
-        // 检查配置列表，如果为空则创建默认配置
-        // This is important for first-time users
-        val configList = configListFlow.first()
-        if (configList.isEmpty()) {
-            val defaultConfig = createFreshDefaultConfig()
-            saveConfigToDataStore(defaultConfig)
-
-            // 保存配置列表，移除活跃ID
-            configDataStore.edit { preferences ->
+        if (configListFlow.first().isNotEmpty()) {
+            AppLogger.d("CONFIG_TIMING", "配置列表不为空，跳过初始化")
+            return
+        }
+        // 检查并写入必须处于同一个 edit 事务，避免并发初始化重复写默认记录或覆盖新列表。
+        var initialized = false
+        editConfigs("model_config_initialize") { preferences ->
+            if (readConfigIds(preferences).isEmpty()) {
+                val defaultConfig = normalizeModelConfig(createFreshDefaultConfig())
+                preferences[stringPreferencesKey("config_${defaultConfig.id}")] =
+                    json.encodeToString(defaultConfig)
                 preferences[CONFIG_LIST_KEY] = json.encodeToString(listOf(DEFAULT_CONFIG_ID))
+                initialized = true
             }
+        }
+        if (initialized) {
+            markCorruptedConfig(DEFAULT_CONFIG_ID, false)
         } else {
             AppLogger.d("CONFIG_TIMING", "配置列表不为空，跳过初始化")
         }
@@ -162,12 +237,12 @@ class ModelConfigManager(
 
     // 保存配置
     suspend fun saveModelConfig(config: ModelConfigData) {
-        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_save") {
-            val configKey = stringPreferencesKey("config_${config.id}")
-            configDataStore.edit { preferences ->
-                preferences[configKey] = json.encodeToString(config)
-            }
+        val normalized = normalizeModelConfig(config)
+        editConfigs("model_config_save") { preferences ->
+            val configKey = stringPreferencesKey("config_${normalized.id}")
+            preferences[configKey] = json.encodeToString(normalized)
         }
+        markCorruptedConfig(normalized.id, false)
     }
 
     sealed class ModelConfigLoadState {
@@ -188,8 +263,7 @@ class ModelConfigManager(
             }
     }
 
-    private val corruptedConfigIdsMutable = MutableStateFlow<Set<String>>(emptySet())
-    val corruptedConfigIdsFlow: StateFlow<Set<String>> = corruptedConfigIdsMutable.asStateFlow()
+    val corruptedConfigIdsFlow: StateFlow<Set<String>> = sharedCorruptedConfigIds.asStateFlow()
 
     /**
      * Exposes explicit Ready / Missing / Corrupted config read state (R2-18) so UI and tooling
@@ -214,16 +288,16 @@ class ModelConfigManager(
             }
         }
         if (configJson == null) {
-            corruptedConfigIdsMutable.update { it - configId }
+            markCorruptedConfig(configId, false)
             return ModelConfigLoadState.Missing(configId = configId, fallback = fallback)
         }
         return try {
-            val decoded = json.decodeModelConfigDataWithLegacyProtocol(configJson)
-            corruptedConfigIdsMutable.update { it - configId }
+            val decoded = normalizeModelConfig(json.decodeModelConfigDataWithLegacyProtocol(configJson))
+            markCorruptedConfig(configId, false)
             ModelConfigLoadState.Ready(decoded)
         } catch (e: Exception) {
             AppLogger.e("ModelConfigManager", "Failed to parse model config '$configId'; preserving raw record", e)
-            corruptedConfigIdsMutable.update { it + configId }
+            markCorruptedConfig(configId, true)
             ModelConfigLoadState.Corrupted(
                 configId = configId,
                 rawJson = configJson,
@@ -262,23 +336,23 @@ class ModelConfigManager(
         } else {
             null
         }
-        val fresh = if (configId == DEFAULT_CONFIG_ID) {
-            createFreshDefaultConfig()
-        } else {
-            ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
-        }
-        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_reset") {
-            configDataStore.edit { preferences ->
-                val currentRaw = preferences[configKey]
-                if (currentRaw != rawJson) {
-                    throw IllegalStateException(
-                        "Concurrent modification detected for model config '$configId'; preserving newer record"
-                    )
-                }
-                preferences[configKey] = json.encodeToString(fresh)
+        val fresh = normalizeModelConfig(
+            if (configId == DEFAULT_CONFIG_ID) {
+                createFreshDefaultConfig()
+            } else {
+                ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
             }
+        )
+        editConfigs("model_config_reset") { preferences ->
+            val currentRaw = preferences[configKey]
+            if (currentRaw != rawJson) {
+                throw IllegalStateException(
+                    "Concurrent modification detected for model config '$configId'; preserving newer record"
+                )
+            }
+            preferences[configKey] = json.encodeToString(fresh)
         }
-        corruptedConfigIdsMutable.update { it - configId }
+        markCorruptedConfig(configId, false)
         return backupFile to fresh
     }
 
@@ -328,25 +402,25 @@ class ModelConfigManager(
 
     /** 显式重置经用户确认已损坏的模型配置（同时解除损坏标记）。 */
     suspend fun resetCorruptedConfig(configId: String): ModelConfigData {
-        val fresh = if (configId == DEFAULT_CONFIG_ID) {
-            createFreshDefaultConfig()
-        } else {
-            ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
-        }
+        val fresh = normalizeModelConfig(
+            if (configId == DEFAULT_CONFIG_ID) {
+                createFreshDefaultConfig()
+            } else {
+                ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+            }
+        )
         saveConfigToDataStore(fresh)
-        corruptedConfigIdsMutable.update { it - configId }
         return fresh
     }
 
     // 将配置保存到DataStore
     private suspend fun saveConfigToDataStore(config: ModelConfigData) {
-        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_save") {
-            val configKey = stringPreferencesKey("config_${config.id}")
-            configDataStore.edit { preferences ->
-                preferences[configKey] = json.encodeToString(config)
-            }
+        val normalized = normalizeModelConfig(config)
+        editConfigs("model_config_save") { preferences ->
+            val configKey = stringPreferencesKey("config_${normalized.id}")
+            preferences[configKey] = json.encodeToString(normalized)
         }
-        corruptedConfigIdsMutable.update { it - config.id }
+        markCorruptedConfig(normalized.id, false)
     }
 
     private suspend fun updateConfigInternal(
@@ -354,15 +428,15 @@ class ModelConfigManager(
             transform: (ModelConfigData) -> ModelConfigData
     ): ModelConfigData {
         val configKey = stringPreferencesKey("config_${configId}")
-        var updated: ModelConfigData? = null
-        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_update") {
-            configDataStore.edit { preferences ->
+        val updated = editConfigs("model_config_update") { preferences ->
             val current =
                     run {
                         val configJson = preferences[configKey]
                         if (configJson != null) {
                             try {
-                                json.decodeModelConfigDataWithLegacyProtocol(configJson)
+                                normalizeModelConfig(
+                                    json.decodeModelConfigDataWithLegacyProtocol(configJson)
+                                )
                             } catch (e: Exception) {
                                 // 严禁在解析失败时用默认对象继续 transform 并写回覆盖原始配置。
                                 AppLogger.e(
@@ -370,7 +444,7 @@ class ModelConfigManager(
                                     "Refusing to overwrite corrupted model config '$configId' with defaults",
                                     e
                                 )
-                                corruptedConfigIdsMutable.update { it + configId }
+                                markCorruptedConfig(configId, true)
                                 throw CorruptedModelConfigException(configId, e)
                             }
                         } else {
@@ -382,13 +456,12 @@ class ModelConfigManager(
                         }
                     }
 
-            val newConfig = transform(current)
+            val newConfig = normalizeModelConfig(transform(current))
             preferences[configKey] = json.encodeToString(newConfig)
-            updated = newConfig
-            }
+            newConfig
         }
-        corruptedConfigIdsMutable.update { it - configId }
-        return updated ?: ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+        markCorruptedConfig(configId, false)
+        return updated
     }
 
     // 获取指定ID的配置
@@ -420,9 +493,7 @@ class ModelConfigManager(
     // 创建新配置
     suspend fun createConfig(name: String): String {
         val configId = UUID.randomUUID().toString()
-        val configList = configListFlow.first().toMutableList()
-
-        val newConfig =
+        val newConfig = normalizeModelConfig(
                 ModelConfigData(
                         id = configId,
                         name = name,
@@ -430,16 +501,18 @@ class ModelConfigManager(
                         apiProviderTypeId = ApiProviderType.OPENAI_GENERIC.name,
                         enableToolCall = ModelConfigDefaults.DEFAULT_ENABLE_TOOL_CALL
                 )
-
-        // 保存新配置
-        saveConfigToDataStore(newConfig)
-
-        // 更新配置列表
-        configList.add(configId)
-        configDataStore.edit { preferences ->
+        )
+        // 记录与列表必须在同一事务内写入，避免并发创建时基于过期列表覆盖其他新增 ID。
+        editConfigs("model_config_create") { preferences ->
+            val configList = readConfigIds(preferences).distinct().toMutableList()
+            val configKey = stringPreferencesKey("config_${configId}")
+            preferences[configKey] = json.encodeToString(newConfig)
+            if (configId !in configList) {
+                configList.add(configId)
+            }
             preferences[CONFIG_LIST_KEY] = json.encodeToString(configList)
         }
-
+        markCorruptedConfig(configId, false)
         return configId
     }
 
@@ -450,16 +523,14 @@ class ModelConfigManager(
             return
         }
 
-        val configList = configListFlow.first().toMutableList()
-
-        // 从列表中移除
-        configList.remove(configId)
-        configDataStore.edit { preferences ->
+        editConfigs("model_config_delete") { preferences ->
+            val configList = readConfigIds(preferences).distinct().filterNot { it == configId }
             // 删除配置记录 - 修复null赋值问题
             preferences.remove(stringPreferencesKey("config_${configId}"))
             // 更新配置列表
             preferences[CONFIG_LIST_KEY] = json.encodeToString(configList)
-                                }
+        }
+        markCorruptedConfig(configId, false)
     }
 
     // 更新配置基本信息（名称等）
@@ -612,6 +683,20 @@ class ModelConfigManager(
 
     // 更新参数 - 新增方法
     suspend fun updateParameters(configId: String, parameters: List<ModelParameter<*>>) {
+        fun intValue(id: String): Int? =
+            when (val value = parameters.find { it.id == id }?.currentValue) {
+                is Int -> value
+                is Number -> value.toInt()
+                else -> null
+            }
+
+        fun floatValue(id: String): Float? =
+            when (val value = parameters.find { it.id == id }?.currentValue) {
+                is Float -> value
+                is Number -> value.toFloat()
+                else -> null
+            }
+
         // 提取自定义参数并序列化
         val customParams = parameters.filter { it.isCustom }
         val customParamsJson = if (customParams.isNotEmpty()) {
@@ -624,44 +709,37 @@ class ModelConfigManager(
         updateConfigInternal(configId) { current ->
             current.copy(
                     maxTokens =
-                            parameters.find { it.id == "max_tokens" }?.currentValue as Int?
-                                    ?: current.maxTokens,
+                            intValue("max_tokens") ?: current.maxTokens,
                     maxTokensEnabled =
                             parameters.find { it.id == "max_tokens" }?.isEnabled
                                     ?: current.maxTokensEnabled,
                     temperature =
-                            parameters.find { it.id == "temperature" }?.currentValue as Float?
-                                    ?: current.temperature,
+                            floatValue("temperature") ?: current.temperature,
                     temperatureEnabled =
                             parameters.find { it.id == "temperature" }?.isEnabled
                                     ?: current.temperatureEnabled,
                     topP =
-                            parameters.find { it.id == "top_p" }?.currentValue as Float?
-                                    ?: current.topP,
+                            floatValue("top_p") ?: current.topP,
                     topPEnabled =
                             parameters.find { it.id == "top_p" }?.isEnabled
                                     ?: current.topPEnabled,
                     topK =
-                            parameters.find { it.id == "top_k" }?.currentValue as Int?
-                                    ?: current.topK,
+                            intValue("top_k") ?: current.topK,
                     topKEnabled =
                             parameters.find { it.id == "top_k" }?.isEnabled
                                     ?: current.topKEnabled,
                     presencePenalty =
-                            parameters.find { it.id == "presence_penalty" }?.currentValue as Float?
-                                    ?: current.presencePenalty,
+                            floatValue("presence_penalty") ?: current.presencePenalty,
                     presencePenaltyEnabled =
                             parameters.find { it.id == "presence_penalty" }?.isEnabled
                                     ?: current.presencePenaltyEnabled,
                     frequencyPenalty =
-                            parameters.find { it.id == "frequency_penalty" }?.currentValue as Float?
-                                    ?: current.frequencyPenalty,
+                            floatValue("frequency_penalty") ?: current.frequencyPenalty,
                     frequencyPenaltyEnabled =
                             parameters.find { it.id == "frequency_penalty" }?.isEnabled
                                     ?: current.frequencyPenaltyEnabled,
                     repetitionPenalty =
-                            parameters.find { it.id == "repetition_penalty" }?.currentValue as Float?
-                                    ?: current.repetitionPenalty,
+                            floatValue("repetition_penalty") ?: current.repetitionPenalty,
                     repetitionPenaltyEnabled =
                             parameters.find { it.id == "repetition_penalty" }?.isEnabled
                                     ?: current.repetitionPenaltyEnabled,
@@ -743,12 +821,16 @@ class ModelConfigManager(
         return updateConfigInternal(configId) {
             val nextMode = summaryTriggerMode ?: it.summaryTriggerMode
             val nextLimit = summaryTokenLimit ?: it.summaryTokenLimit
-            require(summaryTokenThreshold.isFinite() && summaryTokenThreshold > 0f && summaryTokenThreshold < 1f) {
-                "压缩比例必须大于 0 且小于 1。"
-            }
-            require(nextMode != com.ai.assistance.operit.data.model.SummaryTriggerMode.TOKENS ||
-                (nextLimit.isFinite() && nextLimit > 0f && nextLimit < minOf(it.contextLength, it.maxContextLength))) {
-                "自动压缩阈值必须为正数且小于上下文长度。"
+            // 关闭自动总结必须始终可行：历史异常数据中绝对阈值可能已 >= 上下文长度，
+            // 若关闭时仍校验阈值，用户会被坏数据锁死而无法先关闭再调整。启用时保持原有完整性校验。
+            if (enableSummary) {
+                require(summaryTokenThreshold.isFinite() && summaryTokenThreshold > 0f && summaryTokenThreshold < 1f) {
+                    "压缩比例必须大于 0 且小于 1。"
+                }
+                require(nextMode != com.ai.assistance.operit.data.model.SummaryTriggerMode.TOKENS ||
+                    (nextLimit.isFinite() && nextLimit > 0f && nextLimit < minOf(it.contextLength, it.maxContextLength))) {
+                    "自动压缩阈值必须为正数且小于上下文长度。"
+                }
             }
             it.copy(
                     enableSummary = enableSummary,
@@ -912,12 +994,10 @@ class ModelConfigManager(
      * @return JSON格式的所有配置数据
      */
     suspend fun exportAllConfigs(): String {
-        val configList = configListFlow.first()
-        val allConfigs = mutableListOf<ModelConfigData>()
-        
-        for (configId in configList) {
-            val config = getModelConfigFlow(configId).first()
-            allConfigs.add(config)
+        // 单次快照读取顺序与记录，避免导出期间并发修改导致清单与内容来自不同版本。
+        val preferences = configDataStore.data.first()
+        val allConfigs = readConfigIds(preferences).map { configId ->
+            readConfig(preferences, configId)
         }
         
         val json = Json {
@@ -931,43 +1011,47 @@ class ModelConfigManager(
     /**
      * 从JSON字符串导入模型配置
      * @param jsonContent JSON格式的配置数据
-     * @return 导入结果统计 (新增数量, 更新数量, 跳过数量)
+     * @return 导入结果统计 (新增数量, 更新数量, 跳过数量)。同一 ID 的重复条目以最后一条为准，
+     * 仅计一次；跳过数量只统计缺少 id/name 的无效条目。
      */
     suspend fun importConfigs(jsonContent: String): Triple<Int, Int, Int> {
         try {
-            val importedConfigs = json.decodeFromString<List<ModelConfigData>>(jsonContent)
-            val existingConfigList = configListFlow.first().toMutableList()
-            val existingConfigIds = existingConfigList.toSet()
-            
-            var newCount = 0
-            var updatedCount = 0
+            // 逐条按历史协议规则解码并规范化，再按 id 去重（同一 id 以最后一条为准），
+            // 这样导入不会把重复 ID 写进 CONFIG_LIST_KEY，旧 Max 模式也不会留下非法记录。
+            val importedConfigs = json.parseToJsonElement(jsonContent).jsonArray.map { element ->
+                normalizeModelConfig(json.decodeModelConfigDataWithLegacyProtocol(element.toString()))
+            }
+            val acceptedConfigs = LinkedHashMap<String, ModelConfigData>()
             var skippedCount = 0
-            
             for (config in importedConfigs) {
                 if (config.id.isEmpty() || config.name.isEmpty()) {
                     skippedCount++
                     continue
                 }
-                
-                // 保存配置
-                saveConfigToDataStore(config)
-                
-                if (existingConfigIds.contains(config.id)) {
-                    updatedCount++
-                } else {
-                    newCount++
-                    existingConfigList.add(config.id)
-                }
+                acceptedConfigs[config.id] = config
             }
-            
-            // 更新配置列表
-            if (newCount > 0) {
-                configDataStore.edit { preferences ->
-                    preferences[CONFIG_LIST_KEY] = json.encodeToString(existingConfigList)
+
+            val result = editConfigs("model_config_import") { preferences ->
+                // 在事务内读取当前列表，同时修复历史数据里可能已存在的重复 ID。
+                val nextConfigList = readConfigIds(preferences).distinct().toMutableList()
+                val existingConfigIds = nextConfigList.toMutableSet()
+                var newCount = 0
+                var updatedCount = 0
+                for ((configId, config) in acceptedConfigs) {
+                    preferences[stringPreferencesKey("config_$configId")] = json.encodeToString(config)
+                    if (configId in existingConfigIds) {
+                        updatedCount++
+                    } else {
+                        newCount++
+                        existingConfigIds.add(configId)
+                        nextConfigList.add(configId)
+                    }
                 }
+                preferences[CONFIG_LIST_KEY] = json.encodeToString(nextConfigList)
+                Triple(newCount, updatedCount, skippedCount)
             }
-            
-            return Triple(newCount, updatedCount, skippedCount)
+            acceptedConfigs.keys.forEach { configId -> markCorruptedConfig(configId, false) }
+            return result
         } catch (e: Exception) {
             AppLogger.e("ModelConfigManager", "导入配置失败", e)
             throw Exception(context.getString(R.string.model_config_import_failed, e.localizedMessage ?: e.message))

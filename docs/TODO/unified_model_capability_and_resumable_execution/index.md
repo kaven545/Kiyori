@@ -6,6 +6,65 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-12-14 AI 核心、设置与多协议联合审计
+
+状态：实现与本地验证完成（定向 Android JVM、Rust 单测、文档检查、串行 Debug 构建与实包核验）；
+真实供应商、设备交互与远端服务保持 `verification_pending`。基线 `main / 35120c4af`，保留并接续
+既有未提交的计划提示 stage、当前轮去重、媒体投影、记忆安全 footer、工具目录与产物策略修复。
+保持包名、版本、备份兼容格式、JNI/AIDL 与子模块不变；不操作设备、真实账号或生产服务。
+
+### 实施结果
+
+- **提示与当前轮**：`NativePlanModePlugin` 仅在 `after_compose_system_prompt` 追加一次，不再覆盖基础模板、
+  角色卡、工作区规则或产生三份重复；最终当前用户轮在 finalize/去重/合并后统一追加
+  `<conversation_plan_state>`，真实请求与 token 估算共用同一投影，群组编排、子任务、无当前输入不改旧历史。
+  `historicalMedia` 只在历史尾部确为当前 USER 时保护最后一条（不要求 hook 后正文相等），无变化时保留原对象。
+- **状态机与资源**：新增单轮连续恢复上限 3 次、Provider hop 上限 64 次（子任务按预算放宽），纯思考/截断工具
+  恢复不再无界递归；前台服务引用按回合 finally 配对释放，空闲取消不误减；`releaseChatInstance` 幂等释放执行
+  上下文、流、工具任务、`initScope`/`toolProcessingScope` 和服务缓存；`TokenStatisticsDelegate` 按 chat 绑定/解绑
+  collector 且只重置目标会话；`ChatViewModel` 清理回调并按 service 归属 chat 回写处理状态。
+- **压缩与历史**：发送/手动/切片压缩共用互斥锁；`ROUTE_CHANGED` 校验使用 effective override；发送前附件估算纳入
+  文件名/MIME/正文；删除/编辑/变体/工作区/角色卡绑定补齐破坏性历史钩子与窗口刷新；后台取消和失败保存按
+  `state.chatId`；群组分支完成或透传 `submissionDeferred`，异常/取消不遗留等待方；发送准备移除主线程 `runBlocking`。
+- **工具与媒体**：`ToolExecutionManager` 用只读并行波次 + 写操作屏障替代并行/串行裸并发，中间/终态发布共用
+  `ToolResultPublication` 互斥与失败锁存，拒绝上下文结算账本终态；`ALWAYS_ALLOW` 先落盘再释放权限锁；
+  `ImagePoolManager` 两段式采样解码、MIME 校验缓存、内存/磁盘容量解耦；图片入池失败走回退；附件限制 64 MiB、
+  @mention 限制源文件 1 MiB / 输出 32k 字符、无扩展名回退 `.bin`、属性/边界转义并在 UI/WebChat 对应解码。
+  `AIMessageManager` 使用 applicationContext，摘要尾部回放封顶 2,000 字符；`PackageDiscoveryCatalog` 同名去重并在
+  原生模式只保留 `use_package` schema 一份，移除提示词演示 `sleep`，原生模式继续携带记忆安全 footer，无工具时不注入
+  产物策略。工具结果标签由 call ID 确定性派生，实时发布与 follow-up 共用调用身份/重放属性。
+- **协议与取消**：OpenAI-compatible Chat 对明确 HTTP 429/5xx 拒绝有限重试并遵循 `Retry-After`/退避，每次重新取 Key；
+  传输未知、408/409、其他 4xx 与已读响应体不重试。`RateLimitedAIService` 转发 usage/replay 能力并透传事件通道；
+  `ProviderStreamSessionGate` 按会话隔离并发取消；`MultiServiceManager` 缓存忽略 Key 游标，支持 RANDOM 轮换。
+  字面量 `"null"` 不再被吞，tool-call 空正文写 `JSONObject.NULL`，Responses 图片帧覆写而非拼接，重复媒体不崩，
+  外部取消会远端 cancel 并收口本地状态。Claude 去除 4 KiB `peekBody`、取消不回滚、schema 补 items/enum/稳定顺序、
+  max_tokens 覆盖 5.x/中转、SSE error 保留类型并修正 1h beta/trace；Gemini 补 schema/grounding/转义/DEBUG/
+  requiresThinking；Kimi/DeepSeek 修复 thinking、usage、按 call ID 精确关闭；`ModelConfigConnectionTester` 按
+  `requiresThinking` 探活；AI 工厂接入 Llama 六项配置，限流器改单调时钟。
+- **协议之外的数据与设置**：`ModelConfigManager` 所有写入进入维护锁与单次 DataStore edit，读/写/导入做协议校准、
+  Max 模式兼容迁移与重复 ID 去重，损坏标记进程级共享，关闭自动总结不受异常阈值阻断，参数更新做防类型转换；
+  `EndpointCompleter` 与 Rust `complete_endpoint` 只改 path 保留 query/fragment；模型列表 URL 同步保留查询串。
+  设置侧自动保存失败清理、服务商切换凭据/Key 池/专有开关隔离、防抖注册/离场 flush、参数校验/刷新、直连测试
+  `AIService` 释放、外部 HTTP 示例 Token 遮罩、TTS 多行草稿、STT 乐观删除/双重 inset、ViewModel 生命周期、唤醒词/
+  Waifu 草稿、工具 ASK 覆盖、统计 0 价/负价/时间窗、主题语义色、搜索关键词与资源化路径等见
+  [设置专项](../kiyori_settings_information_architecture/index.md)。
+
+### 验收与边界
+
+- 定向 Android JVM：65 个测试类、**398/398 通过**，零失败/错误/跳过，覆盖新补的协议、状态机、工具/媒体、
+  配置数据与设置逻辑/契约测试及关键既有回归；最终日志 `work/audit-20261214-tests-final.log`。
+  Rust `cargo test -p kiyori_core --lib`：**135/135 通过**，包含端点 query 补全与工具发现共享夹具。
+  文档检查 `check_documentation.py --repository . --base 35120c4af`：643 份 0 问题；
+  `check_formal_readiness.py --require-main`：PASS；`git diff --check` 通过。
+- 串行 `./gradlew :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL`（2m 47s，429 任务），
+  标准 Debug APK `561607847` 字节，SHA-256 `077dba7aa088203c9b903d3e871b0d95745c72a36b3ee8135f954702d9d3fd8e`，
+  `com.kiyori / 0.1.0 / 1 / arm64-v8a / native`；`tools/android/audit_android.py` 用既有可信证书锚点核验通过，
+  V2 签名、ZIP/ELF 16 KB、运行时/JNI 与内置无障碍合同通过，报告 `work/audit-20261214-apk-audit.json`，
+  `deviceVerified=false`。日志位于 `work/audit-20261214-assembleDebug.log`。
+- 未在范围/未完成：功能绑定映射的备份格式扩展、按模型的上游元数据持久化、双状态机与巨型类彻底拆分、
+  媒体滑动窗口持久化、其余目录的完整 i18n/视觉重构，以及真实供应商 429/5xx/取消矩阵、真机与远端 CI。
+- 回滚：本轮为一个可 revert 提交；无数据库 schema 或备份格式迁移，回滚不影响已有用户凭据和对话数据。
+
 ## 2026-12-10 HONOR 像素复测后的截图修正
 
 本轮基线 `main / 104576c93ecaf69db228a4eb990362db6516a2af`，起点干净；实施期间出现的

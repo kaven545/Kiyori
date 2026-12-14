@@ -223,17 +223,20 @@ fun PersonaCardGenerationScreen(
             val currentPrompt = activePromptManager.getActivePrompt()
             var currentId = when (currentPrompt) {
                 is ActivePrompt.CharacterCard -> currentPrompt.id
-                is ActivePrompt.CharacterGroup -> null
+                // 角色群组模式下只为本页选择一个可编辑角色，不静默改写全局激活提示词。
+                is ActivePrompt.CharacterGroup -> cards.firstOrNull()?.id.orEmpty()
             }
 
-            // 如果没有活跃角色卡，则使用第一张卡
-            if (currentId == null && cards.isNotEmpty()) {
-                val firstCardId = cards.first().id
-                activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(firstCardId))
-                currentId = firstCardId
+            // 仅修复失效的“活跃角色卡”绑定；群组模式下保持全局选择不变。
+            if (currentPrompt is ActivePrompt.CharacterCard && currentId !in cards.map { it.id }) {
+                val fallbackId = cards.firstOrNull()?.id.orEmpty()
+                if (fallbackId.isNotEmpty()) {
+                    activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(fallbackId))
+                }
+                currentId = fallbackId
             }
 
-            Triple(cards, tags, currentId ?: "")
+            Triple(cards, tags, currentId)
         }
 
         withContext(Dispatchers.Main) {
@@ -303,17 +306,19 @@ fun PersonaCardGenerationScreen(
                 val currentPrompt = activePromptManager.getActivePrompt()
                 var id = when (currentPrompt) {
                     is ActivePrompt.CharacterCard -> currentPrompt.id
-                    is ActivePrompt.CharacterGroup -> null
+                    is ActivePrompt.CharacterGroup -> activeCardId
                 }
 
-                // 如果没有活跃角色卡，则使用第一张卡
-                if (id == null && cards.isNotEmpty()) {
-                    val firstCardId = cards.first().id
-                    activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(firstCardId))
-                    id = firstCardId
+                if (id.isBlank() || cards.none { it.id == id }) {
+                    val fallbackId = cards.firstOrNull()?.id.orEmpty()
+                    // 删除当前卡时修复指向已删除卡的全局绑定；群组模式仍只回退本页编辑对象。
+                    if (fallbackId.isNotEmpty() && currentPrompt is ActivePrompt.CharacterCard) {
+                        activePromptManager.setActivePrompt(ActivePrompt.CharacterCard(fallbackId))
+                    }
+                    id = fallbackId
                 }
 
-                Triple(cards, id ?: "", characterCardManager.getCharacterCard(id ?: ""))
+                Triple(cards, id, if (id.isBlank()) null else characterCardManager.getCharacterCard(id))
             }
 
             withContext(Dispatchers.Main) {
@@ -581,6 +586,21 @@ fun PersonaCardGenerationScreen(
 
                     Text(context.getString(R.string.character_card_config), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
+
+                    // 人设生成依赖模型、用户资料与角色卡绑定，提供同一设置会话内的直达入口。
+                    TextButton(onClick = onNavigateToModelConfig, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.screen_title_model_config))
+                    }
+                    TextButton(onClick = onNavigateToModelPrompts, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.screen_title_model_prompts_settings))
+                    }
+                    TextButton(onClick = onNavigateToUserPreferences, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.screen_title_user_preferences_settings))
+                    }
+                    TextButton(onClick = onNavigateToSettings, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.settings_title))
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
                     // 选择不同角色卡
                     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {

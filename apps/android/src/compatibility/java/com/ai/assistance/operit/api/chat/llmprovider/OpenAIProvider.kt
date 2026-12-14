@@ -99,7 +99,6 @@ import com.kiyori.runtime.api.chat.llmprovider.UserExecutionIntent
 import com.kiyori.runtime.api.chat.llmprovider.isModelOutputLimit
 import com.kiyori.runtime.api.chat.llmprovider.shouldSuppressKeyPoolRateLimitNotice
 import com.kiyori.runtime.chat.AssistantReplayHistoryProjector
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -129,6 +128,87 @@ internal object OpenAIChatRequestFeatureCompiler {
         OpenAIModelRequestConstraints.apply(requestJson, compiledRequest.profile)
         val effort = compiledRequest.reasoningEffort ?: return
         requestJson.put("reasoning_effort", effort.wireValue)
+    }
+}
+
+/** null 是合法的 JSON 字段值，但 Android org.json 的 optString 会把它读成字面量 "null"。 */
+internal fun JSONObject.safeStringOrEmpty(key: String): String =
+    if (isNull(key)) "" else optString(key, "")
+
+/**
+ * Chat Completions 在收到明确的限流/服务端失败 HTTP 响应后没有输出任何正文，服务端也没有
+ * 持有需要续接的会话；有限次重新提交不会重复客户端工具副作用。传输中断或响应体已开始读取时
+ * 无法证明未提交，仍必须由 [OpenAIProvider] 的提交边界拒绝重试。
+ */
+internal fun isRetryableChatHttpRejection(exception: Exception): Boolean {
+    val http = exception as? HttpStatusCodeException ?: return false
+    return http.statusCode == 429 || http.statusCode in 500..599
+}
+
+/**
+ * 按 provider_call_id/callId 精确关闭工具调用；只有旧历史确实缺少调用 ID 时才退回
+ * 当前仍未闭合调用队列的队首，不能按结果数组位置猜测调用身份。
+ */
+internal object ProviderToolResultCallMatcher {
+    fun takePendingCallId(
+        openCallIds: MutableList<String>,
+        providerCallId: String?,
+        boundary: String,
+    ): String {
+        val normalized = providerCallId?.trim()?.takeIf { it.isNotEmpty() }
+        if (normalized != null) {
+            val index = openCallIds.indexOf(normalized)
+            if (index < 0) {
+                throw ProviderToolHistoryProtocolException(
+                    violation =
+                        if (openCallIds.isEmpty()) {
+                            ProviderToolHistoryViolation.TOOL_RESULT_WITHOUT_CALL
+                        } else {
+                            ProviderToolHistoryViolation.TOOL_RESULT_CALL_ID_MISMATCH
+                        },
+                    detail = "Tool result call ID $normalized does not match any pending tool call at $boundary",
+                )
+            }
+            return openCallIds.removeAt(index)
+        }
+        if (openCallIds.isEmpty()) {
+            throw ProviderToolHistoryProtocolException(
+                violation = ProviderToolHistoryViolation.TOOL_RESULT_WITHOUT_CALL,
+                detail = "No pending tool call exists for a tool result without call ID at $boundary",
+            )
+        }
+        return openCallIds.removeAt(0)
+    }
+}
+
+internal class OpenAIImageFrame(
+    val bytes: ByteArray,
+    val mimeType: String,
+)
+
+/**
+ * image_generation 的每个 partial/完整事件都是当时图像的完整字节，不是前一张的增量。
+ * 同一图像槽只保留最新完整帧，终态或流结束时一次性落盘，避免把多张 PNG 拼成坏文件。
+ */
+internal class OpenAIImageFrameBuffer {
+    private val frames = linkedMapOf<Int, OpenAIImageFrame>()
+
+    fun replace(imageKey: Int, bytes: ByteArray, mimeType: String): Boolean {
+        if (bytes.isEmpty()) return false
+        frames[imageKey] = OpenAIImageFrame(bytes, mimeType)
+        return true
+    }
+
+    fun hasFrames(): Boolean = frames.isNotEmpty()
+
+    fun drain(): Map<Int, OpenAIImageFrame> {
+        val pending = frames.toMap()
+        frames.clear()
+        return pending
+    }
+
+    fun clear() {
+        frames.clear()
     }
 }
 
@@ -507,22 +587,13 @@ open class OpenAIProvider(
         emitter.emitContent("\n![${safeAlt}](${imageUri})\n")
     }
 
-    private data class ImageBufferState(
-        val bytes: ByteArrayOutputStream = ByteArrayOutputStream(),
-        var mimeType: String = "image/png"
-    )
-
     private suspend fun flushImageBuffers(state: StreamingState, emitter: StreamEmitter) {
-        if (state.imageBuffers.isEmpty()) return
-        val pending = state.imageBuffers.toMap()
-        state.imageBuffers.clear()
-        pending.forEach { (index, bufferState) ->
-            val bytes = bufferState.bytes.toByteArray()
-            if (bytes.isNotEmpty()) {
-                val uri = writeOutputImage(bytes, bufferState.mimeType, "openai_image_$index")
-                if (uri != null) {
-                    emitImageMarkdown(emitter, uri, "openai_image_$index")
-                }
+        if (!state.imageBuffers.hasFrames()) return
+        val pending = state.imageBuffers.drain()
+        pending.forEach { (index, frame) ->
+            val uri = writeOutputImage(frame.bytes, frame.mimeType, "openai_image_$index")
+            if (uri != null) {
+                emitImageMarkdown(emitter, uri, "openai_image_$index")
             }
         }
     }
@@ -536,9 +607,9 @@ open class OpenAIProvider(
         if (dataArr != null && dataArr.length() > 0) {
             for (i in 0 until dataArr.length()) {
                 val obj = dataArr.optJSONObject(i) ?: continue
-                val b64 = obj.optString("b64_json", "")
-                val url = obj.optString("url", "")
-                val mimeType = outputMimeTypeFromFormat(obj.optString("output_format", "").ifBlank { null })
+                val b64 = obj.safeStringOrEmpty("b64_json")
+                val url = obj.safeStringOrEmpty("url")
+                val mimeType = outputMimeTypeFromFormat(obj.safeStringOrEmpty("output_format").ifBlank { null })
                 if (b64.isNotEmpty()) {
                     val bytes = try {
                         Base64.decode(b64, Base64.DEFAULT)
@@ -564,24 +635,30 @@ open class OpenAIProvider(
             return true
         }
 
-        val eventType = json.optString("type", "")
+        val eventType = json.safeStringOrEmpty("type")
         if (eventType.startsWith("image_generation.")) {
-            val b64 = json.optString("b64_json", "")
-            val idx = json.optInt("partial_image_index", 0)
-            val format = json.optString("output_format", "").ifBlank { null }
+            val b64 = json.safeStringOrEmpty("b64_json").ifEmpty { json.safeStringOrEmpty("result") }
+            val format = json.safeStringOrEmpty("output_format").ifBlank { null }
             val mimeType = outputMimeTypeFromFormat(format)
-            if (state != null && b64.isNotEmpty()) {
-                val decoded = try {
-                    Base64.decode(b64, Base64.DEFAULT)
-                } catch (_: Exception) {
-                    null
+            if (state != null) {
+                // partial_image_index 是同一图像的预览帧序号，不是多张图片的槽位；输出项身份
+                // 取 output_index/item_id，缺失时才归并到默认槽位 0。
+                val imageKey = when {
+                    !json.isNull("output_index") -> json.optInt("output_index", 0)
+                    !json.isNull("item_id") -> json.safeStringOrEmpty("item_id").hashCode()
+                    else -> 0
                 }
-                if (decoded != null) {
-                    val buf = state.imageBuffers.getOrPut(idx) { ImageBufferState() }
-                    buf.mimeType = mimeType
-                    buf.bytes.write(decoded)
+                if (b64.isNotEmpty()) {
+                    val decoded = try {
+                        Base64.decode(b64, Base64.DEFAULT)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (decoded != null) {
+                        state.imageBuffers.replace(imageKey, decoded, mimeType)
+                    }
                 }
-                if (eventType != "image_generation.partial_image") {
+                if (eventType != "image_generation.partial_image" && state.imageBuffers.hasFrames()) {
                     flushImageBuffers(state, emitter)
                 }
             }
@@ -593,6 +670,27 @@ open class OpenAIProvider(
             var handledAny = false
             for (i in 0 until outputArr.length()) {
                 val item = outputArr.optJSONObject(i) ?: continue
+                if (item.safeStringOrEmpty("type") == "image_generation_call") {
+                    // response.completed 的图像终态以 output item 的 result 返回完整图片。
+                    val resultB64 = item.safeStringOrEmpty("result")
+                    if (resultB64.isNotEmpty()) {
+                        val bytes = try {
+                            Base64.decode(resultB64, Base64.DEFAULT)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            val mimeType =
+                                outputMimeTypeFromFormat(item.safeStringOrEmpty("output_format").ifBlank { null })
+                            val uri = writeOutputImage(bytes, mimeType, "openai_image_$i")
+                            if (uri != null) {
+                                emitImageMarkdown(emitter, uri, "openai_image_$i")
+                                handledAny = true
+                            }
+                        }
+                    }
+                    continue
+                }
                 val contentArr = item.optJSONArray("content") ?: continue
                 for (j in 0 until contentArr.length()) {
                     val part = contentArr.optJSONObject(j) ?: continue
@@ -604,10 +702,14 @@ open class OpenAIProvider(
                             handledAny = true
                         }
                     }
-                    val mimeType = part.optString("mime_type", part.optString("mimeType", "image/png"))
-                    val b64 = part.optString("b64_json", part.optString("data", ""))
+                    val mimeType = part.safeStringOrEmpty("mime_type").ifEmpty {
+                        part.safeStringOrEmpty("mimeType").ifEmpty { "image/png" }
+                    }
+                    val b64 = part.safeStringOrEmpty("b64_json").ifEmpty { part.safeStringOrEmpty("data") }
                     val imageUrlObj = part.optJSONObject("image_url")
-                    val url = part.optString("url", imageUrlObj?.optString("url", "") ?: part.optString("image_url", ""))
+                    val url = part.safeStringOrEmpty("url").ifEmpty {
+                        imageUrlObj?.safeStringOrEmpty("url") ?: part.safeStringOrEmpty("image_url")
+                    }
                     val isImage = partType.contains("image") || mimeType.startsWith("image/")
                     if (isImage) {
                         if (b64.isNotEmpty()) {
@@ -690,14 +792,18 @@ open class OpenAIProvider(
             } else 1
             DeepSeekModelContract.applyChatReasoning(request, enableThinking, quality)
             DeepSeekModelContract.applyThinkingOutputLimit(request, modelName, enableThinking, responses = false)
-            return createJsonRequestBody(request.toString())
+            return createJsonRequestBody(
+                ProviderToolCallIdentityContract.canonicalJsonText(request.toString())
+            )
         }
         if (!supportsOpenAiChatReasoningEffort()) {
             return createJsonRequestBody(jsonString)
         }
         val requestJson = JSONObject(jsonString)
         applyOpenAiChatReasoning(context, requestJson, enableThinking)
-        return createJsonRequestBody(requestJson.toString())
+        return createJsonRequestBody(
+            ProviderToolCallIdentityContract.canonicalJsonText(requestJson.toString())
+        )
     }
 
     private fun applyOpenAiChatReasoning(
@@ -1007,17 +1113,17 @@ open class OpenAIProvider(
             val part = JSONObject()
             when (tag.type) {
                 "image" -> {
-                    val link = imageLinks.single { it.id == tag.id }
+                    val link = imageLinks.firstOrNull { it.id == tag.id } ?: continue
                     part.put("type", "image_url")
                     part.put("image_url", JSONObject().put("url", "data:${link.mimeType};base64,${link.base64Data}"))
                 }
                 "audio" -> {
-                    val link = audioLinks.single { it.id == tag.id }
+                    val link = audioLinks.firstOrNull { it.id == tag.id } ?: continue
                     part.put("type", "input_audio")
                     part.put("input_audio", buildInputAudioPayload(link))
                 }
                 "video" -> {
-                    val link = videoLinks.single { it.id == tag.id }
+                    val link = videoLinks.firstOrNull { it.id == tag.id } ?: continue
                     part.put("type", "video_url")
                     part.put("video_url", JSONObject().put("url", "data:${link.mimeType};base64,${link.base64Data}"))
                 }
@@ -1086,7 +1192,7 @@ open class OpenAIProvider(
             for (i in 0 until toolCalls.length()) {
                 val sourceToolCall = toolCalls.optJSONObject(i) ?: continue
                 val toolCall = JSONObject(sourceToolCall.toString())
-                val callId = toolCall.optString("id", "").trim()
+                val callId = toolCall.safeStringOrEmpty("id").trim()
                 require(callId.isNotEmpty()) {
                     "Compiled tool call must have a stable call ID"
                 }
@@ -1108,7 +1214,7 @@ open class OpenAIProvider(
             if (effectiveContent != null) {
                 historyMessage.put("content", buildContentField(context, effectiveContent))
             } else {
-                historyMessage.put("content", null)
+                historyMessage.put("content", JSONObject.NULL)
             }
             historyMessage.put("tool_calls", queuedToolCalls)
             messagesArray.put(historyMessage)
@@ -1213,7 +1319,7 @@ open class OpenAIProvider(
 
                         PromptTurnKind.TOOL_RESULT -> {
                             emitQueuedToolCallsIfNeeded()
-                            val (textContent, toolResults) = parseXmlToolResults(content)
+                            val (textContent, toolResults) = parseXmlToolResultRecords(content)
                             val resultsList =
                                 toolResults
                                     ?: throw ProviderToolHistoryProtocolException(
@@ -1224,18 +1330,20 @@ open class OpenAIProvider(
                                 resultCount = resultsList.size,
                                 boundary = "tool_result",
                             )
-                            repeat(resultsList.size) { index ->
-                                val (_, resultContent) = resultsList[index]
+                            resultsList.forEach { result ->
+                                val toolCallId =
+                                    ProviderToolResultCallMatcher.takePendingCallId(
+                                        openCallIds = openToolCallIds,
+                                        providerCallId = result.callId,
+                                        boundary = "tool_result",
+                                    )
                                 messagesArray.put(
                                     JSONObject().apply {
                                         put("role", "tool")
-                                        put("tool_call_id", openToolCallIds[index])
-                                        put("content", resultContent)
+                                        put("tool_call_id", toolCallId)
+                                        put("content", result.content)
                                     }
                                 )
-                            }
-                            repeat(resultsList.size) {
-                                openToolCallIds.removeAt(0)
                             }
                             if (textContent.isNotEmpty()) {
                                 toolHistoryState.requireClosed("tool_result_text_boundary")
@@ -1456,7 +1564,7 @@ open class OpenAIProvider(
             val toolTagName = ChatMarkupRegex.generateRandomToolTagName()
             xml.append("\n<$toolTagName name=\"${escapeXml(name)}\"")
             xml.append(" provider_name=\"${escapeXml(providerType.name)}\"")
-            toolCall.optString("id", "").takeIf { it.isNotBlank() }?.let { callId ->
+            toolCall.safeStringOrEmpty("id").takeIf { it.isNotBlank() }?.let { callId ->
                 xml.append(" provider_call_id=\"${escapeXml(callId)}\"")
             }
             responseId?.takeIf { it.isNotBlank() }?.let {
@@ -1536,11 +1644,6 @@ open class OpenAIProvider(
     private fun escapeXml(text: String) = XmlEscaper.escape(text)
 
     /**
-     * 字符串非空且非"null"检查
-     */
-    private fun String.isNotNullOrEmpty() = this.isNotEmpty() && this != "null"
-
-    /**
      * 流式内容发送辅助类
      */
     private inner class StreamEmitter(
@@ -1567,7 +1670,7 @@ open class OpenAIProvider(
         }
 
         suspend fun emitContent(content: String, reasoning: Boolean = false) {
-            if (content.isNotNullOrEmpty()) {
+            if (content.isNotEmpty()) {
                 emit(content)
                 receivedContent.append(content)
                 streamingState?.let { state ->
@@ -1588,7 +1691,7 @@ open class OpenAIProvider(
         }
 
         suspend fun emitThinkContent(thinkContent: String, tag: String = "think") {
-            if (thinkContent.isNotNullOrEmpty()) {
+            if (thinkContent.isNotEmpty()) {
                 val wrapped = "<$tag>$thinkContent</$tag>"
                 emit(wrapped)
                 receivedContent.append(wrapped)
@@ -2375,7 +2478,7 @@ open class OpenAIProvider(
         var reasoningObserved: Boolean = false,
         var isFirstResponse: Boolean = true,
         val responsesTools: ResponsesToolCallAccumulator = ResponsesToolCallAccumulator(),
-        val imageBuffers: MutableMap<Int, ImageBufferState> = mutableMapOf(),
+        val imageBuffers: OpenAIImageFrameBuffer = OpenAIImageFrameBuffer(),
         var providerResponseId: String? = null,
         var hasCompletedResponsesTerminal: Boolean = false,
         var chatFinishReason: String? = null,
@@ -2440,7 +2543,7 @@ open class OpenAIProvider(
         if (summaryArray != null) {
             for (i in 0 until summaryArray.length()) {
                 val summaryPart = summaryArray.optJSONObject(i) ?: continue
-                val text = summaryPart.optString("text", "")
+                val text = summaryPart.safeStringOrEmpty("text")
                 if (text.isNotEmpty()) {
                     chunks.add(text)
                 }
@@ -2451,7 +2554,7 @@ open class OpenAIProvider(
         if (contentArray != null) {
             for (i in 0 until contentArray.length()) {
                 val contentPart = contentArray.optJSONObject(i) ?: continue
-                val text = contentPart.optString("text", "")
+                val text = contentPart.safeStringOrEmpty("text")
                 if (text.isNotEmpty()) {
                     chunks.add(text)
                 }
@@ -2597,7 +2700,7 @@ open class OpenAIProvider(
     }
 
     private fun isUnsequencedOutOfBandResponsesEvent(jsonResponse: JSONObject): Boolean {
-        val eventType = jsonResponse.optString("type", "")
+        val eventType = jsonResponse.safeStringOrEmpty("type")
         return (eventType.startsWith("codex.") || eventType.startsWith("responsesapi.")) &&
             !jsonResponse.has("sequence_number")
     }
@@ -2612,7 +2715,7 @@ open class OpenAIProvider(
         if (isUnsequencedOutOfBandResponsesEvent(jsonResponse)) {
             return
         }
-        val eventType = jsonResponse.optString("type", "")
+        val eventType = jsonResponse.safeStringOrEmpty("type")
 
         state.lastResponsesEventType = eventType.takeIf { it.isNotBlank() }
         val seq = jsonResponse.optLong("sequence_number", -1L)
@@ -2621,8 +2724,8 @@ open class OpenAIProvider(
         }
 
         val observedResponseId = jsonResponse.optJSONObject("response")
-            ?.optString("id", "")?.takeIf { it.isNotBlank() }
-            ?: jsonResponse.optString("response_id", "").takeIf { it.isNotBlank() }
+            ?.safeStringOrEmpty("id")?.takeIf { it.isNotBlank() }
+            ?: jsonResponse.safeStringOrEmpty("response_id").takeIf { it.isNotBlank() }
         if (observedResponseId != null) {
             if (state.remoteResponseId != null && state.remoteResponseId != observedResponseId) {
                 throw OpenAIResponsesProtocolException("Responses stream changed response identity")
@@ -2666,14 +2769,14 @@ open class OpenAIProvider(
             "response.reasoning_summary_part.added" -> Unit
 
             "response.output_text.delta", "response.refusal.delta" -> {
-                val delta = jsonResponse.optString("delta", "")
+                val delta = jsonResponse.safeStringOrEmpty("delta")
                 if (delta.isNotEmpty()) {
                     processContentDelta("", delta, state, emitter)
                 }
             }
 
             "response.reasoning_text.delta", "response.reasoning_summary_text.delta" -> {
-                val delta = jsonResponse.optString("delta", "")
+                val delta = jsonResponse.safeStringOrEmpty("delta")
                 val projectedText =
                     state.reasoningProjection.acceptDelta(
                         partKey =
@@ -2690,7 +2793,7 @@ open class OpenAIProvider(
             }
 
             "response.reasoning_text.done", "response.reasoning_summary_text.done" -> {
-                val text = jsonResponse.optString("text", "")
+                val text = jsonResponse.safeStringOrEmpty("text")
                 val projectedText =
                     state.reasoningProjection.acceptCompletedPart(
                         partKey =
@@ -2708,7 +2811,7 @@ open class OpenAIProvider(
 
             "response.reasoning_summary_part.done" -> {
                 val part = jsonResponse.optJSONObject("part")
-                val text = part?.optString("text", "") ?: ""
+                val text = part?.safeStringOrEmpty("text") ?: ""
                 val projectedText =
                     state.reasoningProjection.acceptCompletedPart(
                         partKey =
@@ -2781,7 +2884,7 @@ open class OpenAIProvider(
                     snapshot = eventType == "response.function_call_arguments.done",
                 )
                 if (eventType == "response.function_call_arguments.delta") {
-                    emitter.recordToolArgumentProgress(jsonResponse.optString("delta", ""))
+                    emitter.recordToolArgumentProgress(jsonResponse.safeStringOrEmpty("delta"))
                 }
             }
 
@@ -2939,14 +3042,20 @@ open class OpenAIProvider(
     /**
      * 处理内容增量（思考和常规内容）
      */
+    private fun chatReasoning(payload: JSONObject): String {
+        val primary = payload.safeStringOrEmpty("reasoning_content")
+        if (primary.isNotEmpty()) return primary
+        return payload.safeStringOrEmpty("reasoning")
+    }
+
     private suspend fun processContentDelta(
         reasoningContent: String,
         regularContent: String,
         state: StreamingState,
         emitter: StreamEmitter
     ) {
-        val hasReasoning = reasoningContent.isNotNullOrEmpty()
-        val hasRegular = regularContent.isNotNullOrEmpty()
+        val hasReasoning = reasoningContent.isNotEmpty()
+        val hasRegular = regularContent.isNotEmpty()
 
         // 处理思考内容（支持 DeepSeek / GPT-6 在正文与多步工具调用之间交错输出思考段）
         if (hasReasoning) {
@@ -3050,16 +3159,16 @@ open class OpenAIProvider(
             }
 
             // 处理内容
-            val reasoningContent = OpenAIResponseTerminalPolicy.chatReasoning(delta)
-            val regularContent = delta.optString("content", "")
+            val reasoningContent = chatReasoning(delta)
+            val regularContent = delta.safeStringOrEmpty("content")
             processContentDelta(reasoningContent, regularContent, state, emitter)
         }
         // 中转可在同一块附带空 delta 和完整 message；快照先合并，再处理终态。
         run {
             val message = choice.optJSONObject("message")
             if (message != null) {
-                val reasoningContent = OpenAIResponseTerminalPolicy.chatReasoning(message)
-                val regularContent = message.optString("content", "")
+                val reasoningContent = chatReasoning(message)
+                val regularContent = message.safeStringOrEmpty("content")
 
                 // 先处理思考内容（如果有）
                 val missingReasoning = OpenAIResponseTerminalPolicy.missingChatSnapshotSuffix(
@@ -3175,7 +3284,7 @@ open class OpenAIProvider(
                             )
                             processCommittedResponsesStreamingEvent(context, jsonResponse, projection, state, emitter, onTokensUpdated)
                             if (jsonResponse.optString("type", "") == "response.function_call_arguments.delta") {
-                                emitter.recordToolArgumentProgress(jsonResponse.optString("delta", ""))
+                                emitter.recordToolArgumentProgress(jsonResponse.safeStringOrEmpty("delta"))
                             }
                         } else {
                             // 非 background 端点没有远端序号/持久化合同，继续由原显式能力路径处理。
@@ -3557,13 +3666,6 @@ open class OpenAIProvider(
                         terminalState = "CANCELLED",
                         completeness = ConversationAuditCompletenessStatus.PARTIAL,
                     )
-                    withContext(NonCancellable) {
-                        finalizeResponsesCancellation(
-                            context = context,
-                            repository = repository,
-                            executionState = executionState,
-                        )
-                    }
                     throw error
                 } catch (error: CancellationException) {
                     recordProviderAttemptAudit(
@@ -3588,15 +3690,6 @@ open class OpenAIProvider(
                         terminalState = "CANCELLED",
                         completeness = ConversationAuditCompletenessStatus.PARTIAL,
                     )
-                    if (streamSessionGate.isCancelled(session)) {
-                        withContext(NonCancellable) {
-                            finalizeResponsesCancellation(
-                                context = context,
-                                repository = repository,
-                                executionState = executionState,
-                            )
-                        }
-                    }
                     throw error
                 } catch (error: Exception) {
                     val attemptDiagnosticsSnapshot = transportDiagnostics?.snapshot(error)
@@ -3847,6 +3940,20 @@ open class OpenAIProvider(
                     streamSessionGate.clearCall(session, call)
                 }
             }
+        } catch (error: CancellationException) {
+            // 用户停止、外部协程取消（作用域销毁/超时/上游取消）以及重试循环边界上的取消
+            // 都可能发生在 attempt 的 catch 之外；统一在这里对已提交 response 做远端取消
+            // 与本地 CANCELLING→CANCELLED/CANCELLING(error) 收口，并始终重抛取消异常。
+            withContext(NonCancellable) {
+                if (!executionState.isTerminal) {
+                    finalizeCancellationPreservingCause(
+                        context = context,
+                        repository = repository,
+                        executionState = executionState,
+                    )
+                }
+            }
+            throw error
         } finally {
             // 覆盖成功、断流重试耗尽、事务失败/unknown、主动取消和异常退出。
             persistenceSession.close()
@@ -3904,6 +4011,28 @@ open class OpenAIProvider(
                 cancelError,
             )
             throw cancelError
+        }
+    }
+
+    private suspend fun finalizeCancellationPreservingCause(
+        context: Context,
+        repository: OpenAIResponsesExecutionPersistence,
+        executionState: OpenAIResponsesExecutionState,
+    ) {
+        try {
+            finalizeResponsesCancellation(
+                context = context,
+                repository = repository,
+                executionState = executionState,
+            )
+        } catch (finalizeError: Exception) {
+            // 远端取消失败时 finalize 已把本地状态落为 CANCELLING + 错误码；取消异常仍是
+            // 调用方必须观察到的控制流结果，不能用一个普通 IOException 覆盖它。
+            AppLogger.e(
+                "AIService",
+                context.getString(R.string.openai_error_request_cancelled),
+                finalizeError,
+            )
         }
     }
 
@@ -4240,16 +4369,16 @@ open class OpenAIProvider(
 
                                         if (messageObj != null) {
                                             val reasoningContent =
-                                                messageObj.optString("reasoning_content", "")
-                                            val regularContent = messageObj.optString("content", "")
+                                                messageObj.safeStringOrEmpty("reasoning_content")
+                                            val regularContent = messageObj.safeStringOrEmpty("content")
 
                                             // 处理思考内容（如果有）
-                                            if (reasoningContent.isNotNullOrEmpty() && !hasEmittedRegularContent) {
+                                            if (reasoningContent.isNotEmpty() && !hasEmittedRegularContent) {
                                                 emitter.emitThinkContent(reasoningContent)
                                             }
 
                                             // 处理常规内容
-                                            if (regularContent.isNotNullOrEmpty()) {
+                                            if (regularContent.isNotEmpty()) {
                                                 hasEmittedRegularContent = true
                                                 emitter.emitContent(regularContent)
                                             }
@@ -4380,12 +4509,19 @@ open class OpenAIProvider(
                 if (!responsesSubmissionStarted) {
                     throw e
                 }
+                val explicitHttpRejection = e is HttpStatusCodeException
+                // 明确的 HTTP 拒绝是服务端结果，不是传输中断；保留状态码/Retry-After，不能包成
+                // “响应中断”，否则用户看到的失败原因和重试提示都会失真。
                 val chatFailure =
-                    wrapChatTransportFailure(
-                        failure = e,
-                        providerRequestContext = providerRequestContext,
-                        diagnostics = attemptDiagnostics,
-                    )
+                    if (explicitHttpRejection) {
+                        e
+                    } else {
+                        wrapChatTransportFailure(
+                            failure = e,
+                            providerRequestContext = providerRequestContext,
+                            diagnostics = attemptDiagnostics,
+                        )
+                    }
                 if (usesAtMostOnceResponsesSubmission) {
                     retryCount =
                         handleAtMostOnceResponsesFailure(
@@ -4408,7 +4544,10 @@ open class OpenAIProvider(
                             responseId = attemptStreamingState.remoteResponseId,
                         )
                 } else {
-                    val canRetry = isSafePreSubmissionRetry(attemptDiagnostics)
+                    val retryableHttpRejection =
+                        !useResponsesApi && isRetryableChatHttpRejection(e)
+                    val canRetry =
+                        isSafePreSubmissionRetry(attemptDiagnostics) || retryableHttpRejection
                     if (!canRetry) {
                         recordProviderAttemptAudit(
                             context = context,
@@ -4416,7 +4555,11 @@ open class OpenAIProvider(
                             providerRequestContext = providerRequestContext,
                             eventType = "PROVIDER_RETRY_SUPPRESSED",
                             summary =
-                                "第 ${request.tag(LlmRequestTraceContext::class.java)?.attempt ?: retryCount + 1} 次 attempt 提交状态未知，停止自动重试",
+                                if (explicitHttpRejection) {
+                                    "第 ${request.tag(LlmRequestTraceContext::class.java)?.attempt ?: retryCount + 1} 次 attempt 收到不可重试的 HTTP 拒绝"
+                                } else {
+                                    "第 ${request.tag(LlmRequestTraceContext::class.java)?.attempt ?: retryCount + 1} 次 attempt 提交状态未知，停止自动重试"
+                                },
                             attemptNumber =
                                 request.tag(LlmRequestTraceContext::class.java)?.attempt
                                     ?: retryCount + 1,
@@ -4425,12 +4568,14 @@ open class OpenAIProvider(
                                     ?.requestSummary
                                     ?.requestDigest,
                             submissionState = submissionStateFor(attemptDiagnostics),
-                            retrySafety = "NO_RETRY_SUBMISSION_UNKNOWN",
+                            retrySafety =
+                                if (explicitHttpRejection) "NO_RETRY_HTTP_REJECTION"
+                                else "NO_RETRY_SUBMISSION_UNKNOWN",
                             transport = attemptDiagnostics,
                             streamingState = attemptStreamingState,
                             failureCode =
-                                attemptDiagnostics?.diagnosticCode
-                                    ?: "SUBMISSION_UNKNOWN",
+                                if (e is HttpStatusCodeException) "HTTP_${e.statusCode}"
+                                else attemptDiagnostics?.diagnosticCode ?: "SUBMISSION_UNKNOWN",
                             completeness = ConversationAuditCompletenessStatus.PARTIAL,
                         )
                         throw chatFailure
@@ -4443,7 +4588,9 @@ open class OpenAIProvider(
                             request = request,
                             providerRequestContext = providerRequestContext,
                             eventType = "PROVIDER_RETRY_SUPPRESSED",
-                            summary = "未提交 attempt 不再继续重试",
+                            summary =
+                                if (retryableHttpRejection) "HTTP 拒绝后的重试已关闭或耗尽"
+                                else "未提交 attempt 不再继续重试",
                             attemptNumber =
                                 request.tag(LlmRequestTraceContext::class.java)?.attempt
                                     ?: retryCount + 1,
@@ -4452,7 +4599,9 @@ open class OpenAIProvider(
                                     ?.requestSummary
                                     ?.requestDigest,
                             submissionState = submissionStateFor(attemptDiagnostics),
-                            retrySafety = "RETRY_DISABLED_OR_EXHAUSTED",
+                            retrySafety =
+                                if (retryableHttpRejection) "RETRY_DISABLED_OR_EXHAUSTED_HTTP_REJECTION"
+                                else "RETRY_DISABLED_OR_EXHAUSTED",
                             transport = attemptDiagnostics,
                             streamingState = attemptStreamingState,
                             completeness = ConversationAuditCompletenessStatus.PARTIAL,
@@ -4470,7 +4619,11 @@ open class OpenAIProvider(
                         providerRequestContext = providerRequestContext,
                         eventType = "PROVIDER_RETRY_SCHEDULED",
                         summary =
-                            "第 ${request.tag(LlmRequestTraceContext::class.java)?.attempt ?: retryCount + 1} 次 attempt 尚未提交，允许重试",
+                            if (retryableHttpRejection) {
+                                "第 ${request.tag(LlmRequestTraceContext::class.java)?.attempt ?: retryCount + 1} 次 attempt 收到可重试的 HTTP 拒绝，允许安全重试"
+                            } else {
+                                "第 ${request.tag(LlmRequestTraceContext::class.java)?.attempt ?: retryCount + 1} 次 attempt 尚未提交，允许重试"
+                            },
                         attemptNumber =
                             request.tag(LlmRequestTraceContext::class.java)?.attempt
                                 ?: retryCount + 1,
@@ -4479,7 +4632,9 @@ open class OpenAIProvider(
                                 ?.requestSummary
                                 ?.requestDigest,
                         submissionState = submissionStateFor(attemptDiagnostics),
-                        retrySafety = "SAFE_PRE_SUBMISSION_RETRY",
+                        retrySafety =
+                            if (retryableHttpRejection) "RETRY_EXPLICIT_REJECTION"
+                            else "SAFE_PRE_SUBMISSION_RETRY",
                         transport = attemptDiagnostics,
                         streamingState = attemptStreamingState,
                         completeness = ConversationAuditCompletenessStatus.PARTIAL,
@@ -4492,7 +4647,8 @@ open class OpenAIProvider(
                         providerRequestContext = providerRequestContext,
                         eventType = "PROVIDER_ROLLBACK_APPLIED",
                         summary =
-                            "已回滚未提交 attempt 的暂存输出",
+                            if (retryableHttpRejection) "已回滚被 HTTP 拒绝 attempt 的暂存输出"
+                            else "已回滚未提交 attempt 的暂存输出",
                         attemptNumber =
                             request.tag(LlmRequestTraceContext::class.java)?.attempt
                                 ?: retryCount,
@@ -4501,7 +4657,9 @@ open class OpenAIProvider(
                                 ?.requestSummary
                                 ?.requestDigest,
                         submissionState = submissionStateFor(attemptDiagnostics),
-                        retrySafety = "SAFE_PRE_SUBMISSION_RETRY",
+                        retrySafety =
+                            if (retryableHttpRejection) "RETRY_EXPLICIT_REJECTION"
+                            else "SAFE_PRE_SUBMISSION_RETRY",
                         transport = attemptDiagnostics,
                         streamingState = attemptStreamingState,
                         rollbackCharacters = beforeRollbackCharacters,

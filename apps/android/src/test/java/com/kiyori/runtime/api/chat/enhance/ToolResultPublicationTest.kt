@@ -5,6 +5,7 @@ import com.ai.assistance.operit.data.model.ToolResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -88,5 +89,42 @@ class ToolResultPublicationTest {
         assertThrows(IllegalStateException::class.java) { runBlocking { batch.complete(1, result("second")) } }
         assertThrows(IllegalStateException::class.java) { runBlocking { batch.results() } }
         assertEquals(listOf(0), output)
+    }
+
+    @Test fun intermediateAndTerminalPublicationShareOneSerializedGate() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val output = mutableListOf<String>()
+        val batch = ToolResultPublication(
+            count = 2,
+            publishIntermediate = { index, _ -> output.add("live-$index") },
+        ) { index, _ ->
+            if (index == 0) {
+                entered.complete(Unit)
+                release.await()
+            }
+            output.add("final-$index")
+        }
+        val first = async { batch.complete(0, result("first")) }
+        entered.await()
+        val live = async { batch.intermediate(1, result("live")) }
+        yield()
+        assertEquals(emptyList<String>(), output)
+        release.complete(Unit)
+        first.await()
+        live.await()
+        assertEquals(listOf("final-0", "live-1"), output)
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { batch.intermediate(-1, result("bad")) }
+        }
+        Unit
+    }
+
+    @Test fun intermediateCannotBypassAPublicationFailure() {
+        val failed = ToolResultPublication(1, publishIntermediate = { _, _ -> error("must not publish") }) { _, _ ->
+            error("sink failed")
+        }
+        assertThrows(IllegalStateException::class.java) { runBlocking { failed.complete(0, result("one")) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { failed.intermediate(0, result("live")) } }
     }
 }

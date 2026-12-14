@@ -62,8 +62,9 @@ Chat Completions 传输失败按真实提交边界提示：请求体开始发送
   复用 Markdown 图片全屏缩放与保存。只从 `ImagePoolManager` 读取 AI 使用的最终标准图，
   不把控件 XML 还原为截图，也不改变原始工具结果、复制内容或模型输入。未闭合标签等待流式补全；
   失效与解码失败明确显示，禁用对话弹窗时不打开预览。保存保留池中图片的实际格式与字节。
-  图片池跨启动保留既有磁盘缓存，按原容量限制淘汰；它不是永久对话附件库，显式移除、清理或
-  容量淘汰后的旧 ID 不可恢复，界面不通过重新读取路径或联网替代。ID 不能成为磁盘路径。
+  图片池跨启动保留既有磁盘缓存；内存 LRU 由 `maxPoolSize` / `maxMemoryBytes` 限制，磁盘池
+  由独立的 `maxDiskEntries` / `maxDiskBytes` 限制，当前内存活跃图优先保留。它不是永久对话附件库，
+  显式移除、清理或容量淘汰后的旧 ID 不可恢复，界面不通过重新读取路径或联网替代。ID 不能成为磁盘路径。
 - OpenAI-compatible Chat 使用 `image_url`、`input_audio`、`video_url`；后两种取决于端点实际
   支持。官方 OpenAI 音频输入仅使用 Chat Completions 的 WAV/MP3；不自动转码为不同语义的文件。
   当前 Responses 适配器不编码视频；compatible Responses 保留已有显式 `input_audio`，
@@ -264,7 +265,9 @@ Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具�
   会话亲和 `prompt_cache_key` 以及支持可空可选参数的 Strict Tool Schema（工具执行时忽略 `null` 可选参数）；
   兼容 Responses 仍严格禁止自动获得 `background`、`store`、sequence resume、`prompt_cache_options`/`prompt_cache_breakpoint`
   或 `tool_search`。带外 Codex 遥测事件（不带 `sequence_number` 的 `codex.*` / `responsesapi.*`）被安全忽略而不破坏序列连续性。
-  动态会话计划（`<conversation_plan_state>`）在历史尾部注入而非写入首条系统提示词，避免更新计划击穿前缀缓存。
+  动态会话计划（`<conversation_plan_state>`）在 finalize 去重/合并后的最终当前用户轮尾部注入一次，
+  与用量估算共用同一投影；不写入首条系统提示词，也不在群组编排、子任务或无当前用户输入时改动旧历史，
+  避免更新计划击穿前缀缓存或重复复制当前消息。
   usage 合并剥离供应商扩展大对象（如 `attribution` / `sub2api_cache_creation_simulation`），并支持
   `cache_write_tokens_details` 与 `thinking_tokens` 统计。摘要增量、
   part 完成、output item 完成和终态快照由一个单调 projection 去重；内容分叉必须报协议
@@ -365,11 +368,13 @@ Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具�
   Error；缺失任何终态的回合以 `AI_TURN_TERMINAL_MISSING` 失败。写入 `COMPLETED` 前还必须由
   `AssistantReplayHistoryProjector` 证明所有工具事务闭合，不能把 call-only 正文标记为成功。
 - `AssistantReplayHistoryProjector` 是 durable assistant replay surface 的唯一纯状态机。它按
-  原顺序识别随机后缀 `tool_* / tool_result_*`、独立 `name`、协议工具名
+  原顺序识别稳定或旧版随机后缀 `tool_* / tool_result_*`、独立 `name`、协议工具名
   `provider_tool_name`、可选 `provider_call_id` 和流式终态标记 `provider_result_terminal`。
   `name` 保留代理目标等 UI 展示名，协议匹配和 Provider follow-up 使用原始 invocation 名；同一
   工具 Flow 的中间结果标记为非终态并只留在实时流与审计中，只有正常结束后的终态结果可以闭合
-  调用。旧 `package_proxy / proxy` 的同消息结果只有在调用参数能证明原始协议工具名时，才会补写
+  调用。新生成的真实工具结果标签由 `provider_call_id`（缺失时由工具名/状态/正文）确定性派生，
+  实时发布与随后模型 follow-up 共用同一调用身份、重放属性和确定性标签；旧版随机标签仍可解析。
+  旧 `package_proxy / proxy` 的同消息结果只有在调用参数能证明原始协议工具名时，才会补写
   `provider_tool_name`；跨消息结果不能原地规范化展示别名，因此不会作为安全闭合证据。并行工具的
   中间 live result 仍按执行顺序到达；最终结果由 `ToolResultPublication` 按批次位置发布已完成前缀，
   即时拒绝、账本复用和实际执行共用同一顺序。两个相同参数调用保留各自位置，不使用对象相等性
@@ -390,9 +395,11 @@ Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具�
   assistant 写审计 tombstone 后移除，复杂 variant 仍在请求编译边界重新验证。
 - OpenAI-compatible Chat、Anthropic Messages 和 Gemini 的每个流式请求都绑定一个单调 Provider
   session generation。Call、Response、取消状态和清理操作同时校验 session 与句柄 identity；旧流的
-  late bind/finally 不能清除或取消新流。未知提交的传输失败、408、409 和 5xx 不创建第二个 POST，
-  只有明确 429 拒绝可按既有重试策略重新提交；官方 Responses 已知 response ID 后仍只续接同一
-  response。
+  late bind/finally 不能清除或取消新流。OpenAI-compatible Chat 仅对尚未读取响应体的明确 HTTP
+  429/5xx 拒绝按既有重试策略重新提交，每次 attempt 重新取 Key 并遵循 `Retry-After`/退避；
+  传输失败、未知提交、408/409、其他 4xx 以及响应体已开始读取后不重试。Anthropic Messages、
+  Gemini 与 Responses 保持各自显式可重试分类和提交边界；官方 Responses 已知 response ID 后仍只续接同一
+  response，未知提交不创建第二个 POST。
 - 下一次发送在读取自动 compaction snapshot 和添加新用户轮次之前检查旧历史；通用自动压缩
   入口先等待当前活动回合完成安全终态持久化，再执行同一检查，不能把仍在运行的工具事务当成
   中断残留。恢复读取采用严格失败语义，数据库读取失败时不得以空历史继续请求。截断或未闭合
@@ -420,7 +427,9 @@ Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具�
   发送触发的异步总结也必须展示失败。传输提交未知仍遵守单次提交合同，不自动重发或换模型。
 - 多工具 follow-up 的 `64000` 字符总预算先为每个真实调用预留完整 `tool_result` XML 信封，再把
   剩余 payload 空间按结果数分配；不得在达到总长度时停止追加后续结果，也不得对最终 XML 直接
-  按字符截断。结构信封本身无法装入上限时必须在本地显式失败，不能让 Provider 收到部分结果组。
+  按字符截断。每个结果的 `provider_tool_name` / `provider_call_id` / `provider_result_terminal`
+  与实时发布保持同一调用身份，不从展示名或结果下标推断。结构信封本身无法装入上限时必须在本地
+  显式失败，不能让 Provider 收到部分结果组。
 - OpenAI 请求体编译、工具历史校验或本地请求创建在 `call.execute()` 之前失败时，异常必须原样
   交回消息失败链，不进入网络重试，也不能包装成“连接超时”；HTTP 提交开始后的传输失败继续由
   既有重试与 at-most-once 合同处理。

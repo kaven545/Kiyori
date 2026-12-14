@@ -388,6 +388,7 @@
     <string name="voice_wakeup_phrase_supporting">Contoh: Xiao Ou</string>
     <string name="voice_wakeup_regex_title">Ungkapan Biasa</string>
     <string name="voice_wakeup_regex_desc">Padankan kata bangun dengan hasil pengenalan menggunakan ungkapan biasa</string>
+    <string name="voice_wakeup_regex_invalid">Ungkapan nalar tidak sah. Betulkan sebelum mengaktifkan mod regex.</string>
     <string name="voice_wakeup_mode_label">Mod Pengenalan Bangun</string>
 
     <string name="voice_wakeup_mode_stt">STT (Teks Pengecaman)</string>
@@ -1676,6 +1677,7 @@
     <string name="settings_reset_model_counts">Set Semula Model Ini</string>
     <string name="settings_reset_model_confirmation">Pengesahan Set Semula Model</string>
     <string name="settings_reset_model_warning">Ini akan membersihkan statistik Token dan bilangan permintaan untuk %1$s, tindakan ini tidak boleh dipulihkan.</string>
+    <string name="settings_price_invalid">Harga mestilah nombor terhingga yang tidak kurang daripada 0</string>
     <string name="settings_reset">Set Semula</string>
     <string name="settings_edit_pricing">Edit Harga</string>
     <string name="settings_input_tokens">Token Input</string>
@@ -6151,4 +6153,33 @@
     <string name="agent_task_revision_reason">Sebab terakhir diterima · %1$s</string>
     <string name="agent_task_reported">Penggunaan penyedia · %1$d token masuk, %2$d keluar</string>
     <string name="agent_task_usage_missing">Penggunaan tidak diketahui · laporan tidak lengkap</string>
+    <string name="kiyori_account_settings_title">Akaun Saya</string>
+    <string name="kiyori_appearance_settings_title">Penyesuaian Antara Muka</string>
+    <string name="kiyori_appearance_settings_group_appearance_title">Penampilan &amp; Bahasa</string>
+    <string name="kiyori_appearance_settings_group_appearance_desc">Bahasa, tema cerah/gelap, gaya gelembung dan fon</string>
+    <string name="kiyori_appearance_settings_language_title">Bahasa</string>
+    <string name="kiyori_appearance_settings_language_desc">Tukar bahasa paparan yang digunakan oleh antara muka aplikasi</string>
+    <string name="kiyori_appearance_settings_theme_title">Tema &amp; Penampilan</string>
+    <string name="kiyori_appearance_settings_theme_desc">Tema cerah/gelap, fon dan saiz teks, gaya gelembung serta media latar belakang</string>
+    <string name="kiyori_appearance_settings_group_display_title">Paparan &amp; Tipografi</string>
+    <string name="kiyori_appearance_settings_group_display_desc">Tingkah laku paparan, jidar dan tipografi teks</string>
+    <string name="kiyori_appearance_settings_global_display_title">Paparan Global</string>
+    <string name="kiyori_appearance_settings_global_display_desc">Lipatan alat, gesaan pemberitahuan dan tingkah laku semasa berjalan</string>
+    <string name="kiyori_appearance_settings_layout_title">Pelarasan Susun Atur</string>
+    <string name="kiyori_appearance_settings_layout_desc">Laraskan jidar sembang, ketinggian baris, jarak huruf dan jarak perenggan</string>
+    <string name="kiyori_appearance_summary_follow_system">Ikut sistem</string>
+    <string name="kiyori_appearance_summary_dark">Gelap</string>
+    <string name="kiyori_appearance_summary_light">Cerah</string>
+    <string name="kiyori_appearance_summary_bubble">Gelembung</string>
+    <string name="kiyori_appearance_summary_classic">Klasik</string>
+    <string name="kiyori_data_settings_title">Sandaran Data</string>
+    <string name="kiyori_data_settings_group_backup_title">Sandaran &amp; Pemulihan</string>
+    <string name="kiyori_data_settings_group_backup_desc">Sejarah sembang, kad watak, memori, konfigurasi model dan syot kilat peranti</string>
+    <string name="kiyori_data_settings_backup_title">Sandaran &amp; Pemulihan Data</string>
+    <string name="kiyori_data_settings_backup_desc">Eksport dan import mengikut modul, sandaran pangkalan data automatik dan syot kilat data lengkap</string>
+    <string name="kiyori_data_settings_chat_group_title">Sembang &amp; Ruang Kerja</string>
+    <string name="kiyori_data_settings_chat_group_desc">Statistik watak, pengumpulan beramai-ramai dan pembersihan ruang kerja sisa</string>
+    <string name="kiyori_data_settings_chat_history_title">Pengurusan Sejarah Sembang</string>
+    <string name="kiyori_data_settings_chat_history_desc">Statistik, pengelasan beramai-ramai watak dan kumpulan, pembinaan semula memori dan pembersihan ruang kerja</string>
+    <string name="kiyori_data_settings_chat_count">%1$d sembang</string>
 </resources>

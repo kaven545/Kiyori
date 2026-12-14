@@ -6,11 +6,15 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.platform.util.AppLogger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import kotlin.random.Random
 
 class ApiKeyProviderLogPrivacyTest {
     @Test
@@ -67,5 +71,28 @@ class ApiKeyProviderLogPrivacyTest {
             logger.verifyNoMoreInteractions()
         }
         verify(manager).updateConfigKeyIndex("config-id", 1)
+    }
+
+    @Test
+    fun randomRotationSelectsEnabledKeyWithoutPersistingCursor() = runBlocking {
+        val manager = mock<ModelConfigManager>()
+        whenever(manager.getModelConfig("config-id")).thenReturn(
+            ModelConfigData(
+                id = "config-id",
+                name = "Private config",
+                keyRotationMode = "RANDOM",
+                apiKeyPool =
+                    listOf(
+                        ApiKeyInfo(id = "first", key = "pool-sensitive-value-1111"),
+                        ApiKeyInfo(id = "second", key = "pool-sensitive-value-2222"),
+                    ),
+            )
+        )
+
+        Mockito.mockStatic(AppLogger::class.java).use {
+            val selected = MultiApiKeyProvider("config-id", manager, Random(7)).getApiKey()
+            assertTrue(selected == "pool-sensitive-value-1111" || selected == "pool-sensitive-value-2222")
+        }
+        verify(manager, never()).updateConfigKeyIndex(any(), any())
     }
 }

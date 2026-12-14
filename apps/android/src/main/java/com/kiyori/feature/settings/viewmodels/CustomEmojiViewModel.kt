@@ -3,6 +3,7 @@ package com.kiyori.feature.settings.viewmodels
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
@@ -34,6 +35,16 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CustomEmojiViewModel(context: Context) : ViewModel() {
+
+    class Factory(private val context: Context) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(CustomEmojiViewModel::class.java)) {
+                return CustomEmojiViewModel(context.applicationContext) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+        }
+    }
 
     private val repository = CustomEmojiRepository.getInstance(context)
     private val activePromptManager = ActivePromptManager.getInstance(context)

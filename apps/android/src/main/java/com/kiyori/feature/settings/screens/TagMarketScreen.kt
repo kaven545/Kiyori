@@ -194,7 +194,10 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ) {
                     Text(
-                        text = preset.tagType.name,
+                        text = localizedTagTypeLabel(
+                            preset.tagType,
+                            context.resources.configuration.locales[0].language,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
@@ -230,5 +233,17 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                 Text(stringResource(R.string.tag_add))
             }
         }
+    }
+}
+
+/** 标签类型展示给用户的本地化名称，不暴露持久化枚举名。 */
+internal fun localizedTagTypeLabel(tagType: TagType, languageCode: String): String {
+    val chinese = languageCode.startsWith("zh", ignoreCase = true) ||
+        languageCode.equals("zho", ignoreCase = true)
+    return when (tagType) {
+        TagType.TONE -> if (chinese) "语气风格" else "Tone Style"
+        TagType.CHARACTER -> if (chinese) "角色设定" else "Character Setting"
+        TagType.FUNCTION -> if (chinese) "特殊功能" else "Special Function"
+        TagType.CUSTOM -> if (chinese) "自定义" else "Custom"
     }
 }

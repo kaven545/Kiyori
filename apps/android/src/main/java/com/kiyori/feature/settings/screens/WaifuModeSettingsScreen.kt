@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +60,10 @@ import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -81,6 +85,7 @@ fun WaifuModeSettingsScreen(
     val characterGroupCardManager = remember { CharacterGroupCardManager.getInstance(context) }
     val activePromptManager = remember { ActivePromptManager.getInstance(context) }
     val scope = rememberCoroutineScope()
+    val isCurrentScreen = LocalIsCurrentScreen.current
 
     val activePrompt by activePromptManager.activePromptFlow.collectAsState(
         initial = ActivePrompt.CharacterCard(CharacterCardManager.DEFAULT_CHARACTER_CARD_ID)
@@ -141,19 +146,86 @@ fun WaifuModeSettingsScreen(
         }
     }
 
-    var customPromptText by remember { mutableStateOf(waifuCustomPrompt) }
+    // 文本输入保留本地草稿，避免逐键写入 DataStore 后旧 Flow 值回流覆盖光标/字符。
+    var customPromptText by remember(activePrompt) { mutableStateOf(waifuCustomPrompt) }
+    var selfiePromptText by remember(activePrompt) { mutableStateOf(selfiePrompt) }
+    var customPromptDirty by remember(activePrompt) { mutableStateOf(false) }
+    var selfiePromptDirty by remember(activePrompt) { mutableStateOf(false) }
+
     LaunchedEffect(waifuCustomPrompt) {
-        if (customPromptText != waifuCustomPrompt) customPromptText = waifuCustomPrompt
+        when {
+            waifuCustomPrompt == customPromptText -> customPromptDirty = false
+            !customPromptDirty -> customPromptText = waifuCustomPrompt
+        }
+    }
+    LaunchedEffect(selfiePrompt) {
+        when {
+            selfiePrompt == selfiePromptText -> selfiePromptDirty = false
+            !selfiePromptDirty -> selfiePromptText = selfiePrompt
+        }
+    }
+    LaunchedEffect(customPromptText, customPromptDirty) {
+        if (!customPromptDirty) return@LaunchedEffect
+        delay(400)
+        if (customPromptText != waifuCustomPrompt) {
+            val pending = customPromptText
+            saveSettings(false) { waifuPreferences.saveWaifuCustomPrompt(pending) }
+        } else {
+            customPromptDirty = false
+        }
+    }
+    LaunchedEffect(selfiePromptText, selfiePromptDirty) {
+        if (!selfiePromptDirty) return@LaunchedEffect
+        delay(400)
+        if (selfiePromptText != selfiePrompt) {
+            val pending = selfiePromptText
+            saveSettings(false) { waifuPreferences.saveWaifuSelfiePrompt(pending) }
+        } else {
+            selfiePromptDirty = false
+        }
     }
 
-    var selfiePromptText by remember { mutableStateOf(selfiePrompt) }
-    LaunchedEffect(selfiePrompt) {
-        if (selfiePromptText != selfiePrompt) selfiePromptText = selfiePrompt
+    // 返回时先落盘尚在防抖窗口内的草稿，再执行导航；保存后仍沿用现有“同步到当前角色目标”的语义。
+    fun flushPromptDraftsAndThen(onDone: () -> Unit) {
+        val custom = customPromptText
+        val selfie = selfiePromptText
+        val saveCustom = custom != waifuCustomPrompt
+        val saveSelfie = selfie != selfiePrompt
+        if (!saveCustom && !saveSelfie) {
+            onDone()
+            return
+        }
+        val targetSnapshot = activePrompt
+        scope.launch {
+            try {
+                saveMutex.withLock {
+                    if (saveCustom) waifuPreferences.saveWaifuCustomPrompt(custom)
+                    if (saveSelfie) waifuPreferences.saveWaifuSelfiePrompt(selfie)
+                    when (targetSnapshot) {
+                        is ActivePrompt.CharacterGroup -> waifuPreferences.saveCurrentWaifuSettingsToCharacterGroup(targetSnapshot.id)
+                        is ActivePrompt.CharacterCard -> waifuPreferences.saveCurrentWaifuSettingsToCharacterCard(targetSnapshot.id)
+                    }
+                }
+                customPromptDirty = false
+                selfiePromptDirty = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e("WaifuModeSettings", "Unable to flush reply prompt drafts", error)
+                // 不阻塞退出导航；提示由仍存活的页面宿主展示（若页面已销毁则由错误日志兜底）。
+                scope.launch { snackbarHostState.showSnackbar(operationFailedMessage) }
+            } finally {
+                onDone()
+            }
+        }
+    }
+    BackHandler(enabled = isCurrentScreen) {
+        flushPromptDraftsAndThen(onNavigateBack)
     }
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_reply_expression),
-        onBack = onNavigateBack,
+        onBack = { flushPromptDraftsAndThen(onNavigateBack) },
         snackbarHostState = snackbarHostState,
     ) { paddingValues ->
         Column(
@@ -228,6 +300,7 @@ fun WaifuModeSettingsScreen(
                     valueLabel = stringResource(R.string.current_delay_format, charDelay),
                     steps = 39,
                     defaultValue = 250f,
+                    enabled = isWaifuModeEnabled,
                     onValueChange = { characterDelayDraft = it },
                     onValueChangeFinished = { committed ->
                         characterDelayDraft = null
@@ -245,6 +318,7 @@ fun WaifuModeSettingsScreen(
                     title = stringResource(R.string.waifu_merge_send),
                     description = stringResource(R.string.waifu_merge_send_desc),
                     checked = enableMergeSend,
+                    enabled = isWaifuModeEnabled,
                     onCheckedChange = { enabled ->
                         saveSettings(true) { waifuPreferences.saveWaifuEnableMergeSend(enabled) }
                     }
@@ -260,6 +334,7 @@ fun WaifuModeSettingsScreen(
                         valueLabel = stringResource(R.string.waifu_merge_send_delay_format, mergeSendDelayMs),
                         steps = 94,
                         defaultValue = WaifuPreferences.DEFAULT_WAIFU_MERGE_SEND_DELAY_MS.toFloat(),
+                        enabled = isWaifuModeEnabled,
                         onValueChange = { mergeDelayDraft = it },
                         onValueChangeFinished = { committed ->
                             mergeDelayDraft = null
@@ -282,6 +357,7 @@ fun WaifuModeSettingsScreen(
                     title = stringResource(R.string.remove_punctuation),
                     description = stringResource(R.string.remove_punctuation_desc),
                     checked = removePunctuation,
+                    enabled = isWaifuModeEnabled,
                     onCheckedChange = { enabled ->
                         saveSettings(true) { waifuPreferences.saveWaifuRemovePunctuation(enabled) }
                     }
@@ -299,6 +375,7 @@ fun WaifuModeSettingsScreen(
                     title = stringResource(R.string.enable_emoticons),
                     description = stringResource(R.string.emoticons_desc),
                     checked = enableEmoticons,
+                    enabled = isWaifuModeEnabled,
                     onCheckedChange = { enabled ->
                         saveSettings(true) { waifuPreferences.saveWaifuEnableEmoticons(enabled) }
                     }
@@ -310,7 +387,8 @@ fun WaifuModeSettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .clickable(onClick = onNavigateToCustomEmoji)
+                        .alpha(if (isWaifuModeEnabled) 1f else 0.45f)
+                        .clickable(enabled = isWaifuModeEnabled, onClick = onNavigateToCustomEmoji)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -341,6 +419,7 @@ fun WaifuModeSettingsScreen(
                     title = stringResource(R.string.enable_selfie_feature),
                     description = stringResource(R.string.selfie_feature_desc),
                     checked = enableSelfie,
+                    enabled = isWaifuModeEnabled,
                     onCheckedChange = { enabled ->
                         saveSettings(true) { waifuPreferences.saveWaifuEnableSelfie(enabled) }
                     }
@@ -357,8 +436,9 @@ fun WaifuModeSettingsScreen(
                             value = selfiePromptText,
                             onValueChange = { newText ->
                                 selfiePromptText = newText
-                                saveSettings(false) { waifuPreferences.saveWaifuSelfiePrompt(newText) }
+                                selfiePromptDirty = true
                             },
+                            enabled = isWaifuModeEnabled,
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.appearance_description_label)) },
                             placeholder = { Text(stringResource(R.string.appearance_prompt_placeholder)) },
@@ -386,8 +466,9 @@ fun WaifuModeSettingsScreen(
                         value = customPromptText,
                         onValueChange = { newText ->
                             customPromptText = newText
-                            saveSettings(false) { waifuPreferences.saveWaifuCustomPrompt(newText) }
+                            customPromptDirty = true
                         },
+                        enabled = isWaifuModeEnabled,
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.waifu_custom_prompt)) },
                         placeholder = { Text(stringResource(R.string.waifu_custom_prompt_placeholder)) },

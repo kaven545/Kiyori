@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -396,6 +395,8 @@ internal fun NineSliceSourcePreviewCard(
     imageStyle: BubbleImageStyleConfig,
 ) {
     val bitmap = rememberSourcePreviewBitmap(imageStyle.imageUri)
+    // 裁剪/重复参考线叠在任意底图上，使用语义 error 色保持与主题一致的对比度。
+    val guideColor = MaterialTheme.colorScheme.error
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -478,8 +479,8 @@ internal fun NineSliceSourcePreviewCard(
                     val rightX = drawLeft + (srcLeft + repeatEndXPx) * fitScale
                     val topY = drawTop + (srcTop + repeatStartYPx) * fitScale
                     val bottomY = drawTop + (srcTop + repeatEndYPx) * fitScale
-                    val lineColor = Color.Red.copy(alpha = 0.9f)
-                    val borderColor = Color.Red.copy(alpha = 0.4f)
+                    val lineColor = guideColor.copy(alpha = 0.9f)
+                    val borderColor = guideColor.copy(alpha = 0.4f)
                     val strokeWidth = 1.dp.toPx().coerceAtLeast(1f)
 
                     drawLine(borderColor, Offset(cropLeftX, cropTopY), Offset(cropRightX, cropTopY), strokeWidth)

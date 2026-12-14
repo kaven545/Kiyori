@@ -1,6 +1,5 @@
 package com.kiyori.feature.settings.screens
 
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +67,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
-import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.data.preferences.UserProfileDocumentRepository
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -95,8 +91,6 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val isCurrentScreen = LocalIsCurrentScreen.current
-    val setScreenSoftInputMode = LocalSetScreenSoftInputMode.current
-    val setUseScreenImePadding = LocalSetUseScreenImePadding.current
     val settingsColors = LocalKiyoriSettingsColors.current
     val repository = remember(context) { UserProfileDocumentRepository.getInstance(context) }
     val scope = rememberCoroutineScope()
@@ -120,15 +114,6 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     val draftMarkdown = draftEditorState.text.toString()
     val hasUnsavedChanges = draftMarkdown != savedMarkdown
     val exceedsLimit = draftMarkdown.length > UserProfileDocumentRepository.MAX_CONTENT_CHARS
-
-    SideEffect {
-        if (isCurrentScreen) {
-            // 用户资料是长文本编辑页，交给 AppContent 的唯一 IME owner 调整窗口并消费 inset，
-            // 避免 adjustPan 与局部 imePadding 叠加后留下空白且让编辑器底部被键盘覆盖。
-            setScreenSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setUseScreenImePadding(true)
-        }
-    }
 
     LaunchedEffect(repository) {
         try {

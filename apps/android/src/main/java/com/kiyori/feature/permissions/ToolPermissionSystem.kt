@@ -13,19 +13,17 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
 import com.kiyori.platform.util.AppLogger
 import kotlin.coroutines.resume
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 // Define DataStore
@@ -89,7 +87,6 @@ class ToolPermissionSystem private constructor(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val permissionRequestOverlay = PermissionRequestOverlay(context)
     private val permissionRequestMutex = Mutex()
-    private val permissionPersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile
     private var currentPermissionCallback: ((PermissionRequestResult) -> Unit)? = null
     private var permissionRequestInfo: Pair<AITool, String>? = null
@@ -245,7 +242,12 @@ class ToolPermissionSystem private constructor(private val context: Context) {
      */
     private suspend fun requestPermission(tool: AITool): Boolean {
         return permissionRequestMutex.withLock {
-            requestPermissionLocked(tool)
+            // 等锁期间同一工具可能已被先前弹窗写为 ALLOW/FORBID；重新读取后再决定是否弹窗。
+            when (effectivePermission(context.toolPermissionsDataStore.data.first(), tool.name)) {
+                PermissionLevel.ALLOW -> true
+                PermissionLevel.FORBID -> false
+                PermissionLevel.ASK -> requestPermissionLocked(tool)
+            }
         }
     }
 
@@ -267,9 +269,9 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         
         AppLogger.d(TAG, "Permission request state updated: ${tool.name}")
         
-        return try {
+        val result: PermissionRequestResult? = try {
             withTimeoutOrNull(PERMISSION_REQUEST_TIMEOUT_MS) {
-                suspendCancellableCoroutine { continuation ->
+                suspendCancellableCoroutine<PermissionRequestResult> { continuation ->
                     // Set callback
                     lateinit var permissionCallback: (PermissionRequestResult) -> Unit
                     permissionCallback = callback@{ result ->
@@ -281,23 +283,7 @@ class ToolPermissionSystem private constructor(private val context: Context) {
                         currentPermissionCallback = null
                         permissionRequestInfo = null
                         _permissionRequestState.value = null
-
-                        // Handle result
-                        when (result) {
-                            PermissionRequestResult.ALLOW -> continuation.resume(true)
-                            PermissionRequestResult.DENY -> continuation.resume(false)
-                            PermissionRequestResult.ALWAYS_ALLOW -> {
-                                // Save the permission and resume
-                                permissionPersistenceScope.launch {
-                                    try {
-                                        saveToolPermission(tool.name, PermissionLevel.ALLOW)
-                                    } catch (error: Exception) {
-                                        AppLogger.e(TAG, "保存工具永久授权失败: ${tool.name}", error)
-                                    }
-                                }
-                                continuation.resume(true)
-                            }
-                        }
+                        continuation.resume(result)
                     }
                     currentPermissionCallback = permissionCallback
 
@@ -320,9 +306,6 @@ class ToolPermissionSystem private constructor(private val context: Context) {
                         }
                     }
                 }
-            } ?: run {
-                AppLogger.d(TAG, "Permission request timed out: ${tool.name}")
-                false
             }
         } finally {
             // 在释放请求互斥锁前同步清理旧视图，否则下一次请求会被残留 Overlay 阻挡。
@@ -331,6 +314,27 @@ class ToolPermissionSystem private constructor(private val context: Context) {
                 permissionRequestInfo = null
                 _permissionRequestState.value = null
                 permissionRequestOverlay.dismiss()
+            }
+        }
+        return when (result) {
+            PermissionRequestResult.ALLOW -> true
+            PermissionRequestResult.ALWAYS_ALLOW -> {
+                // 先等待持久化落盘再释放弹窗锁；否则同批后续调用仍读到 ASK 会重复弹窗。
+                withContext(NonCancellable) {
+                    try {
+                        saveToolPermission(tool.name, PermissionLevel.ALLOW)
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        AppLogger.w(TAG, "保存工具永久授权被取消: ${tool.name}", error)
+                    } catch (error: Exception) {
+                        AppLogger.e(TAG, "保存工具永久授权失败: ${tool.name}", error)
+                    }
+                }
+                true
+            }
+            PermissionRequestResult.DENY -> false
+            null -> {
+                AppLogger.d(TAG, "Permission request timed out: ${tool.name}")
+                false
             }
         }
     }

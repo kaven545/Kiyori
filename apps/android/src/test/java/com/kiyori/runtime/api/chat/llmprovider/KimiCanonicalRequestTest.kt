@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.MockedStatic
@@ -64,6 +65,9 @@ class KimiCanonicalRequestTest {
         val assistant = messages.getJSONObject(1)
 
         assertEquals("reasoning", assistant.getString("reasoning_content"))
+        assertTrue(assistant.has("content"))
+        assertTrue(assistant.isNull("content"))
+        assertTrue(JSONObject(request).getJSONObject("stream_options").getBoolean("include_usage"))
         assertEquals(
             "kimi_call_1",
             assistant.getJSONArray("tool_calls").getJSONObject(0).getString("id"),
@@ -76,6 +80,44 @@ class KimiCanonicalRequestTest {
         assertEquals("kimi_call_2", messages.getJSONObject(3).getString("tool_call_id"))
         assertFalse(request.contains("User cancelled"))
         assertFalse(request.contains("[Empty]"))
+    }
+
+    @Test
+    fun typedToolCallKeepsReasoningAndPairsExplicitResultIdsInResultOrder() {
+        val request =
+            JSONObject(
+                provider().requestJson(
+                    context = context,
+                    history =
+                        listOf(
+                            PromptTurn(PromptTurnKind.USER, "question"),
+                            PromptTurn(
+                                PromptTurnKind.TOOL_CALL,
+                                "<think>typed reasoning</think>\n" +
+                                    toolCallXml("read_file", "kimi_call_1", "one.txt") +
+                                    "\n" +
+                                    toolCallXml("read_file", "kimi_call_2", "two.txt"),
+                            ),
+                            PromptTurn(
+                                PromptTurnKind.TOOL_RESULT,
+                                toolResultXml("read_file", "second", "kimi_call_2") +
+                                    "\n" +
+                                    toolResultXml("read_file", "first", "kimi_call_1"),
+                            ),
+                        ),
+                )
+            )
+        val messages = request.getJSONArray("messages")
+        val assistant = messages.getJSONObject(1)
+        assertEquals("typed reasoning", assistant.getString("reasoning_content"))
+        assertTrue(assistant.has("content"))
+        assertTrue(assistant.isNull("content"))
+        assertFalse(assistant.optString("content", "").contains("<think>"))
+        assertEquals("kimi_call_2", messages.getJSONObject(2).getString("tool_call_id"))
+        assertEquals("second", messages.getJSONObject(2).getString("content"))
+        assertEquals("kimi_call_1", messages.getJSONObject(3).getString("tool_call_id"))
+        assertEquals("first", messages.getJSONObject(3).getString("content"))
+        assertTrue(request.getJSONObject("stream_options").getBoolean("include_usage"))
     }
 
     @Test
@@ -123,8 +165,10 @@ class KimiCanonicalRequestTest {
         </tool_K1>
         """.trimIndent()
 
-    private fun toolResultXml(name: String, content: String): String =
-        """<tool_result_K1 name="$name" status="success"><content>$content</content></tool_result_K1>"""
+    private fun toolResultXml(name: String, content: String, callId: String? = null): String {
+        val callIdAttribute = callId?.let { " provider_call_id=\"$it\"" }.orEmpty()
+        return """<tool_result_K1 name="$name"$callIdAttribute status="success"><content>$content</content></tool_result_K1>"""
+    }
 
     private class TestKimiProvider(enableToolCall: Boolean) :
         KimiProvider(

@@ -1,5 +1,29 @@
 # 模型与 API 供应商及协议重构
 
+## 2026-12-14 AI 助手三份审计复核
+
+状态：实现与本地验证完成，真实供应商与设备现场保持 `verification_pending`。起点 `main / 35120c4af`，
+保留并接续执行专项已有的未提交计划；仅处理本次 AI 调用、配置与相关设置，不动应用身份、备份兼容标识、
+子模块、设备或生产服务。
+
+- 协议与请求：OpenAI-compatible Chat 对明确 HTTP 429/5xx 拒绝做有限重试，每次 attempt 重新取 Key 并遵守
+  `Retry-After`/退避，传输未知、408/409、其他 4xx 与已读响应体不重试；Responses 保持已知 response 只续接/
+  未知不重放；取消统一收口远端 cancel。Claude 去除首包阻塞、补齐 schema items/enum/稳定顺序、5.x/中转
+  max-tokens、SSE error 保留类型、1h beta 与 trace，工具 XML 终态发布；Gemini 修复 schema、grounding 尾包、
+  XML 转义、DEBUG、requiresThinking；Kimi/DeepSeek 修复 thinking、usage、null content 与按 call ID 精确配对；
+  Chat 流保留字面量 `null`，Responses 图片帧覆盖，不再拼接损坏 PNG/WebP。
+- 服务层：限流装饰器转发 usage/replay 接口与修订事件通道；多会话 Gate 按 session 隔离取消；
+  `MultiServiceManager` 缓存忽略 Key 游标，`MultiApiKeyProvider` 支持 ROUND_ROBIN/RANDOM；Llama 六项配置接线，
+  限流器用单调时钟；`ModelConfigConnectionTester` 按 `requiresThinking` 探活，辅助标题/总结/翻译按能力流式与思考。
+- 数据与设置：`ModelConfigManager` 单次 DataStore 事务、维护写锁、协议校准、旧 Max 模式迁移、重复导入 ID 去重、
+  进程级损坏标记；`EndpointCompleter` 与 Rust `complete_endpoint` 及模型列表 URL 保留 query/fragment。
+  模型设置页修复自动保存僵尸异常、服务商切换凭据/Key 池/专有字段隔离、参数类型/范围/刷新、测连竞态与取消、
+  Key 池导出确认、ContextSummary/限流 flush、Locale 小数点与稳定 LazyColumn key。
+- 更多实现细节、设置/运行时配套和未完成边界见
+  [联合审计专项](../unified_model_capability_and_resumable_execution/index.md#2026-12-14-ai-核心设置与多协议联合审计) 与
+  [设置专项](../kiyori_settings_information_architecture/index.md#2026-12-14-ai-助手设置与视觉交互修复)。
+- 回滚使用反向提交，不改写历史、用户凭据或审计事实；测试与 Debug 构建证据见联合审计专项。
+
 ## 2026-10-13 用量统计、思考档位与连续对话验证
 
 状态：`local_complete / verification_pending`。起点 `main / 2f22694958a542b13713e2b1a784ea5484af2733`；

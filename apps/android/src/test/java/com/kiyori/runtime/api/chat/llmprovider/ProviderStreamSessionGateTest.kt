@@ -18,7 +18,8 @@ class ProviderStreamSessionGateTest {
         gate.bindCall(newSession, owner = "new") { newCancelled = true }
         gate.complete(oldSession)
 
-        assertTrue(oldCancelled)
+        // 并发请求共享同一服务时，新会话不能把仍在进行的旧会话取消。
+        assertFalse(oldCancelled)
         assertFalse(newCancelled)
         assertTrue(gate.cancelActive())
         assertTrue(newCancelled)
@@ -93,10 +94,37 @@ class ProviderStreamSessionGateTest {
         gate.bindResponse(newSession, owner = "new") { newCancellationCount += 1 }
         gate.clearResponse(oldSession, owner = "old")
 
-        assertEquals(1, oldCancellationCount)
+        assertEquals(0, oldCancellationCount)
         assertEquals(0, newCancellationCount)
         assertTrue(gate.cancelActive())
         assertEquals(1, newCancellationCount)
+    }
+
+    @Test
+    fun concurrentSessionsHaveIndependentHandlesAndCancelTogether() {
+        val gate = ProviderStreamSessionGate()
+        val first = gate.begin()
+        val second = gate.begin()
+        var firstCancelled = 0
+        var secondCancelled = 0
+        gate.bindCall(first, owner = "first-call") { firstCancelled += 1 }
+        gate.bindResponse(second, owner = "second-response") { secondCancelled += 1 }
+
+        assertFalse(gate.isCancelled(first))
+        assertFalse(gate.isCancelled(second))
+        gate.complete(first)
+        assertEquals(0, firstCancelled)
+        assertEquals(0, secondCancelled)
+
+        var lateCancelled = 0
+        gate.bindResponse(first, owner = "late") { lateCancelled += 1 }
+        assertEquals(1, lateCancelled)
+        assertTrue(gate.cancelActive())
+        assertEquals(0, firstCancelled)
+        assertEquals(1, secondCancelled)
+        assertFalse(gate.isCancelled(first))
+        assertTrue(gate.isCancelled(second))
+        assertFalse(gate.cancelActive())
     }
 
     @Test

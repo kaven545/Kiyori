@@ -2,7 +2,7 @@ package com.kiyori.runtime.api.chat.llmprovider
 
 import com.ai.assistance.operit.data.model.ApiProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
-import java.net.URL
+import java.net.URI
 
 /**
  * 用于自动补全API端点URL的工具类。
@@ -19,96 +19,65 @@ object EndpointCompleter {
      * @return 补全后的或原始的端点URL。
      */
     fun completeEndpoint(endpoint: String): String {
-        val trimmedEndpoint = endpoint.trim()
-        if (trimmedEndpoint.endsWith("#")) {
-            return trimmedEndpoint.removeSuffix("#")
-        }
-
-        val endpointWithoutSlash = trimmedEndpoint.removeSuffix("/")
-
-        // 尝试解析URL并判断它是否为一个需要补全的URL
-        try {
-            // 使用包含尾部斜杠的端点进行解析，以正确识别路径
-            val url = URL(trimmedEndpoint)
-            val path = url.path.removeSuffix("/")
-
-            // 1. 如果路径为空 (e.g., https://api.example.com)，则补全为标准路径
-            if (path.isNullOrEmpty()) {
-                return "$endpointWithoutSlash/v1/chat/completions"
-            }
-
-            // 2. 如果路径以 /v1 结尾 (e.g., https://api.example.com/custom/v1)，则仅补全后续部分
-            if (path.endsWith("/v1", ignoreCase = true)) {
-                return "$endpointWithoutSlash/chat/completions"
-            }
-        } catch (e: Exception) {
-            // 如果不是一个有效的URL，则不进行任何操作
-        }
-        
-        // 如果不符合补全特征，则返回原始输入
-        return endpoint
+        return completeEndpointWithProtocol(endpoint, ApiProtocol.OPENAI_CHAT_COMPLETIONS)
     }
 
-    private fun completeResponsesEndpoint(endpoint: String): String {
+    /**
+     * 只在 URI 的 path 上追加协议后缀，并原样保留 query 与 fragment。
+     * 不能对整串做字符串后缀拼接：`?api-version=...`、路径尾斜杠或 `#fragment`
+     * 会被错误地拼进查询串/片段，例如 Azure 的 api-version 或带缓存的代理地址。
+     * Rust 侧 `model_profile::complete_endpoint` 使用相同规则。
+     */
+    private fun completeEndpointWithProtocol(endpoint: String, protocol: ApiProtocol): String {
         val trimmedEndpoint = endpoint.trim()
         if (trimmedEndpoint.endsWith("#")) {
             return trimmedEndpoint.removeSuffix("#")
         }
 
-        val endpointWithoutSlash = trimmedEndpoint.removeSuffix("/")
-
-        try {
-            val url = URL(trimmedEndpoint)
-            val path = url.path.removeSuffix("/")
-
-            if (path.isEmpty()) {
-                return "$endpointWithoutSlash/v1/responses"
-            }
-
-            if (path.endsWith("/v1", ignoreCase = true)) {
-                return "$endpointWithoutSlash/responses"
-            }
+        val uri = try {
+            URI(trimmedEndpoint)
         } catch (_: Exception) {
+            return endpoint
         }
-
-        return endpoint
-    }
-
-    private fun completeAnthropicEndpoint(endpoint: String): String {
-        val trimmedEndpoint = endpoint.trim()
-        if (trimmedEndpoint.endsWith("#")) {
-            return trimmedEndpoint.removeSuffix("#")
+        val scheme = uri.scheme ?: return endpoint
+        if (!scheme.equals("http", ignoreCase = true) &&
+            !scheme.equals("https", ignoreCase = true)
+        ) {
+            return endpoint
         }
+        val authority = uri.rawAuthority ?: return endpoint
+        val schemeText = trimmedEndpoint.substringBefore(':', missingDelimiterValue = "")
+        if (schemeText.isEmpty()) return endpoint
 
-        val endpointWithoutSlash = trimmedEndpoint.removeSuffix("/")
-
-        try {
-            val url = URL(trimmedEndpoint)
-            val path = url.path.removeSuffix("/")
-
-            if (path.isEmpty()) {
-                return "$endpointWithoutSlash/v1/messages"
-            }
-
-            if (path.endsWith("/anthropic", ignoreCase = true)) {
-                return "$endpointWithoutSlash/v1/messages"
-            }
-
-            if (path.endsWith("/v1", ignoreCase = true)) {
-                return "$endpointWithoutSlash/messages"
-            }
-        } catch (_: Exception) {
-            // 保留原始端点；调用方仍会通过连接测试暴露无效 URL。
+        val path = uri.rawPath.orEmpty().removeSuffix("/")
+        val suffix = when (protocol) {
+            ApiProtocol.OPENAI_CHAT_COMPLETIONS -> "chat/completions"
+            ApiProtocol.OPENAI_RESPONSES -> "responses"
+            ApiProtocol.ANTHROPIC_MESSAGES -> "messages"
+            ApiProtocol.PROVIDER_NATIVE -> return endpoint.trim().removeSuffix("#")
         }
-
-        return endpoint
+        val completedPath = when {
+            protocol == ApiProtocol.ANTHROPIC_MESSAGES &&
+                path.endsWith("/anthropic", ignoreCase = true) ->
+                "$path/v1/messages"
+            path.isEmpty() -> "/v1/$suffix"
+            path.endsWith("/v1", ignoreCase = true) -> "$path/$suffix"
+            // 不符合补全特征，保持用户输入的原始端点（包括 query/fragment 的原始写法）。
+            else -> return endpoint
+        }
+        return buildString {
+            append(schemeText).append("://").append(authority).append(completedPath)
+            uri.rawQuery?.let { append('?').append(it) }
+            uri.rawFragment?.let { append('#').append(it) }
+        }
     }
 
     fun completeEndpoint(endpoint: String, protocol: ApiProtocol): String {
         return when (protocol) {
-            ApiProtocol.OPENAI_CHAT_COMPLETIONS -> completeEndpoint(endpoint)
-            ApiProtocol.OPENAI_RESPONSES -> completeResponsesEndpoint(endpoint)
-            ApiProtocol.ANTHROPIC_MESSAGES -> completeAnthropicEndpoint(endpoint)
+            ApiProtocol.OPENAI_CHAT_COMPLETIONS,
+            ApiProtocol.OPENAI_RESPONSES,
+            ApiProtocol.ANTHROPIC_MESSAGES ->
+                completeEndpointWithProtocol(endpoint, protocol)
             ApiProtocol.PROVIDER_NATIVE -> endpoint.trim().removeSuffix("#")
         }
     }

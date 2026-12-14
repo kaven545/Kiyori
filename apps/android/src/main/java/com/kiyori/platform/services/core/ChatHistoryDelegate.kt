@@ -67,6 +67,7 @@ class ChatHistoryDelegate(
         private val getProviderUsageAggregate: () -> ProviderUsageAggregate,
         private val onScrollToBottom: () -> Unit = {}, // 滚动到底部事件回调
         private val onSelectionFailed: () -> Unit = {},
+        private val onChatSessionReleased: suspend (String) -> Unit = {},
 ) {
     companion object {
         private const val TAG = "ChatHistoryDelegate"
@@ -120,6 +121,17 @@ class ChatHistoryDelegate(
 
     private suspend fun finishDestructiveHistoryMutation(chatId: String) {
         afterDestructiveHistoryMutation?.invoke(chatId)
+    }
+
+    /** 已确认会提交且需要刷新上下文窗口/重新规划压缩的破坏性变更。 */
+    private suspend fun <T> runCommittedDestructiveHistoryMutation(
+        chatId: String,
+        mutation: suspend () -> T,
+    ): T {
+        prepareChatForDestructiveMutation(chatId)
+        val result = historyUpdateMutex.withLock { mutation() }
+        finishDestructiveHistoryMutation(chatId)
+        return result
     }
 
     private fun clearCurrentChatHistoryInMemory() {
@@ -1336,16 +1348,21 @@ class ChatHistoryDelegate(
     suspend fun deleteChatHistoryAwait(chatId: String): Boolean = coroutineScope.async {
         if (!chatHistoryManager.canDeleteChatHistory(chatId)) return@async false
         prepareChatForDestructiveMutation(chatId)
-        return@async if (chatId == _currentChatId.value) {
-                    val currentChat = _chatHistories.value.firstOrNull { it.id == chatId }
-                    if (currentChat == null || !moveCurrentChatAwayBeforeDeletion(currentChat)) {
-                        false
-                    } else {
-                        chatHistoryManager.deleteChatHistory(chatId)
-                    }
+        val deleted =
+            if (chatId == _currentChatId.value) {
+                val currentChat = _chatHistories.value.firstOrNull { it.id == chatId }
+                if (currentChat == null || !moveCurrentChatAwayBeforeDeletion(currentChat)) {
+                    false
                 } else {
                     chatHistoryManager.deleteChatHistory(chatId)
                 }
+            } else {
+                chatHistoryManager.deleteChatHistory(chatId)
+            }
+        if (deleted) {
+            onChatSessionReleased(chatId)
+        }
+        deleted
     }.await()
 
     /** 删除单条消息 */
@@ -1427,13 +1444,11 @@ class ChatHistoryDelegate(
 
     suspend fun deleteMessageVariant(timestamp: Long, variantIndex: Int) {
         val chatId = _currentChatId.value ?: throw IllegalStateException("No active chat")
-        val shouldReloadCurrentChat =
-            historyUpdateMutex.withLock {
-                chatHistoryManager.deleteMessageVariant(chatId, timestamp, variantIndex)
-                chatId == _currentChatId.value
+        runCommittedDestructiveHistoryMutation(chatId) {
+            chatHistoryManager.deleteMessageVariant(chatId, timestamp, variantIndex)
+            if (chatId == _currentChatId.value) {
+                reloadCurrentChatDisplayHistory(chatId)
             }
-        if (shouldReloadCurrentChat && chatId == _currentChatId.value) {
-            reloadCurrentChatDisplayHistory(chatId)
         }
     }
 
@@ -1454,12 +1469,11 @@ class ChatHistoryDelegate(
 
     suspend fun selectMessageVariant(timestamp: Long, selectedVariantIndex: Int) {
         val chatId = _currentChatId.value ?: throw IllegalStateException("No active chat")
-        val shouldReloadCurrentChat = historyUpdateMutex.withLock {
+        runCommittedDestructiveHistoryMutation(chatId) {
             chatHistoryManager.selectMessageVariant(chatId, timestamp, selectedVariantIndex)
-            chatId == _currentChatId.value
-        }
-        if (shouldReloadCurrentChat && chatId == _currentChatId.value) {
-            reloadCurrentChatDisplayHistory(chatId)
+            if (chatId == _currentChatId.value) {
+                reloadCurrentChatDisplayHistory(chatId)
+            }
         }
     }
 
@@ -1468,13 +1482,11 @@ class ChatHistoryDelegate(
         chatId: String = _currentChatId.value ?: throw IllegalStateException("No active chat"),
         expectedContent: String? = null,
     ) {
-        val shouldReloadCurrentChat =
-            historyUpdateMutex.withLock {
-                chatHistoryManager.reviseMessage(chatId, message, expectedContent)
-                chatId == _currentChatId.value
+        runCommittedDestructiveHistoryMutation(chatId) {
+            chatHistoryManager.reviseMessage(chatId, message, expectedContent)
+            if (chatId == _currentChatId.value) {
+                reloadCurrentChatDisplayHistory(chatId)
             }
-        if (shouldReloadCurrentChat && chatId == _currentChatId.value) {
-            reloadCurrentChatDisplayHistory(chatId)
         }
     }
 
@@ -1482,17 +1494,24 @@ class ChatHistoryDelegate(
         timestamp: Long,
         message: ChatMessage,
         chatIdOverride: String? = null,
+        notifyDestructiveHooks: Boolean = true,
     ): Int {
         val chatId = chatIdOverride ?: _currentChatId.value ?: throw IllegalStateException("No active chat")
-        val isCurrentChat = chatId == _currentChatId.value
-        val selectedVariantIndex = historyUpdateMutex.withLock {
+        var selectedVariantIndex = 0
+        val mutation: suspend () -> Unit = {
             val persistedMessage =
                 chatHistoryManager.addMessageVariant(chatId, timestamp, message)
             ToolPkgChatMessageHookBridge.dispatchMessagePersisted(chatId, persistedMessage)
-            persistedMessage.selectedVariantIndex
+            selectedVariantIndex = persistedMessage.selectedVariantIndex
+            if (chatId == _currentChatId.value) {
+                reloadCurrentChatDisplayHistory(chatId)
+            }
         }
-        if (isCurrentChat && chatId == _currentChatId.value) {
-            reloadCurrentChatDisplayHistory(chatId)
+        if (notifyDestructiveHooks) {
+            runCommittedDestructiveHistoryMutation(chatId) { mutation() }
+        } else {
+            // 单条重新生成提交自己的新变体时仍处于该回合内，触发破坏性钩子会取消正在收尾的回合。
+            historyUpdateMutex.withLock { mutation() }
         }
         return selectedVariantIndex
     }
@@ -1519,6 +1538,9 @@ class ChatHistoryDelegate(
                 } else {
                     chatHistoryManager.deleteChatHistory(chatId)
                 }
+            if (deleted) {
+                onChatSessionReleased(chatId)
+            }
             onResult(deleted)
         }
     }
@@ -1533,13 +1555,20 @@ class ChatHistoryDelegate(
     ) {
         val chatId = chatIdOverride ?: _currentChatId.value
         chatId?.let {
-            if (
-                    _chatHistory.value.isNotEmpty() ||
-                    inputTokens != 0L ||
+            val hasUsageStatistics =
+                inputTokens != 0L ||
                     outputTokens != 0L ||
                     actualContextWindowSize != 0L ||
                     providerUsage.requestCount != 0
-            ) {
+            // 后台/切换保存必须检查目标 chatId 自己的历史存在性；拿当前显示窗口判断
+            // 会漏存后台会话或把零统计写到错误的会话。
+            val hasTargetHistory =
+                if (it == _currentChatId.value) {
+                    _chatHistory.value.isNotEmpty()
+                } else {
+                    chatHistoryManager.loadRuntimeChatMessages(it).isNotEmpty()
+                }
+            if (hasTargetHistory || hasUsageStatistics) {
                 chatHistoryManager.updateChatTokenCounts(
                     it,
                     inputTokens.toPersistedTokenCount(),
@@ -1554,18 +1583,20 @@ class ChatHistoryDelegate(
     /** 绑定聊天到工作区 */
     suspend fun bindChatToWorkspace(chatId: String, workspace: String, workspaceEnv: String?) = coroutineScope.async {
         // 持久化与其内存投影属于服务 owner；调用页面离开只取消等待，不能截断提交后的投影。
-        // 1. Update the database
-        chatHistoryManager.updateChatWorkspace(chatId, workspace, workspaceEnv)
+        runCommittedDestructiveHistoryMutation(chatId) {
+            // 1. Update the database
+            chatHistoryManager.updateChatWorkspace(chatId, workspace, workspaceEnv)
 
-        // 2. Manually update the UI state to reflect the change immediately
-        val updatedHistories = _chatHistories.value.map {
-            if (it.id == chatId) {
-                it.copy(workspace = workspace, workspaceEnv = workspaceEnv, updatedAt = LocalDateTime.now())
-            } else {
-                it
+            // 2. Manually update the UI state to reflect the change immediately
+            val updatedHistories = _chatHistories.value.map {
+                if (it.id == chatId) {
+                    it.copy(workspace = workspace, workspaceEnv = workspaceEnv, updatedAt = LocalDateTime.now())
+                } else {
+                    it
+                }
             }
+            _chatHistories.value = updatedHistories
         }
-        _chatHistories.value = updatedHistories
     }.await()
 
     /** 更新聊天绑定的角色卡 */
@@ -1585,37 +1616,41 @@ class ChatHistoryDelegate(
         characterGroupId: String?
     ) {
         coroutineScope.launch {
-            chatHistoryManager.updateChatCharacterBinding(chatId, characterCardName, characterGroupId)
+            runCommittedDestructiveHistoryMutation(chatId) {
+                chatHistoryManager.updateChatCharacterBinding(chatId, characterCardName, characterGroupId)
 
+                val updatedHistories = _chatHistories.value.map {
+                    if (it.id == chatId) {
+                        it.copy(
+                            characterCardName = characterCardName,
+                            characterGroupId = characterGroupId,
+                            updatedAt = LocalDateTime.now()
+                        )
+                    } else {
+                        it
+                    }
+                }
+                _chatHistories.value = updatedHistories
+            }
+        }
+    }
+
+    /** 解绑聊天的工作区 */
+    suspend fun unbindChatFromWorkspace(chatId: String, expectedWorkspace: String, expectedEnvironment: String?) = coroutineScope.async {
+        runCommittedDestructiveHistoryMutation(chatId) {
+            // 1. Update the database (set workspace to null)
+            chatHistoryManager.updateChatWorkspace(chatId, null, null, expectedWorkspace, expectedEnvironment)
+
+            // 2. Manually update the UI state to reflect the change immediately
             val updatedHistories = _chatHistories.value.map {
                 if (it.id == chatId) {
-                    it.copy(
-                        characterCardName = characterCardName,
-                        characterGroupId = characterGroupId,
-                        updatedAt = LocalDateTime.now()
-                    )
+                    it.copy(workspace = null, workspaceEnv = null, updatedAt = LocalDateTime.now())
                 } else {
                     it
                 }
             }
             _chatHistories.value = updatedHistories
         }
-    }
-
-    /** 解绑聊天的工作区 */
-    suspend fun unbindChatFromWorkspace(chatId: String, expectedWorkspace: String, expectedEnvironment: String?) = coroutineScope.async {
-        // 1. Update the database (set workspace to null)
-        chatHistoryManager.updateChatWorkspace(chatId, null, null, expectedWorkspace, expectedEnvironment)
-
-        // 2. Manually update the UI state to reflect the change immediately
-        val updatedHistories = _chatHistories.value.map {
-            if (it.id == chatId) {
-                it.copy(workspace = null, workspaceEnv = null, updatedAt = LocalDateTime.now())
-            } else {
-                it
-            }
-        }
-        _chatHistories.value = updatedHistories
     }.await()
 
     /** 服务持有提交；投影仅由已有 Room Flow 更新，避免迟到返回覆盖较新的数据库观察值。 */
@@ -1624,8 +1659,9 @@ class ChatHistoryDelegate(
         original: com.kiyori.data.repository.ChatMetadataSnapshot,
         edited: com.kiyori.data.repository.ChatMetadataSnapshot,
     ) = coroutineScope.async {
-        chatHistoryManager.editChatMetadata(chatId, original, edited)
-        Unit
+        runCommittedDestructiveHistoryMutation(chatId) {
+            chatHistoryManager.editChatMetadata(chatId, original, edited)
+        }
     }.await()
 
     /** 更新聊天标题 */
@@ -1651,21 +1687,23 @@ class ChatHistoryDelegate(
         chatId: String,
         newWorkspaceName: String
     ): WorkspaceRenameResult {
-        val result = chatHistoryManager.renameManagedWorkspace(chatId, newWorkspaceName)
-        _chatHistories.value =
-            _chatHistories.value.map {
-                if (it.id == chatId) {
-                    it.copy(
-                        title = result.workspaceName,
-                        workspace = result.workspacePath,
-                        workspaceEnv = result.workspaceEnv,
-                        updatedAt = LocalDateTime.now()
-                    )
-                } else {
-                    it
+        return runCommittedDestructiveHistoryMutation(chatId) {
+            val result = chatHistoryManager.renameManagedWorkspace(chatId, newWorkspaceName)
+            _chatHistories.value =
+                _chatHistories.value.map {
+                    if (it.id == chatId) {
+                        it.copy(
+                            title = result.workspaceName,
+                            workspace = result.workspacePath,
+                            workspaceEnv = result.workspaceEnv,
+                            updatedAt = LocalDateTime.now()
+                        )
+                    } else {
+                        it
+                    }
                 }
-            }
-        return result
+            result
+        }
     }
 
     /**
@@ -1850,7 +1888,9 @@ class ChatHistoryDelegate(
                 }
             }
         }
-        chatHistoryManager.deleteChatGroup(target, members, deleteChats)
+        val deletedIds = chatHistoryManager.deleteChatGroup(target, members, deleteChats)
+        deletedIds.forEach { chatId -> onChatSessionReleased(chatId) }
+        deletedIds
     }.await()
 
     /** 创建新分组（通过创建新聊天实现） */

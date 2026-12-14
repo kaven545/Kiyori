@@ -1,6 +1,5 @@
 package com.kiyori.runtime.chat
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import com.ai.assistance.operit.R
@@ -25,6 +24,7 @@ import com.kiyori.platform.util.ImagePoolManager
 import com.kiyori.platform.util.ChatTrace
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.util.MediaPoolManager
+import com.kiyori.platform.services.core.AttachmentMarkupCodec
 import com.kiyori.platform.util.stream.SharedStream
 import com.kiyori.platform.util.stream.share
 import com.kiyori.platform.util.stream.shareRevisable
@@ -57,6 +57,51 @@ internal fun logMessageTiming(
     AppLogger.d(MESSAGE_PROCESS_TIMING_TAG, "$stage 耗时=${elapsed}ms$suffix")
 }
 
+internal const val MAX_SUMMARY_DIALOGUE_REVIEW_CHARS = 2000
+
+/**
+ * 摘要末尾回放只能是严格有界的补充上下文，不能把整个窗口的浓缩回顾再次塞回摘要造成反向膨胀。
+ * 预算包含标题；超出时保留最近的连续条目，单条超限则截断该条。条目不足预算时输出与旧格式逐字节一致。
+ */
+internal fun buildSummaryDialogueReview(
+    header: String,
+    entries: List<Pair<String, String>>,
+    maxChars: Int = MAX_SUMMARY_DIALOGUE_REVIEW_CHARS,
+): String {
+    if (entries.isEmpty() || maxChars <= 0 || header.length >= maxChars) return ""
+    val lineBudget = maxChars - header.length
+    val selected = ArrayDeque<String>()
+    var used = 0
+    for (index in entries.indices.reversed()) {
+        val (speaker, content) = entries[index]
+        val line = "- $speaker: $content\n"
+        if (line.length <= lineBudget - used) {
+            selected.addFirst(line)
+            used += line.length
+        } else {
+            if (selected.isEmpty()) {
+                val remaining = lineBudget - used
+                if (remaining > 4) {
+                    val prefix = line.take(remaining - 4)
+                    val safePrefix =
+                        if (prefix.isNotEmpty() && prefix.last().isHighSurrogate()) prefix.dropLast(1) else prefix
+                    val truncated = safePrefix.trimEnd() + "...\n"
+                    if (truncated.length <= remaining) {
+                        selected.addFirst(truncated)
+                        used += truncated.length
+                    }
+                }
+            }
+            break
+        }
+    }
+    if (selected.isEmpty()) return ""
+    return buildString(header.length + used) {
+        append(header)
+        selected.forEach { append(it) }
+    }
+}
+
 /**
  * 单例对象，负责管理与 EnhancedAIService 的所有通信。
  *
@@ -70,7 +115,6 @@ internal fun logMessageTiming(
  * - **职责明确**: 仅处理与AI服务的交互，UI更新和数据持久化由调用方负责。
  * - **封装逻辑**: 内部封装了与AI交互的策略，如是否需要总结、如何从历史中提取记忆等。
  */
-@SuppressLint("StaticFieldLeak")
 object AIMessageManager {
     private const val TAG = "AIMessageManager"
     // 聊天总结的消息数量阈值 - 移除硬编码，改用动态设置
@@ -99,10 +143,23 @@ object AIMessageManager {
     private lateinit var apiPreferences: ApiPreferences
 
     fun initialize(context: Context) {
-        this.context = context
-        toolHandler = AIToolHandler.getInstance(context)
-        packageManager = PackageManager.getInstance(context, toolHandler)
-        apiPreferences = ApiPreferences.getInstance(context)
+        val appContext = context.applicationContext ?: context
+        this.context = appContext
+        toolHandler = AIToolHandler.getInstance(appContext)
+        packageManager = PackageManager.getInstance(appContext, toolHandler)
+        apiPreferences = ApiPreferences.getInstance(appContext)
+    }
+
+    private fun renderAttachmentTag(attachment: AttachmentInfo, content: String = attachment.content): String {
+        val attributes = buildString {
+            append("id=\"${AttachmentMarkupCodec.escapeAttribute(attachment.filePath)}\" ")
+            append("filename=\"${AttachmentMarkupCodec.escapeAttribute(attachment.fileName)}\" ")
+            append("type=\"${AttachmentMarkupCodec.escapeAttribute(attachment.mimeType)}\"")
+            if (attachment.fileSize > 0) {
+                append(" size=\"${attachment.fileSize}\"")
+            }
+        }
+        return "<attachment $attributes>${AttachmentMarkupCodec.escapeBody(content)}</attachment>"
     }
 
     /**
@@ -223,13 +280,8 @@ object AIMessageManager {
                     ) {
                     try {
                         val imageId = ImagePoolManager.addImage(attachment.filePath)
-                        val attributes = buildString {
-                            append("id=\"${attachment.filePath}\" ")
-                            append("filename=\"${attachment.fileName}\" ")
-                            append("type=\"${attachment.mimeType}\"")
-                            if (attachment.fileSize > 0) {
-                                append(" size=\"${attachment.fileSize}\"")
-                            }
+                        if (imageId == "error") {
+                            throw IllegalStateException("addImage returned error")
                         }
                         val attachedContent = buildString {
                             append(context.getString(R.string.ai_message_image_attached_multimodal_notice))
@@ -238,19 +290,11 @@ object AIMessageManager {
                                 append(attachment.content)
                             }
                         }
-                        "${MediaLinkBuilder.image(context, imageId)} <attachment $attributes>$attachedContent</attachment>"
+                        "${MediaLinkBuilder.image(context, imageId)} ${renderAttachmentTag(attachment, attachedContent)}"
                     } catch (e: Exception) {
                         AppLogger.e(TAG, "添加图片到池失败: ${attachment.filePath}", e)
                         // 失败时回退到普通附件格式
-                        val attributes = buildString {
-                            append("id=\"${attachment.filePath}\" ")
-                            append("filename=\"${attachment.fileName}\" ")
-                            append("type=\"${attachment.mimeType}\"")
-                            if (attachment.fileSize > 0) {
-                                append(" size=\"${attachment.fileSize}\"")
-                            }
-                        }
-                        "<attachment $attributes>${attachment.content}</attachment>"
+                        renderAttachmentTag(attachment)
                     }
                 } else if (
                     enableDirectAudioProcessing &&
@@ -264,15 +308,7 @@ object AIMessageManager {
                         MediaLinkBuilder.audio(context, audioId)
                     } catch (e: Exception) {
                         AppLogger.e(TAG, "添加音频到池失败: ${attachment.filePath}", e)
-                        val attributes = buildString {
-                            append("id=\"${attachment.filePath}\" ")
-                            append("filename=\"${attachment.fileName}\" ")
-                            append("type=\"${attachment.mimeType}\"")
-                            if (attachment.fileSize > 0) {
-                                append(" size=\"${attachment.fileSize}\"")
-                            }
-                        }
-                        "<attachment $attributes>${attachment.content}</attachment>"
+                        renderAttachmentTag(attachment)
                     }
                 } else if (
                     enableDirectVideoProcessing &&
@@ -286,27 +322,11 @@ object AIMessageManager {
                         MediaLinkBuilder.video(context, videoId)
                     } catch (e: Exception) {
                         AppLogger.e(TAG, "添加视频到池失败: ${attachment.filePath}", e)
-                        val attributes = buildString {
-                            append("id=\"${attachment.filePath}\" ")
-                            append("filename=\"${attachment.fileName}\" ")
-                            append("type=\"${attachment.mimeType}\"")
-                            if (attachment.fileSize > 0) {
-                                append(" size=\"${attachment.fileSize}\"")
-                            }
-                        }
-                        "<attachment $attributes>${attachment.content}</attachment>"
+                        renderAttachmentTag(attachment)
                     }
                 } else {
                     // 非图片或未启用直接图片处理，使用普通附件格式
-                    val attributes = buildString {
-                        append("id=\"${attachment.filePath}\" ")
-                        append("filename=\"${attachment.fileName}\" ")
-                        append("type=\"${attachment.mimeType}\"")
-                        if (attachment.fileSize > 0) {
-                            append(" size=\"${attachment.fileSize}\"")
-                        }
-                    }
-                    "<attachment $attributes>${attachment.content}</attachment>"
+                    renderAttachmentTag(attachment)
                 }
             }
             renderedAttachments.joinToString(" ")
@@ -1162,19 +1182,11 @@ object AIMessageManager {
             } else {
                 // 如果是自动续写，在总结消息尾部添加续写提示
                 val trimmedSummary = summary.trim()
-                val summaryWithQuotes = buildString {
-                    append(trimmedSummary)
-                    if (conversationReviewEntries.isNotEmpty()) {
-                        append(context.getString(R.string.ai_message_dialogue_review))
-                        conversationReviewEntries.forEach { (speaker, content) ->
-                            append("- ")
-                            append(speaker)
-                            append(": ")
-                            append(content)
-                            append("\n")
-                        }
-                    }
-                }.trimEnd()
+                val reviewSection = buildSummaryDialogueReview(
+                    header = context.getString(R.string.ai_message_dialogue_review),
+                    entries = conversationReviewEntries,
+                )
+                val summaryWithQuotes = (trimmedSummary + reviewSection).trimEnd()
 
                 val finalSummary = if (autoContinue) {
                     context.getString(R.string.ai_message_continue_task_if_complete, summaryWithQuotes)

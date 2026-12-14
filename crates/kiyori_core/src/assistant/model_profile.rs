@@ -119,6 +119,8 @@ pub fn is_gpt6_constrained_family(family: &str) -> bool {
 }
 
 /// 沿用原端点补全规则；# 是显式关闭自动补全标记，不改变 protocol/host。
+/// 只在 path 上追加后缀，query 与 fragment 原样保留在其后，避免把 `?api-version=...`
+/// 或 `#fragment` 拼进路径；与 Android `EndpointCompleter` 使用同一规则。
 pub fn complete_endpoint(endpoint: &str, protocol: ModelProtocol) -> String {
     let trimmed = endpoint.trim();
     if let Some(value) = trimmed.strip_suffix('#') {
@@ -130,16 +132,19 @@ pub fn complete_endpoint(endpoint: &str, protocol: ModelProtocol) -> String {
     if !matches!(parsed[1].to_ascii_lowercase().as_str(), "https" | "http") {
         return endpoint.to_owned();
     }
+    let scheme = &parsed[1];
+    let authority = &parsed[2];
     let path = parsed[3].strip_suffix('/').unwrap_or(&parsed[3]);
-    let base = trimmed.strip_suffix('/').unwrap_or(trimmed);
+    let query = parsed.get(4).map_or("", |value| value.as_str());
+    let fragment = parsed.get(5).map_or("", |value| value.as_str());
     let suffix = match protocol {
         ModelProtocol::Responses => "responses",
         ModelProtocol::ChatCompletions => "chat/completions",
     };
     if path.is_empty() {
-        format!("{base}/v1/{suffix}")
+        format!("{scheme}://{authority}/v1/{suffix}{query}{fragment}")
     } else if path.to_ascii_lowercase().ends_with("/v1") {
-        format!("{base}/{suffix}")
+        format!("{scheme}://{authority}{path}/{suffix}{query}{fragment}")
     } else {
         endpoint.to_owned()
     }
@@ -455,5 +460,69 @@ mod tests {
             .unwrap(),
             "deepseek-chat-v2"
         );
+    }
+
+    #[test]
+    fn endpoint_completion_preserves_query_fragment_and_trailing_slashes() {
+        let cases = [
+            (
+                "https://api.example.com?v=1",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/v1/chat/completions?v=1",
+            ),
+            (
+                "https://api.example.com/?v=1",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/v1/chat/completions?v=1",
+            ),
+            (
+                "https://api.example.com/custom/v1?api-version=2024-02-01",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/custom/v1/chat/completions?api-version=2024-02-01",
+            ),
+            (
+                "https://api.example.com/custom/v1/?api-version=2024-02-01",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/custom/v1/chat/completions?api-version=2024-02-01",
+            ),
+            (
+                "https://api.example.com/v1?api-version=2024-02-01",
+                ModelProtocol::Responses,
+                "https://api.example.com/v1/responses?api-version=2024-02-01",
+            ),
+            (
+                "https://api.example.com/?api-version=2024-02-01#section",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/v1/chat/completions?api-version=2024-02-01#section",
+            ),
+            (
+                "https://api.example.com/v1#section",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/v1/chat/completions#section",
+            ),
+            (
+                "https://api.example.com/v1#",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/v1",
+            ),
+            (
+                "https://resource.openai.azure.com/openai/deployments/demo/chat/completions?api-version=2024-02-01",
+                ModelProtocol::ChatCompletions,
+                "https://resource.openai.azure.com/openai/deployments/demo/chat/completions?api-version=2024-02-01",
+            ),
+            (
+                "https://api.example.com/custom/chat?api-version=2024-02-01#frag",
+                ModelProtocol::ChatCompletions,
+                "https://api.example.com/custom/chat?api-version=2024-02-01#frag",
+            ),
+            ("file:///v1", ModelProtocol::ChatCompletions, "file:///v1"),
+        ];
+        for (endpoint, protocol, expected) in cases {
+            assert_eq!(
+                complete_endpoint(endpoint, protocol),
+                expected,
+                "{endpoint}"
+            );
+        }
     }
 }

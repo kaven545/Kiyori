@@ -77,7 +77,9 @@ open class OpenRouterProvider(
             enableThinking = enableThinking
         )
 
-        return createJsonRequestBody(jsonObject.toString())
+        return createJsonRequestBody(
+            ProviderToolCallIdentityContract.canonicalJsonText(jsonObject.toString())
+        )
     }
 
     private fun applyOpenRouterReasoning(

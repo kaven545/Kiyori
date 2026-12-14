@@ -17,6 +17,15 @@ import com.kiyori.runtime.tools.ToolExecutionLimits
  * formats, and tool results to be displayed in the conversation.
  */
 class ConversationMarkupManager {
+    /**
+     * 实时输出与随后模型 follow-up 共享的调用身份；只用真实 provider 调用身份恢复重放属性，
+     * 不把展示名误写成 provider_tool_name。
+     */
+    data class ToolResultReplayIdentity(
+        val providerToolName: String?,
+        val providerCallId: String?,
+        val providerResultTerminal: Boolean = true,
+    )
 
     companion object {
         /** 宿主警告没有工具事务身份；只有真实执行结果才编译成 Provider tool 消息。 */
@@ -104,11 +113,15 @@ class ConversationMarkupManager {
         private fun formatToolResultForModel(
             result: ToolResult,
             maxFormattedChars: Int,
+            replayIdentity: ToolResultReplayIdentity? = null,
         ): String =
             formatToolResult(
                 result = result,
                 useMainModelProjection = true,
                 maxFormattedChars = maxFormattedChars,
+                providerToolName = replayIdentity?.providerToolName,
+                providerCallId = replayIdentity?.providerCallId,
+                providerResultTerminal = replayIdentity?.providerResultTerminal,
             )
 
         private fun formatToolResult(
@@ -216,7 +229,10 @@ class ConversationMarkupManager {
             return toolPayload to mediaLinkPayload
         }
 
-        fun buildBoundedToolResultMessage(results: List<ToolResult>): String {
+        fun buildBoundedToolResultMessage(
+            results: List<ToolResult>,
+            replayIdentities: List<ToolResultReplayIdentity?> = emptyList(),
+        ): String {
             if (results.isEmpty()) {
                 return ""
             }
@@ -226,8 +242,12 @@ class ConversationMarkupManager {
             // 总上限必须先为每个真实调用预留完整结果信封。直接停止追加或按字符截断会让
             // Provider 保留未闭合调用；剩余空间只用于公平分配各结果的 payload。
             val minimumMessages =
-                results.map { result ->
-                    formatToolResultForModel(result = result, maxFormattedChars = 0)
+                results.mapIndexed { index, result ->
+                    formatToolResultForModel(
+                        result = result,
+                        maxFormattedChars = 0,
+                        replayIdentity = replayIdentities.getOrNull(index),
+                    )
                 }
             val minimumTotalChars =
                 minimumMessages.sumOf { it.length } + separator.length * (results.size - 1)
@@ -248,6 +268,7 @@ class ConversationMarkupManager {
                     formatToolResultForModel(
                         result = result,
                         maxFormattedChars = currentBudget,
+                        replayIdentity = replayIdentities.getOrNull(index),
                     )
                 check(formatted.length <= currentBudget) {
                     "Structured tool result exceeded its allocated character budget"
@@ -313,7 +334,10 @@ class ConversationMarkupManager {
             providerCallId: String? = null,
             providerResultTerminal: Boolean? = null,
         ): String {
-            val tagName = ChatMarkupRegex.generateRandomToolResultTagName()
+            val tagName = ChatMarkupRegex.stableToolResultTagName(
+                providerCallId = providerCallId,
+                fallbackSeed = "$toolName\u0000$status\u0000$content",
+            )
             val replayAttributes = buildString {
                 providerToolName?.takeIf { it.isNotBlank() }?.let { name ->
                     append(" provider_tool_name=\"")

@@ -3,6 +3,7 @@ package com.kiyori.runtime.api.chat.llmprovider
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
@@ -36,6 +37,7 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -139,7 +141,6 @@ class GeminiProvider(
 
     companion object {
         private const val TAG = "GeminiProvider"
-        private const val DEBUG = true // 开启调试日志
     }
 
     // HTTP客户端
@@ -186,6 +187,9 @@ class GeminiProvider(
     // 供应商:模型标识符
     override val providerModel: String
         get() = "${providerType.name}:$modelName"
+
+    override val requiresThinking: Boolean
+        get() = GeminiReasoningCompiler.requiresThinking(modelName)
 
     // 取消当前流式传输
     override fun cancelStreaming() {
@@ -553,13 +557,7 @@ class GeminiProvider(
         val required = JSONArray()
         
         for (param in params.sortedBy { it.name }) {
-            properties.put(param.name, JSONObject().apply {
-                put("type", param.type)
-                put("description", param.description)
-                if (param.default != null) {
-                    put("default", param.default)
-                }
-            })
+            properties.put(param.name, buildSchemaProperty(param))
             
             if (param.required) {
                 required.put(param.name)
@@ -572,6 +570,38 @@ class GeminiProvider(
         }
         
         return schema
+    }
+
+    private fun buildSchemaProperty(
+        param: com.ai.assistance.operit.data.model.ToolParameterSchema
+    ): JSONObject {
+        val normalizedType = param.type.trim().lowercase().ifEmpty { "string" }
+        return JSONObject().apply {
+            put("type", normalizedType)
+            put("description", param.description)
+            if (param.default != null) {
+                put("default", param.default)
+            }
+            if (normalizedType == "array") {
+                put("items", buildSchemaItems(param.itemType))
+            }
+            val enumValues = param.enumValues?.filter { it.isNotEmpty() }
+            if (!enumValues.isNullOrEmpty()) {
+                val enumArray = JSONArray()
+                enumValues.forEach(enumArray::put)
+                put("enum", enumArray)
+            }
+        }
+    }
+
+    private fun buildSchemaItems(rawItemType: String?, depth: Int = 0): JSONObject {
+        val itemType = rawItemType?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "string"
+        return JSONObject().apply {
+            put("type", itemType)
+            if (itemType == "array" && depth < 8) {
+                put("items", buildSchemaItems("string", depth + 1))
+            }
+        }
     }
     
     /**
@@ -599,10 +629,10 @@ class GeminiProvider(
 
             for (tag in MediaLinkParser.extractAttachmentTags(text)) {
                 val (mimeType, base64) = if (tag.type == "image") {
-                    val image = imageLinks.single { it.id == tag.id }
+                    val image = imageLinks.firstOrNull { it.id == tag.id } ?: continue
                     image.mimeType to image.base64Data
                 } else {
-                    val media = mediaLinks.single { it.type == tag.type && it.id == tag.id }
+                    val media = mediaLinks.firstOrNull { it.type == tag.type && it.id == tag.id } ?: continue
                     media.mimeType to media.base64Data
                 }
                 partsArray.put(JSONObject().put("inline_data",
@@ -973,7 +1003,7 @@ class GeminiProvider(
 
     // 日志辅助方法
     private fun logDebug(message: String) {
-        if (DEBUG) {
+        if (BuildConfig.DEBUG) {
             AppLogger.d(TAG, message)
         }
     }
@@ -1037,6 +1067,7 @@ class GeminiProvider(
         maxRetries: Int,
         enableRetry: Boolean,
         onNonFatalError: suspend (String) -> Unit,
+        onBeforeRetry: suspend () -> Unit,
         buildRetryMessage: (String, Int) -> String
     ): Int {
         if (exception is UserCancellationException || exception is kotlinx.coroutines.CancellationException) {
@@ -1076,6 +1107,12 @@ class GeminiProvider(
             onNonFatalError(buildRetryMessage(errorText, newRetryCount))
         }
         delay(retryDelayMs)
+        if (streamSessionGate.isCancelled(session)) {
+            logError("重试等待期间请求被用户取消，保留已有正文并停止重试。")
+            throw UserCancellationException(context.getString(R.string.gemini_error_request_cancelled))
+        }
+        // 只有确认会发起下一次 attempt 才回滚可见内容；取消、截断或终态错误保留已生成正文。
+        onBeforeRetry()
         return newRetryCount
     }
 
@@ -1185,13 +1222,24 @@ class GeminiProvider(
                     )
                 }
 
+                val attemptNumber = retryCount + 1
+                val requestTraceId = "llm_${attemptNumber}_${UUID.randomUUID()}"
                 val requestBody = createRequestBody(context, chatHistory, modelParameters, enableThinking, availableTools, preserveThinkInHistory)
+                val requestSummary = LlmLogPrivacy.summarizeRequestBody(requestBody)
                 onTokensUpdated(
                         tokenCacheManager.totalInputTokenCount,
                         tokenCacheManager.cachedInputTokenCount,
                         tokenCacheManager.outputTokenCount
                 )
-                val request = createRequest(context, requestBody, stream, requestId) // 根据stream参数决定使用流式还是非流式
+                val request = createRequest(
+                    context,
+                    requestBody,
+                    stream,
+                    requestTraceId,
+                    attemptNumber,
+                    providerRequestContext?.localExecutionId,
+                    requestSummary,
+                )
 
                 val call = client.newCall(request)
                 attemptCall = call
@@ -1272,7 +1320,6 @@ class GeminiProvider(
                 return@stream
             } catch (e: Exception) {
                 lastException = e
-                emitRollback(requestSavepointId)
                 retryCount = handleRetryableError(
                     context,
                     session,
@@ -1280,7 +1327,8 @@ class GeminiProvider(
                     retryCount,
                     maxRetries,
                     enableRetry,
-                    onNonFatalError
+                    onNonFatalError,
+                    onBeforeRetry = { emitRollback(requestSavepointId) }
                 ) { errorText, retryNumber ->
                     context.getString(R.string.provider_error_retry_message, errorText, retryNumber)
                 }
@@ -1455,13 +1503,29 @@ class GeminiProvider(
             context: Context,
             requestBody: RequestBody,
             isStreaming: Boolean,
-            requestId: String
+            requestId: String,
+            attemptNumber: Int,
+            localExecutionId: String? = null,
+            preparedSummary: LlmRequestLogSummary? = null,
     ): Request {
         val requestUrl = GeminiRequestUrl.build(apiEndpoint, modelName, isStreaming)
+        val requestSummary = preparedSummary ?: LlmLogPrivacy.summarizeRequestBody(requestBody)
+        val traceContext =
+            LlmRequestTraceContext(
+                requestId = requestId,
+                provider = providerType.name,
+                model = modelName,
+                stream = isStreaming,
+                attempt = attemptNumber,
+                endpointLabel = requestUrl.toString().substringBefore('?'),
+                localExecutionId = localExecutionId,
+                requestSummary = requestSummary,
+            )
         val builder = Request.Builder()
         customHeaders.forEach { (key, value) -> builder.addHeader(key, value) }
         val currentApiKey = apiKeyProvider.getApiKey()
         val request = builder.url(requestUrl)
+                .tag(LlmRequestTraceContext::class.java, traceContext)
                 .header("x-goog-api-key", currentApiKey)
                 .post(requestBody)
                 .addHeader("Content-Type", "application/json")
@@ -1469,7 +1533,7 @@ class GeminiProvider(
 
         AppLogger.d(
             TAG,
-            "Gemini request summary: ${LlmLogPrivacy.summarizeRequestBody(requestBody).format()}"
+            "Gemini request summary: ${requestSummary.format()}"
         )
         AppLogger.d(
             TAG,
@@ -1692,28 +1756,35 @@ class GeminiProvider(
             if (enableGoogleSearch) {
                 val groundingMetadata = candidate.optJSONObject("groundingMetadata")
                 if (groundingMetadata != null) {
-                    // 提取搜索查询
-                    val webSearchQueries = groundingMetadata.optJSONArray("webSearchQueries")
-                    if (webSearchQueries != null && webSearchQueries.length() > 0) {
+                    val webSearchQueries =
+                        groundingMetadata.optJSONArray("webSearchQueries") ?: JSONArray()
+                    val groundingSupports =
+                        groundingMetadata.optJSONArray("groundingSupports") ?: JSONArray()
+                    val groundingChunks =
+                        groundingMetadata.optJSONArray("groundingChunks") ?: JSONArray()
+                    if (
+                        webSearchQueries.length() > 0 ||
+                            groundingSupports.length() > 0 ||
+                            groundingChunks.length() > 0
+                    ) {
                         searchSourcesBuilder.append("\n<search>\n\n")
-                        searchSourcesBuilder.append(context.getString(R.string.gemini_search_sources_title))
-
-                        for (i in 0 until webSearchQueries.length()) {
-                            val query = webSearchQueries.optString(i)
-                            searchSourcesBuilder.append(context.getString(R.string.gemini_search_query, query))
-                            logDebug("搜索查询 [$i]: $query")
+                        if (webSearchQueries.length() > 0) {
+                            searchSourcesBuilder.append(context.getString(R.string.gemini_search_sources_title))
+                            for (i in 0 until webSearchQueries.length()) {
+                                val query = webSearchQueries.optString(i)
+                                searchSourcesBuilder.append(context.getString(R.string.gemini_search_query, query))
+                                logDebug("搜索查询 [$i]: $query")
+                            }
                         }
-                        
-                        // 提取搜索结果的URL来源
-                        val groundingSupports = groundingMetadata.optJSONArray("groundingSupports")
-                        if (groundingSupports != null && groundingSupports.length() > 0) {
+
+                        if (groundingSupports.length() > 0 || groundingChunks.length() > 0) {
                             searchSourcesBuilder.append(context.getString(R.string.gemini_reference_sources_title))
-                            
+
                             for (i in 0 until groundingSupports.length()) {
                                 val support = groundingSupports.getJSONObject(i)
                                 val segment = support.optJSONObject("segment")
                                 val groundingChunkIndices = support.optJSONArray("groundingChunkIndices")
-                                
+
                                 // 如果有chunk indices，提取对应的URL
                                 if (groundingChunkIndices != null) {
                                     for (j in 0 until groundingChunkIndices.length()) {
@@ -1728,29 +1799,26 @@ class GeminiProvider(
                                     }
                                 }
                             }
-                            
+
                             // 提取 grounding chunks（包含URL）
-                            val groundingChunks = groundingMetadata.optJSONArray("groundingChunks")
-                            if (groundingChunks != null && groundingChunks.length() > 0) {
-                                for (i in 0 until groundingChunks.length()) {
-                                    val chunk = groundingChunks.getJSONObject(i)
-                                    val web = chunk.optJSONObject("web")
-                                    if (web != null) {
-                                        val uri = web.optString("uri", "")
-                                        val title = web.optString("title", "")
-                                        if (uri.isNotEmpty()) {
-                                            if (title.isNotEmpty()) {
-                                                searchSourcesBuilder.append("${i + 1}. [${title}](${uri})\n")
-                                            } else {
-                                                searchSourcesBuilder.append("${i + 1}. <${uri}>\n")
-                                            }
-                                            logDebug("搜索来源 [$i]: $title - $uri")
+                            for (i in 0 until groundingChunks.length()) {
+                                val chunk = groundingChunks.getJSONObject(i)
+                                val web = chunk.optJSONObject("web")
+                                if (web != null) {
+                                    val uri = web.optString("uri", "")
+                                    val title = web.optString("title", "")
+                                    if (uri.isNotEmpty()) {
+                                        if (title.isNotEmpty()) {
+                                            searchSourcesBuilder.append("${i + 1}. [${title}](${uri})\n")
+                                        } else {
+                                            searchSourcesBuilder.append("${i + 1}. <${uri}>\n")
                                         }
+                                        logDebug("搜索来源 [$i]: $title - $uri")
                                     }
                                 }
                             }
                         }
-                        
+
                         searchSourcesBuilder.append("\n</search>\n\n")
                     }
                 }
@@ -1766,14 +1834,14 @@ class GeminiProvider(
             val content = candidate.optJSONObject("content")
             if (content == null) {
                 logDebug("未找到content对象")
-                return ""
+                return searchSourcesBuilder.toString()
             }
 
             // 提取parts数组
             val parts = content.optJSONArray("parts")
             if (parts == null || parts.length() == 0) {
                 logDebug("未找到parts数组或为空")
-                return ""
+                return searchSourcesBuilder.toString()
             }
             responseAttemptState.appendResponseParts(parts)
 
@@ -1824,7 +1892,7 @@ class GeminiProvider(
                         
                         // 输出工具开始标签
                         val toolTagName = ChatMarkupRegex.generateRandomToolTagName()
-                        contentBuilder.append("\n<$toolTagName name=\"$toolName\">")
+                        contentBuilder.append("\n<$toolTagName name=\"${XmlEscaper.escape(toolName)}\">")
                         
                         // 使用 StreamingJsonXmlConverter 流式转换参数
                         val args = functionCall.optJSONObject("args")
@@ -1928,8 +1996,8 @@ class GeminiProvider(
                 context,
                 testHistory + PromptTurn(kind = PromptTurnKind.USER, content = "Hi"),
                 emptyList(),
-                false,
-                false,
+                requiresThinking,
+                true,
                 null,
                 onTokensUpdated = { _, _, _ -> },
                 onNonFatalError = {},
@@ -1946,6 +2014,8 @@ class GeminiProvider(
             // 某些情况下，即使连接成功，也可能不会返回任何数据（例如，如果模型只处理了提示而没有生成响应）。
             // 因此，只要不抛出异常，我们就认为连接成功。
             Result.success(context.getString(R.string.gemini_connection_success))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logError("连接测试失败", e)
             Result.failure(IOException(context.getString(R.string.gemini_connection_test_failed, e.message ?: ""), e))

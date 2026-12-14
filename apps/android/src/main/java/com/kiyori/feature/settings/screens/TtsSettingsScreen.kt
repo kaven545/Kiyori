@@ -14,10 +14,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
@@ -75,7 +77,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
             finally { exporting = false }
         }
     }
-    KiyoriSettingsWorkspacePage(title = "文字转语音", onBack = { guard(onBack) }) { padding ->
+    KiyoriSettingsWorkspacePage(title = stringResource(R.string.screen_title_text_to_speech), onBack = { guard(onBack) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -220,6 +222,11 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
 private fun TtsAdvancedSettings(profile: TtsProfile, enabled: Boolean, invalid: Boolean,
     onInvalid: (String, Boolean) -> Unit, edit: ((TtsProfile) -> TtsProfile) -> Unit) {
     var expanded by remember(profile.id) { mutableStateOf(false) }
+    // 清洗正则使用本地草稿保留用户正在输入的换行；只要空白行之外的规则发生编辑，
+    // 就同步为已过滤的规则列表，保存时仍只持久化有效（非空）规则。
+    var cleanerRegexDraft by remember(profile.id, profile.serviceType) {
+        mutableStateOf(profile.cleanerRegexs.joinToString("\n"))
+    }
     SpeechConfigCard {
         TextButton(onClick = { expanded = !expanded }, enabled = !invalid || !expanded) { Text(if (expanded) "收起高级设置" else "高级设置") }
         if (expanded) {
@@ -244,8 +251,11 @@ private fun TtsAdvancedSettings(profile: TtsProfile, enabled: Boolean, invalid: 
                     val options = Json.decodeFromString<Map<String, String>>(raw); edit { it.copy(vitsConfig = it.vitsConfig.copy(options = options)) }
                 }
             }
-            SettingsTextField(title = "朗读清洗正则（每行一条，仅影响自动朗读）", value = profile.cleanerRegexs.joinToString("\n"), enabled = enabled,
-                singleLine = false, minLines = 3, onValueChange = { value -> edit { it.copy(cleanerRegexs = value.lines().filter(String::isNotBlank)) } })
+            SettingsTextField(title = "朗读清洗正则（每行一条，仅影响自动朗读）", value = cleanerRegexDraft, enabled = enabled,
+                singleLine = false, minLines = 3, onValueChange = { value ->
+                    cleanerRegexDraft = value
+                    edit { it.copy(cleanerRegexs = value.lines().filter(String::isNotBlank)) }
+                })
             Text("工作台按输入原文合成，不自动删除括号、代码或标点。", style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -119,6 +119,8 @@ class DeepseekCanonicalRequestTest {
         val messages = json.getJSONArray("messages")
         val assistant = messages.getJSONObject(2)
         assertEquals("reasoning", assistant.getString("reasoning_content"))
+        assertTrue(assistant.has("content"))
+        assertTrue(assistant.isNull("content"))
         assertEquals("call_123", assistant.getJSONArray("tool_calls").getJSONObject(0).getString("id"))
         assertEquals("call_456", assistant.getJSONArray("tool_calls").getJSONObject(1).getString("id"))
         assertEquals("call_123", messages.getJSONObject(3).getString("tool_call_id"))

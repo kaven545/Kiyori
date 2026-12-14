@@ -36,6 +36,8 @@ import com.kiyori.runtime.api.chat.llmprovider.DeepSeekModelContract
 import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.HttpStatusCodeException
 import com.kiyori.runtime.api.chat.llmprovider.LlmLogPrivacy
+import com.kiyori.runtime.api.chat.llmprovider.LlmRequestLogSummary
+import com.kiyori.runtime.api.chat.llmprovider.LlmRequestTraceContext
 import com.kiyori.runtime.api.chat.llmprovider.LlmRetryPolicy
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
 import com.kiyori.runtime.api.chat.llmprovider.ModelListFetcher
@@ -59,6 +61,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ServerSentEventReader
 import com.kiyori.runtime.api.chat.llmprovider.StructuredToolCallBridge
 import com.kiyori.runtime.api.chat.llmprovider.shouldSuppressKeyPoolRateLimitNotice
 import com.kiyori.runtime.chat.AssistantReplayHistoryProjector
+import java.io.BufferedReader
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -204,6 +207,18 @@ internal object AnthropicUsagePayloadAdapter {
     }
 }
 
+/**
+ * Anthropic 在 HTTP 200 的 SSE / JSON 响应中返回 error payload 时的协议异常。
+ *
+ * 保留供应商 error.type 与映射后的 HTTP 状态，使现有重试分类仍只对显式 429 拒绝重试。
+ */
+internal class AnthropicStreamErrorException(
+    message: String,
+    val errorType: String?,
+    override val statusCode: Int,
+    val providerMessage: String? = null,
+) : IOException(message), HttpStatusCodeException
+
 /** Anthropic Claude API的实现，处理Claude特有的API格式 */
 class ClaudeProvider(
     private val apiEndpoint: String,
@@ -228,6 +243,98 @@ class ClaudeProvider(
     private val ANTHROPIC_VERSION = "2023-06-01" // Claude API版本
     private val PROMPT_CACHE_CONTROL_TYPE = "ephemeral"
     private val DEFAULT_MAX_TOKENS = 4096
+
+    companion object {
+        private const val EXTENDED_CACHE_TTL_BETA = "extended-cache-ttl-2025-04-11"
+        // Anthropic 要求 extended thinking 且 max_tokens 超过该阈值时使用流式请求。
+        private const val ANTHROPIC_NON_STREAMING_THINKING_MAX_TOKENS = 21_333
+
+        internal fun normalizeClaudeModelNameFor(value: String): String {
+            return value
+                .trim()
+                .lowercase()
+                .replace(Regex("(?<=[a-z])(?=\\d)|(?<=\\d)(?=[a-z])"), "-")
+                .replace(Regex("[^a-z0-9]+"), "-")
+                .trim('-')
+        }
+
+        internal fun requiresThinkingForModel(value: String): Boolean {
+            val name = normalizeClaudeModelNameFor(value)
+            return name.contains("mythos-preview") ||
+                hasClaudeFamilyAtLeastFor(name, "fable", 5, 0) ||
+                hasClaudeFamilyAtLeastFor(name, "mythos", 5, 0)
+        }
+
+        /**
+         * Claude 模型输出上限按模型家族/版本解析；兼容中转使用同一模型名时也适用，
+         * 从而避免思考预算被默认 4096 挤压。未知模型仍由调用方保守回落到默认值。
+         */
+        internal fun resolveAnthropicMaxOutputTokensForModel(value: String): Int? {
+            val name = normalizeClaudeModelNameFor(value)
+            return when {
+                hasClaudeFamilyAtLeastFor(name, "fable", 5, 0) -> 64_000
+                hasClaudeFamilyAtLeastFor(name, "mythos", 5, 0) -> 64_000
+                hasClaudeFamilyAtLeastFor(name, "opus", 5, 0) -> 64_000
+                hasClaudeFamilyAtLeastFor(name, "opus", 4, 0) -> 32_000
+                hasClaudeFamilyAtLeastFor(name, "sonnet", 4, 0) -> 64_000
+                hasClaudeFamilyAtLeastFor(name, "sonnet", 3, 7) -> 64_000
+                hasClaudeFamilyAtLeastFor(name, "sonnet", 3, 5) -> 8_192
+                hasClaudeFamilyAtLeastFor(name, "haiku", 4, 0) -> 64_000
+                hasClaudeFamilyAtLeastFor(name, "haiku", 3, 5) -> 8_192
+                hasClaudeFamilyAtLeastFor(name, "haiku", 3, 0) -> 4_096
+                else -> null
+            }
+        }
+
+        private fun hasClaudeFamilyAtLeastFor(
+            normalizedModelName: String,
+            family: String,
+            minMajor: Int,
+            minMinor: Int
+        ): Boolean {
+            val version = claudeFamilyVersionFor(normalizedModelName, family) ?: return false
+            val major = version.first
+            val minor = version.second
+            return major > minMajor || major == minMajor && minor >= minMinor
+        }
+
+        private fun claudeFamilyVersionFor(normalizedModelName: String, family: String): Pair<Int, Int>? {
+            val parts = normalizedModelName.split('-').filter { it.isNotEmpty() }
+            val familyIndex = parts.indexOf(family)
+            if (familyIndex == -1) return null
+
+            val beforeFamily = parts.take(familyIndex)
+                .takeLastWhileDigitParts()
+                .takeLast(2)
+            val beforeFamilyVersion = numericVersion(beforeFamily)
+            if (beforeFamilyVersion != null) return beforeFamilyVersion
+
+            val afterFamily = parts.drop(familyIndex + 1)
+                .takeWhileDigitParts()
+                .take(2)
+            return numericVersion(afterFamily)
+        }
+
+        private fun List<String>.takeLastWhileDigitParts(): List<String> {
+            return asReversed()
+                .takeWhile { it.isVersionPart() }
+                .asReversed()
+        }
+
+        private fun List<String>.takeWhileDigitParts(): List<String> {
+            return takeWhile { it.isVersionPart() }
+        }
+
+        private fun String.isVersionPart(): Boolean {
+            return all(Char::isDigit) && length < 8
+        }
+
+        private fun numericVersion(parts: List<String>): Pair<Int, Int>? {
+            val major = parts.firstOrNull()?.toIntOrNull() ?: return null
+            val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            return major to minor
+        }
+    }
 
     private val streamSessionGate = ProviderStreamSessionGate()
     internal var executionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
@@ -272,6 +379,9 @@ class ClaudeProvider(
     // 供应商:模型标识符
     override val providerModel: String
         get() = "${providerType.name}:$modelName"
+
+    override val requiresThinking: Boolean
+        get() = requiresThinkingForModel(modelName)
 
     // 重置token计数
     override fun resetTokenCounts() {
@@ -653,8 +763,9 @@ class ClaudeProvider(
      */
     private fun buildToolDefinitionsForClaude(toolPrompts: List<ToolPrompt>): JSONArray {
         val tools = JSONArray()
-        
-        for (tool in toolPrompts) {
+
+        // 工具定义顺序进入缓存前缀；按名称排序保证同一工具集合跨轮次字节稳定。
+        for (tool in toolPrompts.sortedBy { it.name }) {
             tools.put(JSONObject().apply {
                 put("name", tool.name)
                 // 组合description和details作为完整描述
@@ -681,30 +792,62 @@ class ClaudeProvider(
         val schema = JSONObject().apply {
             put("type", "object")
         }
-        
+
         val properties = JSONObject()
         val required = JSONArray()
-        
-        for (param in params) {
-            properties.put(param.name, JSONObject().apply {
-                put("type", param.type)
-                put("description", param.description)
-                if (param.default != null) {
-                    put("default", param.default)
-                }
-            })
-            
+
+        // properties 与 required 同时按参数名排序；required 仍只包含 required=true 的参数，
+        // 保持 JSON Schema 的语义同时让相同定义产生稳定前缀。
+        for (param in params.sortedBy { it.name }) {
+            properties.put(param.name, buildSchemaProperty(param))
+
             if (param.required) {
                 required.put(param.name)
             }
         }
-        
+
         schema.put("properties", properties)
         if (required.length() > 0) {
             schema.put("required", required)
         }
-        
+
         return schema
+    }
+
+    private fun buildSchemaProperty(
+        param: com.ai.assistance.operit.data.model.ToolParameterSchema
+    ): JSONObject {
+        val normalizedType = param.type.trim().lowercase().ifEmpty { "string" }
+        return JSONObject().apply {
+            put("type", normalizedType)
+            put("description", param.description)
+            if (param.default != null) {
+                put("default", param.default)
+            }
+            if (normalizedType == "array") {
+                put("items", buildSchemaItems(param.itemType))
+            }
+            val enumValues = param.enumValues?.filter { it.isNotEmpty() }
+            if (!enumValues.isNullOrEmpty()) {
+                val enumArray = JSONArray()
+                enumValues.forEach(enumArray::put)
+                put("enum", enumArray)
+            }
+        }
+    }
+
+    /**
+     * ToolParameterSchema 目前只有单层 itemType；若后续声明嵌套数组，递归补齐每一层 items，
+     * 避免最内层丢失类型。对象属性的嵌套结构仍由工具层通过参数列表表达。
+     */
+    private fun buildSchemaItems(rawItemType: String?, depth: Int = 0): JSONObject {
+        val itemType = rawItemType?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "string"
+        return JSONObject().apply {
+            put("type", itemType)
+            if (itemType == "array" && depth < 8) {
+                put("items", buildSchemaItems("string", depth + 1))
+            }
+        }
     }
     
     /**
@@ -1387,9 +1530,7 @@ class ClaudeProvider(
         }
 
         val normalizedName = normalizeClaudeModelName(modelName)
-        val alwaysThinking = normalizedName.contains("mythos-preview") ||
-            hasClaudeFamilyAtLeast(normalizedName, "fable", 5, 0) ||
-            hasClaudeFamilyAtLeast(normalizedName, "mythos", 5, 0)
+        val alwaysThinking = requiresThinkingForModel(modelName)
         val modernSampling = alwaysThinking ||
             hasClaudeFamilyAtLeast(normalizedName, "opus", 4, 7) ||
             hasClaudeFamilyAtLeast(normalizedName, "sonnet", 5, 0)
@@ -1468,24 +1609,26 @@ class ClaudeProvider(
     }
 
     private fun resolveOfficialAnthropicMaxTokens(): Int? {
-        if (
-            providerType != ApiProviderType.ANTHROPIC ||
-                !AnthropicEndpointContract.isOfficial(apiEndpoint)
-        ) {
-            return null
-        }
+        return resolveAnthropicMaxOutputTokensForModel(modelName)
+    }
 
-        val normalizedModelName = modelName.trim().lowercase()
-        return when {
-            normalizedModelName.startsWith("claude-opus-4-1") -> 32_000
-            normalizedModelName.startsWith("claude-opus-4") -> 32_000
-            normalizedModelName.startsWith("claude-sonnet-4") -> 64_000
-            normalizedModelName.startsWith("claude-3-7-sonnet") -> 64_000
-            normalizedModelName.startsWith("claude-3-5-sonnet") -> 8_192
-            normalizedModelName.startsWith("claude-3-5-haiku") -> 8_192
-            normalizedModelName.startsWith("claude-3-haiku") -> 4_096
-            else -> DEFAULT_MAX_TOKENS
-        }
+    /**
+     * Anthropic 非流式请求在 max_tokens 超过 21,333 时会被服务端拒绝。
+     * sendMessage 的公开返回值始终是 Stream，因此只在 wire 上把 stream 升级为 true，
+     * 既保留调用方的非流式调用契约，又避免服务端拒绝长输出/思考请求。
+     */
+    private fun requiresStreamingForRequest(
+        modelParameters: List<ModelParameter<*>>,
+    ): Boolean {
+        if (DeepSeekModelContract.applies(providerType, modelName)) return false
+        if (!modelName.trim().lowercase().contains("claude")) return false
+        val maxTokensFromParams = modelParameters
+            .firstOrNull { it.apiName == "max_tokens" && it.isEnabled }
+            ?.currentValue as? Number
+        val maxTokens = maxTokensFromParams?.toInt()?.takeIf { it > 0 }
+            ?: resolveOfficialAnthropicMaxTokens()
+            ?: DEFAULT_MAX_TOKENS
+        return maxTokens > ANTHROPIC_NON_STREAMING_THINKING_MAX_TOKENS
     }
 
 
@@ -1502,12 +1645,7 @@ class ClaudeProvider(
     }
 
     private fun normalizeClaudeModelName(value: String): String {
-        return value
-            .trim()
-            .lowercase()
-            .replace(Regex("(?<=[a-z])(?=\\d)|(?<=\\d)(?=[a-z])"), "-")
-            .replace(Regex("[^a-z0-9]+"), "-")
-            .trim('-')
+        return normalizeClaudeModelNameFor(value)
     }
 
     private fun hasClaudeFamilyAtLeast(
@@ -1516,47 +1654,7 @@ class ClaudeProvider(
         minMajor: Int,
         minMinor: Int
     ): Boolean {
-        val version = claudeFamilyVersion(normalizedModelName, family) ?: return false
-        val major = version.first
-        val minor = version.second
-        return major > minMajor || major == minMajor && minor >= minMinor
-    }
-
-    private fun claudeFamilyVersion(normalizedModelName: String, family: String): Pair<Int, Int>? {
-        val parts = normalizedModelName.split('-').filter { it.isNotEmpty() }
-        val familyIndex = parts.indexOf(family)
-        if (familyIndex == -1) return null
-
-        val beforeFamily = parts.take(familyIndex)
-            .takeLastWhileDigitParts()
-            .takeLast(2)
-        val beforeFamilyVersion = numericVersion(beforeFamily)
-        if (beforeFamilyVersion != null) return beforeFamilyVersion
-
-        val afterFamily = parts.drop(familyIndex + 1)
-            .takeWhileDigitParts()
-            .take(2)
-        return numericVersion(afterFamily)
-    }
-
-    private fun List<String>.takeLastWhileDigitParts(): List<String> {
-        return asReversed()
-            .takeWhile { it.isVersionPart() }
-            .asReversed()
-    }
-
-    private fun List<String>.takeWhileDigitParts(): List<String> {
-        return takeWhile { it.isVersionPart() }
-    }
-
-    private fun String.isVersionPart(): Boolean {
-        return all(Char::isDigit) && length < 8
-    }
-
-    private fun numericVersion(parts: List<String>): Pair<Int, Int>? {
-        val major = parts.firstOrNull()?.toIntOrNull() ?: return null
-        val minor = parts.getOrNull(1)?.toIntOrNull() ?: 0
-        return major to minor
+        return hasClaudeFamilyAtLeastFor(normalizedModelName, family, minMajor, minMinor)
     }
 
     private fun getThinkingFormat(): ThinkingFormat {
@@ -1649,12 +1747,32 @@ class ClaudeProvider(
     }
 
     // 创建请求
-    private suspend fun createRequest(requestBody: RequestBody): Request {
+    private suspend fun createRequest(
+        requestBody: RequestBody,
+        requestId: String,
+        stream: Boolean,
+        attemptNumber: Int,
+        localExecutionId: String? = null,
+        preparedSummary: LlmRequestLogSummary? = null,
+    ): Request {
         val currentApiKey = apiKeyProvider.getApiKey()
         val completedEndpoint = EndpointCompleter.completeEndpoint(apiEndpoint, endpointProviderType)
+        val requestSummary = preparedSummary ?: LlmLogPrivacy.summarizeRequestBody(requestBody)
+        val traceContext =
+            LlmRequestTraceContext(
+                requestId = requestId,
+                provider = providerType.name,
+                model = modelName,
+                stream = stream,
+                attempt = attemptNumber,
+                endpointLabel = completedEndpoint.substringBefore('?'),
+                localExecutionId = localExecutionId,
+                requestSummary = requestSummary,
+            )
         val builder =
                 Request.Builder()
                         .url(completedEndpoint)
+                        .tag(LlmRequestTraceContext::class.java, traceContext)
                         .post(requestBody)
                         .addHeader("anthropic-version", ANTHROPIC_VERSION)
                         .addHeader("Content-Type", "application/json")
@@ -1665,9 +1783,23 @@ class ClaudeProvider(
             mode = authenticationMode,
         )
 
-        // 添加自定义请求头
+        val customBeta = customHeaders.entries
+            .firstOrNull { (key, _) -> key.equals("anthropic-beta", ignoreCase = true) }
+            ?.value
+        val mergedBeta = when {
+            !enableClaude1hPromptCache -> customBeta
+            customBeta.isNullOrBlank() -> EXTENDED_CACHE_TTL_BETA
+            customBeta.split(',').any { it.trim() == EXTENDED_CACHE_TTL_BETA } -> customBeta
+            else -> "$EXTENDED_CACHE_TTL_BETA,${customBeta.trim()}"
+        }
+        // 1h prompt cache 必须显式声明 extended-cache-ttl beta；与用户自定义 beta 合并。
         customHeaders.forEach { (key, value) ->
-            builder.addHeader(key, value)
+            if (!key.equals("anthropic-beta", ignoreCase = true)) {
+                builder.addHeader(key, value)
+            }
+        }
+        if (!mergedBeta.isNullOrBlank()) {
+            builder.header("anthropic-beta", mergedBeta)
         }
 
         val request = builder.build()
@@ -1675,9 +1807,62 @@ class ClaudeProvider(
         AppLogger.d("AIService", "Claude请求头: \n${HttpLogSanitizer.headersForLog(request.headers)}")
         AppLogger.d(
             "AIService",
-            "Claude request summary: ${LlmLogPrivacy.summarizeRequestBody(requestBody).format()}",
+            "Claude request summary: ${requestSummary.format()}",
         )
         return request
+    }
+
+    private fun looksLikeJsonBody(reader: BufferedReader): Boolean {
+        reader.mark(8192)
+        try {
+            repeat(4096) {
+                val next = reader.read()
+                if (next < 0) return false
+                val char = next.toChar()
+                if (char == '\uFEFF' || char.isWhitespace()) return@repeat
+                return char == '{' || char == '['
+            }
+            return false
+        } finally {
+            reader.reset()
+        }
+    }
+
+    private fun throwIfAnthropicErrorPayload(context: Context, json: JSONObject) {
+        val type = json.optString("type", "")
+        val error = json.optJSONObject("error")
+        if (type != "error" && error == null) return
+        throwAnthropicError(context, error ?: json)
+    }
+
+    private fun throwAnthropicError(context: Context, error: JSONObject?): Nothing {
+        val errorObject = error ?: JSONObject()
+        val errorSummary =
+            LlmLogPrivacy.summarizeProviderError(
+                JSONObject().put("error", errorObject).toString()
+            )
+        val detail = errorSummary.exceptionDetail()
+        val localized = context.getString(R.string.openai_error_response_failed, detail)
+        val message = if (localized.contains(detail)) localized else "$localized: $detail"
+        val errorType = errorObject.optString("type", "").trim().takeIf { it.isNotEmpty() }
+        val statusCode =
+            when (errorType) {
+                "invalid_request_error" -> 400
+                "authentication_error" -> 401
+                "permission_error" -> 403
+                "not_found_error" -> 404
+                "request_too_large" -> 413
+                "rate_limit_error" -> 429
+                "api_error" -> 500
+                "overloaded_error" -> 529
+                else -> 500
+            }
+        throw AnthropicStreamErrorException(
+            message = message,
+            errorType = errorType,
+            statusCode = statusCode,
+            providerMessage = errorSummary.providerMessage,
+        )
     }
 
     private fun resolveRetryErrorText(context: Context, exception: Exception): String {
@@ -1697,6 +1882,7 @@ class ClaudeProvider(
         maxRetries: Int,
         enableRetry: Boolean,
         onNonFatalError: suspend (String) -> Unit,
+        onBeforeRetry: suspend () -> Unit,
         buildRetryMessage: (String, Int) -> String
     ): Int {
         if (exception is UserCancellationException || exception is CancellationException) {
@@ -1736,6 +1922,12 @@ class ClaudeProvider(
             onNonFatalError(buildRetryMessage(errorText, newRetryCount))
         }
         delay(retryDelayMs)
+        if (streamSessionGate.isCancelled(session)) {
+            AppLogger.d("AIService", "【Claude】重试等待期间请求被用户取消，保留已有正文并停止重试。")
+            throw UserCancellationException(context.getString(R.string.openai_error_request_cancelled))
+        }
+        // 只有确认会发起新 attempt 才回滚本次可见内容；取消/终态/不可重试错误保留已生成正文。
+        onBeforeRetry()
         return newRetryCount
     }
 
@@ -1762,6 +1954,7 @@ class ClaudeProvider(
         val maxRetries = LlmRetryPolicy.MAX_RETRY_ATTEMPTS
         var retryCount = 0
         var lastException: Exception? = null
+        val wireStream = stream || requiresStreamingForRequest(modelParameters)
         val receivedContent = StringBuilder()
         val savepointLengths = mutableMapOf<String, Int>()
         val savepointRawOffsets = mutableMapOf<String, Int>()
@@ -1821,21 +2014,31 @@ class ClaudeProvider(
                     )
                 }
 
+                val attemptNumber = retryCount + 1
+                val requestTraceId = "llm_${attemptNumber}_${UUID.randomUUID()}"
                 val requestBody = createRequestBody(
                     context,
                     chatHistory,
                     modelParameters,
                     enableThinking,
-                    stream,
+                    wireStream,
                     availableTools,
                     preserveThinkInHistory
                 )
+                val requestSummary = LlmLogPrivacy.summarizeRequestBody(requestBody)
                 onTokensUpdated(
                     tokenCacheManager.totalInputTokenCount,
                     tokenCacheManager.cachedInputTokenCount,
                     tokenCacheManager.outputTokenCount
                 )
-                val request = createRequest(requestBody)
+                val request = createRequest(
+                    requestBody = requestBody,
+                    requestId = requestTraceId,
+                    stream = wireStream,
+                    attemptNumber = attemptNumber,
+                    localExecutionId = providerRequestContext?.localExecutionId,
+                    preparedSummary = requestSummary,
+                )
                 client.newCall(request)
             } catch (e: Exception) {
                 throw e
@@ -1882,25 +2085,10 @@ class ClaudeProvider(
                             "Claude响应状态: code=${response.code}, contentType=$contentType"
                         )
 
-                        val preview = runCatching { response.peekBody(4096).string() }.getOrNull().orEmpty()
-                        val previewTrim = preview.trimStart()
-                        val looksLikeJson = previewTrim.startsWith("{") || previewTrim.startsWith("[")
-                        val looksLikeSse = previewTrim.startsWith("data:") || preview.contains("\ndata:")
-                        val isEventStream = contentType.contains("event-stream", ignoreCase = true)
-                        AppLogger.d(
-                            "AIService",
-                            "Claude响应格式检测: looksLikeJson=$looksLikeJson, looksLikeSse=$looksLikeSse, isEventStream=$isEventStream"
-                        )
-
-                        if (stream && !looksLikeSse && !isEventStream) {
-                            throw AnthropicProtocolException(
-                                "Anthropic streaming response is not an SSE event stream"
-                            )
-                        }
-
-                        if (!stream) {
+                        if (!wireStream) {
                             val responseText = responseBody.string().trim()
                             val json = JSONObject(responseText)
+                            throwIfAnthropicErrorPayload(context, json)
                             val resultText = parseAnthropicNonStreamingResponse(json)
                             if (resultText.isNotBlank()) {
                                 emit(resultText)
@@ -1924,6 +2112,48 @@ class ClaudeProvider(
                         }
 
                         val reader = responseBody.charStream().buffered()
+                        // 不再用 peekBody(4096) 预读：短 SSE 流或服务端等待续写时会被阻塞到
+                        // 4096 字节/EOF 才吐出首字。这里只检查首个非空白字符来识别 JSON 错误体，
+                        // 单个字符到达即可决定，正常 SSE 直接进入事件解析。
+                        if (looksLikeJsonBody(reader)) {
+                            val responseText = reader.readText().trim()
+                            val json = try {
+                                JSONObject(responseText)
+                            } catch (error: Exception) {
+                                throw AnthropicProtocolException(
+                                    "Anthropic streaming response is not an SSE event stream",
+                                    error,
+                                )
+                            }
+                            throwIfAnthropicErrorPayload(context, json)
+                            if (!stream) {
+                                // 调用方要求非流式但 wire 因 max_tokens 超限升级为流式时，
+                                // 中转可能忽略 stream 参数直接返回完整 JSON；按非流式响应消费。
+                                val resultText = parseAnthropicNonStreamingResponse(json)
+                                if (resultText.isNotBlank()) {
+                                    emit(resultText)
+                                    receivedContent.append(resultText)
+                                    tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(resultText))
+                                }
+                                val usageApplied = applyAnthropicUsage(
+                                    usage = json.optJSONObject("usage"),
+                                    onTokensUpdated = onTokensUpdated,
+                                    source = "non_streaming_response",
+                                    overwriteOutputTokens = true
+                                )
+                                if (resultText.isNotBlank() && !usageApplied) {
+                                    onTokensUpdated(
+                                        tokenCacheManager.totalInputTokenCount,
+                                        tokenCacheManager.cachedInputTokenCount,
+                                        tokenCacheManager.outputTokenCount
+                                    )
+                                }
+                                return@withContext
+                            }
+                            throw AnthropicProtocolException(
+                                "Anthropic streaming response is not an SSE event stream"
+                            )
+                        }
                         var currentToolParser: StreamingJsonXmlConverter? = null
                         var currentToolTagName: String? = null
                         var isInToolCall = false
@@ -1934,6 +2164,19 @@ class ClaudeProvider(
                         val events = ServerSentEventReader(reader)
                         val contentBlockAccumulator =
                             AnthropicStreamingContentBlockAccumulator(modelName)
+                        // 工具 XML 在成功终态前只写入缓冲区；半截 JSON 断流或 max_tokens 截断
+                        // 不能在可见正文里留下无法执行的残缺工具调用。
+                        val pendingToolXml = StringBuilder()
+                        fun appendToolEvents(events: List<StreamingJsonXmlConverter.Event>) {
+                            events.forEach { event ->
+                                when (event) {
+                                    is StreamingJsonXmlConverter.Event.Tag ->
+                                        pendingToolXml.append(event.text)
+                                    is StreamingJsonXmlConverter.Event.Content ->
+                                        pendingToolXml.append(event.text)
+                                }
+                            }
+                        }
 
                         while (true) {
                             val data = events.readData() ?: break
@@ -1964,6 +2207,9 @@ class ClaudeProvider(
 
                             when (type) {
                                 "ping" -> {
+                                }
+                                "error" -> {
+                                    throwAnthropicError(context, jsonResponse.optJSONObject("error"))
                                 }
                                 "message_start" -> {
                                     applyAnthropicUsage(
@@ -2040,10 +2286,9 @@ class ClaudeProvider(
                                                             )
                                                         )
                                                         append("\">")
-                                                    }
+                                                }
                                                 emittedAny = true
-                                                emit(toolStartTag)
-                                                receivedContent.append(toolStartTag)
+                                                pendingToolXml.append(toolStartTag)
 
                                                 currentToolParser = StreamingJsonXmlConverter()
                                                 isInToolCall = true
@@ -2054,18 +2299,7 @@ class ClaudeProvider(
                                                         currentToolParser.feed(
                                                             input.toString()
                                                         )
-                                                    events.forEach { event ->
-                                                        when (event) {
-                                                            is StreamingJsonXmlConverter.Event.Tag -> {
-                                                                emit(event.text)
-                                                                receivedContent.append(event.text)
-                                                            }
-                                                            is StreamingJsonXmlConverter.Event.Content -> {
-                                                                emit(event.text)
-                                                                receivedContent.append(event.text)
-                                                            }
-                                                        }
-                                                    }
+                                                    appendToolEvents(events)
                                                 }
                                             }
                                             "thinking" -> {
@@ -2141,43 +2375,19 @@ class ClaudeProvider(
                                             val partialJson = delta.optString("partial_json", "")
                                             if (partialJson.isNotEmpty()) {
                                                 val events = currentToolParser.feed(partialJson)
-                                                events.forEach { event ->
-                                                    when (event) {
-                                                        is StreamingJsonXmlConverter.Event.Tag -> {
-                                                            emit(event.text)
-                                                            receivedContent.append(event.text)
-                                                        }
-                                                        is StreamingJsonXmlConverter.Event.Content -> {
-                                                            emit(event.text)
-                                                            receivedContent.append(event.text)
-                                                        }
-                                                    }
-                                                }
+                                                appendToolEvents(events)
                                             }
+                                        }
                                     }
-                                }
                                 "content_block_stop" -> {
                                     val blockIndex = jsonResponse.optInt("index", -1)
                                     contentBlockAccumulator.stopBlock(blockIndex)
                                     if (isInToolCall && currentToolParser != null) {
-                                        val events = currentToolParser.flush()
-                                        events.forEach { event ->
-                                            when (event) {
-                                                is StreamingJsonXmlConverter.Event.Tag -> {
-                                                    emit(event.text)
-                                                    receivedContent.append(event.text)
-                                                }
-                                                is StreamingJsonXmlConverter.Event.Content -> {
-                                                    emit(event.text)
-                                                    receivedContent.append(event.text)
-                                                }
-                                            }
-                                        }
+                                        appendToolEvents(currentToolParser.flush())
                                         val toolTagName =
                                             requireNotNull(currentToolTagName) { "Missing Claude tool XML tag name" }
                                         val toolEndTag = "\n</$toolTagName>\n"
-                                        emit(toolEndTag)
-                                        receivedContent.append(toolEndTag)
+                                        pendingToolXml.append(toolEndTag)
 
                                         isInToolCall = false
                                         currentToolParser = null
@@ -2202,24 +2412,11 @@ class ClaudeProvider(
                                 "message_stop" -> {
                                     ProviderGenerationTerminalPolicy.requireAnthropicSuccess(stopReason)
                                     if (isInToolCall && currentToolParser != null) {
-                                        val events = currentToolParser.flush()
-                                        events.forEach { event ->
-                                            when (event) {
-                                                is StreamingJsonXmlConverter.Event.Tag -> {
-                                                    emit(event.text)
-                                                    receivedContent.append(event.text)
-                                                }
-                                                is StreamingJsonXmlConverter.Event.Content -> {
-                                                    emit(event.text)
-                                                    receivedContent.append(event.text)
-                                                }
-                                            }
-                                        }
+                                        appendToolEvents(currentToolParser.flush())
                                         val toolTagName =
                                             requireNotNull(currentToolTagName) { "Missing Claude tool XML tag name" }
                                         val toolEndTag = "\n</$toolTagName>\n"
-                                        emit(toolEndTag)
-                                        receivedContent.append(toolEndTag)
+                                        pendingToolXml.append(toolEndTag)
                                         isInToolCall = false
                                         currentToolParser = null
                                         currentToolTagName = null
@@ -2229,6 +2426,13 @@ class ClaudeProvider(
                                         emit(thinkingEndTag)
                                         receivedContent.append(thinkingEndTag)
                                         isInThinkingBlock = false
+                                    }
+                                    if (pendingToolXml.isNotEmpty()) {
+                                        val toolXml = pendingToolXml.toString()
+                                        pendingToolXml.setLength(0)
+                                        emit(toolXml)
+                                        receivedContent.append(toolXml)
+                                        emittedAny = true
                                     }
                                     contentBlockAccumulator.createMetadataTag()
                                         ?.let { metadataTag ->
@@ -2270,7 +2474,6 @@ class ClaudeProvider(
                 return@stream
             } catch (e: Exception) {
                 lastException = e
-                emitRollback(requestSavepointId)
                 retryCount = handleRetryableError(
                     context,
                     session,
@@ -2278,7 +2481,8 @@ class ClaudeProvider(
                     retryCount,
                     maxRetries,
                     enableRetry,
-                    onNonFatalError
+                    onNonFatalError,
+                    onBeforeRetry = { emitRollback(requestSavepointId) }
                 ) { errorText, retryNumber ->
                     context.getString(R.string.provider_error_retry_message, errorText, retryNumber)
                 }
@@ -2329,7 +2533,8 @@ class ClaudeProvider(
                 context,
                 testHistory + PromptTurn(kind = PromptTurnKind.USER, content = "Hi"),
                 emptyList(),
-                false,
+                enableThinking = requiresThinking,
+                stream = true,
                 onTokensUpdated = { _, _, _ -> },
                 onNonFatalError = {},
                 enableRetry = false
@@ -2340,6 +2545,8 @@ class ClaudeProvider(
             stream.collect { _ -> }
 
             Result.success(context.getString(R.string.openai_connection_success))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e("AIService", "连接测试失败", e)
             Result.failure(IOException(context.getString(R.string.openai_connection_test_failed, e.message ?: ""), e))

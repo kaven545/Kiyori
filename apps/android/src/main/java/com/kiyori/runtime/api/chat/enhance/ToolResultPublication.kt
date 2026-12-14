@@ -11,12 +11,26 @@ import kotlinx.coroutines.sync.withLock
 internal class ToolResultPublication(
     count: Int,
     private val prepare: suspend (ToolResult) -> ToolResult = { it },
+    private val publishIntermediate: suspend (Int, ToolResult) -> Unit = { _, _ -> },
     private val publish: suspend (Int, ToolResult) -> Unit,
 ) {
     private val lock = Mutex()
     private val completed = arrayOfNulls<ToolResult>(count)
     private var publishedCount = 0
     private var publicationFailure: Throwable? = null
+
+    /** 中间结果与终态发布共用同一把锁，避免并行调用交错写入共享流或越过失败状态。 */
+    suspend fun intermediate(index: Int, result: ToolResult) = lock.withLock {
+        publicationFailure?.let { throw it }
+        check(index in completed.indices) { "Unknown tool position $index" }
+        try {
+            publishIntermediate(index, result)
+        } catch (error: Throwable) {
+            // 下游可能已收到部分内容；后续终态或中间结果都不能隐式重试同一段输出。
+            publicationFailure = error
+            throw error
+        }
+    }
 
     suspend fun complete(index: Int, result: ToolResult) = lock.withLock {
         publicationFailure?.let { throw it }

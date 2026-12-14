@@ -76,4 +76,41 @@ class ConversationInputProjectionTest {
             MediaLinkParser.requireAvailableInput(projected.single().content, true, false, false)
         }
     }
+
+    @Test fun previousUserTailIsNotProtectedWhenCurrentInputIsNotAtHistoryTail() {
+        val previous = PromptTurn(PromptTurnKind.USER, "old <link type=\"audio\" id=\"old\"></link>")
+        val assistant = PromptTurn(PromptTurnKind.ASSISTANT, "reply")
+        val projected =
+            ConversationInputProjection.historicalMedia(listOf(previous, assistant), "current", imageOnly)
+        assertTrue(projected.first().content.contains("Media not provided"))
+        assertTrue(MediaLinkParser.extractAttachmentTags(projected.first().content).isEmpty())
+        assertSame(assistant, projected.last())
+    }
+
+    @Test fun lastUserTurnIsProjectedWhenCurrentInputIsBlank() {
+        val last = PromptTurn(PromptTurnKind.USER, "old <link type=\"audio\" id=\"old\"></link>")
+        val projected = ConversationInputProjection.historicalMedia(listOf(last), "", imageOnly)
+        assertTrue(projected.single().content.contains("Media not provided"))
+        assertTrue(MediaLinkParser.extractAttachmentTags(projected.single().content).isEmpty())
+    }
+
+    @Test fun planIsAppendedOnceToCurrentUserTurnWithoutMutatingRawHistory() {
+        val user = PromptTurn(PromptTurnKind.USER, "hello")
+        val history = listOf(user)
+        val withPlan = ConversationInputProjection.withPlan(history, "goal: ship")
+        assertEquals(
+            "hello\n\n<conversation_plan_state>\ngoal: ship\n</conversation_plan_state>",
+            withPlan.single().content,
+        )
+        assertEquals("hello", user.content)
+        assertSame(withPlan, ConversationInputProjection.withPlan(withPlan, "goal: ship"))
+        assertSame(withPlan, ConversationInputProjection.withPlan(withPlan, "goal: changed"))
+        assertSame(history, ConversationInputProjection.withPlan(history, "   "))
+    }
+
+    @Test fun planIsNotAppendedWhenTailIsNotCurrentUserTurn() {
+        val assistant = PromptTurn(PromptTurnKind.ASSISTANT, "done")
+        val history = listOf(assistant)
+        assertSame(history, ConversationInputProjection.withPlan(history, "goal"))
+    }
 }

@@ -25,12 +25,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -283,7 +285,7 @@ internal fun UsageHeroDashboardCard(
                 ) {
                     DashboardKpiCell(
                         icon = Icons.Outlined.DataUsage,
-                        label = "总 Token",
+                        label = stringResource(R.string.settings_total_tokens),
                         value = formatCompactTokenCount(totalTokens),
                         sub = String.format(Locale.US, "%,d", totalTokens),
                         tint = blue,
@@ -304,7 +306,7 @@ internal fun UsageHeroDashboardCard(
                 ) {
                     DashboardKpiCell(
                         icon = Icons.Outlined.Bolt,
-                        label = "请求次数",
+                        label = stringResource(R.string.settings_request_count),
                         value = String.format(Locale.US, "%,d", totalRequests),
                         sub = if (totalRequests > 0) "均 ${formatCompactTokenCount(totalTokens / totalRequests)}/次" else "暂无请求",
                         tint = orange,

@@ -408,9 +408,23 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt",
             ).readText()
-        assertTrue(userPreferencesSource.contains("SOFT_INPUT_ADJUST_RESIZE"))
-        assertTrue(userPreferencesSource.contains("setUseScreenImePadding(true)"))
-        assertFalse(userPreferencesSource.contains(".imePadding()"))
+        val artifactStorageSource =
+            repositoryFile(
+                "apps/android/src/main/java/com/kiyori/feature/settings/screens/ArtifactStorageSettingsScreen.kt",
+            ).readText()
+        // 嵌入了设置顶栏的页面由 AppContent 统一持有 IME/导航栏 inset，子页不得重复发布或叠加 padding。
+        listOf(userPreferencesSource, artifactStorageSource).forEach { source ->
+            assertFalse(source.contains("setUseScreenImePadding"))
+            assertFalse(source.contains("setScreenSoftInputMode"))
+            assertFalse(source.contains(".imePadding()"))
+            assertFalse(source.contains(".navigationBarsPadding()"))
+        }
+        val appContentSource =
+            repositoryFile(
+                "apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt",
+            ).readText()
+        assertTrue(appContentSource.contains("val settingsOwnsIme = currentScreen.usesEmbeddedSettingsTopBar"))
+        assertTrue(appContentSource.contains("Modifier.imePadding()"))
 
         val modelPromptsSource =
             repositoryFile(
@@ -533,8 +547,14 @@ class KiyoriSettingsPagesTest {
 
     @Test
     fun `application settings roots keep AI application and data ownership separated`() {
-        assertEquals("我的账号", KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE)
-        assertEquals("数据备份", KIYORI_DATA_SETTINGS_PAGE_TITLE)
+        assertEquals(
+            R.string.kiyori_account_settings_title,
+            KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES,
+        )
+        assertEquals(
+            R.string.kiyori_data_settings_title,
+            KIYORI_DATA_SETTINGS_PAGE_TITLE_RES,
+        )
         assertEquals(
             R.string.kiyori_avatar_settings_title,
             KIYORI_AVATAR_SETTINGS_PAGE_TITLE_RES,
@@ -583,10 +603,22 @@ class KiyoriSettingsPagesTest {
                 .toSet(),
         )
         assertEquals(
-            listOf("语言", "主题与外观", "全局显示", "布局调整"),
+            listOf(
+                R.string.kiyori_appearance_settings_language_title,
+                R.string.kiyori_appearance_settings_theme_title,
+                R.string.kiyori_appearance_settings_global_display_title,
+                R.string.kiyori_appearance_settings_layout_title,
+            ),
             kiyoriAppearanceSettingsGroups
                 .flatMap { group -> group.entries }
-                .map { entry -> entry.title },
+                .map { entry -> entry.titleRes },
+        )
+        assertEquals(
+            listOf(
+                R.string.kiyori_appearance_settings_group_appearance_title,
+                R.string.kiyori_appearance_settings_group_display_title,
+            ),
+            kiyoriAppearanceSettingsGroups.map { group -> group.titleRes },
         )
         assertEquals(
             KiyoriAppearanceSettingsAction.entries.toSet(),
@@ -596,10 +628,20 @@ class KiyoriSettingsPagesTest {
                 .toSet(),
         )
         assertEquals(
-            listOf("数据备份与恢复", "聊天历史管理"),
+            listOf(
+                R.string.kiyori_data_settings_backup_title,
+                R.string.kiyori_data_settings_chat_history_title,
+            ),
             kiyoriDataSettingsGroups
                 .flatMap { group -> group.entries }
-                .map { entry -> entry.title },
+                .map { entry -> entry.titleRes },
+        )
+        assertEquals(
+            listOf(
+                R.string.kiyori_data_settings_group_backup_title,
+                R.string.kiyori_data_settings_chat_group_title,
+            ),
+            kiyoriDataSettingsGroups.map { group -> group.titleRes },
         )
         assertEquals(
             KiyoriDataSettingsAction.entries.toSet(),
@@ -621,8 +663,11 @@ class KiyoriSettingsPagesTest {
         )
         assertTrue(
             (kiyoriAppearanceSettingsGroups + kiyoriDataSettingsGroups).all { group ->
-                group.description.isNotBlank() &&
-                    group.entries.all { entry -> entry.description.isNotBlank() } &&
+                group.titleRes != 0 &&
+                    group.descriptionRes != 0 &&
+                    group.entries.all { entry ->
+                        entry.titleRes != 0 && entry.descriptionRes != 0
+                    } &&
                     group.entries.map { entry -> entry.iconTone }.toSet().size ==
                     group.entries.size
             },
@@ -638,12 +683,12 @@ class KiyoriSettingsPagesTest {
                         .map { entry -> entry.iconTone }
             ).toSet(),
         )
-        assertFalse(
+        assertEquals(
+            R.string.kiyori_appearance_settings_theme_desc,
             kiyoriAppearanceSettingsGroups
                 .flatMap { group -> group.entries }
                 .single { entry -> entry.action == KiyoriAppearanceSettingsAction.OPEN_THEME }
-                .description
-                .contains("全局配色"),
+                .descriptionRes,
         )
     }
 
@@ -735,6 +780,7 @@ class KiyoriSettingsPagesTest {
             Screen.WaifuModeSettings,
             Screen.CustomEmojiManagement,
             Screen.TagMarket,
+            Screen.ArtifactStorageSettings,
             Screen.ContextSummarySettings,
             Screen.ToolPermission,
             Screen.TokenUsageStatistics,
@@ -782,6 +828,7 @@ class KiyoriSettingsPagesTest {
             Screen.WaifuModeSettings,
             Screen.CustomEmojiManagement,
             Screen.TagMarket,
+            Screen.ArtifactStorageSettings,
             Screen.ThemeSettings,
             Screen.GlobalDisplaySettings,
             Screen.LayoutAdjustmentSettings,
@@ -804,6 +851,7 @@ class KiyoriSettingsPagesTest {
             "UserPreferencesSettingsScreen.kt",
             "WaifuModeSettingsScreen.kt",
             "CustomEmojiManagementScreen.kt",
+            "ArtifactStorageSettingsScreen.kt",
             "ExternalHttpChatSettingsScreen.kt",
             "GitHubAccountScreen.kt",
             "ThemeSettingsScreen.kt",

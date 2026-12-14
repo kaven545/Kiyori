@@ -65,13 +65,6 @@ object SystemToolPrompts {
                 )
             ),
             ToolPrompt(
-                name = "sleep",
-                description = "Demonstration tool that pauses briefly.",
-                parametersStructured = listOf(
-                    ToolParameterSchema(name = "duration_ms", type = "integer", description = "milliseconds, default 1000, >= 0", required = false, default = "1000")
-                )
-            ),
-            ToolPrompt(
                 name = "use_package",
                 description = "Activate a package for use in the current session.",
                 parametersStructured = listOf(
@@ -109,13 +102,6 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "status", type = "string", description = "mode=update_status 时使用：pending | in_progress | done | blocked | skipped", required = false),
                     ToolParameterSchema(name = "note", type = "string", description = "mode=update_status 时使用：可选的简短进度备注", required = false),
                     ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "可选：传 true 清空当前对话所有任务", required = false)
-                )
-            ),
-            ToolPrompt(
-                name = "sleep",
-                description = "演示工具，短暂暂停。",
-                parametersStructured = listOf(
-                    ToolParameterSchema(name = "duration_ms", type = "integer", description = "毫秒，默认1000，>= 0", required = false, default = "1000")
                 )
             ),
             ToolPrompt(

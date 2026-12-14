@@ -125,6 +125,7 @@ fun TokenUsageStatisticsScreen(
     var totalMessages by remember { mutableIntStateOf(0) }
     var recentMessageRecords by remember { mutableStateOf<List<AiMessageUsageRecord>>(emptyList()) }
     var topChats by remember { mutableStateOf<List<TopChatTokenUsageRow>>(emptyList()) }
+    var chatTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val providerModelTokenUsage = remember { mutableStateMapOf<String, Triple<Long, Long, Long>>() }
     val providerModelRequestCounts = remember { mutableStateMapOf<String, Int>() }
@@ -132,6 +133,10 @@ fun TokenUsageStatisticsScreen(
     val modelBillingMode = remember { mutableStateMapOf<String, BillingMode>() }
     val modelPricePerRequest = remember { mutableStateMapOf<String, Double>() }
     val modelCurrencies = remember { mutableStateMapOf<String, PricingCurrency>() }
+    // 当前界面会话内显式保存过的定价（含显式 0）：持久层 getter 以 0.0 表示未设置，
+    // 这里防止显式 0 被“未配置”兜底覆盖；跨进程的精确区分需 ApiPreferences 提供 nullable getter。
+    val explicitTokenPricing = remember { mutableStateMapOf<String, Boolean>() }
+    val explicitCountPricing = remember { mutableStateMapOf<String, Boolean>() }
 
     var showPricingDialog by remember { mutableStateOf(false) }
     var selectedModel by remember { mutableStateOf("") }
@@ -184,21 +189,25 @@ fun TokenUsageStatisticsScreen(
             val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
             modelCurrencies[providerModel] = defaults.currency
 
-            val inputPrice = apiPreferences.getModelInputPrice(providerModel)
-            val outputPrice = apiPreferences.getModelOutputPrice(providerModel)
-            val cachedInputPrice = apiPreferences.getModelCachedInputPrice(providerModel)
-            modelPricing[providerModel] = if (inputPrice > 0.0 || outputPrice > 0.0 || cachedInputPrice > 0.0) {
-                Triple(inputPrice, outputPrice, cachedInputPrice)
-            } else {
-                Triple(
-                    defaults.inputPricePerMillion,
-                    defaults.outputPricePerMillion,
-                    defaults.cachedInputPricePerMillion
-                )
+            if (explicitTokenPricing[providerModel] != true) {
+                val inputPrice = apiPreferences.getModelInputPrice(providerModel)
+                val outputPrice = apiPreferences.getModelOutputPrice(providerModel)
+                val cachedInputPrice = apiPreferences.getModelCachedInputPrice(providerModel)
+                modelPricing[providerModel] = if (inputPrice > 0.0 || outputPrice > 0.0 || cachedInputPrice > 0.0) {
+                    Triple(inputPrice, outputPrice, cachedInputPrice)
+                } else {
+                    Triple(
+                        defaults.inputPricePerMillion,
+                        defaults.outputPricePerMillion,
+                        defaults.cachedInputPricePerMillion
+                    )
+                }
             }
             modelBillingMode[providerModel] = apiPreferences.getBillingModeForProviderModel(providerModel)
-            val savedPricePerRequest = apiPreferences.getPricePerRequestForProviderModel(providerModel)
-            modelPricePerRequest[providerModel] = if (savedPricePerRequest > 0.0) savedPricePerRequest else defaults.pricePerRequest
+            if (explicitCountPricing[providerModel] != true) {
+                val savedPricePerRequest = apiPreferences.getPricePerRequestForProviderModel(providerModel)
+                modelPricePerRequest[providerModel] = if (savedPricePerRequest > 0.0) savedPricePerRequest else defaults.pricePerRequest
+            }
         }
     }
 
@@ -207,6 +216,20 @@ fun TokenUsageStatisticsScreen(
         val requestCounts = apiPreferences.getAllProviderModelRequestCounts()
         providerModelRequestCounts.clear()
         providerModelRequestCounts.putAll(requestCounts)
+    }
+
+    LaunchedEffect(recentMessageRecords) {
+        chatTitles = if (recentMessageRecords.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.IO) {
+                recentMessageRecords.map { it.chatId }.distinct().mapNotNull { chatId ->
+                    runCatching { database.chatDao().getChatById(chatId)?.title }
+                        .getOrNull()
+                        ?.let { title -> chatId to title }
+                }.toMap()
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -373,18 +396,27 @@ fun TokenUsageStatisticsScreen(
     val activeChatCount = if (selectedRange == UsageTimeRange.ALL) totalChats else filteredRecords.map { it.chatId }.distinct().size
     val activeMessageCount = if (selectedRange == UsageTimeRange.ALL) totalMessages else filteredRecords.size
 
-    // 每日趋势点（7 天或 14 天或 30 天）
-    val dailyPoints = remember(filteredRecords, selectedRange, displayCurrency, usdToCnyRate, modelPricing.toMap(), modelBillingMode.toMap()) {
+    // 每日趋势点严格跟随当前时间窗；Room 明细仅加载近 30 天，因此“全部累计”最多展示近 30 天。
+    val dailyPoints = remember(
+        filteredRecords,
+        selectedRange,
+        displayCurrency,
+        usdToCnyRate,
+        modelPricing.toMap(),
+        modelBillingMode.toMap(),
+        modelPricePerRequest.toMap(),
+        modelCurrencies.toMap(),
+    ) {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val dayCount = when (selectedRange) {
-            UsageTimeRange.TODAY -> 7
+            UsageTimeRange.TODAY -> 1
             UsageTimeRange.LAST_7D -> 7
-            UsageTimeRange.LAST_30D, UsageTimeRange.ALL -> 14
+            UsageTimeRange.LAST_30D, UsageTimeRange.ALL -> 30
         }
         val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
         val shortFmt = DateTimeFormatter.ofPattern("MM/dd", Locale.US)
-        val byDate = recentMessageRecords.groupBy {
+        val byDate = filteredRecords.groupBy {
             Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
         }
         (0 until dayCount).map { offset ->
@@ -416,8 +448,21 @@ fun TokenUsageStatisticsScreen(
         }
     }
 
+    // Top 对话同样受时间窗约束；非“全部累计”时按当前窗口消息聚合，标题来自聊天表。
+    val windowTopChats = remember(filteredRecords, topChats, chatTitles, selectedRange) {
+        if (selectedRange == UsageTimeRange.ALL) {
+            topChats
+        } else {
+            aggregateWindowTopChats(
+                records = filteredRecords,
+                chatTitles = chatTitles,
+                fallbackTitles = topChats.associate { it.chatId to it.title },
+            )
+        }
+    }
+
     // 多维消耗占比横向百分比条数据
-    val shareItems = remember(shareDimension, modelRows, topChats, displayCurrency, usdToCnyRate) {
+    val shareItems = remember(shareDimension, modelRows, windowTopChats, displayCurrency, usdToCnyRate) {
         when (shareDimension) {
             UsageShareDimension.MODEL -> {
                 val active = modelRows.filter { it.totalTokens > 0L }.sortedByDescending { it.totalTokens }.take(10)
@@ -457,7 +502,7 @@ fun TokenUsageStatisticsScreen(
                 }
             }
             UsageShareDimension.CHAT -> {
-                val active = topChats.take(6)
+                val active = windowTopChats.take(6)
                 val sum = active.sumOf { it.inputTokens + it.outputTokens }.coerceAtLeast(1L).toFloat()
                 active.mapIndexed { idx, row ->
                     val tot = row.inputTokens + row.outputTokens
@@ -509,7 +554,10 @@ fun TokenUsageStatisticsScreen(
                         modifier = Modifier.size(19.dp),
                     )
                 }
-                KiyoriTopBarIconButton(onClick = { showResetDialog = true }) {
+                KiyoriTopBarIconButton(
+                    onClick = { showResetDialog = true },
+                    enabled = selectedRange == UsageTimeRange.ALL,
+                ) {
                     Icon(
                         imageVector = Icons.Default.RestartAlt,
                         contentDescription = stringResource(id = R.string.settings_reset_all_counts),
@@ -747,11 +795,15 @@ fun TokenUsageStatisticsScreen(
         var outputPrice by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricingCny.second)) }
         var cachedInputPrice by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricingCny.third)) }
         var pricePerRequest by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricePerRequestCny)) }
+        val inputPriceValue = parseUsagePriceInput(inputPrice)
+        val outputPriceValue = parseUsagePriceInput(outputPrice)
+        val cachedInputPriceValue = parseUsagePriceInput(cachedInputPrice)
+        val pricePerRequestValue = parseUsagePriceInput(pricePerRequest)
         val pricingInputIsValid = when (billingMode) {
-            BillingMode.TOKEN -> inputPrice.toDoubleOrNull() != null &&
-                outputPrice.toDoubleOrNull() != null &&
-                cachedInputPrice.toDoubleOrNull() != null
-            BillingMode.COUNT -> pricePerRequest.toDoubleOrNull() != null
+            BillingMode.TOKEN -> inputPriceValue != null &&
+                outputPriceValue != null &&
+                cachedInputPriceValue != null
+            BillingMode.COUNT -> pricePerRequestValue != null
         }
 
         KiyoriAlertDialog(
@@ -791,6 +843,10 @@ fun TokenUsageStatisticsScreen(
                             onValueChange = { inputPrice = it },
                             label = { Text("${stringResource(id = R.string.settings_input_price_per_million)} (${editCurrency.code})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            isError = inputPriceValue == null,
+                            supportingText = if (inputPriceValue == null) {
+                                { Text(stringResource(id = R.string.settings_price_invalid)) }
+                            } else null,
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
@@ -799,6 +855,10 @@ fun TokenUsageStatisticsScreen(
                             onValueChange = { cachedInputPrice = it },
                             label = { Text("${stringResource(id = R.string.settings_cached_input_price_per_million)} (${editCurrency.code})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            isError = cachedInputPriceValue == null,
+                            supportingText = if (cachedInputPriceValue == null) {
+                                { Text(stringResource(id = R.string.settings_price_invalid)) }
+                            } else null,
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
@@ -807,6 +867,10 @@ fun TokenUsageStatisticsScreen(
                             onValueChange = { outputPrice = it },
                             label = { Text("${stringResource(id = R.string.settings_output_price_per_million)} (${editCurrency.code})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            isError = outputPriceValue == null,
+                            supportingText = if (outputPriceValue == null) {
+                                { Text(stringResource(id = R.string.settings_price_invalid)) }
+                            } else null,
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
@@ -816,6 +880,10 @@ fun TokenUsageStatisticsScreen(
                             onValueChange = { pricePerRequest = it },
                             label = { Text(stringResource(id = R.string.settings_price_per_request_with_currency, editCurrency.code)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            isError = pricePerRequestValue == null,
+                            supportingText = if (pricePerRequestValue == null) {
+                                { Text(stringResource(id = R.string.settings_price_invalid)) }
+                            } else null,
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
@@ -830,22 +898,24 @@ fun TokenUsageStatisticsScreen(
                             modelBillingMode[selectedModel] = billingMode
                             apiPreferences.setBillingModeForProviderModel(selectedModel, billingMode)
                             if (billingMode == BillingMode.TOKEN) {
-                                val inCny = inputPrice.toDoubleOrNull()
-                                val outCny = outputPrice.toDoubleOrNull()
-                                val cacheCny = cachedInputPrice.toDoubleOrNull()
+                                val inCny = inputPriceValue
+                                val outCny = outputPriceValue
+                                val cacheCny = cachedInputPriceValue
                                 if (inCny != null && outCny != null && cacheCny != null) {
                                     val inVal = convertCnyToPricingCurrency(inCny, currency, usdToCnyRate)
                                     val outVal = convertCnyToPricingCurrency(outCny, currency, usdToCnyRate)
                                     val cacheVal = convertCnyToPricingCurrency(cacheCny, currency, usdToCnyRate)
+                                    explicitTokenPricing[selectedModel] = true
                                     modelPricing[selectedModel] = Triple(inVal, outVal, cacheVal)
                                     apiPreferences.setModelInputPrice(selectedModel, inVal)
                                     apiPreferences.setModelOutputPrice(selectedModel, outVal)
                                     apiPreferences.setModelCachedInputPrice(selectedModel, cacheVal)
                                 }
                             } else {
-                                val reqCny = pricePerRequest.toDoubleOrNull()
+                                val reqCny = pricePerRequestValue
                                 if (reqCny != null) {
                                     val reqVal = convertCnyToPricingCurrency(reqCny, currency, usdToCnyRate)
+                                    explicitCountPricing[selectedModel] = true
                                     modelPricePerRequest[selectedModel] = reqVal
                                     apiPreferences.setPricePerRequestForProviderModel(selectedModel, reqVal)
                                 }
@@ -1171,3 +1241,31 @@ private fun formatPricePerMillion(price: Double, currency: PricingCurrency): Str
 
 private fun formatEditablePrice(price: Double): String =
     String.format(Locale.US, "%.6f", price).trimEnd('0').trimEnd('.')
+
+/** 允许显式 0 定价，但拒绝负数、NaN、Infinity 与不可解析文本。 */
+internal fun parseUsagePriceInput(raw: String): Double? =
+    raw.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+/** 非“全部累计”时间窗的 Top 对话聚合，避免沿用全量账本的排行。 */
+internal fun aggregateWindowTopChats(
+    records: List<AiMessageUsageRecord>,
+    chatTitles: Map<String, String>,
+    fallbackTitles: Map<String, String> = emptyMap(),
+    limit: Int = 8,
+): List<TopChatTokenUsageRow> =
+    records
+        .groupBy { it.chatId }
+        .map { (chatId, rows) ->
+            TopChatTokenUsageRow(
+                chatId = chatId,
+                title = chatTitles[chatId] ?: fallbackTitles[chatId].orEmpty(),
+                inputTokens = rows.sumOf { it.inputTokens },
+                outputTokens = rows.sumOf { it.outputTokens },
+                cachedReadTokens = rows.sumOf { it.cachedInputTokens },
+                requestCount = rows.sumOf { it.requestCount.coerceAtLeast(1) },
+                updatedAt = rows.maxOf { it.timestamp },
+            )
+        }
+        .filter { it.inputTokens + it.outputTokens > 0L }
+        .sortedByDescending { it.inputTokens + it.outputTokens }
+        .take(limit)

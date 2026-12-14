@@ -458,6 +458,9 @@ internal fun rememberThemeSettingsChatRuntime(
         }
     }
 
+    // 局部函数不是 @Composable，语义色在组合作用域先读取再传入裁剪页参数。
+    val cropToolbarColor = MaterialTheme.colorScheme.primary.toArgb()
+    val cropToolbarTitleColor = MaterialTheme.colorScheme.onPrimary.toArgb()
     fun launchAvatarCrop(uri: Uri) {
         val cropOptions =
             CropImageContractOptions(
@@ -471,8 +474,8 @@ internal fun rememberThemeSettingsChatRuntime(
                     aspectRatioY = 1
                     cropMenuCropButtonTitle = context.getString(R.string.theme_crop_done)
                     activityTitle = context.getString(R.string.crop_avatar)
-                    toolbarColor = Color.Gray.toArgb()
-                    toolbarTitleColor = Color.White.toArgb()
+                    toolbarColor = cropToolbarColor
+                    toolbarTitleColor = cropToolbarTitleColor
                 },
             )
         cropAvatarLauncher.launch(cropOptions)
@@ -1652,8 +1655,8 @@ internal fun ThemeSettingsChatTab(
             primaryColorInput = MaterialTheme.colorScheme.primary.toArgb(),
             secondaryColorInput = MaterialTheme.colorScheme.secondary.toArgb(),
             appBarColorInput = MaterialTheme.colorScheme.surface.toArgb(),
-            historyIconColorInput = Color.Gray.toArgb(),
-            pipIconColorInput = Color.Gray.toArgb(),
+            historyIconColorInput = MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
+            pipIconColorInput = MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
             cursorUserBubbleColorInput = cursorUserBubbleColorInput,
             bubbleUserBubbleColorInput = bubbleUserBubbleColorInput,
             bubbleAiBubbleColorInput = bubbleAiBubbleColorInput,

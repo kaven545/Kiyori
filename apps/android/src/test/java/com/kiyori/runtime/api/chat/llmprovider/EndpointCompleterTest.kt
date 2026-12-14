@@ -157,7 +157,7 @@ class EndpointCompleterTest {
 
     @Test fun queryOnlyRootUrl_stillCompletesFromEmptyPath() {
         assertEquals(
-            "https://api.example.com?v=1/v1/chat/completions",
+            "https://api.example.com/v1/chat/completions?v=1",
             EndpointCompleter.completeEndpoint("https://api.example.com?v=1")
         )
     }

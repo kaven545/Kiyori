@@ -2,6 +2,7 @@ package com.kiyori.platform.services.core
 
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
+import com.kiyori.platform.logging.KiyoriLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,19 +12,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito
+import org.mockito.MockedStatic
 
 class TokenStatisticsDelegateTest {
     private lateinit var scope: CoroutineScope
     private lateinit var delegate: TokenStatisticsDelegate
+    private lateinit var loggerMock: MockedStatic<KiyoriLogger>
 
     @Before
     fun setUp() {
+        loggerMock = Mockito.mockStatic(KiyoriLogger::class.java)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         delegate = TokenStatisticsDelegate(scope) { null }
     }
 
     @After
     fun tearDown() {
+        loggerMock.close()
         scope.cancel()
     }
 
@@ -75,5 +81,46 @@ class TokenStatisticsDelegateTest {
         delegate.setActiveChatId("chat-b")
         assertEquals(chatB, delegate.cumulativeProviderUsageFlow.value)
         assertEquals(chatA, delegate.getCumulativeProviderUsage("chat-a"))
+    }
+
+    @Test
+    fun resetTokenStatisticsOnlyClearsRequestedChat() {
+        val chatAUsage =
+            ProviderUsageAggregate(
+                requestCount = 2,
+                providerUsageRequestCount = 2,
+                providerTotalInputTokens = 100L,
+                providerUncachedInputTokens = 100L,
+                providerOutputTokens = 20L,
+            )
+        val chatBUsage =
+            ProviderUsageAggregate(
+                requestCount = 1,
+                providerUsageRequestCount = 1,
+                providerTotalInputTokens = 50L,
+                providerUncachedInputTokens = 50L,
+                providerOutputTokens = 10L,
+            )
+        delegate.setActiveChatId("chat-a")
+        delegate.setTokenCounts("chat-a", 100L, 20L, 300L, chatAUsage)
+        delegate.setTokenCounts("chat-b", 50L, 10L, 150L, chatBUsage)
+
+        delegate.resetTokenStatistics("chat-a")
+
+        assertEquals(0L, delegate.getCumulativeTokenCounts("chat-a").first)
+        assertEquals(0L, delegate.getCumulativeTokenCounts("chat-a").second)
+        assertEquals(0L, delegate.getLastCurrentWindowSize("chat-a"))
+        assertEquals(0L, delegate.currentWindowSizeFlow.value)
+        assertEquals(0, delegate.cumulativeProviderUsageFlow.value.requestCount)
+        assertEquals(50L, delegate.getCumulativeTokenCounts("chat-b").first)
+        assertEquals(10L, delegate.getCumulativeTokenCounts("chat-b").second)
+        assertEquals(150L, delegate.getLastCurrentWindowSize("chat-b"))
+        assertEquals(1, delegate.getCumulativeProviderUsage("chat-b").requestCount)
+
+        delegate.setActiveChatId("chat-b")
+        assertEquals(50L, delegate.cumulativeInputTokensFlow.value)
+        delegate.resetTokenStatistics()
+        assertEquals(0L, delegate.cumulativeOutputTokensFlow.value)
+        assertEquals(0L, delegate.currentWindowSizeFlow.value)
     }
 }

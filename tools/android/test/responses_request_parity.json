@@ -2911,49 +2911,56 @@
           "name": "custom_0",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
           "name": "custom_1",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
           "name": "custom_2",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
           "name": "custom_3",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
           "name": "custom_4",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
           "name": "custom_5",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
           "name": "custom_6",
           "parameters": {
             "type": "object"
-          }
+          },
+          "defer_loading": true
         },
         {
           "type": "function",
@@ -2973,11 +2980,13 @@
         },
         {
           "type": "function",
-          "name": "file_exists"
+          "name": "file_exists",
+          "defer_loading": true
         },
         {
           "type": "function",
-          "name": "calculate"
+          "name": "calculate",
+          "defer_loading": true
         },
         {
           "type": "function",
@@ -2986,10 +2995,13 @@
         {
           "type": "function",
           "name": "package_proxy"
+        },
+        {
+          "type": "tool_search"
         }
       ],
-      "deferred_count": 0,
-      "search_added": false
+      "deferred_count": 9,
+      "search_added": true
     },
     {
       "name": "8_True_False",
@@ -3167,11 +3179,13 @@
         },
         {
           "type": "function",
-          "name": "file_exists"
+          "name": "file_exists",
+          "defer_loading": true
         },
         {
           "type": "function",
-          "name": "calculate"
+          "name": "calculate",
+          "defer_loading": true
         },
         {
           "type": "function",
@@ -3185,7 +3199,7 @@
           "type": "tool_search"
         }
       ],
-      "deferred_count": 8,
+      "deferred_count": 10,
       "search_added": true
     },
     {
@@ -3554,11 +3568,13 @@
         },
         {
           "type": "function",
-          "name": "file_exists"
+          "name": "file_exists",
+          "defer_loading": true
         },
         {
           "type": "function",
-          "name": "calculate"
+          "name": "calculate",
+          "defer_loading": true
         },
         {
           "type": "function",
@@ -3573,7 +3589,7 @@
           "execution": "server"
         }
       ],
-      "deferred_count": 8,
+      "deferred_count": 10,
       "search_added": false
     }
   ],

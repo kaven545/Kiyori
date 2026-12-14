@@ -85,7 +85,7 @@ fun MnnModelDownloadScreen(
             onSuccess = { models -> modelList = models },
             onFailure = { error ->
                 AppLogger.e(MNN_MODEL_DOWNLOAD_LOG_TAG, "Failed to load MNN model list", error)
-                errorMessage = loadFailedMessage
+                errorMessage = error.message?.takeIf { it.isNotBlank() } ?: loadFailedMessage
             },
         )
         isLoading = false
@@ -152,7 +152,7 @@ fun MnnModelDownloadScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = loadFailedMessage,
+                            text = errorMessage ?: loadFailedMessage,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -595,42 +595,6 @@ private fun ModelCard(
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-                
-                is DownloadState.Completed -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = kiyoriIconColor(Icons.Default.CheckCircle),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.mnn_download_complete),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        
-                        IconButton(
-                            onClick = { onDelete(model.modelName) },
-                            modifier = Modifier.size(48.dp),
-                            enabled = canDelete
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = stringResource(R.string.mnn_delete_model),
-                                tint = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }

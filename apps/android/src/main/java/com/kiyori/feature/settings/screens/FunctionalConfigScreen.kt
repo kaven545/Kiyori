@@ -83,6 +83,7 @@ fun FunctionalConfigScreen(
     var isLoading by remember { mutableStateOf(true) }
     var hasLoadError by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var loadRetryToken by remember { mutableIntStateOf(0) }
 
     fun showMessage(message: String) {
         scope.launch {
@@ -92,7 +93,7 @@ fun FunctionalConfigScreen(
     }
 
     // 加载配置摘要
-    LaunchedEffect(Unit) {
+    LaunchedEffect(loadRetryToken) {
         isLoading = true
         hasLoadError = false
         try {
@@ -135,6 +136,19 @@ fun FunctionalConfigScreen(
                     text = stringResource(R.string.functional_config_load_failed),
                     style = MaterialTheme.typography.titleMedium,
                 )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { loadRetryToken += 1 },
+                    shape = KiyoriUiShapes.small,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.toolbox_retry))
+                }
             }
         } else {
             LazyColumn(
@@ -372,13 +386,6 @@ fun FunctionConfigCard(
         }
     }
 
-    LaunchedEffect(testResult) {
-        if (testResult != null) {
-            kotlinx.coroutines.delay(5000)
-            testResult = null
-        }
-    }
-
     Card(
             modifier = Modifier.fillMaxWidth(),
             shape = KiyoriUiShapes.card,
@@ -510,6 +517,17 @@ fun FunctionConfigCard(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 modifier = Modifier.weight(1f)
                                         )
+                                        IconButton(
+                                            onClick = { testResult = null },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = stringResource(R.string.close),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -537,15 +555,20 @@ fun FunctionConfigCard(
                                             val selectedModelName = getModelByIndex(fullConfig.modelName, actualIndex)
                                             val configWithSelectedModel = fullConfig.copy(modelName = selectedModelName)
 
-                                            val service =
-                                                    AIServiceFactory.createService(
-                                                            config = configWithSelectedModel,
-                                                            modelConfigManager = modelConfigManager,
-                                                            context = context
-                                                    )
-
-                                            val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
-                                            val result = when (functionType) {
+                                            // Local inference services hold native MNN/llama resources.
+                                            // Only create one when a branch actually needs the raw service,
+                                            // and always release it below even on failure/cancellation.
+                                            val lazyService = lazy {
+                                                AIServiceFactory.createService(
+                                                    config = configWithSelectedModel,
+                                                    modelConfigManager = modelConfigManager,
+                                                    context = context
+                                                )
+                                            }
+                                            val service by lazyService
+                                            try {
+                                                val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
+                                                val result = when (functionType) {
                                                 FunctionType.SUMMARY -> {
                                                     val enhancedService = EnhancedAIService.getInstance(context)
                                                     val sampleMessages =
@@ -780,13 +803,26 @@ fun FunctionConfigCard(
                                                         .collect { chunk -> buffer.append(chunk) }
                                                     buffer.toString()
                                                 }
+                                                }
+                                                testResult =
+                                                    FunctionTestDisplay.fromResponse(
+                                                        context = context,
+                                                        functionType = functionType,
+                                                        response = result
+                                                    )
+                                            } finally {
+                                                if (lazyService.isInitialized()) {
+                                                    try {
+                                                        lazyService.value.release()
+                                                    } catch (releaseError: Exception) {
+                                                        AppLogger.e(
+                                                            FUNCTIONAL_CONFIG_LOG_TAG,
+                                                            "Failed to release functional test AIService",
+                                                            releaseError,
+                                                        )
+                                                    }
+                                                }
                                             }
-                                            testResult =
-                                                FunctionTestDisplay.fromResponse(
-                                                    context = context,
-                                                    functionType = functionType,
-                                                    response = result
-                                                )
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                             throw cancelled
                                         } catch (e: Exception) {

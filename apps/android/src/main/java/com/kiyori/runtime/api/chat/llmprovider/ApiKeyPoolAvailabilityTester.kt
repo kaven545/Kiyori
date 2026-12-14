@@ -180,27 +180,38 @@ class ApiKeyPoolAvailabilityTester(
         baseConfig: ModelConfigData,
         apiKey: String
     ): Boolean {
-        return kotlin.runCatching {
-            val modelNameToTest = getModelByIndex(baseConfig.modelName, 0)
-            val configForTest = baseConfig.copy(
-                apiKey = apiKey,
-                modelName = modelNameToTest,
-                useMultipleApiKeys = false,
-                apiKeyPool = emptyList()
-            )
+        val modelNameToTest = getModelByIndex(baseConfig.modelName, 0)
+        val configForTest = baseConfig.copy(
+            apiKey = apiKey,
+            modelName = modelNameToTest,
+            useMultipleApiKeys = false,
+            apiKeyPool = emptyList()
+        )
 
-            val service = AIServiceFactory.createService(
+        val service = try {
+            AIServiceFactory.createService(
                 config = configForTest,
                 modelConfigManager = configManager,
                 context = context
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return false
+        }
 
+        return try {
             try {
-                val result = service.testConnection(context)
-                result.getOrThrow()
-            } finally {
-                service.release()
+                service.testConnection(context).getOrThrow()
+                true
+            } catch (e: CancellationException) {
+                // 暂停/关闭测试时取消必须向上传播，不能把取消误记为 Key 不可用。
+                throw e
+            } catch (e: Exception) {
+                false
             }
-        }.isSuccess
+        } finally {
+            service.release()
+        }
     }
 }

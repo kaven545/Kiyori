@@ -1,6 +1,7 @@
 package com.kiyori.platform.util
 
 import com.kiyori.runtime.api.chat.llmprovider.ProviderReplayMetadataKind
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 object ChatMarkupRegex {
@@ -269,6 +270,26 @@ object ChatMarkupRegex {
     fun generateRandomToolTagName(): String = "tool_${generateRandomTagCode()}"
 
     fun generateRandomToolResultTagName(): String = "tool_result_${generateRandomTagCode()}"
+
+    /**
+     * 有 provider_call_id 时用其哈希生成稳定标签，使同一调用跨轮/重载重放时标签不变，
+     * 避免随机后缀击穿前缀缓存；无身份时退回对结果内容的确定性摘要。
+     * 解析端只要求 `tool_result_[A-Za-z0-9_]+`，旧随机标签继续兼容。
+     */
+    fun stableToolResultTagName(providerCallId: String?, fallbackSeed: String): String {
+        val seed =
+            providerCallId?.takeIf { it.isNotBlank() }?.let { "call\u0000$it" }
+                ?: "fallback\u0000$fallbackSeed"
+        val digest = MessageDigest.getInstance("SHA-256").digest(seed.toByteArray(Charsets.UTF_8))
+        val hex = buildString(16) {
+            for (index in 0 until 8) {
+                val value = digest[index].toInt() and 0xff
+                append("0123456789abcdef"[value ushr 4])
+                append("0123456789abcdef"[value and 0x0f])
+            }
+        }
+        return "tool_result_$hex"
+    }
 
     fun geminiThoughtSignatureMetaTag(signatureBase64: String): String {
         return providerReplayMetadataTag(

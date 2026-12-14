@@ -81,6 +81,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -96,7 +97,7 @@ class MessageProcessingDelegate(
         private val hasUserMessage: suspend (String) -> Boolean,
         private val addMessageToChat: suspend (String, ChatMessage) -> Unit,
         private val retractStreamingMessages: suspend (String, List<Long>) -> Unit,
-        private val saveCurrentChat: suspend () -> Unit,
+        private val saveCurrentChat: suspend (chatId: String) -> Unit,
         private val showErrorMessage: (String) -> Unit,
         private val updateChatTitle: (chatId: String, title: String) -> Unit,
         private val getChatTitle: (chatId: String) -> String?,
@@ -251,6 +252,8 @@ class MessageProcessingDelegate(
                 if (generatedTitle.isNotBlank() && getChatTitle(chatId) == fallbackTitle) {
                     updateChatTitle(chatId, generatedTitle)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "生成对话标题失败", e)
             }
@@ -496,9 +499,7 @@ class MessageProcessingDelegate(
             ToolProgressBus.clear()
         }
         val key = chatKey(chatId)
-        val map = _inputProcessingStateByChatId.value.toMutableMap()
-        map[key] = state
-        _inputProcessingStateByChatId.value = map
+        _inputProcessingStateByChatId.update { current -> current + (key to state) }
     }
 
     fun setSuppressIdleCompletedStateForChat(chatId: String, suppress: Boolean) {
@@ -532,9 +533,11 @@ class MessageProcessingDelegate(
         val totalStartTime = messageTimingNow()
         val configId = functionalConfigManager.getConfigIdForFunction(FunctionType.CHAT)
         val currentModelConfig = modelConfigManager.getModelConfigFlow(configId).first()
-        val enableDirectImageProcessing = currentModelConfig.enableDirectImageProcessing
-        val enableDirectAudioProcessing = currentModelConfig.enableDirectAudioProcessing
-        val enableDirectVideoProcessing = currentModelConfig.enableDirectVideoProcessing
+        val mediaCapabilities =
+            com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities.resolve(currentModelConfig)
+        val enableDirectImageProcessing = mediaCapabilities.image
+        val enableDirectAudioProcessing = mediaCapabilities.audio
+        val enableDirectVideoProcessing = mediaCapabilities.video
 
         val finalMessageContent = AIMessageManager.buildUserMessageContent(
             context = context,
@@ -790,7 +793,7 @@ class MessageProcessingDelegate(
                 }
 
                 if (currentTurnOptions.persistTurn) {
-                    withContext(Dispatchers.IO) { saveCurrentChat() }
+                    withContext(Dispatchers.IO) { saveCurrentChat(chatId) }
                 }
             } finally {
                 chatRuntime.cancellationInProgress = false
@@ -939,21 +942,17 @@ class MessageProcessingDelegate(
     }
 
     private fun resetCurrentTurnToolInvocationCount(chatId: String) {
-        val updated = _currentTurnToolInvocationCountByChatId.value.toMutableMap()
-        updated[chatId] = 0
-        _currentTurnToolInvocationCountByChatId.value = updated
+        _currentTurnToolInvocationCountByChatId.update { current -> current + (chatId to 0) }
     }
 
     private fun incrementCurrentTurnToolInvocationCount(chatId: String) {
-        val updated = _currentTurnToolInvocationCountByChatId.value.toMutableMap()
-        updated[chatId] = (updated[chatId] ?: 0) + 1
-        _currentTurnToolInvocationCountByChatId.value = updated
+        _currentTurnToolInvocationCountByChatId.update { current ->
+            current + (chatId to ((current[chatId] ?: 0) + 1))
+        }
     }
 
     private fun clearCurrentTurnToolInvocationCount(chatId: String) {
-        val updated = _currentTurnToolInvocationCountByChatId.value.toMutableMap()
-        updated.remove(chatId)
-        _currentTurnToolInvocationCountByChatId.value = updated
+        _currentTurnToolInvocationCountByChatId.update { current -> current - chatId }
     }
 
     fun sendUserMessage(
@@ -1230,7 +1229,7 @@ class MessageProcessingDelegate(
                                     )
                                 }
                             }
-                            runCatching { saveCurrentChat() }
+                            runCatching { saveCurrentChat(state.chatId) }
                                 .onFailure { persistenceError ->
                                     AppLogger.e(
                                         TAG,
@@ -1252,7 +1251,10 @@ class MessageProcessingDelegate(
                                         summary =
                                             "回合已取消，来源为 ${cancellation.source.name}",
                                         messageTimestamp =
-                                            state.aiMessage.timestamp.takeIf { it > 0L },
+                                            state.takeIf { it.hasAiMessage() }
+                                                ?.aiMessage
+                                                ?.timestamp
+                                                ?.takeIf { it > 0L },
                                         variantIndex = 0,
                                         terminalState = "CANCELLED",
                                         completeness =
@@ -1490,9 +1492,11 @@ class MessageProcessingDelegate(
                 ?: functionalConfigManager.getConfigIdForFunction(FunctionType.CHAT)
         val loadModelConfigStartTime = messageTimingNow()
         val currentModelConfig = modelConfigManager.getModelConfigFlow(configId).first()
-        val enableDirectImageProcessing = currentModelConfig.enableDirectImageProcessing
-        val enableDirectAudioProcessing = currentModelConfig.enableDirectAudioProcessing
-        val enableDirectVideoProcessing = currentModelConfig.enableDirectVideoProcessing
+        val mediaCapabilities =
+            com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities.resolve(currentModelConfig)
+        val enableDirectImageProcessing = mediaCapabilities.image
+        val enableDirectAudioProcessing = mediaCapabilities.audio
+        val enableDirectVideoProcessing = mediaCapabilities.video
         AppLogger.d(TAG, "直接图片处理状态: $enableDirectImageProcessing (配置ID: $configId)")
         logMessageTiming(
             stage = "delegate.loadModelConfig",
@@ -3025,9 +3029,9 @@ class MessageProcessingDelegate(
         turnOptions: ChatTurnOptions = ChatTurnOptions()
     ) {
         if (!chatId.isNullOrBlank()) {
-            val updated = _turnCompleteCounterByChatId.value.toMutableMap()
-            updated[chatId] = (updated[chatId] ?: 0L) + 1L
-            _turnCompleteCounterByChatId.value = updated
+            _turnCompleteCounterByChatId.update { current ->
+                current + (chatId to ((current[chatId] ?: 0L) + 1L))
+            }
         }
         val nextWindowSize = calculateNextWindowSize?.invoke()
         AppLogger.d(

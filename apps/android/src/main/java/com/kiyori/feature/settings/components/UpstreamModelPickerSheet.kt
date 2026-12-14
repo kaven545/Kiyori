@@ -500,7 +500,6 @@ internal fun UpstreamModelPickerSheet(
                 Button(
                     onClick = {
                         onApplySelection(selectedModels)
-                        dismissDrawer()
                     },
                     enabled = hasSelectionChanges,
                     modifier =

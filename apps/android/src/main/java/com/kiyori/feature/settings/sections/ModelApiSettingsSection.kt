@@ -67,6 +67,7 @@ import com.kiyori.feature.settings.components.UpstreamModelPickerSheet
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.LocationUtils
 import com.kiyori.runtime.api.chat.llmprovider.AIServiceFactory
+import com.kiyori.runtime.api.chat.llmprovider.ApiKeyPoolAvailabilityTester
 import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.LlamaProvider
 import com.kiyori.runtime.api.chat.llmprovider.ModelListFetcher
@@ -117,6 +118,7 @@ fun ModelApiSettingsSection(
         config: ModelConfigData,
         configManager: ModelConfigManager,
         saveCoordinator: ModelConfigSaveCoordinator,
+        keyAvailabilityTester: ApiKeyPoolAvailabilityTester,
         showNotification: (String) -> Unit,
         showUndoableNotification: suspend (String) -> Boolean,
         navigateToMnnModelDownload: (() -> Unit)? = null
@@ -209,6 +211,8 @@ fun ModelApiSettingsSection(
     var disableEncryptedReasoningReplayInput by remember(config.id) {
         mutableStateOf(config.disableEncryptedReasoningReplay)
     }
+    // Provider switch must not reuse credentials issued for the previous provider.
+    var resetStoredKeyPoolOnNextPersist by remember(config.id) { mutableStateOf(false) }
     
     // Tool Call配置状态
     var enableToolCallInput by remember(config.id) { mutableStateOf(config.enableToolCall) }
@@ -233,6 +237,7 @@ fun ModelApiSettingsSection(
         val disableEncryptedReasoningReplay: Boolean,
         val enableToolCall: Boolean,
         val replacementModelName: String?,
+        val resetStoredKeyPool: Boolean,
     )
 
     // 保存设置的通用函数
@@ -244,7 +249,21 @@ fun ModelApiSettingsSection(
                     nextModels = getModelList(state.modelName),
                     replacementModelName = state.replacementModelName
                 ) {
+                    if (state.resetStoredKeyPool) {
+                        // Stop the pool tester before the provider changes. It persists its own
+                        // working pool after each key; letting it finish later could restore old
+                        // credentials into the new provider's config.
+                        keyAvailabilityTester.pauseAndJoin()
+                    }
                     withContext(Dispatchers.IO) {
+                        if (state.resetStoredKeyPool) {
+                            // Clear the old pool before exposing the new provider in config.
+                            configManager.updateApiKeyPoolSettings(
+                                configId = config.id,
+                                useMultipleApiKeys = false,
+                                apiKeyPool = emptyList()
+                            )
+                        }
                         configManager.updateApiSettingsFull(
                             configId = config.id,
                             apiKey = state.apiKey,
@@ -270,6 +289,9 @@ fun ModelApiSettingsSection(
                 }
 
             EnhancedAIService.refreshAllServices(configManager.appContext)
+            if (state.resetStoredKeyPool) {
+                resetStoredKeyPoolOnNextPersist = false
+            }
             impact
         }
     }
@@ -295,6 +317,7 @@ fun ModelApiSettingsSection(
             disableEncryptedReasoningReplay = disableEncryptedReasoningReplayInput,
             enableToolCall = enableToolCallInput,
             replacementModelName = modelBindingReplacementName,
+            resetStoredKeyPool = resetStoredKeyPoolOnNextPersist,
         )
     }
 
@@ -373,6 +396,72 @@ fun ModelApiSettingsSection(
         }
     }
 
+    fun resetCredentialsForProviderSwitch() {
+        apiKeyInput = ""
+        resetStoredKeyPoolOnNextPersist = true
+        // Provider-specific capabilities must never leak into the newly selected provider.
+        enableGoogleSearchInput = false
+        enableClaude1hPromptCacheInput = false
+        disableEncryptedReasoningReplayInput = false
+        scope.launch { keyAvailabilityTester.pauseAndJoin() }
+        showNotification("已切换 API 提供商，已清除原 API 密钥和密钥池，请为新提供商重新配置。")
+    }
+
+    // Keep editor state synchronized with external changes (reset/import) without overwriting
+    // a field while the user is editing it and another field's save echo arrives.
+    LaunchedEffect(config.id, config.apiEndpoint) {
+        apiEndpointInput = config.apiEndpoint
+    }
+    LaunchedEffect(config.id, config.apiKey) {
+        apiKeyInput = config.apiKey
+    }
+    LaunchedEffect(config.id, config.modelName) {
+        modelNamesInput = getModelList(config.modelName)
+    }
+    LaunchedEffect(config.id, config.apiProviderTypeId, config.apiProtocol) {
+        selectedProviderTypeId = config.apiProviderTypeId
+        selectedApiProtocol = config.apiProtocol
+        previousProviderTypeId = config.apiProviderTypeId
+        previousApiProtocol = config.apiProtocol
+        resetStoredKeyPoolOnNextPersist = false
+    }
+    LaunchedEffect(config.id, config.mnnForwardType) {
+        mnnForwardTypeInput = config.mnnForwardType
+    }
+    LaunchedEffect(config.id, config.mnnThreadCount) {
+        mnnThreadCountInput = config.mnnThreadCount.toString()
+    }
+    LaunchedEffect(config.id, config.llamaThreadCount) {
+        llamaThreadCountInput = config.llamaThreadCount.toString()
+    }
+    LaunchedEffect(config.id, config.llamaContextSize) {
+        llamaContextSizeInput = config.llamaContextSize.toString()
+    }
+    LaunchedEffect(config.id, config.llamaGpuLayers) {
+        llamaGpuLayersInput = config.llamaGpuLayers.toString()
+    }
+    LaunchedEffect(config.id, config.enableDirectImageProcessing) {
+        enableDirectImageProcessingInput = config.enableDirectImageProcessing
+    }
+    LaunchedEffect(config.id, config.enableDirectAudioProcessing) {
+        enableDirectAudioProcessingInput = config.enableDirectAudioProcessing
+    }
+    LaunchedEffect(config.id, config.enableDirectVideoProcessing) {
+        enableDirectVideoProcessingInput = config.enableDirectVideoProcessing
+    }
+    LaunchedEffect(config.id, config.enableGoogleSearch) {
+        enableGoogleSearchInput = config.enableGoogleSearch
+    }
+    LaunchedEffect(config.id, config.enableClaude1hPromptCache) {
+        enableClaude1hPromptCacheInput = config.enableClaude1hPromptCache
+    }
+    LaunchedEffect(config.id, config.disableEncryptedReasoningReplay) {
+        disableEncryptedReasoningReplayInput = config.disableEncryptedReasoningReplay
+    }
+    LaunchedEffect(config.id, config.enableToolCall) {
+        enableToolCallInput = config.enableToolCall
+    }
+
     LaunchedEffect(selectedApiProvider) {
         val isInternationalProvider =
             selectedApiProvider?.let(ModelApiProviderPresentationPolicy::section) ==
@@ -386,8 +475,13 @@ fun ModelApiSettingsSection(
         AppLogger.d("ModelApiSettingsSection", "API提供商或协议改变")
         val shouldSyncEndpointByProviderChange = hasInitializedProviderEndpointSync
         hasInitializedProviderEndpointSync = true
-        if (!shouldSyncEndpointByProviderChange) {
+        val selectionChanged =
+            previousProviderTypeId != selectedProviderTypeId ||
+                previousApiProtocol != selectedApiProtocol
+        if (!shouldSyncEndpointByProviderChange || !selectionChanged) {
             // 首次进入页面时保留持久化配置，避免把用户已选择的端点覆盖成默认值。
+            previousProviderTypeId = selectedProviderTypeId
+            previousApiProtocol = selectedApiProtocol
             return@LaunchedEffect
         }
 
@@ -655,6 +749,7 @@ fun ModelApiSettingsSection(
                         modelNames = change.removedModels
                     )
                 if (impact.hasBindings && change.nextModels.isEmpty()) {
+                    showModelsDialog = false
                     showNotification(
                         resources.getString(
                             R.string.model_upstream_remove_bound_blocked,
@@ -676,6 +771,7 @@ fun ModelApiSettingsSection(
                 }
             } catch (error: Exception) {
                 AppLogger.e(TAG, "检查上游模型选择失败", error)
+                showModelsDialog = false
                 showNotification("${resources.getString(R.string.save_failed)}: $error")
             }
         }
@@ -887,6 +983,17 @@ fun ModelApiSettingsSection(
                             selectedApiProvider?.name ?: selectedProviderTypeId,
                         onDismissRequest = { showApiProviderSheet = false },
                         onProviderSelected = { provider ->
+                            val previousCanonicalProvider = selectedApiProvider
+                            val previousProviderTypeId = selectedProviderTypeId
+                            val nextRoute = ApiProviderType.fromProviderTypeId(provider.id)
+                            val nextCanonicalProvider =
+                                nextRoute?.let(ModelApiProviderPresentationPolicy::canonicalProvider)
+                            val providerChanged =
+                                previousProviderTypeId != provider.id ||
+                                    previousCanonicalProvider != nextCanonicalProvider
+                            if (providerChanged) {
+                                resetCredentialsForProviderSwitch()
+                            }
                             selectedProviderTypeId = provider.id
                             selectedApiProtocol =
                                 ModelApiProviderPresentationPolicy.defaultProtocol(
@@ -922,9 +1029,26 @@ fun ModelApiSettingsSection(
                     resources = resources,
                     onDismissRequest = { showApiProtocolSheet = false },
                     onProtocolSelected = { protocol ->
-                        selectedApiProtocol = protocol
-                        selectedProviderTypeId =
+                        val previousProviderTypeId = selectedProviderTypeId
+                        val previousCanonicalProvider = selectedApiProvider
+                        val targetProviderTypeId =
                             selectedApiProvider?.name ?: selectedProviderTypeId
+                        val nextCanonicalProvider =
+                            ApiProviderType.fromProviderTypeId(targetProviderTypeId)
+                                ?.let(ModelApiProviderPresentationPolicy::canonicalProvider)
+                        selectedApiProtocol = protocol
+                        selectedProviderTypeId = targetProviderTypeId
+                        if (
+                            previousProviderTypeId != targetProviderTypeId ||
+                                previousCanonicalProvider != nextCanonicalProvider
+                        ) {
+                            resetCredentialsForProviderSwitch()
+                        } else if (
+                            protocol != ApiProtocol.OPENAI_RESPONSES ||
+                                nextCanonicalProvider == ApiProviderType.DEEPSEEK
+                        ) {
+                            disableEncryptedReasoningReplayInput = false
+                        }
                     },
                 )
             }

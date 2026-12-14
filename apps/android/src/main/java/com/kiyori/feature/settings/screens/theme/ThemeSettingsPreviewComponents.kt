@@ -667,6 +667,8 @@ private fun Modifier.previewGlassChrome(
 ): Modifier {
     val isLight = tintColor.luminance() >= 0.5f
     val fillAlpha = if (isWaterGlass) 0.24f else 0.30f
+    // 玻璃拟态的高光描边与顶部反光属于材质效果，不随主题语义色变化：在浅色和深色底上
+    // 都用白色半透明叠加模拟真实玻璃反射；唯一随主题变化的是用户气泡的 tintColor 填充。
     val borderColor =
         if (isLight) Color.White.copy(alpha = if (isWaterGlass) 0.55f else 0.42f)
         else Color.White.copy(alpha = if (isWaterGlass) 0.30f else 0.22f)

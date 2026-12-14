@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,7 +93,9 @@ internal fun KiyoriAvatarSettingsPage(
     val avatarControllerFactory = remember { AvatarControllerFactoryImpl() }
     val avatarController =
         uiState.currentAvatarModel?.let { model ->
-            avatarControllerFactory.createController(model)
+            // createController 是 @Composable 且各实现内部以 remember(model) 复用控制器；
+            // 以模型作为 key 明确归属，避免重组时错误复用其它模型的渲染资源。
+            key(model) { avatarControllerFactory.createController(model) }
         }
     val snackbarHostState = remember { SnackbarHostState() }
     val operationSuccessMessage = stringResource(R.string.operation_success)
@@ -151,6 +153,7 @@ internal fun KiyoriAvatarSettingsPage(
         KiyoriCollapsingSettingsPage(
             title = stringResource(KIYORI_AVATAR_SETTINGS_PAGE_TITLE_RES),
             onBack = navigation.onClick,
+            snackbarHostState = snackbarHostState,
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "avatar_preview") {
@@ -206,14 +209,6 @@ internal fun KiyoriAvatarSettingsPage(
                 }
             }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 24.dp),
-        )
 
         if (uiState.isLoading || uiState.isImporting) {
             Box(
@@ -304,6 +299,11 @@ internal fun KiyoriVoiceWakeupSettingsPage(
     var inactivityTimeoutInput by rememberSaveable { mutableStateOf("") }
     var wakeGreetingTextInput by rememberSaveable { mutableStateOf("") }
     var autoNewChatGroupInput by rememberSaveable { mutableStateOf("") }
+    var wakePhraseDirty by rememberSaveable { mutableStateOf(false) }
+    var inactivityTimeoutDirty by rememberSaveable { mutableStateOf(false) }
+    var wakeGreetingTextDirty by rememberSaveable { mutableStateOf(false) }
+    var autoNewChatGroupDirty by rememberSaveable { mutableStateOf(false) }
+    var wakePhraseRegexCheckRequested by rememberSaveable { mutableStateOf(false) }
     var modeExpanded by rememberSaveable { mutableStateOf(false) }
     var personalWakeConfigDialogVisible by rememberSaveable { mutableStateOf(false) }
     var clearPersonalWakeConfirmVisible by rememberSaveable { mutableStateOf(false) }
@@ -349,26 +349,35 @@ internal fun KiyoriVoiceWakeupSettingsPage(
         }
     }
 
+    // 本地草稿只在用户未编辑时跟随持久值回流；清空输入不再因 Flow 回流而被强制回填。
     LaunchedEffect(wakePhrase) {
-        if (wakePhraseInput.isBlank()) {
-            wakePhraseInput = wakePhrase
+        when {
+            wakePhrase == wakePhraseInput -> wakePhraseDirty = false
+            !wakePhraseDirty -> wakePhraseInput = wakePhrase
         }
     }
     LaunchedEffect(inactivityTimeoutSeconds) {
-        if (inactivityTimeoutInput.isBlank()) {
-            inactivityTimeoutInput = inactivityTimeoutSeconds.toString()
+        val persisted = inactivityTimeoutSeconds.toString()
+        when {
+            persisted == inactivityTimeoutInput -> inactivityTimeoutDirty = false
+            !inactivityTimeoutDirty -> inactivityTimeoutInput = persisted
         }
     }
     LaunchedEffect(wakeGreetingText) {
-        if (wakeGreetingTextInput.isBlank()) {
-            wakeGreetingTextInput = wakeGreetingText
+        when {
+            wakeGreetingText == wakeGreetingTextInput -> wakeGreetingTextDirty = false
+            !wakeGreetingTextDirty -> wakeGreetingTextInput = wakeGreetingText
         }
     }
     LaunchedEffect(autoNewChatGroup) {
-        if (autoNewChatGroupInput.isBlank()) {
-            autoNewChatGroupInput = autoNewChatGroup
+        when {
+            autoNewChatGroup == autoNewChatGroupInput -> autoNewChatGroupDirty = false
+            !autoNewChatGroupDirty -> autoNewChatGroupInput = autoNewChatGroup
         }
     }
+    val wakePhraseRegexInvalid =
+        (wakePhraseRegexEnabled || wakePhraseRegexCheckRequested) &&
+            !isValidWakePhraseRegex(wakePhraseInput)
 
     val requestMicPermissionLauncher =
         rememberLauncherForActivityResult(
@@ -391,6 +400,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
         KiyoriCollapsingSettingsPage(
             title = stringResource(KIYORI_VOICE_WAKEUP_SETTINGS_PAGE_TITLE_RES),
             onBack = navigation.onClick,
+            snackbarHostState = snackbarHostState,
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "wake_recognition") {
@@ -501,12 +511,12 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             value = wakePhraseInput,
                             onValueChange = { newValue ->
                                 wakePhraseInput = newValue
-                                updateWakeSetting("Update wake phrase") {
-                                    wakePrefs.saveWakePhrase(
-                                        newValue.ifBlank {
-                                            WakeWordPreferences.DEFAULT_WAKE_PHRASE
-                                        },
-                                    )
+                                wakePhraseDirty = true
+                                // 正则模式下先保留可编辑草稿，语法合法后再落盘，避免半截表达式破坏匹配。
+                                if (!wakePhraseRegexEnabled || isValidWakePhraseRegex(newValue)) {
+                                    updateWakeSetting("Update wake phrase") {
+                                        wakePrefs.saveWakePhrase(newValue)
+                                    }
                                 }
                             },
                             singleLine = true,
@@ -514,6 +524,10 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             placeholder = {
                                 Text(stringResource(R.string.voice_wakeup_phrase_supporting))
                             },
+                            isError = wakePhraseRegexInvalid,
+                            supportingText = if (wakePhraseRegexInvalid) {
+                                { Text(stringResource(R.string.voice_wakeup_regex_invalid)) }
+                            } else null,
                             colors =
                                 kiyoriSettingsOutlinedTextFieldColors(),
                         )
@@ -525,8 +539,17 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             iconTone = KiyoriSemanticTone.GREEN,
                             checked = wakePhraseRegexEnabled,
                             onClick = {
-                                updateWakeSetting("Update wake phrase regex mode") {
-                                    wakePrefs.saveWakePhraseRegexEnabled(!wakePhraseRegexEnabled)
+                                val enabling = !wakePhraseRegexEnabled
+                                if (enabling && !isValidWakePhraseRegex(wakePhraseInput)) {
+                                    wakePhraseRegexCheckRequested = true
+                                } else {
+                                    wakePhraseRegexCheckRequested = false
+                                    updateWakeSetting("Update wake phrase regex mode") {
+                                        if (wakePhraseInput != wakePhrase) {
+                                            wakePrefs.saveWakePhrase(wakePhraseInput)
+                                        }
+                                        wakePrefs.saveWakePhraseRegexEnabled(enabling)
+                                    }
                                 }
                             },
                         )
@@ -588,6 +611,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                                 ),
                         value = inactivityTimeoutInput,
                         onValueChange = { newValue ->
+                            inactivityTimeoutDirty = true
                             val filtered = newValue.filter(Char::isDigit)
                             val parsed = filtered.toIntOrNull()
                             if (parsed == null) {
@@ -637,12 +661,9 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                         value = wakeGreetingTextInput,
                         onValueChange = { newValue ->
                             wakeGreetingTextInput = newValue
+                            wakeGreetingTextDirty = true
                             updateWakeSetting("Update wake greeting text") {
-                                wakePrefs.saveWakeGreetingText(
-                                    newValue.ifBlank {
-                                        WakeWordPreferences.DEFAULT_WAKE_GREETING_TEXT
-                                    },
-                                )
+                                wakePrefs.saveWakeGreetingText(newValue)
                             }
                         },
                         enabled = wakeGreetingEnabled,
@@ -680,12 +701,9 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                         value = autoNewChatGroupInput,
                         onValueChange = { newValue ->
                             autoNewChatGroupInput = newValue
+                            autoNewChatGroupDirty = true
                             updateWakeSetting("Update wake chat group") {
-                                wakePrefs.saveAutoNewChatGroup(
-                                    newValue.ifBlank {
-                                        WakeWordPreferences.DEFAULT_AUTO_NEW_CHAT_GROUP
-                                    },
-                                )
+                                wakePrefs.saveAutoNewChatGroup(newValue)
                             }
                         },
                         enabled = wakeCreateNewChatOnWakeEnabled,
@@ -786,13 +804,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 24.dp),
-        )
     }
 }
 
@@ -808,7 +819,52 @@ private fun PersonalWakeConfigDialog(
     var step3 by remember { mutableStateOf<FloatArray?>(null) }
     var recordingStep by remember { mutableIntStateOf(0) }
     var recordingError by remember { mutableStateOf<String?>(null) }
+    var pendingRecordIndex by remember { mutableStateOf<Int?>(null) }
     val canSave = step1 != null && step2 != null && step3 != null && recordingStep == 0
+
+    fun startRecording(index: Int) {
+        recordingStep = index
+        recordingError = null
+        coroutineScope.launch {
+            try {
+                val feature = PersonalWakeEnrollment.recordOneTemplate(context)
+                if (feature == null) {
+                    recordingError = context.getString(R.string.voice_wakeup_personal_record_failed)
+                } else {
+                    when (index) {
+                        1 -> step1 = feature
+                        2 -> step2 = feature
+                        3 -> step3 = feature
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLogger.e(
+                    "PersonalWakeConfigDialog",
+                    "Personal wake template recording failed",
+                    error,
+                )
+                recordingError =
+                    context.getString(R.string.voice_wakeup_personal_record_failed)
+            } finally {
+                recordingStep = 0
+            }
+        }
+    }
+
+    val recordPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            val index = pendingRecordIndex
+            pendingRecordIndex = null
+            if (granted && index != null) {
+                startRecording(index)
+            } else if (!granted) {
+                recordingError = context.getString(R.string.voice_wakeup_personal_record_failed)
+            }
+        }
 
     KiyoriAlertDialog(
         onDismissRequest = { if (recordingStep == 0) onDismiss() },
@@ -849,32 +905,16 @@ private fun PersonalWakeConfigDialog(
                             }
                         Button(
                             onClick = {
-                                recordingStep = index
-                                recordingError = null
-                                coroutineScope.launch {
-                                    try {
-                                        val feature =
-                                            PersonalWakeEnrollment.recordOneTemplate(context)
-                                        when (index) {
-                                            1 -> step1 = feature
-                                            2 -> step2 = feature
-                                            3 -> step3 = feature
-                                        }
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (error: Exception) {
-                                        AppLogger.e(
-                                            "PersonalWakeConfigDialog",
-                                            "Personal wake template recording failed",
-                                            error,
-                                        )
-                                        recordingError =
-                                            context.getString(
-                                                R.string.voice_wakeup_personal_record_failed,
-                                            )
-                                    } finally {
-                                        recordingStep = 0
-                                    }
+                                if (ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    startRecording(index)
+                                } else {
+                                    pendingRecordIndex = index
+                                    recordingError = null
+                                    recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             },
                             enabled = recordingStep == 0,
@@ -909,3 +949,6 @@ private fun PersonalWakeConfigDialog(
         },
     )
 }
+
+internal fun isValidWakePhraseRegex(pattern: String): Boolean =
+    pattern.isBlank() || runCatching { Regex(pattern) }.isSuccess

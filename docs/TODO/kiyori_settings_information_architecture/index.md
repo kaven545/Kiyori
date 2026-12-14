@@ -10,6 +10,7 @@ baseline: c036a03e
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-14 AI 助手设置与视觉交互修复](#2026-12-14-ai-助手设置与视觉交互修复)
 - [2026-11-14 验证码弹窗交接与设置返回崩溃修复](#2026-11-14-验证码弹窗交接与设置返回崩溃修复)
 - [2026-11-13 GitHub 验证码授权跨浏览器生命周期修复](#2026-11-13-github-验证码授权跨浏览器生命周期修复)
 - [2026-10-21 GitHub 设备授权登录](#2026-10-21-github-设备授权登录)
@@ -28,6 +29,39 @@ baseline: c036a03e
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-12-14 AI 助手设置与视觉交互修复
+
+状态：实现与本地定向验证完成，真实 Compose 交互、设备截图/无障碍与真实供应商保持 `verification_pending`。
+基线 `main / 35120c4af`，保留既有未提交 AI 修复；保持包名、备份兼容格式与设置路由稳定，不操作设备或生产服务。
+
+- **模型与 API 设置**：`ModelConfigSaveCoordinator` 清理离场后台失败并隔离旧注册 token，切换配置/滚动不再残留
+  “僵尸异常”；ContextSummary 与 Advanced 限流设置接入防抖/离场 flush；LazyColumn 用稳定 key。服务商切换清空
+  旧 API Key、暂停并清空旧 Key 池、重置 Google Search/Claude 1h/加密思维链等专有开关；外部重置同步本地状态。
+  Locale 无关小数输出、逗号小数输入，修复西/葡/欧语系校验失败；参数模块修复 STRING→数值崩溃、NaN/上下界/
+  OBJECT JSON 校验、重置不同步、逐键并发放大与服务缓存未刷新；移除误导的固定推荐温度。功能模型测连按需创建并
+  `finally` 释放原生服务，报错保留并可关闭/重试、失败页可重试；连接测试切换配置/离场取消在途 job 与旧结果隔离，
+  先 flush 新模型名再测；请求头不因回流丢弃空行；Key 池明文导出先确认；导入模型配置后刷新服务。
+- **交互页面**：自定义表情 ViewModel 改用 `viewModel(factory)` 并持有 applicationContext，网格权重不再挤出
+  进度条，删除按钮独立可点；TTS 清洗规则用多行草稿保留回车；STT 删除等保存完成再提示，移除重复 IME/导航栏
+  inset；外部 HTTP 示例按 Token 可见性统一遮罩、网络回调刷新局域网 IP、Token trim、复制按钮补齐；唤醒词/问候语/
+  分组名允许清空与本地草稿，正则合法性校验，声纹录制前申请 `RECORD_AUDIO`，Avatar 模型 key 明确，Snackbar 归宿主；
+  Waifu 提示词防抖/返回落盘且关闭主开关后子项禁用；工具权限新增 ASK 显式例外组；用量统计支持显式 0 价、
+  拒绝负价/非有限值、时间窗趋势/Top 对话与重置口径；全局显示保存提示、PNG 隐藏 JPEG 质量、通知子项禁用；
+  MNN 重复 Completed/真实错误、TagMarket 类型本地化；人设卡生成页打开不再静默把群组改成角色卡、空卡片不查空 ID、
+  接入四个导航回调。
+- **搜索、视觉与资源**：AI 12 入口补齐中英文 keywords；GlobalDisplay 的虚拟屏/保活/Root su/ToolPkg Hook 超时
+  按现有 Detail 目标可搜；ArtifactStorage 路由加入往返与 embedded top-bar 断言；界面定制/数据/账号标题与搜索路径
+  资源化并补齐 7 套翻译；主题裁剪/描边/栏色使用语义色 token；状态式输入框补齐统一 colors/shape 契约，复杂
+  Dialog 保留既有 Kiyori 形状与描边；ModelPrompts 自绘底部浮层改为宿主 Snackbar。
+- **未做/边界**：模型配置导出尚未携带功能绑定映射（需备份格式兼容设计）；上游模型元数据仍只展示，未新增按模型
+  持久化 schema；TokenUsage 跨进程显式 0 价受 `ApiPreferences` 旧 `0.0=未设置` 契约限制（本屏会话内已区分）；
+  MNN/自定义表情/标签市场/人设生成尚未新增 Detail→Screen 路由，故未硬加入搜索目录；TTS 其余文案、其他设置目录的
+  中文路径、GlobalDisplay 大搬迁、巨型页面拆分与 5 套设置原语合并仍属后续架构轮次。
+- **验证**：定向 Android JVM、Rust 单测、文档检查与串行 Debug 构建证据见
+  [联合审计专项](../unified_model_capability_and_resumable_execution/index.md#2026-12-14-ai-核心设置与多协议联合审计)。
+  其中设置/搜索/统计/配置相关定向类已随 65 套 398 项回归通过；本轮为可 revert 提交，无数据库/schema 迁移；
+  设备与真实供应商行为单独验收。
 
 ## 2026-11-14 验证码弹窗交接与设置返回崩溃修复
 

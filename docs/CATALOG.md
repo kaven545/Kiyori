@@ -13,6 +13,7 @@
 | [2026-12-11-performance-monitor-workbench.md](../.agents/project-memory/2026-12-11-performance-monitor-workbench.md) | 性能监控内置工作台架构与规范（2026-12-11） |
 | [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | 应用工坊（WebToApp）重构、IPC 契约、动效与激活码策略（2026-12-11） |
 | [2026-12-13-projects-drawer-and-conversation-inspector-redesign.md](../.agents/project-memory/2026-12-13-projects-drawer-and-conversation-inspector-redesign.md) | 2026-12-13 对话抽屉（最近/项目/归档）、原生计划模式与四页签对话工作台架构（Room v32） |
+| [2026-12-14-provider-adaptation-and-relay-contracts.md](../.agents/project-memory/2026-12-14-provider-adaptation-and-relay-contracts.md) | DeepSeek V4.1 / GPT-6.x 与兼容中转站协议适配准则 |
 
 ## .agents/rules
 

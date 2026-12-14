@@ -53,6 +53,7 @@ import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.SettingsTextField
 import java.util.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -73,9 +74,11 @@ fun AdvancedSettingsSection(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    val latestConfig by rememberUpdatedState(config)
 
     var useApiKeyPool by remember(config.id) { mutableStateOf(config.useMultipleApiKeys) }
     var apiKeyPool by remember(config.id) { mutableStateOf(config.apiKeyPool) }
+    var keyPoolProviderId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
     var showRequestQueueControls by remember(config.id) { mutableStateOf(false) }
     var requestLimitPerMinuteInput by
         remember(config.id) {
@@ -99,9 +102,11 @@ fun AdvancedSettingsSection(
     var showAddKeyDialog by remember { mutableStateOf(false) }
     var editingKey by remember { mutableStateOf<ApiKeyInfo?>(null) }
     var showClearPoolConfirmDialog by remember { mutableStateOf(false) }
+    var showExportKeysConfirmDialog by remember { mutableStateOf(false) }
 
     val keyTestState by keyAvailabilityTester.state.collectAsState()
     val keyPoolSaveMutex = remember(config.id) { Mutex() }
+    val requestQueueSaveMutex = remember(config.id) { Mutex() }
 
     data class ApiKeyPoolSaveState(
         val useMultipleApiKeys: Boolean,
@@ -114,8 +119,18 @@ fun AdvancedSettingsSection(
             apiKeyPool = apiKeyPool
         )
 
-    suspend fun persistApiKeyPool(state: ApiKeyPoolSaveState) {
+    suspend fun persistCurrentApiKeyPool() {
         keyPoolSaveMutex.withLock {
+            val latest = configManager.getModelConfig(config.id) ?: latestConfig
+            if (latest.apiProviderTypeId != keyPoolProviderId) {
+                // Provider switch in another section clears the stored pool. Never write this
+                // section's stale local keys back into the new provider's config.
+                keyPoolProviderId = latest.apiProviderTypeId
+                useApiKeyPool = latest.useMultipleApiKeys
+                apiKeyPool = latest.apiKeyPool
+                return@withLock
+            }
+            val state = buildApiKeyPoolSaveState()
             configManager.updateApiKeyPoolSettings(
                 configId = config.id,
                 useMultipleApiKeys = state.useMultipleApiKeys,
@@ -126,11 +141,10 @@ fun AdvancedSettingsSection(
     }
 
     fun saveChanges() {
-        val state = buildApiKeyPoolSaveState()
         scope.launch {
             try {
                 keyAvailabilityTester.pauseAndJoin()
-                persistApiKeyPool(state)
+                persistCurrentApiKeyPool()
                 showNotification(localizedResources.getString(R.string.advanced_settings_saved))
             } catch (e: CancellationException) {
                 throw e
@@ -146,7 +160,14 @@ fun AdvancedSettingsSection(
         key = "api-key-pool:${config.id}"
     ) { showSuccess ->
         keyAvailabilityTester.pauseAndJoin()
-        persistApiKeyPool(buildApiKeyPoolSaveState())
+        val current = latestConfig
+        val state = buildApiKeyPoolSaveState()
+        if (
+            state.useMultipleApiKeys != current.useMultipleApiKeys ||
+                state.apiKeyPool != current.apiKeyPool
+        ) {
+            persistCurrentApiKeyPool()
+        }
         if (showSuccess) {
             showNotification(localizedResources.getString(R.string.advanced_settings_saved))
         }
@@ -157,29 +178,72 @@ fun AdvancedSettingsSection(
         val maxConcurrentRequests: Int
     )
 
-    suspend fun persistRequestQueueControlState(state: RequestQueueControlState) {
-        configManager.updateRequestQueueSettings(
-            configId = config.id,
-            requestLimitPerMinute = state.requestLimitPerMinute,
-            maxConcurrentRequests = state.maxConcurrentRequests
+    fun buildRequestQueueControlState() =
+        RequestQueueControlState(
+            requestLimitPerMinute = requestLimitPerMinuteInput.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+            maxConcurrentRequests = maxConcurrentRequestsInput.toIntOrNull()?.coerceAtLeast(0) ?: 0
         )
-        EnhancedAIService.refreshAllServices(configManager.appContext)
+
+    suspend fun persistCurrentRequestQueueControlState() {
+        requestQueueSaveMutex.withLock {
+            val state = buildRequestQueueControlState()
+            val current = latestConfig
+            if (
+                state.requestLimitPerMinute == current.requestLimitPerMinute &&
+                    state.maxConcurrentRequests == current.maxConcurrentRequests
+            ) {
+                return@withLock
+            }
+            configManager.updateRequestQueueSettings(
+                configId = current.id,
+                requestLimitPerMinute = state.requestLimitPerMinute,
+                maxConcurrentRequests = state.maxConcurrentRequests
+            )
+            EnhancedAIService.refreshAllServices(configManager.appContext)
+        }
+    }
+
+    RegisterModelConfigSaveAction(
+        coordinator = saveCoordinator,
+        key = "request-queue:${config.id}"
+    ) { persistCurrentRequestQueueControlState() }
+
+    LaunchedEffect(
+        config.id,
+        config.apiProviderTypeId,
+        config.useMultipleApiKeys,
+        config.apiKeyPool
+    ) {
+        keyPoolProviderId = config.apiProviderTypeId
+        useApiKeyPool = config.useMultipleApiKeys
+        apiKeyPool = config.apiKeyPool
+    }
+    LaunchedEffect(config.id, config.requestLimitPerMinute) {
+        if ((requestLimitPerMinuteInput.toIntOrNull() ?: 0) != config.requestLimitPerMinute) {
+            requestLimitPerMinuteInput =
+                config.requestLimitPerMinute.takeIf { it > 0 }?.toString().orEmpty()
+        }
+    }
+    LaunchedEffect(config.id, config.maxConcurrentRequests) {
+        if ((maxConcurrentRequestsInput.toIntOrNull() ?: 0) != config.maxConcurrentRequests) {
+            maxConcurrentRequestsInput =
+                config.maxConcurrentRequests.takeIf { it > 0 }?.toString().orEmpty()
+        }
     }
 
     LaunchedEffect(config.id) {
         snapshotFlow {
-            RequestQueueControlState(
-                requestLimitPerMinute = requestLimitPerMinuteInput.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                maxConcurrentRequests = maxConcurrentRequestsInput.toIntOrNull()?.coerceAtLeast(0) ?: 0
-            )
+            buildRequestQueueControlState()
         }
             .drop(1)
             .debounce(700)
             .distinctUntilChanged()
-            .collectLatest { state ->
-                runCatching {
-                    persistRequestQueueControlState(state)
-                }.onFailure { e ->
+            .collect {
+                try {
+                    persistCurrentRequestQueueControlState()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
                     showNotification(localizedResources.getString(R.string.save_failed) + ": " + (e.message ?: ""))
                 }
             }
@@ -553,7 +617,7 @@ fun AdvancedSettingsSection(
 
                     OutlinedButton(
                         onClick = {
-                            exportFileLauncher.launch("api_keys.txt")
+                            showExportKeysConfirmDialog = true
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -605,6 +669,35 @@ fun AdvancedSettingsSection(
             },
             dismissButton = {
                 TextButton(onClick = { showClearPoolConfirmDialog = false }) {
+                    Text(stringResource(R.string.cancel_action))
+                }
+            }
+        )
+    }
+
+    if (showExportKeysConfirmDialog) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showExportKeysConfirmDialog = false },
+            title = { Text(stringResource(R.string.backup_model_config_warning_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.backup_model_config_warning_contains))
+                    Text(stringResource(R.string.backup_model_config_warning_api_key))
+                    Text(stringResource(R.string.backup_model_config_warning_tips))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExportKeysConfirmDialog = false
+                        exportFileLauncher.launch("api_keys.txt")
+                    }
+                ) {
+                    Text(stringResource(R.string.export_keys))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportKeysConfirmDialog = false }) {
                     Text(stringResource(R.string.cancel_action))
                 }
             }

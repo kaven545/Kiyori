@@ -115,6 +115,7 @@ class ToolRegistrationInventoryTest {
         catalog_read_tool_sources
         clear_active_character_card
         click_element
+        manage_conversation_plan
         close_all_virtual_displays
         close_terminal_session
         copy_file

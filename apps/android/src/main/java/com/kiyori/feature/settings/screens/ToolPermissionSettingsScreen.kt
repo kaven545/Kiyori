@@ -79,7 +79,7 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
     fun handlePermissionChange(toolName: String, newLevel: PermissionLevel) {
         val currentLevel = toolPermissions[toolName]
         if (currentLevel == newLevel) {
-            // If the tool is already in the target level, move it back to ASK
+            // 再次点击已显式设置的级别即清除覆盖，后端会回落到全局默认策略（ASK 与内置默认放行规则仍生效）。
             toolPermissions.remove(toolName)
             scope.launch {
                 toolPermissionSystem.clearToolPermission(toolName)
@@ -97,6 +97,7 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
         title = stringResource(R.string.kiyori_ai_settings_tool_permissions),
         onBack = navigateBack,
     ) { paddingValues ->
+        val toolsByLevel = groupToolPermissionsByLevel(toolPermissions)
         LazyColumn(
             modifier =
                 Modifier
@@ -106,8 +107,9 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
         item {
-            val allowCount = toolPermissions.count { it.value == PermissionLevel.ALLOW }
-            val forbidCount = toolPermissions.count { it.value == PermissionLevel.FORBID }
+            val allowCount = toolsByLevel[PermissionLevel.ALLOW].orEmpty().size
+            val askCount = toolsByLevel[PermissionLevel.ASK].orEmpty().size
+            val forbidCount = toolsByLevel[PermissionLevel.FORBID].orEmpty().size
             KiyoriSettingsSectionCard(
                 title = stringResource(R.string.global_permission_switch),
                 subtitle = stringResource(R.string.global_permission_switch_description),
@@ -117,6 +119,7 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
                 trailingHeader = {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val green = KiyoriSemanticTone.GREEN.resolveColors()
+                        val blue = KiyoriSemanticTone.BLUE.resolveColors()
                         val red = KiyoriSemanticTone.RED.resolveColors()
                         Surface(shape = KiyoriUiShapes.pill, color = green.container) {
                             Text(
@@ -125,6 +128,15 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = green.icon
+                            )
+                        }
+                        Surface(shape = KiyoriUiShapes.pill, color = blue.container) {
+                            Text(
+                                text = "~$askCount",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = blue.icon
                             )
                         }
                         Surface(shape = KiyoriUiShapes.pill, color = red.container) {
@@ -157,16 +169,25 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
             PermissionGroup(
                 level = PermissionLevel.ALLOW,
                 allTools = allTools,
-                toolsInLevel = toolPermissions.filterValues { it == PermissionLevel.ALLOW }.keys,
+                toolsInLevel = toolsByLevel[PermissionLevel.ALLOW].orEmpty(),
                 toolHandler = toolHandler,
                 onToolToggled = { toolName -> handlePermissionChange(toolName, PermissionLevel.ALLOW) }
             )
         }
         item {
             PermissionGroup(
+                level = PermissionLevel.ASK,
+                allTools = allTools,
+                toolsInLevel = toolsByLevel[PermissionLevel.ASK].orEmpty(),
+                toolHandler = toolHandler,
+                onToolToggled = { toolName -> handlePermissionChange(toolName, PermissionLevel.ASK) }
+            )
+        }
+        item {
+            PermissionGroup(
                 level = PermissionLevel.FORBID,
                 allTools = allTools,
-                toolsInLevel = toolPermissions.filterValues { it == PermissionLevel.FORBID }.keys,
+                toolsInLevel = toolsByLevel[PermissionLevel.FORBID].orEmpty(),
                 toolHandler = toolHandler,
                 onToolToggled = { toolName -> handlePermissionChange(toolName, PermissionLevel.FORBID) }
             )
@@ -174,6 +195,13 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
         }
     }
 }
+
+internal fun groupToolPermissionsByLevel(
+    overrides: Map<String, PermissionLevel>
+): Map<PermissionLevel, Set<String>> =
+    PermissionLevel.entries.associateWith { level ->
+        overrides.filterValues { it == level }.keys
+    }
 
 @Composable
 private fun PermissionGroup(

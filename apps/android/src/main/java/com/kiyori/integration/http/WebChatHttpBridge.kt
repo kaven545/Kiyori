@@ -86,6 +86,7 @@ import com.kiyori.platform.services.core.MAX_DISPLAY_PAGE_COUNT
 import com.kiyori.platform.services.core.resolveDisplayPageRanges
 import com.kiyori.feature.chat.webview.workspace.BoundedFileInputStream
 import com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity
+import com.kiyori.platform.services.core.AttachmentMarkupCodec
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.StructuredAssistantContentParser
@@ -2063,13 +2064,19 @@ class WebChatHttpBridge(
 
         val messageText = StringBuilder()
         var lastIndex = 0
-        matches.forEachIndexed { index, (matchResult, _) ->
+        matches.forEachIndexed { index, (matchResult, isPaired) ->
             val startIndex = matchResult.range.first
-            val id = matchResult.groupValues.getOrNull(1).orEmpty()
-            val fileName = matchResult.groupValues.getOrNull(2).orEmpty()
-            val mimeType = matchResult.groupValues.getOrNull(3).orEmpty()
+            val id = AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues.getOrNull(1).orEmpty())
+            val fileName = AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues.getOrNull(2).orEmpty())
+            val mimeType = AttachmentMarkupCodec.unescapeAttribute(matchResult.groupValues.getOrNull(3).orEmpty())
             val fileSize = matchResult.groupValues.getOrNull(4)?.toLongOrNull()
-            val attachmentContent = matchResult.groupValues.getOrNull(5)?.takeIf { it.isNotBlank() }
+            val attachmentContent =
+                matchResult.groupValues.getOrNull(5)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { value ->
+                        if (isPaired) AttachmentMarkupCodec.unescapeBody(value)
+                        else AttachmentMarkupCodec.unescapeAttribute(value)
+                    }
             val attachment = WebMessageAttachment(
                 id = id,
                 fileName = fileName,
@@ -2381,11 +2388,14 @@ class WebChatHttpBridge(
         val attachments = mutableListOf<WebMessageAttachment>()
 
         ChatMarkupRegex.attachmentDataTag.findAll(content).forEach { match ->
-            val id = match.groupValues.getOrNull(1).orEmpty()
-            val fileName = match.groupValues.getOrNull(2).orEmpty()
-            val mimeType = match.groupValues.getOrNull(3).orEmpty()
+            val id = AttachmentMarkupCodec.unescapeAttribute(match.groupValues.getOrNull(1).orEmpty())
+            val fileName = AttachmentMarkupCodec.unescapeAttribute(match.groupValues.getOrNull(2).orEmpty())
+            val mimeType = AttachmentMarkupCodec.unescapeAttribute(match.groupValues.getOrNull(3).orEmpty())
             val fileSize = match.groupValues.getOrNull(4)?.toLongOrNull()
-            val inlineContent = match.groupValues.getOrNull(5)?.takeIf { it.isNotBlank() }
+            val inlineContent =
+                match.groupValues.getOrNull(5)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(AttachmentMarkupCodec::unescapeBody)
             attachments += WebMessageAttachment(
                 id = id,
                 fileName = fileName,
@@ -2397,11 +2407,14 @@ class WebChatHttpBridge(
         }
 
         ChatMarkupRegex.attachmentDataSelfClosingTag.findAll(content).forEach { match ->
-            val id = match.groupValues.getOrNull(1).orEmpty()
-            val fileName = match.groupValues.getOrNull(2).orEmpty()
-            val mimeType = match.groupValues.getOrNull(3).orEmpty()
+            val id = AttachmentMarkupCodec.unescapeAttribute(match.groupValues.getOrNull(1).orEmpty())
+            val fileName = AttachmentMarkupCodec.unescapeAttribute(match.groupValues.getOrNull(2).orEmpty())
+            val mimeType = AttachmentMarkupCodec.unescapeAttribute(match.groupValues.getOrNull(3).orEmpty())
             val fileSize = match.groupValues.getOrNull(4)?.toLongOrNull()
-            val inlineContent = match.groupValues.getOrNull(5)?.takeIf { it.isNotBlank() }
+            val inlineContent =
+                match.groupValues.getOrNull(5)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(AttachmentMarkupCodec::unescapeAttribute)
             attachments += WebMessageAttachment(
                 id = id,
                 fileName = fileName,

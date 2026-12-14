@@ -96,7 +96,6 @@ import com.kiyori.platform.util.FileUtils
 import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.rememberPromptEditorState
 import java.io.BufferedReader
@@ -139,8 +138,6 @@ fun ModelPromptsSettingsScreen(
     val imageSavedMessage = stringResource(R.string.image_saved)
     val saveFailedMessage = stringResource(R.string.save_failed)
     var showTagSavedHighlight by remember { mutableStateOf(false) }
-    var showSaveSuccessMessage by remember { mutableStateOf(false) }
-    var showDuplicateSuccessMessage by remember { mutableStateOf(false) }
 
     // 管理器
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
@@ -154,6 +151,11 @@ fun ModelPromptsSettingsScreen(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
         }
+    }
+
+    fun showImportFailure(detail: String? = null) {
+        val title = localizedResources.getString(R.string.tavern_card_import_failed)
+        showMessage(if (detail.isNullOrBlank()) title else "$title\n$detail")
     }
 
     // 获取当前活跃目标（角色卡或群组）
@@ -188,9 +190,6 @@ fun ModelPromptsSettingsScreen(
     var showResetDefaultConfirm by remember { mutableStateOf(false) }
 
     // 酒馆角色卡导入相关状态
-    var showImportSuccessMessage by remember { mutableStateOf(false) }
-    var showImportErrorMessage by remember { mutableStateOf(false) }
-    var importErrorMessage by remember { mutableStateOf("") }
     var showChatManagementPrompt by remember { mutableStateOf(false) }
 
     var showExportModeDialog by remember { mutableStateOf(false) }
@@ -396,21 +395,20 @@ fun ModelPromptsSettingsScreen(
                     }
 
                     result.onSuccess {
-                        showImportSuccessMessage = true
+                        showMessage(localizedResources.getString(R.string.tavern_card_import_success))
                         refreshTrigger++
                     }.onFailure { exception ->
                         AppLogger.e("ModelPromptsSettings", "Failed to import character card", exception)
-                        importErrorMessage = localizedResources.getString(R.string.unknown_error)
-                        showImportErrorMessage = true
+                        showImportFailure(localizedResources.getString(R.string.unknown_error))
                     }
                 } catch (e: Exception) {
                     AppLogger.e("ModelPromptsSettings", "Failed to read character card file", e)
-                    importErrorMessage =
+                    showImportFailure(
                         localizedResources.getString(
                             R.string.file_read_error,
                             localizedResources.getString(R.string.unknown_error),
-                        )
-                    showImportErrorMessage = true
+                        ),
+                    )
                 }
             }
         }
@@ -493,20 +491,20 @@ fun ModelPromptsSettingsScreen(
 
             val result = characterCardManager.createCharacterCardFromTavernJson(jsonContent)
             result.onSuccess {
-                showImportSuccessMessage = true
+                showMessage(localizedResources.getString(R.string.tavern_card_import_success))
                 refreshTrigger++
             }.onFailure { exception ->
                 AppLogger.e("ColorQrImport", "Failed to import character card JSON", exception)
-                importErrorMessage = localizedResources.getString(R.string.unknown_error)
-                showImportErrorMessage = true
+                showImportFailure(localizedResources.getString(R.string.unknown_error))
             }
         } catch (e: Exception) {
             AppLogger.e("ColorQrImport", "Import failed", e)
-            importErrorMessage = localizedResources.getString(
-                R.string.file_read_error,
-                localizedResources.getString(R.string.unknown_error),
+            showImportFailure(
+                localizedResources.getString(
+                    R.string.file_read_error,
+                    localizedResources.getString(R.string.unknown_error),
+                ),
             )
-            showImportErrorMessage = true
         }
     }
 
@@ -706,7 +704,7 @@ fun ModelPromptsSettingsScreen(
                 showEditCharacterCardDialog = false
                 editingCharacterCard = null
                 editingOriginalName = null
-                showSaveSuccessMessage = true
+                showMessage(localizedResources.getString(R.string.save_successful))
                 refreshTrigger++
                 if (nameChanged) {
                     showChatManagementPrompt = true
@@ -739,7 +737,7 @@ fun ModelPromptsSettingsScreen(
                         promptContent = tag.promptContent,
                         tagType = tag.tagType
                     )
-                    showSaveSuccessMessage = true
+                    showMessage(localizedResources.getString(R.string.save_successful))
                 }
                 showEditTagDialog = false
             }
@@ -795,7 +793,7 @@ fun ModelPromptsSettingsScreen(
             val newCardId = characterCardManager.createCharacterCard(duplicatedCard)
             characterCardManager.cloneBindingsFromCharacterCard(card.id, newCardId)
             userPreferencesManager.saveCustomChatTitleForCharacterCard(newCardId, duplicatedCard.name.ifEmpty { null })
-            showDuplicateSuccessMessage = true
+            showMessage(localizedResources.getString(R.string.duplicate_successful))
             refreshTrigger++
         }
     }
@@ -822,7 +820,7 @@ fun ModelPromptsSettingsScreen(
                 showAddGroupCardDialog = false
                 showEditGroupCardDialog = false
                 editingGroupCard = null
-                showSaveSuccessMessage = true
+                showMessage(localizedResources.getString(R.string.save_successful))
                 refreshTrigger++
             }
         }
@@ -838,7 +836,7 @@ fun ModelPromptsSettingsScreen(
                     duplicatedName.ifEmpty { null }
                 )
             }
-            showDuplicateSuccessMessage = true
+            showMessage(localizedResources.getString(R.string.duplicate_successful))
             refreshTrigger++
         }
     }
@@ -1068,166 +1066,6 @@ fun ModelPromptsSettingsScreen(
                 }
             }
 
-            // 成功保存消息
-            if (showSaveSuccessMessage) {
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(1500)
-                    showSaveSuccessMessage = false
-                }
-
-                Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(12.dp),
-                    shape = KiyoriUiShapes.small,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                                    )
-                        ) {
-                            Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                            imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                                    )
-                        Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                            text = stringResource(R.string.save_successful),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
-                                    )
-                                }
-                            }
-                        }
-
-            // 创建副本成功消息
-            if (showDuplicateSuccessMessage) {
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(1500)
-                    showDuplicateSuccessMessage = false
-                }
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(12.dp),
-                    shape = KiyoriUiShapes.small,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.duplicate_successful),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-
-            // 导入成功消息
-            if (showImportSuccessMessage) {
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(2000)
-                    showImportSuccessMessage = false
-                }
-
-                Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(12.dp),
-                    shape = KiyoriUiShapes.small,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                        ) {
-                            Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FileDownload,
-                            contentDescription = null,
-                            tint = kiyoriIconColor(Icons.Outlined.FileDownload),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.tavern_card_import_success),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-
-            // 导入失败消息
-            if (showImportErrorMessage) {
-                LaunchedEffect(Unit) {
-                    kotlinx.coroutines.delay(3000)
-                    showImportErrorMessage = false
-                }
-
-                Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(12.dp),
-                    shape = KiyoriUiShapes.small,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    )
-                            ) {
-                                Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Error,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Column {
-                                    Text(
-                                text = stringResource(R.string.tavern_card_import_failed),
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (importErrorMessage.isNotBlank()) {
-                                Text(
-                                    text = importErrorMessage,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                        }
-                    }
-                }
-            }
         }
     }
 

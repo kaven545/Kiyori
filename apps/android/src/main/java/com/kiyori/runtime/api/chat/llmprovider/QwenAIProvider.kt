@@ -75,7 +75,9 @@ class QwenAIProvider(
         )
 
         // 使用更新后的JSONObject创建新的RequestBody
-        return createJsonRequestBody(jsonObject.toString())
+        return createJsonRequestBody(
+            ProviderToolCallIdentityContract.canonicalJsonText(jsonObject.toString())
+        )
     }
 
     private fun applyQwenReasoningSettings(
