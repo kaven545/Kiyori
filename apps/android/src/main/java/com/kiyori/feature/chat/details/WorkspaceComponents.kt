@@ -440,6 +440,8 @@ internal fun <T> WorkspaceTabs(
     selected: T,
     label: @Composable (T) -> String,
     badge: ((T) -> Boolean)? = null,
+    compact: Boolean = false,
+    showDivider: Boolean = true,
     select: (T) -> Unit,
 ) {
     val titles = options.map { label(it) }
@@ -447,7 +449,7 @@ internal fun <T> WorkspaceTabs(
     val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val horizontalPadding = 12.dp
+    val horizontalPadding = if (compact) 6.dp else 12.dp
     val textWidths =
         remember(titles, style, measurer, density) {
             with(density) {
@@ -493,7 +495,7 @@ internal fun <T> WorkspaceTabs(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (hasDot) {
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Box(
                             modifier = Modifier.size(6.dp).clip(CircleShape).background(colors.primary),
                         )
@@ -502,22 +504,29 @@ internal fun <T> WorkspaceTabs(
             }
         }
     }
+    val dividerContent: @Composable () -> Unit = {
+        if (showDivider) {
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val widestTab = (textWidths.max() + horizontalPadding * 2 + 10.dp).coerceAtLeast(52.dp)
+        val minWidth = if (compact) 44.dp else 52.dp
+        val extraWidth = if (compact) 6.dp else 10.dp
+        val widestTab = (textWidths.max() + horizontalPadding * 2 + extraWidth).coerceAtLeast(minWidth)
         if (widestTab * options.size <= maxWidth) {
             PrimaryTabRow(
                 selectedTabIndex = index,
                 containerColor = Color.Transparent,
-                divider = { HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f)) },
+                divider = dividerContent,
                 tabs = tabs,
             )
         } else {
             PrimaryScrollableTabRow(
                 selectedTabIndex = index,
-                edgePadding = 4.dp,
-                minTabWidth = 56.dp,
+                edgePadding = if (compact) 2.dp else 4.dp,
+                minTabWidth = if (compact) 46.dp else 56.dp,
                 containerColor = Color.Transparent,
-                divider = { HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f)) },
+                divider = dividerContent,
                 tabs = tabs,
             )
         }

@@ -85,8 +85,8 @@ class FileManagerStorageManagementTest {
     }
 
     @Test fun `default local directories keep stable workspace ids and renamed labels`() {
-        val android = FileManagerStorageEntry("Android 默认目录", "/original", category = "本地", isDefaultDirectory = true)
-        val linuxDir = FileManagerStorageEntry("Linux 默认目录", "/workspace", "linux", category = "本地", isDefaultDirectory = true)
+        val android = FileManagerStorageEntry("Android 工作区", "/original", category = "本地", isDefaultDirectory = true)
+        val linuxDir = FileManagerStorageEntry("Linux 工作区", "/workspace", "linux", category = "本地", isDefaultDirectory = true)
         assertEquals("default-workspace", android.storageId)
         assertEquals("linux-workspace", linuxDir.storageId)
         assertTrue(android.isDefaultWorkspace)

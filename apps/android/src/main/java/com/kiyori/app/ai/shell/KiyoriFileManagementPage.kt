@@ -101,8 +101,8 @@ internal fun kiyoriFileStorageRowItems(
 ): List<KiyoriFileStorageRowItem> {
     val internalEntry = FileManagerStorageEntry("内部存储", internalStoragePath)
     val linuxEntry = FileManagerStorageEntry("Linux", "/", environment = "linux")
-    val androidWorkspace = FileManagerStorageEntry("Android 默认目录", androidWorkspacePath, category = "本地", isDefaultDirectory = true)
-    val linuxWorkspace = FileManagerStorageEntry("Linux 默认目录", linuxWorkspacePath, environment = "linux", category = "本地", isDefaultDirectory = true)
+    val androidWorkspace = FileManagerStorageEntry("Android 工作区", androidWorkspacePath, category = "本地", isDefaultDirectory = true)
+    val linuxWorkspace = FileManagerStorageEntry("Linux 工作区", linuxWorkspacePath, environment = "linux", category = "本地", isDefaultDirectory = true)
     return listOf(
         KiyoriFileStorageRowItem(
             KiyoriFileStorageKind.INTERNAL, internalEntry.title, internalEntry.path,
@@ -113,11 +113,11 @@ internal fun kiyoriFileStorageRowItems(
             linuxEntry.environment, linuxEntry.storageId, fixed = false,
         ),
         KiyoriFileStorageRowItem(
-            KiyoriFileStorageKind.ANDROID_WORKSPACE, "Android 默认目录", androidWorkspace.path,
+            KiyoriFileStorageKind.ANDROID_WORKSPACE, "Android 工作区", androidWorkspace.path,
             androidWorkspace.environment, androidWorkspace.storageId, fixed = false,
         ),
         KiyoriFileStorageRowItem(
-            KiyoriFileStorageKind.LINUX_WORKSPACE, "Linux 默认目录", linuxWorkspace.path,
+            KiyoriFileStorageKind.LINUX_WORKSPACE, "Linux 工作区", linuxWorkspace.path,
             linuxWorkspace.environment, linuxWorkspace.storageId, fixed = false,
         ),
         KiyoriFileStorageRowItem(

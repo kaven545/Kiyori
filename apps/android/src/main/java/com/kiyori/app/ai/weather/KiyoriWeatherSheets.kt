@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.AcUnit
@@ -100,7 +98,7 @@ internal fun KiyoriWeatherDetailSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
@@ -132,7 +130,7 @@ internal fun KiyoriWeatherDetailSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Hero 概览卡
@@ -372,152 +370,146 @@ internal fun KiyoriWeatherSettingsSheet(
                 }
             },
         ) {
-            LazyColumn(
+            // KiyoriDrawerScaffold 默认已提供 verticalScroll + 右侧拉链，此处直接排布区块，禁止嵌套 LazyColumn。
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item("mode") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("定位方式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            WeatherModeButton(
-                                title = "自动定位",
-                                subtitle = "多源定位 + IP 兜底",
-                                selected = config.mode == KiyoriWeatherLocationMode.AUTO,
-                                icon = Icons.Outlined.MyLocation,
-                                onClick = {
-                                    repository.setAutoLocation()
-                                    if (!repository.hasLocationPermission()) {
-                                        onRequestLocationPermission()
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            WeatherModeButton(
-                                title = "手动城市",
-                                subtitle = config.manualCity?.name ?: "在下方搜索或选择",
-                                selected = config.mode == KiyoriWeatherLocationMode.MANUAL,
-                                icon = Icons.Outlined.LocationOn,
-                                onClick = {
-                                    config.manualCity?.let { repository.selectManualCity(it) }
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-
-                item("search") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("搜索并指定城市（免定位权限）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        KiyoriOutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = { Text("输入城市名（如 杭州、深圳、Tokyo）") },
-                            leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
-                            trailingIcon = {
-                                if (searching) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Outlined.Close, "清空", modifier = Modifier.size(18.dp))
-                                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("定位方式", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WeatherModeButton(
+                            title = "自动定位",
+                            subtitle = "多源定位 + IP 兜底",
+                            selected = config.mode == KiyoriWeatherLocationMode.AUTO,
+                            icon = Icons.Outlined.MyLocation,
+                            onClick = {
+                                repository.setAutoLocation()
+                                if (!repository.hasLocationPermission()) {
+                                    onRequestLocationPermission()
                                 }
                             },
+                            modifier = Modifier.weight(1f),
+                        )
+                        WeatherModeButton(
+                            title = "手动城市",
+                            subtitle = config.manualCity?.name ?: "在下方搜索或选择",
+                            selected = config.mode == KiyoriWeatherLocationMode.MANUAL,
+                            icon = Icons.Outlined.LocationOn,
+                            onClick = {
+                                config.manualCity?.let { repository.selectManualCity(it) }
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("搜索并指定城市（免定位权限）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    KiyoriOutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("输入城市名（如 杭州、深圳、Tokyo）") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                        trailingIcon = {
+                            if (searching) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Outlined.Close, "清空", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                    )
+                }
+
                 if (searchQuery.isNotBlank()) {
                     if (searchResults.isEmpty() && !searching) {
-                        item("no_results") {
-                            Text(
-                                text = "未找到匹配城市，请尝试更短的城市名或拼音。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = "未找到匹配城市，请尝试更短的城市名或拼音。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else {
-                        items(searchResults, key = { "${it.name}_${it.latitude}_${it.longitude}" }) { city ->
-                            Surface(
-                                onClick = {
-                                    repository.selectManualCity(city)
-                                    onDismiss()
-                                },
-                                shape = KiyoriUiShapes.control,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            searchResults.forEach { city ->
+                                Surface(
+                                    onClick = {
+                                        repository.selectManualCity(city)
+                                        dismissDrawer()
+                                    },
+                                    shape = KiyoriUiShapes.control,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 ) {
-                                    Icon(Icons.Outlined.LocationOn, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(city.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                        if (city.displaySubtitle.isNotBlank()) {
-                                            Text(
-                                                city.displaySubtitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.LocationOn, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(city.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                            if (city.displaySubtitle.isNotBlank()) {
+                                                Text(
+                                                    city.displaySubtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                         }
+                                        Text("选择", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
-                                    Text("选择", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
                     }
                 } else {
                     if (config.savedCities.isNotEmpty()) {
-                        item("saved_cities") {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("常用城市", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    config.savedCities.forEach { city ->
-                                        val isCurrent = config.mode == KiyoriWeatherLocationMode.MANUAL && config.manualCity?.name == city.name
-                                        Surface(
-                                            onClick = {
-                                                repository.selectManualCity(city)
-                                                onDismiss()
-                                            },
-                                            shape = KiyoriUiShapes.control,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                            border = BorderStroke(
-                                                width = if (isCurrent) 1.dp else 0.5.dp,
-                                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                            ),
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("常用城市", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                config.savedCities.forEach { city ->
+                                    val isCurrent = config.mode == KiyoriWeatherLocationMode.MANUAL && config.manualCity?.name == city.name
+                                    Surface(
+                                        onClick = {
+                                            repository.selectManualCity(city)
+                                            dismissDrawer()
+                                        },
+                                        shape = KiyoriUiShapes.control,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            width = if (isCurrent) 1.dp else 0.5.dp,
+                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Text(
-                                                    text = city.name,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Icon(
-                                                    Icons.Outlined.Close,
-                                                    contentDescription = "移除${city.name}",
-                                                    modifier = Modifier
-                                                        .size(16.dp)
-                                                        .clickable { repository.removeSavedCity(city) },
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
+                                            Text(
+                                                text = city.name,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Icon(
+                                                Icons.Outlined.Close,
+                                                contentDescription = "移除${city.name}",
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clickable { repository.removeSavedCity(city) },
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
                                     }
                                 }
@@ -525,87 +517,83 @@ internal fun KiyoriWeatherSettingsSheet(
                         }
                     }
 
-                    item("hot_cities") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("热门城市直选（离线可用）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                KIYORI_OFFLINE_CITIES.take(12).forEach { city ->
-                                    val isCurrent = config.mode == KiyoriWeatherLocationMode.MANUAL && config.manualCity?.name == city.name
-                                    Surface(
-                                        onClick = {
-                                            repository.selectManualCity(city)
-                                            onDismiss()
-                                        },
-                                        shape = KiyoriUiShapes.control,
-                                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(
-                                            width = if (isCurrent) 1.dp else 0.5.dp,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-                                        ),
-                                    ) {
-                                        Text(
-                                            text = city.name.removeSuffix("市"),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                        )
-                                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("热门城市直选（离线可用）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            KIYORI_OFFLINE_CITIES.take(12).forEach { city ->
+                                val isCurrent = config.mode == KiyoriWeatherLocationMode.MANUAL && config.manualCity?.name == city.name
+                                Surface(
+                                    onClick = {
+                                        repository.selectManualCity(city)
+                                        dismissDrawer()
+                                    },
+                                    shape = KiyoriUiShapes.control,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        width = if (isCurrent) 1.dp else 0.5.dp,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                    ),
+                                ) {
+                                    Text(
+                                        text = city.name.removeSuffix("市"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                item("unit_and_diag") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("温度单位", style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WeatherUnitPill("°C 摄氏", !config.useFahrenheit) { repository.setUseFahrenheit(false) }
-                                WeatherUnitPill("°F 华氏", config.useFahrenheit) { repository.setUseFahrenheit(true) }
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("温度单位", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WeatherUnitPill("°C 摄氏", !config.useFahrenheit) { repository.setUseFahrenheit(false) }
+                            WeatherUnitPill("°F 华氏", config.useFahrenheit) { repository.setUseFahrenheit(true) }
                         }
-                        Surface(
-                            onClick = { showDiagnostics = !showDiagnostics },
-                            shape = KiyoriUiShapes.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
+                    }
+                    Surface(
+                        onClick = { showDiagnostics = !showDiagnostics },
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
+                            Text(
+                                text = if (showDiagnostics) "收起获取诊断" else "查看天气获取诊断",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            if (showDiagnostics) {
                                 Text(
-                                    text = if (showDiagnostics) "收起获取诊断" else "查看天气获取诊断",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    text = "定位来源：${diagnostics.locationSource.ifBlank { "尚未定位" }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if (showDiagnostics) {
+                                Text(
+                                    text = "天气源：${diagnostics.weatherSource.ifBlank { "尚未拉取" }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                diagnostics.lastErrorDetail?.takeIf { it.isNotBlank() }?.let { err ->
                                     Text(
-                                        text = "定位来源：${diagnostics.locationSource.ifBlank { "尚未定位" }}",
+                                        text = "最近异常：$err",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MaterialTheme.colorScheme.error,
                                     )
-                                    Text(
-                                        text = "天气源：${diagnostics.weatherSource.ifBlank { "尚未拉取" }}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    diagnostics.lastErrorDetail?.takeIf { it.isNotBlank() }?.let { err ->
-                                        Text(
-                                            text = "最近异常：$err",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
                                 }
                             }
                         }

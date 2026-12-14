@@ -53,7 +53,12 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEntry>, preferences: FileManagerPreferences,
     settings: FileManagerSettings, onBack: () -> Unit, onOpen: (KiyoriFileHomeEntry) -> Unit,
     storageExtras: @Composable () -> Unit) {
-    val title = when (group) { "types" -> "文件类型"; "quick" -> "快捷访问"; else -> "存储位置" }
+    val title = when (group) {
+        "types" -> "文件类型"
+        "quick" -> "快捷访问"
+        "ai_projects" -> "AI 项目"
+        else -> "存储位置"
+    }
     val layout = settings.homeLayout(group)
     val ids = entries.map { it.id }
     var draft by remember { mutableStateOf<FileManagerHomeLayout?>(null) }
@@ -89,7 +94,7 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     }
     LazyColumn(state = listState, modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item("hint") { Text(if (group == "storage") "长按条目拖动排序，松手自动保存。"
+        item("hint") { Text(if (group == "storage" || group == "ai_projects") "长按条目拖动排序，切换开关控制是否在首页显示，松手自动保存。"
             else "长按条目拖动排序；首页显示前 8 个已开启入口。",
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -124,7 +129,8 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                         Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
                             Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            entry.shortcut?.let { Text(it.target, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            val subtitle = entry.shortcut?.target ?: entry.detail.takeIf { group == "ai_projects" && it.isNotBlank() }
+                            subtitle?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }

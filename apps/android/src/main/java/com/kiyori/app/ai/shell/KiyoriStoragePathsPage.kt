@@ -130,26 +130,26 @@ internal fun KiyoriStoragePathsPage(
                 }
                 item(key = "storage_workspaces") {
                     KiyoriSettingsGroupSection(
-                        title = "默认工作目录（项目外对话 & AI 产物）",
+                        title = "工作区目录（项目外对话 & AI 产物）",
                         description = "项目内对话始终优先使用项目目录；项目外对话、新建模板、AI 默认产物与文件管理器工作区入口统一共用以下目录。",
                     ) {
                         StoragePathRow(
-                            title = "Android 默认工作目录",
+                            title = "Android 工作区",
                             path = androidWorkspaceDisplay,
                             icon = Icons.Outlined.Workspaces,
                             iconTone = KiyoriSemanticTone.PURPLE,
                             badge = if (androidWorkspaceDisplay == defaults.android) "默认" else "自定义",
-                            onCopy = { copyPath("Android 默认工作目录", androidWorkspaceDisplay) },
+                            onCopy = { copyPath("Android 工作区", androidWorkspaceDisplay) },
                             onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
                         )
                         KiyoriSettingsDivider()
                         StoragePathRow(
-                            title = "Linux 默认工作目录",
+                            title = "Linux 工作区",
                             path = linuxWorkspaceDisplay,
                             icon = Icons.Outlined.Terminal,
                             iconTone = KiyoriSemanticTone.GREEN,
                             badge = if (linuxWorkspaceDisplay == defaults.linux) "默认" else "自定义",
-                            onCopy = { copyPath("Linux 默认工作目录", linuxWorkspaceDisplay) },
+                            onCopy = { copyPath("Linux 工作区", linuxWorkspaceDisplay) },
                             onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
                         )
                     }

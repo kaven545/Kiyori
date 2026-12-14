@@ -139,9 +139,28 @@ internal fun KiyoriFileManagementPage(
     val workspaceRepo = remember(context) {
         runCatching { ConversationWorkspaceRepository(AppDatabase.getDatabase(context)) }.getOrNull()
     }
-    val aiProjects by remember(workspaceRepo) {
+    val apiPreferences = remember(context) { ApiPreferences.getInstance(context) }
+    val savedProjectOrder by remember(apiPreferences) {
+        apiPreferences.projectOrderFlow
+    }.collectAsState(initial = emptyList())
+    val pinnedProjectIds by remember(apiPreferences) {
+        apiPreferences.pinnedProjectIdsFlow
+    }.collectAsState(initial = emptySet())
+    val rawAiProjects by remember(workspaceRepo) {
         workspaceRepo?.projects?.observeProjectsWithFolders() ?: kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial = emptyList())
+    val aiProjects = remember(rawAiProjects, savedProjectOrder, pinnedProjectIds) {
+        if (rawAiProjects.size <= 1) rawAiProjects
+        else {
+            val orderIdx = savedProjectOrder.withIndex().associate { (i, id) -> id to i }
+            val fallbackIdx = rawAiProjects.withIndex().associate { (i, p) -> p.project.projectId to i }
+            rawAiProjects.sortedWith(
+                compareByDescending<ProjectWithFolders> { it.project.projectId in pinnedProjectIds }
+                    .thenBy { orderIdx[it.project.projectId] ?: Int.MAX_VALUE }
+                    .thenBy { fallbackIdx[it.project.projectId] ?: Int.MAX_VALUE }
+            )
+        }
+    }
     var pickingProjectFolders by remember { mutableStateOf<ProjectWithFolders?>(null) }
     val unifiedDefaultRoots = remember(context, settings.defaultWorkspacePath, settings.linuxWorkspacePath) {
         runCatching { KiyoriArtifactStoragePolicy.roots(context) }.getOrNull()
@@ -190,6 +209,48 @@ internal fun KiyoriFileManagementPage(
             KiyoriFileStorageKind.RECYCLE_BIN -> recycleLabel
             else -> ""
         }, kiyoriFileStorageIcon(it.kind), kiyoriFileStorageTone(it.kind)) }
+    val aiProjectEntries = remember(aiProjects) {
+        val projectTones = listOf(
+            KiyoriSemanticTone.BLUE,
+            KiyoriSemanticTone.PURPLE,
+            KiyoriSemanticTone.CYAN,
+            KiyoriSemanticTone.ORANGE,
+            KiyoriSemanticTone.PINK,
+            KiyoriSemanticTone.GREEN,
+        )
+        aiProjects.map { project ->
+            val primaryFolder = project.folders.firstOrNull()?.path.orEmpty()
+            val isLinux = primaryFolder.isNotEmpty() &&
+                WorkspaceEnvironment.isLinux(WorkspaceEnvironment.inferForPath(primaryFolder))
+            val detail = when {
+                project.folders.size > 1 -> "共 ${project.folders.size} 个目录"
+                primaryFolder.isNotBlank() -> primaryFolder.substringAfterLast('/').ifBlank { primaryFolder }
+                else -> "未配置目录"
+            }
+            val toneIndex = (project.project.projectId.hashCode() and Int.MAX_VALUE) % projectTones.size
+            KiyoriFileHomeEntry(
+                id = project.project.projectId,
+                title = project.project.title,
+                detail = detail,
+                icon = if (isLinux) Icons.Outlined.Terminal else Icons.Outlined.FolderSpecial,
+                tone = projectTones[toneIndex],
+            )
+        }
+    }
+    fun openAiProject(projectId: String) {
+        if (opening) return
+        val project = aiProjects.firstOrNull { it.project.projectId == projectId } ?: return
+        val folders = project.folders
+        if (folders.size == 1) {
+            val target = folders.first().path
+            onOpenFileManagerLocation(
+                target,
+                WorkspaceEnvironment.inferForPath(target),
+            )
+        } else if (folders.size > 1) {
+            pickingProjectFolders = project
+        }
+    }
     fun openQuick(entry: FileManagerHomeShortcut) {
         if (opening) return
         opening = true
@@ -226,11 +287,13 @@ internal fun KiyoriFileManagementPage(
     fun resolveGroupEntries(group: String): List<KiyoriFileHomeEntry> = when (group) {
         "types" -> types
         "quick" -> quick
+        "ai_projects" -> aiProjectEntries
         else -> locations
     }
     fun resolveGroupTitle(group: String): String = when (group) {
         "types" -> "文件类型"
         "quick" -> "快捷访问"
+        "ai_projects" -> "AI 项目"
         else -> "存储位置"
     }
     fun resolveGroupSettings(group: String): FileManagerSettings =
@@ -239,6 +302,7 @@ internal fun KiyoriFileManagementPage(
         when (group) {
             "types" -> onOpenCategory(FileManagerCategory.valueOf(entry.id))
             "quick" -> entry.shortcut?.let(::openQuick)
+            "ai_projects" -> openAiProject(entry.id)
             else -> openLocation(entry.id)
         }
     }
@@ -246,7 +310,7 @@ internal fun KiyoriFileManagementPage(
         Surface(modifier.fillMaxSize(), color = if (page == "search") MaterialTheme.colorScheme.surface
             else LocalKiyoriSettingsColors.current.pageBackground) {
             // 管理页自行绘制顶部安全区，避免外层先留出灰色状态栏；首页与搜索保留原 inset 契约。
-            val managing = page in setOf("types", "quick", "storage")
+            val managing = page in setOf("types", "quick", "storage", "ai_projects")
             val browsingShortcut = page?.startsWith("files:") == true || page?.startsWith("quick-files:") == true
             Column(Modifier.fillMaxSize().windowInsetsPadding(if (page == "search" || browsingShortcut) WindowInsets(0, 0, 0, 0) else if (managing)
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
@@ -282,12 +346,18 @@ internal fun KiyoriFileManagementPage(
                 } else when (page) {
                     "search" -> if (manager != null) KiyoriFileSearchPage(manager, active, { onPage(null) },
                         onOpenSettings, onOpenFileManagerLocation, onOpenBrowserUrl, onOpenAiDialogue, onOpenBrowser)
-                    "types", "quick", "storage" -> {
-                        val entries = when (page) { "types" -> types; "quick" -> quick; else -> locations }
+                    "types", "quick", "storage", "ai_projects" -> {
+                        val entries = when (page) {
+                            "types" -> types
+                            "quick" -> quick
+                            "ai_projects" -> aiProjectEntries
+                            else -> locations
+                        }
                         key(page) { KiyoriFileHomeManager(page, entries, preferences, homeSettings, { onPage(null) },
                             onOpen = { entry -> when (page) {
                                 "types" -> onOpenCategory(FileManagerCategory.valueOf(entry.id))
                                 "quick" -> entry.shortcut?.let(::openQuick)
+                                "ai_projects" -> openAiProject(entry.id)
                                 else -> openLocation(entry.id)
                             } }, storageExtras = {
                                 KiyoriFileStorageCapacityCard(capacity) { capacityRefresh++ }
@@ -342,23 +412,19 @@ internal fun KiyoriFileManagementPage(
                                     listLayout = true,
                                 )
                             }
-                            if (aiProjects.isNotEmpty()) {
+                            if (aiProjectEntries.isNotEmpty()) {
                                 item("ai_projects") {
-                                    FileHomeAiProjectsSection(
-                                        projects = aiProjects,
+                                    FileHomeSection(
+                                        title = "AI 项目",
+                                        group = "ai_projects",
+                                        entries = aiProjectEntries,
+                                        settings = settings,
+                                        limit = Int.MAX_VALUE,
+                                        onPage = onPage,
+                                        onOpen = { openAiProject(it.id) },
+                                        onLongClick = { menuTarget = "ai_projects:${it.id}" },
                                         enabled = !opening,
-                                        onOpenProject = { project ->
-                                            val folders = project.folders
-                                            if (folders.size == 1) {
-                                                val target = folders.first().path
-                                                onOpenFileManagerLocation(
-                                                    target,
-                                                    WorkspaceEnvironment.inferForPath(target),
-                                                )
-                                            } else if (folders.size > 1) {
-                                                pickingProjectFolders = project
-                                            }
-                                        },
+                                        listLayout = true,
                                     )
                                 }
                             }
@@ -971,108 +1037,4 @@ internal fun FileHomeEntryIcon(
         toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
         colorsOverride = customColors,
     )
-}
-
-@Composable
-private fun FileHomeAiProjectsSection(
-    projects: List<ProjectWithFolders>,
-    enabled: Boolean,
-    onOpenProject: (ProjectWithFolders) -> Unit,
-) {
-    KiyoriSettingsGroupCard(Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "AI 项目",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = "${projects.size} 个项目",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            projects.forEachIndexed { index, project ->
-                val primaryFolder = project.folders.firstOrNull()?.path.orEmpty()
-                val isLinux = primaryFolder.isNotEmpty() &&
-                    WorkspaceEnvironment.isLinux(WorkspaceEnvironment.inferForPath(primaryFolder))
-                val detail = when {
-                    project.folders.size > 1 -> "共 ${project.folders.size} 个目录 · $primaryFolder"
-                    primaryFolder.isNotBlank() -> primaryFolder
-                    else -> "未配置目录"
-                }
-                val tone = when (index % 4) {
-                    0 -> KiyoriSemanticTone.BLUE
-                    1 -> KiyoriSemanticTone.PURPLE
-                    2 -> KiyoriSemanticTone.GREEN
-                    else -> KiyoriSemanticTone.ORANGE
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(KiyoriUiShapes.control)
-                        .clickable(enabled = enabled && project.folders.isNotEmpty()) {
-                            onOpenProject(project)
-                        }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    KiyoriSemanticIconBadge(
-                        imageVector = if (isLinux) Icons.Outlined.Terminal else Icons.Outlined.FolderSpecial,
-                        tone = tone,
-                        contentDescription = null,
-                        containerSize = 32.dp,
-                        iconSize = 18.dp,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = project.project.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                if (index < projects.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 48.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    )
-                }
-            }
-        }
-    }
 }

@@ -1,6 +1,7 @@
 package com.kiyori.feature.chat.components
 
 import com.ai.assistance.operit.data.model.ChatHistory
+import com.kiyori.data.agent.ProjectCardSummary
 import com.kiyori.data.model.DEFAULT_AI_HISTORY_GROUP
 import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
 import com.kiyori.data.model.PHOTO_AI_HISTORY_GROUP
@@ -209,5 +210,58 @@ class ChatHistoryPresentationTest {
         assertFalse(isHistorySectionExpanded("folder", collapsed, "  "))
         assertTrue(isHistorySectionExpanded("other", collapsed, ""))
         assertEquals(setOf("folder"), collapsed)
+    }
+
+    @Test fun groupOrderPersistsCustomFolderOrderingAndAppendsNewFolders() {
+        val items = historyFolderItems(
+            histories = listOf(chat("c1", "alpha"), chat("c2", "beta"), chat("c3", null)),
+            binding = null,
+            scope = ChatGroupScope.All,
+            collapsed = emptySet(),
+            query = "",
+            groupOrder = listOf("beta", DEFAULT_AI_HISTORY_GROUP),
+        )
+        val headers = items.filterIsInstance<HistoryListItem.Header>().map { it.name }
+        assertEquals(listOf("beta", DEFAULT_AI_HISTORY_GROUP, "alpha"), headers)
+
+        val movedUp = reorderNamesByMove(headers, listOf("beta", DEFAULT_AI_HISTORY_GROUP, "hiddenGroup"), "alpha", HistoryMenuMove.UP)
+        assertEquals(listOf("beta", "alpha", DEFAULT_AI_HISTORY_GROUP, "hiddenGroup"), movedUp)
+
+        val movedBottom = reorderNamesByMove(headers, emptyList(), "beta", HistoryMenuMove.BOTTOM)
+        assertEquals(listOf(DEFAULT_AI_HISTORY_GROUP, "alpha", "beta"), movedBottom)
+        assertNull(reorderNamesByMove(headers, emptyList(), "beta", HistoryMenuMove.UP))
+    }
+
+    @Test fun projectOrderRespectsPinnedBucketAndSavedOrder() {
+        fun project(id: String) = ProjectCardSummary(
+            projectId = id,
+            title = id,
+            description = "",
+            createdAt = 1L,
+            updatedAt = 1L,
+            chatCount = 0,
+            folderCount = 1,
+        )
+        val cards = listOf(project("p1"), project("p2"), project("p3"), project("p4"))
+        val ordered = sortProjectsByPinAndOrder(
+            cards = cards,
+            savedOrder = listOf("p3", "p1", "p4", "p2"),
+            pinnedIds = setOf("p2", "p4"),
+        )
+        assertEquals(listOf("p4", "p2", "p3", "p1"), ordered.map { it.projectId })
+
+        val movedPinned = computeProjectMenuOrder(
+            orderedCards = ordered,
+            savedOrder = listOf("p3", "p1", "p4", "p2"),
+            pinnedIds = setOf("p2", "p4"),
+            targetProjectId = "p2",
+            direction = HistoryMenuMove.UP,
+        )
+        assertEquals(listOf("p2", "p4", "p3", "p1"), movedPinned)
+
+        // 置顶桶首项不可继续上移，普通桶末项不可继续下移或置底
+        assertNull(computeProjectMenuOrder(ordered, emptyList(), setOf("p2", "p4"), "p4", HistoryMenuMove.UP))
+        assertNull(computeProjectMenuOrder(ordered, emptyList(), setOf("p2", "p4"), "p1", HistoryMenuMove.DOWN))
+        assertNull(computeProjectMenuOrder(ordered, emptyList(), setOf("p2", "p4"), "p1", HistoryMenuMove.BOTTOM))
     }
 }

@@ -26,6 +26,46 @@ internal sealed interface HistoryListItem {
     data class Item(val history: ChatHistory) : HistoryListItem
 }
 
+/** 按持久化的自定义顺序排列分组名，未收录的新分组按默认顺序追加在末尾。 */
+internal fun applyHistoryGroupOrder(
+    defaultNames: List<String>,
+    savedOrder: List<String>,
+): List<String> {
+    if (savedOrder.isEmpty() || defaultNames.size <= 1) return defaultNames
+    val present = defaultNames.toSet()
+    val ordered = savedOrder.filter { it in present }
+    val remaining = defaultNames.filterNot { it in ordered.toSet() }
+    return (ordered + remaining).distinct()
+}
+
+/** 在指定分组名列表中移动单个条目，并返回可用于持久化合并的完整顺序。 */
+internal fun reorderNamesByMove(
+    visibleNames: List<String>,
+    savedOrder: List<String>,
+    targetName: String,
+    move: HistoryMenuMove,
+): List<String>? {
+    val idx = visibleNames.indexOf(targetName)
+    if (idx < 0 || visibleNames.size <= 1) return null
+    val targetIdx = when (move) {
+        HistoryMenuMove.UP -> (idx - 1).takeIf { it >= 0 } ?: return null
+        HistoryMenuMove.DOWN -> (idx + 1).takeIf { it <= visibleNames.lastIndex } ?: return null
+        HistoryMenuMove.BOTTOM -> visibleNames.lastIndex.takeIf { it > idx } ?: return null
+    }
+    val nextVisible = visibleNames.toMutableList().apply { add(targetIdx, removeAt(idx)) }
+    return mergeVisibleOrderWithSaved(nextVisible, savedOrder)
+}
+
+/** 将可见顺序合并回完整持久化顺序（保留当前不可见但已保存的分组位置，避免搜索或切换角色卡时丢弃其他分组顺序）。 */
+internal fun mergeVisibleOrderWithSaved(
+    reorderedVisible: List<String>,
+    savedOrder: List<String>,
+): List<String> {
+    val visibleSet = reorderedVisible.toSet()
+    val hiddenSaved = savedOrder.filterNot { it in visibleSet }
+    return (reorderedVisible + hiddenSaved).distinct()
+}
+
 /** 分组头与实际聊天共用同一扁平序列，保证 LazyColumn 与拖拽索引一致。 */
 internal fun historyFolderItems(
     histories: List<ChatHistory>,
@@ -33,15 +73,17 @@ internal fun historyFolderItems(
     scope: ChatGroupScope?,
     collapsed: Set<String>,
     query: String,
+    groupOrder: List<String> = emptyList(),
 ): List<HistoryListItem> {
     val groups = histories.groupBy { chatHistoryDisplayGroup(it.group) }
-    val names = buildList {
+    val defaultNames = buildList {
         val showEmptyDefaultFolder = binding == null && query.isBlank()
         if (showEmptyDefaultFolder || DEFAULT_AI_HISTORY_GROUP in groups) add(DEFAULT_AI_HISTORY_GROUP)
         // 专用来源分类按当前可见历史出现，删除最后一条或筛选无结果后不保留空文件夹。
         if (FLOATING_QUESTION_HISTORY_GROUP in groups) add(FLOATING_QUESTION_HISTORY_GROUP)
         addAll(groups.keys.filter { it != DEFAULT_AI_HISTORY_GROUP && it != FLOATING_QUESTION_HISTORY_GROUP })
     }
+    val names = applyHistoryGroupOrder(defaultNames, groupOrder)
     return names.flatMap { name ->
         val members = groups[name].orEmpty()
         val key = historyGroupKey(binding, name)

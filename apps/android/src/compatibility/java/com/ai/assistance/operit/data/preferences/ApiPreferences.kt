@@ -194,6 +194,15 @@ class ApiPreferences private constructor(private val context: Context) {
         // Key for skill order (list of skill names)
         val SKILL_ORDER_JSON = stringPreferencesKey("skill_order_json")
 
+        // Key for chat history folder/group order (list of display group names)
+        val CHAT_HISTORY_GROUP_ORDER_JSON = stringPreferencesKey("chat_history_group_order_json")
+
+        // Key for AI project display order (list of project IDs)
+        val PROJECT_ORDER_JSON = stringPreferencesKey("project_order_json")
+
+        // Key for pinned AI project IDs (list of project IDs)
+        val PINNED_PROJECT_IDS_JSON = stringPreferencesKey("pinned_project_ids_json")
+
         // Key for Disable Stream Output
         val DISABLE_STREAM_OUTPUT = booleanPreferencesKey("disable_stream_output")
 
@@ -502,6 +511,33 @@ class ApiPreferences private constructor(private val context: Context) {
             }.getOrElse { emptyList() }
         }
 
+    // Flow for chat history group/folder order
+    val chatHistoryGroupOrderFlow: Flow<List<String>> =
+        context.apiDataStore.data.map { preferences ->
+            val json = preferences[CHAT_HISTORY_GROUP_ORDER_JSON] ?: DEFAULT_TOOL_PROMPT_ORDER_JSON
+            runCatching {
+                Json.decodeFromString<List<String>>(json)
+            }.getOrElse { emptyList() }
+        }
+
+    // Flow for AI project order
+    val projectOrderFlow: Flow<List<String>> =
+        context.apiDataStore.data.map { preferences ->
+            val json = preferences[PROJECT_ORDER_JSON] ?: DEFAULT_TOOL_PROMPT_ORDER_JSON
+            runCatching {
+                Json.decodeFromString<List<String>>(json)
+            }.getOrElse { emptyList() }
+        }
+
+    // Flow for pinned AI project IDs
+    val pinnedProjectIdsFlow: Flow<Set<String>> =
+        context.apiDataStore.data.map { preferences ->
+            val json = preferences[PINNED_PROJECT_IDS_JSON] ?: DEFAULT_TOOL_PROMPT_ORDER_JSON
+            runCatching {
+                Json.decodeFromString<List<String>>(json).toSet()
+            }.getOrElse { emptySet() }
+        }
+
     // Flow for Disable Stream Output
     val disableStreamOutputFlow: Flow<Boolean> =
         context.apiDataStore.data.map { preferences ->
@@ -665,6 +701,61 @@ class ApiPreferences private constructor(private val context: Context) {
         return runCatching {
             Json.decodeFromString<List<String>>(json)
         }.getOrElse { emptyList() }
+    }
+
+    suspend fun saveChatHistoryGroupOrder(order: List<String>) {
+        context.apiDataStore.edit { preferences ->
+            preferences[CHAT_HISTORY_GROUP_ORDER_JSON] = Json.encodeToString(order.distinct())
+        }
+    }
+
+    suspend fun renameChatHistoryGroupInOrder(oldName: String, newName: String) {
+        val cleanOld = oldName.trim()
+        val cleanNew = newName.trim()
+        if (cleanOld.isEmpty() || cleanNew.isEmpty() || cleanOld == cleanNew) return
+        context.apiDataStore.edit { preferences ->
+            val current = runCatching {
+                Json.decodeFromString<List<String>>(
+                    preferences[CHAT_HISTORY_GROUP_ORDER_JSON] ?: DEFAULT_TOOL_PROMPT_ORDER_JSON
+                )
+            }.getOrElse { emptyList() }
+            if (cleanOld in current) {
+                val updated = current.map { if (it == cleanOld) cleanNew else it }.distinct()
+                preferences[CHAT_HISTORY_GROUP_ORDER_JSON] = Json.encodeToString(updated)
+            }
+        }
+    }
+
+    suspend fun saveProjectOrder(order: List<String>) {
+        context.apiDataStore.edit { preferences ->
+            preferences[PROJECT_ORDER_JSON] = Json.encodeToString(order.distinct())
+        }
+    }
+
+    suspend fun savePinnedProjectIds(ids: Set<String>) {
+        context.apiDataStore.edit { preferences ->
+            preferences[PINNED_PROJECT_IDS_JSON] = Json.encodeToString(ids.toList().distinct())
+        }
+    }
+
+    suspend fun toggleProjectPinned(projectId: String): Boolean {
+        var nowPinned = false
+        context.apiDataStore.edit { preferences ->
+            val current = runCatching {
+                Json.decodeFromString<List<String>>(
+                    preferences[PINNED_PROJECT_IDS_JSON] ?: DEFAULT_TOOL_PROMPT_ORDER_JSON
+                )
+            }.getOrElse { emptyList() }.toMutableList()
+            if (projectId in current) {
+                current.removeAll { it == projectId }
+                nowPinned = false
+            } else {
+                current.add(0, projectId)
+                nowPinned = true
+            }
+            preferences[PINNED_PROJECT_IDS_JSON] = Json.encodeToString(current.distinct())
+        }
+        return nowPinned
     }
 
     // Save Disable Stream Output setting

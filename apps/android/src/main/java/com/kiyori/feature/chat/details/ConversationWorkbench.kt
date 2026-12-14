@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Check
@@ -38,16 +39,22 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TipsAndUpdates
+import androidx.compose.material.icons.outlined.Token
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -115,6 +122,7 @@ import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.platform.storage.WorkspaceEnvironmentKind
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -138,6 +146,13 @@ internal fun ConversationWorkbench(
     messages: List<ChatMessage>,
     model: String?,
     audit: ConversationAuditEntity?,
+    chatTitle: String? = null,
+    chatCreatedAtMillis: Long? = null,
+    chatUpdatedAtMillis: Long? = null,
+    chatPinned: Boolean = false,
+    chatLocked: Boolean = false,
+    chatArchived: Boolean = false,
+    onRenameChat: (suspend (String) -> Unit)? = null,
     onOpenWorkspace: (() -> Unit)?,
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)?,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
@@ -152,6 +167,7 @@ internal fun ConversationWorkbench(
     var copiedFeedback by remember(chatId) { mutableStateOf(false) }
     var busy by remember(chatId) { mutableStateOf(false) }
 
+    var showRenameDialog by remember(chatId) { mutableStateOf(false) }
     var showProjectPicker by remember(chatId) { mutableStateOf(false) }
     var showGoalEditor by remember(chatId) { mutableStateOf(false) }
     var editingTask by remember(chatId) { mutableStateOf<ChatTask?>(null) }
@@ -211,6 +227,22 @@ internal fun ConversationWorkbench(
             if (actionError != null) {
                 WorkspaceProblem(actionError!!, R.string.close) { actionError = null }
             }
+
+            // 顶部对话信息概览卡：完整展示当前对话标题（支持快捷改名）、状态标识与核心元信息胶囊
+            ConversationInfoHeaderCard(
+                title = chatTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.new_conversation),
+                model = model,
+                totalMessages = totalMessages,
+                totalTokens = totalTokens,
+                audit = audit,
+                createdAtMillis = chatCreatedAtMillis,
+                updatedAtMillis = chatUpdatedAtMillis,
+                pinned = chatPinned,
+                locked = chatLocked,
+                archived = chatArchived,
+                canRename = onRenameChat != null && !busy,
+                onEditTitle = { showRenameDialog = true },
+            )
 
             // 卡片 1：项目与运行环境一体化工作区卡（合并原割裂的「工作区」与「项目」两张卡：项目管目录、对话管环境、自动联动）
             ProjectAndEnvironmentCard(
@@ -310,24 +342,48 @@ internal fun ConversationWorkbench(
                     runMutation { repo.clearFinishedTasks(cid) }
                 },
             )
-
-            // 底部安静的一行会话元信息尾注（消息 · Token · 模型），绝不堆叠花哨大卡
-            val footerParts = buildList {
-                if (totalMessages > 0) add(stringResource(R.string.workbench_meta_messages, totalMessages))
-                if (totalTokens > 0L) add(stringResource(R.string.workbench_meta_tokens, formatCompactNumber(totalTokens)))
-                if (!model.isNullOrBlank()) add(model)
-                if (audit != null && audit.eventCount > 0) add(stringResource(R.string.workbench_meta_audit_events, audit.eventCount))
-            }
-            if (footerParts.isNotEmpty()) {
-                Text(
-                    text = footerParts.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
         },
     )
+
+    if (showRenameDialog && onRenameChat != null) {
+        var titleDraft by remember(chatId, chatTitle) { mutableStateOf(chatTitle.orEmpty()) }
+        KiyoriAlertDialog(
+            onDismissRequest = { if (!busy) showRenameDialog = false },
+            title = { Text(stringResource(R.string.edit_title)) },
+            text = {
+                KiyoriOutlinedTextField(
+                    value = titleDraft,
+                    onValueChange = { titleDraft = it },
+                    singleLine = true,
+                    enabled = !busy,
+                    label = { Text(stringResource(R.string.edit_title)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !busy && titleDraft.trim().isNotEmpty(),
+                    onClick = {
+                        val trimmed = titleDraft.trim()
+                        showRenameDialog = false
+                        if (trimmed != chatTitle?.trim()) {
+                            runMutation { onRenameChat(trimmed) }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showRenameDialog = false },
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 
     // 选择/切换/新建项目底部抽屉
     if (showProjectPicker && !chatId.isNullOrBlank() && repository != null) {
@@ -453,6 +509,183 @@ internal fun ConversationWorkbench(
                     confirmUnbindWorkspace = null
                     runMutation { onUnbindWorkspace(ws, env) }
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationInfoHeaderCard(
+    title: String,
+    model: String?,
+    totalMessages: Int,
+    totalTokens: Long,
+    audit: ConversationAuditEntity?,
+    createdAtMillis: Long?,
+    updatedAtMillis: Long?,
+    pinned: Boolean,
+    locked: Boolean,
+    archived: Boolean,
+    canRename: Boolean,
+    onEditTitle: () -> Unit,
+) {
+    val hasAuditWarning =
+        audit != null && audit.completenessStatus !in setOf("COMPLETE", "IN_PROGRESS")
+
+    WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Outlined.Forum,
+                tone = KiyoriSemanticTone.BLUE,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 19.dp,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (pinned || locked || archived) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (pinned) {
+                            val c = KiyoriSemanticTone.PURPLE.resolveColors()
+                            KiyoriStatusBadge(
+                                label = stringResource(R.string.chat_history_pinned_state),
+                                containerColor = c.container,
+                                contentColor = c.icon,
+                            )
+                        }
+                        if (locked) {
+                            val c = KiyoriSemanticTone.ORANGE.resolveColors()
+                            KiyoriStatusBadge(
+                                label = stringResource(R.string.chat_history_locked_state),
+                                containerColor = c.container,
+                                contentColor = c.icon,
+                            )
+                        }
+                        if (archived) {
+                            val c = KiyoriSemanticTone.CYAN.resolveColors()
+                            KiyoriStatusBadge(
+                                label = stringResource(R.string.history_mode_archived),
+                                containerColor = c.container,
+                                contentColor = c.icon,
+                            )
+                        }
+                    }
+                }
+            }
+            if (canRename) {
+                IconButton(
+                    onClick = onEditTitle,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = stringResource(R.string.edit_title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        val hasAnyMeta = !model.isNullOrBlank() ||
+            totalMessages > 0 ||
+            totalTokens > 0L ||
+            (audit != null && audit.eventCount > 0) ||
+            updatedAtMillis != null ||
+            createdAtMillis != null
+        if (hasAnyMeta) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (!model.isNullOrBlank()) {
+                    WorkbenchInfoPill(
+                        icon = Icons.Outlined.AutoAwesome,
+                        label = model,
+                        tone = KiyoriSemanticTone.PURPLE,
+                    )
+                }
+                if (totalMessages > 0) {
+                    WorkbenchInfoPill(
+                        icon = Icons.Outlined.Forum,
+                        label = stringResource(R.string.workbench_meta_messages, totalMessages),
+                        tone = KiyoriSemanticTone.BLUE,
+                    )
+                }
+                if (totalTokens > 0L) {
+                    WorkbenchInfoPill(
+                        icon = Icons.Outlined.Token,
+                        label = stringResource(R.string.workbench_meta_tokens, formatCompactNumber(totalTokens)),
+                        tone = KiyoriSemanticTone.CYAN,
+                    )
+                }
+                if (audit != null && audit.eventCount > 0) {
+                    WorkbenchInfoPill(
+                        icon = if (hasAuditWarning) Icons.Outlined.ErrorOutline else Icons.Outlined.History,
+                        label = stringResource(R.string.workbench_meta_audit_events, audit.eventCount),
+                        tone = if (hasAuditWarning) KiyoriSemanticTone.RED else KiyoriSemanticTone.GREEN,
+                    )
+                }
+                val timestamp = updatedAtMillis ?: createdAtMillis
+                if (timestamp != null && timestamp > 0L) {
+                    WorkbenchInfoPill(
+                        icon = Icons.Outlined.Schedule,
+                        label = workspaceTime(timestamp),
+                        tone = null,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchInfoPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tone: KiyoriSemanticTone?,
+) {
+    val containerColor = tone?.resolveColors()?.container ?: MaterialTheme.colorScheme.surfaceContainerLow
+    val contentColor = tone?.resolveColors()?.icon ?: MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = KiyoriUiShapes.pill,
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -783,7 +781,7 @@ fun KiyoriCodeEditorStudio(
         )
     }
 
-    // 语法语言切换底抽屉
+    // 语法语言切换底抽屉（复用 KiyoriDrawerScaffold 内置滚动与右侧拉链，避免嵌套 LazyColumn）
     if (showLanguagePicker) {
         KiyoriModalBottomDrawer(
             onDismissRequest = { showLanguagePicker = false },
@@ -794,12 +792,11 @@ fun KiyoriCodeEditorStudio(
                 compact = true,
                 showScrollHandle = true,
             ) {
-                LazyColumn(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    items(SUPPORTED_SYNTAX_LANGUAGES) { (langId, label) ->
+                    SUPPORTED_SYNTAX_LANGUAGES.forEach { (langId, label) ->
                         val selected = (langId == "auto" && languageOverride == null) ||
                             (langId != "auto" && effectiveLanguage.equals(langId, ignoreCase = true) && languageOverride != null)
                         Row(
@@ -808,9 +805,9 @@ fun KiyoriCodeEditorStudio(
                                 .clip(KiyoriUiShapes.control)
                                 .clickable {
                                     languageOverride = if (langId == "auto") null else langId
-                                    showLanguagePicker = false
+                                    dismissDrawer()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .padding(horizontal = 8.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -843,7 +840,7 @@ fun KiyoriCodeEditorStudio(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column {

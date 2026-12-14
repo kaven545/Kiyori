@@ -446,8 +446,8 @@ fun defaultFileManagerStorageEntries(workspacePath: String): List<FileManagerSto
     FileManagerStorageEntry("根目录", "/", subtitle = "/"),
     FileManagerStorageEntry("内部存储", Environment.getExternalStorageDirectory().absolutePath, subtitle = Environment.getExternalStorageDirectory().absolutePath),
     FileManagerStorageEntry("Linux", "/", environment = "linux"),
-    FileManagerStorageEntry("Android 默认目录", workspacePath, category = "本地", isDefaultDirectory = true),
-    FileManagerStorageEntry("Linux 默认目录", "/workspace", environment = "linux", category = "本地", isDefaultDirectory = true),
+    FileManagerStorageEntry("Android 工作区", workspacePath, category = "本地", isDefaultDirectory = true),
+    FileManagerStorageEntry("Linux 工作区", "/workspace", environment = "linux", category = "本地", isDefaultDirectory = true),
 )
 
 @Composable

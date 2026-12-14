@@ -1445,79 +1445,89 @@ private fun FileDiffAndEditDialog(
         KiyoriModalBottomDrawer(
             onDismissRequest = { showFileSwitcher = false },
         ) { dismissDrawer ->
+            val switcherListState = rememberLazyListState()
             KiyoriDrawerScaffold(
                 title = "变更文件（${allFiles.size}）",
                 onClose = dismissDrawer,
+                scrollableContent = false,
                 compact = true,
-                showScrollHandle = allFiles.size > 5,
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(allFiles, key = { it.relativePath }) { candidate ->
-                        val isCurrent = candidate.relativePath == file.relativePath
-                        Surface(
-                            onClick = {
-                                dismissDrawer()
-                                if (!isCurrent) {
-                                    requestProtectedAction { onSwitchFile(candidate, editMode) }
-                                }
-                            },
-                            shape = KiyoriUiShapes.control,
-                            color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
+                        state = switcherListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(allFiles, key = { it.relativePath }) { candidate ->
+                            val isCurrent = candidate.relativePath == file.relativePath
+                            Surface(
+                                onClick = {
+                                    dismissDrawer()
+                                    if (!isCurrent) {
+                                        requestProtectedAction { onSwitchFile(candidate, editMode) }
+                                    }
+                                },
+                                shape = KiyoriUiShapes.control,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
-                                Text(
-                                    text = when {
-                                        candidate.untracked || candidate.kind == ChangedFileKind.ADDED -> "A"
-                                        candidate.kind == ChangedFileKind.DELETED -> "D"
-                                        candidate.kind == ChangedFileKind.RENAMED -> "R"
-                                        else -> "M"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = when {
-                                        candidate.untracked || candidate.kind == ChangedFileKind.ADDED -> Color(0xFF16A34A)
-                                        candidate.kind == ChangedFileKind.DELETED -> Color(0xFFDC2626)
-                                        else -> MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
                                     Text(
-                                        text = candidate.relativePath.substringAfterLast('/'),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = candidate.relativePath,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = when {
+                                            candidate.untracked || candidate.kind == ChangedFileKind.ADDED -> "A"
+                                            candidate.kind == ChangedFileKind.DELETED -> "D"
+                                            candidate.kind == ChangedFileKind.RENAMED -> "R"
+                                            else -> "M"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            candidate.untracked || candidate.kind == ChangedFileKind.ADDED -> Color(0xFF16A34A)
+                                            candidate.kind == ChangedFileKind.DELETED -> Color(0xFFDC2626)
+                                            else -> MaterialTheme.colorScheme.primary
+                                        },
                                     )
-                                }
-                                if (candidate.addedLines > 0 || candidate.deletedLines > 0) {
-                                    Text(
-                                        text = "+${candidate.addedLines} -${candidate.deletedLines}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = candidate.relativePath.substringAfterLast('/'),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = candidate.relativePath,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (candidate.addedLines > 0 || candidate.deletedLines > 0) {
+                                        Text(
+                                            text = "+${candidate.addedLines} -${candidate.deletedLines}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+                    if (allFiles.size > 5) {
+                        KiyoriLazyListScrollHandle(
+                            listState = switcherListState,
+                            modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
+                        )
                     }
                 }
             }

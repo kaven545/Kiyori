@@ -1587,6 +1587,20 @@ private fun AIChatScreenContent(
                     },
                     onClose = { actualViewModel.closeActiveChatPanel() },
                     chatTitle = currentChatView?.title,
+                    chatCreatedAtMillis = currentChatView?.createdAt
+                        ?.atZone(java.time.ZoneId.systemDefault())
+                        ?.toInstant()
+                        ?.toEpochMilli(),
+                    chatUpdatedAtMillis = currentChatView?.updatedAt
+                        ?.atZone(java.time.ZoneId.systemDefault())
+                        ?.toInstant()
+                        ?.toEpochMilli(),
+                    chatPinned = currentChatView?.pinned == true,
+                    chatLocked = currentChatView?.locked == true,
+                    chatArchived = currentChatView?.archived == true,
+                    onRenameChat = detailsChatId?.let { cid ->
+                        { newTitle -> actualViewModel.updateChatTitle(cid, newTitle) }
+                    },
                     onOpenWorkspace = { actualViewModel.onWorkspaceButtonClick() },
                     onUnbindWorkspace = detailsChatId?.let { cid ->
                         { ws, env -> actualViewModel.unbindChatFromWorkspace(cid, ws, env) }

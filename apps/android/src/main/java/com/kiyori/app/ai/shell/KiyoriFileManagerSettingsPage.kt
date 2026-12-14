@@ -66,7 +66,7 @@ internal const val KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE = "文件管理器"
 /** 状态使用稳定枚举，调整显示文案不会改变操作分派或丢失恢复中的面板。 */
 internal enum class FileSettingsPanel(val title: String) {
     LEFT_PATH("左列启动目录"), RIGHT_PATH("右列启动目录"),
-    ANDROID_WORKSPACE("Android 默认工作目录"), LINUX_WORKSPACE("Linux 默认工作目录"),
+    ANDROID_WORKSPACE("Android 工作区"), LINUX_WORKSPACE("Linux 工作区"),
     DENSITY("显示密度"), FILENAME_LINES("文件名行数"),
     IMAGE_FILTER("设置过滤图片大小"), DOCUMENT_FILTER("设置过滤文档大小"),
     SORT_MODE("初始排序依据"), SORT_DIRECTION("初始排序方向"), REFRESH("自动刷新间隔"),
@@ -180,23 +180,23 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                 }
                 item(key = "paths") {
                     KiyoriSettingsGroupSection(
-                        "目录与默认工作目录",
-                        "启动目录用于文件管理器新会话；默认工作目录与 AI 项目外聊天及产物默认根同步生效（项目内对话始终优先使用项目目录）。",
+                        "目录与工作区",
+                        "启动目录用于文件管理器新会话；Android/Linux 工作区与 AI 项目外聊天及产物默认根同步生效（项目内对话始终优先使用项目目录）。",
                     ) {
                         FileSettingsPathRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }, icon = Icons.Outlined.Folder, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.LEFT_PATH) }
                         KiyoriSettingsDivider()
                         FileSettingsPathRow("右列启动目录", settings.rightStartPath.ifBlank { "默认打开手机内部存储" }, icon = Icons.Outlined.Folder, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.RIGHT_PATH) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("Android 默认工作目录", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
+                        FileSettingsPathRow("Android 工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("Linux 默认工作目录", settings.linuxWorkspacePath, icon = Icons.Outlined.Terminal, iconTone = KiyoriSemanticTone.ORANGE) { open(FileSettingsPanel.LINUX_WORKSPACE) }
+                        FileSettingsPathRow("Linux 工作区", settings.linuxWorkspacePath, icon = Icons.Outlined.Terminal, iconTone = KiyoriSemanticTone.ORANGE) { open(FileSettingsPanel.LINUX_WORKSPACE) }
                     }
                 }
                 item(key = "drawer") {
                     KiyoriSettingsGroupSection("侧栏与书签", "管理常用入口的显示和排列。") {
                         FileSettingsRow("显示书签分类", "关闭不会删除书签或使桌面快捷方式失效", checked = settings.showBookmarks, icon = Icons.Outlined.BookmarkBorder, iconTone = KiyoriSemanticTone.ORANGE) { preferences.update { it.copy(showBookmarks = !it.showBookmarks) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示 AI 项目与默认目录", "只控制侧栏与首页，不改变 AI 对话关联的项目目录", checked = settings.showWorkspaces, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.BLUE) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
+                        FileSettingsRow("显示 AI 项目与工作区", "只控制侧栏与首页，不改变 AI 对话关联的项目目录", checked = settings.showWorkspaces, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.BLUE) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
                         KiyoriSettingsDivider()
                         FileSettingsRow("新书签放在顶部", "只影响以后添加的书签", checked = settings.newBookmarksOnTop, icon = Icons.Outlined.BookmarkBorder, iconTone = KiyoriSemanticTone.PURPLE) { preferences.update { it.copy(newBookmarksOnTop = !it.newBookmarksOnTop) } }
                         KiyoriSettingsDivider()

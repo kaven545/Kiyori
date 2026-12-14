@@ -6,6 +6,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoMode
@@ -66,6 +68,7 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.ErrorDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -697,8 +700,31 @@ fun PackageManagerScreen(
         },
     )
     val selectedTabColors = packageManagerTabTone(selectedTab).resolveColors()
-    val tabOrder = aiExtensionsTabOrder()
-    val selectedTabIndex = tabOrder.indexOf(selectedTab)
+    val tabOrder = remember { aiExtensionsTabOrder() }
+    val pagerState = rememberPagerState(
+        initialPage = tabOrder.indexOf(selectedTab).coerceAtLeast(0),
+        pageCount = { tabOrder.size },
+    )
+    // 左右滑动时实时同步 selectedTab（驱动搜索框占位符、顶栏动作与 Tab 指示器）
+    LaunchedEffect(pagerState.currentPage) {
+        val pageTab = tabOrder.getOrNull(pagerState.currentPage)
+        if (pageTab != null && pageTab != selectedTab) {
+            selectedTab = pageTab
+        }
+    }
+    val selectedTabIndex = pagerState.currentPage.coerceIn(0, tabOrder.lastIndex)
+    val outerIsCurrentScreen = LocalIsCurrentScreen.current
+
+    fun switchToTab(tab: PackageTab) {
+        val targetIndex = tabOrder.indexOf(tab)
+        if (targetIndex < 0) return
+        selectedTab = tab
+        if (pagerState.currentPage != targetIndex) {
+            scope.launch {
+                pagerState.animateScrollToPage(targetIndex)
+            }
+        }
+    }
 
     CustomScaffold(
         snackbarHost = {
@@ -749,7 +775,7 @@ fun PackageManagerScreen(
                 // 脚本标签
                 Tab(
                     selected = selectedTab == PackageTab.PACKAGES,
-                    onClick = { selectedTab = PackageTab.PACKAGES },
+                    onClick = { switchToTab(PackageTab.PACKAGES) },
                     modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
@@ -763,7 +789,7 @@ fun PackageManagerScreen(
                 // 插件标签
                 Tab(
                     selected = selectedTab == PackageTab.PLUGINS,
-                    onClick = { selectedTab = PackageTab.PLUGINS },
+                    onClick = { switchToTab(PackageTab.PLUGINS) },
                     modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
@@ -777,7 +803,7 @@ fun PackageManagerScreen(
                 // Skill 标签
                 Tab(
                     selected = selectedTab == PackageTab.SKILLS,
-                    onClick = { selectedTab = PackageTab.SKILLS },
+                    onClick = { switchToTab(PackageTab.SKILLS) },
                     modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
@@ -791,7 +817,7 @@ fun PackageManagerScreen(
                 // MCP标签
                 Tab(
                     selected = selectedTab == PackageTab.MCP,
-                    onClick = { selectedTab = PackageTab.MCP },
+                    onClick = { switchToTab(PackageTab.MCP) },
                     modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
@@ -803,238 +829,256 @@ fun PackageManagerScreen(
                 }
             }
 
-            if (selectedTab == PackageTab.PACKAGES) {
-                val enabledScriptCount = remember(availablePackages.value, visibleImportedPackages.value) {
-                    val enabledSet = visibleImportedPackages.value.toSet()
-                    availablePackages.value.keys.count { it in enabledSet }
-                }
-                PackageCategoryFilterRow(
-                    allPackageCount = availablePackages.value.size,
-                    categories = scriptCategories,
-                    selectedCategoryKey = effectiveScriptCategoryKey,
-                    onCategorySelected = { selectedScriptCategoryKey = it },
-                    enabledOnly = scriptEnabledOnly,
-                    enabledCount = enabledScriptCount,
-                    onToggleEnabledOnly = { scriptEnabledOnly = !scriptEnabledOnly },
-                )
-            } else if (selectedTab == PackageTab.PLUGINS) {
-                val enabledPluginCount = remember(pluginContainers.value, visibleImportedPackages.value) {
-                    val enabledSet = visibleImportedPackages.value.toSet()
-                    pluginContainers.value.keys.count { it in enabledSet }
-                }
-                PackageCategoryFilterRow(
-                    allPackageCount = pluginContainers.value.size,
-                    categories = pluginCategories,
-                    selectedCategoryKey = effectivePluginCategoryKey,
-                    onCategorySelected = { selectedPluginCategoryKey = it },
-                    enabledOnly = pluginEnabledOnly,
-                    enabledCount = enabledPluginCount,
-                    onToggleEnabledOnly = { pluginEnabledOnly = !pluginEnabledOnly },
-                )
-            }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                key = { index -> tabOrder[index].name },
+            ) { pageIndex ->
+                val pageTab = tabOrder[pageIndex]
+                val isPageActive = pagerState.currentPage == pageIndex
+                // 仅当前定格页持有顶栏动作绑定权，防止左右滑动过渡期 Skill / MCP 同时在组合树中互抢顶栏按钮。
+                CompositionLocalProvider(
+                    LocalIsCurrentScreen provides (outerIsCurrentScreen && isPageActive)
+                ) {
+                    when (pageTab) {
+                        PackageTab.PLUGINS -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                val enabledPluginCount = remember(pluginContainers.value, visibleImportedPackages.value) {
+                                    val enabledSet = visibleImportedPackages.value.toSet()
+                                    pluginContainers.value.keys.count { it in enabledSet }
+                                }
+                                PackageCategoryFilterRow(
+                                    allPackageCount = pluginContainers.value.size,
+                                    categories = pluginCategories,
+                                    selectedCategoryKey = effectivePluginCategoryKey,
+                                    onCategorySelected = { selectedPluginCategoryKey = it },
+                                    enabledOnly = pluginEnabledOnly,
+                                    enabledCount = enabledPluginCount,
+                                    onToggleEnabledOnly = { pluginEnabledOnly = !pluginEnabledOnly },
+                                )
+                                if (packageLoadErrorInfos.value.isNotEmpty()) {
+                                    PackageLoadErrorsBanner(
+                                        errorCount = packageLoadErrorInfos.value.size,
+                                        onClick = { showPackageLoadErrorsDialog = true },
+                                    )
+                                }
+                                val visiblePlugins = remember(
+                                    filteredPluginContainers,
+                                    effectivePluginCategoryKey,
+                                    pluginEnabledOnly,
+                                    visibleImportedPackages.value,
+                                ) {
+                                    val byCategory = filterPluginsByCategory(filteredPluginContainers, effectivePluginCategoryKey)
+                                    if (!pluginEnabledOnly) byCategory
+                                    else {
+                                        val enabledSet = visibleImportedPackages.value.toSet()
+                                        byCategory.filterKeys { it in enabledSet }
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    PluginTabContent(
+                                        plugins = visiblePlugins,
+                                        enabledPackageNames = visibleImportedPackages.value,
+                                        isLoading = isLoading,
+                                        isSearchActive = pluginSearchQuery.isNotBlank() || effectivePluginCategoryKey != null || pluginEnabledOnly,
+                                        onPluginClick = { packageName ->
+                                            selectedPackage = packageName
+                                            showDetails = true
+                                        },
+                                        onTogglePlugin = { details, isChecked ->
+                                            val currentImported =
+                                                visibleImportedPackages.value.toMutableList()
+                                            if (isChecked) {
+                                                if (!currentImported.contains(details.packageName)) {
+                                                    currentImported.add(details.packageName)
+                                                }
+                                            } else {
+                                                currentImported.remove(details.packageName)
+                                                details.subpackages.forEach { subpackage ->
+                                                    currentImported.remove(subpackage.packageName)
+                                                }
+                                            }
+                                            visibleImportedPackages.value = currentImported
 
-            if (
-                (selectedTab == PackageTab.PLUGINS || selectedTab == PackageTab.PACKAGES) &&
-                    packageLoadErrorInfos.value.isNotEmpty()
-            ) {
-                PackageLoadErrorsBanner(
-                    errorCount = packageLoadErrorInfos.value.size,
-                    onClick = { showPackageLoadErrorsDialog = true },
-                )
-            }
+                                            scope.launch {
+                                                try {
+                                                    val updatedImported =
+                                                        withContext(Dispatchers.IO) {
+                                                            if (isChecked) {
+                                                                packageManager.enablePackage(details.packageName)
+                                                            } else {
+                                                                packageManager.disablePackage(details.packageName)
+                                                            }
+                                                            packageManager.getEnabledPackageNames()
+                                                        }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                when (selectedTab) {
-                    PackageTab.PLUGINS -> {
-                        val visiblePlugins = remember(
-                            filteredPluginContainers,
-                            effectivePluginCategoryKey,
-                            pluginEnabledOnly,
-                            visibleImportedPackages.value,
-                        ) {
-                            val byCategory = filterPluginsByCategory(filteredPluginContainers, effectivePluginCategoryKey)
-                            if (!pluginEnabledOnly) byCategory
-                            else {
-                                val enabledSet = visibleImportedPackages.value.toSet()
-                                byCategory.filterKeys { it in enabledSet }
+                                                    importedPackages.value = updatedImported
+                                                    visibleImportedPackages.value = updatedImported.toList()
+                                                } catch (e: Exception) {
+                                                    AppLogger.e(
+                                                        "PackageManagerScreen",
+                                                        if (isChecked) "Failed to enable plugin" else "Failed to disable plugin",
+                                                        e
+                                                    )
+                                                    visibleImportedPackages.value = importedPackages.value
+                                                    snackbarHostState.showSnackbar(
+                                                        message =
+                                                            if (isChecked) {
+                                                                resources.getString(R.string.plugin_enable_failed)
+                                                            } else {
+                                                                resources.getString(R.string.plugin_disable_failed)
+                                                            }
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        loadPluginLogo = { packageName ->
+                                            packageManager.readToolPkgLogoBytes(packageName)
+                                        },
+                                        pluginOrder = pluginOrder,
+                                        onSavePluginOrder = { newOrder ->
+                                            scope.launch {
+                                                try {
+                                                    pluginOrderSaveMutex.withLock {
+                                                        // 落盘成功后再更新运行时顺序；连续拖动按原顺序提交。
+                                                        apiPreferences.savePluginOrder(newOrder)
+                                                        pluginOrder = newOrder
+                                                        packageManager.updateToolPkgPluginOrder(newOrder)
+                                                    }
+                                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                                    throw cancelled
+                                                } catch (error: Exception) {
+                                                    AppLogger.e("PackageManagerScreen", "Plugin order save failed", error)
+                                                    snackbarHostState.showSnackbar(resources.getString(R.string.save_failed))
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
-                        PluginTabContent(
-                            plugins = visiblePlugins,
-                            enabledPackageNames = visibleImportedPackages.value,
-                            isLoading = isLoading,
-                            isSearchActive = pluginSearchQuery.isNotBlank() || effectivePluginCategoryKey != null || pluginEnabledOnly,
-                            onPluginClick = { packageName ->
-                                selectedPackage = packageName
-                                showDetails = true
-                            },
-                            onTogglePlugin = { details, isChecked ->
-                                val currentImported =
-                                    visibleImportedPackages.value.toMutableList()
-                                if (isChecked) {
-                                    if (!currentImported.contains(details.packageName)) {
-                                        currentImported.add(details.packageName)
-                                    }
-                                } else {
-                                    currentImported.remove(details.packageName)
-                                    details.subpackages.forEach { subpackage ->
-                                        currentImported.remove(subpackage.packageName)
-                                    }
-                                }
-                                visibleImportedPackages.value = currentImported
 
-                                scope.launch {
-                                    try {
-                                        val updatedImported =
-                                            withContext(Dispatchers.IO) {
-                                                if (isChecked) {
-                                                    packageManager.enablePackage(details.packageName)
-                                                } else {
-                                                    packageManager.disablePackage(details.packageName)
-                                                }
-                                                packageManager.getEnabledPackageNames()
-                                            }
-
-                                        importedPackages.value = updatedImported
-                                        visibleImportedPackages.value = updatedImported.toList()
-                                    } catch (e: Exception) {
-                                        AppLogger.e(
-                                            "PackageManagerScreen",
-                                            if (isChecked) "Failed to enable plugin" else "Failed to disable plugin",
-                                            e
-                                        )
-                                        visibleImportedPackages.value = importedPackages.value
-                                        snackbarHostState.showSnackbar(
-                                            message =
-                                                if (isChecked) {
-                                                    resources.getString(R.string.plugin_enable_failed)
-                                                } else {
-                                                    resources.getString(R.string.plugin_disable_failed)
-                                                }
-                                        )
-                                    }
-                                }
-                            },
-                            loadPluginLogo = { packageName ->
-                                packageManager.readToolPkgLogoBytes(packageName)
-                            },
-                            pluginOrder = pluginOrder,
-                            onSavePluginOrder = { newOrder ->
-                                scope.launch {
-                                    try {
-                                        pluginOrderSaveMutex.withLock {
-                                            // 落盘成功后再更新运行时顺序；连续拖动按原顺序提交。
-                                            apiPreferences.savePluginOrder(newOrder)
-                                            pluginOrder = newOrder
-                                            packageManager.updateToolPkgPluginOrder(newOrder)
-                                        }
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (error: Exception) {
-                                        AppLogger.e("PackageManagerScreen", "Plugin order save failed", error)
-                                        snackbarHostState.showSnackbar(resources.getString(R.string.save_failed))
-                                    }
-                                }
-                            },
-                        )
-                    }
-
-                    PackageTab.PACKAGES -> {
-                        PackageTabContent(
-                            packages = remember(
-                                filteredAvailablePackages,
-                                effectiveScriptCategoryKey,
-                                scriptEnabledOnly,
-                                visibleImportedPackages.value,
-                            ) {
-                                val byCategory = filterScriptPackagesByCategory(filteredAvailablePackages, effectiveScriptCategoryKey)
-                                if (!scriptEnabledOnly) byCategory
-                                else {
+                        PackageTab.PACKAGES -> {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                val enabledScriptCount = remember(availablePackages.value, visibleImportedPackages.value) {
                                     val enabledSet = visibleImportedPackages.value.toSet()
-                                    byCategory.filterKeys { it in enabledSet }
+                                    availablePackages.value.keys.count { it in enabledSet }
                                 }
-                            },
-                            enabledPackageNames = visibleImportedPackages.value,
-                            isLoading = isLoading,
-                            isSearchActive = packageSearchQuery.isNotBlank() || effectiveScriptCategoryKey != null || scriptEnabledOnly,
-                            onPackageClick = { packageName ->
-                                selectedPackage = packageName
-                                showDetails = true
-                            },
-                            onTogglePackage = { packageName, isChecked ->
-                                val currentImported =
-                                    visibleImportedPackages.value.toMutableList()
-                                if (isChecked) {
-                                    if (!currentImported.contains(packageName)) {
-                                        currentImported.add(packageName)
-                                    }
-                                } else {
-                                    currentImported.remove(packageName)
+                                PackageCategoryFilterRow(
+                                    allPackageCount = availablePackages.value.size,
+                                    categories = scriptCategories,
+                                    selectedCategoryKey = effectiveScriptCategoryKey,
+                                    onCategorySelected = { selectedScriptCategoryKey = it },
+                                    enabledOnly = scriptEnabledOnly,
+                                    enabledCount = enabledScriptCount,
+                                    onToggleEnabledOnly = { scriptEnabledOnly = !scriptEnabledOnly },
+                                )
+                                if (packageLoadErrorInfos.value.isNotEmpty()) {
+                                    PackageLoadErrorsBanner(
+                                        errorCount = packageLoadErrorInfos.value.size,
+                                        onClick = { showPackageLoadErrorsDialog = true },
+                                    )
                                 }
-                                visibleImportedPackages.value = currentImported
-
-                                scope.launch {
-                                    try {
-                                        val updatedImported =
-                                            withContext(Dispatchers.IO) {
-                                                if (isChecked) {
-                                                    packageManager.enablePackage(packageName)
-                                                } else {
-                                                    packageManager.disablePackage(packageName)
-                                                }
-                                                packageManager.getEnabledPackageNames()
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    PackageTabContent(
+                                        packages = remember(
+                                            filteredAvailablePackages,
+                                            effectiveScriptCategoryKey,
+                                            scriptEnabledOnly,
+                                            visibleImportedPackages.value,
+                                        ) {
+                                            val byCategory = filterScriptPackagesByCategory(filteredAvailablePackages, effectiveScriptCategoryKey)
+                                            if (!scriptEnabledOnly) byCategory
+                                            else {
+                                                val enabledSet = visibleImportedPackages.value.toSet()
+                                                byCategory.filterKeys { it in enabledSet }
                                             }
-
-                                        importedPackages.value = updatedImported
-                                        visibleImportedPackages.value = updatedImported.toList()
-                                    } catch (e: Exception) {
-                                        AppLogger.e(
-                                            "PackageManagerScreen",
-                                            if (isChecked) "Failed to import package" else "Failed to remove package",
-                                            e
-                                        )
-                                        visibleImportedPackages.value = importedPackages.value
-                                        snackbarHostState.showSnackbar(
-                                            message =
-                                                if (isChecked) {
-                                                    resources.getString(R.string.package_import_failed)
-                                                } else {
-                                                    resources.getString(R.string.package_remove_failed)
+                                        },
+                                        enabledPackageNames = visibleImportedPackages.value,
+                                        isLoading = isLoading,
+                                        isSearchActive = packageSearchQuery.isNotBlank() || effectiveScriptCategoryKey != null || scriptEnabledOnly,
+                                        onPackageClick = { packageName ->
+                                            selectedPackage = packageName
+                                            showDetails = true
+                                        },
+                                        onTogglePackage = { packageName, isChecked ->
+                                            val currentImported =
+                                                visibleImportedPackages.value.toMutableList()
+                                            if (isChecked) {
+                                                if (!currentImported.contains(packageName)) {
+                                                    currentImported.add(packageName)
                                                 }
-                                        )
-                                    }
-                                }
-                            },
-                            onPackageLongClick = { packageName ->
-                                pendingScriptProxyPackageName = packageName
-                            },
-                        )
-                    }
+                                            } else {
+                                                currentImported.remove(packageName)
+                                            }
+                                            visibleImportedPackages.value = currentImported
 
-                    PackageTab.SKILLS -> {
-                        SkillConfigScreen(
-                            skillRepository = skillRepository,
-                            snackbarHostState = snackbarHostState,
-                            onNavigateToSkillMarket = onNavigateToSkillMarket,
-                            searchQuery = skillSearchQuery,
-                            skillOrder = skillOrder,
-                            onSaveSkillOrder = { newOrder ->
-                                skillOrder = newOrder
-                                scope.launch {
-                                    apiPreferences.saveSkillOrder(newOrder)
-                                }
-                            },
-                        )
-                    }
+                                            scope.launch {
+                                                try {
+                                                    val updatedImported =
+                                                        withContext(Dispatchers.IO) {
+                                                            if (isChecked) {
+                                                                packageManager.enablePackage(packageName)
+                                                            } else {
+                                                                packageManager.disablePackage(packageName)
+                                                            }
+                                                            packageManager.getEnabledPackageNames()
+                                                        }
 
-                    PackageTab.MCP -> {
-                        MCPConfigScreen(
-                            onNavigateToMCPMarket = onNavigateToMCPMarket,
-                            searchQuery = mcpSearchQuery
-                        )
+                                                    importedPackages.value = updatedImported
+                                                    visibleImportedPackages.value = updatedImported.toList()
+                                                } catch (e: Exception) {
+                                                    AppLogger.e(
+                                                        "PackageManagerScreen",
+                                                        if (isChecked) "Failed to import package" else "Failed to remove package",
+                                                        e
+                                                    )
+                                                    visibleImportedPackages.value = importedPackages.value
+                                                    snackbarHostState.showSnackbar(
+                                                        message =
+                                                            if (isChecked) {
+                                                                resources.getString(R.string.package_import_failed)
+                                                            } else {
+                                                                resources.getString(R.string.package_remove_failed)
+                                                            }
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onPackageLongClick = { packageName ->
+                                            pendingScriptProxyPackageName = packageName
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        PackageTab.SKILLS -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                SkillConfigScreen(
+                                    skillRepository = skillRepository,
+                                    snackbarHostState = snackbarHostState,
+                                    onNavigateToSkillMarket = onNavigateToSkillMarket,
+                                    searchQuery = skillSearchQuery,
+                                    skillOrder = skillOrder,
+                                    onSaveSkillOrder = { newOrder ->
+                                        skillOrder = newOrder
+                                        scope.launch {
+                                            apiPreferences.saveSkillOrder(newOrder)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        PackageTab.MCP -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                MCPConfigScreen(
+                                    onNavigateToMCPMarket = onNavigateToMCPMarket,
+                                    searchQuery = mcpSearchQuery
+                                )
+                            }
+                        }
                     }
                 }
             }

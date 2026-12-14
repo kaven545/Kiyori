@@ -147,6 +147,7 @@ import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.CharacterCard
 import com.ai.assistance.operit.data.model.CharacterGroupCard
 import com.ai.assistance.operit.data.model.ChatHistory
+import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.model.DEFAULT_AI_HISTORY_GROUP
 import com.kiyori.data.model.FLOATING_QUESTION_HISTORY_GROUP
 import com.kiyori.data.model.chatHistoryDisplayGroup
@@ -580,7 +581,7 @@ private fun HistoryStatusPlaceholder(
 
 /** 紧凑单行排序条（上移 / 下移 / 移至底部），避免在底部抽屉占用三行高度。 */
 @Composable
-private fun CompactHistorySortStrip(
+internal fun CompactHistorySortStrip(
     enabled: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -1003,6 +1004,23 @@ internal fun ChatHistorySelector(
         }
     }
     val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
+    val apiPreferences = remember { ApiPreferences.getInstance(context) }
+    val chatHistoryGroupOrder by remember(apiPreferences) {
+        apiPreferences.chatHistoryGroupOrderFlow
+    }.collectAsState(initial = emptyList())
+    val projectOrder by remember(apiPreferences) {
+        apiPreferences.projectOrderFlow
+    }.collectAsState(initial = emptyList())
+    val pinnedProjectIds by remember(apiPreferences) {
+        apiPreferences.pinnedProjectIdsFlow
+    }.collectAsState(initial = emptySet())
+    var optimisticGroupOrder by remember { mutableStateOf<List<String>?>(null) }
+    val effectiveGroupOrder = optimisticGroupOrder ?: chatHistoryGroupOrder
+    LaunchedEffect(chatHistoryGroupOrder) {
+        if (optimisticGroupOrder != null && chatHistoryGroupOrder == optimisticGroupOrder) {
+            optimisticGroupOrder = null
+        }
+    }
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
     val characterGroupCardManager = remember { CharacterGroupCardManager.getInstance(context) }
     val coroutineScope = rememberCoroutineScope()
@@ -1308,6 +1326,7 @@ internal fun ChatHistorySelector(
                     searchQuery,
                     collapsedGroups,
                     collapsedCharacters,
+                    effectiveGroupOrder,
                     unboundCharacterText,
                     availableCharacterGroups,
                     groupNameById,
@@ -1365,7 +1384,7 @@ internal fun ChatHistorySelector(
                         }
 
                         if (filteredHistories.isEmpty()) historyFolderItems(
-                            emptyList(), null, ChatGroupScope.All, collapsedGroups, searchQuery,
+                            emptyList(), null, ChatGroupScope.All, collapsedGroups, searchQuery, effectiveGroupOrder,
                         ) else filteredHistories
                             .groupBy { resolveBindingBucket(it) }
                             .flatMap { (bindingBucket, histories) ->
@@ -1380,7 +1399,7 @@ internal fun ChatHistorySelector(
                                                     bindingBucket.characterGroupId != null -> ChatGroupScope.Group(bindingBucket.characterGroupId)
                                                     bindingBucket.characterCardName != null -> ChatGroupScope.Card(bindingBucket.characterCardName)
                                                     else -> ChatGroupScope.Unbound
-                                                }, collapsedGroups, searchQuery,
+                                                }, collapsedGroups, searchQuery, effectiveGroupOrder,
                                             )
                                         }
                                 listOf(
@@ -1403,7 +1422,7 @@ internal fun ChatHistorySelector(
                                 }
                             }
                         } else ChatGroupScope.All
-                        historyFolderItems(filteredHistories, null, scope, collapsedGroups, searchQuery)
+                        historyFolderItems(filteredHistories, null, scope, collapsedGroups, searchQuery, effectiveGroupOrder)
                     }
                 }
             }
@@ -1415,8 +1434,61 @@ internal fun ChatHistorySelector(
     var dragOrigin by remember { mutableStateOf<ChatHistory?>(null) }
     var draggingItems by remember { mutableStateOf<List<HistoryListItem>?>(null) }
     var dragActive by remember { mutableStateOf(false) }
+
+    // 分组文件夹长按拖拽排序状态：起拖自动收起子对话，落手提交文件夹顺序并恢复原展开态。
+    var draggingGroupKey by remember { mutableStateOf<String?>(null) }
+    var collapsedBeforeGroupDrag by remember { mutableStateOf<Set<String>?>(null) }
     val displayedItems = draggingItems ?: flatItems
     val hapticFeedback = LocalHapticFeedback.current
+
+    fun ownerCharacterKeyAt(items: List<HistoryListItem>, index: Int): String? {
+        for (i in index downTo 0) {
+            val candidate = items[i]
+            if (candidate is HistoryListItem.CharacterHeader) return candidate.key
+        }
+        return null
+    }
+
+    fun visibleGroupNamesInScope(scope: ChatGroupScope?): List<String> =
+        flatItems
+            .filterIsInstance<HistoryListItem.Header>()
+            .filter { scope == null || it.scope == scope }
+            .map { it.name }
+            .distinct()
+
+    fun commitGroupDrag() {
+        val draggedKey = draggingGroupKey
+        val draft = draggingItems
+        val previousCollapsed = collapsedBeforeGroupDrag
+        draggingGroupKey = null
+        collapsedBeforeGroupDrag = null
+        draggingItems = null
+        if (previousCollapsed != null) {
+            collapsedGroups = previousCollapsed
+        }
+        if (draggedKey == null || draft == null) return
+        val draggedIndex = draft.indexOfFirst { (it as? HistoryListItem.Header)?.key == draggedKey }
+        if (draggedIndex < 0) return
+        val ownerCharKey = ownerCharacterKeyAt(draft, draggedIndex)
+        val reorderedHeaders = draft.mapIndexedNotNull { idx, item ->
+            val header = item as? HistoryListItem.Header ?: return@mapIndexedNotNull null
+            if (ownerCharacterKeyAt(draft, idx) == ownerCharKey) header.name else null
+        }.distinct()
+        if (reorderedHeaders.size <= 1) return
+        val mergedOrder = mergeVisibleOrderWithSaved(reorderedHeaders, effectiveGroupOrder)
+        if (mergedOrder == effectiveGroupOrder) return
+        optimisticGroupOrder = mergedOrder
+        coroutineScope.launch {
+            try {
+                apiPreferences.saveChatHistoryGroupOrder(mergedOrder)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AppLogger.e("ChatHistorySelector", "Failed to save history group order: ${failure.javaClass.simpleName}")
+                optimisticGroupOrder = null
+            }
+        }
+    }
 
     /** 把拖拽后的扁平列表还原成完整顺序：条目的分组与角色绑定由它上方最近的分组头/角色头决定。 */
     fun resolveOrderedHistories(items: List<HistoryListItem>): List<ChatHistory> {
@@ -1476,8 +1548,8 @@ internal fun ChatHistorySelector(
 
     // 提交成功后等仓储回流再撤掉本地草稿；否则从写入完成到 Flow 到达之间列表会闪回旧顺序。
     // 回流始终未达成时以仓储为准，本地草稿不能永久压住真实数据。
-    LaunchedEffect(flatItems, moveSaving, dragActive) {
-        if (draggingItems == null || moveSaving || dragActive) return@LaunchedEffect
+    LaunchedEffect(flatItems, moveSaving, dragActive, draggingGroupKey) {
+        if (draggingItems == null || moveSaving || dragActive || draggingGroupKey != null) return@LaunchedEffect
         fun List<HistoryListItem>.itemIds() = mapNotNull { (it as? HistoryListItem.Item)?.history?.id }
         if (flatItems.itemIds() == draggingItems?.itemIds()) {
             draggingItems = null
@@ -1490,6 +1562,18 @@ internal fun ChatHistorySelector(
     val reorderableState = rememberReorderableLazyListState(actualLazyListState) { from, to ->
         val source = draggingItems ?: flatItems
         if (from.index !in source.indices || to.index !in source.indices) {
+            return@rememberReorderableLazyListState
+        }
+        if (draggingGroupKey != null) {
+            if (source[from.index] !is HistoryListItem.Header || source[to.index] !is HistoryListItem.Header) {
+                return@rememberReorderableLazyListState
+            }
+            if (ownerCharacterKeyAt(source, from.index) != ownerCharacterKeyAt(source, to.index)) {
+                return@rememberReorderableLazyListState
+            }
+            val proposed = source.toMutableList().apply { add(to.index, removeAt(from.index)) }
+            draggingItems = proposed
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             return@rememberReorderableLazyListState
         }
         if (source[from.index] !is HistoryListItem.Item) return@rememberReorderableLazyListState
@@ -1837,6 +1921,27 @@ internal fun ChatHistorySelector(
     if (groupActionTarget != null) {
         val groupTarget = groupActionTarget!!
         var pendingGroupAction by remember(groupTarget) { mutableStateOf<(() -> Unit)?>(null) }
+        val isDefaultGroup = groupTarget.groupName == DEFAULT_AI_HISTORY_GROUP
+        val visibleNamesInScope = remember(flatItems, groupTarget.scope) {
+            visibleGroupNamesInScope(groupTarget.scope)
+        }
+        val moveUpOrder = reorderNamesByMove(visibleNamesInScope, effectiveGroupOrder, groupTarget.groupName, HistoryMenuMove.UP)
+        val moveDownOrder = reorderNamesByMove(visibleNamesInScope, effectiveGroupOrder, groupTarget.groupName, HistoryMenuMove.DOWN)
+        val moveBottomOrder = reorderNamesByMove(visibleNamesInScope, effectiveGroupOrder, groupTarget.groupName, HistoryMenuMove.BOTTOM)
+        fun applyGroupOrder(nextOrder: List<String>?) {
+            if (nextOrder == null) return
+            optimisticGroupOrder = nextOrder
+            coroutineScope.launch {
+                try {
+                    apiPreferences.saveChatHistoryGroupOrder(nextOrder)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    AppLogger.e("ChatHistorySelector", "Group sort failed: ${failure.javaClass.simpleName}")
+                    optimisticGroupOrder = null
+                }
+            }
+        }
         KiyoriModalBottomDrawer(
             onDismissRequest = {
                 val action = pendingGroupAction
@@ -1880,27 +1985,48 @@ internal fun ChatHistorySelector(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    if (visibleNamesInScope.size > 1) {
+                        CompactHistorySortStrip(
+                            enabled = !moveSaving && searchQuery.isBlank(),
+                            canMoveUp = moveUpOrder != null,
+                            canMoveDown = moveDownOrder != null,
+                            canMoveBottom = moveBottomOrder != null,
+                            onMoveUp = { applyGroupOrder(moveUpOrder) },
+                            onMoveDown = { applyGroupOrder(moveDownOrder) },
+                            onMoveBottom = { applyGroupOrder(moveBottomOrder) },
+                        )
+                    }
 
-                    HistoryActionRow(
-                        icon = Icons.Outlined.DriveFileRenameOutline,
-                        label = stringResource(R.string.rename_group),
-                        onClick = {
-                            pendingGroupAction = { groupToRename = groupTarget }
-                            dismissDrawer()
-                        }
-                    )
+                    Spacer(modifier = Modifier.height(2.dp))
 
-                    HistoryActionRow(
-                        icon = Icons.Outlined.Delete,
-                        label = stringResource(R.string.delete_group),
-                        destructive = true,
-                        supportingText = stringResource(R.string.chat_history_delete_group_hint),
-                        onClick = {
-                            pendingGroupAction = { groupToDelete = groupTarget }
-                            dismissDrawer()
-                        }
-                    )
+                    if (!isDefaultGroup) {
+                        HistoryActionRow(
+                            icon = Icons.Outlined.DriveFileRenameOutline,
+                            label = stringResource(R.string.rename_group),
+                            onClick = {
+                                pendingGroupAction = { groupToRename = groupTarget }
+                                dismissDrawer()
+                            }
+                        )
+
+                        HistoryActionRow(
+                            icon = Icons.Outlined.Delete,
+                            label = stringResource(R.string.delete_group),
+                            destructive = true,
+                            supportingText = stringResource(R.string.chat_history_delete_group_hint),
+                            onClick = {
+                                pendingGroupAction = { groupToDelete = groupTarget }
+                                dismissDrawer()
+                            }
+                        )
+                    } else {
+                        Text(
+                            text = "默认分组支持长按拖拽或按钮调整排序，不可重命名或删除。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1952,7 +2078,10 @@ internal fun ChatHistorySelector(
                             val submitted = newGroupNameText.trim()
                             coroutineScope.launch {
                                 try {
-                                    if (submitted != target.groupName) onUpdateGroupName(target, submitted)
+                                    if (submitted != target.groupName) {
+                                        onUpdateGroupName(target, submitted)
+                                        apiPreferences.renameChatHistoryGroupInOrder(target.groupName, submitted)
+                                    }
                                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                     if (groupToRename == target) groupToRename = null
                                 } catch (cancelled: CancellationException) {
@@ -2724,6 +2853,10 @@ internal fun ChatHistorySelector(
                 nowMillis = nowMillis,
                 searchQuery = searchQuery,
                 moveSaving = moveSaving,
+                projectOrder = projectOrder,
+                pinnedProjectIds = pinnedProjectIds,
+                onSaveProjectOrder = { nextOrder -> apiPreferences.saveProjectOrder(nextOrder) },
+                onTogglePinProject = { projectId -> apiPreferences.toggleProjectPinned(projectId) },
                 onSelectChat = onSelectChat,
                 onCreateProjectChat = onCreateProjectChat ?: { throw IllegalStateException("Project chat creation unavailable") },
                 onDeleteChat = onDeleteChat,
@@ -3063,7 +3196,7 @@ internal fun ChatHistorySelector(
                         }
                     }
                     is HistoryListItem.Header -> {
-                        val isExpanded = isHistorySectionExpanded(item.key, collapsedGroups, searchQuery)
+                        val isExpanded = draggingGroupKey == null && isHistorySectionExpanded(item.key, collapsedGroups, searchQuery)
                         val stateDescription = if (isExpanded) {
                             stringResource(R.string.expanded)
                         } else {
@@ -3071,121 +3204,155 @@ internal fun ChatHistorySelector(
                         }
                         val manageable = !item.empty && item.groupValue != null &&
                             item.groupValue != DEFAULT_AI_HISTORY_GROUP && item.scope != null
+                        val visibleGroupsCount = remember(flatItems, item.scope) {
+                            visibleGroupNamesInScope(item.scope).size
+                        }
+                        val canDragGroup = !moveSaving && !selectingChat && searchQuery.isBlank() && visibleGroupsCount > 1
+                        val showGroupMenu = item.scope != null && (manageable || visibleGroupsCount > 1)
 
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
-                                    HistoryBranchRail(railHeight = 36.dp)
-                                }
-                                Surface(
-                                    modifier = Modifier.weight(1f),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    shape = KiyoriUiShapes.control,
-                                    tonalElevation = 0.dp,
-                                    shadowElevation = 0.dp
+                        ReorderableItem(
+                            reorderableState,
+                            key = item.key,
+                            animateItemModifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                fadeOutSpec = null,
+                            ),
+                        ) { isGroupDragging ->
+                            Column {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
+                                        HistoryBranchRail(railHeight = 36.dp)
+                                    }
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        color = if (isGroupDragging) {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        shape = KiyoriUiShapes.control,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = if (isGroupDragging) 6.dp else 0.dp,
+                                        border = if (isGroupDragging) {
+                                            BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
+                                        } else {
+                                            null
+                                        },
                                     ) {
                                         Row(
                                             modifier = Modifier
-                                                .weight(1f)
-                                                .semantics(mergeDescendants = true) {
-                                                    contentDescription = "${item.name}, $stateDescription"
-                                                    role = Role.Button
-                                                }
-                                                .combinedClickable(
-                                                    enabled = searchQuery.isBlank(),
-                                                    onClick = {
-                                                        collapsedGroups = if (collapsedGroups.contains(item.key)) {
-                                                            collapsedGroups - item.key
-                                                        } else {
-                                                            collapsedGroups + item.key
-                                                        }
+                                                .fillMaxWidth()
+                                                .longPressDraggableHandle(
+                                                    enabled = canDragGroup,
+                                                    onDragStarted = {
+                                                        val allHeaderKeys = flatItems
+                                                            .filterIsInstance<HistoryListItem.Header>()
+                                                            .map { it.key }
+                                                            .toSet()
+                                                        collapsedBeforeGroupDrag = collapsedGroups
+                                                        collapsedGroups = collapsedGroups + allHeaderKeys
+                                                        draggingGroupKey = item.key
+                                                        draggingItems = flatItems.filterNot { it is HistoryListItem.Item }
+                                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     },
-                                                    onLongClick = if (manageable) {
-                                                        {
-                                                            groupActionTarget = ChatGroupTarget(
-                                                                groupName = item.name,
-                                                                scope = item.scope
-                                                            )
-                                                        }
-                                                    } else null
-                                                )
-                                                .heightIn(min = 48.dp)
-                                                .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    onDragStopped = {
+                                                        commitGroupDrag()
+                                                    },
+                                                ),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            KiyoriFolderIcon(
-                                                imageVector = Icons.Outlined.Folder,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clearAndSetSemantics {}
-                                            )
-                                            Text(
-                                                text = item.name,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                            Row(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clearAndSetSemantics {}
-                                            )
-                                            Icon(
-                                                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clearAndSetSemantics {}
-                                            )
-                                        }
-                                        // 分组管理此前只有长按入口，界面上没有任何提示。给出显式按钮后
-                                        // 不再需要把“长按管理”写进标题里占用本就紧张的一行宽度。
-                                        if (manageable) {
-                                            IconButton(
-                                                onClick = {
-                                                    groupActionTarget = ChatGroupTarget(
-                                                        groupName = item.name,
-                                                        scope = item.scope
+                                                    .semantics(mergeDescendants = true) {
+                                                        contentDescription = "${item.name}, $stateDescription"
+                                                        role = Role.Button
+                                                    }
+                                                    .clickable(
+                                                        enabled = searchQuery.isBlank() && draggingGroupKey == null,
+                                                        onClick = {
+                                                            collapsedGroups = if (collapsedGroups.contains(item.key)) {
+                                                                collapsedGroups - item.key
+                                                            } else {
+                                                                collapsedGroups + item.key
+                                                            }
+                                                        },
                                                     )
-                                                },
-                                                modifier = Modifier.size(32.dp)
+                                                    .heightIn(min = 48.dp)
+                                                    .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.MoreVert,
-                                                    contentDescription = stringResource(R.string.manage_group),
+                                                KiyoriFolderIcon(
+                                                    imageVector = Icons.Outlined.Folder,
+                                                    contentDescription = null,
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clearAndSetSemantics {}
+                                                )
+                                                Text(
+                                                    text = item.name,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clearAndSetSemantics {}
+                                                )
+                                                Icon(
+                                                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clearAndSetSemantics {}
                                                 )
                                             }
-                                        } else {
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            if (showGroupMenu) {
+                                                val menuScope = item.scope
+                                                IconButton(
+                                                    onClick = {
+                                                        if (menuScope != null) {
+                                                            groupActionTarget = ChatGroupTarget(
+                                                                groupName = item.name,
+                                                                scope = menuScope
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.MoreVert,
+                                                        contentDescription = stringResource(R.string.manage_group),
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            }
                                         }
                                     }
                                 }
+                                if (item.empty && isExpanded) Text(
+                                    text = if (item.groupValue == DEFAULT_AI_HISTORY_GROUP) {
+                                        stringResource(R.string.chat_history_empty_title)
+                                    } else {
+                                        "暂无搜题记录。使用搜题悬浮球截图并确认解题后，对话保存在此分组。"
+                                    },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            if (item.empty && isExpanded) Text(
-                                text = if (item.groupValue == DEFAULT_AI_HISTORY_GROUP) {
-                                    stringResource(R.string.chat_history_empty_title)
-                                } else {
-                                    "暂无搜题记录。使用搜题悬浮球截图并确认解题后，对话保存在此分组。"
-                                },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                     is HistoryListItem.Item -> {

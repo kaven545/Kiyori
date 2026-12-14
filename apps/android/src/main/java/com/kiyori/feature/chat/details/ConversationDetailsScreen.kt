@@ -173,6 +173,12 @@ fun ConversationDetailsScreen(
     chatId: String? = null,
     workspaceRepository: com.kiyori.data.agent.ConversationWorkspaceRepository? = null,
     chatTitle: String? = null,
+    chatCreatedAtMillis: Long? = null,
+    chatUpdatedAtMillis: Long? = null,
+    chatPinned: Boolean = false,
+    chatLocked: Boolean = false,
+    chatArchived: Boolean = false,
+    onRenameChat: (suspend (String) -> Unit)? = null,
     onOpenWorkspace: (() -> Unit)? = null,
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
@@ -239,7 +245,7 @@ fun ConversationDetailsScreen(
             Column(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
-                // 顶部洁净白色/Surface Chrome：返回 + 页签，窄屏与大字号自适应不挤压
+                // 顶部极简单行白色/Surface Chrome：返回 + 四页签 + 右侧至多两项上下文动作，释放顶部可视高度
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Column(
                         modifier =
@@ -251,37 +257,29 @@ fun ConversationDetailsScreen(
                     ) {
                         val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 6.dp, top = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(
                                 onClick = {
                                     if (dispatcher != null && systemBackEnabled) dispatcher.onBackPressed() else onClose()
                                 },
+                                modifier = Modifier.size(44.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                                     contentDescription = stringResource(R.string.agent_back_chat),
                                 )
                             }
-                            if (!chatTitle.isNullOrBlank()) {
-                                Text(
-                                    text = chatTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 4.dp),
-                                )
-                            } else {
-                                Box(Modifier.weight(1f)) {
-                                    WorkspaceTabs(
-                                        options = tabs,
-                                        selected = selected,
-                                        label = { tabLabel(it) },
-                                        badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
-                                    ) { selectedKey = it.name }
-                                }
+                            Box(Modifier.weight(1f)) {
+                                WorkspaceTabs(
+                                    options = tabs,
+                                    selected = selected,
+                                    label = { tabLabel(it) },
+                                    badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
+                                    compact = true,
+                                    showDivider = false,
+                                ) { selectedKey = it.name }
                             }
                             // 「消息」专属操作收拢进顶栏右侧：展开/收起搜索 + 导出当前对话消息
                             if (selected == ConversationDetailsTab.CONVERSATION) {
@@ -290,7 +288,7 @@ fun ConversationDetailsScreen(
                                 }
                                 IconButton(
                                     onClick = { messageSearchVisible = !messageSearchVisible },
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(38.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
@@ -302,7 +300,7 @@ fun ConversationDetailsScreen(
                                 IconButton(
                                     onClick = { showMessageExportDialog = true },
                                     enabled = hasExportableMessages,
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(38.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.FileDownload,
@@ -312,11 +310,11 @@ fun ConversationDetailsScreen(
                                     )
                                 }
                             }
-                            // 审计专属操作收拢进顶栏右侧，彻底消除独立二级工具条，释放时间线上下可视高度
+                            // 审计顶栏保持至多 2 个按钮（搜索 + 更多），原始视图切换收纳至更多菜单首项，防止窄屏挤压四页签
                             if (selected == ConversationDetailsTab.AUDIT) {
                                 IconButton(
                                     onClick = { auditSearchVisible = !auditSearchVisible },
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(38.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Search,
@@ -325,33 +323,20 @@ fun ConversationDetailsScreen(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
-                                IconButton(
-                                    onClick = { raw = !raw },
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (raw) Icons.Outlined.History else Icons.Outlined.DataObject,
-                                        contentDescription = stringResource(
-                                            if (raw) R.string.audit_toggle_timeline_view else R.string.audit_toggle_raw_view
-                                        ),
-                                        tint = if (raw) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
                                 Box {
                                     IconButton(
                                         onClick = { auditMenuOpen = true },
-                                        enabled = auditWritable,
-                                        modifier = Modifier.size(40.dp),
+                                        modifier = Modifier.size(38.dp),
                                     ) {
                                         Icon(
                                             Icons.Outlined.MoreVert,
                                             stringResource(R.string.more),
+                                            tint = if (raw) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
                                     DropdownMenu(
-                                        expanded = auditMenuOpen && auditWritable,
+                                        expanded = auditMenuOpen,
                                         onDismissRequest = { auditMenuOpen = false },
                                         shape = RoundedCornerShape(16.dp),
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -361,56 +346,67 @@ fun ConversationDetailsScreen(
                                         modifier = Modifier.widthIn(min = 236.dp, max = 280.dp),
                                     ) {
                                         AuditOverflowMenuItem(
-                                            icon = Icons.Outlined.Info,
-                                            tone = KiyoriSemanticTone.BLUE,
-                                            title = stringResource(R.string.agent_audit_info),
-                                            subtitle = audit?.let { completenessLabel(it.completenessStatus) },
+                                            icon = if (raw) Icons.Outlined.History else Icons.Outlined.DataObject,
+                                            tone = KiyoriSemanticTone.CYAN,
+                                            title = stringResource(
+                                                if (raw) R.string.audit_toggle_timeline_view else R.string.audit_toggle_raw_view
+                                            ),
+                                            subtitle = if (raw) "当前：原始事件视图" else "当前：时间线视图",
                                             onClick = {
                                                 auditMenuOpen = false
-                                                auditInfo = true
+                                                raw = !raw
                                             },
                                         )
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                        )
-                                        AuditOverflowMenuItem(
-                                            icon = Icons.AutoMirrored.Filled.NoteAdd,
-                                            tone = KiyoriSemanticTone.PURPLE,
-                                            title = stringResource(R.string.conversation_audit_annotation_content_description),
-                                            subtitle = stringResource(R.string.conversation_audit_annotation_title),
-                                            onClick = {
-                                                auditMenuOpen = false
-                                                annotationFailed = false
-                                                showAnnotationDialog = true
-                                            },
-                                        )
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 12.dp),
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                        )
-                                        AuditOverflowMenuItem(
-                                            icon = Icons.Outlined.FileDownload,
-                                            tone = KiyoriSemanticTone.GREEN,
-                                            title = stringResource(R.string.conversation_audit_export_content_description),
-                                            subtitle = stringResource(R.string.conversation_audit_export_ai_title),
-                                            onClick = {
-                                                auditMenuOpen = false
-                                                showExportDialog = true
-                                            },
-                                        )
+                                        if (auditWritable) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                            )
+                                            AuditOverflowMenuItem(
+                                                icon = Icons.Outlined.Info,
+                                                tone = KiyoriSemanticTone.BLUE,
+                                                title = stringResource(R.string.agent_audit_info),
+                                                subtitle = completenessLabel(audit.completenessStatus),
+                                                onClick = {
+                                                    auditMenuOpen = false
+                                                    auditInfo = true
+                                                },
+                                            )
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                            )
+                                            AuditOverflowMenuItem(
+                                                icon = Icons.AutoMirrored.Filled.NoteAdd,
+                                                tone = KiyoriSemanticTone.PURPLE,
+                                                title = stringResource(R.string.conversation_audit_annotation_content_description),
+                                                subtitle = stringResource(R.string.conversation_audit_annotation_title),
+                                                onClick = {
+                                                    auditMenuOpen = false
+                                                    annotationFailed = false
+                                                    showAnnotationDialog = true
+                                                },
+                                            )
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                            )
+                                            AuditOverflowMenuItem(
+                                                icon = Icons.Outlined.FileDownload,
+                                                tone = KiyoriSemanticTone.GREEN,
+                                                title = stringResource(R.string.conversation_audit_export_content_description),
+                                                subtitle = stringResource(R.string.conversation_audit_export_ai_title),
+                                                onClick = {
+                                                    auditMenuOpen = false
+                                                    showExportDialog = true
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                        if (!chatTitle.isNullOrBlank()) {
-                            WorkspaceTabs(
-                                options = tabs,
-                                selected = selected,
-                                label = { tabLabel(it) },
-                                badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
-                            ) { selectedKey = it.name }
-                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                     }
                 }
 
@@ -453,6 +449,13 @@ fun ConversationDetailsScreen(
                                     messages = messages,
                                     model = providerModel,
                                     audit = audit,
+                                    chatTitle = chatTitle,
+                                    chatCreatedAtMillis = chatCreatedAtMillis,
+                                    chatUpdatedAtMillis = chatUpdatedAtMillis,
+                                    chatPinned = chatPinned,
+                                    chatLocked = chatLocked,
+                                    chatArchived = chatArchived,
+                                    onRenameChat = onRenameChat,
                                     onOpenWorkspace = onOpenWorkspace,
                                     onUnbindWorkspace = onUnbindWorkspace,
                                     onSwitchWorkspace = onSwitchWorkspace,

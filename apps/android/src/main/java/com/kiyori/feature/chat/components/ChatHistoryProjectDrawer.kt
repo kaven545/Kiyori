@@ -64,6 +64,8 @@ import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -625,6 +627,7 @@ private sealed interface ProjectDrawerFlatItem {
         val expanded: Boolean,
         val chatCount: Int,
         val containsCurrent: Boolean,
+        val pinned: Boolean = false,
     ) : ProjectDrawerFlatItem {
         override val key: String = "proj_hdr:${card.projectId}"
     }
@@ -643,9 +646,49 @@ private sealed interface ProjectDrawerFlatItem {
     }
 }
 
+/** 按置顶状态与持久化顺序对项目列表排序，未收录的新项目按原有顺序跟在同桶末尾。 */
+internal fun sortProjectsByPinAndOrder(
+    cards: List<ProjectCardSummary>,
+    savedOrder: List<String>,
+    pinnedIds: Set<String>,
+): List<ProjectCardSummary> {
+    if (cards.size <= 1) return cards
+    val orderIndex = savedOrder.withIndex().associate { (idx, id) -> id to idx }
+    val fallbackIndex = cards.withIndex().associate { (idx, card) -> card.projectId to idx }
+    return cards.sortedWith(
+        compareByDescending<ProjectCardSummary> { it.projectId in pinnedIds }
+            .thenBy { orderIndex[it.projectId] ?: Int.MAX_VALUE }
+            .thenBy { fallbackIndex[it.projectId] ?: Int.MAX_VALUE }
+    )
+}
+
+/** 计算在同置顶桶内移动某个项目后的完整持久化顺序。 */
+internal fun computeProjectMenuOrder(
+    orderedCards: List<ProjectCardSummary>,
+    savedOrder: List<String>,
+    pinnedIds: Set<String>,
+    targetProjectId: String,
+    direction: HistoryMenuMove,
+): List<String>? {
+    val targetPinned = targetProjectId in pinnedIds
+    val bucket = orderedCards.filter { (it.projectId in pinnedIds) == targetPinned }.map { it.projectId }
+    val idx = bucket.indexOf(targetProjectId)
+    if (idx < 0 || bucket.size <= 1) return null
+    val targetIdx = when (direction) {
+        HistoryMenuMove.UP -> (idx - 1).takeIf { it >= 0 } ?: return null
+        HistoryMenuMove.DOWN -> (idx + 1).takeIf { it <= bucket.lastIndex } ?: return null
+        HistoryMenuMove.BOTTOM -> bucket.lastIndex.takeIf { it > idx } ?: return null
+    }
+    val nextBucket = bucket.toMutableList().apply { add(targetIdx, removeAt(idx)) }
+    val otherBucket = orderedCards.filter { (it.projectId in pinnedIds) != targetPinned }.map { it.projectId }
+    val nextVisible = if (targetPinned) nextBucket + otherBucket else otherBucket + nextBucket
+    return mergeVisibleOrderWithSaved(nextVisible, savedOrder)
+}
+
 /**
  * 左侧抽屉「项目」视图：
  * 零二级全屏跳转；直接在抽屉内新建/编辑/删除项目（每个项目绑定 1..N 个文件夹绝对路径），
+ * 支持项目长按拖拽排序（起拖自动临时折叠、松手恢复展开）与置顶，
  * 展开后的项目成员对话展平进同一 LazyColumn，与「最近」「归档」共享 UnifiedHistoryChatRow，
  * 支持同项目内上下拖动排序、右滑编辑标题、左滑删除与完整底部操作抽屉。
  */
@@ -661,6 +704,10 @@ internal fun ChatHistoryProjectsPane(
     nowMillis: Long,
     searchQuery: String,
     moveSaving: Boolean = false,
+    projectOrder: List<String> = emptyList(),
+    pinnedProjectIds: Set<String> = emptySet(),
+    onSaveProjectOrder: (suspend (List<String>) -> Unit)? = null,
+    onTogglePinProject: (suspend (String) -> Boolean)? = null,
     onSelectChat: suspend (String) -> Boolean,
     onCreateProjectChat: suspend (projectId: String) -> String,
     onDeleteChat: suspend (chatId: String) -> Boolean,
@@ -681,20 +728,25 @@ internal fun ChatHistoryProjectsPane(
     var expandedProjectIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var editingProjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
-    var actionTargetProject by remember { mutableStateOf<ProjectCardSummary?>(null) }
+    var actionTargetProjectId by remember { mutableStateOf<String?>(null) }
+    var pickingFoldersProjectId by remember { mutableStateOf<String?>(null) }
     var deleteTargetProject by remember { mutableStateOf<ProjectCardSummary?>(null) }
     var deleteTargetChat by remember { mutableStateOf<ProjectChatMember?>(null) }
     var chatMenuTarget by remember { mutableStateOf<ProjectChatMember?>(null) }
     var busy by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val projectCards by remember(repository, searchQuery) {
+    val rawProjectCards by remember(repository, searchQuery) {
         repository.projects.observeProjectSummaries(searchQuery)
             .catch { error ->
                 KiyoriLogger.e("ChatHistoryProjectsPane", "Failed to observe projects", error)
                 errorMessage = resources.getString(R.string.history_projects_load_failed)
             }
     }.collectAsState(initial = emptyList())
+
+    val projectCards = remember(rawProjectCards, projectOrder, pinnedProjectIds) {
+        sortProjectsByPinAndOrder(rawProjectCards, projectOrder, pinnedProjectIds)
+    }
 
     val foldersByProject by remember(repository) {
         repository.projects.observeAllFolders()
@@ -809,10 +861,39 @@ internal fun ChatHistoryProjectsPane(
             }
         } else {
             val hapticFeedback = LocalHapticFeedback.current
-            val flatEntries = remember(projectCards, foldersByProject, chatsByProject, expandedProjectIds, currentChatId) {
+            var dragOriginMember by remember { mutableStateOf<ProjectDrawerFlatItem.ChatRow?>(null) }
+            var draggingFlat by remember { mutableStateOf<List<ProjectDrawerFlatItem>?>(null) }
+            var dragActive by remember { mutableStateOf(false) }
+
+            // 项目文件夹拖拽排序状态：起拖自动临时折叠全部项目以提供开阔视野，落手提交顺序并恢复原展开态。
+            var draggingProjectId by remember { mutableStateOf<String?>(null) }
+            var draggingProjectOrder by remember { mutableStateOf<List<String>?>(null) }
+            var expandedBeforeProjectDrag by remember { mutableStateOf<List<String>?>(null) }
+
+            val projectDragEnabled = !busy && !moveSaving && searchQuery.isBlank() &&
+                onSaveProjectOrder != null && projectCards.size > 1
+
+            val effectiveProjectCards = remember(projectCards, draggingProjectOrder) {
+                val draftOrder = draggingProjectOrder ?: return@remember projectCards
+                val byId = projectCards.associateBy { it.projectId }
+                val ordered = draftOrder.mapNotNull(byId::get)
+                val remaining = projectCards.filterNot { it.projectId in draftOrder.toSet() }
+                ordered + remaining
+            }
+
+            val flatEntries = remember(
+                effectiveProjectCards,
+                foldersByProject,
+                chatsByProject,
+                expandedProjectIds,
+                currentChatId,
+                pinnedProjectIds,
+                draggingProjectId,
+            ) {
+                val collapseForProjectDrag = draggingProjectId != null
                 buildList {
-                    projectCards.forEach { card ->
-                        val expanded = card.projectId in expandedProjectIds
+                    effectiveProjectCards.forEach { card ->
+                        val expanded = !collapseForProjectDrag && (card.projectId in expandedProjectIds)
                         val folders = foldersByProject[card.projectId].orEmpty()
                         val members = chatsByProject[card.projectId].orEmpty()
                         val containsCurrent = currentChatId != null && members.any { it.id == currentChatId }
@@ -823,6 +904,7 @@ internal fun ChatHistoryProjectsPane(
                                 expanded = expanded,
                                 chatCount = members.size,
                                 containsCurrent = containsCurrent,
+                                pinned = card.projectId in pinnedProjectIds,
                             )
                         )
                         if (expanded) {
@@ -838,9 +920,6 @@ internal fun ChatHistoryProjectsPane(
                 }
             }
 
-            var dragOriginMember by remember { mutableStateOf<ProjectDrawerFlatItem.ChatRow?>(null) }
-            var draggingFlat by remember { mutableStateOf<List<ProjectDrawerFlatItem>?>(null) }
-            var dragActive by remember { mutableStateOf(false) }
             val displayedFlat = draggingFlat ?: flatEntries
 
             LaunchedEffect(flatEntries, moveSaving, dragActive) {
@@ -853,7 +932,17 @@ internal fun ChatHistoryProjectsPane(
                 draggingFlat = null
             }
 
-            fun commitProjectDrag() {
+            LaunchedEffect(projectCards, draggingProjectId) {
+                if (draggingProjectOrder == null || draggingProjectId != null) return@LaunchedEffect
+                if (projectCards.map { it.projectId } == draggingProjectOrder) {
+                    draggingProjectOrder = null
+                    return@LaunchedEffect
+                }
+                delay(1400)
+                draggingProjectOrder = null
+            }
+
+            fun commitProjectChatDrag() {
                 val originRow = dragOriginMember
                 val draft = draggingFlat
                 dragOriginMember = null
@@ -902,8 +991,55 @@ internal fun ChatHistoryProjectsPane(
                 }
             }
 
+            fun commitProjectHeaderDrag() {
+                val draftIds = draggingProjectOrder
+                val previousExpanded = expandedBeforeProjectDrag
+                draggingProjectId = null
+                expandedBeforeProjectDrag = null
+                if (previousExpanded != null) {
+                    expandedProjectIds = previousExpanded
+                }
+                if (draftIds == null || onSaveProjectOrder == null) {
+                    draggingProjectOrder = null
+                    return
+                }
+                val oldIds = projectCards.map { it.projectId }
+                if (draftIds == oldIds) {
+                    draggingProjectOrder = null
+                    return
+                }
+                val mergedOrder = mergeVisibleOrderWithSaved(draftIds, projectOrder)
+                scope.launch {
+                    try {
+                        onSaveProjectOrder(mergedOrder)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        KiyoriLogger.e("ChatHistoryProjectsPane", "Failed to save project order", error)
+                        draggingProjectOrder = null
+                        onNotify(resources.getString(R.string.history_project_action_failed))
+                    }
+                }
+            }
+
             val listState = rememberLazyListState()
             val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+                if (draggingProjectId != null) {
+                    val currentIds = draggingProjectOrder ?: projectCards.map { it.projectId }
+                    if (from.index !in currentIds.indices || to.index !in currentIds.indices) {
+                        return@rememberReorderableLazyListState
+                    }
+                    val fromId = currentIds[from.index]
+                    val toId = currentIds[to.index]
+                    // 置顶项目与普通项目各自在所属分区内重排，避免松手跳回。
+                    if ((fromId in pinnedProjectIds) != (toId in pinnedProjectIds)) {
+                        return@rememberReorderableLazyListState
+                    }
+                    val proposed = currentIds.toMutableList().apply { add(to.index, removeAt(from.index)) }
+                    draggingProjectOrder = proposed
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    return@rememberReorderableLazyListState
+                }
                 val source = draggingFlat ?: flatEntries
                 if (from.index !in source.indices || to.index !in source.indices) return@rememberReorderableLazyListState
                 val fromItem = source[from.index] as? ProjectDrawerFlatItem.ChatRow ?: return@rememberReorderableLazyListState
@@ -928,42 +1064,66 @@ internal fun ChatHistoryProjectsPane(
                         when (entry) {
                             is ProjectDrawerFlatItem.Header -> {
                                 val card = entry.card
-                                DrawerProjectHeaderCard(
-                                    card = card,
-                                    folders = entry.folders,
-                                    chatCount = entry.chatCount,
-                                    expanded = entry.expanded,
-                                    containsCurrent = entry.containsCurrent,
-                                    busy = busy,
-                                    onToggleExpand = {
-                                        expandedProjectIds = if (entry.expanded) {
-                                            expandedProjectIds - card.projectId
-                                        } else {
-                                            expandedProjectIds + card.projectId
-                                        }
-                                    },
-                                    onCreateChat = {
-                                        runAction {
-                                            val createdId = onCreateProjectChat(card.projectId)
-                                            if (card.projectId !in expandedProjectIds) {
-                                                expandedProjectIds = expandedProjectIds + card.projectId
+                                ReorderableItem(
+                                    reorderableState,
+                                    key = entry.key,
+                                    animateItemModifier = Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        fadeOutSpec = null,
+                                    ),
+                                ) { isProjectDragging ->
+                                    DrawerProjectHeaderCard(
+                                        card = card,
+                                        folders = entry.folders,
+                                        chatCount = entry.chatCount,
+                                        expanded = entry.expanded,
+                                        containsCurrent = entry.containsCurrent,
+                                        pinned = entry.pinned,
+                                        isDragging = isProjectDragging,
+                                        busy = busy,
+                                        headerDragModifier = Modifier.longPressDraggableHandle(
+                                            enabled = projectDragEnabled,
+                                            onDragStarted = {
+                                                expandedBeforeProjectDrag = expandedProjectIds
+                                                draggingProjectId = card.projectId
+                                                draggingProjectOrder = projectCards.map { it.projectId }
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragStopped = {
+                                                commitProjectHeaderDrag()
+                                            },
+                                        ),
+                                        onToggleExpand = {
+                                            if (draggingProjectId != null) return@DrawerProjectHeaderCard
+                                            expandedProjectIds = if (entry.expanded) {
+                                                expandedProjectIds - card.projectId
+                                            } else {
+                                                expandedProjectIds + card.projectId
                                             }
-                                            if (onSelectChat(createdId)) {
+                                        },
+                                        onCreateChat = {
+                                            runAction {
+                                                val createdId = onCreateProjectChat(card.projectId)
+                                                if (card.projectId !in expandedProjectIds) {
+                                                    expandedProjectIds = expandedProjectIds + card.projectId
+                                                }
+                                                if (onSelectChat(createdId)) {
+                                                    onCloseDrawer()
+                                                }
+                                            }
+                                        },
+                                        onMoreActions = { actionTargetProjectId = card.projectId },
+                                        onOpenFolder = { path ->
+                                            if (openDirectory != null && isLikelyLocalAndroidDirectory(path)) {
                                                 onCloseDrawer()
+                                                openDirectory(path)
+                                            } else {
+                                                clipboard.setText(AnnotatedString(path))
+                                                onNotify(resources.getString(R.string.project_path_copied, path))
                                             }
-                                        }
-                                    },
-                                    onMoreActions = { actionTargetProject = card },
-                                    onOpenFolder = { path ->
-                                        if (openDirectory != null && isLikelyLocalAndroidDirectory(path)) {
-                                            onCloseDrawer()
-                                            openDirectory(path)
-                                        } else {
-                                            clipboard.setText(AnnotatedString(path))
-                                            onNotify(resources.getString(R.string.project_path_copied, path))
-                                        }
-                                    },
-                                )
+                                        },
+                                    )
+                                }
                             }
                             is ProjectDrawerFlatItem.EmptyChatsCta -> {
                                 Surface(
@@ -1054,7 +1214,7 @@ internal fun ChatHistoryProjectsPane(
                                             },
                                             onDragStopped = {
                                                 dragActive = false
-                                                commitProjectDrag()
+                                                commitProjectChatDrag()
                                             },
                                         ),
                                         onClick = {
@@ -1157,40 +1317,235 @@ internal fun ChatHistoryProjectsPane(
         }
     }
 
-    // 项目操作菜单（编辑 / 删除）
-    actionTargetProject?.let { target ->
-        KiyoriModalBottomDrawer(
-            onDismissRequest = { actionTargetProject = null },
-        ) { dismissDrawer ->
-            KiyoriDrawerScaffold(
-                title = target.title,
-                onClose = dismissDrawer,
-            ) {
-                Text(
-                    text = stringResource(R.string.project_card_meta, target.folderCount, target.chatCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-                )
-                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                    DrawerMenuActionRow(
-                        icon = Icons.Outlined.Edit,
-                        label = stringResource(R.string.project_edit_action),
-                        tone = projectToneForId(target.projectId),
-                        onClick = {
-                            actionTargetProject = null
-                            editingProjectId = target.projectId
-                        },
+    // 项目完整操作底部抽屉（对齐对话底抽屉：完整标题 + 排序条 + 新建对话/置顶/编辑/打开目录/展开收起/删除）
+    actionTargetProjectId?.let { targetId ->
+        val target = projectCards.firstOrNull { it.projectId == targetId }
+        if (target == null) {
+            LaunchedEffect(targetId) { actionTargetProjectId = null }
+        } else {
+            val targetFolders = foldersByProject[target.projectId].orEmpty()
+            val isPinned = target.projectId in pinnedProjectIds
+            val isExpanded = target.projectId in expandedProjectIds
+            val moveUpOrder = if (onSaveProjectOrder != null) {
+                computeProjectMenuOrder(projectCards, projectOrder, pinnedProjectIds, target.projectId, HistoryMenuMove.UP)
+            } else null
+            val moveDownOrder = if (onSaveProjectOrder != null) {
+                computeProjectMenuOrder(projectCards, projectOrder, pinnedProjectIds, target.projectId, HistoryMenuMove.DOWN)
+            } else null
+            val moveBottomOrder = if (onSaveProjectOrder != null) {
+                computeProjectMenuOrder(projectCards, projectOrder, pinnedProjectIds, target.projectId, HistoryMenuMove.BOTTOM)
+            } else null
+
+            KiyoriModalBottomDrawer(
+                onDismissRequest = { actionTargetProjectId = null },
+            ) { dismissDrawer ->
+                KiyoriDrawerScaffold(
+                    title = stringResource(R.string.project_more_actions, target.title).substringBefore("：").ifBlank { "管理项目" },
+                    onClose = dismissDrawer,
+                    scrollableContent = false,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 10.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = target.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(R.string.project_card_meta, targetFolders.size.coerceAtLeast(target.folderCount), target.chatCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (target.description.isNotBlank()) {
+                                Text(
+                                    text = target.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        if (onSaveProjectOrder != null && projectCards.size > 1) {
+                            CompactHistorySortStrip(
+                                enabled = !busy,
+                                canMoveUp = moveUpOrder != null,
+                                canMoveDown = moveDownOrder != null,
+                                canMoveBottom = moveBottomOrder != null,
+                                onMoveUp = {
+                                    if (moveUpOrder != null) runAction { onSaveProjectOrder(moveUpOrder) }
+                                },
+                                onMoveDown = {
+                                    if (moveDownOrder != null) runAction { onSaveProjectOrder(moveDownOrder) }
+                                },
+                                onMoveBottom = {
+                                    if (moveBottomOrder != null) runAction { onSaveProjectOrder(moveBottomOrder) }
+                                },
+                            )
+                        }
+
+                        DrawerMenuActionRow(
+                            icon = Icons.Outlined.Add,
+                            label = "在此项目新建对话",
+                            tone = KiyoriSemanticTone.BLUE,
+                            enabled = !busy,
+                            onClick = {
+                                actionTargetProjectId = null
+                                runAction {
+                                    val createdId = onCreateProjectChat(target.projectId)
+                                    if (target.projectId !in expandedProjectIds) {
+                                        expandedProjectIds = expandedProjectIds + target.projectId
+                                    }
+                                    if (onSelectChat(createdId)) onCloseDrawer()
+                                }
+                            },
+                        )
+
+                        if (onTogglePinProject != null) {
+                            DrawerMenuActionRow(
+                                icon = if (isPinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
+                                label = if (isPinned) "取消置顶项目" else "置顶项目",
+                                tone = KiyoriSemanticTone.PURPLE,
+                                enabled = !busy,
+                                onClick = {
+                                    runAction {
+                                        val nowPinned = onTogglePinProject(target.projectId)
+                                        onNotify(if (nowPinned) "已置顶项目" else "已取消置顶")
+                                    }
+                                },
+                            )
+                        }
+
+                        DrawerMenuActionRow(
+                            icon = Icons.Outlined.Edit,
+                            label = stringResource(R.string.project_edit_action),
+                            tone = projectToneForId(target.projectId),
+                            enabled = !busy,
+                            onClick = {
+                                actionTargetProjectId = null
+                                editingProjectId = target.projectId
+                            },
+                        )
+
+                        if (targetFolders.isNotEmpty()) {
+                            val singleFolder = targetFolders.singleOrNull()
+                            val singleIsLocal = singleFolder != null && openDirectory != null && isLikelyLocalAndroidDirectory(singleFolder.path)
+                            DrawerMenuActionRow(
+                                icon = if (targetFolders.size > 1 || singleIsLocal) Icons.Outlined.FolderOpen else Icons.Outlined.ContentCopy,
+                                label = when {
+                                    targetFolders.size > 1 -> "打开项目目录（${targetFolders.size} 个）"
+                                    singleIsLocal -> "在文件管理器中打开目录"
+                                    else -> "复制项目目录路径"
+                                },
+                                supportingText = singleFolder?.path,
+                                tone = KiyoriSemanticTone.CYAN,
+                                enabled = !busy,
+                                onClick = {
+                                    actionTargetProjectId = null
+                                    if (targetFolders.size > 1) {
+                                        pickingFoldersProjectId = target.projectId
+                                    } else if (singleFolder != null) {
+                                        if (singleIsLocal) {
+                                            onCloseDrawer()
+                                            openDirectory?.invoke(singleFolder.path)
+                                        } else {
+                                            clipboard.setText(AnnotatedString(singleFolder.path))
+                                            onNotify(resources.getString(R.string.project_path_copied, singleFolder.path))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+
+                        DrawerMenuActionRow(
+                            icon = if (isExpanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                            label = if (isExpanded) "收起项目对话" else "展开项目对话",
+                            tone = KiyoriSemanticTone.GREEN,
+                            enabled = !busy,
+                            onClick = {
+                                expandedProjectIds = if (isExpanded) {
+                                    expandedProjectIds - target.projectId
+                                } else {
+                                    expandedProjectIds + target.projectId
+                                }
+                                actionTargetProjectId = null
+                            },
+                        )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        )
+
+                        DrawerMenuActionRow(
+                            icon = Icons.Outlined.Delete,
+                            label = stringResource(R.string.project_delete_action),
+                            destructive = true,
+                            enabled = !busy,
+                            onClick = {
+                                actionTargetProjectId = null
+                                deleteTargetProject = target
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // 多目录项目目录选择底抽屉
+    pickingFoldersProjectId?.let { projectId ->
+        val project = projectCards.firstOrNull { it.projectId == projectId }
+        val folders = foldersByProject[projectId].orEmpty()
+        if (project == null || folders.isEmpty()) {
+            LaunchedEffect(projectId) { pickingFoldersProjectId = null }
+        } else {
+            KiyoriModalBottomDrawer(
+                onDismissRequest = { pickingFoldersProjectId = null },
+            ) { dismissDrawer ->
+                KiyoriDrawerScaffold(
+                    title = project.title,
+                    onClose = dismissDrawer,
+                    compact = true,
+                    showScrollHandle = folders.size > 4,
+                ) {
+                    Text(
+                        text = "选择要打开或复制的项目目录（共 ${folders.size} 个）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DrawerMenuActionRow(
-                        icon = Icons.Outlined.Delete,
-                        label = stringResource(R.string.project_delete_action),
-                        destructive = true,
-                        onClick = {
-                            actionTargetProject = null
-                            deleteTargetProject = target
-                        },
-                    )
+                    folders.forEach { folder ->
+                        ProjectFolderPathPill(
+                            path = folder.path,
+                            onClick = {
+                                pickingFoldersProjectId = null
+                                if (openDirectory != null && isLikelyLocalAndroidDirectory(folder.path)) {
+                                    onCloseDrawer()
+                                    openDirectory(folder.path)
+                                } else {
+                                    clipboard.setText(AnnotatedString(folder.path))
+                                    onNotify(resources.getString(R.string.project_path_copied, folder.path))
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1323,17 +1678,25 @@ private fun DrawerProjectHeaderCard(
     chatCount: Int,
     expanded: Boolean,
     containsCurrent: Boolean,
+    pinned: Boolean = false,
+    isDragging: Boolean = false,
     busy: Boolean,
+    headerDragModifier: Modifier = Modifier,
     onToggleExpand: () -> Unit,
     onCreateChat: () -> Unit,
     onMoreActions: () -> Unit,
     onOpenFolder: (String) -> Unit,
 ) {
     val tone = remember(card.projectId) { projectToneForId(card.projectId) }
-    val borderColor = if (containsCurrent) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+    val borderColor = when {
+        isDragging -> MaterialTheme.colorScheme.primary
+        containsCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    }
+    val containerColor = if (isDragging) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        kiyoriSurfaceColors().card
     }
 
     Surface(
@@ -1341,34 +1704,51 @@ private fun DrawerProjectHeaderCard(
             .fillMaxWidth()
             .padding(top = 4.dp),
         shape = KiyoriUiShapes.card,
-        color = kiyoriSurfaceColors().card,
-        border = BorderStroke(0.9.dp, borderColor),
+        color = containerColor,
+        shadowElevation = if (isDragging) 6.dp else 0.dp,
+        border = BorderStroke(if (isDragging) 1.4.dp else 0.9.dp, borderColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(headerDragModifier)
                     .clickable(onClick = onToggleExpand)
-                    .padding(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+                    .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 KiyoriSemanticIconBadge(
                     imageVector = if (expanded) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
                     tone = tone,
                     contentDescription = null,
-                    containerSize = 34.dp,
-                    iconSize = 18.dp,
+                    containerSize = 26.dp,
+                    iconSize = 15.dp,
+                    shape = KiyoriUiShapes.extraSmall,
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = card.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = card.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (pinned) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.project_card_meta, folders.size, chatCount),
                         style = MaterialTheme.typography.labelSmall,
@@ -1377,37 +1757,46 @@ private fun DrawerProjectHeaderCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                FilledTonalIconButton(
-                    onClick = onCreateChat,
-                    enabled = !busy,
-                    modifier = Modifier.size(32.dp),
+                Spacer(modifier = Modifier.width(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Surface(
+                        onClick = onCreateChat,
+                        enabled = !busy,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = stringResource(R.string.project_new_chat_in_project, card.title),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onMoreActions,
+                        enabled = !busy,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.project_more_actions, card.title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                     Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.project_new_chat_in_project, card.title),
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onMoreActions,
-                    enabled = !busy,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.project_more_actions, card.title),
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(end = 2.dp)
-                        .size(18.dp),
-                )
             }
 
             AnimatedVisibility(
