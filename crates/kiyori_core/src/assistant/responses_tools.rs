@@ -48,6 +48,16 @@ impl fmt::Display for ToolProtocolError {
     }
 }
 
+/// Codex/代理后端在流中可能夹带不带 sequence_number 的遥测事件（如 codex.rate_limits、
+/// codex.response.metadata、responsesapi.websocket_timing）。这些带外事件不改变主序列与工具状态。
+pub(super) fn is_unsequenced_out_of_band_event(event: &Value) -> bool {
+    let Some(kind) = event.get("type").and_then(Value::as_str) else {
+        return false;
+    };
+    (kind.starts_with("codex.") || kind.starts_with("responsesapi."))
+        && event.get("sequence_number").is_none()
+}
+
 /// 消费实际 Responses SSE data，只有明确 completed 文档产生可执行组候选。
 /// 这不是模型/账本 owner：正文/思考由后续统一 provider decoder 投影。
 /// 默认值保持空工具组、未绑定 response、未完成且未失败，首条序号仍由 observe 选择 0/1。
@@ -110,6 +120,9 @@ impl ResponsesToolStream {
     }
     fn observe_inner(&mut self, event: &Value) -> Result<Option<Vec<ToolCall>>, ToolProtocolError> {
         let kind = field(event, "type")?;
+        if is_unsequenced_out_of_band_event(event) {
+            return Ok(None);
+        }
         let sequence = event
             .get("sequence_number")
             .and_then(Value::as_u64)

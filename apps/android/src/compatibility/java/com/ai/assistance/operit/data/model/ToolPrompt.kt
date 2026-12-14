@@ -10,7 +10,9 @@ data class ToolParameterSchema(
     val type: String = "string", // "string", "boolean", "integer", "number", "object", "array"
     val description: String,
     val required: Boolean = true,
-    val default: String? = null
+    val default: String? = null,
+    val enumValues: List<String>? = null,
+    val itemType: String? = null,
 )
 
 /**

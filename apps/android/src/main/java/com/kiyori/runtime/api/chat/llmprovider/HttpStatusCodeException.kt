@@ -4,6 +4,8 @@ import com.kiyori.platform.util.AppLogger
 
 internal interface HttpStatusCodeException {
     val statusCode: Int
+    val retryAfterMs: Long?
+        get() = null
 }
 
 internal suspend fun shouldSuppressKeyPoolRateLimitNotice(

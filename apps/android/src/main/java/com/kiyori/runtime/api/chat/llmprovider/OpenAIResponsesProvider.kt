@@ -31,7 +31,8 @@ class OpenAIResponsesProvider(
     supportsVision: Boolean = false,
     supportsAudio: Boolean = false,
     supportsVideo: Boolean = false,
-    enableToolCall: Boolean = false
+    enableToolCall: Boolean = false,
+    private val disableEncryptedReasoningReplay: Boolean = false,
 ) : OpenAIProvider(
     apiEndpoint = responsesApiEndpoint,
     apiKeyProvider = apiKeyProvider,
@@ -63,10 +64,39 @@ class OpenAIResponsesProvider(
         stream: Boolean,
         availableTools: List<ToolPrompt>?,
         preserveThinkInHistory: Boolean
+    ): RequestBody =
+        createRequestBody(
+            context = context,
+            chatHistory = chatHistory,
+            modelParameters = modelParameters,
+            enableThinking = enableThinking,
+            stream = stream,
+            availableTools = availableTools,
+            preserveThinkInHistory = preserveThinkInHistory,
+            providerRequestContext = null,
+        )
+
+    override fun createRequestBody(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean,
+        providerRequestContext: ProviderRequestContext?,
     ): RequestBody {
         val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
         return createJsonRequestBody(createRequestJson(
-            context, chatHistory, modelParameters, enableThinking, stream, availableTools, preserveThinkInHistory, quality,
+            context = context,
+            chatHistory = chatHistory,
+            modelParameters = modelParameters,
+            enableThinking = enableThinking,
+            stream = stream,
+            availableTools = availableTools,
+            preserveThinkInHistory = preserveThinkInHistory,
+            thinkingQualityLevel = quality,
+            sessionCacheKey = providerRequestContext?.chatId,
         ).toString())
     }
 
@@ -79,9 +109,10 @@ class OpenAIResponsesProvider(
         availableTools: List<ToolPrompt>? = null,
         preserveThinkInHistory: Boolean = false,
         thinkingQualityLevel: Int,
+        sessionCacheKey: String? = null,
     ): JSONObject {
         val requestChatHistory =
-            if (enableThinking) {
+            if (enableThinking && !disableEncryptedReasoningReplay) {
                 chatHistory
             } else {
                 ChatUtils.stripOpenAiResponsesReasoningMetaTurns(chatHistory)
@@ -96,8 +127,16 @@ class OpenAIResponsesProvider(
         )
         // 宿主只装配一次历史和 schema；整个 wire 编译委托共享 Rust，不再逐段重复接线。
         return OpenAIResponsesModelCompiler.compile(
-            source, capabilityProviderType, responsesProviderType, modelName, responsesApiEndpoint,
-            UserExecutionIntent(enableThinking, thinkingQualityLevel), stream, enableToolCall,
+            source = source,
+            provider = capabilityProviderType,
+            identity = responsesProviderType,
+            model = modelName,
+            endpoint = responsesApiEndpoint,
+            intent = UserExecutionIntent(enableThinking, thinkingQualityLevel),
+            stream = stream,
+            toolCallEnabled = enableToolCall,
+            sessionCacheKey = sessionCacheKey,
+            disableEncryptedReasoning = disableEncryptedReasoningReplay,
         )
     }
 
@@ -109,6 +148,7 @@ class OpenAIResponsesProvider(
         messagesArray: JSONArray,
         toolsJson: String?,
         namespace: String,
+        sessionCacheKey: String? = null,
     ): String? {
         val tools = toolsJson?.trim()?.takeIf { it.isNotEmpty() }?.let { text ->
             when {
@@ -123,6 +163,9 @@ class OpenAIResponsesProvider(
             .put("namespace", namespace)
             .put("model", modelName)
             .put("toolCall", enableToolCall)
+        if (!sessionCacheKey.isNullOrBlank()) {
+            input.put("sessionKey", sessionCacheKey.trim())
+        }
         val result = JSONObject(KiyoriResponsesCore.compilePromptCacheKey(input.toString()))
         return if (result.isNull("key")) null else result.getString("key")
     }
@@ -140,6 +183,8 @@ internal object OpenAIResponsesModelCompiler {
         intent: UserExecutionIntent,
         stream: Boolean,
         toolCallEnabled: Boolean,
+        sessionCacheKey: String? = null,
+        disableEncryptedReasoning: Boolean = false,
     ): JSONObject {
         val contract = when (provider) {
             ApiProviderType.OPENAI_RESPONSES -> "openai"
@@ -153,6 +198,12 @@ internal object OpenAIResponsesModelCompiler {
             .put("enableThinking", intent.enableThinking)
             .put("thinkingQualityLevel", intent.thinkingQualityLevel)
             .put("stream", stream).put("toolCallEnabled", toolCallEnabled)
+        if (!sessionCacheKey.isNullOrBlank()) {
+            configuration.put("sessionCacheKey", sessionCacheKey.trim())
+        }
+        if (disableEncryptedReasoning) {
+            configuration.put("disableEncryptedReasoning", true)
+        }
         return OpenAIResponsesPayloadAdapter.compileWithHistoryErrors {
             try {
                 KiyoriResponsesCore.compileModelRequest(source.toString(), configuration.toString())

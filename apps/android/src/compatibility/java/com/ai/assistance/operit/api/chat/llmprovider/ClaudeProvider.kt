@@ -80,6 +80,7 @@ internal object AnthropicUsagePayloadAdapter {
         val outputTokens: Int?,
         val cacheMetricState: ProviderCacheMetricState,
         val totalInputTokens: Int? = null,
+        val reasoningTokens: Int? = null,
     )
 
     fun parse(usage: JSONObject?): UsageCounts? {
@@ -150,12 +151,34 @@ internal object AnthropicUsagePayloadAdapter {
             ProviderUsageNumbers.read(usage, "output_tokens", ProviderUsageNumbers.read(usage, "completion_tokens"))
         val outputTokens = rawOutputTokens.takeIf { outputPresent && it >= 0 }
 
+        // DeepSeek Anthropic 兼容接口在 output_tokens_details.thinking_tokens 中上报思考用量，
+        // 部分兼容网关使用 reasoning_tokens。
+        val outputDetails =
+            usage.optJSONObject("output_tokens_details")
+                ?: usage.optJSONObject("completion_tokens_details")
+        val reasoningPresent =
+            ProviderUsageNumbers.present(outputDetails, "thinking_tokens") ||
+                ProviderUsageNumbers.present(outputDetails, "reasoning_tokens")
+        val rawReasoningTokens =
+            when {
+                ProviderUsageNumbers.present(outputDetails, "thinking_tokens") ->
+                    ProviderUsageNumbers.read(outputDetails, "thinking_tokens")
+                ProviderUsageNumbers.present(outputDetails, "reasoning_tokens") ->
+                    ProviderUsageNumbers.read(outputDetails, "reasoning_tokens")
+                else -> 0
+            }
+        val reasoningTokens =
+            rawReasoningTokens.takeIf {
+                reasoningPresent && it >= 0 && (outputTokens == null || it <= outputTokens)
+            }
+
         val hasAnyField =
             directInputPresent ||
                 promptInputPresent ||
                 cacheReadPresent ||
                 cacheCreationPresent ||
-                outputPresent
+                outputPresent ||
+                reasoningPresent
         if (!hasAnyField) {
             return null
         }
@@ -176,6 +199,7 @@ internal object AnthropicUsagePayloadAdapter {
                         ProviderCacheMetricState.NOT_REPORTED
                 },
             totalInputTokens = if (!directInputPresent && promptInputPresent) rawPromptTokens.takeIf { it >= 0 } else null,
+            reasoningTokens = reasoningTokens,
         )
     }
 }
@@ -303,6 +327,12 @@ class ClaudeProvider(
             parsed.outputTokens?.toLong()
                 ?: previous?.outputTokens
                 ?: 0L
+        val reasoningTokens =
+            parsed.reasoningTokens?.toLong()?.coerceAtMost(outputTokens)
+                ?: previous?.reasoningTokens
+                ?: 0L
+        val reasoningTokensReported =
+            parsed.reasoningTokens != null || previous?.reasoningTokensReported == true
         val cacheMetricState =
             when {
                 parsed.cacheMetricState == ProviderCacheMetricState.INVALID ||
@@ -322,11 +352,12 @@ class ClaudeProvider(
                 cacheReadTokens = cachedInputTokens,
                 cacheWriteTokens = cacheCreationInputTokens,
                 outputTokens = outputTokens,
-                reasoningTokens = 0L,
+                reasoningTokens = reasoningTokens,
                 cacheMetricState = cacheMetricState,
                 source = ProviderUsageSource.PROVIDER,
                 inputTokensReported = parsed.uncachedInputTokens != null || previous?.inputTokensReported == true,
                 outputTokensReported = parsed.outputTokens != null || previous?.outputTokensReported == true,
+                reasoningTokensReported = reasoningTokensReported,
                 cacheWriteTokensReported = parsed.cacheCreationInputTokens != null || previous?.cacheWriteTokensReported == true,
             )
         latestProviderUsageSnapshot = snapshot

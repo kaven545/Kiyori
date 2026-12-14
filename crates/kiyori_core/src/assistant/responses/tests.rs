@@ -519,3 +519,29 @@ fn malformed_fields_large_output_and_replayed_sequence_fail_observably() {
     stream.observe(&event).unwrap();
     assert!(stream.observe(&event).is_err());
 }
+
+#[test]
+fn codex_unsequenced_out_of_band_events_do_not_break_sequence_or_tools() {
+    let mut stream = start();
+    for oob in [
+        json!({"type": "codex.rate_limits", "rate_limits": {"primary": {"used_percent": 12}}}),
+        json!({"type": "codex.response.metadata", "turn_state": "abc"}),
+        json!({"type": "responsesapi.websocket_timing", "duration_ms": 42}),
+    ] {
+        assert!(stream.observe(&oob.to_string()).unwrap().is_none());
+    }
+    let delta = stream
+        .observe(&text(2, "response.output_text.delta", "hello").to_string())
+        .unwrap()
+        .unwrap();
+    assert_eq!(delta.text_delta, "hello");
+    let metadata = json!({"type": "response.metadata", "sequence_number": 3, "response_id": "r"});
+    assert!(stream.observe(&metadata.to_string()).unwrap().is_some());
+    let terminal = completed(
+        4,
+        json!([{"type":"message","id":"m","phase":"final_answer","content":[{"type":"output_text","text":"hello"}]}]),
+    );
+    let done = stream.observe(&terminal.to_string()).unwrap().unwrap();
+    assert_eq!(done.completed_tools, Some(vec![]));
+    stream.finish().unwrap();
+}

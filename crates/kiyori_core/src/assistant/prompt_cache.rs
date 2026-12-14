@@ -82,12 +82,24 @@ pub fn key(
     model: &str,
     tool_call: bool,
 ) -> Result<Option<String>, RequestCompileError> {
+    key_with_session(messages, tools, namespace, model, tool_call, None)
+}
+
+pub fn key_with_session(
+    messages: &[Value],
+    tools: Option<&Value>,
+    namespace: &str,
+    model: &str,
+    tool_call: bool,
+    session_key: Option<&str>,
+) -> Result<Option<String>, RequestCompileError> {
     key_from_anchors(
         &message_anchors(messages)?,
         tools,
         namespace,
         model,
         tool_call,
+        session_key,
     )
 }
 
@@ -124,8 +136,13 @@ pub(super) fn key_from_anchors(
     namespace: &str,
     model: &str,
     tool_call: bool,
+    session_key: Option<&str>,
 ) -> Result<Option<String>, RequestCompileError> {
     if namespace.trim().is_empty() || namespace.len() > 4096 || model.len() > 4096 {
+        return Err(RequestCompileError::InvalidField);
+    }
+    let session = session_key.map(str::trim).filter(|value| !value.is_empty());
+    if session.is_some_and(|value| value.len() > 1024) {
         return Err(RequestCompileError::InvalidField);
     }
     if !anchors.has_messages && tools.is_none() {
@@ -137,6 +154,11 @@ pub(super) fn key_from_anchors(
         "kiyori:prompt-cache:v2|{namespace}|model={model}|toolCall={tool_call}"
     )
     .map_err(|_| RequestCompileError::InvalidField)?;
+    if let Some(session) = session {
+        // Codex 风格会话亲和：仅在调用方显式提供 chat/session 标识时区分会话分片，
+        // 避免并发长会话互相驱逐 KV 缓存；缺省时保持既有 v2 哈希不变。
+        write!(writer, "|session={session}").map_err(|_| RequestCompileError::InvalidField)?;
+    }
     if let Some(tools) = tools {
         writer.0.update(b"|tools=");
         write_canonical(&mut writer, tools).map_err(|_| RequestCompileError::InvalidField)?;
@@ -265,5 +287,26 @@ mod tests {
         let before = request.clone();
         mark_stable_prefix(&mut request, true).unwrap();
         assert_eq!(request, before);
+    }
+
+    #[test]
+    fn optional_session_key_partitions_cache_routing_without_altering_legacy_v2() {
+        let messages = vec![
+            json!({"role":"system","content":"stable"}),
+            json!({"role":"user","content":"hi"}),
+        ];
+        let legacy = key(&messages, None, "ns", "gpt-6.2-astra", true).unwrap();
+        let none_session =
+            key_with_session(&messages, None, "ns", "gpt-6.2-astra", true, None).unwrap();
+        let blank_session =
+            key_with_session(&messages, None, "ns", "gpt-6.2-astra", true, Some("  ")).unwrap();
+        assert_eq!(legacy, none_session);
+        assert_eq!(legacy, blank_session);
+        let chat_a =
+            key_with_session(&messages, None, "ns", "gpt-6.2-astra", true, Some("chat-a")).unwrap();
+        let chat_b =
+            key_with_session(&messages, None, "ns", "gpt-6.2-astra", true, Some("chat-b")).unwrap();
+        assert_ne!(legacy, chat_a);
+        assert_ne!(chat_a, chat_b);
     }
 }

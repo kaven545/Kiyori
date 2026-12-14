@@ -53,6 +53,7 @@ class ResponsesCompilerSharedParityTest {
                 .put("mapping", JSONArray(profile.qualityLevelToReasoningEffort.map { it.wireValue }))
                 .put("official", profile.providerContractAuthority == ProviderContractAuthority.OPENAI_OFFICIAL)
                 .put("plain", case.getBoolean("deepseek") || DeepSeekModelContract.applies(providerType(case), case.getString("model")))
+                .put("constrained", profile.constrainedSampling)
                 .put("disabled", profile.supportsDisabledThinking)
                 .put("summary", profile.reasoningSummary == ReasoningSummaryCapability.OPENAI_AUTO)
                 .put("replay", profile.reasoningReplay == ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT)

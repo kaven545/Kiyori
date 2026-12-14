@@ -16,6 +16,8 @@ pub struct RequestConfiguration {
     pub thinking_quality_level: u8,
     pub stream: bool,
     pub tool_call_enabled: bool,
+    pub session_cache_key: Option<String>,
+    pub disable_encrypted_reasoning: bool,
 }
 
 impl RequestConfiguration {
@@ -39,6 +41,22 @@ impl RequestConfiguration {
                 .and_then(Value::as_bool)
                 .ok_or(E::InvalidField)
         };
+        let session_cache_key = match value.get("sessionCacheKey") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(text)) => {
+                let trimmed = text.trim();
+                if trimmed.len() > 1024 {
+                    return Err(E::InvalidField);
+                }
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            }
+            _ => return Err(E::InvalidField),
+        };
+        let disable_encrypted_reasoning = match value.get("disableEncryptedReasoning") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(disabled)) => *disabled,
+            _ => return Err(E::InvalidField),
+        };
         let provider = match value.get("providerContract").and_then(Value::as_str) {
             Some("openai") => ProviderIdentity::OpenAi,
             Some("compatible") => ProviderIdentity::OpenAiCompatible,
@@ -61,6 +79,8 @@ impl RequestConfiguration {
                 .ok_or(E::InvalidField)?,
             stream: flag("stream")?,
             tool_call_enabled: flag("toolCallEnabled")?,
+            session_cache_key,
+            disable_encrypted_reasoning,
         })
     }
 }
@@ -107,13 +127,16 @@ pub fn compile(
     {
         return Err(responses_request::RequestCompileError::InvalidField.into());
     }
-    let profile = model_profile::resolve(
+    let mut profile = model_profile::resolve(
         ModelProtocol::Responses,
         config.provider,
         config.provider_identity,
         &config.model,
         &config.endpoint,
     );
+    if config.disable_encrypted_reasoning {
+        profile.profile.encrypted_reasoning = false;
+    }
     let compiled = model_request::compile(
         &profile.profile,
         &UserExecutionIntent {
@@ -135,7 +158,7 @@ pub fn compile(
     {
         return Err(responses_request::RequestCompileError::InvalidField.into());
     }
-    if !config.enable_thinking
+    if (!config.enable_thinking || config.disable_encrypted_reasoning)
         && let Some(messages) = source.get_mut("messages").and_then(Value::as_array_mut)
     {
         for message in messages {
@@ -189,6 +212,7 @@ pub fn compile(
             namespace,
             &config.model,
             config.tool_call_enabled,
+            config.session_cache_key.as_deref(),
         )? {
             request["prompt_cache_key"] = json!(key);
         }
@@ -197,16 +221,13 @@ pub fn compile(
         &mut request,
         &compiled,
         config.stream,
-        matches!(profile.model_family.as_str(), "gpt-6-astra" | "gpt-6.1-sol"),
+        profile.constrained_sampling,
         profile.official,
     )?;
     prompt_cache::mark_stable_prefix(
         &mut request,
         profile.official
-            && matches!(
-                profile.model_family.as_str(),
-                "gpt-5.6" | "gpt-6-astra" | "gpt-6.1-sol"
-            ),
+            && (profile.model_family == "gpt-5.6" || profile.constrained_sampling),
     )?;
     if config.enable_thinking
         && request.get("max_output_tokens").is_none()
@@ -269,15 +290,19 @@ mod tests {
         assert!(!compiled.profile.official);
         let wire: Value = serde_json::from_str(&compiled.request_json).unwrap();
         assert_eq!(wire["reasoning"]["effort"], "max");
-        for key in [
-            "temperature",
-            "background",
-            "store",
-            "include",
-            "prompt_cache_options",
-        ] {
+        assert_eq!(wire["include"], json!(["reasoning.encrypted_content"]));
+        for key in ["temperature", "background", "store", "prompt_cache_options"] {
             assert!(wire.get(key).is_none(), "{key}");
         }
+        let mut opt_out = valid.clone();
+        opt_out["disableEncryptedReasoning"] = json!(true);
+        let opted = compile(
+            r#"{"messages":[],"temperature":1}"#,
+            RequestConfiguration::from_json(&opt_out.to_string()).unwrap(),
+        )
+        .unwrap();
+        let opted_wire: Value = serde_json::from_str(&opted.request_json).unwrap();
+        assert!(opted_wire.get("include").is_none());
         assert!(RequestConfiguration::from_json(&" ".repeat(64 * 1024 + 1)).is_err());
     }
 
@@ -309,12 +334,7 @@ mod tests {
                 case["model"].as_str().unwrap(),
                 case["endpoint"].as_str().unwrap(),
             );
-            let actual = json!({"profile_id":result.profile_id,"model_family":result.model_family,
-                "mapping":result.profile.quality_mapping.iter().map(|effort|effort.wire_value()).collect::<Vec<_>>(),
-                "official":result.official,"plain":result.plain_reasoning_replay,"disabled":result.profile.supports_disabled_thinking,
-                "summary":result.profile.auto_summary,"replay":result.profile.encrypted_reasoning,
-                "background":result.profile.background_sequence_resume,"namespace":result.profile.prompt_cache_namespace,
-                "strict":result.profile.strict_tool_schemas,"search":result.profile.tool_search});
+            let actual = result.to_json();
             assert_eq!(actual, case["expected"], "{}", case["name"]);
         }
     }
@@ -351,6 +371,8 @@ mod tests {
                     thinking_quality_level: case["quality"].as_u64().unwrap() as u8,
                     stream: case["stream"].as_bool().unwrap(),
                     tool_call_enabled: case["tools_enabled"].as_bool().unwrap(),
+                    session_cache_key: None,
+                    disable_encrypted_reasoning: false,
                 },
             );
             if let Some(error) = case["error"].as_str() {
@@ -391,6 +413,8 @@ mod tests {
             thinking_quality_level: 3,
             stream: true,
             tool_call_enabled: true,
+            session_cache_key: None,
+            disable_encrypted_reasoning: false,
         };
         for source in [
             r#"{"model":"gpt-4.1","messages":[]}"#,
@@ -441,6 +465,8 @@ mod tests {
             thinking_quality_level: 5,
             stream: true,
             tool_call_enabled: false,
+            session_cache_key: None,
+            disable_encrypted_reasoning: false,
         };
         let source = json!({"messages":[{"role":"user","content":"dynamic"}]});
         let first: Value =

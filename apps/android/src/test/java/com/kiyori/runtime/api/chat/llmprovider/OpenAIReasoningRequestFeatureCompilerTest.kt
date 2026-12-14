@@ -72,7 +72,9 @@ class OpenAIReasoningRequestFeatureCompilerTest {
         val reasoning = requestJson.getJSONObject("reasoning")
         assertEquals("xhigh", reasoning.getString("effort"))
         assertEquals("auto", reasoning.getString("summary"))
-        assertFalse(requestJson.has("include"))
+        val include = requestJson.getJSONArray("include")
+        assertEquals(1, include.length())
+        assertEquals("reasoning.encrypted_content", include.getString(0))
         assertFalse(requestJson.has("background"))
         assertFalse(requestJson.has("store"))
     }

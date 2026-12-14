@@ -166,11 +166,21 @@ fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, Reques
     if messages.len() > MAX_ITEMS {
         return Err(RequestCompileError::Limit);
     }
+    // DeepSeek Harness 合同：同一用户回合的工具循环内保留明文 reasoning，
+    // 新 user 回合开始后，旧已完成回合的 <think> 仍从正文中剥离但不再作为 reasoning item 回放，
+    // 避免上下文膨胀并保持前缀缓存命中。
+    let last_user_index = if plain {
+        messages
+            .iter()
+            .rposition(|message| message.get("role").and_then(Value::as_str) == Some("user"))
+    } else {
+        None
+    };
     let mut input = Vec::new();
     let mut calls: BTreeMap<String, (String, Value)> = BTreeMap::new();
     let mut outputs: BTreeMap<String, String> = BTreeMap::new();
     let mut pending = BTreeSet::new();
-    for source in messages {
+    for (message_index, source) in messages.iter().enumerate() {
         if !source.is_object() {
             return Err(RequestCompileError::InvalidField);
         }
@@ -204,7 +214,8 @@ fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, Reques
             let owned_plain;
             let message: &Value = if role == "assistant" && plain {
                 let mut cloned = source.clone();
-                append_plain_reasoning(&mut cloned, &mut input)?;
+                let emit_reasoning = last_user_index.is_none_or(|user_idx| message_index > user_idx);
+                append_plain_reasoning(&mut cloned, &mut input, emit_reasoning)?;
                 owned_plain = cloned;
                 &owned_plain
             } else {
@@ -574,12 +585,15 @@ fn append_reasoning_metadata(
 fn append_plain_reasoning(
     message: &mut Value,
     input: &mut Vec<Value>,
+    emit_reasoning: bool,
 ) -> Result<(), RequestCompileError> {
     let mut reasoning = Vec::new();
     let mut extract = |source: &str| -> String {
         THINK
             .replace_all(source, |capture: &regex::Captures<'_>| {
-                reasoning.push(json!({"type":"reasoning_text","text":&capture[1]}));
+                if emit_reasoning {
+                    reasoning.push(json!({"type":"reasoning_text","text":&capture[1]}));
+                }
                 String::new()
             })
             .into_owned()
@@ -595,7 +609,7 @@ fn append_plain_reasoning(
         }
         _ => {}
     }
-    if !reasoning.is_empty() {
+    if emit_reasoning && !reasoning.is_empty() {
         input.push(json!({"type":"reasoning","content":reasoning}));
     }
     Ok(())

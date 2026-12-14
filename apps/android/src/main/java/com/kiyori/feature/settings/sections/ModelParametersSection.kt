@@ -402,9 +402,23 @@ fun ModelParametersSection(
                     exit = shrinkVertically() + fadeOut()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (com.ai.assistance.operit.data.model.getModelList(config.modelName).any {
-                            it == "gpt-6.1-sol" || it == "gpt-6-astra"
-                        }) {
+                    val hasRequiredReasoningModel = remember(
+                        config.modelName,
+                        config.apiProviderType,
+                        config.apiProtocol,
+                        config.apiEndpoint,
+                    ) {
+                        com.ai.assistance.operit.data.model.getModelList(config.modelName).any { model ->
+                            val profile = com.kiyori.feature.chat.components.style.input.common.resolveUiModelCapabilityProfile(
+                                providerType = config.apiProviderType,
+                                apiProtocol = config.apiProtocol,
+                                modelName = model,
+                                apiEndpoint = config.apiEndpoint,
+                            )
+                            profile != null && profile.supportsReasoning && !profile.supportsDisabledThinking
+                        }
+                    }
+                    if (hasRequiredReasoningModel) {
                         Text(
                             text = stringResource(R.string.settings_gpt_required_reasoning),
                             style = MaterialTheme.typography.bodyMedium,

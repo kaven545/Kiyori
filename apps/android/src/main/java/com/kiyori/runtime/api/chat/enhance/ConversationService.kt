@@ -789,6 +789,33 @@ class ConversationService(
                     preparedHistory.add(message)
                 }
             }
+
+            // DeepSeek Harness / Codex 风格静态前缀分层：动态会话计划在历史尾部（最后一条 user 之前或末尾）注入，
+            // 既让模型每轮看到最新任务状态，又不改变首条 system 消息的 KV 缓存前缀。
+            if (!chatId.isNullOrBlank()) {
+                val planUseEnglish = resolvedUseEnglish
+                    ?: LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
+                val dynamicPlanContext = runCatching {
+                    val db = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
+                    com.kiyori.data.agent.ConversationWorkspaceRepository(db)
+                        .buildPromptContext(chatId, planUseEnglish)
+                }.getOrDefault("")
+                if (dynamicPlanContext.isNotBlank()) {
+                    val lastUserIdx = preparedHistory.indexOfLast { it.kind == PromptTurnKind.USER }
+                    val planBlock = "\n\n<conversation_plan_state>\n$dynamicPlanContext\n</conversation_plan_state>"
+                    if (lastUserIdx >= 0) {
+                        val target = preparedHistory[lastUserIdx]
+                        preparedHistory[lastUserIdx] = target.copy(content = target.content + planBlock)
+                    } else {
+                        preparedHistory.add(
+                            PromptTurn(
+                                kind = PromptTurnKind.USER,
+                                content = planBlock.trim(),
+                            )
+                        )
+                    }
+                }
+            }
         }
         val afterContext =
             dispatchHistoryHooks(

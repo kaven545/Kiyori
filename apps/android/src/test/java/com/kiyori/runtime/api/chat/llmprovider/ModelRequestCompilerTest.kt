@@ -92,11 +92,11 @@ class ModelRequestCompilerTest {
             profile.executionPersistence,
         )
         assertTrue(compiled.reasoningSummaryEnabled)
-        assertFalse(compiled.encryptedReasoningContentEnabled)
+        assertTrue(compiled.encryptedReasoningContentEnabled)
         assertFalse(compiled.background)
         assertNull(compiled.store)
         assertTrue(compiled.promptCacheEnabled)
-        assertFalse(compiled.strictToolSchemasWhenCompatible)
+        assertTrue(compiled.strictToolSchemasWhenCompatible)
         assertFalse(compiled.toolSearchEnabled)
     }
 
@@ -124,11 +124,11 @@ class ModelRequestCompilerTest {
             profile.executionPersistence,
         )
         assertTrue(compiled.reasoningSummaryEnabled)
-        assertFalse(compiled.encryptedReasoningContentEnabled)
+        assertTrue(compiled.encryptedReasoningContentEnabled)
         assertFalse(compiled.background)
         assertNull(compiled.store)
         assertTrue(compiled.promptCacheEnabled)
-        assertFalse(compiled.strictToolSchemasWhenCompatible)
+        assertTrue(compiled.strictToolSchemasWhenCompatible)
         assertFalse(compiled.toolSearchEnabled)
     }
 

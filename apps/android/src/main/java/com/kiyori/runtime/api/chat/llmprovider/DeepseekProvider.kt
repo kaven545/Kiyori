@@ -61,20 +61,14 @@ open class DeepseekProvider(
         preserveThinkInHistory: Boolean
     ): RequestBody {
         fun applyThinkingParamsIfNeeded(jsonObject: JSONObject) {
-            val thinkingObject = jsonObject.optJSONObject("thinking") ?: JSONObject()
-            val thinkingType = if (enableThinking) "enabled" else "disabled"
-            thinkingObject.put("type", thinkingType)
-            jsonObject.put("thinking", thinkingObject)
-
             if (!enableThinking) {
+                DeepSeekModelContract.applyChatReasoning(jsonObject, enabled = false, quality = 1)
                 AppLogger.d("DeepseekProvider", "DeepSeek thinking mode explicitly set to disabled")
                 return
             }
 
-            val effort = resolveDeepseekThinkingEffort(context)
-            if (!jsonObject.has("reasoning_effort")) {
-                jsonObject.put("reasoning_effort", effort)
-            }
+            val quality = resolveDeepseekThinkingQuality(context)
+            DeepSeekModelContract.applyChatReasoning(jsonObject, enabled = true, quality = quality)
         }
 
         // 如果未启用推理模式，直接使用父类的实现
@@ -143,6 +137,14 @@ open class DeepseekProvider(
             }
         }
 
+        // 用户显式参数生效后补齐 DeepSeek V4/V4.1 思考输出上限（393,216），避免默认低上限截断推理。
+        DeepSeekModelContract.applyThinkingOutputLimit(
+            request = jsonObject,
+            model = modelName,
+            enabled = enableThinking,
+            responses = false,
+        )
+
         // 工具声明仅限制本轮新调用，历史仍按用户选择的原生协议闭合。
         val effectiveEnableToolCall = enableToolCall && availableTools != null && availableTools.isNotEmpty()
 
@@ -161,15 +163,16 @@ open class DeepseekProvider(
         calculateAndStoreInputTokens(
             providerReadyHistory,
             toolsJson,
-            preserveThinkInHistory = true
+            preserveThinkInHistory = enableThinking
         )
 
-        // 使用特殊的消息构建方法（支持reasoning_content）
+        // 使用特殊的消息构建方法（支持reasoning_content，仅在当前活跃用户回合回放）
         val messagesArray =
             buildMessagesWithReasoning(
-                context,
-                providerReadyHistory,
-                enableToolCall
+                context = context,
+                effectiveHistory = providerReadyHistory,
+                useToolCall = enableToolCall,
+                enableThinking = enableThinking,
             )
         jsonObject.put("messages", messagesArray)
 
@@ -179,18 +182,26 @@ open class DeepseekProvider(
     }
 
     /**
-     * 构建支持reasoning_content的消息数组
-     * 对于assistant角色的消息，提取<think>标签内容作为reasoning_content
+     * 构建支持reasoning_content的消息数组。
+     * 按 DeepSeek Harness 规范：仅在当前活跃用户回合（最后一个 user/summary 之后）的工具循环中回放
+     * reasoning_content；历史已完成回合以及关闭思考时不再回传空或过期的 reasoning_content，
+     * 避免上下文膨胀并维持高前缀缓存命中率。
      */
     private fun buildMessagesWithReasoning(
         context: Context,
         effectiveHistory: List<PromptTurn>,
-        useToolCall: Boolean
+        useToolCall: Boolean,
+        enableThinking: Boolean,
     ): JSONArray {
         val messagesArray = JSONArray()
+        val lastUserTurnIndex =
+            effectiveHistory.indexOfLast {
+                it.kind == PromptTurnKind.USER || it.kind == PromptTurnKind.SUMMARY
+            }
 
         var queuedAssistantToolText: String? = null
         var queuedAssistantReasoning: String? = null
+        var queuedAssistantInActiveTurn = false
         var queuedToolCalls = JSONArray()
         val queuedToolCallIds = mutableListOf<String>()
         val queuedToolCallDescriptors = mutableListOf<ProviderToolCallDescriptor>()
@@ -217,9 +228,17 @@ open class DeepseekProvider(
                 }
         }
 
-        fun queueToolCalls(textContent: String, toolCalls: JSONArray, reasoningContent: String = "") {
+        fun queueToolCalls(
+            textContent: String,
+            toolCalls: JSONArray,
+            reasoningContent: String = "",
+            isActiveTurn: Boolean = true,
+        ) {
             appendQueuedAssistantToolText(textContent)
-            appendQueuedAssistantReasoning(reasoningContent)
+            if (isActiveTurn) {
+                queuedAssistantInActiveTurn = true
+                appendQueuedAssistantReasoning(reasoningContent)
+            }
             for (i in 0 until toolCalls.length()) {
                 val sourceToolCall = toolCalls.optJSONObject(i) ?: continue
                 val toolCall = JSONObject(sourceToolCall.toString())
@@ -250,7 +269,10 @@ open class DeepseekProvider(
             messagesArray.put(
                 JSONObject().apply {
                     put("role", "assistant")
-                    put("reasoning_content", queuedAssistantReasoning.orEmpty())
+                    val reasoningToEmit = queuedAssistantReasoning
+                    if (queuedAssistantInActiveTurn && (enableThinking || !reasoningToEmit.isNullOrEmpty())) {
+                        put("reasoning_content", reasoningToEmit.orEmpty())
+                    }
                     if (!queuedAssistantToolText.isNullOrBlank()) {
                         put("content", buildContentField(context, queuedAssistantToolText!!))
                     } else {
@@ -267,6 +289,7 @@ open class DeepseekProvider(
             )
             queuedAssistantToolText = null
             queuedAssistantReasoning = null
+            queuedAssistantInActiveTurn = false
             queuedToolCalls = JSONArray()
             queuedToolCallIds.clear()
             queuedToolCallDescriptors.clear()
@@ -279,7 +302,8 @@ open class DeepseekProvider(
         }
 
         if (effectiveHistory.isNotEmpty()) {
-            for (turn in effectiveHistory) {
+            effectiveHistory.forEachIndexed { turnIndex, turn ->
+                val isActiveTurn = lastUserTurnIndex < 0 || turnIndex > lastUserTurnIndex
                 val originalContent = comparableContentForTurn(turn, preserveThinkInHistory = true)
                 if (useToolCall) {
                     when (turn.kind) {
@@ -316,13 +340,15 @@ open class DeepseekProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("assistant_tool_call_before_result")
-                                queueToolCalls(textContent, toolCalls, reasoningContent)
+                                queueToolCalls(textContent, toolCalls, reasoningContent, isActiveTurn)
                             } else {
                                 requireNoOpenToolCalls("assistant_boundary")
                                 messagesArray.put(
                                     JSONObject().apply {
                                         put("role", "assistant")
-                                        put("reasoning_content", reasoningContent)
+                                        if (isActiveTurn && (enableThinking || reasoningContent.isNotEmpty())) {
+                                            put("reasoning_content", reasoningContent)
+                                        }
                                         put(
                                             "content",
                                             if (content.isBlank()) JSONObject.NULL else buildContentField(context, content),
@@ -344,7 +370,7 @@ open class DeepseekProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("typed_tool_call_before_result")
-                                queueToolCalls(textContent, toolCalls, reasoningContent)
+                                queueToolCalls(textContent, toolCalls, reasoningContent, isActiveTurn)
                             } else {
                                 throw ProviderToolHistoryProtocolException(
                                     violation = ProviderToolHistoryViolation.TOOL_CALL_WITHOUT_PAYLOAD,
@@ -424,7 +450,9 @@ open class DeepseekProvider(
                             messagesArray.put(
                                 JSONObject().apply {
                                     put("role", "assistant")
-                                    put("reasoning_content", reasoningContent)
+                                    if (isActiveTurn && (enableThinking || reasoningContent.isNotEmpty())) {
+                                        put("reasoning_content", reasoningContent)
+                                    }
                                     put(
                                         "content",
                                         if (content.isBlank()) JSONObject.NULL else buildContentField(context, content),
@@ -455,13 +483,10 @@ open class DeepseekProvider(
         return messagesArray
     }
 
-    private fun resolveDeepseekThinkingEffort(context: Context): String {
-        val qualityLevel =
-            runBlocking {
-                ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
-            }
-        return DeepSeekReasoningPolicy.effort(qualityLevel)
-    }
+    private fun resolveDeepseekThinkingQuality(context: Context): Int =
+        runBlocking {
+            ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
+        }
 
     override suspend fun sendMessage(
         context: Context,

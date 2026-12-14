@@ -17,7 +17,11 @@ class Gpt61ModelContractTest {
                 ModelRequestCompiler.compile(profile, UserExecutionIntent(false, 3))
             }
             assertEquals(ReasoningSummaryCapability.OPENAI_AUTO, profile.reasoningSummary)
-            assertEquals(endpoint.contains("api.openai.com"), profile.reasoningReplay == ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT)
+            assertEquals(ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT, profile.reasoningReplay)
+            assertEquals(
+                endpoint.contains("api.openai.com"),
+                profile.executionPersistence == ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME,
+            )
         }
     }
 

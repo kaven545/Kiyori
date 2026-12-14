@@ -192,6 +192,9 @@ data class ModelConfigData(
         // Claude特定配置
         val enableClaude1hPromptCache: Boolean = false, // 是否启用1小时提示缓存TTL (仅Claude支持)
 
+        // OpenAI Responses 兼容中转显式关闭加密思维链续接（默认开启以获得原生 Codex 体验）
+        val disableEncryptedReasoningReplay: Boolean = false,
+
         // Tool Call配置
         val enableToolCall: Boolean = ModelConfigDefaults.DEFAULT_ENABLE_TOOL_CALL, // 是否启用Tool Call接口调用工具（使用模型原生工具调用而非XML格式）
 

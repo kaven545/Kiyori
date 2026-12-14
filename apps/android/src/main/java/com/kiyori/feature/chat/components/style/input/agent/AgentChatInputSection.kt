@@ -166,6 +166,8 @@ import com.kiyori.feature.chat.components.style.input.common.PendingQueueMessage
 import com.kiyori.feature.chat.components.style.input.common.ToolPromptManagerDialog
 import com.kiyori.feature.chat.components.style.input.common.handleChatEnterKey
 import com.kiyori.feature.chat.components.style.input.common.rememberMentionVisualTransformation
+import com.kiyori.feature.chat.components.style.input.common.resolveThinkingTierOptions
+import com.kiyori.feature.chat.components.style.input.common.resolveUiModelCapabilityProfile
 import com.kiyori.feature.chat.components.style.input.common.thinkingQualityLabelRes
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.floating.FloatingMode
@@ -1474,6 +1476,32 @@ internal fun AgentModelSelectorDrawer(
         val validIndex = getValidModelIndex(config.modelName, currentConfigMapping.modelIndex)
         getModelByIndex(config.modelName, validIndex)
     }.orEmpty()
+    val currentCapabilityProfile = remember(
+        currentConfig?.apiProviderType,
+        currentConfig?.apiProtocol,
+        currentModelName,
+        currentConfig?.apiEndpoint,
+    ) {
+        currentConfig?.let { cfg ->
+            resolveUiModelCapabilityProfile(
+                providerType = cfg.apiProviderType,
+                apiProtocol = cfg.apiProtocol,
+                modelName = currentModelName,
+                apiEndpoint = cfg.apiEndpoint,
+            )
+        }
+    }
+    val thinkingTierOptions = remember(currentCapabilityProfile) {
+        resolveThinkingTierOptions(currentCapabilityProfile)
+    }
+    val thinkingRequiredByModel =
+        currentCapabilityProfile != null &&
+            currentCapabilityProfile.supportsReasoning &&
+            !currentCapabilityProfile.supportsDisabledThinking
+    val nonReasoningModel =
+        currentCapabilityProfile != null &&
+            currentCapabilityProfile.reasoningWireFormat != com.kiyori.runtime.api.chat.llmprovider.ReasoningWireFormat.NONE &&
+            !currentCapabilityProfile.supportsReasoning
 
     var searchQuery by remember { mutableStateOf("") }
     var expandedConfigId by remember(currentConfigMapping.configId) {
@@ -1568,69 +1596,99 @@ internal fun AgentModelSelectorDrawer(
                 }
             }
 
-            // 分区 1：深度思考与推理强度（完全扁平，零二级折叠）
+            // 分区 1：深度思考与推理强度（完全扁平，按当前模型真实能力自适应档位与必开约束）
             DrawerSectionCard(
                 title = stringResource(R.string.input_drawer_reasoning_section),
                 icon = Icons.Outlined.Psychology,
             ) {
-                DrawerSwitchRow(
-                    title = stringResource(R.string.thinking_mode),
-                    subtitle = stringResource(R.string.input_drawer_reasoning_subtitle),
-                    checked = enableThinkingMode,
-                    onCheckedChange = { onToggleThinkingMode() },
-                )
-                if (enableThinkingMode && maxThinkingQualityLevel >= minThinkingQualityLevel) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.thinking_quality),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val levels = (minThinkingQualityLevel..maxThinkingQualityLevel).toList()
-                        val selectedLevel = thinkingQualityLevel.coerceIn(minThinkingQualityLevel, maxThinkingQualityLevel)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                if (nonReasoningModel) {
+                    Text(
+                        text = stringResource(R.string.thinking_mode_not_supported),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
+                } else {
+                    val effectiveThinkingEnabled = thinkingRequiredByModel || enableThinkingMode
+                    DrawerSwitchRow(
+                        title = stringResource(R.string.thinking_mode),
+                        subtitle = if (thinkingRequiredByModel) {
+                            stringResource(R.string.settings_gpt_required_reasoning)
+                        } else {
+                            stringResource(R.string.input_drawer_reasoning_subtitle)
+                        },
+                        checked = effectiveThinkingEnabled,
+                        enabled = !thinkingRequiredByModel,
+                        scopeBadge = if (thinkingRequiredByModel) {
+                            stringResource(R.string.thinking_mode_required_badge)
+                        } else {
+                            null
+                        },
+                        onCheckedChange = {
+                            if (!thinkingRequiredByModel) {
+                                onToggleThinkingMode()
+                            }
+                        },
+                    )
+                    if (effectiveThinkingEnabled && thinkingTierOptions.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            levels.forEach { level ->
-                                val selected = level == selectedLevel
-                                Surface(
-                                    onClick = { onThinkingQualityLevelChange(level) },
-                                    shape = KiyoriUiShapes.small,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer
+                            Text(
+                                text = stringResource(R.string.thinking_quality),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val selectedLevel = thinkingQualityLevel.coerceIn(minThinkingQualityLevel, maxThinkingQualityLevel)
+                            val activeEffort = currentCapabilityProfile
+                                ?.takeIf { it.supportsReasoning }
+                                ?.reasoningEffortForQualityLevel(selectedLevel)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                thinkingTierOptions.forEach { option ->
+                                    val selected = if (activeEffort != null) {
+                                        option.effort == activeEffort
                                     } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
-                                    border = BorderStroke(
-                                        width = if (selected) 1.dp else 0.75.dp,
+                                        option.canonicalLevel == selectedLevel
+                                    }
+                                    Surface(
+                                        onClick = { onThinkingQualityLevelChange(option.canonicalLevel) },
+                                        shape = KiyoriUiShapes.small,
                                         color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
+                                            MaterialTheme.colorScheme.primaryContainer
                                         } else {
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                            MaterialTheme.colorScheme.surface
                                         },
-                                    ),
-                                    modifier = Modifier.weight(1f).heightIn(min = 34.dp),
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(thinkingQualityLabelRes(level)),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else 0.75.dp,
                                             color = if (selected) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                                MaterialTheme.colorScheme.primary
                                             } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                                             },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        ),
+                                        modifier = Modifier.weight(1f).heightIn(min = 34.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(option.labelRes),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
                             }

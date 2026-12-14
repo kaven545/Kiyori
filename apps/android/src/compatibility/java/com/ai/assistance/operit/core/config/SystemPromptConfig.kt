@@ -320,15 +320,9 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     val workspaceGuidelines = if (showWorkspace) {
         getWorkspaceGuidelines(context, workspacePath, workspaceEnv, useEnglish, fileSection)
     } else ""
-    val conversationPlanContext = if (!chatId.isNullOrBlank()) {
-        runCatching {
-            val db = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
-            com.kiyori.data.agent.ConversationWorkspaceRepository(db).buildPromptContext(chatId, useEnglish)
-        }.getOrDefault("")
-    } else ""
-    val combinedGuidelines = listOf(workspaceGuidelines, conversationPlanContext)
-        .filter { it.isNotBlank() }
-        .joinToString("\n\n")
+    // 动态会话计划（Goal / Tasks）移至 ConversationService 尾部动态注入，
+    // 保证首条系统提示词在整场会话中字节级稳定，避免 manage_conversation_plan 更新击穿前缀缓存。
+    val combinedGuidelines = workspaceGuidelines
     val artifactPolicy = KiyoriArtifactStoragePolicy.prompt(context, useEnglish)
     var prompt = templateToUse
         .replace("ACTIVE_PACKAGES_SECTION", if (enableTools) packagesSection.toString() else "")

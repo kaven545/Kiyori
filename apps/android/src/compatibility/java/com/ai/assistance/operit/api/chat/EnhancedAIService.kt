@@ -1350,6 +1350,17 @@ class EnhancedAIService private constructor(private val context: Context) {
                                         _perRequestTokenCounts.value = Pair(input, output)
                                         if (isExecutionContextActive(execContext)) {
                                             generationSpeedMonitor.publish(generationTracker, generationTracker.onTokens(output))
+                                            // 工具参数长流式生成期间暂无正文 chunk；收到输出 token 增长即切为接收状态，避免界面长时间停留在等待态。
+                                            if (output > 0 && !isSubTask && _inputProcessingState.value !is InputProcessingState.Receiving) {
+                                                withContext(Dispatchers.Main) {
+                                                    if (isExecutionContextActive(execContext) &&
+                                                        _inputProcessingState.value !is InputProcessingState.Receiving
+                                                    ) {
+                                                        _inputProcessingState.value =
+                                                            InputProcessingState.Receiving(context.getString(R.string.enhanced_receiving_response))
+                                                    }
+                                                }
+                                            }
                                         }
                                     },
                                     onNonFatalError = onNonFatalError

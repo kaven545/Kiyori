@@ -551,7 +551,7 @@ object ModelListFetcher {
             for (i in 0 until dataArray.length()) {
                 val modelObj = dataArray.getJSONObject(i)
                 val id = modelObj.getString("id")
-                modelList.add(ModelOption(id = id, name = id))
+                modelList.add(parseOpenAiModelMetadata(id = id, modelObj = modelObj))
             }
         } catch (e: JSONException) {
             AppLogger.e(TAG, "解析OpenAI格式JSON失败: ${e.message}", e)
@@ -560,6 +560,37 @@ object ModelListFetcher {
 
         // 按照模型名称排序
         return modelList.sortedBy { it.id }
+    }
+
+    internal fun parseOpenAiModelMetadata(id: String, modelObj: JSONObject): ModelOption {
+        val displayName = modelObj.optString("display_name", "").trim().ifEmpty { id }
+        val contextWindow = modelObj.optInt("context_window", -1).takeIf { it > 0 }
+        val maxOutputTokens = modelObj.optInt("max_output_tokens", -1).takeIf { it > 0 }
+        val inputModalities = readStringArray(modelObj.optJSONArray("input_modalities"))
+        val supportedEfforts =
+            readStringArray(modelObj.optJSONObject("effort")?.optJSONArray("supported_levels"))
+        val supportedEndpointTypes = readStringArray(modelObj.optJSONArray("supported_endpoint_types"))
+        return ModelOption(
+            id = id,
+            name = displayName,
+            contextWindow = contextWindow,
+            maxOutputTokens = maxOutputTokens,
+            inputModalities = inputModalities,
+            supportedEfforts = supportedEfforts,
+            supportedEndpointTypes = supportedEndpointTypes,
+        )
+    }
+
+    private fun readStringArray(array: org.json.JSONArray?): List<String> {
+        if (array == null || array.length() == 0) return emptyList()
+        val items = mutableListOf<String>()
+        for (index in 0 until array.length()) {
+            val value = array.optString(index, "").trim()
+            if (value.isNotEmpty()) {
+                items.add(value)
+            }
+        }
+        return items
     }
 
     /** 解析Anthropic格式的模型响应 */
@@ -587,8 +618,7 @@ object ModelListFetcher {
                     modelObj.has("name") -> modelObj.getString("name")
                     else -> continue
                 }
-                val displayName = modelObj.optString("display_name", id)
-                modelList.add(ModelOption(id = id, name = displayName))
+                modelList.add(parseOpenAiModelMetadata(id = id, modelObj = modelObj))
             }
         } catch (e: JSONException) {
             AppLogger.e(TAG, "解析Anthropic模型JSON失败: ${e.message}", e)

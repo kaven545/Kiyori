@@ -56,7 +56,14 @@ internal class GenerationSpeedTracker(
 
     @Synchronized
     fun onTokens(output: Int): GenerationSpeed? {
-        outputTokens = output.toLong().coerceAtLeast(0L)
+        val next = output.toLong().coerceAtLeast(0L)
+        // 纯工具调用流式响应在终态前不产生可见正文块；增量工具参数驱动的实时 token 增长
+        // 在流未结束前视为有效流式活动，保证首包耗时与 tok/s 准确统计，且停表后不伪造速度。
+        if (streaming && stoppedMs == null && next > outputTokens) {
+            if (firstOutputMs == null) firstOutputMs = nowMs()
+            if (outputChunks < 2) outputChunks++
+        }
+        outputTokens = next
         return sample(outputTokens, estimated = true)
     }
 

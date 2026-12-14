@@ -285,9 +285,20 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_compilePr
             .as_bool()
             .ok_or("RESPONSES_REQUEST_INVALID_FIELD")?;
         let tools = input.get("tools").filter(|value| !value.is_null());
-        let key =
-            kiyori_core::assistant::prompt_cache::key(messages, tools, namespace, model, tool_call)
-                .map_err(|error| error.to_string())?;
+        let session_key = match input.get("sessionKey") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) => Some(value.as_str()),
+            _ => return Err("RESPONSES_REQUEST_INVALID_FIELD".into()),
+        };
+        let key = kiyori_core::assistant::prompt_cache::key_with_session(
+            messages,
+            tools,
+            namespace,
+            model,
+            tool_call,
+            session_key,
+        )
+        .map_err(|error| error.to_string())?;
         Ok(json!({"key": key}).to_string())
     })
 }

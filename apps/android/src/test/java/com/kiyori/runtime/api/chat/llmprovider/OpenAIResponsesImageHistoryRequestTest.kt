@@ -25,19 +25,29 @@ import org.mockito.kotlin.mock
 
 class OpenAIResponsesImageHistoryRequestTest {
     @Test
-    fun deepSeekResponsesRequestKeepsReasoningForLaterUserTurns() {
+    fun deepSeekResponsesRequestStripsCompletedPriorTurnReasoningAndKeepsActiveTurnReasoning() {
         Mockito.mockStatic(AppLogger::class.java).use {
-            val history = listOf(
+            val completedTurnHistory = listOf(
                 PromptTurn(PromptTurnKind.USER, "read"),
                 PromptTurn(PromptTurnKind.ASSISTANT, "<think>prior reasoning</think>answer"),
                 PromptTurn(PromptTurnKind.USER, "continue"),
             )
-            val request = RequestCompiler().request(mock(), history)
+            val request = RequestCompiler().request(mock(), completedTurnHistory)
             val input = request.getJSONArray("input")
-            assertEquals("reasoning", input.getJSONObject(1).getString("type"))
-            assertEquals("prior reasoning", input.getJSONObject(1).getJSONArray("content").getJSONObject(0).getString("text"))
-            assertEquals("answer", input.getJSONObject(2).getString("content"))
-            assertEquals("continue", input.getJSONObject(3).getString("content"))
+            assertEquals("user", input.getJSONObject(0).getString("role"))
+            assertEquals("assistant", input.getJSONObject(1).getString("role"))
+            assertEquals("answer", input.getJSONObject(1).getString("content"))
+            assertEquals("user", input.getJSONObject(2).getString("role"))
+            assertEquals("continue", input.getJSONObject(2).getString("content"))
+
+            val activeTurnHistory = listOf(
+                PromptTurn(PromptTurnKind.USER, "read"),
+                PromptTurn(PromptTurnKind.ASSISTANT, "<think>active reasoning</think>checking"),
+            )
+            val activeInput = RequestCompiler().request(mock(), activeTurnHistory).getJSONArray("input")
+            assertEquals("reasoning", activeInput.getJSONObject(1).getString("type"))
+            assertEquals("active reasoning", activeInput.getJSONObject(1).getJSONArray("content").getJSONObject(0).getString("text"))
+            assertEquals("checking", activeInput.getJSONObject(2).getString("content"))
         }
     }
 

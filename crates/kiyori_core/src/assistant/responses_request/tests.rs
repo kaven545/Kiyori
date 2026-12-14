@@ -132,3 +132,35 @@ fn numeric_identity_is_exact_and_resource_limits_fail_before_submission() {
         Err(RequestCompileError::Limit)
     );
 }
+
+#[test]
+fn plain_reasoning_replay_keeps_active_turn_and_strips_completed_prior_turns() {
+    let source = json!({
+        "messages": [
+            {"role": "user", "content": "turn 1"},
+            {"role": "assistant", "content": "<think>old thought</think>turn 1 answer"},
+            {"role": "user", "content": "turn 2"},
+            {
+                "role": "assistant",
+                "content": "<think>active tool thought</think>calling tool",
+                "tool_calls": [
+                    {"id": "call_1", "type": "function", "function": {"name": "read", "arguments": "{}"}}
+                ]
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "ok"}
+        ]
+    });
+    let compiled: Value =
+        serde_json::from_str(&compile_request(&source.to_string(), true).unwrap()).unwrap();
+    let input = compiled["input"].as_array().unwrap();
+    assert_eq!(input[0]["role"], "user");
+    assert_eq!(input[1]["role"], "assistant");
+    assert_eq!(input[1]["content"], "turn 1 answer");
+    assert_eq!(input[2]["role"], "user");
+    assert_eq!(input[3]["type"], "reasoning");
+    assert_eq!(input[3]["content"][0]["text"], "active tool thought");
+    assert_eq!(input[4]["role"], "assistant");
+    assert_eq!(input[4]["content"], "calling tool");
+    assert_eq!(input[5]["type"], "function_call");
+    assert_eq!(input[6]["type"], "function_call_output");
+}

@@ -204,6 +204,11 @@ fun ModelApiSettingsSection(
     var enableClaude1hPromptCacheInput by remember(config.id) {
         mutableStateOf(config.enableClaude1hPromptCache)
     }
+
+    // Responses 加密思维链续接 opt-out 状态（默认开启，允许兼容中转显式关闭）
+    var disableEncryptedReasoningReplayInput by remember(config.id) {
+        mutableStateOf(config.disableEncryptedReasoningReplay)
+    }
     
     // Tool Call配置状态
     var enableToolCallInput by remember(config.id) { mutableStateOf(config.enableToolCall) }
@@ -225,6 +230,7 @@ fun ModelApiSettingsSection(
         val enableDirectVideoProcessing: Boolean,
         val enableGoogleSearch: Boolean,
         val enableClaude1hPromptCache: Boolean,
+        val disableEncryptedReasoningReplay: Boolean,
         val enableToolCall: Boolean,
         val replacementModelName: String?,
     )
@@ -258,6 +264,7 @@ fun ModelApiSettingsSection(
                             enableGoogleSearch = state.enableGoogleSearch,
                             enableClaude1hPromptCache = state.enableClaude1hPromptCache,
                             enableToolCall = state.enableToolCall,
+                            disableEncryptedReasoningReplay = state.disableEncryptedReasoningReplay,
                         )
                     }
                 }
@@ -285,6 +292,7 @@ fun ModelApiSettingsSection(
             enableDirectVideoProcessing = enableDirectVideoProcessingInput,
             enableGoogleSearch = enableGoogleSearchInput,
             enableClaude1hPromptCache = enableClaude1hPromptCacheInput,
+            disableEncryptedReasoningReplay = disableEncryptedReasoningReplayInput,
             enableToolCall = enableToolCallInput,
             replacementModelName = modelBindingReplacementName,
         )
@@ -1101,6 +1109,19 @@ fun ModelApiSettingsSection(
                         checked = enableClaude1hPromptCacheInput,
                         onCheckedChange = { enableClaude1hPromptCacheInput = it }
                     )
+            }
+
+            // OpenAI Responses 加密思维链续接开关（默认开启，兼容中转若不支持可显式关闭）
+            if (selectedApiProtocol == ApiProtocol.OPENAI_RESPONSES &&
+                selectedApiProvider != ApiProviderType.DEEPSEEK) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.enable_responses_encrypted_reasoning),
+                    subtitle = stringResource(R.string.enable_responses_encrypted_reasoning_desc),
+                    checked = !disableEncryptedReasoningReplayInput,
+                    onCheckedChange = { enabled ->
+                        disableEncryptedReasoningReplayInput = !enabled
+                    }
+                )
             }
             
             // Tool Call 开关

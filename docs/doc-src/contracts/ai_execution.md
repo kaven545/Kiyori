@@ -108,9 +108,11 @@ ToolCall 开关选择原生协议或既有 XML 协议，不是工具总开关。
 的来源、不新建 registry。清单构造失败与取消必须传播，不能当成工具列表为空继续请求。
 
 DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译推理控制与历史，包括
-`deepseek-flash`、`deepseek-v4-flash/pro` 及对应命名空间/日期后缀；供应商身份和端点不变，
-不获得官方 OpenAI 的 background/resume 权限。Chat 的 assistant 和 typed TOOL_CALL 均保留
-`reasoning_content`，Responses 保留 system 与明文 reasoning；Anthropic 使用其原生字段。
+`deepseek-flash`、`deepseek-v4-flash/pro`、`deepseek-v4.1-flash` 及对应命名空间/日期后缀；供应商身份和端点不变，
+不获得官方 OpenAI 的 background/resume 权限。按 DeepSeek Harness 规范，Chat 的 `reasoning_content` 与
+Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具循环中回放，已完成的历史回合剥离 `<think>`
+标记且不再重放旧推理内容，关闭思考时不写入空 `reasoning_content`；Anthropic 使用其原生字段并解析
+`output_tokens_details.thinking_tokens`。
 `package_proxy.params` 在 XML 执行投影后重放回原生协议时仍为 JSON 对象，嵌套布尔、数字、
 数组与字符串类型保持原义。其他工具的普通字符串参数不按内容猜测类型。
 
@@ -192,7 +194,8 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   “对话详情”不能证明未返回的远端结果，服务端完成状态仍需该服务提供证据。
 
 - 普通 GPT/OpenAI Responses 使用连接池及 HTTP/2、HTTP/1.1 协商，连续请求复用已建立连接；
-  读取静默超时为 180 秒，流式期间每次读取重新计时，不是整轮总时限。
+  读取静默超时按思考强度自适应（低/中档及关闭为 180 秒，高档为 240 秒，极高/最高档为 360 秒），
+  流式期间每次读取重新计时，不是整轮总时限。显式 HTTP 429 重试解析 `Retry-After` 头（秒数或日期，收敛至 1–30 秒）。
   DeepSeek Chat/Responses 保留已验证的独立 HTTP/1.1 连接合同。两者均关闭 OkHttp 自动重发。
   提交前 TLS 握手关闭最多重试一次；证书与主机身份错误不重试，不关闭证书校验。
   失败诊断保留握手阶段、实际代理类型和地址族，不能因 `connectFailed` 改成未知提交。
@@ -229,16 +232,18 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 - MNN/llama.cpp 初始化、模板或推理失败抛出失败，取消保留取消语义；只有成功生成后才发布
   缓冲工具。非流式正文在生成成功后一次交付；MNN 同步生成运行于 IO dispatcher，
   输出限制按已启用参数的 `apiName=max_tokens` 读取。JNI 原生执行与设备体验仍需现场验收。
-- “思考模式”与现有 `thinking_quality_level: 1..5` 是唯一用户 reasoning 接口。普通 OpenAI
-  Chat Completions / Responses profile 的五档显式映射为 `low / low / medium / high / high`；
-  支持关闭思考的模型编译为 `none`。`gpt-5.6*`、`gpt-6.1-sol` 与已核实的 `gpt-6-astra` 使用 Codex 五档
-  `low / medium / high / xhigh / max`。Pro、Fast、Ultra、传输和执行持久性不是第六档，
+- “思考模式”与现有 `thinking_quality_level: 1..5` 是唯一用户 reasoning 接口；聊天输入抽屉按当前模型真实能力
+  自适应渲染实际支持档位（DeepSeek 3 档、GPT-5.4/5.5 4 档、GPT-5.6/6.x 5 档，非推理模型隐藏强度调节，GPT-6 系列锁定开启）。
+  普通 OpenAI Chat Completions / Responses profile 的五档显式映射为 `low / low / medium / high / high`；
+  支持关闭思考的模型编译为 `none`。`gpt-5.6*` 与已核实的 GPT-6 系列（`gpt-6`、`gpt-6-astra`、`gpt-6-sol`、
+  `gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.3-astra`、`gpt-6.3-sol` 及日期快照）
+  使用 Codex 五档 `low / medium / high / xhigh / max`。Pro、Fast、Ultra、传输和执行持久性不是第六档，
   也不能改写用户选择的五档。
-- GPT 6.1 Sol 与 Astra 不支持 `none`；关闭思考时在本地提示开启思考，不发送非法请求，不静默改为 low。
-  原生工具调用要求 Responses，Chat 下在提交前提示修改协议。这两个模型的请求移除不支持的
-  `temperature/top_p/top_logprobs/logprobs` 与 output logprobs include；Chat 的旧 `max_tokens`
-  规范为 `max_completion_tokens`。官方端点使用 `prompt_cache_options.ttl=30m`，不携带旧
-  retention；兼容端点不自动增加缓存选项。识别只覆盖对应精确名称与日期快照，不推断未知别名。
+- GPT-6 系列不支持 `none`；关闭思考时在本地提示开启思考，不发送非法请求，不静默改为 low。
+  官方端点及 `gpt-6-astra / gpt-6.1-sol` 的原生工具调用要求 Responses，Chat 下在提交前提示修改协议。
+  GPT-6 系列请求移除不支持的 `temperature/top_p/top_logprobs/logprobs` 与 output logprobs include；Chat 的旧 `max_tokens`
+  规范为 `max_completion_tokens`。官方端点使用 `prompt_cache_options.ttl=30m` 与显式前缀断点，不携带旧
+  retention；兼容端点不自动增加 `prompt_cache_options` 或 `prompt_cache_breakpoint`。识别只覆盖对应精确名称与日期快照，不推断未知别名。
 - 精确 `gpt-5.4/gpt-5.5` 及日期快照使用 `low/medium/high/xhigh/xhigh`；
   已知 GPT-4、GPT-4.1、GPT-4o 和 GPT-3.5 不自动附加 reasoning 参数。
 - DeepSeek Chat、Responses、Anthropic 共享 `low/high/max/max/max` 五档映射。
@@ -249,15 +254,19 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   明文 `reasoning.content` item；普通正文、工具 ID、工具结果顺序和媒体保持原有闭合合同。
   OpenAI encrypted reasoning 与 DeepSeek 明文 reasoning 按供应商隔离，不跨协议伪造元数据。
   非流式 DeepSeek 的 reasoning content 同样进入可见思考区。
-- `ModelCapabilityResolver` 与 `ModelRequestCompiler` 是模型能力和 wire 参数的语义所有者。
-  `gpt-5.6*`、`gpt-6.1-sol` 与 Astra 进入对应 Codex reasoning profile；其他模型按上述映射和声明能力
+- `ModelCapabilityResolver`（Chat 与 Responses 统一委托共享 Rust 核心）与 `ModelRequestCompiler` 是模型能力和 wire 参数的语义所有者。
+  `gpt-5.6*` 与 GPT-6 系列进入对应 Codex reasoning profile；其他模型按上述映射和声明能力
   使用思考模式，不能发送未声明档位。官方能力同时
   要求 provider 类型为官方 OpenAI，并且补全后的请求地址精确属于
   `https://api.openai.com/v1/responses`；仅保存为 `OPENAI_RESPONSES` 不能把 Pipio、Pixel、
-  Sekiro 或其他自定义地址提升为官方合同。`gpt-5.6* / gpt-6.1-sol / Astra + Responses` 在官方和兼容 endpoint
-  上都请求 `summary=auto`，使服务端真实返回的 reasoning summary 可以进入现有
-  `<think>` 可见消息；兼容 Responses 仍不得自动获得 Background、sequence resume、
-  Prompt Cache、Tool Search、`reasoning.encrypted_content` 或 strict schema。摘要增量、
+  Sekiro 或其他自定义地址提升为官方合同。`gpt-5.6* / GPT-6 + Responses` 在官方和兼容 endpoint
+  上都请求 `summary=auto`、默认启用 `include: ["reasoning.encrypted_content"]`（支持模型配置中显式关闭）、
+  会话亲和 `prompt_cache_key` 以及支持可空可选参数的 Strict Tool Schema（工具执行时忽略 `null` 可选参数）；
+  兼容 Responses 仍严格禁止自动获得 `background`、`store`、sequence resume、`prompt_cache_options`/`prompt_cache_breakpoint`
+  或 `tool_search`。带外 Codex 遥测事件（不带 `sequence_number` 的 `codex.*` / `responsesapi.*`）被安全忽略而不破坏序列连续性。
+  动态会话计划（`<conversation_plan_state>`）在历史尾部注入而非写入首条系统提示词，避免更新计划击穿前缀缓存。
+  usage 合并剥离供应商扩展大对象（如 `attribution` / `sub2api_cache_creation_simulation`），并支持
+  `cache_write_tokens_details` 与 `thinking_tokens` 统计。摘要增量、
   part 完成、output item 完成和终态快照由一个单调 projection 去重；内容分叉必须报协议
   错误，不能拼接损坏文本。普通 OpenAI Chat 请求使用 `reasoning_effort`，Responses 请求
   使用 `reasoning.effort`。

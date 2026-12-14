@@ -403,6 +403,29 @@ internal fun UpstreamModelPickerSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    val metadataBadges = remember(model) { buildModelMetadataBadges(model) }
+                                    if (metadataBadges.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            metadataBadges.forEach { badge ->
+                                                Surface(
+                                                    shape = KiyoriUiShapes.pill,
+                                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                                                ) {
+                                                    Text(
+                                                        text = badge,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                                 if (isExisting) {
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -496,3 +519,34 @@ internal fun UpstreamModelPickerSheet(
         }
     }
 }
+
+private fun buildModelMetadataBadges(model: ModelOption): List<String> {
+    val badges = mutableListOf<String>()
+    model.contextWindow?.takeIf { it > 0 }?.let { ctx ->
+        badges.add("${formatCompactTokenCount(ctx)} ctx")
+    }
+    model.maxOutputTokens?.takeIf { it > 0 }?.let { out ->
+        badges.add("${formatCompactTokenCount(out)} out")
+    }
+    if (model.inputModalities.any { it.equals("image", ignoreCase = true) }) {
+        badges.add("Vision")
+    }
+    if (model.supportedEndpointTypes.any { it.equals("openai-response", ignoreCase = true) }) {
+        badges.add("Responses")
+    }
+    if (model.supportedEfforts.isNotEmpty()) {
+        badges.add(model.supportedEfforts.joinToString("/"))
+    }
+    return badges.take(4)
+}
+
+private fun formatCompactTokenCount(tokens: Int): String =
+    when {
+        tokens >= 1_000_000 -> {
+            val m = tokens / 1_048_576.0
+            if (kotlin.math.abs(m - kotlin.math.round(m)) < 0.05) "${kotlin.math.round(m).toInt()}M"
+            else String.format(java.util.Locale.US, "%.1fM", tokens / 1_000_000.0)
+        }
+        tokens >= 1_024 -> "${tokens / 1024}K"
+        else -> tokens.toString()
+    }

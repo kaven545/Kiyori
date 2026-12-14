@@ -72,6 +72,7 @@ data class ModelCapabilityProfile(
     val toolSchema: ToolSchemaCapability,
     val toolDiscovery: ToolDiscoveryCapability,
     val supportsDisabledThinking: Boolean = true,
+    val constrainedSampling: Boolean = false,
 ) {
     init {
         require(profileId.isNotBlank()) { "profileId must not be blank" }
@@ -119,6 +120,34 @@ data class ModelCapabilityProfile(
             "Profile $profileId does not declare reasoning mapping for quality level $level"
         }
     }
+
+    val supportsReasoning: Boolean
+        get() = reasoningWireFormat != ReasoningWireFormat.NONE && supportedReasoningEfforts.isNotEmpty()
+
+    /** 按思考强度升序返回当前模型实际支持的不重复档位，供 UI 精确渲染而不显示无效假档位。 */
+    val distinctSupportedEfforts: List<ReasoningEffortValue>
+        get() = qualityLevelToReasoningEffort.distinct()
+
+    /** 将真实档位映射回兼容既有 1..5 持久化的规范档位值。 */
+    fun canonicalQualityLevelFor(effort: ReasoningEffortValue): Int {
+        val index = qualityLevelToReasoningEffort.indexOf(effort)
+        return if (index >= 0) index + 1 else UserExecutionIntent.MIN_QUALITY_LEVEL
+    }
+
+    /** 根据思考档位给出合理的流式读取空闲超时，避免 xhigh/max 长静默推理提前 ReadTimeout。 */
+    fun readTimeoutSecondsFor(enableThinking: Boolean, qualityLevel: Int): Long {
+        if (!enableThinking || !supportsReasoning) return 180L
+        val level = qualityLevel.coerceIn(
+            UserExecutionIntent.MIN_QUALITY_LEVEL,
+            UserExecutionIntent.MAX_QUALITY_LEVEL,
+        )
+        return when (reasoningEffortForQualityLevel(level)) {
+            ReasoningEffortValue.XHIGH,
+            ReasoningEffortValue.MAX -> 360L
+            ReasoningEffortValue.HIGH -> 240L
+            else -> 180L
+        }
+    }
 }
 
 data class UserExecutionIntent(
@@ -158,118 +187,27 @@ object ModelCapabilityResolver {
         providerIdentityType: ApiProviderType = providerType,
     ): ModelCapabilityProfile {
         if (providerType == ApiProviderType.OPENAI_RESPONSES || providerType == ApiProviderType.OPENAI_RESPONSES_GENERIC) {
-            return resolveResponses(providerType, modelName, apiEndpoint, providerIdentityType)
+            return resolveFromCore(
+                protocol = ReasoningWireFormat.RESPONSES,
+                provider = providerType,
+                model = modelName,
+                endpoint = apiEndpoint,
+                identity = providerIdentityType,
+            )
+        }
+        if (providerType == ApiProviderType.OPENAI ||
+            providerType == ApiProviderType.OPENAI_GENERIC ||
+            providerType == ApiProviderType.DEEPSEEK
+        ) {
+            return resolveFromCore(
+                protocol = ReasoningWireFormat.CHAT_COMPLETIONS,
+                provider = providerType,
+                model = modelName,
+                endpoint = apiEndpoint,
+                identity = providerIdentityType,
+            )
         }
         val normalizedModel = modelName.trim().lowercase()
-        val reasoningWireFormat =
-            when (providerType) {
-                ApiProviderType.OPENAI,
-                ApiProviderType.OPENAI_GENERIC,
-                -> ReasoningWireFormat.CHAT_COMPLETIONS
-
-                else -> ReasoningWireFormat.NONE
-            }
-        val providerContractAuthority =
-            OpenAiEndpointContract.resolve(
-                providerType = providerType,
-                apiEndpoint = apiEndpoint,
-            )
-        val isOfficialOpenAi =
-            providerContractAuthority == ProviderContractAuthority.OPENAI_OFFICIAL
-        val isDeepSeekChat = DeepSeekModelContract.applies(providerIdentityType, modelName) &&
-            reasoningWireFormat == ReasoningWireFormat.CHAT_COMPLETIONS
-        val isGpt56Family = normalizedModel.startsWith("gpt-5.6")
-        val isSol61 = Regex("gpt-6\\.1-sol(?:-\\d{4}-\\d{2}-\\d{2})?").matches(normalizedModel)
-        val isAstra = normalizedModel == "gpt-6-astra" ||
-            Regex("gpt-6-astra-\\d{4}-\\d{2}-\\d{2}").matches(normalizedModel)
-
-        if ((isGpt56Family || isAstra || isSol61) && reasoningWireFormat != ReasoningWireFormat.NONE) {
-            val family = if (isAstra) "gpt-6-astra" else if (isSol61) "gpt-6.1-sol" else "gpt-5.6"
-            val tier =
-                when (normalizedModel) {
-                    "gpt-5.6-sol" -> "sol"
-                    "gpt-5.6-terra" -> "terra"
-                    "gpt-5.6-luna" -> "luna"
-                    else -> "family"
-                }
-            val contractId =
-                when (providerContractAuthority) {
-                    ProviderContractAuthority.OPENAI_OFFICIAL -> "openai-official"
-                    ProviderContractAuthority.OPENAI_COMPATIBLE -> "openai-compatible"
-                    ProviderContractAuthority.NOT_APPLICABLE -> "provider"
-                }
-            return ModelCapabilityProfile(
-                profileId = "$contractId-$family-$tier-v2",
-                modelFamily = family,
-                supportsDisabledThinking = !(isAstra || isSol61),
-                providerContractAuthority = providerContractAuthority,
-                reasoningWireFormat = reasoningWireFormat,
-                supportedReasoningEfforts = FIVE_LEVEL_REASONING.toSet(),
-                qualityLevelToReasoningEffort = FIVE_LEVEL_REASONING,
-                reasoningSummary = ReasoningSummaryCapability.NONE,
-                reasoningReplay = ReasoningReplayCapability.NONE,
-                executionPersistence = ExecutionPersistenceCapability.NONE,
-                promptCache = PromptCacheCapability.NONE,
-                promptCacheNamespace = null,
-                toolSchema =
-                    if (isOfficialOpenAi) {
-                        ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE
-                    } else {
-                        ToolSchemaCapability.BASELINE
-                    },
-                toolDiscovery = ToolDiscoveryCapability.EAGER_ONLY,
-            )
-        }
-
-        if (reasoningWireFormat != ReasoningWireFormat.NONE) {
-            val isNonReasoningModel = Regex("gpt-(?:4(?:\\.1|o)?|3\\.5)(?:-|$).*").matches(normalizedModel)
-            val isFourLevelGpt = Regex("gpt-5\\.[45](?:-\\d{4}-\\d{2}-\\d{2})?").matches(normalizedModel)
-            val mapping = when {
-                isNonReasoningModel -> emptyList()
-                isFourLevelGpt -> listOf(ReasoningEffortValue.LOW, ReasoningEffortValue.MEDIUM,
-                    ReasoningEffortValue.HIGH, ReasoningEffortValue.XHIGH, ReasoningEffortValue.XHIGH)
-                else -> STANDARD_REASONING_QUALITY_MAPPING
-            }
-            val contractId =
-                when (providerContractAuthority) {
-                    ProviderContractAuthority.OPENAI_OFFICIAL -> "openai-official"
-                    ProviderContractAuthority.OPENAI_COMPATIBLE -> "openai-compatible"
-                    ProviderContractAuthority.NOT_APPLICABLE -> "provider"
-                }
-            if (isDeepSeekChat) {
-                return ModelCapabilityProfile(
-                    profileId = "deepseek-chat-v2",
-                    modelFamily = normalizedModel.ifBlank { "deepseek" },
-                    providerContractAuthority = providerContractAuthority,
-                    reasoningWireFormat = reasoningWireFormat,
-                    supportedReasoningEfforts = DeepSeekReasoningPolicy.qualityMapping.toSet(),
-                    qualityLevelToReasoningEffort = DeepSeekReasoningPolicy.qualityMapping,
-                    reasoningSummary = ReasoningSummaryCapability.NONE,
-                    reasoningReplay = ReasoningReplayCapability.NONE,
-                    executionPersistence = ExecutionPersistenceCapability.NONE,
-                    promptCache = PromptCacheCapability.NONE,
-                    promptCacheNamespace = null,
-                    toolSchema = ToolSchemaCapability.BASELINE,
-                    toolDiscovery = ToolDiscoveryCapability.EAGER_ONLY,
-                )
-            }
-            return ModelCapabilityProfile(
-                profileId = "$contractId-passthrough-v2",
-                modelFamily = normalizedModel.ifBlank { "openai-compatible" },
-                providerContractAuthority = providerContractAuthority,
-                reasoningWireFormat = reasoningWireFormat,
-                supportedReasoningEfforts = mapping.toSet(),
-                qualityLevelToReasoningEffort = mapping,
-                reasoningSummary = ReasoningSummaryCapability.NONE,
-                reasoningReplay = ReasoningReplayCapability.NONE,
-                executionPersistence = ExecutionPersistenceCapability.NONE,
-                promptCache = PromptCacheCapability.NONE,
-                promptCacheNamespace = null,
-                toolSchema = ToolSchemaCapability.BASELINE,
-                toolDiscovery = ToolDiscoveryCapability.EAGER_ONLY,
-            )
-        }
-
         return ModelCapabilityProfile(
             profileId = "provider-baseline-v1",
             modelFamily = normalizedModel.ifBlank { providerType.name.lowercase() },
@@ -286,26 +224,37 @@ object ModelCapabilityResolver {
         )
     }
 
-    private data class ResponsesProfileCacheKey(
+    private data class ProfileCacheKey(
+        val protocol: ReasoningWireFormat,
         val provider: ApiProviderType,
         val model: String,
         val endpoint: String,
         val identity: ApiProviderType,
     )
 
-    private val responsesProfileCache =
-        java.util.concurrent.ConcurrentHashMap<ResponsesProfileCacheKey, ModelCapabilityProfile>()
+    private val profileCache =
+        java.util.concurrent.ConcurrentHashMap<ProfileCacheKey, ModelCapabilityProfile>()
 
-    /** 仅解码共享核心的能力快照；模型匹配、端点权威和五档映射不再在 Kotlin 复制。 */
-    private fun resolveResponses(
-        provider: ApiProviderType, model: String, endpoint: String, identity: ApiProviderType,
+    /** 仅解码共享 Rust 核心的能力快照；Chat 与 Responses 共用同一模型匹配与端点权威规则。 */
+    private fun resolveFromCore(
+        protocol: ReasoningWireFormat,
+        provider: ApiProviderType,
+        model: String,
+        endpoint: String,
+        identity: ApiProviderType,
     ): ModelCapabilityProfile {
-        val cacheKey = ResponsesProfileCacheKey(provider, model, endpoint, identity)
-        responsesProfileCache[cacheKey]?.let { return it }
+        val cacheKey = ProfileCacheKey(protocol, provider, model, endpoint, identity)
+        profileCache[cacheKey]?.let { return it }
+        val isOpenAiContract =
+            provider == ApiProviderType.OPENAI || provider == ApiProviderType.OPENAI_RESPONSES
+        val isDeepSeekIdentity =
+            identity == ApiProviderType.DEEPSEEK || provider == ApiProviderType.DEEPSEEK
         val input = JSONObject()
-            .put("providerContract", if (provider == ApiProviderType.OPENAI_RESPONSES) "openai" else "compatible")
-            .put("deepseekIdentity", identity == ApiProviderType.DEEPSEEK)
-            .put("model", model).put("endpoint", endpoint)
+            .put("protocol", if (protocol == ReasoningWireFormat.RESPONSES) "responses" else "chat")
+            .put("providerContract", if (isOpenAiContract) "openai" else "compatible")
+            .put("deepseekIdentity", isDeepSeekIdentity)
+            .put("model", model)
+            .put("endpoint", endpoint)
         val snapshot = JSONObject(KiyoriResponsesCore.resolveModelProfile(input.toString()))
         val values = snapshot.getJSONArray("mapping")
         val mapping = (0 until values.length()).map { index ->
@@ -313,46 +262,40 @@ object ModelCapabilityResolver {
             ReasoningEffortValue.entries.first { it.wireValue == wire }
         }
         val namespace = if (snapshot.isNull("namespace")) null else snapshot.getString("namespace")
+        val isResponses = protocol == ReasoningWireFormat.RESPONSES
         val resolved = ModelCapabilityProfile(
-            profileId = snapshot.getString("profile_id"), modelFamily = snapshot.getString("model_family"),
-            providerContractAuthority = if (snapshot.getBoolean("official")) ProviderContractAuthority.OPENAI_OFFICIAL
-                else ProviderContractAuthority.OPENAI_COMPATIBLE,
-            reasoningWireFormat = ReasoningWireFormat.RESPONSES,
-            supportedReasoningEfforts = mapping.toSet(), qualityLevelToReasoningEffort = mapping,
+            profileId = snapshot.getString("profile_id"),
+            modelFamily = snapshot.getString("model_family"),
+            providerContractAuthority =
+                when {
+                    provider == ApiProviderType.DEEPSEEK -> ProviderContractAuthority.NOT_APPLICABLE
+                    snapshot.getBoolean("official") -> ProviderContractAuthority.OPENAI_OFFICIAL
+                    else -> ProviderContractAuthority.OPENAI_COMPATIBLE
+                },
+            reasoningWireFormat = protocol,
+            supportedReasoningEfforts = mapping.toSet(),
+            qualityLevelToReasoningEffort = mapping,
             supportsDisabledThinking = snapshot.getBoolean("disabled"),
+            constrainedSampling = snapshot.optBoolean("constrained", false),
             reasoningSummary = if (snapshot.getBoolean("summary")) ReasoningSummaryCapability.OPENAI_AUTO else ReasoningSummaryCapability.NONE,
             reasoningReplay = if (snapshot.getBoolean("replay")) ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT else ReasoningReplayCapability.NONE,
-            executionPersistence = if (snapshot.getBoolean("background")) ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
-                else ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE,
+            executionPersistence =
+                when {
+                    !isResponses -> ExecutionPersistenceCapability.NONE
+                    snapshot.getBoolean("background") -> ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
+                    else -> ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
+                },
             promptCache = if (namespace != null) PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY else PromptCacheCapability.NONE,
             promptCacheNamespace = namespace,
             toolSchema = if (snapshot.getBoolean("strict")) ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE else ToolSchemaCapability.BASELINE,
             toolDiscovery = if (snapshot.getBoolean("search")) ToolDiscoveryCapability.OPENAI_TOOL_SEARCH else ToolDiscoveryCapability.EAGER_ONLY,
         )
-        if (responsesProfileCache.size >= 256) {
-            responsesProfileCache.clear()
+        if (profileCache.size >= 256) {
+            profileCache.clear()
         }
-        responsesProfileCache[cacheKey] = resolved
+        profileCache[cacheKey] = resolved
         return resolved
     }
-
-    private val FIVE_LEVEL_REASONING =
-        listOf(
-            ReasoningEffortValue.LOW,
-            ReasoningEffortValue.MEDIUM,
-            ReasoningEffortValue.HIGH,
-            ReasoningEffortValue.XHIGH,
-            ReasoningEffortValue.MAX,
-        )
-
-    private val STANDARD_REASONING_QUALITY_MAPPING =
-        listOf(
-            ReasoningEffortValue.LOW,
-            ReasoningEffortValue.LOW,
-            ReasoningEffortValue.MEDIUM,
-            ReasoningEffortValue.HIGH,
-            ReasoningEffortValue.HIGH,
-        )
 }
 
 internal object OpenAiEndpointContract {

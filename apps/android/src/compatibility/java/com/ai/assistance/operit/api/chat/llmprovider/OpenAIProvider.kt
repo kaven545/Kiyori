@@ -198,12 +198,14 @@ open class OpenAIProvider(
     class NonRetriableException(
         message: String,
         override val statusCode: Int,
-        cause: Throwable? = null
+        cause: Throwable? = null,
+        override val retryAfterMs: Long? = null,
     ) : IOException(message, cause), HttpStatusCodeException
 
     private class OpenAiHttpResponseException(
         message: String,
         override val statusCode: Int,
+        override val retryAfterMs: Long? = null,
     ) : IOException(message), HttpStatusCodeException
 
     // Token缓存管理器
@@ -415,12 +417,16 @@ open class OpenAIProvider(
                      PromptTurn(kind = PromptTurnKind.SYSTEM, content = "You are a helpful assistant."),
                      PromptTurn(kind = PromptTurnKind.USER, content = "Hi")
                  )
+             // GPT-6 系列禁止关闭思考（none），且部分 Codex 兼容中转（如 Sekiro）在 stream=false 时会挂起；
+             // 按模型真实能力选择思考开关并始终流式探测。
+             val probeThinking = !modelCapabilityProfile.supportsDisabledThinking
              val stream =
                  sendMessage(
-                     context,
-                     testHistory,
-                     emptyList(),
-                     false,
+                     context = context,
+                     chatHistory = testHistory,
+                     modelParameters = emptyList(),
+                     enableThinking = probeThinking,
+                     stream = true,
                      onTokensUpdated = { _, _, _ -> },
                      onNonFatalError = {},
                      enableRetry = false
@@ -642,6 +648,27 @@ open class OpenAIProvider(
     private fun parseResponse(content: String): String {
         return content
     }
+
+    // 创建请求体（携带会话上下文重载，默认委托至 7 参版本以保持子类兼容）
+    protected open fun createRequestBody(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>> = emptyList(),
+        enableThinking: Boolean = false,
+        stream: Boolean = true,
+        availableTools: List<ToolPrompt>? = null,
+        preserveThinkInHistory: Boolean = false,
+        providerRequestContext: ProviderRequestContext?,
+    ): RequestBody =
+        createRequestBody(
+            context = context,
+            chatHistory = chatHistory,
+            modelParameters = modelParameters,
+            enableThinking = enableThinking,
+            stream = stream,
+            availableTools = availableTools,
+            preserveThinkInHistory = preserveThinkInHistory,
+        )
 
     // 创建请求体
     protected open fun createRequestBody(
@@ -1307,12 +1334,17 @@ open class OpenAIProvider(
 
                     // 只使用结构化参数
                     val structuredParameters = tool.parametersStructured ?: emptyList()
-                    val parametersSchema =
-                        buildSchemaFromStructured(structuredParameters)
                     val strictCompatible =
                         modelCapabilityProfile.toolSchema ==
                             ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE &&
-                            structuredParameters.all { parameter -> parameter.required }
+                            structuredParameters.all { parameter ->
+                                parameter.type.trim().lowercase() != "object"
+                            }
+                    val parametersSchema =
+                        buildSchemaFromStructured(
+                            params = structuredParameters,
+                            strictMode = strictCompatible,
+                        )
                     if (strictCompatible) {
                         parametersSchema.put("additionalProperties", false)
                         put("strict", true)
@@ -1326,9 +1358,14 @@ open class OpenAIProvider(
     }
 
     /**
-     * 从结构化参数构建JSON Schema
+     * 从结构化参数构建JSON Schema。
+     * 在 Strict 模式下将可选参数编译为可空联合类型 `["<type>", "null"]` 并纳入 `required`，
+     * 覆盖所有带可选参数的工具定义，同时保证 `array` 参数始终声明 `items`。
      */
-    private fun buildSchemaFromStructured(params: List<com.ai.assistance.operit.data.model.ToolParameterSchema>): JSONObject {
+    private fun buildSchemaFromStructured(
+        params: List<com.ai.assistance.operit.data.model.ToolParameterSchema>,
+        strictMode: Boolean = false,
+    ): JSONObject {
         val schema = JSONObject().apply {
             put("type", "object")
         }
@@ -1348,15 +1385,34 @@ open class OpenAIProvider(
         }
 
         for (param in sortedParams) {
+            val nullableInStrict = strictMode && !param.required
+            val normalizedType = param.type.trim().lowercase().ifEmpty { "string" }
             properties.put(param.name, JSONObject().apply {
-                put("type", param.type)
+                if (nullableInStrict) {
+                    put("type", JSONArray().put(normalizedType).put("null"))
+                } else {
+                    put("type", normalizedType)
+                }
                 put("description", param.description)
-                if (param.default != null) {
+                if (normalizedType == "array") {
+                    val itemType = param.itemType?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "string"
+                    put("items", JSONObject().put("type", itemType))
+                }
+                val enumValues = param.enumValues?.filter { it.isNotEmpty() }
+                if (!enumValues.isNullOrEmpty()) {
+                    val enumArray = JSONArray()
+                    enumValues.forEach(enumArray::put)
+                    if (nullableInStrict) {
+                        enumArray.put(JSONObject.NULL)
+                    }
+                    put("enum", enumArray)
+                }
+                if (!strictMode && param.default != null) {
                     put("default", param.default)
                 }
             })
 
-            if (param.required) {
+            if (strictMode || param.required) {
                 required.put(param.name)
             }
         }
@@ -1408,10 +1464,13 @@ open class OpenAIProvider(
             }
             xml.append(">")
 
-            // 添加所有参数
+            // 添加所有参数（Strict 可空模式中模型对省略的可选参数会传 JSON null，必须跳过以免变成字面量 "null"）
             val keys = params.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
+                if (params.isNull(key)) {
+                    continue
+                }
                 val value = params.get(key)
                 // 必须对值进行XML转义，否则会破坏XML结构
                 val escapedValue = escapeXml(value.toString())
@@ -1552,6 +1611,22 @@ open class OpenAIProvider(
             receivedContent.append(tag)
         }
 
+        /**
+         * 记录缓冲中的工具参数增量进度，不向可见正文流发射未终态 XML，
+         * 仅推进估算输出 token 计数，让纯工具调用长回合实时更新速度与接收态。
+         */
+        suspend fun recordToolArgumentProgress(delta: String) {
+            if (delta.isEmpty()) return
+            if (latestProviderUsageSnapshot?.outputTokensReported != true) {
+                tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(delta).coerceAtLeast(1))
+            }
+            onTokensUpdated(
+                tokenCacheManager.totalInputTokenCount,
+                tokenCacheManager.cachedInputTokenCount,
+                tokenCacheManager.outputTokenCount
+            )
+        }
+
         suspend fun emitSavepoint(id: String) {
             val rawOffset = receivedContent.length + discardedTotal
             savepointLengths[id] = receivedContent.length
@@ -1649,7 +1724,8 @@ open class OpenAIProvider(
             )
         }
 
-        val retryDelayMs = LlmRetryPolicy.nextDelayMs(newRetryCount)
+        val retryAfterMs = (exception as? HttpStatusCodeException)?.retryAfterMs
+        val retryDelayMs = LlmRetryPolicy.nextDelayMs(newRetryCount, retryAfterMs)
         AppLogger.w("AIService", "【发送消息】$errorText，将在 ${retryDelayMs}ms 后进行第 $newRetryCount 次重试...", exception)
         if (!shouldSuppressKeyPoolRateLimitNotice(apiKeyProvider, exception, "AIService")) {
             onNonFatalError(buildRetryMessage(errorText, newRetryCount))
@@ -2482,6 +2558,50 @@ open class OpenAIProvider(
         return value.toInt()
     }
 
+    private fun formatHttpErrorMessage(
+        context: Context,
+        statusCode: Int,
+        detail: String,
+    ): String {
+        val base = context.getString(
+            R.string.openai_error_api_request_failed_with_status,
+            statusCode,
+            detail,
+        )
+        val hint = LlmRetryPolicy.formatRelayDiagnosticHint(statusCode, detail)
+        return if (hint != null) "$base\n$hint" else base
+    }
+
+    /** 根据思考强度动态放宽流式空闲读超时，共享同一底层连接池。 */
+    private fun clientForRequest(
+        context: Context,
+        enableThinking: Boolean,
+    ): OkHttpClient {
+        if (!useResponsesApi && !modelCapabilityProfile.supportsReasoning) {
+            return client
+        }
+        val quality = if (enableThinking) {
+            runCatching {
+                runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+            }.getOrDefault(3)
+        } else {
+            1
+        }
+        val targetTimeoutSeconds = modelCapabilityProfile.readTimeoutSecondsFor(enableThinking, quality)
+        if (targetTimeoutSeconds * 1000L <= client.readTimeoutMillis) {
+            return client
+        }
+        return client.newBuilder()
+            .readTimeout(targetTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    private fun isUnsequencedOutOfBandResponsesEvent(jsonResponse: JSONObject): Boolean {
+        val eventType = jsonResponse.optString("type", "")
+        return (eventType.startsWith("codex.") || eventType.startsWith("responsesapi.")) &&
+            !jsonResponse.has("sequence_number")
+    }
+
     private suspend fun processResponsesStreamingEvent(
         context: Context,
         jsonResponse: JSONObject,
@@ -2489,10 +2609,16 @@ open class OpenAIProvider(
         emitter: StreamEmitter,
         onCompatibleUsage: (suspend (JSONObject) -> Unit)?,
     ) {
+        if (isUnsequencedOutOfBandResponsesEvent(jsonResponse)) {
+            return
+        }
         val eventType = jsonResponse.optString("type", "")
 
         state.lastResponsesEventType = eventType.takeIf { it.isNotBlank() }
-        state.lastResponsesSequenceNumber = jsonResponse.optLong("sequence_number", -1L).takeIf { it >= 0L }
+        val seq = jsonResponse.optLong("sequence_number", -1L)
+        if (seq >= 0L) {
+            state.lastResponsesSequenceNumber = seq
+        }
 
         val observedResponseId = jsonResponse.optJSONObject("response")
             ?.optString("id", "")?.takeIf { it.isNotBlank() }
@@ -2654,6 +2780,9 @@ open class OpenAIProvider(
                     event = jsonResponse,
                     snapshot = eventType == "response.function_call_arguments.done",
                 )
+                if (eventType == "response.function_call_arguments.delta") {
+                    emitter.recordToolArgumentProgress(jsonResponse.optString("delta", ""))
+                }
             }
 
             "response.completed" -> {
@@ -2819,8 +2948,8 @@ open class OpenAIProvider(
         val hasReasoning = reasoningContent.isNotNullOrEmpty()
         val hasRegular = regularContent.isNotNullOrEmpty()
 
-        // 处理思考内容
-        if (hasReasoning && !state.hasEmittedRegularContent) {
+        // 处理思考内容（支持 DeepSeek / GPT-6 在正文与多步工具调用之间交错输出思考段）
+        if (hasReasoning) {
             if (!state.isInReasoningMode) {
                 state.isInReasoningMode = true
                 if (!state.hasEmittedThinkStart) {
@@ -2840,7 +2969,6 @@ open class OpenAIProvider(
                 state.hasEmittedThinkStart = false
             }
 
-            // 硬切策略：正文一旦开始输出，后续到达的推理内容全部忽略
             state.hasEmittedRegularContent = true
             state.streamedRegularContent.append(regularContent)
 
@@ -2906,6 +3034,19 @@ open class OpenAIProvider(
             if (toolCallsDeltas != null && toolCallsDeltas.length() > 0) {
                 require(enableToolCall) { "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled" }
                 state.chatTools.delta(toolCallsDeltas)
+                val deltaArgs = StringBuilder()
+                for (index in 0 until toolCallsDeltas.length()) {
+                    val args = toolCallsDeltas.optJSONObject(index)
+                        ?.optJSONObject("function")
+                        ?.optString("arguments", "")
+                        .orEmpty()
+                    if (args.isNotEmpty()) {
+                        deltaArgs.append(args)
+                    }
+                }
+                if (deltaArgs.isNotEmpty()) {
+                    emitter.recordToolArgumentProgress(deltaArgs.toString())
+                }
             }
 
             // 处理内容
@@ -3023,6 +3164,9 @@ open class OpenAIProvider(
                     }
 
                     if (useResponsesApi) {
+                        if (isUnsequencedOutOfBandResponsesEvent(jsonResponse)) {
+                            continue
+                        }
                         if (responsesPersistenceSession != null) {
                             val projection = persistResponsesEventBeforeEmission(
                                 rawEvent = eventData,
@@ -3030,6 +3174,9 @@ open class OpenAIProvider(
                                 streamingState = state,
                             )
                             processCommittedResponsesStreamingEvent(context, jsonResponse, projection, state, emitter, onTokensUpdated)
+                            if (jsonResponse.optString("type", "") == "response.function_call_arguments.delta") {
+                                emitter.recordToolArgumentProgress(jsonResponse.optString("delta", ""))
+                            }
                         } else {
                             // 非 background 端点没有远端序号/持久化合同，继续由原显式能力路径处理。
                             processResponsesStreamingEvent(context, jsonResponse, state, emitter) { usage ->
@@ -3156,6 +3303,7 @@ open class OpenAIProvider(
                 stream = true,
                 availableTools = availableTools,
                 preserveThinkInHistory = preserveThinkInHistory,
+                providerRequestContext = providerRequestContext,
             )
         onTokensUpdated(
             tokenCacheManager.totalInputTokenCount,
@@ -3246,7 +3394,7 @@ open class OpenAIProvider(
                             localExecutionId = providerRequestContext.localExecutionId,
                         )
                 }
-                val call = client.newCall(request)
+                val call = clientForRequest(context, enableThinking).newCall(request)
                 streamSessionGate.bindCall(session, call) {
                     if (!call.isCanceled()) call.cancel()
                 }
@@ -3303,14 +3451,11 @@ open class OpenAIProvider(
                                 val errorBody =
                                     response.body.string()
                                 val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
+                                val retryAfterMs = LlmRetryPolicy.parseRetryAfterMs(response.header("Retry-After"))
                                 throw OpenAiHttpResponseException(
-                                    message =
-                                        context.getString(
-                                            R.string.openai_error_api_request_failed_with_status,
-                                            response.code,
-                                            errorSummary.exceptionDetail(),
-                                        ),
+                                    message = formatHttpErrorMessage(context, response.code, errorSummary.exceptionDetail()),
                                     statusCode = response.code,
+                                    retryAfterMs = retryAfterMs,
                                 )
                             }
 
@@ -3867,13 +4012,14 @@ open class OpenAIProvider(
                 )
                 // 直接传递原始历史记录给createRequestBody，让具体的Provider决定如何处理（例如Deepseek需要保留<think>标签）
                 val requestBody = createRequestBody(
-                    context,
-                    currentHistory,
-                    modelParameters,
-                    enableThinking,
-                    stream,
-                    availableTools,
-                    preserveThinkInHistory
+                    context = context,
+                    chatHistory = currentHistory,
+                    modelParameters = modelParameters,
+                    enableThinking = enableThinking,
+                    stream = stream,
+                    availableTools = availableTools,
+                    preserveThinkInHistory = preserveThinkInHistory,
+                    providerRequestContext = providerRequestContext,
                 )
                 onTokensUpdated(
                     tokenCacheManager.totalInputTokenCount,
@@ -3917,7 +4063,7 @@ open class OpenAIProvider(
                 AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】准备连接到AI服务...")
 
                 // Call 绑定到本轮 session；旧回合的 finally 不能清除或取消新回合句柄。
-                val call = client.newCall(request)
+                val call = clientForRequest(context, enableThinking).newCall(request)
                 streamSessionGate.bindCall(session, call) {
                     if (!call.isCanceled()) call.cancel()
                 }
@@ -3958,39 +4104,32 @@ open class OpenAIProvider(
                             val errorBody =
                                 response.body.string()
                             val errorSummary = LlmLogPrivacy.summarizeProviderError(errorBody)
+                            val retryAfterMs = LlmRetryPolicy.parseRetryAfterMs(response.header("Retry-After"))
+                            val errorMessage = formatHttpErrorMessage(context, response.code, errorSummary.exceptionDetail())
                             AppLogger.e(
                                 "AIService",
                                 "【发送消息】API请求失败: ${errorSummary.format(response.code)}"
                             )
                             if (useResponsesApi) {
                                 throw OpenAiHttpResponseException(
-                                    context.getString(
-                                        R.string.openai_error_api_request_failed_with_status,
-                                        response.code,
-                                        errorSummary.exceptionDetail(),
-                                    ),
+                                    message = errorMessage,
                                     statusCode = response.code,
+                                    retryAfterMs = retryAfterMs,
                                 )
                             }
                             // 4xx错误仍保留单独的异常类型，具体是否重试由统一策略决定
                             if (response.code in 400..499) {
                                 throw NonRetriableException(
-                                    context.getString(
-                                        R.string.openai_error_api_request_failed_with_status,
-                                        response.code,
-                                        errorSummary.exceptionDetail(),
-                                    ),
-                                    statusCode = response.code
+                                    message = errorMessage,
+                                    statusCode = response.code,
+                                    retryAfterMs = retryAfterMs,
                                 )
                             }
                             // 明确的5xx响应沿用既有服务端错误重试合同；传输中断则由提交边界单独判定。
                             throw OpenAiHttpResponseException(
-                                context.getString(
-                                    R.string.openai_error_api_request_failed_with_status,
-                                    response.code,
-                                    errorSummary.exceptionDetail(),
-                                ),
+                                message = errorMessage,
                                 statusCode = response.code,
+                                retryAfterMs = retryAfterMs,
                             )
                         }
 

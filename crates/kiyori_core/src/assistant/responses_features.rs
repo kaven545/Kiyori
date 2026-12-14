@@ -52,7 +52,7 @@ pub fn apply_json(source: &str) -> Result<String, RequestCompileError> {
         .get("modelFamily")
         .and_then(Value::as_str)
         .ok_or(Error::InvalidField)?;
-    let constrained = matches!(family, "gpt-6-astra" | "gpt-6.1-sol");
+    let constrained = super::model_profile::is_gpt6_constrained_family(family);
     let request = value.get_mut("request").ok_or(Error::InvalidField)?;
     apply(request, &compiled, stream, constrained, official)?;
     let result = request.to_string();

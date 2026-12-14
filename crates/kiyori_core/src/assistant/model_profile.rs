@@ -22,6 +22,7 @@ pub struct ResolvedModelProfile {
     pub model_family: String,
     pub official: bool,
     pub plain_reasoning_replay: bool,
+    pub constrained_sampling: bool,
     pub profile: ModelRequestProfile,
 }
 
@@ -30,6 +31,7 @@ impl ResolvedModelProfile {
         serde_json::json!({
             "profile_id": self.profile_id, "model_family": self.model_family,
             "official": self.official, "plain": self.plain_reasoning_replay,
+            "constrained": self.constrained_sampling,
             "mapping": self.profile.quality_mapping.iter().map(|effort| effort.wire_value()).collect::<Vec<_>>(),
             "disabled": self.profile.supports_disabled_thinking, "summary": self.profile.auto_summary,
             "replay": self.profile.encrypted_reasoning, "background": self.profile.background_sequence_resume,
@@ -39,7 +41,7 @@ impl ResolvedModelProfile {
     }
 }
 
-/// 宿主只提供配置事实；Android profile/UI/路由和统一编译器共用同一个 Responses resolver。
+/// 宿主只提供配置事实；Android profile/UI/路由和统一编译器共用同一个 resolver。
 pub fn resolve_responses_json(source: &str) -> Result<String, &'static str> {
     use serde_json::Value;
     if source.len() > 64 * 1024 {
@@ -51,6 +53,15 @@ pub fn resolve_responses_json(source: &str) -> Result<String, &'static str> {
             .get(key)
             .and_then(Value::as_str)
             .ok_or("MODEL_REQUEST_INVALID_PROFILE")
+    };
+    let protocol = match value.get("protocol") {
+        None | Some(Value::Null) => ModelProtocol::Responses,
+        Some(Value::String(protocol)) => match protocol.as_str() {
+            "responses" => ModelProtocol::Responses,
+            "chat" => ModelProtocol::ChatCompletions,
+            _ => return Err("MODEL_REQUEST_INVALID_PROFILE"),
+        },
+        _ => return Err("MODEL_REQUEST_INVALID_PROFILE"),
     };
     let provider = match text("providerContract")? {
         "openai" => ProviderIdentity::OpenAi,
@@ -67,7 +78,7 @@ pub fn resolve_responses_json(source: &str) -> Result<String, &'static str> {
         return Err("MODEL_REQUEST_INVALID_PROFILE");
     }
     Ok(resolve(
-        ModelProtocol::Responses,
+        protocol,
         provider,
         if deepseek {
             ProviderIdentity::DeepSeek
@@ -89,11 +100,12 @@ static DEEPSEEK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^deepseek-(?:v4(?:\.1)?-)?(?:flash|pro)(?:-[0-9]{4}(?:-[0-9]{2}-[0-9]{2})?)?$")
         .expect("DeepSeek model")
 });
-static ASTRA: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^gpt-6-astra(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$").expect("Astra model")
+static GPT6_CONSTRAINED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^gpt-6(?:\.[123])?(?:-(?:astra|sol|terra))?(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$")
+        .expect("GPT-6 constrained model")
 });
-static SOL61: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^gpt-6\.1-sol(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$").expect("Sol 6.1 model")
+static DATE_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"-[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("date suffix")
 });
 static NON_REASONING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^gpt-(?:4(?:\.1|o)?|3\.5)(?:-|$).*$").expect("non reasoning model")
@@ -101,6 +113,10 @@ static NON_REASONING: LazyLock<Regex> = LazyLock::new(|| {
 static FOUR_LEVEL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^gpt-5\.[45](?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?$").expect("four level model")
 });
+
+pub fn is_gpt6_constrained_family(family: &str) -> bool {
+    GPT6_CONSTRAINED.is_match(family.trim().to_ascii_lowercase().as_str())
+}
 
 /// 沿用原端点补全规则；# 是显式关闭自动补全标记，不改变 protocol/host。
 pub fn complete_endpoint(endpoint: &str, protocol: ModelProtocol) -> String {
@@ -211,24 +227,23 @@ pub fn resolve(
     let short = normalized.rsplit('/').next().unwrap_or(&normalized);
     let responses = protocol == ModelProtocol::Responses;
     let official = identity == ProviderIdentity::OpenAi && official_endpoint(endpoint, protocol);
-    let deepseek = responses
-        && (provider_identity == ProviderIdentity::DeepSeek
-            || matches!(short, "deepseek-chat" | "deepseek-reasoner")
-            || DEEPSEEK.is_match(short));
-    let astra = ASTRA.is_match(&normalized);
-    let sol61 = SOL61.is_match(&normalized);
-    let five = (normalized.starts_with("gpt-5.6") || astra || sol61) && !deepseek;
-    let four = FOUR_LEVEL.is_match(&normalized);
-    let family = if five {
-        if astra {
-            "gpt-6-astra"
-        } else if sol61 {
-            "gpt-6.1-sol"
+    let is_deepseek = provider_identity == ProviderIdentity::DeepSeek
+        || matches!(short, "deepseek-chat" | "deepseek-reasoner")
+        || DEEPSEEK.is_match(short);
+    let deepseek_responses = responses && is_deepseek;
+    let gpt6 = GPT6_CONSTRAINED.is_match(&normalized) && !is_deepseek;
+    let five = (normalized.starts_with("gpt-5.6") || gpt6) && !is_deepseek;
+    let four = FOUR_LEVEL.is_match(&normalized) && !is_deepseek;
+    let family_owned: String;
+    let family: &str = if five {
+        if gpt6 {
+            family_owned = DATE_SUFFIX.replace(&normalized, "").into_owned();
+            &family_owned
         } else {
             "gpt-5.6"
         }
     } else if normalized.is_empty() {
-        if deepseek {
+        if is_deepseek {
             "deepseek"
         } else {
             "openai-compatible"
@@ -252,7 +267,7 @@ pub fn resolve(
     } else {
         "provider"
     };
-    let mapping = if deepseek {
+    let mapping = if is_deepseek {
         vec![E::Low, E::High, E::Max, E::Max, E::Max]
     } else if five {
         vec![E::Low, E::Medium, E::High, E::XHigh, E::Max]
@@ -263,7 +278,7 @@ pub fn resolve(
     } else {
         vec![E::Low, E::Low, E::Medium, E::High, E::High]
     };
-    let cache = responses && !deepseek && (five || official);
+    let cache = responses && !is_deepseek && (five || official);
     let namespace = cache.then(|| {
         if five {
             format!(
@@ -279,8 +294,10 @@ pub fn resolve(
         }
     });
     ResolvedModelProfile {
-        profile_id: if deepseek {
+        profile_id: if deepseek_responses {
             "deepseek-responses-at-most-once-v2".into()
+        } else if is_deepseek {
+            "deepseek-chat-v2".into()
         } else if five {
             format!("{contract}-{family}-{tier}-v2")
         } else {
@@ -288,7 +305,8 @@ pub fn resolve(
         },
         model_family: family.into(),
         official,
-        plain_reasoning_replay: deepseek,
+        plain_reasoning_replay: deepseek_responses,
+        constrained_sampling: gpt6,
         profile: ModelRequestProfile {
             reasoning_wire_format: if responses {
                 ReasoningWireFormat::Responses
@@ -297,12 +315,14 @@ pub fn resolve(
             },
             supported_efforts: mapping.clone(),
             quality_mapping: mapping,
-            supports_disabled_thinking: !(astra || sol61) || deepseek,
-            auto_summary: responses && !deepseek && (five || four),
-            encrypted_reasoning: responses && official && five,
+            supports_disabled_thinking: !gpt6 || is_deepseek,
+            auto_summary: responses && !is_deepseek && (five || four),
+            // 兼容 Responses 中转（Pipio / Sekiro / AI-Pixel 等）实测均支持 encrypted_content
+            // 多轮思维链续接；background/store/breakpoint/tool_search 仍严格限定官方端点。
+            encrypted_reasoning: responses && !is_deepseek && five,
             background_sequence_resume: responses && official && five,
             prompt_cache_namespace: namespace,
-            strict_tool_schemas: official && five,
+            strict_tool_schemas: (responses && !is_deepseek && five) || (official && five),
             tool_search: responses && official && five,
         },
     }
@@ -378,6 +398,62 @@ mod tests {
                 "https://api.openai.com"
             )
             .official
+        );
+    }
+
+    #[test]
+    fn gpt6_latest_family_and_chat_protocol_resolve_with_orthogonal_capabilities() {
+        for model in [
+            "gpt-6",
+            "gpt-6-sol",
+            "gpt-6.1-terra",
+            "gpt-6.2-astra",
+            "gpt-6.2-sol",
+            "gpt-6.3-astra",
+            "gpt-6.3-astra-2026-12-01",
+        ] {
+            let compatible = resolve(
+                ModelProtocol::Responses,
+                ProviderIdentity::OpenAiCompatible,
+                ProviderIdentity::OpenAiCompatible,
+                model,
+                "https://pipio.io/v1/responses",
+            );
+            assert!(compatible.constrained_sampling, "{model}");
+            assert!(!compatible.profile.supports_disabled_thinking, "{model}");
+            assert!(compatible.profile.auto_summary, "{model}");
+            assert!(compatible.profile.encrypted_reasoning, "{model}");
+            assert!(compatible.profile.strict_tool_schemas, "{model}");
+            assert!(!compatible.profile.background_sequence_resume, "{model}");
+            assert!(!compatible.profile.tool_search, "{model}");
+            assert_eq!(compatible.profile.quality_mapping.len(), 5, "{model}");
+        }
+        let unverified = resolve(
+            ModelProtocol::Responses,
+            ProviderIdentity::OpenAiCompatible,
+            ProviderIdentity::OpenAiCompatible,
+            "gpt-6-astra-unverified",
+            "https://pipio.io/v1/responses",
+        );
+        assert!(!unverified.constrained_sampling);
+        assert!(unverified.profile.supports_disabled_thinking);
+        assert_eq!(
+            resolve_responses_json(
+                &serde_json::json!({
+                    "protocol": "chat",
+                    "providerContract": "compatible",
+                    "deepseekIdentity": false,
+                    "model": "deepseek-v4.1-flash-1017",
+                    "endpoint": "https://sekirocloud.shop/v1/chat/completions"
+                })
+                .to_string()
+            )
+            .map(|raw| serde_json::from_str::<serde_json::Value>(&raw).unwrap()["profile_id"]
+                .as_str()
+                .unwrap()
+                .to_owned())
+            .unwrap(),
+            "deepseek-chat-v2"
         );
     }
 }

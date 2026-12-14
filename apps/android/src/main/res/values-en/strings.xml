@@ -2392,6 +2392,10 @@
     <string name="enable_google_search_desc">When enabled, Gemini will use Google Search to enhance responses (may incur additional charges)</string>
     <string name="enable_claude_1h_prompt_cache">Enable Claude 1-hour prompt cache</string>
     <string name="enable_claude_1h_prompt_cache_desc">When enabled, Claude and Claude-compatible providers use a 1-hour prompt cache TTL</string>
+    <string name="enable_responses_encrypted_reasoning">Responses encrypted reasoning continuity</string>
+    <string name="enable_responses_encrypted_reasoning_desc">Enabled by default to preserve multi-turn reasoning state on compatible Responses relays; disable if a relay rejects encrypted_content</string>
+    <string name="thinking_mode_required_badge">Required</string>
+    <string name="thinking_mode_not_supported">Current model does not support reasoning mode</string>
     <string name="enable_tool_call">Native tool calling (ToolCall)</string>
     <string name="enable_tool_call_desc">On: sends tool definitions through the selected API protocol; both the endpoint and model must support it. Off: uses XML tool calls in the prompt; tools remain available. Activate the relevant package to discover extension tools in either mode. Connection tests verify a real call and result follow-up with your current streaming and thinking settings. Retest after changing modes.</string>
     <string name="search_sources">Search Sources</string>

@@ -490,7 +490,8 @@ object AIServiceFactory {
                 supportsVision = supportsVision,
                 supportsAudio = supportsAudio,
                 supportsVideo = supportsVideo,
-                enableToolCall = enableToolCall
+                enableToolCall = enableToolCall,
+                disableEncryptedReasoningReplay = config.disableEncryptedReasoningReplay,
             )
         }
 
@@ -559,7 +560,8 @@ object AIServiceFactory {
                     supportsVision = supportsVision,
                     supportsAudio = supportsAudio,
                     supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall
+                    enableToolCall = enableToolCall,
+                    disableEncryptedReasoningReplay = config.disableEncryptedReasoningReplay,
                 )
 
             // Claude格式，支持Anthropic Claude系列

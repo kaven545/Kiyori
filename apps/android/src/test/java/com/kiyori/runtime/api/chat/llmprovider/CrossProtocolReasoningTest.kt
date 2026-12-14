@@ -21,23 +21,25 @@ class CrossProtocolReasoningTest {
     }
 
     @Test fun deepSeekPlainReasoningReplaysBeforeCallsAndDoesNotModifySourceOrLeakToOpenAi() {
-        val messages = JSONArray("""[
+        val activeTurnMessages = JSONArray("""[
+          {"role":"user","content":"turn1"},
+          {"role":"assistant","content":"<think>old</think>turn1 answer"},
           {"role":"user","content":"read"},
           {"role":"assistant","content":"<think> reasoning\n</think>checking","tool_calls":[{"id":"call_a","type":"function","function":{"name":"read_file","arguments":"{}"}}]},
-          {"role":"tool","tool_call_id":"call_a","content":"file data"},
-          {"role":"assistant","content":"<think>done</think>answer"},
-          {"role":"user","content":"continue"}]
+          {"role":"tool","tool_call_id":"call_a","content":"file data"}]
         """)
-        val original = messages.toString()
-        val source = JSONObject().put("messages", messages)
+        val original = activeTurnMessages.toString()
+        val source = JSONObject().put("messages", activeTurnMessages)
         val input = OpenAIResponsesPayloadAdapter.toResponsesRequest(source, true).getJSONArray("input")
-        assertEquals("reasoning", input.getJSONObject(1).getString("type"))
-        assertEquals(" reasoning\n", input.getJSONObject(1).getJSONArray("content").getJSONObject(0).getString("text"))
-        assertEquals("checking", input.getJSONObject(2).getString("content"))
-        assertEquals("call_a", input.getJSONObject(3).getString("call_id"))
-        assertEquals("function_call_output", input.getJSONObject(4).getString("type"))
-        assertEquals("reasoning", input.getJSONObject(5).getString("type"))
-        assertEquals(original, messages.toString())
+        // 已完成旧回合剥离 <think> 且不回放 reasoning item；当前活跃回合工具循环保留明文 reasoning。
+        assertEquals("turn1 answer", input.getJSONObject(1).getString("content"))
+        assertEquals("user", input.getJSONObject(2).getString("role"))
+        assertEquals("reasoning", input.getJSONObject(3).getString("type"))
+        assertEquals(" reasoning\n", input.getJSONObject(3).getJSONArray("content").getJSONObject(0).getString("text"))
+        assertEquals("checking", input.getJSONObject(4).getString("content"))
+        assertEquals("call_a", input.getJSONObject(5).getString("call_id"))
+        assertEquals("function_call_output", input.getJSONObject(6).getString("type"))
+        assertEquals(original, activeTurnMessages.toString())
         val openai = OpenAIResponsesPayloadAdapter.toResponsesRequest(source).getJSONArray("input")
         assertFalse((0 until openai.length()).any { openai.getJSONObject(it).optString("type") == "reasoning" })
     }
@@ -73,7 +75,7 @@ class CrossProtocolReasoningTest {
             val compiled = ModelRequestCompiler.compile(p, UserExecutionIntent(true, 4))
             assertEquals(responses, compiled.reasoningSummaryEnabled)
             assertEquals(responses && official, compiled.background)
-            assertEquals(responses && official, compiled.encryptedReasoningContentEnabled)
+            assertEquals(responses, compiled.encryptedReasoningContentEnabled)
         }
         assertEquals(3, profile(model = "gpt-6-astra-unverified").qualityLevelToReasoningEffort.distinct().size)
     }
@@ -110,7 +112,8 @@ class CrossProtocolReasoningTest {
         OpenAIResponsesRequestFeatureCompiler.apply(request,
             ModelRequestCompiler.compile(profile(official = false), UserExecutionIntent(true, 4)), true)
         assertEquals("auto", request.getJSONObject("reasoning").getString("summary"))
-        for (key in listOf("background", "store", "include", "prompt_cache_options")) assertFalse(request.has(key))
+        assertEquals("reasoning.encrypted_content", request.getJSONArray("include").getString(0))
+        for (key in listOf("background", "store", "prompt_cache_options")) assertFalse(request.has(key))
     }
 
     @Test fun deepSeekAnthropicAndResponsesUseTheSameEffortAndExplicitOff() {

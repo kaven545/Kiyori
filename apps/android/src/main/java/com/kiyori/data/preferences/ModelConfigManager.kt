@@ -541,7 +541,8 @@ class ModelConfigManager(
             enableDirectVideoProcessing: Boolean,
             enableGoogleSearch: Boolean,
             enableClaude1hPromptCache: Boolean,
-            enableToolCall: Boolean
+            enableToolCall: Boolean,
+            disableEncryptedReasoningReplay: Boolean = false,
     ): ModelConfigData {
         return updateConfigInternal(configId) {
             it.copy(
@@ -561,7 +562,8 @@ class ModelConfigManager(
                     enableDirectVideoProcessing = enableDirectVideoProcessing,
                     enableGoogleSearch = enableGoogleSearch,
                     enableClaude1hPromptCache = enableClaude1hPromptCache,
-                    enableToolCall = enableToolCall
+                    enableToolCall = enableToolCall,
+                    disableEncryptedReasoningReplay = disableEncryptedReasoningReplay,
             )
         }
     }

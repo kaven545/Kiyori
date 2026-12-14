@@ -67,14 +67,15 @@ const DETAILS: &[&str] = &[
 
 /// 单个请求的累计快照合并；不是求和，也不创建持久化事实或跨请求状态。
 /// 非空坏值必须覆盖旧快照，否则旧命中数会冒充新上报；缺失/null 则不撤销已有上报。
+/// 仅保留协议计数字段，剥离 attribution / sub2api_cache_creation_simulation 等供应商扩展元数据，
+/// 避免单帧数 KB 扩展树在流式观测与 JNI 往返中膨胀。
 pub fn merge_usage(previous: &Value, update: &Value) -> Value {
-    merge_fields(previous, update, previous)
+    merge_fields(previous, update)
 }
 
-/// writer 仅保留最近一份上报的扩展字段。累计规则与 HTTP 观测相同，
-/// 不把各帧携带的任意供应商元数据累积到长任务结束。
+/// writer 与 HTTP 观测共用同一有界字段合并规则。
 pub(super) fn merge_response_usage(previous: &Value, update: &Value) -> Value {
-    merge_fields(previous, update, update)
+    merge_fields(previous, update)
 }
 
 fn latest<'a>(previous: &'a Value, update: &'a Value, key: &str) -> Option<&'a Value> {
@@ -84,8 +85,8 @@ fn latest<'a>(previous: &'a Value, update: &'a Value, key: &str) -> Option<&'a V
         .or_else(|| previous.get(key).filter(|v| !v.is_null()))
 }
 
-fn merge_fields(previous: &Value, update: &Value, seed: &Value) -> Value {
-    let mut merged = seed.as_object().cloned().unwrap_or_default();
+fn merge_fields(previous: &Value, update: &Value) -> Value {
+    let mut merged = serde_json::Map::new();
     for &key in COUNTS {
         if let Some(value) = latest(previous, update, key) {
             merged.insert(key.into(), value.clone());
@@ -96,11 +97,14 @@ fn merge_fields(previous: &Value, update: &Value, seed: &Value) -> Value {
             continue;
         };
         if incoming.is_object() {
-            let mut details = match merged.remove(key) {
-                Some(Value::Object(details)) => details,
-                _ => Default::default(),
-            };
-            for metric in ["cached_tokens", "cache_write_tokens", "reasoning_tokens"] {
+            let mut details = serde_json::Map::new();
+            for metric in [
+                "cached_tokens",
+                "cache_write_tokens",
+                "cache_write_tokens_details",
+                "reasoning_tokens",
+                "thinking_tokens",
+            ] {
                 if let Some(value) = latest(&previous[key], incoming, metric) {
                     details.insert(metric.into(), value.clone());
                 }
@@ -205,6 +209,22 @@ fn exact_count(text: &str) -> Option<u32> {
     (value <= i32::MAX as u64).then_some(value as u32)
 }
 
+fn sum_cache_write_details(details: &Value) -> Option<u32> {
+    let bucket = details.get("cache_write_tokens_details")?;
+    let object = bucket.as_object()?;
+    let mut total: u64 = 0;
+    let mut found = false;
+    for (key, _) in object {
+        if !key.ends_with("_tokens") {
+            continue;
+        }
+        let value = count(bucket, key)?;
+        total = total.checked_add(u64::from(value))?;
+        found = true;
+    }
+    (found && total <= i32::MAX as u64).then_some(total as u32)
+}
+
 pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     if !usage.is_object() {
         return None;
@@ -252,7 +272,9 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     } else {
         alternate_details
     };
-    let write_details = if present(details, "cache_write_tokens") {
+    let write_details = if present(details, "cache_write_tokens")
+        || present(details, "cache_write_tokens_details")
+    {
         details
     } else {
         alternate_details
@@ -269,9 +291,17 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
     let has_cache = present(usage, "prompt_cache_hit_tokens")
         || present(usage, "cached_tokens")
         || present(read_details, "cached_tokens");
-    let has_write = present(write_details, "cache_write_tokens");
-    let write = if has_write {
+    let has_direct_write = present(write_details, "cache_write_tokens");
+    let has_detailed_write = !has_direct_write
+        && present(write_details, "cache_write_tokens_details")
+        && write_details["cache_write_tokens_details"]
+            .as_object()
+            .is_some_and(|obj| obj.keys().any(|k| k.ends_with("_tokens")));
+    let has_write = has_direct_write || has_detailed_write;
+    let write = if has_direct_write {
         count(write_details, "cache_write_tokens")
+    } else if has_detailed_write {
+        sum_cache_write_details(write_details)
     } else {
         Some(0)
     };
@@ -300,12 +330,21 @@ pub fn parse_usage(usage: &Value) -> Option<UsageCounts> {
         ("completion_tokens_details", "output_tokens_details")
     };
     let primary_output = usage.get(primary_output).unwrap_or(&Value::Null);
-    let output_details = if present(primary_output, "reasoning_tokens") {
+    let output_details = if present(primary_output, "reasoning_tokens")
+        || present(primary_output, "thinking_tokens")
+    {
         primary_output
     } else {
         usage.get(alternate_output).unwrap_or(&Value::Null)
     };
-    let reasoning = count(output_details, "reasoning_tokens").filter(|v| {
+    let reasoning_raw = if present(output_details, "reasoning_tokens") {
+        count(output_details, "reasoning_tokens")
+    } else if present(output_details, "thinking_tokens") {
+        count(output_details, "thinking_tokens")
+    } else {
+        None
+    };
+    let reasoning = reasoning_raw.filter(|v| {
         *v <= output_tokens
             && !malformed_details(usage, "output_tokens_details")
             && !malformed_details(usage, "completion_tokens_details")
@@ -492,5 +531,32 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn vendor_metadata_blobs_are_stripped_and_detailed_write_and_thinking_tokens_are_parsed() {
+        let noisy = json!({
+            "input_tokens": 1000,
+            "input_tokens_details": {
+                "cached_tokens": 600,
+                "cache_write_tokens_details": {"ttl_30m_tokens": 120, "ttl_12h_tokens": 80}
+            },
+            "output_tokens": 90,
+            "output_tokens_details": {"thinking_tokens": 55},
+            "attribution": {"items": vec!["huge"; 256]},
+            "sub2api_cache_creation_simulation": {"simulated": true}
+        });
+        let merged = merge_usage(&json!({}), &noisy);
+        assert!(merged.get("attribution").is_none());
+        assert!(merged.get("sub2api_cache_creation_simulation").is_none());
+        let parsed = parse_usage(&merged).unwrap();
+        assert_eq!(parsed.total_input_tokens, 1000);
+        assert_eq!(parsed.cached_input_tokens, 600);
+        assert_eq!(parsed.cache_write_tokens, 200);
+        assert_eq!(parsed.actual_input_tokens, 200);
+        assert_eq!(parsed.reasoning_tokens, 55);
+        assert!(parsed.cache_write_tokens_reported);
+        assert!(parsed.reasoning_tokens_reported);
+        assert_eq!(parsed.cache_metric_state, CacheMetricState::Reported);
     }
 }

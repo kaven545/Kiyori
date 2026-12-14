@@ -8,5 +8,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ModelOption(
     val id: String,
-    val name: String
+    val name: String,
+    val contextWindow: Int? = null,
+    val maxOutputTokens: Int? = null,
+    val inputModalities: List<String> = emptyList(),
+    val supportedEfforts: List<String> = emptyList(),
+    val supportedEndpointTypes: List<String> = emptyList(),
 )

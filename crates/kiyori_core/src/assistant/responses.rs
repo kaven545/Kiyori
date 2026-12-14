@@ -1,6 +1,8 @@
 //! 一条 Responses 流的统一解析 owner。只投影协议事实，不拥有网络、授权或执行账本。
 use super::execution_projection::serialized_json_len;
-use super::responses_tools::{ResponsesToolStream, ToolCall, ToolProtocolError};
+use super::responses_tools::{
+    ResponsesToolStream, ToolCall, ToolProtocolError, is_unsequenced_out_of_band_event,
+};
 use super::usage::{UsageCounts, merge_response_usage, parse_usage};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -119,6 +121,9 @@ impl ResponsesStream {
     ) -> Result<Option<ResponseUpdate>, ResponseProtocolError> {
         if self.completed {
             return Err(ResponseProtocolError::Closed);
+        }
+        if is_unsequenced_out_of_band_event(event) {
+            return Ok(None);
         }
         // JSON 只解析一次，身份、顺序、终态和工具组仍由同一个既有核心收束。
         let calls = self.tools.observe_value(event);

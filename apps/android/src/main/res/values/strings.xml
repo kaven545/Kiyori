@@ -2320,6 +2320,10 @@
     <string name="enable_google_search_desc">启用后，Gemini 将使用 Google 搜索来增强回答（可能产生额外费用）</string>
     <string name="enable_claude_1h_prompt_cache">启用 Claude 1 小时提示缓存</string>
     <string name="enable_claude_1h_prompt_cache_desc">启用后，Claude 和 Claude 兼容供应商的提示缓存 TTL 将使用 1 小时</string>
+    <string name="enable_responses_encrypted_reasoning">Responses 加密思维链续接</string>
+    <string name="enable_responses_encrypted_reasoning_desc">默认开启，向兼容 Responses 端点请求并回放加密推理状态以保持多轮 Agent 思考连贯；若特定中转不支持可关闭</string>
+    <string name="thinking_mode_required_badge">必开</string>
+    <string name="thinking_mode_not_supported">当前模型不支持深度思考</string>
     <string name="enable_tool_call">原生工具调用（ToolCall）</string>
     <string name="enable_tool_call_desc">开启：通过所选 API 协议发送工具定义，需要当前端点和模型支持。关闭：使用提示词 XML 工具调用，仍可使用工具。扩展工具均需先激活对应包。连接测试按当前流式与思考设置验证真实调用及结果续答；切换后建议重新测试。</string>
     <string name="search_sources">搜索来源</string>
