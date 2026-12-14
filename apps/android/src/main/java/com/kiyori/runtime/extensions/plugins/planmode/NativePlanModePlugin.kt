@@ -160,9 +160,15 @@ object NativePlanModePlugin : OperitPlugin {
         notifyStateChanged()
         pluginScope.launch {
             runCatching {
-                ConversationWorkspaceRepository(
-                    AppDatabase.getDatabase(context.applicationContext)
+                val appCtx = context.applicationContext
+                val ok = ConversationWorkspaceRepository(
+                    AppDatabase.getDatabase(appCtx)
                 ).setPlanModeEnabled(chatId, next)
+                if (ok) {
+                    com.ai.assistance.operit.data.preferences.ApiPreferences
+                        .getInstance(appCtx)
+                        .saveLastPlanModeEnabled(next)
+                }
             }.onFailure { error ->
                 KiyoriLogger.e(TAG, "Failed to persist plan mode toggle", error)
                 stateCache[chatId] = current
@@ -187,9 +193,15 @@ object NativePlanModePlugin : OperitPlugin {
 
     suspend fun setPlanModeEnabled(context: Context, chatId: String, enabled: Boolean): Boolean {
         attachContext(context)
-        val repo = ConversationWorkspaceRepository(AppDatabase.getDatabase(context.applicationContext))
+        val appCtx = context.applicationContext
+        val repo = ConversationWorkspaceRepository(AppDatabase.getDatabase(appCtx))
         val ok = repo.setPlanModeEnabled(chatId, enabled)
         if (ok) {
+            runCatching {
+                com.ai.assistance.operit.data.preferences.ApiPreferences
+                    .getInstance(appCtx)
+                    .saveLastPlanModeEnabled(enabled)
+            }
             stateCache[chatId] = enabled
             notifyStateChanged()
         }

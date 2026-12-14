@@ -65,6 +65,7 @@ internal fun AuditConversation(
     systemBackEnabled: Boolean,
     showLatest: Boolean,
     latestShown: () -> Unit,
+    showSearchBar: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -168,6 +169,7 @@ internal fun AuditConversation(
                         resetMatches()
                     },
                     placeholder = R.string.agent_message_search,
+                    showSearch = showSearchBar,
                     filters = {
                         WorkspaceHorizontalFilters(
                             options = listOf("", "user", "ai"),

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,11 +31,14 @@ import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,6 +61,7 @@ import com.ai.assistance.operit.core.tools.FileContentData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.chat.webview.workspace.isWorkspaceEntryNameValid
@@ -67,8 +72,11 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import java.io.File
 import java.text.SimpleDateFormat
@@ -151,8 +159,11 @@ fun FileBrowser(
     var showSortMenu by remember { mutableStateOf(false) }
     // 是否显示隐藏文件（以.开头）
     var showHiddenFiles by remember { mutableStateOf(false) }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var showPathJumpDialog by remember { mutableStateOf(false) }
     var pathJumpInput by remember { mutableStateOf("") }
+    val fileListState = rememberLazyListState()
 
 
     fun queryRepoBookmarkName(uri: Uri): String {
@@ -601,6 +612,7 @@ fun FileBrowser(
             KiyoriDrawerScaffold(
                 title = entry.name,
                 onClose = dismissDrawer,
+                compact = true,
             ) {
                 Text(
                     text = entryPath,
@@ -709,31 +721,72 @@ fun FileBrowser(
                             )
                         }
 
-                        val scrollState = rememberScrollState()
-                        var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        val breadcrumbScroll = rememberScrollState()
+                        val pathSegments = remember(currentPath) {
+                            val clean = currentPath.trim().ifBlank { "/" }
+                            if (clean == "/") listOf("/" to "/")
+                            else buildList {
+                                add("/" to "/")
+                                var acc = ""
+                                clean.trim('/').split('/').filter { it.isNotEmpty() }.forEach { seg ->
+                                    acc = "$acc/$seg"
+                                    add(seg to acc)
+                                }
+                            }
+                        }
+                        LaunchedEffect(currentPath) {
+                            breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
+                        }
 
-                        LaunchedEffect(currentPath, textLayoutResult) {
-                            textLayoutResult?.let {
-                                scrollState.scrollTo(scrollState.maxValue)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(breadcrumbScroll),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            pathSegments.forEachIndexed { idx, (segLabel, fullPath) ->
+                                if (idx > 0) {
+                                    Text(
+                                        text = "/",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    )
+                                }
+                                val isCurrent = idx == pathSegments.lastIndex
+                                Surface(
+                                    onClick = { if (!isCurrent) loadDirectory(fullPath, currentEnvironment) },
+                                    shape = KiyoriUiShapes.extraSmall,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+                                ) {
+                                    Text(
+                                        text = segLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
                         }
 
-                        Text(
-                                text = currentPath,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip,
-                                onTextLayout = { textLayoutResult = it },
-                                modifier = Modifier
-                                        .weight(1f)
-                                        .clickable(enabled = !isSafEnv) {
-                                            pathJumpInput = currentPath
-                                            showPathJumpDialog = true
-                                        }
-                                        .horizontalScroll(scrollState)
-                        )
+                        // 搜索展开/收起按钮
+                        IconButton(
+                            onClick = {
+                                showSearchBar = !showSearchBar
+                                if (!showSearchBar) searchQuery = ""
+                            },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Search,
+                                contentDescription = stringResource(R.string.search),
+                                modifier = Modifier.size(18.dp),
+                                tint = if (showSearchBar || searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
 
                         if (!isSafEnv) {
                             IconButton(
@@ -741,7 +794,7 @@ fun FileBrowser(
                                     pathJumpInput = currentPath
                                     showPathJumpDialog = true
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     Icons.Outlined.EditLocationAlt,
@@ -820,6 +873,26 @@ fun FileBrowser(
                                 )
                             }
                         }
+                    }
+
+                    if (showSearchBar || searchQuery.isNotBlank()) {
+                        KiyoriSearchField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            placeholder = { Text(stringResource(R.string.search)) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Outlined.Clear, stringResource(R.string.clear_search), modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
                     }
 
                     // 快速路径栏（含环境快捷入口、当前项目目录与 SAF 书签）
@@ -909,21 +982,31 @@ fun FileBrowser(
                 }
             }
 
-            // 文件列表
+            // 文件列表（接入通用右侧快速滚动拉链）
             if (isLoading) {
                 Box(
                         modifier = Modifier.fillMaxSize().weight(1f),
                         contentAlignment = Alignment.Center
                 ) { CircularProgressIndicator() }
             } else {
-                LazyColumn(
-                        modifier = Modifier.fillMaxSize().weight(1f).padding(horizontal = 8.dp)
-                ) {
-                    // 使用更健壮的方式来判断是否应该显示返回上一级的选项
-                    val canGoUp = if (isSafEnv) parentPath(currentPath) != null else File(currentPath).parent != null
-                    if (canGoUp) {
-                        item {
-                            FileListItem(
+                val filteredList = remember(fileList, showHiddenFiles, searchQuery) {
+                    val base = if (showHiddenFiles) fileList else fileList.filter { !it.name.startsWith(".") }
+                    val q = searchQuery.trim()
+                    if (q.isEmpty()) base else base.filter { it.name.contains(q, ignoreCase = true) }
+                }
+                val sortedList = remember(filteredList, sortMode) { getSortedFileList(filteredList, sortMode) }
+
+                Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+                    LazyColumn(
+                        state = fileListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val canGoUp = if (isSafEnv) parentPath(currentPath) != null else File(currentPath).parent != null
+                        if (canGoUp && searchQuery.isBlank()) {
+                            item(key = "..") {
+                                FileListItem(
                                     name = "..",
                                     icon = Icons.Default.FolderOpen,
                                     isDirectory = true,
@@ -937,33 +1020,25 @@ fun FileBrowser(
                                             }
                                         }
                                     }
-                            )
+                                )
+                            }
                         }
-                    }
 
-                    // 根据showHiddenFiles过滤文件列表
-                    val filteredList = if (showHiddenFiles) {
-                        fileList
-                    } else {
-                        fileList.filter { !it.name.startsWith(".") }
-                    }
-                    
-                    if (filteredList.isEmpty()) item {
-                        Box(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                            KiyoriStateMessage(
-                                title = stringResource(R.string.file_manager_empty_folder),
-                                icon = Icons.Outlined.FolderOpen,
-                            )
+                        if (sortedList.isEmpty()) item(key = "empty") {
+                            Box(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                                KiyoriStateMessage(
+                                    title = stringResource(R.string.file_manager_empty_folder),
+                                    icon = Icons.Outlined.FolderOpen,
+                                )
+                            }
                         }
-                    }
-                    items(getSortedFileList(filteredList, sortMode), key = { it.name }) { item ->
-                        FileListItem(
+                        items(sortedList, key = { it.name }) { item ->
+                            FileListItem(
                                 name = item.name,
-                                icon =
-                                        if (item.isDirectory) Icons.Default.Folder
-                                        else getFileIcon(item.name),
+                                icon = if (item.isDirectory) Icons.Default.Folder else getFileIcon(item.name),
                                 isDirectory = item.isDirectory,
                                 trailingMeta = if (item.isDirectory) null else formatSize(item.size),
+                                subtitleMeta = item.lastModified.takeIf { it.isNotBlank() }?.let { formatLastModified(it) },
                                 onClick = {
                                     if (item.isDirectory) {
                                         val newPath =
@@ -981,9 +1056,17 @@ fun FileBrowser(
                                     if (!isLoading && item.name != "." && item.name != "..") {
                                         contextMenuExpandedFor = item
                                     }
-                                }
-                        )
+                                },
+                                onMoreClick = if (!isLoading && item.name != "." && item.name != "..") {
+                                    { contextMenuExpandedFor = item }
+                                } else null,
+                            )
+                        }
                     }
+                    KiyoriLazyListScrollHandle(
+                        listState = fileListState,
+                        modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                    )
                 }
             }
 
@@ -1117,20 +1200,38 @@ private fun QuickPathChipWithLongPress(
     }
 }
 
-/** 抽取出的文件列表项，实现紧凑布局和长按手势 */
+private fun fileSemanticTone(name: String, isDirectory: Boolean): KiyoriSemanticTone {
+    if (isDirectory) return KiyoriSemanticTone.BLUE
+    val lower = name.lowercase(Locale.ROOT)
+    return when {
+        lower.endsWith(".kt") || lower.endsWith(".java") || lower.endsWith(".ts") ||
+            lower.endsWith(".tsx") || lower.endsWith(".js") || lower.endsWith(".py") ||
+            lower.endsWith(".rs") || lower.endsWith(".go") || lower.endsWith(".html") -> KiyoriSemanticTone.CYAN
+        lower.endsWith(".json") || lower.endsWith(".yaml") || lower.endsWith(".yml") ||
+            lower.endsWith(".toml") || lower.endsWith(".xml") || lower.endsWith(".gradle") -> KiyoriSemanticTone.ORANGE
+        lower.endsWith(".md") || lower.endsWith(".txt") -> KiyoriSemanticTone.GREEN
+        lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+            lower.endsWith(".webp") || lower.endsWith(".gif") -> KiyoriSemanticTone.PURPLE
+        else -> KiyoriSemanticTone.BLUE
+    }
+}
+
+/** 精修文件列表项：语义图标徽标 + 元信息副行 + 显式操作入口（同时兼容长按） */
 @Composable
 private fun FileListItem(
         name: String,
         icon: androidx.compose.ui.graphics.vector.ImageVector,
         isDirectory: Boolean,
         trailingMeta: String? = null,
+        subtitleMeta: String? = null,
         onClick: () -> Unit,
-        onLongPress: (() -> Unit)? = null
+        onLongPress: (() -> Unit)? = null,
+        onMoreClick: (() -> Unit)? = null,
 ) {
+    val tone = remember(name, isDirectory) { fileSemanticTone(name, isDirectory) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp)
             .clip(KiyoriUiShapes.control)
             .pointerInput(onClick, onLongPress) {
                 detectTapGestures(
@@ -1140,35 +1241,59 @@ private fun FileListItem(
             },
         shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 12.dp),
+                .heightIn(min = 52.dp)
+                .padding(start = 10.dp, end = if (onMoreClick != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            KiyoriFolderIcon(
+            KiyoriSemanticIconBadge(
                 imageVector = icon,
+                tone = tone,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = if (isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                containerSize = 34.dp,
+                iconSize = 18.dp,
+                shape = KiyoriUiShapes.small,
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
-            if (!trailingMeta.isNullOrBlank()) {
-                Spacer(modifier = Modifier.width(8.dp))
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
-                    text = trailingMeta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = name,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isDirectory) FontWeight.Medium else FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+                val metaText = listOfNotNull(trailingMeta, subtitleMeta).joinToString(" · ")
+                if (metaText.isNotEmpty()) {
+                    Text(
+                        text = metaText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (onMoreClick != null) {
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.more),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

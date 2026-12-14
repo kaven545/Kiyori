@@ -1498,7 +1498,6 @@ internal fun AgentModelSelectorDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.76f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.input_drawer_model_title),
@@ -1953,7 +1952,6 @@ internal fun AgentControlCenterDrawer(
     if (!showToolPromptManagerDialog) {
         KiyoriModalBottomDrawer(
             onDismissRequest = onDismiss,
-            partialVisibleFraction = 0.78f,
         ) { dismissDrawer ->
             KiyoriDrawerScaffold(
                 title = stringResource(R.string.input_drawer_controls_title),

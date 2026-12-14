@@ -139,6 +139,7 @@ internal fun ConversationWorkbench(
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)?,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val clipboard = LocalClipboardManager.current
@@ -153,6 +154,7 @@ internal fun ConversationWorkbench(
     var editingTask by remember(chatId) { mutableStateOf<ChatTask?>(null) }
     var showAddTaskSheet by remember(chatId) { mutableStateOf(false) }
     var confirmClearGoal by remember(chatId) { mutableStateOf(false) }
+    var confirmClearPlan by remember(chatId) { mutableStateOf(false) }
     var confirmUnbindWorkspace by remember(chatId) { mutableStateOf<Pair<String, String?>?>(null) }
 
     val snapshot by remember(chatId, repository) {
@@ -224,11 +226,9 @@ internal fun ConversationWorkbench(
                 canUnbindWorkspace = onUnbindWorkspace != null,
                 onTogglePlanMode = { next ->
                     val cid = chatId ?: return@WorkspaceBindingCard
-                    val repo = repository ?: return@WorkspaceBindingCard
                     runMutation {
-                        if (repo.setPlanModeEnabled(cid, next)) {
-                            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(cid, next)
-                        }
+                        com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
+                            .setPlanModeEnabled(context, cid, next)
                     }
                 },
             )
@@ -257,6 +257,8 @@ internal fun ConversationWorkbench(
             // 卡片 3：目标（Goal）—— 每个对话至多 1 个，参考 Codex Goal
             GoalCard(
                 goal = snapshot?.plan?.goal,
+                allTasksFinished = snapshot?.plan?.allTasksFinished == true,
+                hasTasks = (snapshot?.plan?.totalTasks ?: 0) > 0,
                 editable = !chatId.isNullOrBlank() && repository != null,
                 busy = busy,
                 onEditGoal = { showGoalEditor = true },
@@ -267,6 +269,7 @@ internal fun ConversationWorkbench(
                     runMutation { repo.updateGoalStatus(cid, next, PlanAuthor.USER) }
                 },
                 onClearGoal = { confirmClearGoal = true },
+                onClearCompletedPlan = { confirmClearPlan = true },
             )
         },
         related = {
@@ -410,6 +413,21 @@ internal fun ConversationWorkbench(
             onConfirm = {
                 confirmClearGoal = false
                 runMutation { repository.clearGoal(chatId) }
+            },
+        )
+    }
+
+    if (confirmClearPlan && !chatId.isNullOrBlank() && repository != null) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.workbench_clear_action),
+            message = stringResource(R.string.workbench_goal_clear_message),
+            confirmText = stringResource(R.string.workbench_clear_action),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
+            onDismiss = { confirmClearPlan = false },
+            onConfirm = {
+                confirmClearPlan = false
+                runMutation { repository.clearPlan(chatId) }
             },
         )
     }
@@ -854,11 +872,14 @@ private fun WorkbenchPathRow(
 @Composable
 private fun GoalCard(
     goal: ChatGoal?,
+    allTasksFinished: Boolean = false,
+    hasTasks: Boolean = false,
     editable: Boolean,
     busy: Boolean,
     onEditGoal: () -> Unit,
     onToggleComplete: (ChatGoal) -> Unit,
     onClearGoal: () -> Unit,
+    onClearCompletedPlan: () -> Unit = onClearGoal,
 ) {
     val statusTone = when (goal?.goalStatus) {
         GoalStatus.COMPLETED -> KiyoriSemanticTone.GREEN
@@ -972,6 +993,49 @@ private fun GoalCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (editable && (goal.goalStatus == GoalStatus.COMPLETED || allTasksFinished)) {
+                val green = KiyoriSemanticTone.GREEN.resolveColors()
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = green.container.copy(alpha = 0.65f),
+                    border = BorderStroke(0.75.dp, green.icon.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = green.icon,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.goal_status_completed),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = green.icon,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = if (hasTasks) onClearCompletedPlan else onClearGoal,
+                            enabled = !busy,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.workbench_clear_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = green.icon,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

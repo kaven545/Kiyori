@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -77,12 +78,13 @@ fun MessageDisplay(
         }
     }
 
+    val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val userMessageColor = MaterialTheme.colorScheme.primaryContainer
-    val aiMessageColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val aiMessageColor = if (isLightSurface) Color(0xFFFFFFFF) else Color(0xFF222938)
     val userTextColor = MaterialTheme.colorScheme.onPrimaryContainer
-    val aiTextColor = MaterialTheme.colorScheme.onSurface
-    val systemMessageColor = MaterialTheme.colorScheme.surfaceVariant
-    val systemTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val aiTextColor = if (isLightSurface) Color(0xFF141923) else Color(0xFFF2F5FA)
+    val systemMessageColor = if (isLightSurface) Color(0xFFECEFF6) else Color(0xFF2B3345)
+    val systemTextColor = if (isLightSurface) Color(0xFF475062) else Color(0xFFD0D7E5)
 
     val listAlpha by animateFloatAsState(targetValue = 1f, label = "message_list_alpha")
 
@@ -91,7 +93,7 @@ fun MessageDisplay(
             Text(
                 text = stringResource(R.string.voice_call_empty_hint),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.68f),
+                color = if (isLightSurface) Color(0xFF5A6475) else Color(0xFFB4BECE),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.Center)

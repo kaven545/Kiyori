@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -86,6 +88,14 @@ internal fun ChatPlanProgressCapsule(
     }.collectAsState(initial = null)
 
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
+    val isPlanCompleted = plan != null && (plan!!.allTasksFinished || plan!!.goal?.goalStatus == GoalStatus.COMPLETED)
+    val completionSignature = remember(plan) {
+        val p = plan ?: return@remember ""
+        "${p.goal?.updatedAt ?: 0L}:${p.tasks.size}:${p.resolvedTasks}:${p.goal?.status.orEmpty()}"
+    }
+    var dismissedCompletedSig by rememberSaveable(chatId) { mutableStateOf<String?>(null) }
+    val showPlanCapsule = plan?.hasContent == true &&
+        !(isPlanCompleted && dismissedCompletedSig == completionSignature)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -151,15 +161,27 @@ internal fun ChatPlanProgressCapsule(
         }
 
         AnimatedVisibility(
-            visible = plan?.hasContent == true,
+            visible = showPlanCapsule,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
             val snapshot = plan ?: return@AnimatedVisibility
             ChatPlanCapsuleBody(
                 plan = snapshot,
+                isCompleted = isPlanCompleted,
                 expanded = expanded,
                 onToggleExpand = { expanded = !expanded },
+                onDismissCompleted = {
+                    expanded = false
+                    dismissedCompletedSig = completionSignature
+                },
+                onClearCompletedPlan = {
+                    val cid = chatId ?: return@ChatPlanCapsuleBody
+                    expanded = false
+                    scope.launch {
+                        runCatching { repository.clearPlan(cid) }
+                    }
+                },
                 onToggleTaskDone = { task ->
                     val next = if (task.taskStatus == ChatTaskStatus.DONE) {
                         ChatTaskStatus.PENDING
@@ -182,14 +204,17 @@ internal fun ChatPlanProgressCapsule(
 @Composable
 private fun ChatPlanCapsuleBody(
     plan: ChatPlanSnapshot,
+    isCompleted: Boolean,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
+    onDismissCompleted: () -> Unit,
+    onClearCompletedPlan: () -> Unit,
     onToggleTaskDone: (ChatTask) -> Unit,
     onOpenWorkbench: () -> Unit,
 ) {
     val tone = when {
         plan.blockedCount > 0 -> KiyoriSemanticTone.RED
-        plan.allTasksFinished || plan.goal?.goalStatus == GoalStatus.COMPLETED -> KiyoriSemanticTone.GREEN
+        isCompleted -> KiyoriSemanticTone.GREEN
         plan.inProgressTask != null -> KiyoriSemanticTone.BLUE
         else -> KiyoriSemanticTone.PURPLE
     }
@@ -201,7 +226,7 @@ private fun ChatPlanCapsuleBody(
 
     val leadingIcon = when {
         plan.blockedCount > 0 -> Icons.Outlined.ErrorOutline
-        plan.allTasksFinished || plan.goal?.goalStatus == GoalStatus.COMPLETED -> Icons.Outlined.CheckCircle
+        isCompleted -> Icons.Outlined.CheckCircle
         plan.inProgressTask != null -> Icons.Outlined.Pending
         else -> Icons.Outlined.Flag
     }
@@ -211,13 +236,13 @@ private fun ChatPlanCapsuleBody(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = if (expanded) KiyoriUiShapes.card else CircleShape,
-        color = kiyoriSurfaceColors().card.copy(alpha = 0.96f),
+        color = if (isCompleted) toneColors.container.copy(alpha = 0.55f) else kiyoriSurfaceColors().card.copy(alpha = 0.96f),
         tonalElevation = 1.dp,
         shadowElevation = if (expanded) 2.dp else 1.dp,
         border = BorderStroke(
             width = 1.dp,
-            color = if (plan.inProgressTask != null || plan.blockedCount > 0) {
-                toneColors.icon.copy(alpha = 0.35f)
+            color = if (plan.inProgressTask != null || plan.blockedCount > 0 || isCompleted) {
+                toneColors.icon.copy(alpha = 0.38f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
             },
@@ -290,6 +315,21 @@ private fun ChatPlanCapsuleBody(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
+                if (isCompleted) {
+                    Surface(
+                        onClick = onDismissCompleted,
+                        shape = CircleShape,
+                        color = toneColors.icon.copy(alpha = 0.14f),
+                        modifier = Modifier.size(22.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = toneColors.icon,
+                            modifier = Modifier.padding(4.dp),
+                        )
+                    }
+                }
             }
 
             if (plan.totalTasks > 0 && !expanded) {
@@ -376,8 +416,28 @@ private fun ChatPlanCapsuleBody(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (isCompleted) {
+                                TextButton(
+                                    onClick = onClearCompletedPlan,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.workbench_clear_action),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             TextButton(
                                 onClick = onOpenWorkbench,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),

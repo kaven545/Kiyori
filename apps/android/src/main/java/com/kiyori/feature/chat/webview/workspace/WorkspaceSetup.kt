@@ -76,9 +76,15 @@ import com.kiyori.feature.chat.webview.getWorkspacePath
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriScrollStateHandle
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import androidx.compose.material.icons.outlined.EditLocationAlt
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -129,6 +135,8 @@ fun WorkspaceSetup(
 
     var browserTarget by remember(chatId) { mutableStateOf<BrowserLaunchTarget?>(null) }
     var showTemplateSheet by remember(chatId) { mutableStateOf(false) }
+    var showDirectPathDialog by remember(chatId) { mutableStateOf(false) }
+    var directPathInput by remember(chatId) { mutableStateOf("") }
     var busyMessage by remember(chatId) { mutableStateOf<String?>(null) }
     var errorMessage by remember(chatId) { mutableStateOf<String?>(null) }
 
@@ -225,6 +233,7 @@ fun WorkspaceSetup(
         )
     } else {
         val surfaces = kiyoriSurfaceColors()
+        val setupScrollState = rememberScrollState()
         Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -241,9 +250,9 @@ fun WorkspaceSetup(
                         .wrapContentWidth()
                         .widthIn(max = 720.dp)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .verticalScroll(setupScrollState)
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     // 顶部引导头
                     Row(
@@ -421,6 +430,21 @@ fun WorkspaceSetup(
                                 )
                             },
                         )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                        )
+                        SetupEntryRow(
+                            icon = Icons.Outlined.EditLocationAlt,
+                            tone = KiyoriSemanticTone.ORANGE,
+                            title = stringResource(R.string.workspace_browser_jump_path),
+                            description = stringResource(R.string.workspace_browser_jump_path_hint),
+                            enabled = !isBusy,
+                            onClick = {
+                                directPathInput = ""
+                                showDirectPathDialog = true
+                            },
+                        )
                     }
 
                     // 区块 3：创建新工作区（或重新绑定本对话已有默认目录）
@@ -454,6 +478,58 @@ fun WorkspaceSetup(
 
                     Spacer(modifier = Modifier.height(12.dp))
                 }
+                KiyoriScrollStateHandle(
+                    scrollState = setupScrollState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                )
+            }
+
+            if (isVisible && showDirectPathDialog) {
+                val trimmedPath = directPathInput.trim()
+                val inferredEnv = remember(trimmedPath) { inferEnvironmentForProjectFolder(trimmedPath) }
+                KiyoriAlertDialog(
+                    onDismissRequest = { showDirectPathDialog = false },
+                    title = { Text(stringResource(R.string.workspace_browser_jump_path)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KiyoriOutlinedTextField(
+                                value = directPathInput,
+                                onValueChange = { directPathInput = it },
+                                label = { Text(stringResource(R.string.workspace_browser_jump_path_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (trimmedPath.startsWith("/")) {
+                                val envLabel = if (inferredEnv == "linux") {
+                                    stringResource(R.string.workspace_env_linux)
+                                } else {
+                                    stringResource(R.string.workspace_env_android)
+                                }
+                                Text(
+                                    text = envLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            enabled = trimmedPath.startsWith("/") && !isBusy,
+                            onClick = {
+                                showDirectPathDialog = false
+                                bindDirect(trimmedPath, inferredEnv)
+                            },
+                        ) {
+                            Text(stringResource(R.string.file_manager_bind_current_folder))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDirectPathDialog = false }) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    },
+                )
             }
 
             if (isVisible && showTemplateSheet) {
@@ -464,15 +540,12 @@ fun WorkspaceSetup(
                     KiyoriDrawerScaffold(
                         title = stringResource(R.string.workspace_setup_template_sheet_title),
                         onClose = dismissDrawer,
-                        scrollableContent = false,
+                        compact = true,
+                        showScrollHandle = true,
                     ) {
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (isBusy) {
                                 Row(

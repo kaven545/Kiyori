@@ -361,4 +361,36 @@ interface ChatDao {
         """
     )
     fun getCharacterGroupChatStats(): Flow<List<CharacterGroupChatStats>>
+
+    /** 按累计 Token 消耗降序返回 Top N 会话（供 AI 用量看板展示） */
+    @Query(
+        """
+        SELECT
+            id AS chatId,
+            title AS title,
+            CASE WHEN providerTotalInputTokens > 0 THEN providerTotalInputTokens ELSE CAST(inputTokens AS INTEGER) END AS inputTokens,
+            CASE WHEN providerOutputTokens > 0 THEN providerOutputTokens ELSE CAST(outputTokens AS INTEGER) END AS outputTokens,
+            providerCacheReadTokens AS cachedReadTokens,
+            providerRequestCount AS requestCount,
+            updatedAt AS updatedAt
+        FROM chats
+        WHERE (providerTotalInputTokens + providerOutputTokens + inputTokens + outputTokens) > 0
+        ORDER BY (
+            (CASE WHEN providerTotalInputTokens > 0 THEN providerTotalInputTokens ELSE CAST(inputTokens AS INTEGER) END) +
+            (CASE WHEN providerOutputTokens > 0 THEN providerOutputTokens ELSE CAST(outputTokens AS INTEGER) END)
+        ) DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getTopChatsByTokenUsage(limit: Int = 8): List<TopChatTokenUsageRow>
 }
+
+data class TopChatTokenUsageRow(
+    val chatId: String,
+    val title: String,
+    val inputTokens: Long,
+    val outputTokens: Long,
+    val cachedReadTokens: Long,
+    val requestCount: Int,
+    val updatedAt: Long,
+)

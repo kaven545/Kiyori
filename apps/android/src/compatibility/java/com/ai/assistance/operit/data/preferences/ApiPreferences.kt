@@ -179,6 +179,9 @@ class ApiPreferences private constructor(private val context: Context) {
         // Key for Tools Enable/Disable
         val ENABLE_TOOLS = booleanPreferencesKey("enable_tools")
 
+        // Key for remembering last conversation's Plan Mode state
+        val LAST_PLAN_MODE_ENABLED = booleanPreferencesKey("last_plan_mode_enabled")
+
         // Key for per-tool prompt visibility
         val TOOL_PROMPT_VISIBILITY_JSON = stringPreferencesKey("tool_prompt_visibility_json")
 
@@ -217,6 +220,7 @@ class ApiPreferences private constructor(private val context: Context) {
 
         // Default value for Tools Enable/Disable
         const val DEFAULT_ENABLE_TOOLS = true
+        const val DEFAULT_LAST_PLAN_MODE_ENABLED = false
 
         // Default value for Disable Stream Output (default false, meaning stream is enabled by default)
         const val DEFAULT_DISABLE_STREAM_OUTPUT = false
@@ -455,6 +459,11 @@ class ApiPreferences private constructor(private val context: Context) {
     val enableToolsFlow: Flow<Boolean> =
         context.apiDataStore.data.map { preferences ->
             preferences[ENABLE_TOOLS] ?: DEFAULT_ENABLE_TOOLS
+        }
+
+    val lastPlanModeEnabledFlow: Flow<Boolean> =
+        context.apiDataStore.data.map { preferences ->
+            preferences[LAST_PLAN_MODE_ENABLED] ?: DEFAULT_LAST_PLAN_MODE_ENABLED
         }
 
     // Flow for per-tool prompt visibility
@@ -1181,6 +1190,17 @@ class ApiPreferences private constructor(private val context: Context) {
     suspend fun getMaxMediaHistoryUserTurns(): Int {
         val preferences = context.apiDataStore.data.first()
         return preferences[MAX_MEDIA_HISTORY_USER_TURNS] ?: DEFAULT_MAX_MEDIA_HISTORY_USER_TURNS
+    }
+
+    suspend fun getLastPlanModeEnabled(): Boolean {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[LAST_PLAN_MODE_ENABLED] ?: DEFAULT_LAST_PLAN_MODE_ENABLED
+    }
+
+    suspend fun saveLastPlanModeEnabled(enabled: Boolean) {
+        context.apiDataStore.edit { preferences ->
+            preferences[LAST_PLAN_MODE_ENABLED] = enabled
+        }
     }
 
     suspend fun resetHistoryRetentionSettings() {

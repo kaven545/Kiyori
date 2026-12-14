@@ -904,11 +904,8 @@ class ChatViewModel(
     }.await()
 
     suspend fun setChatPlanModeAwait(chatId: String, enabled: Boolean): Boolean = viewModelScope.async {
-        val updated = conversationWorkspace.setPlanModeEnabled(chatId, enabled)
-        if (updated) {
-            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(chatId, enabled)
-        }
-        updated
+        com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
+            .setPlanModeEnabled(context, chatId, enabled)
     }.await()
 
     fun clearCurrentChat() {

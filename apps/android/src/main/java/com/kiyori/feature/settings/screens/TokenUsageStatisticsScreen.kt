@@ -1,58 +1,105 @@
 package com.kiyori.feature.settings.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.dao.AiMessageUsageRecord
+import com.ai.assistance.operit.data.dao.TopChatTokenUsageRow
+import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.BillingMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.collects.DefaultModelPricingCollect
 import com.kiyori.data.collects.PricingCurrency
 import com.kiyori.data.repository.ChatHistoryManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private data class ModelCost(
-    val amount: Double,
-    val currency: PricingCurrency
-)
+private data class ModelUsageRowData(
+    val providerModel: String,
+    val provider: String,
+    val modelName: String,
+    val inputTokens: Long,
+    val outputTokens: Long,
+    val cachedInputTokens: Long,
+    val requestCount: Int,
+    val costCny: Double,
+    val cacheSavingsCny: Double,
+    val inputPriceCny: Double,
+    val outputPriceCny: Double,
+    val billingMode: BillingMode,
+    val pricePerRequestCny: Double,
+) {
+    val totalTokens: Long get() = inputTokens + outputTokens
+    val cacheHitRate: Double?
+        get() = if (inputTokens > 0L) (cachedInputTokens.toDouble() / inputTokens.toDouble()).coerceIn(0.0, 1.0) else null
+}
+
+private enum class UsageTimeRange(val label: String, val days: Int?) {
+    TODAY("今日", 1),
+    LAST_7D("近 7 天", 7),
+    LAST_30D("近 30 天", 30),
+    ALL("全部累计", null),
+}
+
+private enum class ModelSortKey(val label: String) {
+    TOKENS("按消耗"),
+    COST("按费用"),
+    REQUESTS("按请求"),
+}
 
 private const val DEFAULT_USD_TO_CNY_RATE = 7.2
 private const val TOKEN_USAGE_LOG_TAG = "TokenUsageStatistics"
+private val SHARE_TONE_PALETTE = listOf(
+    KiyoriSemanticTone.BLUE,
+    KiyoriSemanticTone.PURPLE,
+    KiyoriSemanticTone.GREEN,
+    KiyoriSemanticTone.ORANGE,
+    KiyoriSemanticTone.CYAN,
+    KiyoriSemanticTone.PINK,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,10 +112,19 @@ fun TokenUsageStatisticsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val apiPreferences = remember { ApiPreferences.getInstance(context) }
     val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
+    val database = remember { AppDatabase.getDatabase(context.applicationContext) }
     val usageHistoryLoadFailedMessage = stringResource(R.string.settings_usage_history_load_failed)
+
+    var selectedRange by rememberSaveable { mutableStateOf(UsageTimeRange.ALL) }
+    var displayCurrency by rememberSaveable { mutableStateOf(PricingCurrency.CNY) }
+    var trendMetric by rememberSaveable { mutableStateOf(UsageTrendMetric.TOKENS) }
+    var shareDimension by rememberSaveable { mutableStateOf(UsageShareDimension.MODEL) }
+    var modelSortKey by rememberSaveable { mutableStateOf(ModelSortKey.TOKENS) }
 
     var totalChats by remember { mutableIntStateOf(0) }
     var totalMessages by remember { mutableIntStateOf(0) }
+    var recentMessageRecords by remember { mutableStateOf<List<AiMessageUsageRecord>>(emptyList()) }
+    var topChats by remember { mutableStateOf<List<TopChatTokenUsageRow>>(emptyList()) }
 
     val providerModelTokenUsage = remember { mutableStateMapOf<String, Triple<Long, Long, Long>>() }
     val providerModelRequestCounts = remember { mutableStateMapOf<String, Int>() }
@@ -82,19 +138,19 @@ fun TokenUsageStatisticsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showResetModelDialog by remember { mutableStateOf(false) }
     var resetModel by remember { mutableStateOf("") }
+    var showExchangeRateDialog by remember { mutableStateOf(false) }
 
     var usdToCnyRate by remember { mutableDoubleStateOf(DEFAULT_USD_TO_CNY_RATE) }
     var usdToCnyRateInput by remember { mutableStateOf(DEFAULT_USD_TO_CNY_RATE.toString()) }
 
+    // 1. 订阅持久化账本（全量累计）
     LaunchedEffect(Unit) {
         apiPreferences.allProviderModelTokensFlow.collect { tokensMap ->
             providerModelTokenUsage.clear()
             providerModelTokenUsage.putAll(tokensMap)
-
             tokensMap.keys.forEach { providerModel ->
                 val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
                 modelCurrencies[providerModel] = defaults.currency
-
                 if (!modelPricing.containsKey(providerModel)) {
                     modelPricing[providerModel] = Triple(
                         defaults.inputPricePerMillion,
@@ -112,16 +168,26 @@ fun TokenUsageStatisticsScreen(
         }
     }
 
-    LaunchedEffect(providerModelTokenUsage.keys.toSet()) {
-        providerModelTokenUsage.keys.forEach { providerModel ->
+    // 2. 加载自定义单价与计费方式
+    val allKnownModels = remember(providerModelTokenUsage.keys.toSet(), recentMessageRecords) {
+        buildSet {
+            addAll(providerModelTokenUsage.keys)
+            recentMessageRecords.forEach { rec ->
+                val key = formatProviderModelKey(rec.provider, rec.modelName)
+                if (key.isNotBlank()) add(key)
+            }
+        }
+    }
+
+    LaunchedEffect(allKnownModels) {
+        allKnownModels.forEach { providerModel ->
             val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
+            modelCurrencies[providerModel] = defaults.currency
 
             val inputPrice = apiPreferences.getModelInputPrice(providerModel)
             val outputPrice = apiPreferences.getModelOutputPrice(providerModel)
             val cachedInputPrice = apiPreferences.getModelCachedInputPrice(providerModel)
-            modelPricing[providerModel] = if (
-                inputPrice > 0.0 || outputPrice > 0.0 || cachedInputPrice > 0.0
-            ) {
+            modelPricing[providerModel] = if (inputPrice > 0.0 || outputPrice > 0.0 || cachedInputPrice > 0.0) {
                 Triple(inputPrice, outputPrice, cachedInputPrice)
             } else {
                 Triple(
@@ -130,34 +196,17 @@ fun TokenUsageStatisticsScreen(
                     defaults.cachedInputPricePerMillion
                 )
             }
-
             modelBillingMode[providerModel] = apiPreferences.getBillingModeForProviderModel(providerModel)
-
             val savedPricePerRequest = apiPreferences.getPricePerRequestForProviderModel(providerModel)
-            modelPricePerRequest[providerModel] = if (savedPricePerRequest > 0.0) {
-                savedPricePerRequest
-            } else {
-                defaults.pricePerRequest
-            }
+            modelPricePerRequest[providerModel] = if (savedPricePerRequest > 0.0) savedPricePerRequest else defaults.pricePerRequest
         }
     }
 
+    // 3. 拉取请求数、汇率、Room 30天消息明细与最耗对话 Top 8
     LaunchedEffect(Unit) {
         val requestCounts = apiPreferences.getAllProviderModelRequestCounts()
         providerModelRequestCounts.clear()
         providerModelRequestCounts.putAll(requestCounts)
-    }
-
-    LaunchedEffect(Unit) {
-        try {
-            totalChats = chatHistoryManager.getTotalChatCount()
-            totalMessages = chatHistoryManager.getTotalMessageCount()
-        } catch (error: Exception) {
-            AppLogger.e(TOKEN_USAGE_LOG_TAG, "Failed to load chat usage totals", error)
-            snackbarHostState.showSnackbar(
-                usageHistoryLoadFailedMessage
-            )
-        }
     }
 
     LaunchedEffect(Unit) {
@@ -168,228 +217,513 @@ fun TokenUsageStatisticsScreen(
         }
     }
 
-    val providerModelCosts by remember {
-        derivedStateOf {
-            providerModelTokenUsage.mapValues { (providerModel, tokens) ->
-                val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
-                val currency = modelCurrencies[providerModel] ?: defaults.currency
-                val billingMode = modelBillingMode[providerModel] ?: defaults.billingMode
+    LaunchedEffect(Unit) {
+        try {
+            val thirtyDaysAgo = LocalDate.now()
+                .minusDays(29)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            val (chatsCount, msgsCount, records, topChatRows) = withContext(Dispatchers.IO) {
+                val c = chatHistoryManager.getTotalChatCount()
+                val m = chatHistoryManager.getTotalMessageCount()
+                val r = database.messageDao().getAiUsageRecordsSince(thirtyDaysAgo)
+                val t = database.chatDao().getTopChatsByTokenUsage(8)
+                Quadruple(c, m, r, t)
+            }
+            totalChats = chatsCount
+            totalMessages = msgsCount
+            recentMessageRecords = records
+            topChats = topChatRows
+        } catch (error: Exception) {
+            AppLogger.e(TOKEN_USAGE_LOG_TAG, "Failed to load chat usage analytics", error)
+            snackbarHostState.showSnackbar(usageHistoryLoadFailedMessage)
+        }
+    }
 
-                val amount = when (billingMode) {
-                    BillingMode.TOKEN -> {
-                        val pricing = modelPricing[providerModel] ?: Triple(
-                            defaults.inputPricePerMillion,
-                            defaults.outputPricePerMillion,
-                            defaults.cachedInputPricePerMillion
-                        )
-                        val nonCachedInput = (tokens.first - tokens.third).coerceAtLeast(0L)
-                        (nonCachedInput / 1_000_000.0 * pricing.first) +
-                                (tokens.second / 1_000_000.0 * pricing.second) +
-                                (tokens.third / 1_000_000.0 * pricing.third)
-                    }
-
-                    BillingMode.COUNT -> {
-                        val pricePerRequest = modelPricePerRequest[providerModel] ?: defaults.pricePerRequest
-                        val requestCount = providerModelRequestCounts[providerModel] ?: 0
-                        requestCount * pricePerRequest
-                    }
-                }
-
-                ModelCost(amount = amount, currency = currency)
+    // 费用计算助手（统一返回 CNY 基准，展示时再按 displayCurrency 转换）
+    fun computeCostAndSavingsCny(
+        providerModel: String,
+        input: Long,
+        output: Long,
+        cached: Long,
+        requests: Int,
+    ): Pair<Double, Double> {
+        val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
+        val currency = modelCurrencies[providerModel] ?: defaults.currency
+        val billingMode = modelBillingMode[providerModel] ?: defaults.billingMode
+        return when (billingMode) {
+            BillingMode.TOKEN -> {
+                val pricing = modelPricing[providerModel] ?: Triple(
+                    defaults.inputPricePerMillion,
+                    defaults.outputPricePerMillion,
+                    defaults.cachedInputPricePerMillion
+                )
+                val clampedCached = cached.coerceIn(0L, input)
+                val nonCached = (input - clampedCached).coerceAtLeast(0L)
+                val costNative = (nonCached / 1_000_000.0 * pricing.first) +
+                    (output / 1_000_000.0 * pricing.second) +
+                    (clampedCached / 1_000_000.0 * pricing.third)
+                val savingsNative = (clampedCached / 1_000_000.0 * (pricing.first - pricing.third).coerceAtLeast(0.0))
+                convertToCny(costNative, currency, usdToCnyRate) to convertToCny(savingsNative, currency, usdToCnyRate)
+            }
+            BillingMode.COUNT -> {
+                val pricePerReq = modelPricePerRequest[providerModel] ?: defaults.pricePerRequest
+                convertToCny(requests * pricePerReq, currency, usdToCnyRate) to 0.0
             }
         }
     }
 
-    val totalInputTokens = providerModelTokenUsage.values.sumOf { it.first }
-    val totalOutputTokens = providerModelTokenUsage.values.sumOf { it.second }
-    val totalCachedInputTokens = providerModelTokenUsage.values.sumOf { it.third }
-    val totalTokens = totalInputTokens + totalOutputTokens
-    val totalRequests = providerModelRequestCounts.values.sum()
-
-    val totalCostCny = providerModelCosts.values.sumOf { cost ->
-        convertToCny(cost.amount, cost.currency, usdToCnyRate)
+    fun toDisplayAmount(cnyAmount: Double): Double = when (displayCurrency) {
+        PricingCurrency.CNY -> cnyAmount
+        PricingCurrency.USD -> if (usdToCnyRate > 0.0) cnyAmount / usdToCnyRate else cnyAmount
     }
 
-    val hasUsdCost = providerModelCosts.values.any { it.currency == PricingCurrency.USD && it.amount > 0.0 }
+    // 按当前时间窗过滤消息记录
+    val filteredRecords = remember(recentMessageRecords, selectedRange) {
+        val days = selectedRange.days ?: return@remember recentMessageRecords
+        val startMillis = LocalDate.now()
+            .minusDays((days - 1).toLong())
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+        recentMessageRecords.filter { it.timestamp >= startMillis }
+    }
 
-    val modelUsageDistribution by remember {
-        derivedStateOf {
-            providerModelTokenUsage.entries
-                .map { it.key to (it.value.first + it.value.second) }
-                .filter { it.second > 0 }
-                .sortedByDescending { it.second }
+    // 汇总当前时间窗的各模型明细
+    val modelRows: List<ModelUsageRowData> = remember(
+        selectedRange,
+        providerModelTokenUsage.toMap(),
+        providerModelRequestCounts.toMap(),
+        filteredRecords,
+        modelPricing.toMap(),
+        modelBillingMode.toMap(),
+        modelPricePerRequest.toMap(),
+        usdToCnyRate,
+    ) {
+        val rawMap: Map<String, QuadTokens> = if (selectedRange == UsageTimeRange.ALL) {
+            providerModelTokenUsage.mapValues { (key, triple) ->
+                QuadTokens(
+                    input = triple.first,
+                    output = triple.second,
+                    cached = triple.third,
+                    requests = providerModelRequestCounts[key] ?: 0,
+                )
+            }
+        } else {
+            val acc = linkedMapOf<String, MutableQuadTokens>()
+            filteredRecords.forEach { rec ->
+                val key = formatProviderModelKey(rec.provider, rec.modelName)
+                val bucket = acc.getOrPut(key) { MutableQuadTokens() }
+                bucket.input += rec.inputTokens
+                bucket.output += rec.outputTokens
+                bucket.cached += rec.cachedInputTokens
+                bucket.requests += rec.requestCount.coerceAtLeast(1)
+            }
+            acc.mapValues { (_, v) -> QuadTokens(v.input, v.output, v.cached, v.requests) }
+        }
+
+        rawMap.entries.map { (providerModel, stats) ->
+            val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
+            val currency = modelCurrencies[providerModel] ?: defaults.currency
+            val pricing = modelPricing[providerModel] ?: Triple(
+                defaults.inputPricePerMillion,
+                defaults.outputPricePerMillion,
+                defaults.cachedInputPricePerMillion
+            )
+            val billingMode = modelBillingMode[providerModel] ?: defaults.billingMode
+            val pricePerReq = modelPricePerRequest[providerModel] ?: defaults.pricePerRequest
+            val (costCny, savingsCny) = computeCostAndSavingsCny(
+                providerModel, stats.input, stats.output, stats.cached, stats.requests
+            )
+            val split = providerModel.split(":", limit = 2)
+            ModelUsageRowData(
+                providerModel = providerModel,
+                provider = split.firstOrNull().orEmpty().ifBlank { "OTHER" },
+                modelName = split.getOrNull(1)?.ifBlank { providerModel } ?: providerModel,
+                inputTokens = stats.input,
+                outputTokens = stats.output,
+                cachedInputTokens = stats.cached,
+                requestCount = stats.requests,
+                costCny = costCny,
+                cacheSavingsCny = savingsCny,
+                inputPriceCny = convertToCny(pricing.first, currency, usdToCnyRate),
+                outputPriceCny = convertToCny(pricing.second, currency, usdToCnyRate),
+                billingMode = billingMode,
+                pricePerRequestCny = convertToCny(pricePerReq, currency, usdToCnyRate),
+            )
         }
     }
+
+    val sortedModels = remember(modelRows, modelSortKey) {
+        when (modelSortKey) {
+            ModelSortKey.TOKENS -> modelRows.sortedByDescending { it.totalTokens }
+            ModelSortKey.COST -> modelRows.sortedByDescending { it.costCny }
+            ModelSortKey.REQUESTS -> modelRows.sortedByDescending { it.requestCount }
+        }
+    }
+
+    val totalInputTokens = modelRows.sumOf { it.inputTokens }
+    val totalOutputTokens = modelRows.sumOf { it.outputTokens }
+    val totalCachedInputTokens = modelRows.sumOf { it.cachedInputTokens }
+    val totalTokens = totalInputTokens + totalOutputTokens
+    val totalRequests = modelRows.sumOf { it.requestCount }
+    val totalCostCny = modelRows.sumOf { it.costCny }
+    val totalCacheSavingsCny = modelRows.sumOf { it.cacheSavingsCny }
+    val activeChatCount = if (selectedRange == UsageTimeRange.ALL) totalChats else filteredRecords.map { it.chatId }.distinct().size
+    val activeMessageCount = if (selectedRange == UsageTimeRange.ALL) totalMessages else filteredRecords.size
+
+    // 每日趋势点（7 天或 14 天或 30 天）
+    val dailyPoints = remember(filteredRecords, selectedRange, displayCurrency, usdToCnyRate, modelPricing.toMap(), modelBillingMode.toMap()) {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val dayCount = when (selectedRange) {
+            UsageTimeRange.TODAY -> 7
+            UsageTimeRange.LAST_7D -> 7
+            UsageTimeRange.LAST_30D, UsageTimeRange.ALL -> 14
+        }
+        val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
+        val shortFmt = DateTimeFormatter.ofPattern("MM/dd", Locale.US)
+        val byDate = recentMessageRecords.groupBy {
+            Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
+        }
+        (0 until dayCount).map { offset ->
+            val day = today.minusDays((dayCount - 1 - offset).toLong())
+            val recs = byDate[day].orEmpty()
+            var uncached = 0L
+            var cached = 0L
+            var out = 0L
+            var costCny = 0.0
+            var reqs = 0
+            recs.forEach { r ->
+                val c = r.cachedInputTokens.coerceIn(0L, r.inputTokens)
+                uncached += (r.inputTokens - c).coerceAtLeast(0L)
+                cached += c
+                out += r.outputTokens
+                reqs += r.requestCount.coerceAtLeast(1)
+                val key = formatProviderModelKey(r.provider, r.modelName)
+                costCny += computeCostAndSavingsCny(key, r.inputTokens, r.outputTokens, c, r.requestCount.coerceAtLeast(1)).first
+            }
+            UsageDailyPoint(
+                dateKey = day.format(dateFmt),
+                shortLabel = day.format(shortFmt),
+                uncachedInputTokens = uncached,
+                cachedInputTokens = cached,
+                outputTokens = out,
+                costDisplayAmount = toDisplayAmount(costCny),
+                requests = reqs,
+            )
+        }
+    }
+
+    // 多维消耗占比横向百分比条数据
+    val shareItems = remember(shareDimension, modelRows, topChats, displayCurrency, usdToCnyRate) {
+        when (shareDimension) {
+            UsageShareDimension.MODEL -> {
+                val active = modelRows.filter { it.totalTokens > 0L }.sortedByDescending { it.totalTokens }.take(10)
+                val sum = active.sumOf { it.totalTokens }.coerceAtLeast(1L).toFloat()
+                active.mapIndexed { idx, row ->
+                    UsageShareBarItem(
+                        id = "m_${row.providerModel}",
+                        label = row.modelName,
+                        subtitle = "${row.provider} · ${formatCurrencyAmount(toDisplayAmount(row.costCny), displayCurrency)}",
+                        valueText = formatCompactTokenCount(row.totalTokens),
+                        tokens = row.totalTokens,
+                        fraction = (row.totalTokens / sum).coerceIn(0f, 1f),
+                        tone = SHARE_TONE_PALETTE[idx % SHARE_TONE_PALETTE.size],
+                        monoLabel = true,
+                    )
+                }
+            }
+            UsageShareDimension.PROVIDER -> {
+                val grouped = modelRows
+                    .groupBy { it.provider }
+                    .map { (provider, list) ->
+                        Triple(provider, list.sumOf { it.totalTokens }, list.sumOf { it.costCny })
+                    }
+                    .filter { it.second > 0L }
+                    .sortedByDescending { it.second }
+                val sum = grouped.sumOf { it.second }.coerceAtLeast(1L).toFloat()
+                grouped.mapIndexed { idx, (provider, tok, cost) ->
+                    UsageShareBarItem(
+                        id = "p_$provider",
+                        label = provider,
+                        subtitle = formatCurrencyAmount(toDisplayAmount(cost), displayCurrency),
+                        valueText = formatCompactTokenCount(tok),
+                        tokens = tok,
+                        fraction = (tok / sum).coerceIn(0f, 1f),
+                        tone = SHARE_TONE_PALETTE[idx % SHARE_TONE_PALETTE.size],
+                    )
+                }
+            }
+            UsageShareDimension.CHAT -> {
+                val active = topChats.take(6)
+                val sum = active.sumOf { it.inputTokens + it.outputTokens }.coerceAtLeast(1L).toFloat()
+                active.mapIndexed { idx, row ->
+                    val tot = row.inputTokens + row.outputTokens
+                    UsageShareBarItem(
+                        id = "c_${row.chatId}",
+                        label = row.title.ifBlank { row.chatId.take(8) },
+                        subtitle = "入 ${formatCompactTokenCount(row.inputTokens)} · 出 ${formatCompactTokenCount(row.outputTokens)}",
+                        valueText = formatCompactTokenCount(tot),
+                        tokens = tot,
+                        fraction = (tot / sum).coerceIn(0f, 1f),
+                        tone = SHARE_TONE_PALETTE[idx % SHARE_TONE_PALETTE.size],
+                    )
+                }
+            }
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val maxModelTokens = sortedModels.maxOfOrNull { it.totalTokens }?.coerceAtLeast(1L) ?: 1L
 
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_usage_cost),
         onBack = onBackPressed,
         snackbarHostState = snackbarHostState,
         headerAction = {
-            KiyoriTopBarIconButton(
-                onClick = { showResetDialog = true },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.RestartAlt,
-                    contentDescription = stringResource(id = R.string.settings_reset_all_counts),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+                Surface(
+                    onClick = {
+                        displayCurrency = if (displayCurrency == PricingCurrency.CNY) PricingCurrency.USD else PricingCurrency.CNY
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = "${displayCurrency.symbol} ${displayCurrency.code}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    )
+                }
+                KiyoriTopBarIconButton(onClick = { showExchangeRateDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.CurrencyExchange,
+                        contentDescription = stringResource(id = R.string.settings_exchange_rate_title),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                KiyoriTopBarIconButton(onClick = { showResetDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.RestartAlt,
+                        contentDescription = stringResource(id = R.string.settings_reset_all_counts),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
     ) { paddingValues ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                TokenUsageSummarySection(
-                    totalChats = totalChats,
-                    totalMessages = totalMessages,
-                    totalTokens = totalTokens,
-                    totalInputTokens = totalInputTokens,
-                    totalOutputTokens = totalOutputTokens,
-                    totalCachedInputTokens = totalCachedInputTokens,
-                    totalRequests = totalRequests,
-                    totalCostText = formatCurrencyAmount(totalCostCny, PricingCurrency.CNY),
-                    exchangeRateHint = if (hasUsdCost) {
-                        stringResource(
-                            id = R.string.settings_rate_applied_hint,
-                            usdToCnyRate
-                        )
-                    } else {
-                        null
-                    }
-                )
-            }
-
-            if (modelUsageDistribution.isNotEmpty()) {
-                item {
-                    ModelUsageDistributionSection(items = modelUsageDistribution)
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(id = R.string.settings_model_details),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(id = R.string.settings_click_to_edit_pricing),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 1. 时间范围分段切换（今日 / 近 7 天 / 近 30 天 / 全部累计）
+                item(key = "time_range") {
+                    UsageSegmentedBar(
+                        options = UsageTimeRange.entries.map { it to it.label },
+                        selected = selectedRange,
+                        onSelect = { selectedRange = it },
                     )
                 }
-            }
 
-            val sortedProviderModels = providerModelTokenUsage.entries.sortedBy { it.key }
-
-            if (sortedProviderModels.isEmpty()) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.card,
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = settingsColors.cardBackground
-                            ),
-                        border = androidx.compose.foundation.BorderStroke(
-                            0.75.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Analytics,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = stringResource(id = R.string.settings_no_token_records),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(sortedProviderModels) { (providerModel, tokens) ->
-                    val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
-                    val (input, output, cached) = tokens
-                    val cost = providerModelCosts[providerModel]?.amount ?: 0.0
-                    val currency = modelCurrencies[providerModel] ?: defaults.currency
-                    val pricing = modelPricing[providerModel] ?: Triple(
-                        defaults.inputPricePerMillion,
-                        defaults.outputPricePerMillion,
-                        defaults.cachedInputPricePerMillion
-                    )
-                    val billingMode = modelBillingMode[providerModel] ?: defaults.billingMode
-                    val requestCount = providerModelRequestCounts[providerModel] ?: 0
-                    val pricePerRequest = modelPricePerRequest[providerModel] ?: defaults.pricePerRequest
-                    val displayCurrency = PricingCurrency.CNY
-
-                    TokenUsageModelCard(
-                        modelName = providerModel,
-                        inputTokens = input,
-                        cachedInputTokens = cached,
-                        outputTokens = output,
-                        requestCount = requestCount,
-                        cost = convertToCny(cost, currency, usdToCnyRate),
-                        inputPrice = convertToCny(pricing.first, currency, usdToCnyRate),
-                        outputPrice = convertToCny(pricing.second, currency, usdToCnyRate),
-                        billingMode = billingMode,
-                        pricePerRequest = convertToCny(pricePerRequest, currency, usdToCnyRate),
-                        currency = displayCurrency,
-                        onClick = {
-                            selectedModel = providerModel
-                            showPricingDialog = true
+                // 2. Hero 费用、缓存收益与 2x2 KPI 仪表盘
+                item(key = "hero_dashboard") {
+                    UsageHeroDashboardCard(
+                        scopeLabel = selectedRange.label,
+                        scopeHint = if (selectedRange == UsageTimeRange.ALL) "持久化总账" else "基于本机消息记录",
+                        totalCostText = formatCurrencyAmount(toDisplayAmount(totalCostCny), displayCurrency),
+                        cacheSavingsText = totalCacheSavingsCny.takeIf { it > 0.004 }?.let {
+                            formatCurrencyAmount(toDisplayAmount(it), displayCurrency)
                         },
-                        onResetClick = {
-                            resetModel = providerModel
-                            showResetModelDialog = true
-                        }
+                        totalTokens = totalTokens,
+                        totalInputTokens = totalInputTokens,
+                        totalOutputTokens = totalOutputTokens,
+                        totalCachedInputTokens = totalCachedInputTokens,
+                        totalRequests = totalRequests,
+                        activeChats = activeChatCount,
+                        totalMessages = activeMessageCount,
+                        exchangeRateText = "1 USD ≈ ${String.format(Locale.US, "%.2f", usdToCnyRate)} CNY",
+                        onClickExchangeRate = { showExchangeRateDialog = true },
                     )
                 }
-            }
 
-            item {
-                ExchangeRateSettingsCard(
-                    rateInput = usdToCnyRateInput,
-                    onRateInputChange = { usdToCnyRateInput = it },
-                    onSave = {
-                        val parsedRate = usdToCnyRateInput.toDoubleOrNull()
-                        if (parsedRate != null && parsedRate > 0.0) {
-                            usdToCnyRate = parsedRate
-                            scope.launch {
-                                apiPreferences.setUsdToCnyExchangeRate(parsedRate)
+                // 3. 每日趋势交互柱状图
+                item(key = "daily_trend") {
+                    UsageDailyTrendChartCard(
+                        points = dailyPoints,
+                        metric = trendMetric,
+                        onMetricChange = { trendMetric = it },
+                        formatCost = { amt -> formatCurrencyAmount(amt, displayCurrency) },
+                    )
+                }
+
+                // 4. 多维消耗占比横向百分比条（按模型 / 按服务商 / 最耗对话）
+                item(key = "share_breakdown") {
+                    UsageShareBreakdownCard(
+                        dimension = shareDimension,
+                        onDimensionChange = { shareDimension = it },
+                        items = shareItems,
+                    )
+                }
+
+                // 5. 模型明细与定价管理标题 + 排序胶囊
+                item(key = "model_list_header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(id = R.string.settings_model_details),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = stringResource(id = R.string.settings_click_to_edit_pricing),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            ModelSortKey.entries.forEach { key ->
+                                val sel = modelSortKey == key
+                                Surface(
+                                    onClick = { modelSortKey = key },
+                                    shape = CircleShape,
+                                    color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                ) {
+                                    Text(
+                                        text = key.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
                             }
                         }
-                    },
-                )
-            }
+                    }
+                }
 
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
+                if (sortedModels.isEmpty()) {
+                    item(key = "empty_models") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.card,
+                            color = settingsColors.cardBackground,
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Analytics,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(40.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = stringResource(id = R.string.settings_no_token_records),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(sortedModels, key = { it.providerModel }) { row ->
+                        TokenUsageModelCard(
+                            row = row,
+                            shareOfMax = (row.totalTokens.toFloat() / maxModelTokens.toFloat()).coerceIn(0.02f, 1f),
+                            displayCurrency = displayCurrency,
+                            toDisplayAmount = ::toDisplayAmount,
+                            canReset = selectedRange == UsageTimeRange.ALL,
+                            onClick = {
+                                selectedModel = row.providerModel
+                                showPricingDialog = true
+                            },
+                            onResetClick = {
+                                resetModel = row.providerModel
+                                showResetModelDialog = true
+                            },
+                        )
+                    }
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
             }
+            KiyoriLazyListScrollHandle(
+                listState = listState,
+                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+            )
         }
     }
 
+    // 汇率快捷设置弹窗
+    if (showExchangeRateDialog) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showExchangeRateDialog = false },
+            title = { Text(stringResource(id = R.string.settings_exchange_rate_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(id = R.string.settings_exchange_rate_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    KiyoriOutlinedTextField(
+                        value = usdToCnyRateInput,
+                        onValueChange = { usdToCnyRateInput = it },
+                        label = { Text(stringResource(id = R.string.settings_usd_to_cny_rate_label)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = kiyoriSettingsOutlinedTextFieldColors(),
+                    )
+                }
+            },
+            confirmButton = {
+                val parsed = usdToCnyRateInput.toDoubleOrNull()
+                TextButton(
+                    enabled = parsed != null && parsed > 0.0,
+                    onClick = {
+                        if (parsed != null && parsed > 0.0) {
+                            usdToCnyRate = parsed
+                            scope.launch { apiPreferences.setUsdToCnyExchangeRate(parsed) }
+                            showExchangeRateDialog = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(id = R.string.settings_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExchangeRateDialog = false }) {
+                    Text(stringResource(id = R.string.settings_cancel))
+                }
+            },
+        )
+    }
+
+    // 模型定价编辑弹窗
     if (showPricingDialog && selectedModel.isNotEmpty()) {
         val defaults = DefaultModelPricingCollect.getDefaultPricing(selectedModel)
         val currentPricing = modelPricing[selectedModel] ?: Triple(
@@ -406,32 +740,23 @@ fun TokenUsageStatisticsScreen(
             convertToCny(currentPricing.second, currency, usdToCnyRate),
             convertToCny(currentPricing.third, currency, usdToCnyRate)
         )
-        val currentPricePerRequestCny = convertToCny(
-            currentPricePerRequest,
-            currency,
-            usdToCnyRate
-        )
+        val currentPricePerRequestCny = convertToCny(currentPricePerRequest, currency, usdToCnyRate)
 
-        var billingMode by remember { mutableStateOf(currentBillingMode) }
-        var inputPrice by remember { mutableStateOf(formatEditablePrice(currentPricingCny.first)) }
-        var outputPrice by remember { mutableStateOf(formatEditablePrice(currentPricingCny.second)) }
-        var cachedInputPrice by remember { mutableStateOf(formatEditablePrice(currentPricingCny.third)) }
-        var pricePerRequest by remember { mutableStateOf(formatEditablePrice(currentPricePerRequestCny)) }
-        val tokenPriceInputsAreValid =
-            inputPrice.toDoubleOrNull() != null &&
-                    outputPrice.toDoubleOrNull() != null &&
-                    cachedInputPrice.toDoubleOrNull() != null
-        val countPriceInputIsValid = pricePerRequest.toDoubleOrNull() != null
+        var billingMode by remember(selectedModel) { mutableStateOf(currentBillingMode) }
+        var inputPrice by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricingCny.first)) }
+        var outputPrice by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricingCny.second)) }
+        var cachedInputPrice by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricingCny.third)) }
+        var pricePerRequest by remember(selectedModel) { mutableStateOf(formatEditablePrice(currentPricePerRequestCny)) }
         val pricingInputIsValid = when (billingMode) {
-            BillingMode.TOKEN -> tokenPriceInputsAreValid
-            BillingMode.COUNT -> countPriceInputIsValid
+            BillingMode.TOKEN -> inputPrice.toDoubleOrNull() != null &&
+                outputPrice.toDoubleOrNull() != null &&
+                cachedInputPrice.toDoubleOrNull() != null
+            BillingMode.COUNT -> pricePerRequest.toDoubleOrNull() != null
         }
 
         KiyoriAlertDialog(
             onDismissRequest = { showPricingDialog = false },
-            title = {
-                Text(text = stringResource(id = R.string.settings_edit_model_pricing, selectedModel))
-            },
+            title = { Text(text = stringResource(id = R.string.settings_edit_model_pricing, selectedModel)) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -440,104 +765,56 @@ fun TokenUsageStatisticsScreen(
                     Text(
                         text = stringResource(id = R.string.settings_pricing_currency_hint, editCurrency.code),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-
-                    Text(
-                        text = stringResource(id = R.string.settings_billing_mode),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilterChip(
                             selected = billingMode == BillingMode.TOKEN,
                             onClick = { billingMode = BillingMode.TOKEN },
                             label = { Text(stringResource(id = R.string.settings_billing_mode_token)) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
                         FilterChip(
                             selected = billingMode == BillingMode.COUNT,
                             onClick = { billingMode = BillingMode.COUNT },
                             label = { Text(stringResource(id = R.string.settings_billing_mode_count)) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         )
                     }
-
                     HorizontalDivider()
-
                     if (billingMode == BillingMode.TOKEN) {
-                        Text(
-                            text = stringResource(
-                                id = R.string.settings_pricing_description_with_currency,
-                                editCurrency.code
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
                         KiyoriOutlinedTextField(
                             value = inputPrice,
                             onValueChange = { inputPrice = it },
-                            label = {
-                                Text(
-                                    "${stringResource(id = R.string.settings_input_price_per_million)} (${editCurrency.code})"
-                                )
-                            },
+                            label = { Text("${stringResource(id = R.string.settings_input_price_per_million)} (${editCurrency.code})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
-
                         KiyoriOutlinedTextField(
                             value = cachedInputPrice,
                             onValueChange = { cachedInputPrice = it },
-                            label = {
-                                Text(
-                                    "${stringResource(id = R.string.settings_cached_input_price_per_million)} (${editCurrency.code})"
-                                )
-                            },
+                            label = { Text("${stringResource(id = R.string.settings_cached_input_price_per_million)} (${editCurrency.code})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
-
                         KiyoriOutlinedTextField(
                             value = outputPrice,
                             onValueChange = { outputPrice = it },
-                            label = {
-                                Text(
-                                    "${stringResource(id = R.string.settings_output_price_per_million)} (${editCurrency.code})"
-                                )
-                            },
+                            label = { Text("${stringResource(id = R.string.settings_output_price_per_million)} (${editCurrency.code})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                         )
                     } else {
-                        Text(
-                            text = stringResource(
-                                id = R.string.settings_token_price_description_with_currency,
-                                editCurrency.code
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
                         KiyoriOutlinedTextField(
                             value = pricePerRequest,
                             onValueChange = { pricePerRequest = it },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        id = R.string.settings_price_per_request_with_currency,
-                                        editCurrency.code
-                                    )
-                                )
-                            },
+                            label = { Text(stringResource(id = R.string.settings_price_per_request_with_currency, editCurrency.code)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
@@ -552,65 +829,30 @@ fun TokenUsageStatisticsScreen(
                         scope.launch {
                             modelBillingMode[selectedModel] = billingMode
                             apiPreferences.setBillingModeForProviderModel(selectedModel, billingMode)
-
                             if (billingMode == BillingMode.TOKEN) {
-                                val inputPriceValueCny = inputPrice.toDoubleOrNull()
-                                val outputPriceValueCny = outputPrice.toDoubleOrNull()
-                                val cachedInputPriceValueCny = cachedInputPrice.toDoubleOrNull()
-
-                                if (
-                                    inputPriceValueCny != null &&
-                                    outputPriceValueCny != null &&
-                                    cachedInputPriceValueCny != null
-                                ) {
-                                    val inputPriceValue = convertCnyToPricingCurrency(
-                                        inputPriceValueCny,
-                                        currency,
-                                        usdToCnyRate
-                                    )
-                                    val outputPriceValue = convertCnyToPricingCurrency(
-                                        outputPriceValueCny,
-                                        currency,
-                                        usdToCnyRate
-                                    )
-                                    val cachedInputPriceValue = convertCnyToPricingCurrency(
-                                        cachedInputPriceValueCny,
-                                        currency,
-                                        usdToCnyRate
-                                    )
-
-                                    modelPricing[selectedModel] = Triple(
-                                        inputPriceValue,
-                                        outputPriceValue,
-                                        cachedInputPriceValue
-                                    )
-                                    apiPreferences.setModelInputPrice(selectedModel, inputPriceValue)
-                                    apiPreferences.setModelOutputPrice(selectedModel, outputPriceValue)
-                                    apiPreferences.setModelCachedInputPrice(
-                                        selectedModel,
-                                        cachedInputPriceValue
-                                    )
+                                val inCny = inputPrice.toDoubleOrNull()
+                                val outCny = outputPrice.toDoubleOrNull()
+                                val cacheCny = cachedInputPrice.toDoubleOrNull()
+                                if (inCny != null && outCny != null && cacheCny != null) {
+                                    val inVal = convertCnyToPricingCurrency(inCny, currency, usdToCnyRate)
+                                    val outVal = convertCnyToPricingCurrency(outCny, currency, usdToCnyRate)
+                                    val cacheVal = convertCnyToPricingCurrency(cacheCny, currency, usdToCnyRate)
+                                    modelPricing[selectedModel] = Triple(inVal, outVal, cacheVal)
+                                    apiPreferences.setModelInputPrice(selectedModel, inVal)
+                                    apiPreferences.setModelOutputPrice(selectedModel, outVal)
+                                    apiPreferences.setModelCachedInputPrice(selectedModel, cacheVal)
                                 }
                             } else {
-                                val pricePerRequestValueCny = pricePerRequest.toDoubleOrNull()
-
-                                if (pricePerRequestValueCny != null) {
-                                    val pricePerRequestValue = convertCnyToPricingCurrency(
-                                        pricePerRequestValueCny,
-                                        currency,
-                                        usdToCnyRate
-                                    )
-                                    modelPricePerRequest[selectedModel] = pricePerRequestValue
-                                    apiPreferences.setPricePerRequestForProviderModel(
-                                        selectedModel,
-                                        pricePerRequestValue
-                                    )
+                                val reqCny = pricePerRequest.toDoubleOrNull()
+                                if (reqCny != null) {
+                                    val reqVal = convertCnyToPricingCurrency(reqCny, currency, usdToCnyRate)
+                                    modelPricePerRequest[selectedModel] = reqVal
+                                    apiPreferences.setPricePerRequestForProviderModel(selectedModel, reqVal)
                                 }
                             }
                         }
-
                         showPricingDialog = false
-                    }
+                    },
                 ) {
                     Text(stringResource(id = R.string.settings_save))
                 }
@@ -619,19 +861,15 @@ fun TokenUsageStatisticsScreen(
                 TextButton(onClick = { showPricingDialog = false }) {
                     Text(stringResource(id = R.string.settings_cancel))
                 }
-            }
+            },
         )
     }
 
     if (showResetModelDialog && resetModel.isNotEmpty()) {
         KiyoriAlertDialog(
             onDismissRequest = { showResetModelDialog = false },
-            title = {
-                Text(text = stringResource(id = R.string.settings_reset_model_confirmation))
-            },
-            text = {
-                Text(text = stringResource(id = R.string.settings_reset_model_warning, resetModel))
-            },
+            title = { Text(text = stringResource(id = R.string.settings_reset_model_confirmation)) },
+            text = { Text(text = stringResource(id = R.string.settings_reset_model_warning, resetModel)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -641,9 +879,7 @@ fun TokenUsageStatisticsScreen(
                         }
                         showResetModelDialog = false
                     },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Text(stringResource(id = R.string.settings_reset))
                 }
@@ -652,19 +888,15 @@ fun TokenUsageStatisticsScreen(
                 TextButton(onClick = { showResetModelDialog = false }) {
                     Text(stringResource(id = R.string.settings_cancel))
                 }
-            }
+            },
         )
     }
 
     if (showResetDialog) {
         KiyoriAlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = {
-                Text(text = stringResource(id = R.string.settings_reset_confirmation))
-            },
-            text = {
-                Text(text = stringResource(id = R.string.settings_reset_warning))
-            },
+            title = { Text(text = stringResource(id = R.string.settings_reset_confirmation)) },
+            text = { Text(text = stringResource(id = R.string.settings_reset_warning)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -674,9 +906,7 @@ fun TokenUsageStatisticsScreen(
                         }
                         showResetDialog = false
                     },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Text(stringResource(id = R.string.settings_reset))
                 }
@@ -685,59 +915,177 @@ fun TokenUsageStatisticsScreen(
                 TextButton(onClick = { showResetDialog = false }) {
                     Text(stringResource(id = R.string.settings_cancel))
                 }
-            }
+            },
         )
     }
 }
 
 @Composable
-private fun ExchangeRateSettingsCard(
-    rateInput: String,
-    onRateInputChange: (String) -> Unit,
-    onSave: () -> Unit
+private fun TokenUsageModelCard(
+    row: ModelUsageRowData,
+    shareOfMax: Float,
+    displayCurrency: PricingCurrency,
+    toDisplayAmount: (Double) -> Double,
+    canReset: Boolean,
+    onClick: () -> Unit,
+    onResetClick: () -> Unit,
 ) {
     val settingsColors = LocalKiyoriSettingsColors.current
-    Card(
+    val green = KiyoriSemanticTone.GREEN.resolveColors()
+
+    Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-        border = androidx.compose.foundation.BorderStroke(
-            0.75.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        color = settingsColors.cardBackground,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(id = R.string.settings_exchange_rate_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = stringResource(id = R.string.settings_exchange_rate_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            KiyoriOutlinedTextField(
-                value = rateInput,
-                onValueChange = { onRateInputChange(it) },
-                label = { Text(stringResource(id = R.string.settings_usd_to_cny_rate_label)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-                colors = kiyoriSettingsOutlinedTextFieldColors(),
-            )
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = onSave) {
-                    Text(stringResource(id = R.string.settings_save))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = row.modelName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            shape = KiyoriUiShapes.extraSmall,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = row.provider,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                        Surface(
+                            shape = KiyoriUiShapes.extraSmall,
+                            color = if (row.billingMode == BillingMode.TOKEN) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            },
+                        ) {
+                            Text(
+                                text = if (row.billingMode == BillingMode.TOKEN) {
+                                    stringResource(id = R.string.settings_billing_mode_token)
+                                } else {
+                                    stringResource(id = R.string.settings_billing_mode_count)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                        row.cacheHitRate?.takeIf { it > 0.0 }?.let { hit ->
+                            Surface(
+                                shape = KiyoriUiShapes.extraSmall,
+                                color = green.container,
+                            ) {
+                                Text(
+                                    text = "缓存 ${String.format(Locale.US, "%.0f%%", hit * 100.0)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = green.icon,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formatCurrencyAmount(toDisplayAmount(row.costCny), displayCurrency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "${row.requestCount} 次请求",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 相对最大模型的消耗微条
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(shareOfMax)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.78f))
+                )
+            }
+
+            // 紧凑三列数据 + 编辑/重置图标
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ModelMetricMini(
+                    label = stringResource(id = R.string.settings_input_tokens),
+                    value = formatCompactTokenCount(row.inputTokens),
+                    sub = if (row.billingMode == BillingMode.TOKEN) {
+                        formatPricePerMillion(toDisplayAmount(row.inputPriceCny), displayCurrency)
+                    } else null,
+                    modifier = Modifier.weight(1f),
+                )
+                ModelMetricMini(
+                    label = stringResource(id = R.string.settings_output_tokens),
+                    value = formatCompactTokenCount(row.outputTokens),
+                    sub = if (row.billingMode == BillingMode.TOKEN) {
+                        formatPricePerMillion(toDisplayAmount(row.outputPriceCny), displayCurrency)
+                    } else {
+                        "${displayCurrency.symbol}${String.format(Locale.US, "%.3f", toDisplayAmount(row.pricePerRequestCny))}/次"
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                ModelMetricMini(
+                    label = "总计",
+                    value = formatCompactTokenCount(row.totalTokens),
+                    sub = if (row.cachedInputTokens > 0L) "缓存 ${formatCompactTokenCount(row.cachedInputTokens)}" else null,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canReset) {
+                        IconButton(onClick = onResetClick, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                imageVector = Icons.Default.RestartAlt,
+                                contentDescription = stringResource(id = R.string.settings_reset_model_counts),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = stringResource(id = R.string.settings_edit_pricing),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
@@ -745,208 +1093,81 @@ private fun ExchangeRateSettingsCard(
 }
 
 @Composable
-private fun TokenUsageModelCard(
-    modelName: String,
-    inputTokens: Long,
-    cachedInputTokens: Long,
-    outputTokens: Long,
-    requestCount: Int,
-    cost: Double,
-    inputPrice: Double,
-    outputPrice: Double,
-    billingMode: BillingMode,
-    pricePerRequest: Double,
-    currency: PricingCurrency,
-    onClick: () -> Unit,
-    onResetClick: () -> Unit
+private fun ModelMetricMini(
+    label: String,
+    value: String,
+    sub: String?,
+    modifier: Modifier = Modifier,
 ) {
-    val settingsColors = LocalKiyoriSettingsColors.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        shape = KiyoriUiShapes.card,
-        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-        border = androidx.compose.foundation.BorderStroke(
-            0.75.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = modelName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = when (billingMode) {
-                            BillingMode.TOKEN -> MaterialTheme.colorScheme.secondaryContainer
-                            BillingMode.COUNT -> MaterialTheme.colorScheme.tertiaryContainer
-                        },
-                    ) {
-                        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
-                            Text(
-                                text = when (billingMode) {
-                                    BillingMode.TOKEN -> stringResource(id = R.string.settings_billing_mode_token)
-                                    BillingMode.COUNT -> stringResource(id = R.string.settings_billing_mode_count)
-                                },
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onResetClick) {
-                        Icon(
-                            imageVector = Icons.Default.RestartAlt,
-                            contentDescription = stringResource(id = R.string.settings_reset_model_counts),
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(id = R.string.settings_edit_pricing),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(id = R.string.settings_request_count),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "$requestCount",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(id = R.string.settings_input_tokens),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "$inputTokens",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (cachedInputTokens > 0L) {
-                        Text(
-                            text = stringResource(R.string.settings_cached_tokens, cachedInputTokens),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                    if (billingMode == BillingMode.TOKEN) {
-                        Text(
-                            text = formatPricePerMillion(inputPrice, currency),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(id = R.string.settings_output_tokens),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "$outputTokens",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (billingMode == BillingMode.TOKEN) {
-                        Text(
-                            text = formatPricePerMillion(outputPrice, currency),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = stringResource(id = R.string.settings_total_cost),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = formatCurrencyAmount(cost, currency),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (billingMode == BillingMode.COUNT) {
-                        Text(
-                            text = stringResource(
-                                id = R.string.settings_per_request_cost_with_currency,
-                                currency.symbol,
-                                pricePerRequest
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        if (!sub.isNullOrBlank()) {
+            Text(
+                text = sub,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-private fun convertToCny(amount: Double, currency: PricingCurrency, usdToCnyRate: Double): Double {
-    return when (currency) {
-        PricingCurrency.CNY -> amount
-        PricingCurrency.USD -> amount * usdToCnyRate
+private data class QuadTokens(
+    val input: Long,
+    val output: Long,
+    val cached: Long,
+    val requests: Int,
+)
+
+private class MutableQuadTokens(
+    var input: Long = 0L,
+    var output: Long = 0L,
+    var cached: Long = 0L,
+    var requests: Int = 0,
+)
+
+private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+private fun formatProviderModelKey(provider: String, modelName: String): String {
+    val p = provider.trim()
+    val m = modelName.trim()
+    return when {
+        p.isNotEmpty() && m.isNotEmpty() -> "$p:$m"
+        m.isNotEmpty() -> m
+        p.isNotEmpty() -> p
+        else -> "UNKNOWN"
     }
 }
 
-private fun convertCnyToPricingCurrency(
-    amount: Double,
-    currency: PricingCurrency,
-    usdToCnyRate: Double
-): Double {
-    return when (currency) {
-        PricingCurrency.CNY -> amount
-        PricingCurrency.USD -> amount / usdToCnyRate
-    }
+private fun convertToCny(amount: Double, currency: PricingCurrency, usdToCnyRate: Double): Double = when (currency) {
+    PricingCurrency.CNY -> amount
+    PricingCurrency.USD -> amount * usdToCnyRate
 }
 
-private fun formatCurrencyAmount(amount: Double, currency: PricingCurrency): String {
-    return "${currency.symbol}${String.format(Locale.US, "%.2f", amount)}"
+private fun convertCnyToPricingCurrency(amount: Double, currency: PricingCurrency, usdToCnyRate: Double): Double = when (currency) {
+    PricingCurrency.CNY -> amount
+    PricingCurrency.USD -> if (usdToCnyRate > 0.0) amount / usdToCnyRate else amount
 }
 
-private fun formatPricePerMillion(price: Double, currency: PricingCurrency): String {
-    return "${currency.symbol}${String.format(Locale.US, "%.2f", price)}/1M"
-}
+private fun formatCurrencyAmount(amount: Double, currency: PricingCurrency): String =
+    "${currency.symbol}${String.format(Locale.US, "%.2f", amount)}"
 
-private fun formatEditablePrice(price: Double): String {
-    return String.format(Locale.US, "%.6f", price).trimEnd('0').trimEnd('.')
-}
+private fun formatPricePerMillion(price: Double, currency: PricingCurrency): String =
+    "${currency.symbol}${String.format(Locale.US, "%.2f", price)}/1M"
+
+private fun formatEditablePrice(price: Double): String =
+    String.format(Locale.US, "%.6f", price).trimEnd('0').trimEnd('.')

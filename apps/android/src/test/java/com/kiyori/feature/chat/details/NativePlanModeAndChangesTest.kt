@@ -12,9 +12,13 @@ import androidx.room.Room
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ChatEntity
+import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ToolInvocation
+import com.kiyori.data.agent.ChatTaskDraft
 import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.GoalStatus
+import com.kiyori.feature.chat.components.computeConversationTokenBreakdown
 import com.kiyori.design.theme.KiyoriTheme
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
@@ -252,5 +256,82 @@ class NativePlanModeAndChangesTest {
         assertTrue(diffRows.any { it.kind == DiffLineKind.DELETED && it.text == "line2" })
         assertTrue(diffRows.any { it.kind == DiffLineKind.ADDED && it.text == "line2-edited" })
         assertTrue(diffRows.any { it.kind == DiffLineKind.ADDED && it.text == "line4" })
+    }
+
+    @Test
+    fun goalAutoCompletesWhenAllTasksFinishAndClearPlanResetsAll() {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val now = System.currentTimeMillis()
+            val repo = ConversationWorkspaceRepository(db)
+            runBlocking {
+                db.chatDao().insertChat(ChatEntity(id = "c_goal", title = "目标测试", createdAt = now, updatedAt = now))
+                repo.setGoal("c_goal", title = "交付统计面板")
+                val tasks = repo.replaceTasks(
+                    "c_goal",
+                    listOf(
+                        ChatTaskDraft("步骤 1", ChatTaskStatus.IN_PROGRESS),
+                        ChatTaskDraft("步骤 2", ChatTaskStatus.PENDING),
+                    ),
+                )
+                assertEquals(GoalStatus.ACTIVE, repo.getPlan("c_goal").goal?.goalStatus)
+
+                // 所有任务完成后，目标自动转为 COMPLETED 且不被静默清除
+                repo.updateTask(tasks[0].taskId, status = ChatTaskStatus.DONE)
+                repo.updateTask(tasks[1].taskId, status = ChatTaskStatus.SKIPPED)
+                val completedPlan = repo.getPlan("c_goal")
+                assertTrue(completedPlan.allTasksFinished)
+                assertEquals(GoalStatus.COMPLETED, completedPlan.goal?.goalStatus)
+                assertEquals(2, completedPlan.tasks.size)
+
+                // 重新打开某一步后，目标自动恢复为 ACTIVE
+                repo.updateTask(tasks[1].taskId, status = ChatTaskStatus.IN_PROGRESS)
+                assertEquals(GoalStatus.ACTIVE, repo.getPlan("c_goal").goal?.goalStatus)
+
+                // 手动一键清空后，目标与任务均清零
+                repo.clearPlan("c_goal")
+                val empty = repo.getPlan("c_goal")
+                assertEquals(null, empty.goal)
+                assertTrue(empty.tasks.isEmpty())
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun conversationTokenBreakdownAggregatesModulesAndToolsDescending() {
+        val messages = listOf(
+            ChatMessage(sender = "user", content = "帮我分析一下整个项目目录结构并重构统计页", timestamp = 1L),
+            ChatMessage(
+                sender = "ai",
+                content = """
+                    <think>先检查目录，然后读取统计页面代码。</think>
+                    <tool name="read_file"><param name="path">TokenUsageStatisticsScreen.kt</param></tool>
+                    <tool_result name="read_file">${"line_content ".repeat(80)}</tool_result>
+                    <tool name="web_search"><param name="q">codex usage dashboard</param></tool>
+                    <tool_result name="web_search">summary result</tool_result>
+                    已完成详细分析与重构建议。
+                """.trimIndent(),
+                timestamp = 2L,
+            ),
+        )
+        val breakdown = computeConversationTokenBreakdown(
+            messages = messages,
+            toolDefinitionsTokens = 320L,
+            userProfileTokens = 64L,
+            planAndProjectTokens = 48L,
+        )
+        assertEquals(2, breakdown.messageCount)
+        assertEquals(2, breakdown.totalToolCalls)
+        assertTrue(breakdown.entries.size >= 5)
+        // 验证严格按 Token 从高到低排序
+        assertEquals(breakdown.entries.sortedByDescending { it.tokens }, breakdown.entries)
+        assertEquals("read_file", breakdown.toolEntries.first().label)
+        assertEquals(1, breakdown.toolEntries.first().callCount)
+        assertTrue(breakdown.toolEntries.any { it.label == "web_search" })
     }
 }

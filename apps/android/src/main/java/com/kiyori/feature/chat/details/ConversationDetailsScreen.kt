@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,7 +39,9 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -47,6 +50,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
@@ -98,12 +102,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.converter.ExportFormat
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ConversationAuditEntity
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
 import com.kiyori.data.audit.ConversationAuditExportFormat
 import com.kiyori.data.audit.ConversationAuditLoadedPayload
 import com.kiyori.data.audit.ConversationAuditSearchPage
+import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -111,6 +117,7 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -178,6 +185,8 @@ fun ConversationDetailsScreen(
     LaunchedEffect(selected) { if (selectedKey != selected.name) selectedKey = selected.name }
     var raw by rememberSaveable(chatId) { mutableStateOf(false) }
     var auditSearchVisible by rememberSaveable(chatId) { mutableStateOf(false) }
+    var messageSearchVisible by rememberSaveable(chatId) { mutableStateOf(false) }
+    var showMessageExportDialog by rememberSaveable { mutableStateOf(false) }
     var auditMenuOpen by remember { mutableStateOf(false) }
     var auditInfo by rememberSaveable(chatId) { mutableStateOf(false) }
     var annotationDiscard by remember { mutableStateOf(false) }
@@ -212,6 +221,7 @@ fun ConversationDetailsScreen(
 
     BackHandler(enabled = systemBackEnabled) {
         when {
+            showMessageExportDialog -> showMessageExportDialog = false
             showExportDialog -> showExportDialog = false
             showAnnotationDialog -> closeNote()
             auditInfo -> auditInfo = false
@@ -272,6 +282,35 @@ fun ConversationDetailsScreen(
                                     ) { selectedKey = it.name }
                                 }
                             }
+                            // 「消息」专属操作收拢进顶栏右侧：展开/收起搜索 + 导出当前对话消息
+                            if (selected == ConversationDetailsTab.CONVERSATION) {
+                                val hasExportableMessages = remember(messages) {
+                                    messages.any { it.sender == "user" || it.sender == "ai" }
+                                }
+                                IconButton(
+                                    onClick = { messageSearchVisible = !messageSearchVisible },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = stringResource(R.string.agent_message_search),
+                                        tint = if (messageSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showMessageExportDialog = true },
+                                    enabled = hasExportableMessages,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FileDownload,
+                                        contentDescription = stringResource(R.string.export),
+                                        tint = if (hasExportableMessages) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                             // 审计专属操作收拢进顶栏右侧，彻底消除独立二级工具条，释放时间线上下可视高度
                             if (selected == ConversationDetailsTab.AUDIT) {
                                 IconButton(
@@ -313,27 +352,47 @@ fun ConversationDetailsScreen(
                                     DropdownMenu(
                                         expanded = auditMenuOpen && auditWritable,
                                         onDismissRequest = { auditMenuOpen = false },
+                                        shape = RoundedCornerShape(16.dp),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        tonalElevation = 3.dp,
+                                        shadowElevation = 6.dp,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                                        modifier = Modifier.widthIn(min = 236.dp, max = 280.dp),
                                     ) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.agent_audit_info)) },
-                                            leadingIcon = { Icon(Icons.Outlined.Info, null) },
+                                        AuditOverflowMenuItem(
+                                            icon = Icons.Outlined.Info,
+                                            tone = KiyoriSemanticTone.BLUE,
+                                            title = stringResource(R.string.agent_audit_info),
+                                            subtitle = audit?.let { completenessLabel(it.completenessStatus) },
                                             onClick = {
                                                 auditMenuOpen = false
                                                 auditInfo = true
                                             },
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.conversation_audit_annotation_content_description)) },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) },
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        )
+                                        AuditOverflowMenuItem(
+                                            icon = Icons.AutoMirrored.Filled.NoteAdd,
+                                            tone = KiyoriSemanticTone.PURPLE,
+                                            title = stringResource(R.string.conversation_audit_annotation_content_description),
+                                            subtitle = stringResource(R.string.conversation_audit_annotation_title),
                                             onClick = {
                                                 auditMenuOpen = false
                                                 annotationFailed = false
                                                 showAnnotationDialog = true
                                             },
                                         )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.conversation_audit_export_content_description)) },
-                                            leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        )
+                                        AuditOverflowMenuItem(
+                                            icon = Icons.Outlined.FileDownload,
+                                            tone = KiyoriSemanticTone.GREEN,
+                                            title = stringResource(R.string.conversation_audit_export_content_description),
+                                            subtitle = stringResource(R.string.conversation_audit_export_ai_title),
                                             onClick = {
                                                 auditMenuOpen = false
                                                 showExportDialog = true
@@ -383,7 +442,7 @@ fun ConversationDetailsScreen(
                     // 加载失败不等于空对话。已有快照仍可浏览，重载完成前不能基于过期消息写修订。
                     if (unavailable && noSnapshot) return@Column
                     val stateKey = if (selected == ConversationDetailsTab.AUDIT && raw) "RAW" else selected.name
-                    val childBack = systemBackEnabled && !showAnnotationDialog && !showExportDialog && !auditInfo
+                    val childBack = systemBackEnabled && !showAnnotationDialog && !showExportDialog && !showMessageExportDialog && !auditInfo
                     tabState.SaveableStateProvider(stateKey) {
                         when (selected) {
                             ConversationDetailsTab.WORKBENCH ->
@@ -414,6 +473,7 @@ fun ConversationDetailsScreen(
                                     systemBackEnabled = childBack,
                                     showLatest = latestMessage,
                                     latestShown = { latestMessage = false },
+                                    showSearchBar = messageSearchVisible,
                                     modifier = Modifier.weight(1f),
                                 )
                             ConversationDetailsTab.AUDIT ->
@@ -473,6 +533,16 @@ fun ConversationDetailsScreen(
             ExportConversationDialog(
                 onDismiss = { showExportDialog = false },
                 onExport = onExport,
+            )
+        }
+    }
+    if (showMessageExportDialog && systemBackEnabled) {
+        KiyoriSettingsTheme {
+            ExportMessagesDialog(
+                chatId = chatId ?: audit?.chatId,
+                chatTitle = chatTitle,
+                messages = messages,
+                onDismiss = { showMessageExportDialog = false },
             )
         }
     }
@@ -1487,6 +1557,191 @@ private fun LoadOlderEvents(loading: Boolean, load: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun AuditOverflowMenuItem(
+    icon: ImageVector,
+    tone: KiyoriSemanticTone,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        KiyoriSemanticIconBadge(
+            imageVector = icon,
+            tone = tone,
+            contentDescription = null,
+            containerSize = 32.dp,
+            iconSize = 17.dp,
+            shape = KiyoriUiShapes.small,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExportMessagesDialog(
+    chatId: String?,
+    chatTitle: String?,
+    messages: List<ChatMessage>,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val colors = LocalKiyoriSettingsColors.current
+    var isExporting by remember { mutableStateOf(false) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    val visibleMessages = remember(messages) {
+        messages.filter { it.sender == "user" || it.sender == "ai" }
+    }
+
+    fun exportToDownloads(format: ExportFormat) {
+        val cid = chatId?.takeIf { it.isNotBlank() }
+        if (isExporting || cid == null) return
+        isExporting = true
+        statusText = null
+        isError = false
+        scope.launch {
+            try {
+                val result = ChatHistoryManager.getInstance(context).exportChatHistoriesToDownloads(
+                    selectedChatIds = setOf(cid),
+                    format = format,
+                    onProgress = null,
+                )
+                if (result != null) {
+                    statusText = result.filePath
+                    isError = false
+                } else {
+                    statusText = context.getString(R.string.conversation_audit_export_failed_retry)
+                    isError = true
+                }
+            } catch (error: Exception) {
+                AppLogger.e("ConversationDetails", "Export chat messages failed", error)
+                statusText = error.message ?: context.getString(R.string.conversation_audit_export_failed_retry)
+                isError = true
+            } finally {
+                isExporting = false
+            }
+        }
+    }
+
+    KiyoriAlertDialog(
+        onDismissRequest = { if (!isExporting) onDismiss() },
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.FileDownload,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = { Text(stringResource(R.string.export)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ExportOption(
+                    enabled = !isExporting && !chatId.isNullOrBlank(),
+                    icon = Icons.Outlined.Description,
+                    tone = KiyoriSemanticTone.BLUE,
+                    title = "Markdown (.md)",
+                    description = chatTitle?.takeIf { it.isNotBlank() } ?: "${visibleMessages.size} 条消息",
+                    onClick = { exportToDownloads(ExportFormat.MARKDOWN) },
+                )
+                ExportOption(
+                    enabled = !isExporting && !chatId.isNullOrBlank(),
+                    icon = Icons.Outlined.Forum,
+                    tone = KiyoriSemanticTone.GREEN,
+                    title = "纯文本 (.txt)",
+                    description = "简洁纯文本对话记录",
+                    onClick = { exportToDownloads(ExportFormat.TXT) },
+                )
+                ExportOption(
+                    enabled = !isExporting && !chatId.isNullOrBlank(),
+                    icon = Icons.Outlined.DataObject,
+                    tone = KiyoriSemanticTone.ORANGE,
+                    title = "JSON (.json)",
+                    description = "结构化完整数据，支持备份导入",
+                    onClick = { exportToDownloads(ExportFormat.JSON) },
+                )
+                ExportOption(
+                    enabled = !isExporting && !chatId.isNullOrBlank(),
+                    icon = Icons.Outlined.Language,
+                    tone = KiyoriSemanticTone.PURPLE,
+                    title = "HTML (.html)",
+                    description = "浏览器直接打开阅读排版",
+                    onClick = { exportToDownloads(ExportFormat.HTML) },
+                )
+                ExportOption(
+                    enabled = !isExporting && visibleMessages.isNotEmpty(),
+                    icon = Icons.Outlined.ContentCopy,
+                    tone = KiyoriSemanticTone.CYAN,
+                    title = stringResource(R.string.copy_content),
+                    description = "复制 Markdown 对话全文到剪贴板",
+                    onClick = {
+                        val markdown = buildString {
+                            if (!chatTitle.isNullOrBlank()) {
+                                appendLine("# $chatTitle")
+                                appendLine()
+                            }
+                            visibleMessages.forEach { msg ->
+                                val speaker = if (msg.sender == "user") "User" else (msg.roleName.ifBlank { "AI" })
+                                appendLine("## $speaker")
+                                appendLine(msg.content)
+                                appendLine()
+                            }
+                        }.trimEnd()
+                        context.copyPlainTextToClipboard(chatTitle ?: "Conversation", markdown)
+                        statusText = context.getString(R.string.copied_to_clipboard)
+                        isError = false
+                    },
+                )
+                if (isExporting) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                statusText?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isError) MaterialTheme.colorScheme.error else colors.accent,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !isExporting, onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
 }
 
 @Composable

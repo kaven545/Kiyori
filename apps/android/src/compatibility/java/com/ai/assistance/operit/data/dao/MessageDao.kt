@@ -291,4 +291,36 @@ interface MessageDao {
     /** 批量重命名消息中的角色名 */
     @Query("UPDATE messages SET roleName = :newName WHERE roleName = :oldName")
     suspend fun renameRoleName(oldName: String, newName: String): Int
+
+    /** 统计分析专用只读查询：按时间窗口拉取 AI 消息的真实 Token 与模型记录 */
+    @Query(
+        """
+        SELECT
+            timestamp AS timestamp,
+            chatId AS chatId,
+            provider AS provider,
+            modelName AS modelName,
+            CASE WHEN providerTotalInputTokens > 0 THEN providerTotalInputTokens ELSE CAST(inputTokens AS INTEGER) END AS inputTokens,
+            CASE WHEN providerOutputTokens > 0 THEN providerOutputTokens ELSE CAST(outputTokens AS INTEGER) END AS outputTokens,
+            CASE WHEN providerCacheReadTokens > 0 THEN providerCacheReadTokens ELSE CAST(cachedInputTokens AS INTEGER) END AS cachedInputTokens,
+            CASE WHEN providerRequestCount > 0 THEN providerRequestCount ELSE 1 END AS requestCount
+        FROM messages
+        WHERE sender = 'ai'
+          AND timestamp >= :sinceTimestamp
+          AND (providerTotalInputTokens > 0 OR providerOutputTokens > 0 OR inputTokens > 0 OR outputTokens > 0)
+        ORDER BY timestamp ASC
+        """
+    )
+    suspend fun getAiUsageRecordsSince(sinceTimestamp: Long): List<AiMessageUsageRecord>
 }
+
+data class AiMessageUsageRecord(
+    val timestamp: Long,
+    val chatId: String,
+    val provider: String,
+    val modelName: String,
+    val inputTokens: Long,
+    val outputTokens: Long,
+    val cachedInputTokens: Long,
+    val requestCount: Int,
+)

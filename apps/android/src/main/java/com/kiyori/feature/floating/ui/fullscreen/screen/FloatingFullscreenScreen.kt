@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -363,18 +364,19 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
         }
     }
 
-    // ===== 现代化暗色毛玻璃背景 =====
+    // ===== 现代化晨雾白（浅色）/ 柔灰暗色（深色）高对比毛玻璃背景 =====
     val effectiveWaveActive = viewModel.isWaveActive || autoEnteringVoice
     val voicePhase = viewModel.voicePhase
     val colorScheme = MaterialTheme.colorScheme
+    val isLightSurface = colorScheme.surface.luminance() > 0.5f
     val reducedMotion = rememberKiyoriReducedMotion()
     val systemBlurActive = floatContext.windowState?.fullscreenSystemBlurActive?.value ?: false
 
     val backdropScrimAlpha by animateFloatAsState(
         targetValue = when {
-            autoEnteringVoice -> 0.56f
-            systemBlurActive -> 0.64f
-            else -> 0.84f
+            autoEnteringVoice -> if (isLightSurface) 0.86f else 0.72f
+            systemBlurActive -> if (isLightSurface) 0.84f else 0.74f
+            else -> if (isLightSurface) 0.96f else 0.92f
         },
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "fullscreen_scrim_alpha"
@@ -392,6 +394,13 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
         label = "voice_ambient_tint"
     )
 
+    val chromeContainer = if (isLightSurface) Color.White.copy(alpha = 0.88f) else Color(0xFF1E2430).copy(alpha = 0.86f)
+    val chromeBorder = if (isLightSurface) colorScheme.outlineVariant.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f)
+    val chromeContent = if (isLightSurface) Color(0xFF141923) else Color(0xFFF2F5FA)
+    val chromeMutedContent = if (isLightSurface) Color(0xFF5A6475) else Color(0xFFB4BECE)
+    val baseBackdropColor = if (isLightSurface) Color(0xFFF6F8FC) else Color(0xFF11151E)
+    val bottomFadeColor = if (isLightSurface) Color(0xFFFFFFFF) else Color(0xFF0A0D14)
+
     val noiseBitmap = rememberNoiseBitmap()
     val topInsetPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isBottomBarVisible = viewModel.showBottomControls && !viewModel.isEditMode && !effectiveWaveActive
@@ -400,31 +409,31 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0D14).copy(alpha = backdropScrimAlpha))
+            .background(baseBackdropColor.copy(alpha = backdropScrimAlpha))
     ) {
-        // 顶部柔和氛围径向光晕
+        // 顶部柔和氛围光晕 + 底部柔白/柔暗渐变承托
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to ambientTint.copy(alpha = if (effectiveWaveActive) 0.24f else 0.14f),
+                            0.0f to ambientTint.copy(alpha = if (isLightSurface) (if (effectiveWaveActive) 0.14f else 0.08f) else (if (effectiveWaveActive) 0.24f else 0.14f)),
                             0.42f to Color.Transparent,
-                            0.85f to Color(0xFF05070C).copy(alpha = 0.42f),
-                            1.0f to Color(0xFF05070C).copy(alpha = 0.72f)
+                            0.85f to bottomFadeColor.copy(alpha = if (isLightSurface) 0.45f else 0.42f),
+                            1.0f to bottomFadeColor.copy(alpha = if (isLightSurface) 0.82f else 0.72f)
                         )
                     )
                 )
         )
 
-        if (!systemBlurActive) {
+        if (!systemBlurActive && !isLightSurface) {
             Image(
                 bitmap = noiseBitmap,
                 contentDescription = null,
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = 0.045f },
+                    .graphicsLayer { alpha = 0.04f },
                 contentScale = ContentScale.Crop
             )
         }
@@ -442,6 +451,9 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             GlassHeaderIconButton(
                 icon = Icons.Outlined.AddComment,
                 contentDescription = stringResource(R.string.new_chat),
+                containerColor = chromeContainer,
+                borderColor = chromeBorder,
+                contentColor = chromeContent,
                 onClick = {
                     val group = autoNewChatGroup.trim().ifBlank {
                         WakeWordPreferences.DEFAULT_AUTO_NEW_CHAT_GROUP
@@ -458,6 +470,10 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                 phase = voicePhase,
                 profileName = viewModel.activeSttProfileName,
                 accentColor = ambientTint,
+                containerColor = chromeContainer,
+                borderColor = chromeBorder,
+                contentColor = chromeContent,
+                mutedContentColor = chromeMutedContent,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .padding(horizontal = 8.dp)
@@ -466,8 +482,9 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             // 右侧胶囊分组按钮
             Surface(
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.34f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                color = chromeContainer,
+                border = BorderStroke(1.dp, chromeBorder),
+                shadowElevation = if (isLightSurface) 2.dp else 0.dp,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -480,7 +497,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowDown,
                             contentDescription = stringResource(R.string.floating_back_to_window),
-                            tint = Color.White.copy(alpha = 0.92f),
+                            tint = chromeContent,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -491,7 +508,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Chat,
                             contentDescription = stringResource(R.string.floating_shrink_to_ball),
-                            tint = Color.White.copy(alpha = 0.92f),
+                            tint = chromeContent,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -505,7 +522,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(R.string.floating_close_floating_window),
-                            tint = Color.White.copy(alpha = 0.92f),
+                            tint = chromeContent,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -599,7 +616,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         Text(
                             text = stringResource(R.string.voice_call_tap_orb_hint),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.56f),
+                            color = chromeMutedContent,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 4.dp)
@@ -750,21 +767,25 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
 private fun GlassHeaderIconButton(
     icon: ImageVector,
     contentDescription: String,
+    containerColor: Color,
+    borderColor: Color,
+    contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.34f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (containerColor.luminance() > 0.5f) 2.dp else 0.dp,
         modifier = modifier.size(42.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = 0.92f),
+                tint = contentColor,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -776,6 +797,10 @@ private fun VoiceStatusHeaderPill(
     phase: VoiceSessionPhase,
     profileName: String,
     accentColor: Color,
+    containerColor: Color,
+    borderColor: Color,
+    contentColor: Color,
+    mutedContentColor: Color,
     modifier: Modifier = Modifier
 ) {
     val label = when (phase) {
@@ -814,8 +839,9 @@ private fun VoiceStatusHeaderPill(
 
     Surface(
         shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.40f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (containerColor.luminance() > 0.5f) 2.dp else 0.dp,
         modifier = modifier
     ) {
         Row(
@@ -834,7 +860,7 @@ private fun VoiceStatusHeaderPill(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.94f),
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 132.dp)
@@ -844,12 +870,12 @@ private fun VoiceStatusHeaderPill(
                     modifier = Modifier
                         .width(1.dp)
                         .height(10.dp)
-                        .background(Color.White.copy(alpha = 0.22f))
+                        .background(borderColor)
                 )
                 Text(
                     text = profileName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.68f),
+                    color = mutedContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 88.dp)
@@ -945,10 +971,12 @@ private fun LiveSpeechCaptionCard(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
     Surface(
         shape = KiyoriUiShapes.card,
-        color = Color.Black.copy(alpha = 0.46f),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+        color = if (isLight) Color.White.copy(alpha = 0.94f) else Color(0xFF1F2633).copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.42f)),
+        shadowElevation = if (isLight) 3.dp else 0.dp,
         modifier = modifier
     ) {
         Row(
@@ -970,7 +998,7 @@ private fun LiveSpeechCaptionCard(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.96f),
+                    color = if (isLight) Color(0xFF141923) else Color(0xFFF2F5FA),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1008,12 +1036,16 @@ private fun VoiceCallBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
     val reducedMotion = rememberKiyoriReducedMotion()
+
+    val idleButtonBg = if (isLight) Color(0xFFF0F3F9) else Color.White.copy(alpha = 0.14f)
+    val idleButtonFg = if (isLight) Color(0xFF1A202C) else Color(0xFFF2F5FA)
 
     val primaryBg by animateColorAsState(
         targetValue = when (phase) {
             VoiceSessionPhase.ERROR -> colors.errorContainer
-            VoiceSessionPhase.PAUSED -> Color.White.copy(alpha = 0.16f)
+            VoiceSessionPhase.PAUSED -> idleButtonBg
             VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> colors.secondaryContainer
             else -> colors.primary
         },
@@ -1023,7 +1055,7 @@ private fun VoiceCallBottomDock(
     val primaryTint by animateColorAsState(
         targetValue = when (phase) {
             VoiceSessionPhase.ERROR -> colors.onErrorContainer
-            VoiceSessionPhase.PAUSED -> Color.White.copy(alpha = 0.90f)
+            VoiceSessionPhase.PAUSED -> idleButtonFg
             VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> colors.onSecondaryContainer
             else -> colors.onPrimary
         },
@@ -1045,8 +1077,9 @@ private fun VoiceCallBottomDock(
 
     Surface(
         shape = KiyoriUiShapes.pill,
-        color = Color.Black.copy(alpha = 0.44f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        color = if (isLight) Color.White.copy(alpha = 0.92f) else Color(0xFF1E2430).copy(alpha = 0.90f),
+        border = BorderStroke(1.dp, if (isLight) colors.outlineVariant.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f)),
+        shadowElevation = if (isLight) 4.dp else 0.dp,
         modifier = modifier
     ) {
         Row(
@@ -1060,8 +1093,8 @@ private fun VoiceCallBottomDock(
                 contentDescription = stringResource(
                     if (isTtsMuted) R.string.voice_call_action_unmute_tts else R.string.voice_call_action_mute_tts
                 ),
-                containerColor = if (isTtsMuted) colors.primaryContainer else Color.White.copy(alpha = 0.12f),
-                contentColor = if (isTtsMuted) colors.onPrimaryContainer else Color.White.copy(alpha = 0.92f),
+                containerColor = if (isTtsMuted) colors.primaryContainer else idleButtonBg,
+                contentColor = if (isTtsMuted) colors.onPrimaryContainer else idleButtonFg,
                 size = 48.dp,
                 onClick = onToggleTtsMute
             )
@@ -1070,8 +1103,8 @@ private fun VoiceCallBottomDock(
             DockCircularAction(
                 icon = Icons.Outlined.Keyboard,
                 contentDescription = stringResource(R.string.voice_call_action_keyboard),
-                containerColor = Color.White.copy(alpha = 0.12f),
-                contentColor = Color.White.copy(alpha = 0.92f),
+                containerColor = idleButtonBg,
+                contentColor = idleButtonFg,
                 size = 48.dp,
                 onClick = onSwitchToKeyboard
             )
@@ -1084,7 +1117,7 @@ private fun VoiceCallBottomDock(
                 contentColor = primaryTint,
                 size = 58.dp,
                 iconSize = 26.dp,
-                borderColor = if (isMicPaused) Color.White.copy(alpha = 0.25f) else Color.Transparent,
+                borderColor = if (isMicPaused) colors.outline.copy(alpha = 0.45f) else Color.Transparent,
                 onClick = onPrimaryMicAction
             )
 

@@ -342,6 +342,35 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
         dao.deleteGoal(chatId)
     }
 
+    /** 一次性清空当前对话的目标与全部任务（供用户手动重置已完成计划）。 */
+    suspend fun clearPlan(chatId: String) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            dao.deleteGoal(chatId)
+            dao.clearTasks(chatId)
+        }
+    }
+
+    /**
+     * 任务状态变更后同步目标完成状态：
+     * - 当存在任务且全部进入终态（DONE / SKIPPED）时，自动将 ACTIVE 目标标记为 COMPLETED（不静默删除，保留复盘记录）；
+     * - 当已完成目标下仍有未结束任务（例如新追加任务或重新打开某项）时，自动恢复为 ACTIVE。
+     */
+    private suspend fun syncGoalCompletionInTransaction(chatId: String, now: Long) {
+        val goal = dao.getGoal(chatId) ?: return
+        val tasks = dao.getTasks(chatId)
+        if (tasks.isEmpty()) return
+        val allFinished = tasks.all {
+            val s = it.taskStatus
+            s == ChatTaskStatus.DONE || s == ChatTaskStatus.SKIPPED
+        }
+        val currentStatus = goal.goalStatus
+        if (allFinished && currentStatus == GoalStatus.ACTIVE) {
+            dao.upsertGoal(goal.copy(status = GoalStatus.COMPLETED.name, updatedAt = now))
+        } else if (!allFinished && currentStatus == GoalStatus.COMPLETED) {
+            dao.upsertGoal(goal.copy(status = GoalStatus.ACTIVE.name, updatedAt = now))
+        }
+    }
+
     /**
      * 原子替换当前对话的任务列表（类似 Antigravity update_steps / Codex plan）。
      * 对标题相同的已有任务保留原 taskId 和 createdAt，保持 UI 动画与列表稳定。
@@ -384,6 +413,7 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
             if (next.isNotEmpty()) {
                 dao.upsertTasks(next)
             }
+            syncGoalCompletionInTransaction(chatId, now)
             next
         }
     }
@@ -426,6 +456,7 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
             if (toInsert.isNotEmpty()) {
                 dao.upsertTasks(toInsert)
             }
+            syncGoalCompletionInTransaction(chatId, now)
             dao.getTasks(chatId)
         }
     }
@@ -459,6 +490,7 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
                 updatedAt = now,
             )
             dao.upsertTask(task)
+            syncGoalCompletionInTransaction(chatId, now)
             task
         }
     }
@@ -482,12 +514,20 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
                 updatedAt = now,
             )
             dao.upsertTask(updated)
+            syncGoalCompletionInTransaction(existing.chatId, now)
             updated
         }
     }
 
     suspend fun deleteTask(taskId: String) = withContext(Dispatchers.IO) {
-        dao.deleteTaskById(taskId)
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            val existing = dao.getTaskById(taskId)
+            dao.deleteTaskById(taskId)
+            if (existing != null) {
+                syncGoalCompletionInTransaction(existing.chatId, now)
+            }
+        }
     }
 
     suspend fun clearTasks(chatId: String) = withContext(Dispatchers.IO) {

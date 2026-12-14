@@ -223,3 +223,8 @@ apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationChangesTa
 apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationChangesTab.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceSetup.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceSetup.kt	com.kiyori.design.theme.resolveColors
+apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/FileManager.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt	com.kiyori.design.theme.resolveColors
+apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt	com.kiyori.design.theme.resolveColors

@@ -95,6 +95,7 @@ class ConversationDetailsTest {
         compose.runOnIdle { generating = true }
         compose.onNodeWithContentDescription("编辑消息").assertIsNotEnabled()
         compose.runOnIdle { generating = false }
+        compose.onNodeWithContentDescription("搜索消息、角色或模型").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("会议纪要")
         val hit = hasText("会议纪要", substring = true) and !hasSetTextAction()
         compose.waitUntil(10_000) { compose.onAllNodes(hit).fetchSemanticsNodes().isNotEmpty() }

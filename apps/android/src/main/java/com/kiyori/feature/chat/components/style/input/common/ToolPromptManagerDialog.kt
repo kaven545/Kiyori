@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components.style.input.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,19 +17,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.DragIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,30 +106,28 @@ fun ToolPromptManagerDialog(
         onSaveToolOrder(orderedTools.map { it.name })
     }
 
+    // 初始高度与浏览器底部抽屉统一（0.64f），并将“管理扩展”上移至顶栏释放底部可视高度
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismissRequest,
-        partialVisibleFraction = 0.74f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.tool_prompt_manager_title),
             onClose = dismissDrawer,
             scrollableContent = false,
             compact = true,
-            footer = {
-                FilledTonalButton(
+            headerAction = {
+                TextButton(
                     onClick = {
                         dismissDrawer()
                         onManagePackagesClick()
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
-                    shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 ) {
-                    Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.input_drawer_manage_extensions),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
             },
@@ -138,11 +138,49 @@ fun ToolPromptManagerDialog(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.input_drawer_tools_drag_hint, enabledCount, orderedTools.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.input_drawer_tools_drag_hint, enabledCount, orderedTools.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (toolOrder.isNotEmpty()) {
+                        Surface(
+                            onClick = {
+                                val defaultTools = SystemToolPrompts.getManageableToolPrompts(useEnglish, emptyList())
+                                orderedTools = defaultTools
+                                onSaveToolOrder(emptyList())
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.RestartAlt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.reset),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
                 KiyoriSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -164,13 +202,13 @@ fun ToolPromptManagerDialog(
                 LazyColumn(
                     state = lazyListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(
                         items = displayedTools,
                         key = { _, tool -> tool.name }
-                    ) { index, tool ->
+                    ) { _, tool ->
                         ReorderableItem(
                             reorderableState,
                             key = tool.name,
@@ -195,13 +233,18 @@ fun ToolPromptManagerDialog(
                                 } else {
                                     MaterialTheme.colorScheme.surfaceContainerLow
                                 },
+                                border = if (isVisible) {
+                                    BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                } else {
+                                    null
+                                },
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 50.dp)
+                                        .heightIn(min = 56.dp)
                                         .then(if (trimmedQuery.isEmpty()) Modifier.longPressDraggableHandle() else Modifier)
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
@@ -213,22 +256,28 @@ fun ToolPromptManagerDialog(
                                             modifier = Modifier.size(18.dp).draggableHandle(),
                                         )
                                     }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(
                                             text = tool.name,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Text(
-                                            text = tool.categoryName,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Surface(
+                                            shape = KiyoriUiShapes.extraSmall,
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            Text(
+                                                text = tool.categoryName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                            )
+                                        }
                                     }
                                     Switch(
                                         checked = isVisible,
@@ -240,12 +289,6 @@ fun ToolPromptManagerDialog(
                                         modifier = Modifier.scale(0.86f),
                                     )
                                 }
-                            }
-                            if (index < displayedTools.lastIndex) {
-                                HorizontalDivider(
-                                    thickness = 0.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0f),
-                                )
                             }
                         }
                     }

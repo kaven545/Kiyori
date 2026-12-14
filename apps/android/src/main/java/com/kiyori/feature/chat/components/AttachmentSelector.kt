@@ -474,7 +474,7 @@ fun AttachmentSelectorPopupPanel(
     if (!showPackageDialog) {
         KiyoriModalBottomDrawer(
                 onDismissRequest = onDismiss,
-                partialVisibleFraction = 0.38f,
+                partialVisibleFraction = 0.42f,
         ) { dismissDrawer ->
             KiyoriDrawerScaffold(
                     title = localizedResources.getString(R.string.input_drawer_attachment_title),
@@ -679,7 +679,6 @@ fun PackageSelectorDialog(
     val listState = rememberLazyListState()
     KiyoriModalBottomDrawer(
             onDismissRequest = onDismiss,
-            partialVisibleFraction = 0.72f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
                 title = localizedResources.getString(R.string.attachment_package_select_title),

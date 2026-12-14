@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
@@ -36,21 +37,40 @@ fun GlassyChip(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val isLight = colors.surface.luminance() > 0.5f
     val reducedMotion = rememberKiyoriReducedMotion()
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.36f),
+        targetValue = if (selected) {
+            colors.primaryContainer.copy(alpha = 0.94f)
+        } else if (isLight) {
+            Color.White.copy(alpha = 0.88f)
+        } else {
+            Color(0xFF1F2633).copy(alpha = 0.86f)
+        },
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "chipBg"
     )
     
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
+        targetValue = if (selected) {
+            colors.primary.copy(alpha = 0.85f)
+        } else if (isLight) {
+            colors.outlineVariant.copy(alpha = 0.72f)
+        } else {
+            Color.White.copy(alpha = 0.22f)
+        },
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "chipBorder"
     )
     
     val contentColor by animateColorAsState(
-        targetValue = if (selected) colors.onPrimaryContainer else Color.White.copy(alpha = 0.92f),
+        targetValue = if (selected) {
+            colors.onPrimaryContainer
+        } else if (isLight) {
+            Color(0xFF1A202C)
+        } else {
+            Color(0xFFF2F5FA)
+        },
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "chipContent"
     )

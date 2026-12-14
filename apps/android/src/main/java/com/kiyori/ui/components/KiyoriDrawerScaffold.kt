@@ -35,6 +35,7 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
     closeIconTint: androidx.compose.ui.graphics.Color = LocalContentColor.current,
     compact: Boolean = false,
     showScrollHandle: Boolean = false,
+    headerAction: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val horizontalPad = if (compact) 16.dp else 20.dp
@@ -59,6 +60,9 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (headerAction != null) {
+            headerAction()
+        }
         IconButton(
             onClick = onClose,
             modifier = if (compact) Modifier.size(38.dp) else Modifier,

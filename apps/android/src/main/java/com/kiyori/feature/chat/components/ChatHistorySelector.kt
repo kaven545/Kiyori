@@ -1610,6 +1610,34 @@ internal fun ChatHistorySelector(
                         )
                     }
 
+                    fun computeArchivedMove(direction: HistoryMenuMove): ChatOrderMove? {
+                        val current = liveTarget ?: return null
+                        val bucket = archivedHistories
+                            .sortedWith(
+                                compareByDescending<ChatHistory> { it.pinned }
+                                    .thenBy { it.displayOrder }
+                                    .thenByDescending {
+                                        it.archivedAt ?: it.updatedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                    }
+                            )
+                            .filter { it.pinned == current.pinned }
+                        val idx = bucket.indexOfFirst { it.id == current.id }
+                        if (idx < 0 || bucket.size <= 1) return null
+                        val (anchor, beforeAnchor) = when (direction) {
+                            HistoryMenuMove.UP -> if (idx > 0) bucket[idx - 1] to true else return null
+                            HistoryMenuMove.DOWN -> if (idx < bucket.lastIndex) bucket[idx + 1] to false else return null
+                            HistoryMenuMove.BOTTOM -> if (idx < bucket.lastIndex) bucket.last() to false else return null
+                        }
+                        return ChatOrderMove(
+                            original = ChatPositionSnapshot.from(current),
+                            anchor = ChatPositionSnapshot.from(anchor),
+                            beforeAnchor = beforeAnchor,
+                            targetGroup = current.group,
+                            targetCardName = current.characterCardName,
+                            targetCharacterGroupId = current.characterGroupId,
+                        )
+                    }
+
                     // 归档对话首行提供主操作「还原对话」
                     if (isArchivedSheet) {
                         HistoryActionRow(
@@ -1630,19 +1658,28 @@ internal fun ChatHistorySelector(
                         )
                     }
 
-                    // 非归档对话：紧凑单行 3 键排序条（上移 / 下移 / 移至底部），大幅节省抽屉高度
-                    if (!isArchivedSheet) {
+                    // 三分类统一提供紧凑单行 3 键排序条（上移 / 下移 / 移至底部）
+                    run {
                         val moveUp = liveTarget?.let {
-                            if (isProjectSheet) computeProjectMove(HistoryMenuMove.UP)
-                            else historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.UP)
+                            when {
+                                isArchivedSheet -> computeArchivedMove(HistoryMenuMove.UP)
+                                isProjectSheet -> computeProjectMove(HistoryMenuMove.UP)
+                                else -> historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.UP)
+                            }
                         }
                         val moveDown = liveTarget?.let {
-                            if (isProjectSheet) computeProjectMove(HistoryMenuMove.DOWN)
-                            else historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.DOWN)
+                            when {
+                                isArchivedSheet -> computeArchivedMove(HistoryMenuMove.DOWN)
+                                isProjectSheet -> computeProjectMove(HistoryMenuMove.DOWN)
+                                else -> historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.DOWN)
+                            }
                         }
                         val moveBottom = liveTarget?.let {
-                            if (isProjectSheet) computeProjectMove(HistoryMenuMove.BOTTOM)
-                            else historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.BOTTOM)
+                            when {
+                                isArchivedSheet -> computeArchivedMove(HistoryMenuMove.BOTTOM)
+                                isProjectSheet -> computeProjectMove(HistoryMenuMove.BOTTOM)
+                                else -> historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.BOTTOM)
+                            }
                         }
                         CompactHistorySortStrip(
                             enabled = enabled,
@@ -2618,7 +2655,7 @@ internal fun ChatHistorySelector(
             if (activeDrawerMode == HistoryDrawerMode.RECENT) {
                 IconButton(
                     onClick = { showSettingsDialog = true },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Tune,
@@ -2631,7 +2668,7 @@ internal fun ChatHistorySelector(
             if (onBack != null) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
@@ -2678,6 +2715,7 @@ internal fun ChatHistorySelector(
             }
             ChatHistoryProjectsPane(
                 repository = workspaceRepository,
+                historiesById = historiesById,
                 currentChatId = currentId,
                 currentChatWorkspace = currentWorkspacePath,
                 currentChatBoundToProject = currentId != null && projectLinksByChatId.containsKey(currentId),
@@ -2685,9 +2723,13 @@ internal fun ChatHistorySelector(
                 planBadgesByChatId = planBadgesByChatId,
                 nowMillis = nowMillis,
                 searchQuery = searchQuery,
+                moveSaving = moveSaving,
                 onSelectChat = onSelectChat,
                 onCreateProjectChat = onCreateProjectChat ?: { throw IllegalStateException("Project chat creation unavailable") },
                 onDeleteChat = onDeleteChat,
+                onEditChat = { target -> chatToEdit = target },
+                onPromptDeleteChat = { target -> promptDeleteChat(target) },
+                onReorderChat = { move -> persistMove(move) },
                 onDeleteProject = onDeleteProject ?: { id, deleteChats ->
                     workspaceRepository.projects.deleteProject(id, deleteChats)
                     true
@@ -2711,10 +2753,12 @@ internal fun ChatHistorySelector(
             ChatHistoryArchivedPane(
                 archivedHistories = archivedHistories,
                 currentChatId = currentId,
+                activeStreamingChatIds = activeStreamingChatIds,
                 projectLinksByChatId = projectLinksByChatId,
                 planBadgesByChatId = planBadgesByChatId,
                 nowMillis = nowMillis,
                 searchQuery = searchQuery,
+                moveSaving = moveSaving,
                 onSelectChat = { id -> selectChat(id) },
                 onRestoreChat = { target ->
                     coroutineScope.launch {
@@ -2728,6 +2772,9 @@ internal fun ChatHistorySelector(
                         }
                     }
                 },
+                onEditChat = { target -> chatToEdit = target },
+                onPromptDeleteChat = { target -> promptDeleteChat(target) },
+                onReorderChat = { move -> persistMove(move) },
                 onOpenChatActions = { target ->
                     chatItemActionOrigin = HistoryDrawerMode.ARCHIVED
                     projectActionSiblings = emptyList()
@@ -3142,32 +3189,6 @@ internal fun ChatHistorySelector(
                         }
                     }
                     is HistoryListItem.Item -> {
-                        val deleteAction = SwipeAction(
-                            onSwipe = { promptDeleteChat(item.history) },
-                            icon = {
-                                Icon(
-                                    modifier = Modifier.padding(16.dp),
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = stringResource(R.string.delete),
-                                    tint = MaterialTheme.colorScheme.onError
-                                )
-                            },
-                            background = MaterialTheme.colorScheme.error
-                        )
-
-                        val editAction = SwipeAction(
-                            onSwipe = { chatToEdit = item.history },
-                            icon = {
-                                Icon(
-                                    modifier = Modifier.padding(16.dp),
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = stringResource(R.string.edit_title),
-                                    tint = MaterialTheme.colorScheme.onPrimary
-                                )
-                            },
-                            background = MaterialTheme.colorScheme.primary
-                        )
-
                         ReorderableItem(
                             reorderableState,
                             key = item.history.id,
@@ -3179,23 +3200,6 @@ internal fun ChatHistorySelector(
                             )
                         ) { isDragging ->
                             val isSelected = item.history.id == currentId
-                            // 侧滑会把条目内容平移到删除/编辑背景之上，条目必须不透明；
-                            // 未选中时沿用抽屉底色，视觉上仍是“无卡片”的导航列表。
-                            val containerColor = when {
-                                isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                isSelected -> MaterialTheme.colorScheme.secondaryContainer
-                                else -> MaterialTheme.colorScheme.surfaceContainerLow
-                            }
-                            val contentColor = if (isSelected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
-                            val metaColor = if (isSelected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
                             val isStreaming = activeStreamingChatIds.contains(item.history.id)
                             val parentChat = historiesById[item.history.parentChatId]
                             val relativeTime = historyRelativeTimeLabel(item.history.updatedAt, nowMillis)
@@ -3209,6 +3213,7 @@ internal fun ChatHistorySelector(
                                 if (item.history.locked) stringResource(R.string.chat_history_locked_state) else null,
                                 if (isStreaming) stringResource(R.string.chat_history_streaming_state) else null
                             ).joinToString(separator = ", ")
+                            val dragEnabled = !moveSaving && !selectingChat && searchQuery.isBlank()
 
                             // Room 真实删除后由列表更新移除条目；不提前隐藏尚未删除的聊天。
                             Row(
@@ -3218,235 +3223,50 @@ internal fun ChatHistorySelector(
                                 if (historyDisplayMode == ChatHistoryDisplayMode.BY_CHARACTER_CARD) {
                                     HistoryBranchRail(railHeight = 52.dp)
                                 }
-                                Box(modifier = Modifier.weight(1f)) {
-                                    SwipeableActionsBox(
-                                        startActions = if (moveSaving || selectingChat || isDragging) emptyList() else listOf(editAction),
-                                        endActions = if (item.history.locked || moveSaving || selectingChat || isDragging) emptyList() else listOf(deleteAction),
-                                        swipeThreshold = 96.dp,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(KiyoriUiShapes.control)
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            color = containerColor,
-                                            shape = KiyoriUiShapes.control,
-                                            shadowElevation = if (isDragging) 6.dp else 0.dp
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 52.dp)
-                                                    .padding(start = 2.dp, end = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                val dragDescription = stringResource(R.string.drag_item, item.history.title)
-                                                IconButton(
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .draggableHandle(
-                                                            enabled = !moveSaving && !selectingChat && searchQuery.isBlank(),
-                                                            onDragStarted = {
-                                                                dragActive = true
-                                                                dragOrigin = item.history
-                                                                moveError = null
-                                                                hapticFeedback.performHapticFeedback(
-                                                                    HapticFeedbackType.LongPress
-                                                                )
-                                                            },
-                                                            onDragStopped = {
-                                                                dragActive = false
-                                                                commitDrag()
-                                                            }
-                                                        )
-                                                        .semantics {
-                                                            contentDescription = dragDescription
-                                                        },
-                                                    onClick = {
-                                                        chatItemActionOrigin = HistoryDrawerMode.RECENT
-                                                        projectActionSiblings = emptyList()
-                                                        chatItemActionTarget = item.history
-                                                    },
-                                                    enabled = !moveSaving && !selectingChat
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.DragHandle,
-                                                        contentDescription = null,
-                                                        tint = metaColor.copy(alpha = 0.6f),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                                Column(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .semantics(mergeDescendants = true) {
-                                                            contentDescription = rowDescription
-                                                            selected = isSelected
-                                                            role = Role.Button
-                                                        }
-                                                        .combinedClickable(
-                                                            enabled = !selectingChat && !moveSaving,
-                                                            onClick = { selectChat(item.history.id) },
-                                                            onLongClick = {
-                                                                chatItemActionOrigin = HistoryDrawerMode.RECENT
-                                                                projectActionSiblings = emptyList()
-                                                                chatItemActionTarget = item.history
-                                                            }
-                                                        )
-                                                        .heightIn(min = 48.dp)
-                                                        .padding(start = 4.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = item.history.title,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                            color = contentColor,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier
-                                                                .weight(1f, fill = false)
-                                                                .clearAndSetSemantics {}
-                                                        )
-                                                        if (isStreaming) {
-                                                            CircularProgressIndicator(
-                                                                modifier = Modifier
-                                                                    .size(11.dp)
-                                                                    .clearAndSetSemantics {},
-                                                                strokeWidth = 1.5.dp,
-                                                                color = MaterialTheme.colorScheme.primary
-                                                            )
-                                                        }
-                                                        if (item.history.pinned) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.PushPin,
-                                                                contentDescription = null,
-                                                                tint = metaColor,
-                                                                modifier = Modifier
-                                                                    .size(13.dp)
-                                                                    .clearAndSetSemantics {}
-                                                            )
-                                                        }
-                                                        if (item.history.locked) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.Lock,
-                                                                contentDescription = null,
-                                                                tint = metaColor,
-                                                                modifier = Modifier
-                                                                    .size(13.dp)
-                                                                    .clearAndSetSemantics {}
-                                                            )
-                                                        }
-                                                    }
-                                                    val linkedProject = projectLinksByChatId[item.history.id]
-                                                    val planBadge = planBadgesByChatId[item.history.id]
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                        modifier = Modifier.clearAndSetSemantics {}
-                                                    ) {
-                                                        if (parentChat != null) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.AccountTree,
-                                                                contentDescription = null,
-                                                                tint = metaColor,
-                                                                modifier = Modifier.size(11.dp)
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = if (parentChat != null) {
-                                                                "$relativeTime · ${parentChat.title}"
-                                                            } else {
-                                                                relativeTime
-                                                            },
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = metaColor,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f, fill = false)
-                                                        )
-                                                        if (!item.history.workspace.isNullOrBlank()) {
-                                                            val envKind = workspaceEnvironmentKind(item.history.workspaceEnv)
-                                                            Icon(
-                                                                imageVector = envKind.icon(),
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                                                                modifier = Modifier.size(12.dp)
-                                                            )
-                                                        }
-                                                        if (linkedProject != null) {
-                                                            val pTone = projectToneForId(linkedProject.projectId).resolveColors()
-                                                            Surface(
-                                                                shape = KiyoriUiShapes.extraSmall,
-                                                                color = pTone.container,
-                                                            ) {
-                                                                Text(
-                                                                    text = linkedProject.projectTitle,
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = pTone.icon,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                    modifier = Modifier
-                                                                        .widthIn(max = 86.dp)
-                                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                        if (planBadge != null && (planBadge.totalTasks > 0 || planBadge.hasGoal)) {
-                                                            val bTone = when {
-                                                                planBadge.blockedCount > 0 -> KiyoriSemanticTone.RED
-                                                                planBadge.totalTasks > 0 && planBadge.doneTasks >= planBadge.totalTasks -> KiyoriSemanticTone.GREEN
-                                                                planBadge.inProgressCount > 0 -> KiyoriSemanticTone.BLUE
-                                                                else -> KiyoriSemanticTone.PURPLE
-                                                            }.resolveColors()
-                                                            Surface(
-                                                                shape = KiyoriUiShapes.extraSmall,
-                                                                color = bTone.container,
-                                                            ) {
-                                                                Text(
-                                                                    text = if (planBadge.totalTasks > 0) {
-                                                                        "${planBadge.doneTasks}/${planBadge.totalTasks}"
-                                                                    } else {
-                                                                        stringResource(R.string.plan_goal_badge)
-                                                                    },
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = bTone.icon,
-                                                                    maxLines = 1,
-                                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                // 条目操作此前只有长按一个入口。显式“更多”按钮让重命名、
-                                                // 置顶、锁定和删除在不知道手势的情况下同样可达。
-                                                IconButton(
-                                                    onClick = {
-                                                        chatItemActionOrigin = HistoryDrawerMode.RECENT
-                                                        projectActionSiblings = emptyList()
-                                                        chatItemActionTarget = item.history
-                                                    },
-                                                    enabled = !moveSaving && !selectingChat,
-                                                    modifier = Modifier.size(48.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.MoreVert,
-                                                        contentDescription = stringResource(
-                                                            R.string.chat_history_more_actions,
-                                                            item.history.title
-                                                        ),
-                                                        tint = metaColor,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
+                                UnifiedHistoryChatRow(
+                                    title = item.history.title,
+                                    subtitle = if (parentChat != null) "$relativeTime · ${parentChat.title}" else relativeTime,
+                                    isSelected = isSelected,
+                                    isDragging = isDragging,
+                                    isStreaming = isStreaming,
+                                    pinned = item.history.pinned,
+                                    locked = item.history.locked,
+                                    hasParentBranch = parentChat != null,
+                                    workspace = item.history.workspace,
+                                    workspaceEnv = item.history.workspaceEnv,
+                                    linkedProject = projectLinksByChatId[item.history.id],
+                                    planBadge = planBadgesByChatId[item.history.id],
+                                    enabled = !moveSaving && !selectingChat,
+                                    dragEnabled = dragEnabled,
+                                    rowDescription = rowDescription,
+                                    dragHandleModifier = Modifier.draggableHandle(
+                                        enabled = dragEnabled,
+                                        onDragStarted = {
+                                            dragActive = true
+                                            dragOrigin = item.history
+                                            moveError = null
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDragStopped = {
+                                            dragActive = false
+                                            commitDrag()
                                         }
-                                    }
-                                }
+                                    ),
+                                    onClick = { selectChat(item.history.id) },
+                                    onLongClick = {
+                                        chatItemActionOrigin = HistoryDrawerMode.RECENT
+                                        projectActionSiblings = emptyList()
+                                        chatItemActionTarget = item.history
+                                    },
+                                    onEditSwipe = { chatToEdit = item.history },
+                                    onDeleteSwipe = { promptDeleteChat(item.history) },
+                                    onMoreClick = {
+                                        chatItemActionOrigin = HistoryDrawerMode.RECENT
+                                        projectActionSiblings = emptyList()
+                                        chatItemActionTarget = item.history
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }

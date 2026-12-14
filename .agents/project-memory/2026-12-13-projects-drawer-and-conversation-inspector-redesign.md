@@ -25,3 +25,10 @@
   - 修复 `<planask>` / `<plantodo>` 选项卡片无法点击的根因：外层移除 Material 3 非点击 `Surface` 的 `.pointerInput(Unit) {}` 干扰，选项改用可交互 `Surface(selected, onClick)` + `Role.RadioButton`，解析器兼容单/双引号属性、属性标题与重复 ID 去重，草稿选择持久化至 `NativePlanModePlugin` 并发缓存，并补充「由 AI 决策继续」快捷按钮与 Robolectric Compose UI 点击回归测试。
   - `KiyoriDrawerScaffold` 新增 `compact` / `showScrollHandle` 并消除空 `footer` 24dp 死白；模型抽屉将模型条目最小高度提升至 `50dp~52dp` 并规范字号层次，收紧对话控制与附件/工具抽屉四周与区块留白。
   - `libraries/terminal` 进一步隔离 `TerminalViewportScrollOverlay` 的 `State<TerminalScrollMetrics>` 读取（杜绝滑动时重组 `TerminalHome`）、接入命令输入语法高亮与占位符、工具栏新增一键粘贴与无历史污染 `Ctrl+L` 清屏；重构 `SetupScreen`（状态筛选、全展开/收起、语义图标与胶囊徽标）及 `SettingsScreen`/SSH/镜像源/数值预设/虚拟键盘全套弹窗。
+- **2026-12-14 三次深度重构（左抽屉三分类统一手势与视觉 + 计划模式继承/完成态 + 抽屉统一 0.64f + 语音晨雾白 + 对话与全局专业统计面板）**：
+  - 左抽屉三分类（最近/项目/归档）共享 `UnifiedHistoryChatRow`，全部统一为 `52dp` 高、选中态左侧主色指示竖条、拖拽柄上下排序持久化（`ChatOrderMove` + 展平项目列表/归档 `displayOrder`）、右滑编辑标题、左滑删除（未锁定）与右侧拉链。
+  - 计划模式开关通过 `ApiPreferences.LAST_PLAN_MODE_ENABLED` + `ChatHistoryManager.createNewChat` 继承上次对话开关；所有任务进入终态（`DONE`/`SKIPPED`）时 `ConversationWorkspaceRepository` 自动将 Goal 标为 `COMPLETED` 而不静默删除，顶部胶囊切绿色完成态并支持一键收起/清空，工作台保留记录与 `clearPlan` 一键清除。
+  - 列表型底部抽屉（模型、对话控制、内置工具、附件包、对话统计、工作区文件管理器）全部统一至全局 `resolveKiyoriBottomDrawerPartialFraction`（`0.64f`，与浏览器一致）；附件宫格保留紧凑 `0.42f`；`KiyoriDrawerScaffold` 新增 `headerAction`，`ToolPromptManagerDialog` 将「管理扩展」上移释放底部 64dp 并提升行高至 `56dp`；重构 `UserPreferencesSettingsScreen`、`WorkspaceSetup`、`FileBrowser`（可点面包屑 + 搜索 + 右侧拉链 + 语义图标）、`WorkspaceManager`（`KiyoriModalBottomDrawer`）。
+  - 审计右上角三点菜单升级为现代圆角卡片浮层；「消息」顶栏右侧新增搜索展开/收起（默认收起）与单对话多格式导出（MD/TXT/JSON/HTML/复制）。
+  - 全屏语音页（`FloatingFullscreenScreen` / `MessageDisplay` / `GlassyChip`）升级为高对比晨雾白（浅色）与柔灰暗色（深色）自适应毛玻璃，修复 AI 回复文字看不清。
+  - 重构 `ChatStatisticsSheet`（2×2 KPI + 按 Token 降序的「模块与工具 Token 占比」横向百分比条）与 `TokenUsageStatisticsScreen`/`TokenUsageStatisticsComponents`（Codex/Antigravity 风格：今日/7D/30D/全部、CNY/USD、缓存节省估算、Canvas 交互每日堆叠趋势柱图、按模型/服务商/最耗对话 Top 排行、按消耗降序模型明细），同步 `MessageDao.getAiUsageRecordsSince`、`ChatDao.getTopChatsByTokenUsage` 与 `m05a2-semantic-consumer-imports.txt`（150 生产消费者 / 230 导入）。

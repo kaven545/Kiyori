@@ -2668,6 +2668,17 @@ class ChatHistoryManager private constructor(private val context: Context) {
             } else null,
         )
 
+        // 计划模式开关跟随上次对话：优先继承来源对话或当前激活对话的开关，其次回退持久化偏好
+        val sourcePlanChatId = inheritGroupFromChatId ?: runCatching { currentChatIdFlow.first() }.getOrNull()
+        val inheritedPlanMode = sourcePlanChatId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { chatDao.getChatById(it)?.planModeEnabled }
+            ?: runCatching {
+                com.ai.assistance.operit.data.preferences.ApiPreferences
+                    .getInstance(context.applicationContext)
+                    .getLastPlanModeEnabled()
+            }.getOrDefault(false)
+
         val newHistory =
             ChatHistory(
                 title = "${localizedContext.getString(R.string.new_conversation)} $formattedTime",
@@ -2678,7 +2689,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 workspace = null,
                 workspaceEnv = null,
                 characterCardName = characterCardName, // 使用传入的角色卡名称，如果为null则不绑定
-                characterGroupId = characterGroupId // 绑定群组角色卡ID（可选）
+                characterGroupId = characterGroupId, // 绑定群组角色卡ID（可选）
+                planModeEnabled = inheritedPlanMode,
             )
 
         val chatEntity = ChatEntity.fromChatHistory(newHistory)

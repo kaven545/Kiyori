@@ -6,7 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,12 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -30,6 +35,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -40,6 +49,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -81,11 +91,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -108,6 +123,8 @@ import com.kiyori.data.agent.PROJECT_TITLE_LIMIT
 import com.kiyori.data.agent.ProjectCardSummary
 import com.kiyori.data.agent.ProjectChatMember
 import com.kiyori.data.agent.normalizeProjectFolderPath
+import com.kiyori.data.repository.ChatOrderMove
+import com.kiyori.data.repository.ChatPositionSnapshot
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -116,6 +133,7 @@ import com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
@@ -126,8 +144,13 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import me.saket.swipe.SwipeAction
+import me.saket.swipe.SwipeableActionsBox
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 internal enum class HistoryDrawerMode {
     RECENT,
@@ -303,13 +326,333 @@ private fun ModeSegment(
 }
 
 /**
+ * 左侧抽屉三分类（最近 / 项目 / 归档）完全统一的对话条目组件：
+ * - 统一视觉：52dp 舒适高度、选中态主色左侧指示竖条 + secondaryContainer 高亮、统一元信息行（时间 / 环境 / 项目 / 任务进度）；
+ * - 统一手势：左侧拖拽柄上下拖动排序、从左向右滑编辑标题、从右向左滑删除（未锁定）、长按或点击更多打开增强底部抽屉。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun UnifiedHistoryChatRow(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    isDragging: Boolean,
+    isStreaming: Boolean,
+    pinned: Boolean,
+    locked: Boolean,
+    hasParentBranch: Boolean = false,
+    workspace: String? = null,
+    workspaceEnv: String? = null,
+    linkedProject: ChatProjectLink? = null,
+    planBadge: ChatPlanBadgeRow? = null,
+    enabled: Boolean = true,
+    dragEnabled: Boolean = true,
+    rowDescription: String,
+    dragHandleModifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onEditSwipe: () -> Unit,
+    onDeleteSwipe: () -> Unit,
+    onMoreClick: () -> Unit,
+    extraTrailingAction: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = when {
+        isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+        isSelected -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val contentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val metaColor = if (isSelected) {
+        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val editAction = SwipeAction(
+        onSwipe = onEditSwipe,
+        icon = {
+            Icon(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = stringResource(R.string.edit_title),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        },
+        background = MaterialTheme.colorScheme.primary,
+    )
+    val deleteAction = SwipeAction(
+        onSwipe = onDeleteSwipe,
+        icon = {
+            Icon(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = stringResource(R.string.delete),
+                tint = MaterialTheme.colorScheme.onError,
+            )
+        },
+        background = MaterialTheme.colorScheme.error,
+    )
+
+    SwipeableActionsBox(
+        startActions = if (!enabled || isDragging) emptyList() else listOf(editAction),
+        endActions = if (locked || !enabled || isDragging) emptyList() else listOf(deleteAction),
+        swipeThreshold = 84.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.control),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = containerColor,
+            shape = KiyoriUiShapes.control,
+            shadowElevation = if (isDragging) 6.dp else 0.dp,
+            border = if (isSelected) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
+            } else {
+                null
+            },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 选中态左侧精致竖向指示条
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 3.dp)
+                            .width(3.dp)
+                            .height(26.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+
+                val dragDescription = stringResource(R.string.drag_item, title)
+                IconButton(
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(48.dp)
+                        .then(dragHandleModifier)
+                        .semantics { contentDescription = dragDescription },
+                    onClick = onMoreClick,
+                    enabled = enabled,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.DragHandle,
+                        contentDescription = null,
+                        tint = metaColor.copy(alpha = if (dragEnabled) 0.62f else 0.25f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = rowDescription
+                            selected = isSelected
+                            role = Role.Button
+                        }
+                        .combinedClickable(
+                            enabled = enabled,
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                        )
+                        .heightIn(min = 48.dp)
+                        .padding(start = 2.dp, top = 7.dp, bottom = 7.dp, end = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isStreaming) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(11.dp)
+                                    .clearAndSetSemantics {},
+                                strokeWidth = 1.6.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (pinned) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clearAndSetSemantics {},
+                            )
+                        }
+                        if (locked) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = metaColor,
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clearAndSetSemantics {},
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.clearAndSetSemantics {},
+                    ) {
+                        if (hasParentBranch) {
+                            Icon(
+                                imageVector = Icons.Default.AccountTree,
+                                contentDescription = null,
+                                tint = metaColor,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                        if (subtitle.isNotEmpty()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = metaColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (!workspace.isNullOrBlank()) {
+                            val envKind = workspaceEnvironmentKind(workspaceEnv)
+                            Icon(
+                                imageVector = envKind.icon(),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f),
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        if (linkedProject != null) {
+                            val pTone = projectToneForId(linkedProject.projectId).resolveColors()
+                            Surface(
+                                shape = KiyoriUiShapes.extraSmall,
+                                color = pTone.container,
+                            ) {
+                                Text(
+                                    text = linkedProject.projectTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = pTone.icon,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .widthIn(max = 84.dp)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                        if (planBadge != null && (planBadge.totalTasks > 0 || planBadge.hasGoal)) {
+                            val bTone = when {
+                                planBadge.blockedCount > 0 -> KiyoriSemanticTone.RED
+                                planBadge.totalTasks > 0 && planBadge.doneTasks >= planBadge.totalTasks -> KiyoriSemanticTone.GREEN
+                                planBadge.inProgressCount > 0 -> KiyoriSemanticTone.BLUE
+                                else -> KiyoriSemanticTone.PURPLE
+                            }.resolveColors()
+                            Surface(
+                                shape = KiyoriUiShapes.extraSmall,
+                                color = bTone.container,
+                            ) {
+                                Text(
+                                    text = if (planBadge.totalTasks > 0) {
+                                        "${planBadge.doneTasks}/${planBadge.totalTasks}"
+                                    } else {
+                                        stringResource(R.string.plan_goal_badge)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = bTone.icon,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (extraTrailingAction != null) {
+                    extraTrailingAction()
+                }
+
+                IconButton(
+                    onClick = onMoreClick,
+                    enabled = enabled,
+                    modifier = Modifier
+                        .width(38.dp)
+                        .height(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.chat_history_more_actions, title),
+                        tint = metaColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private sealed interface ProjectDrawerFlatItem {
+    val key: String
+
+    data class Header(
+        val card: ProjectCardSummary,
+        val folders: List<AgentProjectFolder>,
+        val expanded: Boolean,
+        val chatCount: Int,
+        val containsCurrent: Boolean,
+    ) : ProjectDrawerFlatItem {
+        override val key: String = "proj_hdr:${card.projectId}"
+    }
+
+    data class EmptyChatsCta(
+        val projectId: String,
+    ) : ProjectDrawerFlatItem {
+        override val key: String = "proj_empty:$projectId"
+    }
+
+    data class ChatRow(
+        val projectId: String,
+        val member: ProjectChatMember,
+    ) : ProjectDrawerFlatItem {
+        override val key: String = "proj_chat:${projectId}:${member.id}"
+    }
+}
+
+/**
  * 左侧抽屉「项目」视图：
  * 零二级全屏跳转；直接在抽屉内新建/编辑/删除项目（每个项目绑定 1..N 个文件夹绝对路径），
- * 并在每个项目下直接查看、切换、新建或删除对话。
+ * 展开后的项目成员对话展平进同一 LazyColumn，与「最近」「归档」共享 UnifiedHistoryChatRow，
+ * 支持同项目内上下拖动排序、右滑编辑标题、左滑删除与完整底部操作抽屉。
  */
 @Composable
 internal fun ChatHistoryProjectsPane(
     repository: ConversationWorkspaceRepository,
+    historiesById: Map<String, ChatHistory> = emptyMap(),
     currentChatId: String?,
     currentChatWorkspace: String?,
     currentChatBoundToProject: Boolean,
@@ -317,9 +660,13 @@ internal fun ChatHistoryProjectsPane(
     planBadgesByChatId: Map<String, ChatPlanBadgeRow>,
     nowMillis: Long,
     searchQuery: String,
+    moveSaving: Boolean = false,
     onSelectChat: suspend (String) -> Boolean,
     onCreateProjectChat: suspend (projectId: String) -> String,
     onDeleteChat: suspend (chatId: String) -> Boolean,
+    onEditChat: (ChatHistory) -> Unit = {},
+    onPromptDeleteChat: (ChatHistory) -> Unit = {},
+    onReorderChat: (suspend (ChatOrderMove) -> Boolean)? = null,
     onDeleteProject: suspend (projectId: String, deleteChats: Boolean) -> Boolean,
     onCloseDrawer: () -> Unit,
     onNotify: (String) -> Unit,
@@ -461,69 +808,293 @@ internal fun ChatHistoryProjectsPane(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(projectCards, key = { it.projectId }) { card ->
-                    val expanded = card.projectId in expandedProjectIds
-                    val folders = foldersByProject[card.projectId].orEmpty()
-                    val members = chatsByProject[card.projectId].orEmpty()
-                    DrawerProjectCard(
-                        card = card,
-                        folders = folders,
-                        chats = members,
-                        expanded = expanded,
-                        currentChatId = currentChatId,
-                        activeStreamingChatIds = activeStreamingChatIds,
-                        planBadgesByChatId = planBadgesByChatId,
-                        nowMillis = nowMillis,
-                        busy = busy,
-                        onToggleExpand = {
-                            expandedProjectIds = if (expanded) {
-                                expandedProjectIds - card.projectId
+            val hapticFeedback = LocalHapticFeedback.current
+            val flatEntries = remember(projectCards, foldersByProject, chatsByProject, expandedProjectIds, currentChatId) {
+                buildList {
+                    projectCards.forEach { card ->
+                        val expanded = card.projectId in expandedProjectIds
+                        val folders = foldersByProject[card.projectId].orEmpty()
+                        val members = chatsByProject[card.projectId].orEmpty()
+                        val containsCurrent = currentChatId != null && members.any { it.id == currentChatId }
+                        add(
+                            ProjectDrawerFlatItem.Header(
+                                card = card,
+                                folders = folders,
+                                expanded = expanded,
+                                chatCount = members.size,
+                                containsCurrent = containsCurrent,
+                            )
+                        )
+                        if (expanded) {
+                            if (members.isEmpty()) {
+                                add(ProjectDrawerFlatItem.EmptyChatsCta(card.projectId))
                             } else {
-                                expandedProjectIds + card.projectId
-                            }
-                        },
-                        onCreateChat = {
-                            runAction {
-                                val createdId = onCreateProjectChat(card.projectId)
-                                if (card.projectId !in expandedProjectIds) {
-                                    expandedProjectIds = expandedProjectIds + card.projectId
-                                }
-                                if (onSelectChat(createdId)) {
-                                    onCloseDrawer()
+                                members.forEach { member ->
+                                    add(ProjectDrawerFlatItem.ChatRow(card.projectId, member))
                                 }
                             }
-                        },
-                        onMoreActions = { actionTargetProject = card },
-                        onOpenFolder = { path ->
-                            if (openDirectory != null && isLikelyLocalAndroidDirectory(path)) {
-                                onCloseDrawer()
-                                openDirectory(path)
-                            } else {
-                                clipboard.setText(AnnotatedString(path))
-                                onNotify(resources.getString(R.string.project_path_copied, path))
-                            }
-                        },
-                        onSelectChat = { chatId ->
-                            runAction {
-                                if (onSelectChat(chatId)) {
-                                    onCloseDrawer()
-                                }
-                            }
-                        },
-                        onChatMoreActions = { member ->
-                            if (onOpenChatActionSheet != null) {
-                                onOpenChatActionSheet(member, members)
-                            } else {
-                                chatMenuTarget = member
-                            }
-                        },
-                    )
+                        }
+                    }
                 }
+            }
+
+            var dragOriginMember by remember { mutableStateOf<ProjectDrawerFlatItem.ChatRow?>(null) }
+            var draggingFlat by remember { mutableStateOf<List<ProjectDrawerFlatItem>?>(null) }
+            var dragActive by remember { mutableStateOf(false) }
+            val displayedFlat = draggingFlat ?: flatEntries
+
+            LaunchedEffect(flatEntries, moveSaving, dragActive) {
+                if (draggingFlat == null || moveSaving || dragActive) return@LaunchedEffect
+                if (flatEntries.map { it.key } == draggingFlat?.map { it.key }) {
+                    draggingFlat = null
+                    return@LaunchedEffect
+                }
+                delay(1400)
+                draggingFlat = null
+            }
+
+            fun commitProjectDrag() {
+                val originRow = dragOriginMember
+                val draft = draggingFlat
+                dragOriginMember = null
+                if (originRow == null || draft == null || onReorderChat == null) {
+                    draggingFlat = null
+                    return
+                }
+                val originHistory = historiesById[originRow.member.id]
+                if (originHistory == null) {
+                    draggingFlat = null
+                    return
+                }
+                val sameProjectBucket = draft
+                    .filterIsInstance<ProjectDrawerFlatItem.ChatRow>()
+                    .filter { it.projectId == originRow.projectId && it.member.pinned == originRow.member.pinned }
+                val newIdx = sameProjectBucket.indexOfFirst { it.member.id == originRow.member.id }
+                val oldBucket = flatEntries
+                    .filterIsInstance<ProjectDrawerFlatItem.ChatRow>()
+                    .filter { it.projectId == originRow.projectId && it.member.pinned == originRow.member.pinned }
+                val oldIdx = oldBucket.indexOfFirst { it.member.id == originRow.member.id }
+                if (newIdx < 0 || newIdx == oldIdx || sameProjectBucket.size <= 1) {
+                    draggingFlat = null
+                    return
+                }
+                val (anchorMember, beforeAnchor) = if (newIdx == 0) {
+                    sameProjectBucket[1].member to true
+                } else {
+                    sameProjectBucket[newIdx - 1].member to false
+                }
+                val anchorHistory = historiesById[anchorMember.id]
+                if (anchorHistory == null) {
+                    draggingFlat = null
+                    return
+                }
+                val move = ChatOrderMove(
+                    original = ChatPositionSnapshot.from(originHistory),
+                    anchor = ChatPositionSnapshot.from(anchorHistory),
+                    beforeAnchor = beforeAnchor,
+                    targetGroup = originHistory.group,
+                    targetCardName = originHistory.characterCardName,
+                    targetCharacterGroupId = originHistory.characterGroupId,
+                )
+                scope.launch {
+                    val saved = onReorderChat(move)
+                    if (!saved) draggingFlat = null
+                }
+            }
+
+            val listState = rememberLazyListState()
+            val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+                val source = draggingFlat ?: flatEntries
+                if (from.index !in source.indices || to.index !in source.indices) return@rememberReorderableLazyListState
+                val fromItem = source[from.index] as? ProjectDrawerFlatItem.ChatRow ?: return@rememberReorderableLazyListState
+                val toItem = source[to.index] as? ProjectDrawerFlatItem.ChatRow ?: return@rememberReorderableLazyListState
+                // 仅允许同一项目、同一置顶分区内互相拖拽重排
+                if (fromItem.projectId != toItem.projectId || fromItem.member.pinned != toItem.member.pinned) {
+                    return@rememberReorderableLazyListState
+                }
+                val proposed = source.toMutableList().apply { add(to.index, removeAt(from.index)) }
+                draggingFlat = proposed
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    items(displayedFlat, key = { it.key }) { entry ->
+                        when (entry) {
+                            is ProjectDrawerFlatItem.Header -> {
+                                val card = entry.card
+                                DrawerProjectHeaderCard(
+                                    card = card,
+                                    folders = entry.folders,
+                                    chatCount = entry.chatCount,
+                                    expanded = entry.expanded,
+                                    containsCurrent = entry.containsCurrent,
+                                    busy = busy,
+                                    onToggleExpand = {
+                                        expandedProjectIds = if (entry.expanded) {
+                                            expandedProjectIds - card.projectId
+                                        } else {
+                                            expandedProjectIds + card.projectId
+                                        }
+                                    },
+                                    onCreateChat = {
+                                        runAction {
+                                            val createdId = onCreateProjectChat(card.projectId)
+                                            if (card.projectId !in expandedProjectIds) {
+                                                expandedProjectIds = expandedProjectIds + card.projectId
+                                            }
+                                            if (onSelectChat(createdId)) {
+                                                onCloseDrawer()
+                                            }
+                                        }
+                                    },
+                                    onMoreActions = { actionTargetProject = card },
+                                    onOpenFolder = { path ->
+                                        if (openDirectory != null && isLikelyLocalAndroidDirectory(path)) {
+                                            onCloseDrawer()
+                                            openDirectory(path)
+                                        } else {
+                                            clipboard.setText(AnnotatedString(path))
+                                            onNotify(resources.getString(R.string.project_path_copied, path))
+                                        }
+                                    },
+                                )
+                            }
+                            is ProjectDrawerFlatItem.EmptyChatsCta -> {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 8.dp, bottom = 4.dp)
+                                        .clip(KiyoriUiShapes.control)
+                                        .clickable(enabled = !busy) {
+                                            runAction {
+                                                val createdId = onCreateProjectChat(entry.projectId)
+                                                if (onSelectChat(createdId)) onCloseDrawer()
+                                            }
+                                        },
+                                    shape = KiyoriUiShapes.control,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Add,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.project_empty_chats_cta),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                }
+                            }
+                            is ProjectDrawerFlatItem.ChatRow -> {
+                                val member = entry.member
+                                val members = chatsByProject[entry.projectId].orEmpty()
+                                val history = historiesById[member.id]
+                                val isSelected = member.id == currentChatId
+                                val isStreaming = member.id in activeStreamingChatIds
+                                val relativeTime = remember(member.updatedAt, nowMillis) {
+                                    if (member.updatedAt <= 0L) ""
+                                    else formatDrawerRelativeTime(member.updatedAt, nowMillis)
+                                }
+                                val dragEnabled = !busy && !moveSaving && searchQuery.isBlank() && onReorderChat != null
+                                val rowDesc = listOfNotNull(
+                                    member.title,
+                                    relativeTime.takeIf { it.isNotEmpty() },
+                                    if (isSelected) stringResource(R.string.chat_history_current_chat) else null,
+                                    if (member.pinned) stringResource(R.string.chat_history_pinned_state) else null,
+                                    if (member.locked) stringResource(R.string.chat_history_locked_state) else null,
+                                    if (isStreaming) stringResource(R.string.chat_history_streaming_state) else null,
+                                ).joinToString(", ")
+
+                                ReorderableItem(
+                                    reorderableState,
+                                    key = entry.key,
+                                    animateItemModifier = Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        fadeOutSpec = null,
+                                    ),
+                                ) { isDragging ->
+                                    UnifiedHistoryChatRow(
+                                        title = member.title,
+                                        subtitle = relativeTime,
+                                        isSelected = isSelected,
+                                        isDragging = isDragging,
+                                        isStreaming = isStreaming,
+                                        pinned = member.pinned,
+                                        locked = member.locked,
+                                        workspace = member.workspace,
+                                        workspaceEnv = member.workspaceEnv,
+                                        planBadge = planBadgesByChatId[member.id],
+                                        enabled = !busy && !moveSaving,
+                                        dragEnabled = dragEnabled,
+                                        rowDescription = rowDesc,
+                                        dragHandleModifier = Modifier.draggableHandle(
+                                            enabled = dragEnabled,
+                                            onDragStarted = {
+                                                dragActive = true
+                                                dragOriginMember = entry
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragStopped = {
+                                                dragActive = false
+                                                commitProjectDrag()
+                                            },
+                                        ),
+                                        onClick = {
+                                            runAction {
+                                                if (onSelectChat(member.id)) onCloseDrawer()
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (onOpenChatActionSheet != null) {
+                                                onOpenChatActionSheet(member, members)
+                                            } else {
+                                                chatMenuTarget = member
+                                            }
+                                        },
+                                        onEditSwipe = {
+                                            if (history != null) onEditChat(history)
+                                            else if (onOpenChatActionSheet != null) onOpenChatActionSheet(member, members)
+                                        },
+                                        onDeleteSwipe = {
+                                            if (history != null) onPromptDeleteChat(history)
+                                            else deleteTargetChat = member
+                                        },
+                                        onMoreClick = {
+                                            if (onOpenChatActionSheet != null) {
+                                                onOpenChatActionSheet(member, members)
+                                            } else {
+                                                chatMenuTarget = member
+                                            }
+                                        },
+                                        modifier = Modifier.padding(start = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                KiyoriLazyListScrollHandle(
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                )
             }
         }
     }
@@ -746,44 +1317,39 @@ internal fun ChatHistoryProjectsPane(
 }
 
 @Composable
-private fun DrawerProjectCard(
+private fun DrawerProjectHeaderCard(
     card: ProjectCardSummary,
     folders: List<AgentProjectFolder>,
-    chats: List<ProjectChatMember>,
+    chatCount: Int,
     expanded: Boolean,
-    currentChatId: String?,
-    activeStreamingChatIds: Set<String>,
-    planBadgesByChatId: Map<String, ChatPlanBadgeRow>,
-    nowMillis: Long,
+    containsCurrent: Boolean,
     busy: Boolean,
     onToggleExpand: () -> Unit,
     onCreateChat: () -> Unit,
     onMoreActions: () -> Unit,
     onOpenFolder: (String) -> Unit,
-    onSelectChat: (String) -> Unit,
-    onChatMoreActions: (ProjectChatMember) -> Unit,
 ) {
     val tone = remember(card.projectId) { projectToneForId(card.projectId) }
-    val containsCurrent = remember(chats, currentChatId) { currentChatId != null && chats.any { it.id == currentChatId } }
     val borderColor = if (containsCurrent) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
         shape = KiyoriUiShapes.card,
         color = kiyoriSurfaceColors().card,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(0.9.dp, borderColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 卡片头：清晰层级 + 极简 2 个动作（新建对话 + 更多）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggleExpand)
-                    .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -804,7 +1370,7 @@ private fun DrawerProjectCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.project_card_meta, folders.size, chats.size),
+                        text = stringResource(R.string.project_card_meta, folders.size, chatCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -814,18 +1380,18 @@ private fun DrawerProjectCard(
                 FilledTonalIconButton(
                     onClick = onCreateChat,
                     enabled = !busy,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Add,
                         contentDescription = stringResource(R.string.project_new_chat_in_project, card.title),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
                 IconButton(
                     onClick = onMoreActions,
                     enabled = !busy,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
@@ -839,20 +1405,18 @@ private fun DrawerProjectCard(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(end = 6.dp)
+                        .padding(end = 2.dp)
                         .size(18.dp),
                 )
             }
 
             AnimatedVisibility(
-                visible = expanded,
+                visible = expanded && (card.description.isNotBlank() || folders.isNotEmpty()),
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                    // 项目说明（可选）
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     if (card.description.isNotBlank()) {
                         Text(
                             text = card.description,
@@ -860,71 +1424,20 @@ private fun DrawerProjectCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
-
-                    // 绑定的文件夹绝对路径列表
                     if (folders.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             folders.forEach { folder ->
                                 ProjectFolderPathPill(
                                     path = folder.path,
                                     onClick = { onOpenFolder(folder.path) },
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                    )
-
-                    // 项目下对话列表
-                    if (chats.isEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !busy, onClick = onCreateChat)
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.project_empty_chats_cta),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            chats.forEach { member ->
-                                ProjectDrawerChatRow(
-                                    member = member,
-                                    selected = member.id == currentChatId,
-                                    streaming = member.id in activeStreamingChatIds,
-                                    planBadge = planBadgesByChatId[member.id],
-                                    nowMillis = nowMillis,
-                                    onClick = { onSelectChat(member.id) },
-                                    onMore = { onChatMoreActions(member) },
                                 )
                             }
                         }
@@ -976,140 +1489,6 @@ private fun ProjectFolderPathPill(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 modifier = Modifier.size(13.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun ProjectDrawerChatRow(
-    member: ProjectChatMember,
-    selected: Boolean,
-    streaming: Boolean,
-    planBadge: ChatPlanBadgeRow?,
-    nowMillis: Long,
-    onClick: () -> Unit,
-    onMore: () -> Unit,
-) {
-    val relativeTime = remember(member.updatedAt, nowMillis) {
-        if (member.updatedAt <= 0L) ""
-        else formatDrawerRelativeTime(member.updatedAt, nowMillis)
-    }
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-    }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(KiyoriUiShapes.extraSmall)
-            .clickable(onClick = onClick),
-        shape = KiyoriUiShapes.extraSmall,
-        color = containerColor,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (streaming) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.ChatBubbleOutline,
-                    contentDescription = null,
-                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = member.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (member.pinned) {
-                        Icon(
-                            imageVector = Icons.Outlined.PushPin,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                    if (member.locked) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (relativeTime.isNotEmpty()) {
-                        Text(
-                            text = relativeTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                    if (!member.workspace.isNullOrBlank()) {
-                        val envKind = workspaceEnvironmentKind(member.workspaceEnv)
-                        Icon(
-                            imageVector = envKind.icon(),
-                            contentDescription = envKind.label(),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                    if (planBadge != null && planBadge.totalTasks > 0) {
-                        val badgeColors = when {
-                            planBadge.blockedCount > 0 -> KiyoriSemanticTone.RED.resolveColors()
-                            planBadge.doneTasks >= planBadge.totalTasks -> KiyoriSemanticTone.GREEN.resolveColors()
-                            planBadge.inProgressCount > 0 -> KiyoriSemanticTone.BLUE.resolveColors()
-                            else -> KiyoriSemanticTone.PURPLE.resolveColors()
-                        }
-                        Surface(shape = KiyoriUiShapes.extraSmall, color = badgeColors.container) {
-                            Text(
-                                text = "${planBadge.doneTasks}/${planBadge.totalTasks}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = badgeColors.icon,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            IconButton(
-                onClick = onMore,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = stringResource(R.string.chat_history_more_actions, member.title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
         }
     }
 }
@@ -1716,12 +2095,17 @@ private fun DrawerMenuActionRow(
 internal fun ChatHistoryArchivedPane(
     archivedHistories: List<ChatHistory>,
     currentChatId: String?,
+    activeStreamingChatIds: Set<String> = emptySet(),
     projectLinksByChatId: Map<String, ChatProjectLink>,
     planBadgesByChatId: Map<String, ChatPlanBadgeRow>,
     nowMillis: Long,
     searchQuery: String,
+    moveSaving: Boolean = false,
     onSelectChat: (String) -> Unit,
     onRestoreChat: (ChatHistory) -> Unit,
+    onEditChat: (ChatHistory) -> Unit = {},
+    onPromptDeleteChat: (ChatHistory) -> Unit = {},
+    onReorderChat: (suspend (ChatOrderMove) -> Boolean)? = null,
     onOpenChatActions: (ChatHistory) -> Unit,
     onClearArchived: suspend () -> Pair<Int, Int>,
     onNotify: (String) -> Unit,
@@ -1729,14 +2113,19 @@ internal fun ChatHistoryArchivedPane(
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
+    val hapticFeedback = LocalHapticFeedback.current
     var showClearConfirm by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
 
     val filtered = remember(archivedHistories, searchQuery, projectLinksByChatId) {
         val term = searchQuery.trim()
-        val base = archivedHistories.sortedByDescending {
-            it.archivedAt ?: it.updatedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        }
+        val base = archivedHistories.sortedWith(
+            compareByDescending<ChatHistory> { it.pinned }
+                .thenBy { it.displayOrder }
+                .thenByDescending {
+                    it.archivedAt ?: it.updatedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                }
+        )
         if (term.isEmpty()) base
         else base.filter { chat ->
             chat.title.contains(term, ignoreCase = true) ||
@@ -1745,12 +2134,73 @@ internal fun ChatHistoryArchivedPane(
     }
     val unlockedCount = remember(archivedHistories) { archivedHistories.count { !it.locked } }
 
+    var dragOrigin by remember { mutableStateOf<ChatHistory?>(null) }
+    var draggingList by remember { mutableStateOf<List<ChatHistory>?>(null) }
+    var dragActive by remember { mutableStateOf(false) }
+    val displayed = draggingList ?: filtered
+
+    LaunchedEffect(filtered, moveSaving, dragActive) {
+        if (draggingList == null || moveSaving || dragActive) return@LaunchedEffect
+        if (filtered.map { it.id } == draggingList?.map { it.id }) {
+            draggingList = null
+            return@LaunchedEffect
+        }
+        delay(1400)
+        draggingList = null
+    }
+
+    fun commitArchivedDrag() {
+        val origin = dragOrigin
+        val draft = draggingList
+        dragOrigin = null
+        if (origin == null || draft == null || onReorderChat == null) {
+            draggingList = null
+            return
+        }
+        val samePinBucket = draft.filter { it.pinned == origin.pinned }
+        val newIdx = samePinBucket.indexOfFirst { it.id == origin.id }
+        val oldBucket = filtered.filter { it.pinned == origin.pinned }
+        val oldIdx = oldBucket.indexOfFirst { it.id == origin.id }
+        if (newIdx < 0 || newIdx == oldIdx || samePinBucket.size <= 1) {
+            draggingList = null
+            return
+        }
+        val (anchor, beforeAnchor) = if (newIdx == 0) {
+            samePinBucket[1] to true
+        } else {
+            samePinBucket[newIdx - 1] to false
+        }
+        val move = ChatOrderMove(
+            original = ChatPositionSnapshot.from(origin),
+            anchor = ChatPositionSnapshot.from(anchor),
+            beforeAnchor = beforeAnchor,
+            targetGroup = origin.group,
+            targetCardName = origin.characterCardName,
+            targetCharacterGroupId = origin.characterGroupId,
+        )
+        scope.launch {
+            val saved = onReorderChat(move)
+            if (!saved) draggingList = null
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+        val source = draggingList ?: filtered
+        if (from.index !in source.indices || to.index !in source.indices) return@rememberReorderableLazyListState
+        val fromItem = source[from.index]
+        val toItem = source[to.index]
+        if (fromItem.pinned != toItem.pinned) return@rememberReorderableLazyListState
+        draggingList = source.toMutableList().apply { add(to.index, removeAt(from.index)) }
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         if (archivedHistories.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1782,7 +2232,7 @@ internal fun ChatHistoryArchivedPane(
             }
         }
 
-        if (filtered.isEmpty()) {
+        if (displayed.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1801,127 +2251,95 @@ internal fun ChatHistoryArchivedPane(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(filtered, key = { it.id }) { chat ->
-                    val projectLink = projectLinksByChatId[chat.id]
-                    val planBadge = planBadgesByChatId[chat.id]
-                    val selected = chat.id == currentChatId
-                    val archivedTs = chat.archivedAt
-                        ?: chat.updatedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(KiyoriUiShapes.control)
-                            .clickable { onSelectChat(chat.id) },
-                        shape = KiyoriUiShapes.control,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                        } else {
-                            kiyoriSurfaceColors().card
-                        },
-                        border = BorderStroke(
-                            width = 0.6.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = chat.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    if (chat.locked) {
+            val dragEnabled = !clearing && !moveSaving && searchQuery.isBlank() && onReorderChat != null
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    items(displayed, key = { it.id }) { chat ->
+                        val projectLink = projectLinksByChatId[chat.id]
+                        val planBadge = planBadgesByChatId[chat.id]
+                        val isSelected = chat.id == currentChatId
+                        val isStreaming = chat.id in activeStreamingChatIds
+                        val archivedTs = chat.archivedAt
+                            ?: chat.updatedAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val subtitle = stringResource(
+                            R.string.chat_archived_at_meta,
+                            formatDrawerRelativeTime(archivedTs, nowMillis),
+                        )
+                        val rowDesc = listOfNotNull(
+                            chat.title,
+                            subtitle,
+                            if (isSelected) stringResource(R.string.chat_history_current_chat) else null,
+                            if (chat.pinned) stringResource(R.string.chat_history_pinned_state) else null,
+                            if (chat.locked) stringResource(R.string.chat_history_locked_state) else null,
+                        ).joinToString(", ")
+
+                        ReorderableItem(
+                            reorderableState,
+                            key = chat.id,
+                            animateItemModifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                fadeOutSpec = null,
+                            ),
+                        ) { isDragging ->
+                            UnifiedHistoryChatRow(
+                                title = chat.title,
+                                subtitle = subtitle,
+                                isSelected = isSelected,
+                                isDragging = isDragging,
+                                isStreaming = isStreaming,
+                                pinned = chat.pinned,
+                                locked = chat.locked,
+                                workspace = chat.workspace,
+                                workspaceEnv = chat.workspaceEnv,
+                                linkedProject = projectLink,
+                                planBadge = planBadge,
+                                enabled = !clearing && !moveSaving,
+                                dragEnabled = dragEnabled,
+                                rowDescription = rowDesc,
+                                dragHandleModifier = Modifier.draggableHandle(
+                                    enabled = dragEnabled,
+                                    onDragStarted = {
+                                        dragActive = true
+                                        dragOrigin = chat
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDragStopped = {
+                                        dragActive = false
+                                        commitArchivedDrag()
+                                    },
+                                ),
+                                onClick = { onSelectChat(chat.id) },
+                                onLongClick = { onOpenChatActions(chat) },
+                                onEditSwipe = { onEditChat(chat) },
+                                onDeleteSwipe = { onPromptDeleteChat(chat) },
+                                onMoreClick = { onOpenChatActions(chat) },
+                                extraTrailingAction = {
+                                    IconButton(
+                                        onClick = { onRestoreChat(chat) },
+                                        enabled = !clearing && !moveSaving,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Lock,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(13.dp),
+                                            imageVector = Icons.Outlined.Unarchive,
+                                            contentDescription = stringResource(R.string.chat_unarchive_action),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(17.dp),
                                         )
                                     }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.chat_archived_at_meta,
-                                            formatDrawerRelativeTime(archivedTs, nowMillis),
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (projectLink != null) {
-                                        val tc = projectToneForId(projectLink.projectId).resolveColors()
-                                        Surface(shape = CircleShape, color = tc.container) {
-                                            Text(
-                                                text = projectLink.projectTitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = tc.icon,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier
-                                                    .widthIn(max = 96.dp)
-                                                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                                            )
-                                        }
-                                    }
-                                    if (planBadge != null && planBadge.totalTasks > 0) {
-                                        Text(
-                                            text = "${planBadge.doneTasks}/${planBadge.totalTasks}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                            }
-                            IconButton(
-                                onClick = { onRestoreChat(chat) },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Unarchive,
-                                    contentDescription = stringResource(R.string.chat_unarchive_action),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { onOpenChatActions(chat) },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MoreVert,
-                                    contentDescription = stringResource(R.string.chat_history_manage_chat),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                                },
+                            )
                         }
                     }
                 }
+                KiyoriLazyListScrollHandle(
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                )
             }
         }
     }

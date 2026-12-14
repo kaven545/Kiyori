@@ -89,7 +89,9 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.common.rememberLocal
+import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
 import kotlin.math.roundToInt
@@ -571,14 +573,14 @@ fun WorkspaceManager(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // 整合后的顶部栏：标签 + 动态操作
+            // 整合后的顶部栏：洁净 Surface + 细底线，与工作台和变更页保持一致
             Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.zIndex(1f) // 强制将标签栏置于顶层，防止被WebView覆盖
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.zIndex(1f)
             ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 文件标签栏
@@ -616,11 +618,13 @@ fun WorkspaceManager(
                                 saveFile(currentFile)
                             },
                             enabled = currentFile.path !in editorState.savingFiles,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 Icons.Outlined.Save,
-                                contentDescription = observableResources.getString(R.string.save)
+                                contentDescription = observableResources.getString(R.string.save),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -686,6 +690,8 @@ fun WorkspaceManager(
                             }
                         }
                     }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 }
             }
 
@@ -988,53 +994,30 @@ fun WorkspaceManager(
             }
         }
 
-        // 从底部弹出的文件管理器面板
-        BackHandler(enabled = isVisible && showFileManager) { showFileManager = false }
+        // 从底部弹出的文件管理器面板：统一升级为三态可拖拽 KiyoriModalBottomDrawer（与浏览器 0.64f 高度一致）
         if (isVisible && showFileManager) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .clickable { showFileManager = false }
-            )
-            
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.6f)
-                    .align(Alignment.BottomCenter),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp,
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-            ) {
-                Column {
-                    // 文件管理器标题栏
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(observableResources.getString(R.string.file_browser), style = MaterialTheme.typography.titleMedium)
-                        IconButton(onClick = { showFileManager = false }) {
-                            Icon(Icons.Outlined.Close, contentDescription = observableResources.getString(R.string.close))
-                        }
+            KiyoriModalBottomDrawer(
+                onDismissRequest = { showFileManager = false },
+            ) { dismissDrawer ->
+                KiyoriDrawerScaffold(
+                    title = observableResources.getString(R.string.file_browser),
+                    onClose = dismissDrawer,
+                    scrollableContent = false,
+                    compact = true,
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        FileBrowser(
+                            initialPath = workspacePath,
+                            environment = workspaceEnv,
+                            onCancel = dismissDrawer,
+                            isManageMode = true,
+                            onFileOpen = { fileInfo ->
+                                openFile(fileInfo)
+                                dismissDrawer()
+                            }
+                        )
                     }
-
-                    HorizontalDivider()
-
-                    // 嵌入文件浏览器组件
-                    FileBrowser(
-                        initialPath = workspacePath,
-                        environment = workspaceEnv,
-                        onCancel = { showFileManager = false },
-                        isManageMode = true,
-                        onFileOpen = { fileInfo ->
-                            openFile(fileInfo)
-                            showFileManager = false
-                        }
-                    )
                 }
             }
         }
