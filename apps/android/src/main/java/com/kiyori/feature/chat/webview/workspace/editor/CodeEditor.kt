@@ -54,8 +54,8 @@ import com.kiyori.ui.components.KiyoriScrollHandle
 import kotlin.math.roundToInt
 
 internal val EDITOR_QUICK_SYMBOLS = listOf(
-    "{", "}", "(", ")", "[", "]", "=", ".", ",", ";", ":",
-    "\"", "'", "+", "-", "*", "/", "_", "<", ">", "&", "|", "!", "?",
+    "→", "/", "+", "-", "*", "=", "<", ">", "{", "}", "(", ")", "[", "]",
+    ".", ",", ";", ":", "\"", "'", "_", "&", "|", "!", "?", "$", "\\", "#",
 )
 
 @Composable
@@ -69,15 +69,55 @@ fun CodeEditor(
     softWrap: Boolean = false,
     enableCompletion: Boolean = true,
     showSymbolBar: Boolean = true,
-    symbolBarHeight: Dp = 48.dp,
+    symbolBarHeight: Dp = 40.dp,
     editorRef: ((NativeCodeEditor?) -> Unit)? = null,
     onInteractionStateChanged: ((EditorInteractionState) -> Unit)? = null,
     fontSizeSp: Int? = null,
     onUndo: (() -> Unit)? = null,
     onRedo: (() -> Unit)? = null,
     initialCursorAtStart: Boolean = false,
-    showScrollHandle: Boolean = false,
+    showScrollHandle: Boolean = true,
+    diffLineMetadata: List<EditorDiffLineMeta>? = null,
+    searchMatches: List<EditorSearchMatch> = emptyList(),
+    activeSearchMatchIndex: Int = -1,
+    smoothMode: Boolean = false,
+    customSymbols: List<String>? = null,
+    studioMode: Boolean = false,
+    studioFileName: String? = null,
+    onStudioPreview: (() -> Unit)? = null,
+    diffRowsEncoded: List<String>? = null,
 ) {
+    val resolvedDiffMeta = remember(diffLineMetadata, diffRowsEncoded) {
+        diffLineMetadata ?: diffRowsEncoded?.map { raw ->
+            val parts = raw.split('|')
+            val kind = when (parts.getOrNull(0)) {
+                "A" -> EditorDiffLineKind.ADDED
+                "R" -> EditorDiffLineKind.REMOVED
+                "H" -> EditorDiffLineKind.HUNK
+                else -> EditorDiffLineKind.CONTEXT
+            }
+            EditorDiffLineMeta(
+                kind = kind,
+                oldLineNumber = parts.getOrNull(1)?.toIntOrNull(),
+                newLineNumber = parts.getOrNull(2)?.toIntOrNull(),
+            )
+        }
+    }
+    if (studioMode) {
+        KiyoriCodeEditorStudio(
+            code = code,
+            fileName = studioFileName?.takeIf { it.isNotBlank() } ?: "code.$language",
+            onCodeChange = onCodeChange,
+            modifier = modifier,
+            readOnly = readOnly,
+            diffLineMetadata = resolvedDiffMeta,
+            onPreview = onStudioPreview,
+            externalEditorRef = editorRef,
+            onInteractionChanged = onInteractionStateChanged,
+            initialCursorAtStart = initialCursorAtStart,
+        )
+        return
+    }
     val baseTheme = getThemeForLanguage(language, MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val theme = if (fontSizeSp != null) baseTheme.copy(fontSize = fontSizeSp.coerceIn(12, 28).sp) else baseTheme
     val latestCode = rememberUpdatedState(code)
@@ -148,6 +188,9 @@ fun CodeEditor(
                         view.setHistoryActions(onUndo, onRedo)
                         view.setShowLineNumbers(showLineNumbers)
                         view.setSoftWrap(softWrap)
+                        view.setDiffLineMetadata(resolvedDiffMeta)
+                        view.setSearchHighlights(searchMatches, activeSearchMatchIndex)
+                        view.setSmoothMode(smoothMode)
                         view.setOnViewportChangedListener(if (showScrollHandle) { { state ->
                             viewportCanScroll = state.canScroll
                             viewportFraction.floatValue = state.fraction
@@ -238,13 +281,14 @@ fun CodeEditor(
                     contentColor = theme.textColor,
                     shadowElevation = 4.dp
                 ) {
+                    val symbols = customSymbols?.takeIf { it.isNotEmpty() } ?: EDITOR_QUICK_SYMBOLS
                     LazyRow(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(EDITOR_QUICK_SYMBOLS) { symbol ->
+                        items(symbols) { symbol ->
                             SymbolButton(symbol = symbol, theme = theme) {
                                 editorRefState.value?.insertSymbol(symbol)
                             }
@@ -260,16 +304,16 @@ fun CodeEditor(
 private fun SymbolButton(symbol: String, theme: EditorTheme, onClick: () -> Unit) {
     Box(
         modifier =
-            Modifier.size(48.dp)
+            Modifier.size(width = 40.dp, height = 32.dp)
                 .clip(KiyoriUiShapes.small)
-                .border(width = 1.dp, color = theme.gutterBorder, shape = KiyoriUiShapes.small)
+                .border(width = 0.6.dp, color = theme.gutterBorder.copy(alpha = 0.6f), shape = KiyoriUiShapes.small)
                 .clickable(onClick = onClick)
-                .padding(4.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = symbol,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.Center,
             color = theme.textColor
         )
@@ -409,6 +453,64 @@ class NativeCodeEditor @JvmOverloads constructor(
         }
         canvasEditorView.insertSymbol(symbol)
     }
+
+    fun setDiffLineMetadata(metadata: List<EditorDiffLineMeta>?) {
+        if (!isReleased) canvasEditorView.setDiffLineMetadata(metadata)
+    }
+
+    fun setSearchHighlights(matches: List<EditorSearchMatch>, activeIndex: Int) {
+        if (!isReleased) canvasEditorView.setSearchHighlights(matches, activeIndex)
+    }
+
+    fun setSmoothMode(enabled: Boolean) {
+        if (!isReleased) canvasEditorView.setSmoothMode(enabled)
+    }
+
+    fun goToLine(line: Int, column: Int = 1) {
+        if (!isReleased) canvasEditorView.goToLine(line, column)
+    }
+
+    fun scrollToLogicalLine(lineIndex: Int) {
+        if (!isReleased) canvasEditorView.scrollToLogicalLine(lineIndex)
+    }
+
+    fun jumpBack(): Boolean = !isReleased && canvasEditorView.jumpBack()
+
+    fun jumpForward(): Boolean = !isReleased && canvasEditorView.jumpForward()
+
+    fun setZoomScale(scale: Float) {
+        if (!isReleased) canvasEditorView.setZoomScale(scale)
+    }
+
+    fun getCurrentScale(): Float = if (isReleased) 1f else canvasEditorView.getCurrentScale()
+
+    fun getLineCount(): Int = if (isReleased) 1 else canvasEditorView.getLineCount()
+
+    fun copyCurrentLineToClipboard(): Boolean = !isReleased && canvasEditorView.copyCurrentLineToClipboard()
+
+    fun cutCurrentLineToClipboard(): Boolean = !isReleased && canvasEditorView.cutCurrentLineToClipboard()
+
+    fun deleteCurrentLine(): Boolean = !isReleased && canvasEditorView.deleteCurrentLine()
+
+    fun clearCurrentLine(): Boolean = !isReleased && canvasEditorView.clearCurrentLine()
+
+    fun replaceCurrentLineWithClipboard(): Boolean = !isReleased && canvasEditorView.replaceCurrentLineWithClipboard()
+
+    fun duplicateCurrentLine(): Boolean = !isReleased && canvasEditorView.duplicateCurrentLine()
+
+    fun moveCurrentLine(up: Boolean): Boolean = !isReleased && canvasEditorView.moveCurrentLine(up)
+
+    fun transformSelectionOrLineCase(uppercase: Boolean): Boolean =
+        !isReleased && canvasEditorView.transformSelectionOrLineCase(uppercase)
+
+    fun adjustIndent(increase: Boolean, indentSpaces: Int = 4): Boolean =
+        !isReleased && canvasEditorView.adjustIndent(increase, indentSpaces)
+
+    fun toggleLineComment(): Boolean = !isReleased && canvasEditorView.toggleLineComment()
+
+    fun formatDocument(): Boolean = !isReleased && canvasEditorView.formatDocument()
+
+    fun minifyDocument(): Boolean = !isReleased && canvasEditorView.minifyDocument()
 
     fun replaceAllText(newText: String) {
         if (isReleased) {

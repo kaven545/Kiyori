@@ -10,6 +10,10 @@ data class EditorInteractionState(
     val selectionCharacters: Int = 0,
     val selectionStart: Int = 0,
     val selectionEnd: Int = 0,
+    val lineCount: Int = 1,
+    val canJumpBack: Boolean = false,
+    val canJumpForward: Boolean = false,
+    val zoomScale: Float = 1f,
 )
 
 /** 只读视口投影；快速滚动不能改变选区或产生撤销记录。 */

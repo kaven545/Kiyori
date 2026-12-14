@@ -196,7 +196,7 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                     KiyoriSettingsGroupSection("侧栏与书签", "管理常用入口的显示和排列。") {
                         FileSettingsRow("显示书签分类", "关闭不会删除书签或使桌面快捷方式失效", checked = settings.showBookmarks, icon = Icons.Outlined.BookmarkBorder, iconTone = KiyoriSemanticTone.ORANGE) { preferences.update { it.copy(showBookmarks = !it.showBookmarks) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示工作区分类", "只控制侧栏，不改变 AI 对话绑定的工作区", checked = settings.showWorkspaces, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.BLUE) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
+                        FileSettingsRow("显示 AI 项目与默认目录", "只控制侧栏与首页，不改变 AI 对话关联的项目目录", checked = settings.showWorkspaces, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.BLUE) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
                         KiyoriSettingsDivider()
                         FileSettingsRow("新书签放在顶部", "只影响以后添加的书签", checked = settings.newBookmarksOnTop, icon = Icons.Outlined.BookmarkBorder, iconTone = KiyoriSemanticTone.PURPLE) { preferences.update { it.copy(newBookmarksOnTop = !it.newBookmarksOnTop) } }
                         KiyoriSettingsDivider()

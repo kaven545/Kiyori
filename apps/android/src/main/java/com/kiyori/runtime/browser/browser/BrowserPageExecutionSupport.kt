@@ -3179,7 +3179,8 @@ internal fun StandardBrowserSessionTools.ensureBrowserExecutionPresentation(
 
     if (!appPresentationActive) {
         runOnMainSync<Unit> {
-            ensureBackgroundAnchorOnMain(appContext)
+            val host = ensureBackgroundAnchorOnMain(appContext)
+            host.pulseAgentBackgroundActivity()
         }
     }
     return null

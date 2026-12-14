@@ -1602,6 +1602,14 @@ private fun AIChatScreenContent(
                             modifier = editorModifier,
                         )
                     },
+                    diffEditorSlot = { fileName, diffCode, diffRowsEncoded, editorModifier ->
+                        com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceInlineDiffEditor(
+                            fileName = fileName,
+                            diffCode = diffCode,
+                            diffRowsEncoded = diffRowsEncoded,
+                            modifier = editorModifier,
+                        )
+                    },
                     systemBackEnabled = aiHostSystemBackEnabled,
                     modifier =
                         Modifier

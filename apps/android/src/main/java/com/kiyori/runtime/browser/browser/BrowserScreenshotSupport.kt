@@ -26,7 +26,15 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
 ): JSONObject = withTimeoutOrNull(45_000L) {
     screenshotMutex.withLock {
         val chatId = ArtifactStorageAccess.currentChatId()
-        val window = showBrowserForScreenshot(session)
+        // 前台已打开浏览器时使用窗口 PixelCopy；否则保持在后台悬浮球锚点中零打断离屏截屏，绝不抢占用户页面。
+        val foregroundWindow = resolveForegroundBrowserWindowIfVisible(session)
+        val useBackgroundAnchor = foregroundWindow == null
+        if (useBackgroundAnchor) {
+            prepareBackgroundAnchorForScreenshot(session)
+            withContext(Dispatchers.Main.immediate) {
+                browserHost?.setAgentBackgroundActivity(active = true, capturingScreenshot = true)
+            }
+        }
         val webView = session.webView
         val original = withContext(Dispatchers.Main.immediate) {
             intArrayOf(webView.scrollX, webView.scrollY, webView.width, webView.height)
@@ -40,6 +48,12 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
             check(webView.width == original[2] && webView.height == original[3] &&
                 webView.scrollX == ownedScrollX && webView.scrollY == ownedScrollY) { "Browser viewport or scroll changed during screenshot" }
         }
+        suspend fun captureFrame(region: Rect? = null): Bitmap =
+            if (foregroundWindow != null) {
+                BrowserSurfaceCapture.capture(webView, foregroundWindow, region, ::validate)
+            } else {
+                BrowserSurfaceCapture.captureBackground(webView, region, ::validate)
+            }
         var bitmap: Bitmap? = null
         try {
             bitmap = when {
@@ -56,7 +70,7 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                                 ownedScrollX = tile.scrollX
                                 ownedScrollY = tile.scrollY
                             }
-                            val image = BrowserSurfaceCapture.capture(webView, window, tile.source, ::validate)
+                            val image = captureFrame(tile.source)
                             try { canvas.drawBitmap(image, tile.x.toFloat(), tile.y.toFloat(), null) } finally { image.recycle() }
                             check(withContext(Dispatchers.IO) { resolveFullPageBitmapSize(webView) } == (width to height)) {
                                 "Page dimensions changed during full-page screenshot"
@@ -74,11 +88,12 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                         ownedScrollY = webView.scrollY
                         validate()
                     }
-                    BrowserSurfaceCapture.capture(webView, window, region, ::validate)
+                    captureFrame(region)
                 }
-                else -> BrowserSurfaceCapture.capture(webView, window, validate = ::validate)
+                else -> captureFrame(null)
             }
             val captured = requireNotNull(bitmap)
+            val uniformBlankWarning = useBackgroundAnchor && BrowserSurfaceCapture.isLikelyUniformBlank(captured)
             withContext(Dispatchers.IO) {
                 val png = type == "png"
                 val output = resolveBrowserOutputFile(filename, "page", if (png) "png" else "jpg", chatId)
@@ -89,8 +104,15 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                     }
                     JSONObject().put("path", output.absolutePath).put("width", captured.width).put("height", captured.height)
                         .put("bytes", output.length()).put("mimeType", if (png) "image/png" else "image/jpeg")
-                        .put("captureMethod", "window_pixelcopy").put("fullPageStitched", fullPage)
+                        .put("captureMethod", if (useBackgroundAnchor) "background_anchor_render" else "window_pixelcopy")
+                        .put("keptInBackground", useBackgroundAnchor)
+                        .put("fullPageStitched", fullPage)
                         .put("hint", "Inspect with read_file(path, direct_image=true)")
+                        .apply {
+                            if (uniformBlankWarning) {
+                                put("backgroundRenderWarning", "Page rendered a uniform frame in background mode (possible WebGL/DRM surface); tap the browser floating ball if foreground inspection is needed.")
+                            }
+                        }
                 } catch (error: Exception) {
                     if ((filename.isNullOrBlank() || !File(filename).isAbsolute) && !output.delete()) {
                         error.addSuppressed(java.io.IOException("Cannot remove incomplete screenshot"))
@@ -104,45 +126,50 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                     // 只撤销仍属于本次操作的滚动，不覆盖手动滚动或新文档。
                     if (sessionById(session.id) === session && session.credentialDocumentToken == document &&
                         webView.scrollX == ownedScrollX && webView.scrollY == ownedScrollY) webView.scrollTo(original[0], original[1])
+                    if (useBackgroundAnchor) {
+                        browserHost?.setAgentBackgroundActivity(active = false, capturingScreenshot = false)
+                    }
                 }
             } finally { bitmap?.recycle() }
         }
     }
 } ?: error("Screenshot timed out after 45 seconds")
 
-private suspend fun StandardBrowserSessionTools.showBrowserForScreenshot(session: BrowserToolSession): Window {
-    withContext(Dispatchers.Main.immediate) {
+private suspend fun StandardBrowserSessionTools.resolveForegroundBrowserWindowIfVisible(session: BrowserToolSession): Window? {
+    val window = withContext(Dispatchers.Main.immediate) {
+        if (browserHost?.hasAppPresentation() != true) return@withContext null
         ensureSessionAttachedOnMain(session.id)
-        // 复用 Shell 导航 owner：呈现同一 WebView 并关闭 AI/书签等遮挡抽屉。
-        createBrowserHostCallbacks(context).onOpenAppShellBrowser()
+        val activity = ActivityLifecycleManager.getCurrentActivity() ?: return@withContext null
+        if (!ActivityLifecycleManager.isAppInForeground() || activity.isFinishing || activity.isDestroyed) return@withContext null
+        if (session.webView.isAttachedToWindow && session.webView.isShown && session.webView.width > 0 && session.webView.height > 0 &&
+            session.webView.rootView === activity.window.peekDecorView()?.rootView) {
+            runCatching {
+                BrowserSurfaceCapture.checkPresentation(session.webView, activity.window)
+                activity.window
+            }.getOrNull()
+        } else null
+    } ?: return null
+    BrowserSurfaceCapture.awaitReady(session.webView, window) {
+        check(sessionById(session.id) === session && StandardBrowserSessionTools.activeSessionId == session.id) { "Browser changed while waiting for presentation" }
     }
-    val deadline = SystemClock.uptimeMillis() + 10_000L
-    var lastFailure = "Browser Home has no attached window"
+    return window
+}
+
+private suspend fun StandardBrowserSessionTools.prepareBackgroundAnchorForScreenshot(session: BrowserToolSession) {
+    withContext(Dispatchers.Main.immediate) {
+        ensureBackgroundAnchorOnMain(context.applicationContext)
+        ensureSessionAttachedOnMain(session.id)
+    }
+    val deadline = SystemClock.uptimeMillis() + 8_000L
     while (SystemClock.uptimeMillis() < deadline) {
-        val window = withContext(Dispatchers.Main.immediate) {
+        val ready = withContext(Dispatchers.Main.immediate) {
             check(sessionById(session.id) === session && StandardBrowserSessionTools.activeSessionId == session.id) {
-                "Browser session changed while presenting screenshot"
+                "Browser session changed while preparing background screenshot"
             }
-            val activity = ActivityLifecycleManager.getCurrentActivity()
-            if (activity != null && ActivityLifecycleManager.isAppInForeground() && !activity.isFinishing && !activity.isDestroyed && browserHost?.hasAppPresentation() == true &&
-                session.webView.isAttachedToWindow && session.webView.isShown && session.webView.width > 0 && session.webView.height > 0 &&
-                session.webView.rootView === activity.window.peekDecorView()?.rootView) {
-                try {
-                    BrowserSurfaceCapture.checkPresentation(session.webView, activity.window)
-                    activity.window
-                } catch (error: IllegalStateException) {
-                    lastFailure = error.message.orEmpty()
-                    null
-                }
-            } else null
+            session.webView.isAttachedToWindow && session.webView.width > 0 && session.webView.height > 0
         }
-        if (window != null) {
-            BrowserSurfaceCapture.awaitReady(session.webView, window) {
-                check(sessionById(session.id) === session && StandardBrowserSessionTools.activeSessionId == session.id) { "Browser changed while waiting for presentation" }
-            }
-            return window
-        }
+        if (ready) return
         delay(32)
     }
-    error("Screenshot requires the visible Browser Home window; foreground presentation was not available: $lastFailure")
+    error("Background browser anchor was not attached with a valid viewport within 8 seconds")
 }

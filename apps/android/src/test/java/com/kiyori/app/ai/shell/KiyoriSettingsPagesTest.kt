@@ -1527,7 +1527,7 @@ class KiyoriSettingsPagesTest {
             ),
             rows.map(KiyoriFileStorageRowItem::kind),
         )
-        assertEquals(listOf("内部存储", "Linux", "Android 工作区", "Linux 工作区", "回收站"), rows.map(KiyoriFileStorageRowItem::title))
+        assertEquals(listOf("内部存储", "Linux", "Android 默认目录", "Linux 默认目录", "回收站"), rows.map(KiyoriFileStorageRowItem::title))
         assertEquals(listOf(true, false, false, false, true), rows.map(KiyoriFileStorageRowItem::fixed))
         assertEquals(rows.size, rows.map(KiyoriFileStorageRowItem::storageId).toSet().size)
     }

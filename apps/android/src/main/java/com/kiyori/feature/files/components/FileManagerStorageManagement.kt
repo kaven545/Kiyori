@@ -43,15 +43,17 @@ internal fun FileManagerModalStorageDrawer(
 val FileManagerStorageEntry.storageId: String get() = when {
     network != null -> "network:${network.id}"
     bookmarkUri != null -> "saf:$bookmarkUri"
-    category == "工作区" && fileBookmark == null -> if (environment == "linux") "linux-workspace" else "default-workspace"
-    fileBookmark != null -> com.ai.assistance.operit.data.preferences.fileBookmarkIdentity(fileBookmark, category == "工作区")
+    isDefaultDirectory || (category == "工作区" && fileBookmark == null) ->
+        if (environment == "linux") "linux-workspace" else "default-workspace"
+    fileBookmark != null -> com.ai.assistance.operit.data.preferences.fileBookmarkIdentity(fileBookmark, legacyWorkspace || category == "工作区")
     else -> "$category:${environment.orEmpty()}:$path"
 }
 
-val FileManagerStorageEntry.isDefaultWorkspace: Boolean get() = category == "工作区" && fileBookmark == null
+val FileManagerStorageEntry.isDefaultWorkspace: Boolean get() =
+    isDefaultDirectory || (category == "工作区" && fileBookmark == null)
 
 val FileManagerStorageEntry.isFixedLocal: Boolean get() = category == "本地" &&
-    bookmarkUri == null && fileBookmark == null && environment.isNullOrBlank()
+    !isDefaultDirectory && bookmarkUri == null && fileBookmark == null && environment.isNullOrBlank()
 
 fun projectFileManagerStorageEntries(entries: List<FileManagerStorageEntry>, settings: FileManagerSettings): List<FileManagerStorageEntry> {
     val order = settings.drawerOrder.withIndex().associate { it.value to it.index }
@@ -88,7 +90,7 @@ fun FileManagerStorageEditDialog(entry: FileManagerStorageEntry, busy: Boolean, 
     onSave: (String, String) -> Unit) {
     var name by remember(entry.storageId) { mutableStateOf(entry.title) }
     var path by remember(entry.storageId) { mutableStateOf(entry.path) }
-    val canEditPath = entry.category != "本地"
+    val canEditPath = entry.category != "本地" || entry.isDefaultWorkspace
     val valid = name.trim().isNotEmpty() && name.length <= 80 && name.none { it.isISOControl() } &&
         (!canEditPath || validFileManagerStartPath(path.trim()))
     KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(if (canEditPath) "编辑${entry.category}" else "重命名入口") },

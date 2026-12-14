@@ -7,9 +7,11 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -319,6 +321,10 @@ private fun KiyoriHomeTopActions(
     val weatherRepository =
         remember(context) { KiyoriWeatherRepository.getInstance(context.applicationContext) }
     val weatherState by weatherRepository.state.collectAsState()
+    val weatherConfig by weatherRepository.config.collectAsState()
+    var showWeatherDetailSheet by remember { mutableStateOf(false) }
+    var showWeatherSettingsSheet by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val permissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -345,20 +351,19 @@ private fun KiyoriHomeTopActions(
     ) {
         KiyoriWeatherButton(
             state = weatherState,
+            formatTemperature = { celsius -> weatherRepository.formatTemperature(celsius, withUnit = false) },
             onClick = {
-                when (val current = weatherState) {
-                    is KiyoriWeatherState.Available -> onWeatherSearch(current.city)
+                when (weatherState) {
+                    is KiyoriWeatherState.Available -> showWeatherDetailSheet = true
                     KiyoriWeatherState.PermissionRequired,
-                    KiyoriWeatherState.PermissionDenied ->
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION,
-                            ),
-                        )
-                    KiyoriWeatherState.Loading -> Unit
-                    is KiyoriWeatherState.Unavailable -> weatherRepository.refresh(force = true)
+                    KiyoriWeatherState.PermissionDenied -> showWeatherSettingsSheet = true
+                    KiyoriWeatherState.Loading -> showWeatherSettingsSheet = true
+                    is KiyoriWeatherState.Unavailable -> showWeatherSettingsSheet = true
                 }
+            },
+            onLongClick = {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                showWeatherSettingsSheet = true
             },
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -367,6 +372,29 @@ private fun KiyoriHomeTopActions(
             onClick = onWindowsClick,
         )
     }
+
+    weatherRepository.RenderWeatherOverlays(
+        showDetailSheet = showWeatherDetailSheet,
+        onDismissDetail = { showWeatherDetailSheet = false },
+        showSettingsSheet = showWeatherSettingsSheet,
+        onDismissSettings = { showWeatherSettingsSheet = false },
+        onOpenSettingsFromDetail = {
+            showWeatherDetailSheet = false
+            showWeatherSettingsSheet = true
+        },
+        onRequestLocationPermission = {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        },
+        onWeatherSearch = onWeatherSearch,
+    )
+    // 读取 weatherConfig 确保切换 °C/°F 时左上角温度即时重组
+    @Suppress("UNUSED_EXPRESSION")
+    weatherConfig.useFahrenheit
 }
 
 @Composable
@@ -622,10 +650,13 @@ private fun KiyoriHomeToolButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KiyoriWeatherButton(
     state: KiyoriWeatherState,
+    formatTemperature: (Double) -> String,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sunColor = kiyoriWeatherSunColor()
@@ -668,12 +699,17 @@ private fun KiyoriWeatherButton(
             is KiyoriWeatherState.Unavailable -> stringResource(R.string.kiyori_home_weather_retry)
         }
     Surface(
-        onClick = onClick,
-        modifier = modifier.defaultMinSize(minWidth = 48.dp).height(48.dp),
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp)
+            .height(48.dp)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = "手动设置天气城市",
+            ),
         shape = KiyoriUiShapes.small,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        enabled = state != KiyoriWeatherState.Loading,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp),
@@ -690,7 +726,7 @@ private fun KiyoriWeatherButton(
                     )
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            text = "${state.temperatureCelsius.roundToInt()}\u00B0",
+                            text = formatTemperature(state.temperatureCelsius),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                         )

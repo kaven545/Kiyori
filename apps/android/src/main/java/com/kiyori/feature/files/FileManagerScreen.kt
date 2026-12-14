@@ -59,10 +59,16 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.ProjectWithFolders
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
 import com.kiyori.feature.files.components.*
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+import com.kiyori.platform.storage.WorkspaceEnvironment
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.feature.files.components.FileContextMenu
 import com.kiyori.feature.files.components.FileManagerActionDialog
 import com.kiyori.feature.files.components.FileManagerBottomBar
@@ -224,15 +230,24 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     } }
     val fileBookmarks by fileBookmarkFlow.collectAsState(initial = emptyList())
     val fileWorkspaces by remember(apiPreferences) { apiPreferences.fileWorkspacesFlow.catch {
-        bookmarkError = "工作区读取失败，原有记录未覆盖"; emit(emptyList())
+        bookmarkError = "书签读取失败，原有记录未覆盖"; emit(emptyList())
     } }.collectAsState(initial = emptyList())
+    val workspaceRepo = remember(context) {
+        runCatching { ConversationWorkspaceRepository.open(context) }.getOrNull()
+    }
+    val aiProjects by remember(workspaceRepo) {
+        workspaceRepo?.projects?.observeProjectsWithFolders() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
     val fileNetworks by remember(apiPreferences) { apiPreferences.fileNetworksFlow.catch { bookmarkError = "网络位置读取失败"; emit(emptyList()) } }.collectAsState(initial = emptyList())
     val networkGroups by remember(apiPreferences) { apiPreferences.fileNetworkGroupsFlow.catch { bookmarkError = "网络分组读取失败"; emit(emptyList()) } }.collectAsState(initial = emptyList())
     var showNetworkDialog by remember { mutableStateOf(false) }
     var editingNetwork by remember { mutableStateOf<com.ai.assistance.operit.core.tools.defaultTool.standard.NetworkStorageProfile?>(null) }
     var showNetworkGroup by remember { mutableStateOf(false) }
     var networkGroupName by remember { mutableStateOf("") }
-    var addingWorkspace by remember { mutableStateOf(false) }
+    var pendingAiProjectFolder by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var newAiProjectName by remember { mutableStateOf("") }
+    var savingAiProject by remember { mutableStateOf(false) }
+    var aiProjectError by remember { mutableStateOf<String?>(null) }
     var showOpenWith by remember { mutableStateOf(false) }
     var pendingFileBookmark by remember { mutableStateOf<ApiPreferences.FileBookmark?>(null) }
     var fileBookmarkName by remember { mutableStateOf("") }
@@ -291,7 +306,28 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         }
     }
 
-    val workspacePath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath
+    val workspacePath = remember(context, settings.defaultWorkspacePath) {
+        settings.defaultWorkspacePath.ifBlank {
+            runCatching { KiyoriArtifactStoragePolicy.roots(context).android }.getOrNull().orEmpty()
+        }.ifBlank {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath
+        }
+    }
+    val aiProjectDrawerEntries = remember(aiProjects) {
+        aiProjects.map { item ->
+            FileManagerAiProjectEntry(
+                projectId = item.project.projectId,
+                title = item.project.title,
+                folders = item.folders.mapIndexed { index, folder ->
+                    FileManagerAiProjectFolderItem(
+                        path = folder.path,
+                        environment = WorkspaceEnvironment.inferForPath(folder.path),
+                        isPrimary = index == 0,
+                    )
+                },
+            )
+        }
+    }
     val rawStorageEntries = remember(safBookmarks, fileBookmarks, fileWorkspaces, fileNetworks, workspacePath) {
         defaultFileManagerStorageEntries(workspacePath) + safBookmarks.map { bookmark ->
             FileManagerStorageEntry(
@@ -306,7 +342,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                 subtitle = bookmark.path, fileBookmark = bookmark, category = "书签")
         } + fileWorkspaces.map { workspace ->
             FileManagerStorageEntry(workspace.name, workspace.path, workspace.environment,
-                subtitle = workspace.path, fileBookmark = workspace, category = "工作区")
+                subtitle = workspace.path, fileBookmark = workspace, category = "书签", legacyWorkspace = true)
         } + fileNetworks.map { profile ->
             FileManagerStorageEntry(profile.name, "/", "network:${profile.id}", subtitle = profile.protocol.name,
                 category = "网络", network = profile)
@@ -338,6 +374,11 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     currentPath = viewModel.currentPath, currentEnvironment = viewModel.currentEnvironment,
                     onDismiss = { scope.launch { storageDrawerOpen = false } },
                     networkGroups = networkGroups,
+                    aiProjects = aiProjectDrawerEntries,
+                    onOpenAiProjectFolder = { folderPath, folderEnv ->
+                        scope.launch { storageDrawerOpen = false }
+                        viewModel.navigateToPath(folderPath, folderEnv)
+                    },
                     onAddNetwork = { editingNetwork = null; showNetworkDialog = true },
                     onAddNetworkGroup = { networkGroupName = ""; showNetworkGroup = true },
                     onRecycleBin = {
@@ -351,21 +392,21 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     },
                     onSelect = { entry ->
                         scope.launch { storageDrawerOpen = false }
-                        if (entry.category == "工作区" && entry.fileBookmark == null) scope.launch {
+                        if (entry.isDefaultWorkspace) scope.launch {
                             try {
                                 prepareFileManagerWorkspace(context, entry.path, entry.environment)
                                 viewModel.navigateToPath(entry.path, entry.environment)
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (failure: Exception) {
-                                AppLogger.e(FILE_MANAGER_TAG, "打开默认工作区失败", failure)
-                                bookmarkError = "无法打开默认工作区，请检查目录与存储权限"
+                                AppLogger.e(FILE_MANAGER_TAG, "打开默认工作目录失败", failure)
+                                bookmarkError = "无法打开默认工作目录，请检查目录与存储权限"
                             }
                         }
                         val bookmark = entry.fileBookmark
                         if (bookmark != null && !bookmark.directory) {
                             viewModel.navigateToPath(bookmark.path.substringBeforeLast('/').ifBlank { "/" }, bookmark.environment)
                             viewModel.setDirectoryFilter(bookmark.path.substringAfterLast('/'))
-                        } else if (entry.category != "工作区" || entry.fileBookmark != null) viewModel.navigateToPath(entry.path, entry.environment)
+                        } else if (!entry.isDefaultWorkspace) viewModel.navigateToPath(entry.path, entry.environment)
                     },
                     onAddBookmark = {
                         scope.launch { storageDrawerOpen = false }
@@ -509,9 +550,26 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         scope.launch {
             try {
                 val original = entry.fileBookmark
-                if (original != null) apiPreferences.editFileManagerBookmark(original, original.copy(name = name, path = path), entry.category == "工作区")
-                else settingsOwner.update { it.copy(drawerNames = it.drawerNames + (entry.storageId to name),
-                    defaultWorkspacePath = if (entry.storageId == "default-workspace") path else it.defaultWorkspacePath) }
+                if (original != null) apiPreferences.editFileManagerBookmark(original, original.copy(name = name, path = path), entry.legacyWorkspace || entry.category == "工作区")
+                else {
+                    settingsOwner.update {
+                        it.copy(
+                            drawerNames = it.drawerNames + (entry.storageId to name),
+                            defaultWorkspacePath = if (entry.storageId == "default-workspace") path else it.defaultWorkspacePath,
+                            linuxWorkspacePath = if (entry.storageId == "linux-workspace") path else it.linuxWorkspacePath,
+                        )
+                    }
+                    if (entry.storageId == "default-workspace" || entry.storageId == "linux-workspace") {
+                        runCatching {
+                            val currentRoots = KiyoriArtifactStoragePolicy.roots(context)
+                            KiyoriArtifactStoragePolicy.setRoots(
+                                context = context,
+                                androidRoot = if (entry.storageId == "default-workspace") path else currentRoots.android,
+                                linuxRoot = if (entry.storageId == "linux-workspace") path else currentRoots.linux,
+                            )
+                        }
+                    }
+                }
                 editedEntry = null
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -542,7 +600,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                             settingsOwner.update { it.copy(drawerRemoved = it.drawerRemoved + entry.storageId) }
                         }
                         entry.network?.let { apiPreferences.removeFileNetwork(it.id) }
-                        entry.fileBookmark?.let { if (entry.category == "工作区") apiPreferences.removeFileWorkspace(it) else apiPreferences.removeFileBookmark(it) }
+                        entry.fileBookmark?.let { if (entry.legacyWorkspace || entry.category == "工作区") apiPreferences.removeFileWorkspace(it) else apiPreferences.removeFileBookmark(it) }
                         entry.bookmarkUri?.let { uri ->
                             apiPreferences.removeSafBookmark(uri)
                             try { context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
@@ -569,23 +627,21 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     bookmarkError?.let { message -> KiyoriAlertDialog(onDismissRequest = { bookmarkError = null }, title = { Text("存储入口") },
         text = { Text(message) }, confirmButton = { TextButton(onClick = { bookmarkError = null }) { Text("知道了") } }) }
     pendingFileBookmark?.let { bookmark ->
-        KiyoriAlertDialog(onDismissRequest = { if (!savingBookmark) pendingFileBookmark = null }, title = { Text(if (addingWorkspace) "添加工作区" else "添加书签") },
+        KiyoriAlertDialog(onDismissRequest = { if (!savingBookmark) pendingFileBookmark = null }, title = { Text("添加书签") },
             text = { androidx.compose.foundation.layout.Column {
                 Text(bookmark.path)
                 KiyoriOutlinedTextField(fileBookmarkName, { fileBookmarkName = it }, singleLine = true,
-                    label = { Text(if (addingWorkspace) "工作区名称" else "书签名称") }, enabled = !savingBookmark)
+                    label = { Text("书签名称") }, enabled = !savingBookmark)
             } },
             confirmButton = { TextButton(enabled = !savingBookmark && fileBookmarkName.isNotBlank(), onClick = {
                 savingBookmark = true
                 scope.launch {
                     try {
                         val entry = bookmark.copy(name = fileBookmarkName.trim())
-                        if (addingWorkspace) apiPreferences.addFileWorkspace(entry) else {
-                            val saved = apiPreferences.addFileBookmark(entry, atTop = settings.newBookmarksOnTop)
-                            if (settings.newBookmarksOnTop) {
-                                val id = FileManagerStorageEntry(saved.name, saved.path, saved.environment, fileBookmark = saved, category = "书签").storageId
-                                settingsOwner.update { it.copy(drawerOrder = listOf(id) + it.drawerOrder.filterNot { old -> old == id }) }
-                            }
+                        val saved = apiPreferences.addFileBookmark(entry, atTop = settings.newBookmarksOnTop)
+                        if (settings.newBookmarksOnTop) {
+                            val id = FileManagerStorageEntry(saved.name, saved.path, saved.environment, fileBookmark = saved, category = "书签").storageId
+                            settingsOwner.update { it.copy(drawerOrder = listOf(id) + it.drawerOrder.filterNot { old -> old == id }) }
                         }
                         pendingFileBookmark = null
                     }
@@ -594,6 +650,145 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                 }
             }) { Text("保存") } },
             dismissButton = { TextButton(onClick = { pendingFileBookmark = null }, enabled = !savingBookmark) { Text("取消") } })
+    }
+    pendingAiProjectFolder?.let { (folderPath, folderEnv) ->
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { if (!savingAiProject) pendingAiProjectFolder = null },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = "加入 AI 项目",
+                onClose = { if (!savingAiProject) dismissDrawer() },
+                compact = true,
+                showScrollHandle = aiProjects.size > 4,
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
+                    androidx.compose.material3.Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            androidx.compose.material3.Icon(
+                                if (folderEnv == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = folderPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Text("新建 AI 项目", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        KiyoriOutlinedTextField(
+                            value = newAiProjectName,
+                            onValueChange = { newAiProjectName = it; aiProjectError = null },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("项目名称") },
+                            enabled = !savingAiProject,
+                        )
+                        androidx.compose.material3.FilledTonalButton(
+                            enabled = !savingAiProject && newAiProjectName.trim().isNotEmpty() && workspaceRepo != null,
+                            onClick = {
+                                val repo = workspaceRepo ?: return@FilledTonalButton
+                                savingAiProject = true
+                                aiProjectError = null
+                                scope.launch {
+                                    try {
+                                        val created = repo.projects.createProject(
+                                            title = newAiProjectName.trim(),
+                                            folderPaths = listOf(folderPath),
+                                        )
+                                        pendingAiProjectFolder = null
+                                        feedback.show("已创建 AI 项目「${created.title}」")
+                                    } catch (error: Exception) {
+                                        aiProjectError = error.message ?: "创建项目失败"
+                                    } finally {
+                                        savingAiProject = false
+                                    }
+                                }
+                            },
+                        ) { Text(if (savingAiProject) "创建中…" else "创建") }
+                    }
+                    aiProjectError?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    if (aiProjects.isNotEmpty()) {
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Text("添加到已有项目", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        aiProjects.forEach { item ->
+                            val alreadyIncluded = item.folders.any { it.path == folderPath }
+                            androidx.compose.material3.Surface(
+                                onClick = {
+                                    if (alreadyIncluded || savingAiProject) return@Surface
+                                    val repo = workspaceRepo ?: return@Surface
+                                    savingAiProject = true
+                                    aiProjectError = null
+                                    scope.launch {
+                                        try {
+                                            val updatedPaths = item.folders.map { it.path } + folderPath
+                                            repo.projects.updateProject(
+                                                projectId = item.project.projectId,
+                                                title = item.project.title,
+                                                folderPaths = updatedPaths,
+                                                description = item.project.description,
+                                            )
+                                            pendingAiProjectFolder = null
+                                            feedback.show("已将目录添加到「${item.project.title}」")
+                                        } catch (error: Exception) {
+                                            aiProjectError = error.message ?: "添加目录失败"
+                                        } finally {
+                                            savingAiProject = false
+                                        }
+                                    }
+                                },
+                                enabled = !alreadyIncluded && !savingAiProject,
+                                shape = KiyoriUiShapes.control,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ) {
+                                androidx.compose.foundation.layout.Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        Icons.Rounded.Workspaces,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                                        Text(item.project.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                        Text(
+                                            if (alreadyIncluded) "已包含此目录" else "${item.folders.size} 个目录",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (alreadyIncluded) {
+                                        androidx.compose.material3.Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showExitWhileCopying) {
@@ -851,13 +1046,12 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         onInvertSelection = { viewModel.activatePane(viewModel.contextMenuPane); viewModel.invertSelection() },
         onWorkspace = {
             viewModel.contextMenuFile?.takeIf { it.isDirectory }?.let { file ->
-                addingWorkspace = true
-                pendingFileBookmark = ApiPreferences.FileBookmark(file.name, contextPath, contextState.environment, true)
-                fileBookmarkName = file.name
+                newAiProjectName = file.name
+                aiProjectError = null
+                pendingAiProjectFolder = contextPath to WorkspaceEnvironment.normalize(contextState.environment)
             }
         },
         onBookmark = {
-            addingWorkspace = false
             viewModel.contextMenuFile?.let { file ->
                 pendingFileBookmark = ApiPreferences.FileBookmark(file.name, contextPath, contextState.environment, file.isDirectory)
                 fileBookmarkName = file.name

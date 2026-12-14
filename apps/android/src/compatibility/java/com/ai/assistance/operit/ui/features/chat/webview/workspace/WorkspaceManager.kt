@@ -178,7 +178,7 @@ private fun WorkspaceMarkdownPreview(
     }
 }
 
-/** 供对话「变更」审阅页复用的轻量内联代码编辑器入口（复用工作区同款 CodeEditor 与语言探测）。 */
+/** 供对话「变更」审阅页复用的统一代码编辑器入口（启用 MT/VS Code 级专业套件与右侧拉链）。 */
 @Composable
 fun WorkspaceInlineCodeEditor(
     code: String,
@@ -193,6 +193,32 @@ fun WorkspaceInlineCodeEditor(
         onCodeChange = onCodeChange,
         modifier = modifier,
         showLineNumbers = true,
+        showScrollHandle = true,
+        studioMode = true,
+        studioFileName = fileName,
+    )
+}
+
+/** 供对话「变更」审阅页复用的同引擎差异视图（与编辑模式 100% 共享 Canvas、语法高亮、缩放与右侧拉链）。 */
+@Composable
+fun WorkspaceInlineDiffEditor(
+    fileName: String,
+    diffCode: String,
+    diffRowsEncoded: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    val language = remember(fileName) { LanguageDetector.detectLanguage(fileName) }
+    CodeEditor(
+        code = diffCode,
+        language = language,
+        onCodeChange = {},
+        modifier = modifier,
+        readOnly = true,
+        showLineNumbers = true,
+        showScrollHandle = true,
+        studioMode = true,
+        studioFileName = fileName,
+        diffRowsEncoded = diffRowsEncoded,
     )
 }
 
@@ -1093,6 +1119,10 @@ fun WorkspaceManager(
                                                 editorState.edit(fileInfo.path, newContent)
                                             },
                                             modifier = Modifier.fillMaxSize(),
+                                            showScrollHandle = true,
+                                            studioMode = true,
+                                            studioFileName = fileInfo.name,
+                                            onStudioPreview = if (fileInfo.isHtml || fileInfo.isMarkdown) ({ filePreviewStates = filePreviewStates + (fileInfo.path to true) }) else null,
                                             onInteractionStateChanged = { interaction ->
                                                 if (activeEditorPath == fileInfo.path) editorInteraction = interaction
                                             },

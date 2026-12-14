@@ -137,6 +137,24 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = density * 1.4f
     }
+    private val diffAddedBgPaint = Paint().apply { style = Paint.Style.FILL }
+    private val diffRemovedBgPaint = Paint().apply { style = Paint.Style.FILL }
+    private val diffHunkBgPaint = Paint().apply { style = Paint.Style.FILL }
+    private val diffAddedBarPaint = Paint().apply { style = Paint.Style.FILL }
+    private val diffRemovedBarPaint = Paint().apply { style = Paint.Style.FILL }
+    private val diffHunkBarPaint = Paint().apply { style = Paint.Style.FILL }
+    private val diffSignPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        isSubpixelText = true
+        textAlign = Paint.Align.CENTER
+    }
+    private val bracketMatchBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val bracketMatchBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = density
+    }
+    private val searchMatchBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val activeSearchMatchBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val diffOverviewPaint = Paint().apply { style = Paint.Style.FILL }
 
     private val horizontalPaddingPx = density * 12f
     private val verticalPaddingPx = density * 10f
@@ -165,6 +183,19 @@ class CanvasCodeEditorView @JvmOverloads constructor(
     private var softWrap = false
     private var completionEnabled = true
     private var readOnly = false
+    private var smoothMode = false
+    @Volatile
+    private var diffLineMetadata: List<EditorDiffLineMeta>? = null
+    @Volatile
+    private var searchMatches: List<EditorSearchMatch> = emptyList()
+    @Volatile
+    private var activeSearchMatchIndex: Int = -1
+    @Volatile
+    private var matchedBracketPair: Pair<Int, Int>? = null
+    private val jumpBackStack = ArrayDeque<Int>()
+    private val jumpForwardStack = ArrayDeque<Int>()
+    private var lastRecordedJumpLine = 0
+    private var suppressJumpHistory = false
     @Volatile
     private var scrollOffsetX = 0f
     @Volatile
@@ -542,7 +573,283 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         if (readOnly) {
             return
         }
-        document.insertTextAtCursor(symbol)
+        val actual = if (symbol == "→") "    " else symbol
+        document.insertTextAtCursor(actual)
+        onDocumentMutated()
+    }
+
+    fun setDiffLineMetadata(metadata: List<EditorDiffLineMeta>?) {
+        if (diffLineMetadata == metadata) return
+        diffLineMetadata = metadata
+        cachedGutterDigits = -1
+        cachedGutterWidth = 0f
+        invalidateVisualLayout()
+        clampScrollOffsets()
+        requestRender()
+    }
+
+    fun setSearchHighlights(matches: List<EditorSearchMatch>, activeIndex: Int) {
+        searchMatches = matches
+        activeSearchMatchIndex = activeIndex
+        requestRender()
+    }
+
+    fun setSmoothMode(enabled: Boolean) {
+        if (smoothMode == enabled) return
+        smoothMode = enabled
+        if (enabled) {
+            highlightSnapshot = HighlightSnapshot(document.version, IntArray(0))
+        } else {
+            requestHighlight()
+        }
+        requestRender()
+    }
+
+    fun goToLine(line: Int, column: Int = 1) {
+        val targetLineIndex = (line - 1).coerceIn(0, (document.lineCount() - 1).coerceAtLeast(0))
+        val lineStart = document.getLineStart(targetLineIndex)
+        val lineEnd = document.getLineEnd(targetLineIndex)
+        val offset = (lineStart + (column - 1).coerceAtLeast(0)).coerceIn(lineStart, lineEnd)
+        recordJumpOrigin(document.selectionEnd)
+        suppressJumpHistory = true
+        try {
+            document.collapseSelection(offset)
+            centerLogicalLineInViewport(targetLineIndex)
+            notifySelectionChanged()
+            requestRender()
+        } finally {
+            suppressJumpHistory = false
+        }
+    }
+
+    fun scrollToLogicalLine(lineIndex: Int) {
+        centerLogicalLineInViewport(lineIndex.coerceIn(0, (document.lineCount() - 1).coerceAtLeast(0)))
+        requestRender()
+    }
+
+    private fun centerLogicalLineInViewport(lineIndex: Int) {
+        val layout = visualLayout()
+        val lineStart = document.getLineStart(lineIndex)
+        val rowIndex = layout.rowIndexForOffset(lineStart)
+        val targetY = (verticalPaddingPx + rowIndex * metrics.lineHeight - height * 0.35f)
+            .coerceIn(0f, maxScrollY())
+        scroller.forceFinished(true)
+        setScrollOffsets(scrollOffsetX, targetY)
+    }
+
+    private fun recordJumpOrigin(originOffset: Int) {
+        if (suppressJumpHistory) return
+        val originLine = document.getLineForOffset(originOffset)
+        if (jumpBackStack.lastOrNull()?.let { document.getLineForOffset(it) } != originLine) {
+            jumpBackStack.addLast(originOffset.coerceIn(0, document.length()))
+            while (jumpBackStack.size > 40) jumpBackStack.removeFirst()
+            jumpForwardStack.clear()
+        }
+    }
+
+    fun jumpBack(): Boolean {
+        if (jumpBackStack.isEmpty()) return false
+        val target = jumpBackStack.removeLast().coerceIn(0, document.length())
+        jumpForwardStack.addLast(document.selectionEnd.coerceIn(0, document.length()))
+        suppressJumpHistory = true
+        try {
+            document.collapseSelection(target)
+            centerLogicalLineInViewport(document.getLineForOffset(target))
+            notifySelectionChanged()
+            requestRender()
+        } finally {
+            suppressJumpHistory = false
+        }
+        return true
+    }
+
+    fun jumpForward(): Boolean {
+        if (jumpForwardStack.isEmpty()) return false
+        val target = jumpForwardStack.removeLast().coerceIn(0, document.length())
+        jumpBackStack.addLast(document.selectionEnd.coerceIn(0, document.length()))
+        suppressJumpHistory = true
+        try {
+            document.collapseSelection(target)
+            centerLogicalLineInViewport(document.getLineForOffset(target))
+            notifySelectionChanged()
+            requestRender()
+        } finally {
+            suppressJumpHistory = false
+        }
+        return true
+    }
+
+    fun setZoomScale(scale: Float) {
+        val clamped = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        if (abs(clamped - currentScale) < 0.005f) return
+        currentScale = clamped
+        refreshPaints(invalidateLayout = true)
+        clampScrollOffsets()
+        notifyInteractionStateChanged()
+        requestRender()
+    }
+
+    fun getCurrentScale(): Float = currentScale
+
+    fun getLineCount(): Int = document.lineCount()
+
+    fun copyCurrentLineToClipboard(): Boolean {
+        val lineText = EditorCodeOperations.copyCurrentLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+        )
+        clipboardManager?.setPrimaryClip(ClipData.newPlainText("code-line", lineText))
+        return true
+    }
+
+    fun cutCurrentLineToClipboard(): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.cutCurrentLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+        )
+        result.extractedText?.let {
+            clipboardManager?.setPrimaryClip(ClipData.newPlainText("code-line", it))
+        }
+        applyTextTransform(result)
+        return true
+    }
+
+    fun deleteCurrentLine(): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.deleteCurrentLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun clearCurrentLine(): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.clearCurrentLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun replaceCurrentLineWithClipboard(): Boolean {
+        if (readOnly) return false
+        val clip = clipboardManager?.primaryClip
+        val replacement = if (clip != null && clip.itemCount > 0) {
+            clip.getItemAt(0).coerceToText(context)?.toString().orEmpty()
+        } else {
+            return false
+        }
+        val result = EditorCodeOperations.replaceCurrentLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+            replacement,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun duplicateCurrentLine(): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.duplicateCurrentLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun moveCurrentLine(up: Boolean): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.moveLine(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+            up = up,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun transformSelectionOrLineCase(uppercase: Boolean): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.transformCase(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+            uppercase = uppercase,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun adjustIndent(increase: Boolean, indentSpaces: Int = TAB_SPACES): Boolean {
+        if (readOnly) return false
+        val unit = " ".repeat(indentSpaces.coerceIn(2, 8))
+        val result = EditorCodeOperations.adjustIndent(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+            increase = increase,
+            indentUnit = unit,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun toggleLineComment(): Boolean {
+        if (readOnly) return false
+        val result = EditorCodeOperations.toggleLineComment(
+            document.textString(),
+            document.selectionStart,
+            document.selectionEnd,
+            language = currentLanguage,
+        )
+        applyTextTransform(result)
+        return true
+    }
+
+    fun formatDocument(): Boolean {
+        if (readOnly) return false
+        val current = document.textString()
+        val formatted = EditorCodeOperations.formatCode(current, currentLanguage)
+        if (formatted == current) return false
+        document.replaceAllText(formatted)
+        onDocumentMutated()
+        return true
+    }
+
+    fun minifyDocument(): Boolean {
+        if (readOnly) return false
+        val current = document.textString()
+        val minified = EditorCodeOperations.minifyCode(current, currentLanguage)
+        if (minified == current) return false
+        document.replaceAllText(minified)
+        onDocumentMutated()
+        return true
+    }
+
+    private fun applyTextTransform(result: EditorTextTransformResult) {
+        if (result.text == document.textString()) {
+            document.setSelection(result.selectionStart, result.selectionEnd)
+            notifySelectionChanged()
+            requestRender()
+            return
+        }
+        document.replaceAllText(result.text)
+        document.setSelection(
+            result.selectionStart.coerceIn(0, document.length()),
+            result.selectionEnd.coerceIn(0, document.length()),
+        )
         onDocumentMutated()
     }
 
@@ -1056,13 +1363,25 @@ class CanvasCodeEditorView @JvmOverloads constructor(
     }
 
     private fun requestHighlight() {
-        if (isReleased) {
+        if (isReleased || smoothMode) {
             return
         }
         highlighter.requestHighlight(document.textString(), document.version)
     }
 
     private fun notifySelectionChanged() {
+        val cursor = document.selectionEnd
+        val currentLine = document.getLineForOffset(cursor)
+        if (!suppressJumpHistory && abs(currentLine - lastRecordedJumpLine) >= 8) {
+            val prevOffset = document.getLineStart(lastRecordedJumpLine.coerceIn(0, (document.lineCount() - 1).coerceAtLeast(0)))
+            recordJumpOrigin(prevOffset)
+        }
+        lastRecordedJumpLine = currentLine
+        matchedBracketPair = if (!document.hasSelection() && !smoothMode) {
+            EditorCodeOperations.findMatchingBracket(document.text(), cursor)
+        } else {
+            null
+        }
         inputMethodManager?.updateSelection(
             this,
             document.selectionStart,
@@ -1087,6 +1406,10 @@ class CanvasCodeEditorView @JvmOverloads constructor(
                 selectionCharacters = abs(document.selectionEnd - document.selectionStart),
                 selectionStart = min(document.selectionStart, document.selectionEnd),
                 selectionEnd = max(document.selectionStart, document.selectionEnd),
+                lineCount = document.lineCount(),
+                canJumpBack = jumpBackStack.isNotEmpty(),
+                canJumpForward = jumpForwardStack.isNotEmpty(),
+                zoomScale = currentScale,
             )
         )
     }
@@ -1178,6 +1501,21 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         composingPaint.color = cursorColor
         handlePaint.color = cursorColor
         handleStrokePaint.color = backgroundColor
+        val isDark = (Color.red(backgroundColor) * 0.299f + Color.green(backgroundColor) * 0.587f + Color.blue(backgroundColor) * 0.114f) < 128f
+        diffAddedBgPaint.color = if (isDark) Color.argb(46, 34, 197, 94) else Color.argb(40, 22, 163, 74)
+        diffRemovedBgPaint.color = if (isDark) Color.argb(48, 239, 68, 68) else Color.argb(38, 220, 38, 38)
+        diffHunkBgPaint.color = if (isDark) Color.argb(56, 59, 130, 246) else Color.argb(26, 37, 99, 235)
+        diffAddedBarPaint.color = if (isDark) Color.rgb(74, 222, 128) else Color.rgb(22, 163, 74)
+        diffRemovedBarPaint.color = if (isDark) Color.rgb(248, 113, 113) else Color.rgb(220, 38, 38)
+        diffHunkBarPaint.color = if (isDark) Color.rgb(96, 165, 250) else Color.rgb(37, 99, 235)
+        diffSignPaint.apply {
+            textSize = textSizePx * 0.85f
+            typeface = Typeface.create(editorTypeface, Typeface.BOLD)
+        }
+        bracketMatchBgPaint.color = if (isDark) Color.argb(72, 96, 165, 250) else Color.argb(66, 59, 130, 246)
+        bracketMatchBorderPaint.color = if (isDark) Color.argb(150, 96, 165, 250) else Color.argb(135, 37, 99, 235)
+        searchMatchBgPaint.color = if (isDark) Color.argb(75, 250, 204, 21) else Color.argb(95, 253, 224, 71)
+        activeSearchMatchBgPaint.color = if (isDark) Color.argb(145, 251, 146, 60) else Color.argb(165, 249, 115, 22)
 
         resolvedKeywordColor = keywordColor
         resolvedTypeColor = typeColor
@@ -1244,9 +1582,10 @@ class CanvasCodeEditorView @JvmOverloads constructor(
                 ).toInt()
             )
 
+        val diffMeta = diffLineMetadata
         val cursorRow = visualLayout.rowIndexForOffset(document.selectionEnd)
         val cursorLogicalLine = document.getLineForOffset(document.selectionEnd)
-        if (!document.hasSelection() && cursorRow in firstVisibleRow..lastVisibleRow) {
+        if (diffMeta == null && !document.hasSelection() && cursorRow in firstVisibleRow..lastVisibleRow) {
             val rowTop = verticalPaddingPx + cursorRow * metrics.lineHeight - scrollOffsetY
             if (showLineNumbers && gutterWidth > 0f) {
                 canvas.drawRect(
@@ -1266,12 +1605,46 @@ class CanvasCodeEditorView @JvmOverloads constructor(
             )
         }
 
+        if (diffMeta != null) {
+            for (rowIndex in firstVisibleRow..lastVisibleRow) {
+                val row = visualLayout.row(rowIndex)
+                val meta = diffMeta.getOrNull(row.logicalLine) ?: continue
+                val rowTop = verticalPaddingPx + rowIndex * metrics.lineHeight - scrollOffsetY
+                val bgPaint = when (meta.kind) {
+                    EditorDiffLineKind.ADDED -> diffAddedBgPaint
+                    EditorDiffLineKind.REMOVED -> diffRemovedBgPaint
+                    EditorDiffLineKind.HUNK -> diffHunkBgPaint
+                    EditorDiffLineKind.CONTEXT -> null
+                }
+                if (bgPaint != null) {
+                    canvas.drawRect(0f, rowTop, canvas.width.toFloat(), rowTop + metrics.lineHeight, bgPaint)
+                }
+                val barPaint = when (meta.kind) {
+                    EditorDiffLineKind.ADDED -> diffAddedBarPaint
+                    EditorDiffLineKind.REMOVED -> diffRemovedBarPaint
+                    EditorDiffLineKind.HUNK -> diffHunkBarPaint
+                    EditorDiffLineKind.CONTEXT -> null
+                }
+                if (barPaint != null) {
+                    canvas.drawRect(0f, rowTop, density * 3f, rowTop + metrics.lineHeight, barPaint)
+                }
+            }
+        }
+
         for (rowIndex in firstVisibleRow..lastVisibleRow) {
             val row = visualLayout.row(rowIndex)
             val rowTop = verticalPaddingPx + rowIndex * metrics.lineHeight - scrollOffsetY
             if (showLineNumbers) {
                 if (row.isContinuation) {
                     drawWrapContinuationMarker(canvas, rowTop, gutterWidth)
+                } else if (diffMeta != null) {
+                    drawDiffLineNumber(
+                        canvas = canvas,
+                        meta = diffMeta.getOrNull(row.logicalLine),
+                        logicalLine = row.logicalLine,
+                        rowTop = rowTop,
+                        gutterWidth = gutterWidth,
+                    )
                 } else {
                     drawLineNumber(
                         canvas = canvas,
@@ -1286,10 +1659,19 @@ class CanvasCodeEditorView @JvmOverloads constructor(
 
         canvas.save()
         canvas.clipRect(textRegionLeft, 0f, canvas.width.toFloat(), canvas.height.toFloat())
+        val matchesSnapshot = searchMatches
+        val activeMatchIdx = activeSearchMatchIndex
+        val bracketSnapshot = matchedBracketPair
         for (rowIndex in firstVisibleRow..lastVisibleRow) {
             val row = visualLayout.row(rowIndex)
             val rowTop = verticalPaddingPx + rowIndex * metrics.lineHeight - scrollOffsetY
             drawIndentGuides(canvas, row, rowTop, textRegionLeft)
+            if (matchesSnapshot.isNotEmpty()) {
+                drawSearchMatchesForRow(canvas, row, rowTop, textRegionLeft, matchesSnapshot, activeMatchIdx)
+            }
+            if (bracketSnapshot != null) {
+                drawBracketMatchForRow(canvas, row, rowTop, textRegionLeft, bracketSnapshot)
+            }
             drawTextForRow(canvas, row, rowTop, textRegionLeft)
             drawSelectionForRow(canvas, row, rowTop, textRegionLeft)
             drawComposingUnderline(canvas, row, rowTop, textRegionLeft)
@@ -1297,8 +1679,142 @@ class CanvasCodeEditorView @JvmOverloads constructor(
         }
         canvas.restore()
 
+        if (diffMeta != null && diffMeta.isNotEmpty()) {
+            drawDiffOverviewRuler(canvas, diffMeta)
+        }
+
         if (document.hasSelection()) {
             drawSelectionHandles(canvas)
+        }
+    }
+
+    private fun drawDiffLineNumber(
+        canvas: Canvas,
+        meta: EditorDiffLineMeta?,
+        logicalLine: Int,
+        rowTop: Float,
+        gutterWidth: Float,
+    ) {
+        val baseline = rowTop + metrics.baseline
+        if (baseline < 0f || baseline > canvas.height + metrics.lineHeight) return
+        val signWidth = density * 12f
+        val numWidth = (gutterWidth - signWidth - gutterLeadingPaddingPx() - gutterTrailingPaddingPx()).coerceAtLeast(density * 16f)
+        val half = numWidth * 0.5f
+        val oldX = gutterLeadingPaddingPx() + half - density * 2f
+        val newX = gutterLeadingPaddingPx() + numWidth - density * 2f
+        val signX = gutterWidth - signWidth * 0.5f
+        if (meta == null) {
+            canvas.drawText((logicalLine + 1).toString(), newX, baseline, lineNumberPaint)
+            return
+        }
+        meta.oldLineNumber?.let { canvas.drawText(it.toString(), oldX, baseline, lineNumberPaint) }
+        meta.newLineNumber?.let { canvas.drawText(it.toString(), newX, baseline, lineNumberPaint) }
+        when (meta.kind) {
+            EditorDiffLineKind.ADDED -> {
+                diffSignPaint.color = diffAddedBarPaint.color
+                canvas.drawText("+", signX, baseline, diffSignPaint)
+            }
+            EditorDiffLineKind.REMOVED -> {
+                diffSignPaint.color = diffRemovedBarPaint.color
+                canvas.drawText("-", signX, baseline, diffSignPaint)
+            }
+            EditorDiffLineKind.HUNK -> {
+                diffSignPaint.color = diffHunkBarPaint.color
+                canvas.drawText("@@", signX, baseline, diffSignPaint)
+            }
+            EditorDiffLineKind.CONTEXT -> Unit
+        }
+    }
+
+    private fun drawSearchMatchesForRow(
+        canvas: Canvas,
+        row: EditorVisualRow,
+        rowTop: Float,
+        textRegionLeft: Float,
+        matches: List<EditorSearchMatch>,
+        activeIndex: Int,
+    ) {
+        val rowStart = row.startOffset
+        val rowEnd = row.endOffset
+        for (idx in matches.indices) {
+            val match = matches[idx]
+            if (match.end <= rowStart) continue
+            if (match.start >= rowEnd) break
+            val s = max(match.start, rowStart)
+            val e = min(match.end, rowEnd)
+            val left = textRegionLeft + xForOffsetInRow(s, row) - scrollOffsetX
+            val right = textRegionLeft + xForOffsetInRow(e, row) - scrollOffsetX
+            if (right > left) {
+                canvas.drawRoundRect(
+                    left,
+                    rowTop + density,
+                    right,
+                    rowTop + metrics.lineHeight - density,
+                    density * 2.5f,
+                    density * 2.5f,
+                    if (idx == activeIndex) activeSearchMatchBgPaint else searchMatchBgPaint,
+                )
+            }
+        }
+    }
+
+    private fun drawBracketMatchForRow(
+        canvas: Canvas,
+        row: EditorVisualRow,
+        rowTop: Float,
+        textRegionLeft: Float,
+        pair: Pair<Int, Int>,
+    ) {
+        val offsets = intArrayOf(pair.first, pair.second)
+        for (pos in offsets) {
+            if (pos in row.startOffset until row.endOffset) {
+                val left = textRegionLeft + xForOffsetInRow(pos, row) - scrollOffsetX
+                val right = textRegionLeft + xForOffsetInRow(pos + 1, row) - scrollOffsetX
+                if (right > left) {
+                    canvas.drawRoundRect(
+                        left,
+                        rowTop + density,
+                        right,
+                        rowTop + metrics.lineHeight - density,
+                        density * 2f,
+                        density * 2f,
+                        bracketMatchBgPaint,
+                    )
+                    canvas.drawRoundRect(
+                        left,
+                        rowTop + density,
+                        right,
+                        rowTop + metrics.lineHeight - density,
+                        density * 2f,
+                        density * 2f,
+                        bracketMatchBorderPaint,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun drawDiffOverviewRuler(canvas: Canvas, diffMeta: List<EditorDiffLineMeta>) {
+        val total = diffMeta.size.coerceAtLeast(1)
+        val rulerWidth = density * 3f
+        val left = canvas.width - rulerWidth - density * 1.5f
+        val h = canvas.height.toFloat()
+        if (h <= 0f) return
+        val minTick = max(density * 2f, h / total)
+        var i = 0
+        while (i < diffMeta.size) {
+            val kind = diffMeta[i].kind
+            if (kind == EditorDiffLineKind.ADDED || kind == EditorDiffLineKind.REMOVED) {
+                var j = i + 1
+                while (j < diffMeta.size && diffMeta[j].kind == kind) j++
+                val top = (i.toFloat() / total) * h
+                val bottom = max(top + minTick, (j.toFloat() / total) * h).coerceAtMost(h)
+                diffOverviewPaint.color = if (kind == EditorDiffLineKind.ADDED) diffAddedBarPaint.color else diffRemovedBarPaint.color
+                canvas.drawRect(left, top, left + rulerWidth, bottom, diffOverviewPaint)
+                i = j
+            } else {
+                i++
+            }
         }
     }
 
@@ -1643,6 +2159,17 @@ class CanvasCodeEditorView @JvmOverloads constructor(
     private fun gutterWidth(): Float {
         if (!showLineNumbers) {
             return 0f
+        }
+        val diffMeta = diffLineMetadata
+        if (diffMeta != null) {
+            val maxLineNum = diffMeta.maxOfOrNull { max(it.oldLineNumber ?: 0, it.newLineNumber ?: 0) }
+                ?.coerceAtLeast(1) ?: document.lineCount()
+            val digits = max(2, maxLineNum.toString().length)
+            val digitsText = "9".repeat(digits)
+            val singleCol = lineNumberPaint.measureText(digitsText)
+            val padding = gutterLeadingPaddingPx() + gutterTrailingPaddingPx()
+            val signWidth = density * 14f
+            return max(singleCol * 2f + density * 8f + signWidth + padding, density * 56f)
         }
         val digits = document.lineDigits()
         val textSize = lineNumberPaint.textSize

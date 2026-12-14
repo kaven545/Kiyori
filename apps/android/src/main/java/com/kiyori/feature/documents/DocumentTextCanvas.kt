@@ -89,7 +89,8 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
         CodeEditor(document.text, LanguageDetector.detectLanguage(document.name), workspace::update,
             modifier = modifier, readOnly = readOnly || workspace.busy, softWrap = workspace.softWrap,
             showLineNumbers = workspace.editorPreferences.lineNumbers,
-            showSymbolBar = false,
+            showSymbolBar = !readOnly && !workspace.busy,
+            showScrollHandle = true,
             fontSizeSp = workspace.editorPreferences.fontSize, enableCompletion = false,
             editorRef = onEditor, onInteractionStateChanged = onInteraction,
             onUndo = workspace::undoEdit, onRedo = workspace::redoEdit)

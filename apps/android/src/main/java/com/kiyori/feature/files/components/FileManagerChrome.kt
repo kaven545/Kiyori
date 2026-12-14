@@ -211,6 +211,20 @@ data class FileManagerStorageEntry(
     val fileBookmark: com.ai.assistance.operit.data.preferences.ApiPreferences.FileBookmark? = null,
     val category: String = "本地",
     val network: com.ai.assistance.operit.core.tools.defaultTool.standard.NetworkStorageProfile? = null,
+    val isDefaultDirectory: Boolean = false,
+    val legacyWorkspace: Boolean = false,
+)
+
+data class FileManagerAiProjectFolderItem(
+    val path: String,
+    val environment: String?,
+    val isPrimary: Boolean,
+)
+
+data class FileManagerAiProjectEntry(
+    val projectId: String,
+    val title: String,
+    val folders: List<FileManagerAiProjectFolderItem>,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -230,6 +244,8 @@ fun FileManagerStorageDrawer(
     onAddNetwork: () -> Unit = {},
     onAddNetworkGroup: () -> Unit = {},
     networkGroups: List<String> = emptyList(),
+    aiProjects: List<FileManagerAiProjectEntry> = emptyList(),
+    onOpenAiProjectFolder: (path: String, environment: String?) -> Unit = { _, _ -> },
 ) {
     var showAdd by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()
@@ -257,8 +273,8 @@ fun FileManagerStorageDrawer(
                 }
             }
         }
-        listOf("本地", "网络", "书签", "工作区", "工具").filter {
-            (it != "书签" || showBookmarks) && (it != "工作区" || showWorkspaces)
+        listOf("本地", "AI 项目", "网络", "书签", "工具").filter {
+            (it != "书签" || showBookmarks) && (it != "AI 项目" || showWorkspaces)
         }.forEach { category ->
             var expanded by androidx.compose.runtime.saveable.rememberSaveable(category) { mutableStateOf(true) }
             CompactStorageRow(
@@ -268,21 +284,85 @@ fun FileManagerStorageDrawer(
             )
             if (expanded) {
                 val items = entries.filter { it.category == category }
-                items.filter { category != "网络" }.forEach { entry ->
+                if (category == "AI 项目") {
+                    if (aiProjects.isEmpty()) {
+                        Text(
+                            "长按目录 → 加入 AI 项目",
+                            Modifier.padding(start = 28.dp, bottom = 12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        aiProjects.forEach { project ->
+                            if (project.folders.size <= 1) {
+                                val folder = project.folders.firstOrNull()
+                                if (folder != null) {
+                                    CompactStorageRow(
+                                        headlineContent = { Text(project.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        supportingContent = { LeadingEllipsisPath(folder.path) },
+                                        leadingContent = { KiyoriFolderIcon(Icons.Rounded.Workspaces, null, tint = KiyoriSemanticTone.PURPLE.resolveColors().icon) },
+                                        selected = folder.path == currentPath && folder.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
+                                        modifier = Modifier.padding(start = 12.dp, end = 8.dp).clickable {
+                                            onOpenAiProjectFolder(folder.path, folder.environment)
+                                        },
+                                    )
+                                }
+                            } else {
+                                var projectExpanded by androidx.compose.runtime.saveable.rememberSaveable("ai-proj-${project.projectId}") { mutableStateOf(false) }
+                                CompactStorageRow(
+                                    headlineContent = { Text(project.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    supportingContent = { Text("${project.folders.size} 个绑定目录", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    leadingContent = { KiyoriFolderIcon(Icons.Rounded.Workspaces, null, tint = KiyoriSemanticTone.PURPLE.resolveColors().icon) },
+                                    trailingContent = { Icon(if (projectExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) },
+                                    modifier = Modifier.padding(start = 12.dp, end = 8.dp).clickable { projectExpanded = !projectExpanded },
+                                )
+                                if (projectExpanded) {
+                                    project.folders.forEach { folder ->
+                                        val label = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
+                                        CompactStorageRow(
+                                            headlineContent = {
+                                                Text(
+                                                    if (folder.isPrimary) "$label · 主目录" else label,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            supportingContent = { LeadingEllipsisPath(folder.path) },
+                                            leadingContent = {
+                                                Icon(
+                                                    if (folder.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder,
+                                                    null,
+                                                    modifier = Modifier.size(18.dp),
+                                                    tint = (if (folder.environment == "linux") KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE).resolveColors().icon,
+                                                )
+                                            },
+                                            selected = folder.path == currentPath && folder.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
+                                            modifier = Modifier.padding(start = 28.dp, end = 8.dp).clickable {
+                                                onOpenAiProjectFolder(folder.path, folder.environment)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                items.filter { category != "网络" && category != "AI 项目" && (!it.isDefaultDirectory || showWorkspaces) }.forEach { entry ->
                     CompactStorageRow(
                         headlineContent = { Text(entry.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {
                             LeadingEllipsisPath(entry.subtitle ?: entry.path)
-                            if (category == "本地" && entry.environment.isNullOrBlank()) StorageUsageIndicator(entry.path)
+                            if (category == "本地" && !entry.isDefaultDirectory && entry.environment.isNullOrBlank()) StorageUsageIndicator(entry.path)
                         },
-                        leadingContent = { KiyoriFolderIcon(when (category) {
-                            "网络" -> Icons.Rounded.Cloud
-                            "书签" -> Icons.Rounded.Bookmark
-                            "工作区" -> Icons.Rounded.Workspaces
+                        leadingContent = { KiyoriFolderIcon(when {
+                            entry.isDefaultDirectory -> Icons.Rounded.Workspaces
+                            category == "网络" -> Icons.Rounded.Cloud
+                            category == "书签" -> Icons.Rounded.Bookmark
                             else -> if (entry.environment == "linux") Icons.Rounded.Terminal else Icons.Rounded.Folder
-                        }, null, tint = when (category) {
-                            "书签" -> KiyoriSemanticTone.ORANGE
-                            "工作区" -> KiyoriSemanticTone.PURPLE
+                        }, null, tint = when {
+                            entry.isDefaultDirectory -> KiyoriSemanticTone.PURPLE
+                            category == "书签" -> KiyoriSemanticTone.ORANGE
                             else -> if (entry.environment == "linux") KiyoriSemanticTone.GREEN else KiyoriSemanticTone.BLUE
                         }.resolveColors().icon) },
                         selected = entry.path == currentPath && entry.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
@@ -366,8 +446,8 @@ fun defaultFileManagerStorageEntries(workspacePath: String): List<FileManagerSto
     FileManagerStorageEntry("根目录", "/", subtitle = "/"),
     FileManagerStorageEntry("内部存储", Environment.getExternalStorageDirectory().absolutePath, subtitle = Environment.getExternalStorageDirectory().absolutePath),
     FileManagerStorageEntry("Linux", "/", environment = "linux"),
-    FileManagerStorageEntry("Android工作区", workspacePath, category = "工作区"),
-    FileManagerStorageEntry("Linux工作区", "/workspace", environment = "linux", category = "工作区"),
+    FileManagerStorageEntry("Android 默认目录", workspacePath, category = "本地", isDefaultDirectory = true),
+    FileManagerStorageEntry("Linux 默认目录", "/workspace", environment = "linux", category = "本地", isDefaultDirectory = true),
 )
 
 @Composable

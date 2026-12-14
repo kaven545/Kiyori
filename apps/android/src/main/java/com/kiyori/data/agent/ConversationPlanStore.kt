@@ -678,6 +678,11 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
             )
         }.trimEnd()
     }
+
+    companion object {
+        fun open(context: android.content.Context): ConversationWorkspaceRepository =
+            ConversationWorkspaceRepository(AppDatabase.getDatabase(context.applicationContext))
+    }
 }
 
 /** 仅供 AppDatabase.MIGRATION_29_30 在升级历史 v29 备份时提取旧 checkpoint 中的 goal 字符串。 */

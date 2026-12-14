@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
@@ -141,6 +142,7 @@ internal fun ConversationChangesTab(
     onOpenWorkspace: (() -> Unit)?,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)?,
     codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)? = null,
+    diffEditorSlot: (@Composable (fileName: String, diffCode: String, diffRowsEncoded: List<String>, modifier: Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -443,6 +445,7 @@ internal fun ConversationChangesTab(
                 allFiles = allFiles,
                 initialEditMode = initialEditMode,
                 codeEditorSlot = codeEditorSlot,
+                diffEditorSlot = diffEditorSlot,
                 onSwitchFile = { nextFile, keepEditMode ->
                     inspectingFile = nextFile to (keepEditMode && nextFile.kind != ChangedFileKind.DELETED)
                 },
@@ -1128,6 +1131,7 @@ private fun FileDiffAndEditDialog(
     allFiles: List<ChangedFileItem>,
     initialEditMode: Boolean,
     codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)?,
+    diffEditorSlot: (@Composable (fileName: String, diffCode: String, diffRowsEncoded: List<String>, modifier: Modifier) -> Unit)? = null,
     onSwitchFile: (ChangedFileItem, Boolean) -> Unit,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
@@ -1142,6 +1146,7 @@ private fun FileDiffAndEditDialog(
     var saving by remember(file.relativePath) { mutableStateOf(false) }
     var saveError by remember(file.relativePath) { mutableStateOf<String?>(null) }
     var pendingDiscardAction by remember(file.relativePath) { mutableStateOf<(() -> Unit)?>(null) }
+    var showFileSwitcher by remember(file.relativePath) { mutableStateOf(false) }
 
     val currentIndex = remember(allFiles, file.relativePath) {
         allFiles.indexOfFirst { it.relativePath == file.relativePath }
@@ -1199,6 +1204,18 @@ private fun FileDiffAndEditDialog(
                         ) {
                             IconButton(onClick = { requestProtectedAction(onDismiss) }) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.close))
+                            }
+                            if (allFiles.size > 1) {
+                                IconButton(
+                                    onClick = { showFileSwitcher = true },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Menu,
+                                        contentDescription = "变更文件列表",
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
@@ -1390,10 +1407,116 @@ private fun FileDiffAndEditDialog(
                             }
                         }
                         else -> {
-                            UnifiedDiffViewer(
-                                rows = diff.diffRows,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                            )
+                            if (diffEditorSlot != null && diff.diffRows.isNotEmpty()) {
+                                val diffCode = remember(diff.diffRows) {
+                                    diff.diffRows.joinToString("\n") { it.text }
+                                }
+                                val diffRowsEncoded = remember(diff.diffRows) {
+                                    diff.diffRows.map { row ->
+                                        val prefix = when (row.kind) {
+                                            DiffLineKind.ADDED -> "A"
+                                            DiffLineKind.DELETED -> "R"
+                                            DiffLineKind.HUNK_HEADER -> "H"
+                                            DiffLineKind.CONTEXT -> "C"
+                                        }
+                                        "$prefix|${row.oldLineNumber?.toString().orEmpty()}|${row.newLineNumber?.toString().orEmpty()}"
+                                    }
+                                }
+                                diffEditorSlot(
+                                    file.relativePath,
+                                    diffCode,
+                                    diffRowsEncoded,
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                )
+                            } else {
+                                UnifiedDiffViewer(
+                                    rows = diff.diffRows,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showFileSwitcher && allFiles.size > 1) {
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { showFileSwitcher = false },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = "变更文件（${allFiles.size}）",
+                onClose = dismissDrawer,
+                compact = true,
+                showScrollHandle = allFiles.size > 5,
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(allFiles, key = { it.relativePath }) { candidate ->
+                        val isCurrent = candidate.relativePath == file.relativePath
+                        Surface(
+                            onClick = {
+                                dismissDrawer()
+                                if (!isCurrent) {
+                                    requestProtectedAction { onSwitchFile(candidate, editMode) }
+                                }
+                            },
+                            shape = KiyoriUiShapes.control,
+                            color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = when {
+                                        candidate.untracked || candidate.kind == ChangedFileKind.ADDED -> "A"
+                                        candidate.kind == ChangedFileKind.DELETED -> "D"
+                                        candidate.kind == ChangedFileKind.RENAMED -> "R"
+                                        else -> "M"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        candidate.untracked || candidate.kind == ChangedFileKind.ADDED -> Color(0xFF16A34A)
+                                        candidate.kind == ChangedFileKind.DELETED -> Color(0xFFDC2626)
+                                        else -> MaterialTheme.colorScheme.primary
+                                    },
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = candidate.relativePath.substringAfterLast('/'),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = candidate.relativePath,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (candidate.addedLines > 0 || candidate.deletedLines > 0) {
+                                    Text(
+                                        text = "+${candidate.addedLines} -${candidate.deletedLines}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

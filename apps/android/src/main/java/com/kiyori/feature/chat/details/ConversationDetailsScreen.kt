@@ -177,6 +177,7 @@ fun ConversationDetailsScreen(
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
     codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)? = null,
+    diffEditorSlot: (@Composable (fileName: String, diffCode: String, diffRowsEncoded: List<String>, modifier: Modifier) -> Unit)? = null,
 ) = key(chatId ?: audit?.chatId) {
     // 备注、消息草稿、搜索、导出弹窗和未完成的读操作必须随所属对话一并离开组合。
     val tabs = ConversationDetailsTab.entries
@@ -464,6 +465,7 @@ fun ConversationDetailsScreen(
                                     onOpenWorkspace = onOpenWorkspace,
                                     onSwitchWorkspace = onSwitchWorkspace,
                                     codeEditorSlot = codeEditorSlot,
+                                    diffEditorSlot = diffEditorSlot,
                                 )
                             ConversationDetailsTab.CONVERSATION ->
                                 AuditConversation(

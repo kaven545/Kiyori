@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
@@ -70,6 +72,8 @@ internal fun WebSessionMinimizedIndicator(
     onCancelBrowserDownload: (String) -> Unit,
     idleIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Filled.Language,
     accentColor: Color? = null,
+    agentBackgroundActive: Boolean = false,
+    agentCapturingScreenshot: Boolean = false,
 ) {
     val dragModifier =
         Modifier.pointerInput(onDragBy) {
@@ -269,8 +273,14 @@ internal fun WebSessionMinimizedIndicator(
                         )
                     }
                     .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = 0.35f),
+                        width = if (agentBackgroundActive || agentCapturingScreenshot) 2.dp else 1.dp,
+                        color = if (agentCapturingScreenshot) {
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.88f)
+                        } else if (agentBackgroundActive) {
+                            primaryColor.copy(alpha = 0.82f)
+                        } else {
+                            Color.White.copy(alpha = 0.35f)
+                        },
                         shape = CircleShape
                     ),
             contentAlignment = Alignment.Center
@@ -284,6 +294,25 @@ internal fun WebSessionMinimizedIndicator(
                         .offset { IntOffset(0, bobbingDp.dp.roundToPx()) }
                         .rotate(wiggleDeg)
             )
+            if (agentBackgroundActive || agentCapturingScreenshot) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (agentCapturingScreenshot) MaterialTheme.colorScheme.tertiary else primaryColor,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                ) {
+                    Box(
+                        modifier = Modifier.size(18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (agentCapturingScreenshot) Icons.Outlined.CameraAlt else Icons.Outlined.AutoAwesome,
+                            contentDescription = if (agentCapturingScreenshot) "AI 正在后台截屏" else "AI 正在后台操作浏览器",
+                            tint = if (agentCapturingScreenshot) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                }
+            }
             if (activeDownloadCount > 0 || hasFailedDownloads) {
                 Surface(
                     shape = CircleShape,

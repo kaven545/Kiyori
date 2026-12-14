@@ -517,6 +517,7 @@ class PhoneAgent(
         } else null
 
         val pausedMutable = isPausedFlow as? MutableStateFlow<Boolean>
+        var userCancelled = false
 
         try {
             // 主屏任务才隐藏主屏聊天悬浮窗；虚拟屏任务绝不干扰用户主屏界面。
@@ -562,6 +563,7 @@ class PhoneAgent(
                     },
                     onSupplement = { supplement -> enqueueUserSupplement(supplement) },
                     onExit = {
+                        userCancelled = true
                         taskLogId?.let { id ->
                             taskLogStore?.appendControlEvent(id, "Cancel", "用户停止了虚拟屏自动化任务")
                         }
@@ -578,6 +580,7 @@ class PhoneAgent(
                     totalSteps = config.maxSteps,
                     initialStatus = initialTitle,
                     onCancel = {
+                        userCancelled = true
                         taskLogId?.let { id ->
                             taskLogStore?.appendControlEvent(id, "Cancel", "用户停止了自动化任务")
                         }
@@ -725,6 +728,24 @@ class PhoneAgent(
             if (isMainScreenAgent) {
                 floatingService?.setFloatingWindowVisible(true)
                 floatingService?.setStatusIndicatorVisible(false)
+                // 主屏外部应用操作结束后，若用户未主动接管取消且 Kiyori 不在前台，自动切回 Kiyori 对话页，
+                // 避免用户停留在外部应用不知道 Agent 已完成或需要回复。
+                if (!userCancelled && !com.kiyori.platform.lifecycle.KiyoriActivityLifecycle.isAppInForeground()) {
+                    try {
+                        val returnIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+                            addFlags(
+                                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                    android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+                            )
+                        }
+                        if (returnIntent != null) {
+                            context.startActivity(returnIntent)
+                        }
+                    } catch (error: Exception) {
+                        AppLogger.w("PhoneAgent", "[$agentId] Failed to return to Kiyori foreground after task", error)
+                    }
+                }
             } else {
                 clearAgentIndicators(context, agentId)
             }

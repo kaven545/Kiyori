@@ -1,6 +1,8 @@
 package com.kiyori.runtime.browser.browser
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -80,6 +82,107 @@ internal object BrowserSurfaceCapture {
             completed.getAndSet(null)?.recycle()
         }
     }
+
+    /**
+     * 后台悬浮球（BrowserBackgroundAnchor）零打断离屏帧捕获：
+     * WebView 已挂载在后台锚点并保持真实视口尺寸，等待最新视觉帧提交后直接按视口偏移绘制，
+     * 全程不切换 Activity、不抢占用户前台页面。
+     */
+    suspend fun captureBackground(
+        webView: WebView,
+        region: Rect? = null,
+        validate: () -> Unit = {},
+    ): Bitmap {
+        val completed = AtomicReference<Bitmap?>()
+        try {
+            val result = withTimeoutOrNull(10_000L) {
+                withContext(Dispatchers.Main.immediate) {
+                    check(webView.isAttachedToWindow && webView.width > 0 && webView.height > 0) {
+                        "Background browser anchor is not attached or has empty viewport"
+                    }
+                    validate()
+                    awaitBackgroundFrame(webView, validate)
+                    validate()
+                    val viewportWidth = webView.width
+                    val viewportHeight = webView.height
+                    val target = if (region != null) {
+                        Rect(
+                            region.left.coerceIn(0, viewportWidth),
+                            region.top.coerceIn(0, viewportHeight),
+                            region.right.coerceIn(0, viewportWidth),
+                            region.bottom.coerceIn(0, viewportHeight),
+                        )
+                    } else {
+                        Rect(0, 0, viewportWidth, viewportHeight)
+                    }
+                    check(target.width() > 0 && target.height() > 0) { "Background screenshot target region is empty" }
+                    val bitmap = Bitmap.createBitmap(target.width(), target.height(), Bitmap.Config.ARGB_8888)
+                    try {
+                        val canvas = Canvas(bitmap)
+                        canvas.drawColor(Color.WHITE)
+                        canvas.translate(-(webView.scrollX + target.left).toFloat(), -(webView.scrollY + target.top).toFloat())
+                        webView.draw(canvas)
+                        completed.set(bitmap)
+                        bitmap
+                    } catch (error: Throwable) {
+                        bitmap.recycle()
+                        throw error
+                    }
+                }
+            } ?: error("Background browser render capture timed out after 10 seconds")
+            completed.compareAndSet(result, null)
+            return result
+        } finally {
+            completed.getAndSet(null)?.recycle()
+        }
+    }
+
+    /** 采样检测截屏是否为纯单色空帧（例如受保护视频/WebGL 独立 Surface 场景）。 */
+    internal fun isLikelyUniformBlank(bitmap: Bitmap): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return true
+        val sampleCols = 6
+        val sampleRows = 6
+        val firstPixel = bitmap.getPixel(w / 2, h / 2)
+        for (r in 1..sampleRows) {
+            val y = (h * r / (sampleRows + 1)).coerceIn(0, h - 1)
+            for (c in 1..sampleCols) {
+                val x = (w * c / (sampleCols + 1)).coerceIn(0, w - 1)
+                if (bitmap.getPixel(x, y) != firstPixel) return false
+            }
+        }
+        return true
+    }
+
+    private suspend fun awaitBackgroundFrame(view: WebView, validate: () -> Unit) =
+        suspendCancellableCoroutine<Unit> { continuation ->
+            var finished = false
+            fun complete() {
+                if (finished) return
+                finished = true
+                if (!continuation.isActive) return
+                try {
+                    validate()
+                    continuation.resume(Unit)
+                } catch (error: Exception) {
+                    continuation.resumeWithException(error)
+                }
+            }
+            continuation.invokeOnCancellation { finished = true }
+            try {
+                view.postVisualStateCallback(System.nanoTime(), object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (finished || !continuation.isActive) return
+                        view.postOnAnimation { complete() }
+                    }
+                })
+                view.invalidate()
+            } catch (error: Exception) {
+                finished = true
+                if (continuation.isActive) continuation.resumeWithException(error)
+            }
+        }
 
     internal fun checkPresentation(view: WebView, window: Window) {
         check(Looper.myLooper() == Looper.getMainLooper())

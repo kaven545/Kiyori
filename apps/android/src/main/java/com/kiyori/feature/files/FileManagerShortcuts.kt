@@ -78,12 +78,15 @@ fun requestFileManagerShortcut(context: Context, entry: FileManagerStorageEntry)
 suspend fun resolveFileManagerShortcut(context: Context, id: String): FileManagerStorageEntry? {
     val api = ApiPreferences.getInstance(context)
     val settings = FileManagerPreferences.getInstance(context).current
-    val workspacePath = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-        .resolve("Kiyori/workspace").absolutePath
+    val workspacePath = runCatching {
+        com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.roots(context).android
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+        ?: android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            .resolve("Kiyori/workspace").absolutePath
     val entries = defaultFileManagerStorageEntries(workspacePath) + api.fileBookmarksFlow.first().map {
         FileManagerStorageEntry(it.name, it.path, it.environment, fileBookmark = it, category = "书签")
     } + api.fileWorkspacesFlow.first().map {
-        FileManagerStorageEntry(it.name, it.path, it.environment, fileBookmark = it, category = "工作区")
+        FileManagerStorageEntry(it.name, it.path, it.environment, fileBookmark = it, category = "书签", legacyWorkspace = true)
     } + api.fileNetworksFlow.first().map {
         FileManagerStorageEntry(it.name, "/", "network:${it.id}", category = "网络", network = it)
     }

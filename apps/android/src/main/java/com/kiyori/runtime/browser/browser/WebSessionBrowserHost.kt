@@ -230,6 +230,9 @@ internal class WebSessionBrowserHost(
     private val indicatorHandler = Handler(Looper.getMainLooper())
     private var indicatorCloseState = BrowserMinimizedIndicatorCloseState()
     private var indicatorCloseHideRunnable: Runnable? = null
+    private var agentBackgroundActive by mutableStateOf(false)
+    private var agentCapturingScreenshot by mutableStateOf(false)
+    private var agentPulseClearRunnable: Runnable? = null
 
     private var appPresentationActive by mutableStateOf(false)
     private var hostState by mutableStateOf(WebSessionBrowserHostState())
@@ -245,7 +248,31 @@ internal class WebSessionBrowserHost(
         requestPresentationTarget(BrowserPresentationTarget.BACKGROUND_ANCHOR)
     }
 
+    fun setAgentBackgroundActivity(active: Boolean, capturingScreenshot: Boolean = false) {
+        agentPulseClearRunnable?.let(indicatorHandler::removeCallbacks)
+        agentPulseClearRunnable = null
+        agentBackgroundActive = active
+        agentCapturingScreenshot = capturingScreenshot
+    }
+
+    fun pulseAgentBackgroundActivity(durationMillis: Long = 2_400L) {
+        agentPulseClearRunnable?.let(indicatorHandler::removeCallbacks)
+        agentBackgroundActive = true
+        val clear = Runnable {
+            agentPulseClearRunnable = null
+            if (!agentCapturingScreenshot) {
+                agentBackgroundActive = false
+            }
+        }
+        agentPulseClearRunnable = clear
+        indicatorHandler.postDelayed(clear, durationMillis)
+    }
+
     fun destroy() {
+        agentPulseClearRunnable?.let(indicatorHandler::removeCallbacks)
+        agentPulseClearRunnable = null
+        agentBackgroundActive = false
+        agentCapturingScreenshot = false
         browserOperationScope.cancel()
         exitAdMarking()
         hideTextSelectionActionsOverlay()
@@ -2411,6 +2438,8 @@ internal class WebSessionBrowserHost(
                             onLongPressGestureFinished = ::finishIndicatorLongPressGesture,
                             onConfirmBrowserDownload = callbacks::onConfirmBrowserDownload,
                             onCancelBrowserDownload = callbacks::onCancelBrowserDownload,
+                            agentBackgroundActive = agentBackgroundActive,
+                            agentCapturingScreenshot = agentCapturingScreenshot,
                         )
                     }
                 }

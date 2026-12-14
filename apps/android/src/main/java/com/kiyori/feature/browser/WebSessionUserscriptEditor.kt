@@ -227,7 +227,8 @@ internal fun WebSessionUserscriptEditorPage(
                         },
                         readOnly = editor.isFormatting || editor.isApplying,
                         showSymbolBar = imeVisible,
-                        symbolBarHeight = 36.dp,
+                        symbolBarHeight = 38.dp,
+                        showScrollHandle = true,
                         editorRef = { value -> nativeEditor = value },
                         modifier = Modifier.weight(1f),
                     )
