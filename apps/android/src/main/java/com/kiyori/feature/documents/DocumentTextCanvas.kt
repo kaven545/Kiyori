@@ -89,7 +89,8 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
         CodeEditor(document.text, LanguageDetector.detectLanguage(document.name), workspace::update,
             modifier = modifier, readOnly = readOnly || workspace.busy, softWrap = workspace.softWrap,
             showLineNumbers = workspace.editorPreferences.lineNumbers,
-            showSymbolBar = !readOnly && !workspace.busy,
+            // 符号快捷条由 DocumentViewerScreen Shell 唯一持有，避免编辑态底部叠加两条重复横向工具条。
+            showSymbolBar = false,
             showScrollHandle = true,
             fontSizeSp = workspace.editorPreferences.fontSize, enableCompletion = false,
             editorRef = onEditor, onInteractionStateChanged = onInteraction,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -141,12 +142,44 @@ private enum class ConversationDetailsTab {
     WORKBENCH, CHANGES, CONVERSATION, AUDIT,
 }
 
-private enum class AuditCategoryFilter(val labelRes: Int) {
-    ALL(R.string.agent_center_all),
-    TOOL(R.string.audit_filter_tools),
-    MESSAGE(R.string.audit_filter_messages),
-    PROVIDER(R.string.audit_filter_model),
-    ERROR(R.string.audit_filter_errors),
+private enum class AuditCategoryFilter {
+    ALL,
+    TOOL,
+    PROVIDER,
+    MESSAGE,
+    ERROR,
+    COMPACTION,
+    BRANCH,
+    HOOK,
+    USER_NOTE,
+    SYSTEM,
+}
+
+@Composable
+private fun AuditCategoryFilter.labelText(): String = when (this) {
+    AuditCategoryFilter.ALL -> stringResource(R.string.agent_center_all)
+    AuditCategoryFilter.TOOL -> stringResource(R.string.audit_filter_tools)
+    AuditCategoryFilter.PROVIDER -> stringResource(R.string.audit_filter_model)
+    AuditCategoryFilter.MESSAGE -> stringResource(R.string.audit_filter_messages)
+    AuditCategoryFilter.ERROR -> stringResource(R.string.audit_filter_errors)
+    AuditCategoryFilter.COMPACTION -> "压缩"
+    AuditCategoryFilter.BRANCH -> "分支"
+    AuditCategoryFilter.HOOK -> "钩子"
+    AuditCategoryFilter.USER_NOTE -> "备注"
+    AuditCategoryFilter.SYSTEM -> "系统"
+}
+
+private fun ConversationAuditEventEntity.matchesAuditFilter(filter: AuditCategoryFilter): Boolean = when (filter) {
+    AuditCategoryFilter.ALL -> true
+    AuditCategoryFilter.TOOL -> category == "TOOL"
+    AuditCategoryFilter.PROVIDER -> category == "PROVIDER"
+    AuditCategoryFilter.MESSAGE -> category in setOf("MESSAGE", "REVISION", "SESSION")
+    AuditCategoryFilter.ERROR -> category == "ERROR" || terminalState in setOf("FAILED", "INTERRUPTED")
+    AuditCategoryFilter.COMPACTION -> category == "COMPACTION"
+    AuditCategoryFilter.BRANCH -> category in setOf("BRANCH", "VARIANT")
+    AuditCategoryFilter.HOOK -> category == "HOOK"
+    AuditCategoryFilter.USER_NOTE -> category == "USER_NOTE"
+    AuditCategoryFilter.SYSTEM -> category in setOf("INTEGRITY", "RECOVERY", "DELETION", "IMPORT_EXPORT")
 }
 
 @Composable
@@ -239,13 +272,112 @@ fun ConversationDetailsScreen(
     var latestMessage by rememberSaveable { mutableStateOf(false) }
     val auditWritable = audit != null && !isLoading && loadError == null
 
+    val hasExportableMessages = remember(messages) {
+        messages.any { it.sender == "user" || it.sender == "ai" }
+    }
+
+    val auditToolbarActions: @Composable RowScope.() -> Unit = {
+        IconButton(
+            onClick = { auditSearchVisible = !auditSearchVisible },
+            modifier = Modifier.size(34.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = stringResource(R.string.audit_toggle_search),
+                tint = if (auditSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Box {
+            IconButton(
+                onClick = { auditMenuOpen = true },
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.more),
+                    tint = if (raw) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = auditMenuOpen,
+                onDismissRequest = { auditMenuOpen = false },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier.widthIn(min = 236.dp, max = 280.dp),
+            ) {
+                AuditOverflowMenuItem(
+                    icon = if (raw) Icons.Outlined.History else Icons.Outlined.DataObject,
+                    tone = KiyoriSemanticTone.CYAN,
+                    title = stringResource(
+                        if (raw) R.string.audit_toggle_timeline_view else R.string.audit_toggle_raw_view
+                    ),
+                    subtitle = if (raw) "当前：原始事件视图" else "当前：时间线视图",
+                    onClick = {
+                        auditMenuOpen = false
+                        raw = !raw
+                    },
+                )
+                if (auditWritable) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    AuditOverflowMenuItem(
+                        icon = Icons.Outlined.Info,
+                        tone = KiyoriSemanticTone.BLUE,
+                        title = stringResource(R.string.agent_audit_info),
+                        subtitle = completenessLabel(audit.completenessStatus),
+                        onClick = {
+                            auditMenuOpen = false
+                            auditInfo = true
+                        },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    AuditOverflowMenuItem(
+                        icon = Icons.AutoMirrored.Filled.NoteAdd,
+                        tone = KiyoriSemanticTone.PURPLE,
+                        title = stringResource(R.string.conversation_audit_annotation_content_description),
+                        subtitle = stringResource(R.string.conversation_audit_annotation_title),
+                        onClick = {
+                            auditMenuOpen = false
+                            annotationFailed = false
+                            showAnnotationDialog = true
+                        },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    )
+                    AuditOverflowMenuItem(
+                        icon = Icons.Outlined.FileDownload,
+                        tone = KiyoriSemanticTone.GREEN,
+                        title = stringResource(R.string.conversation_audit_export_content_description),
+                        subtitle = stringResource(R.string.conversation_audit_export_ai_title),
+                        onClick = {
+                            auditMenuOpen = false
+                            showExportDialog = true
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     KiyoriSettingsTheme {
         val surfaces = kiyoriSurfaceColors()
         Surface(modifier = modifier.fillMaxSize(), color = surfaces.groupedPage) {
             Column(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
-                // 顶部极简单行白色/Surface Chrome：返回 + 四页签 + 右侧至多两项上下文动作，释放顶部可视高度
+                // 顶部绝对纯净四等分固定导航栏：仅保留「工作台 / 变更 / 消息 / 审计」四项，切换页签零跳动
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Column(
                         modifier =
@@ -255,158 +387,14 @@ fun ConversationDetailsScreen(
                                 .widthIn(max = 1080.dp)
                                 .fillMaxWidth(),
                     ) {
-                        val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 6.dp, top = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    if (dispatcher != null && systemBackEnabled) dispatcher.onBackPressed() else onClose()
-                                },
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = stringResource(R.string.agent_back_chat),
-                                )
-                            }
-                            Box(Modifier.weight(1f)) {
-                                WorkspaceTabs(
-                                    options = tabs,
-                                    selected = selected,
-                                    label = { tabLabel(it) },
-                                    badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
-                                    compact = true,
-                                    showDivider = false,
-                                ) { selectedKey = it.name }
-                            }
-                            // 「消息」专属操作收拢进顶栏右侧：展开/收起搜索 + 导出当前对话消息
-                            if (selected == ConversationDetailsTab.CONVERSATION) {
-                                val hasExportableMessages = remember(messages) {
-                                    messages.any { it.sender == "user" || it.sender == "ai" }
-                                }
-                                IconButton(
-                                    onClick = { messageSearchVisible = !messageSearchVisible },
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Search,
-                                        contentDescription = stringResource(R.string.agent_message_search),
-                                        tint = if (messageSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showMessageExportDialog = true },
-                                    enabled = hasExportableMessages,
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FileDownload,
-                                        contentDescription = stringResource(R.string.export),
-                                        tint = if (hasExportableMessages) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            // 审计顶栏保持至多 2 个按钮（搜索 + 更多），原始视图切换收纳至更多菜单首项，防止窄屏挤压四页签
-                            if (selected == ConversationDetailsTab.AUDIT) {
-                                IconButton(
-                                    onClick = { auditSearchVisible = !auditSearchVisible },
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Search,
-                                        contentDescription = stringResource(R.string.audit_toggle_search),
-                                        tint = if (auditSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Box {
-                                    IconButton(
-                                        onClick = { auditMenuOpen = true },
-                                        modifier = Modifier.size(38.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.MoreVert,
-                                            stringResource(R.string.more),
-                                            tint = if (raw) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = auditMenuOpen,
-                                        onDismissRequest = { auditMenuOpen = false },
-                                        shape = RoundedCornerShape(16.dp),
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        tonalElevation = 3.dp,
-                                        shadowElevation = 6.dp,
-                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                        modifier = Modifier.widthIn(min = 236.dp, max = 280.dp),
-                                    ) {
-                                        AuditOverflowMenuItem(
-                                            icon = if (raw) Icons.Outlined.History else Icons.Outlined.DataObject,
-                                            tone = KiyoriSemanticTone.CYAN,
-                                            title = stringResource(
-                                                if (raw) R.string.audit_toggle_timeline_view else R.string.audit_toggle_raw_view
-                                            ),
-                                            subtitle = if (raw) "当前：原始事件视图" else "当前：时间线视图",
-                                            onClick = {
-                                                auditMenuOpen = false
-                                                raw = !raw
-                                            },
-                                        )
-                                        if (auditWritable) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 12.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                            )
-                                            AuditOverflowMenuItem(
-                                                icon = Icons.Outlined.Info,
-                                                tone = KiyoriSemanticTone.BLUE,
-                                                title = stringResource(R.string.agent_audit_info),
-                                                subtitle = completenessLabel(audit.completenessStatus),
-                                                onClick = {
-                                                    auditMenuOpen = false
-                                                    auditInfo = true
-                                                },
-                                            )
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 12.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                            )
-                                            AuditOverflowMenuItem(
-                                                icon = Icons.AutoMirrored.Filled.NoteAdd,
-                                                tone = KiyoriSemanticTone.PURPLE,
-                                                title = stringResource(R.string.conversation_audit_annotation_content_description),
-                                                subtitle = stringResource(R.string.conversation_audit_annotation_title),
-                                                onClick = {
-                                                    auditMenuOpen = false
-                                                    annotationFailed = false
-                                                    showAnnotationDialog = true
-                                                },
-                                            )
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 12.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                            )
-                                            AuditOverflowMenuItem(
-                                                icon = Icons.Outlined.FileDownload,
-                                                tone = KiyoriSemanticTone.GREEN,
-                                                title = stringResource(R.string.conversation_audit_export_content_description),
-                                                subtitle = stringResource(R.string.conversation_audit_export_ai_title),
-                                                onClick = {
-                                                    auditMenuOpen = false
-                                                    showExportDialog = true
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                        WorkspaceTabs(
+                            options = tabs,
+                            selected = selected,
+                            label = { tabLabel(it) },
+                            badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
+                            compact = false,
+                            showDivider = true,
+                        ) { selectedKey = it.name }
                     }
                 }
 
@@ -479,6 +467,9 @@ fun ConversationDetailsScreen(
                                     showLatest = latestMessage,
                                     latestShown = { latestMessage = false },
                                     showSearchBar = messageSearchVisible,
+                                    onToggleSearch = { messageSearchVisible = !messageSearchVisible },
+                                    canExport = hasExportableMessages,
+                                    onOpenExport = { showMessageExportDialog = true },
                                     modifier = Modifier.weight(1f),
                                 )
                             ConversationDetailsTab.AUDIT ->
@@ -489,6 +480,8 @@ fun ConversationDetailsScreen(
                                         isLoadingOlderEvents = isLoadingOlderEvents,
                                         onLoadOlderEvents = onLoadOlderEvents,
                                         showSearchBar = auditSearchVisible,
+                                        onSwitchToTimeline = { raw = false },
+                                        toolbarActions = auditToolbarActions,
                                         systemBackEnabled = childBack,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -501,6 +494,7 @@ fun ConversationDetailsScreen(
                                         onLoadPayloads = onLoadPayloads,
                                         onSearchEvents = onSearchEvents,
                                         showSearchBar = auditSearchVisible,
+                                        toolbarActions = auditToolbarActions,
                                         systemBackEnabled = childBack,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -692,6 +686,8 @@ internal fun AuditSectionToolbar(
     showSearch: Boolean = true,
     sortDescending: Boolean? = null,
     onToggleSortOrder: (() -> Unit)? = null,
+    leadingBadge: (@Composable () -> Unit)? = null,
+    trailingActions: (@Composable RowScope.() -> Unit)? = null,
     filters: (@Composable () -> Unit)? = null,
 ) {
     Column(
@@ -707,8 +703,11 @@ internal fun AuditSectionToolbar(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (leadingBadge != null) {
+                leadingBadge()
+            }
             if (matchingCount == null) {
                 LinearProgressIndicator(Modifier.width(72.dp))
                 Spacer(Modifier.weight(1f))
@@ -749,6 +748,7 @@ internal fun AuditSectionToolbar(
                     modifier = Modifier.size(18.dp),
                 )
             }
+            trailingActions?.invoke(this)
         }
     }
 }
@@ -819,6 +819,7 @@ private fun AuditTimeline(
     onLoadPayloads: suspend (eventId: String) -> List<ConversationAuditLoadedPayload>,
     onSearchEvents: suspend (String, Long?) -> ConversationAuditSearchPage,
     showSearchBar: Boolean,
+    toolbarActions: @Composable RowScope.() -> Unit,
     systemBackEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -835,26 +836,26 @@ private fun AuditTimeline(
             events
         }
     val categoryCounts = remember(baseEvents) {
-        mapOf(
-            AuditCategoryFilter.ALL to baseEvents.size,
-            AuditCategoryFilter.TOOL to baseEvents.count { it.category == "TOOL" },
-            AuditCategoryFilter.MESSAGE to baseEvents.count { it.category in setOf("MESSAGE", "REVISION", "SESSION") },
-            AuditCategoryFilter.PROVIDER to baseEvents.count { it.category in setOf("PROVIDER", "VARIANT", "HOOK") },
-            AuditCategoryFilter.ERROR to baseEvents.count {
-                it.category == "ERROR" || it.terminalState in setOf("FAILED", "INTERRUPTED")
-            },
+        AuditCategoryFilter.entries.associateWith { filter ->
+            baseEvents.count { it.matchesAuditFilter(filter) }
+        }
+    }
+    val visibleFilters = remember(categoryCounts, categoryFilter) {
+        val core = setOf(
+            AuditCategoryFilter.ALL,
+            AuditCategoryFilter.TOOL,
+            AuditCategoryFilter.PROVIDER,
+            AuditCategoryFilter.MESSAGE,
+            AuditCategoryFilter.ERROR,
         )
+        AuditCategoryFilter.entries.filter { filter ->
+            filter in core || filter == categoryFilter || (categoryCounts[filter] ?: 0) > 0
+        }
     }
     val filteredAsc =
         remember(baseEvents, categoryFilter) {
-            when (categoryFilter) {
-                AuditCategoryFilter.ALL -> baseEvents
-                AuditCategoryFilter.TOOL -> baseEvents.filter { it.category == "TOOL" }
-                AuditCategoryFilter.MESSAGE -> baseEvents.filter { it.category in setOf("MESSAGE", "REVISION", "SESSION") }
-                AuditCategoryFilter.PROVIDER -> baseEvents.filter { it.category in setOf("PROVIDER", "VARIANT", "HOOK") }
-                AuditCategoryFilter.ERROR ->
-                    baseEvents.filter { it.category == "ERROR" || it.terminalState in setOf("FAILED", "INTERRUPTED") }
-            }
+            if (categoryFilter == AuditCategoryFilter.ALL) baseEvents
+            else baseEvents.filter { it.matchesAuditFilter(categoryFilter) }
         }
     val filtered = remember(filteredAsc, sortDescending) {
         if (sortDescending) filteredAsc.asReversed() else filteredAsc
@@ -975,18 +976,19 @@ private fun AuditTimeline(
                     },
                     filters = {
                         WorkspaceHorizontalFilters(
-                            options = AuditCategoryFilter.entries,
+                            options = visibleFilters,
                             selected = categoryFilter,
                             label = { filter ->
                                 val count = categoryCounts[filter] ?: 0
-                                if (count > 0) "${stringResource(filter.labelRes)} ($count)"
-                                else stringResource(filter.labelRes)
+                                val text = filter.labelText()
+                                if (count > 0) "$text ($count)" else text
                             },
                         ) {
                             categoryFilter = it
                             expandedEventIds = emptySet()
                         }
                     },
+                    trailingActions = toolbarActions,
                     matchingCount = filtered.size,
                     totalCount = if (searching) search.scannedCount else events.size,
                     loadedOnly = !searching,
@@ -1206,6 +1208,12 @@ private fun AuditEventRow(
                     color = scheme.onSurfaceVariant,
                 )
             }
+            if (expanded) {
+                WorkspaceCopyButton(
+                    textToCopy = event.summary,
+                    contentDescription = stringResource(R.string.copy),
+                )
+            }
             Surface(
                 shape = KiyoriUiShapes.small,
                 color = scheme.surfaceContainerLow,
@@ -1379,6 +1387,8 @@ private fun AuditRaw(
     isLoadingOlderEvents: Boolean,
     onLoadOlderEvents: () -> Unit,
     showSearchBar: Boolean,
+    onSwitchToTimeline: () -> Unit,
+    toolbarActions: @Composable RowScope.() -> Unit,
     systemBackEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -1426,6 +1436,22 @@ private fun AuditRaw(
                     totalCount = events.size,
                     loadedOnly = true,
                     showSearch = showSearchBar,
+                    leadingBadge = {
+                        Surface(
+                            onClick = onSwitchToTimeline,
+                            shape = KiyoriUiShapes.pill,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        ) {
+                            Text(
+                                text = "原始 JSON",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                    },
+                    trailingActions = toolbarActions,
                     sortDescending = sortDescending,
                     onToggleSortOrder = {
                         sortDescending = !sortDescending

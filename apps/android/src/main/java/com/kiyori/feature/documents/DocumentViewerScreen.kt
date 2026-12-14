@@ -6,6 +6,7 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +22,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -565,6 +568,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         },
         readingPaper = paper.takeIf { novel },
         floatingOffice = floatingOffice,
+        imeAwareBottom = mode == DocumentViewerMode.EDIT && document.kind != DocumentKind.DOCX,
         hideStatusBar = (novel && mode == DocumentViewerMode.READ && workspace.editorPreferences.novel.hideStatusBar) || (immersiveOffice && !chromeVisible),
         hideNavigationBar = novel && mode == DocumentViewerMode.READ && workspace.editorPreferences.novel.hideNavigationBar,
         topBar = {
@@ -584,7 +588,13 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     } }
                     mode == DocumentViewerMode.EDIT && document.kind == DocumentKind.DOCX -> null
                     mode == DocumentViewerMode.EDIT -> { {
-                        DocumentViewerEditorIdentity(document, interaction)
+                        DocumentViewerEditorIdentity(
+                            document = document,
+                            interaction = interaction,
+                            softWrap = workspace.softWrap,
+                            onToggleSoftWrap = { workspace.setReadingPreferences(wrap = !workspace.softWrap) },
+                            onGoToLine = { goToLine = true },
+                        )
                     } }
                     documentViewerHasSheetTabs(document.kind) && mode == DocumentViewerMode.PREVIEW -> { {
                         DocumentViewerPartTabs(navigation.snapshot) { notice = it }
@@ -643,6 +653,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             ) else DocumentViewerBottomChrome(
                 documentViewerBottomItems(capabilities, mode), onAction, { notice = it },
                 floating = floatingOffice,
+                hideMainBarOnIme = mode == DocumentViewerMode.EDIT && document.kind != DocumentKind.DOCX,
                 contextRow = when (documentViewerContextRow(document.kind, mode, narrating = narration.state.active)) {
                     DocumentViewerContextRow.CHAPTER -> { {
                         if (novel) DocumentNovelProgressRow(workspace, sections, readingScroll,
@@ -651,7 +662,18 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                             readingScroll, workspace::selectSection)
                     } }
                     DocumentViewerContextRow.EDIT_TOOLS -> { {
-                        if (workspace.editorPreferences.symbolBar) DocumentViewerSymbols(enabled = !busy && editor != null) { editor?.insertSymbol(it) }
+                        if (workspace.editorPreferences.symbolBar) {
+                            DocumentViewerEditQuickBar(
+                                enabled = !busy && editor != null,
+                                isMarkdown = document.kind == DocumentKind.MARKDOWN,
+                                canUndo = capabilities.canUndo && !busy,
+                                canRedo = capabilities.canRedo && !busy,
+                                onUndo = workspace::undoEdit,
+                                onRedo = workspace::redoEdit,
+                                onHideKeyboard = { keyboard?.hide(); editor?.clearFocus() },
+                                onSymbol = { editor?.insertSymbol(it) },
+                            )
+                        }
                     } }
                     DocumentViewerContextRow.OFFICE_EDIT -> null
                     DocumentViewerContextRow.NARRATION -> { {
@@ -1383,26 +1405,209 @@ private fun DocumentViewerNarrationRow(state: DocumentNarrationState, onPause: (
 }
 
 @Composable
-private fun DocumentViewerEditorIdentity(document: WorkspaceDocument, interaction: EditorInteractionState) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text((if (document.dirty) "* " else "") + document.name, Modifier.weight(1f), maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-        Text("行 ${interaction.cursorLine} · 列 ${interaction.cursorColumn}" +
-            (if (interaction.selectionCharacters > 0) " · 已选 ${interaction.selectionCharacters} 字符" else "") + " · UTF-8",
-            Modifier.padding(start = 8.dp).widthIn(max = 220.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun DocumentViewerEditorIdentity(
+    document: WorkspaceDocument,
+    interaction: EditorInteractionState,
+    softWrap: Boolean,
+    onToggleSoftWrap: () -> Unit,
+    onGoToLine: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (document.dirty) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                }
+                Text(
+                    text = document.name,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (interaction.selectionCharacters > 0) {
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                    ) {
+                        Text(
+                            text = "已选 ${interaction.selectionCharacters}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = "${interaction.cursorLine}:${interaction.cursorColumn}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(KiyoriUiShapes.extraSmall)
+                        .clickable(onClick = onGoToLine)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+                Text(
+                    text = if (softWrap) "换行" else "不换行",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (softWrap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(KiyoriUiShapes.extraSmall)
+                        .clickable(onClick = onToggleSoftWrap)
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+                Text(
+                    text = "UTF-8",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
     }
 }
 
-/** 符号由 Shell 持有，避免编辑器内再叠一层工具条。视觉按键缩至 32dp，命中区保留 40×48dp。 */
+private val MARKDOWN_QUICK_SYMBOLS = listOf(
+    "#", "*", "`", "-", ">", "[", "]", "(", ")", "_", "~", "|", ":", "\"", "'", "/", "\\", "{", "}", "=", "+",
+)
+
+/**
+ * 文本编辑模式唯一底部快捷条（由 Shell 独家持有，彻底消除编辑器内/外双符号条重叠）：
+ * 左侧固定高频编辑动作（Tab / 撤销 / 重做 / 收起键盘），右侧流畅横向滑动符号胶囊；
+ * 软键盘弹起时底部五格导航自动让位，仅保留此 42dp 紧贴键盘上方，最大化编辑视野。
+ */
 @Composable
-private fun DocumentViewerSymbols(enabled: Boolean, onSymbol: (String) -> Unit) {
-    LazyRow(Modifier.fillMaxWidth().height(48.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
-        items(EDITOR_QUICK_SYMBOLS) { symbol ->
-            Box(Modifier.width(40.dp).fillMaxHeight().clickable(enabled = enabled) { onSymbol(symbol) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(32.dp).clip(KiyoriUiShapes.small)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, KiyoriUiShapes.small), contentAlignment = Alignment.Center) {
-                    Text(symbol, style = MaterialTheme.typography.bodyMedium)
+private fun DocumentViewerEditQuickBar(
+    enabled: Boolean,
+    isMarkdown: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onHideKeyboard: () -> Unit,
+    onSymbol: (String) -> Unit,
+) {
+    val symbols = remember(isMarkdown) {
+        if (isMarkdown) MARKDOWN_QUICK_SYMBOLS else EDITOR_QUICK_SYMBOLS
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // 左侧固定高频快捷动作
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Surface(
+                        onClick = { onSymbol("    ") },
+                        enabled = enabled,
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "TAB",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onUndo,
+                        enabled = canUndo,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Undo,
+                            contentDescription = "撤销",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onRedo,
+                        enabled = canRedo,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Redo,
+                            contentDescription = "重做",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                VerticalDivider(
+                    modifier = Modifier.height(20.dp).padding(horizontal = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                )
+                // 右侧横向可滑快捷符号胶囊
+                LazyRow(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(symbols) { symbol ->
+                        Surface(
+                            onClick = { onSymbol(symbol) },
+                            enabled = enabled,
+                            shape = KiyoriUiShapes.small,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            modifier = Modifier.widthIn(min = 34.dp).height(30.dp),
+                        ) {
+                            Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = symbol,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                                )
+                            }
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onHideKeyboard,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardHide,
+                        contentDescription = "收起键盘",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }

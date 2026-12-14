@@ -16,11 +16,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Summarize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +52,7 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriStatusBadge
@@ -66,6 +71,9 @@ internal fun AuditConversation(
     showLatest: Boolean,
     latestShown: () -> Unit,
     showSearchBar: Boolean = false,
+    onToggleSearch: (() -> Unit)? = null,
+    canExport: Boolean = false,
+    onOpenExport: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -91,12 +99,37 @@ internal fun AuditConversation(
     val surfaces = kiyoriSurfaceColors()
     val visibleMessages =
         remember(messages) {
-            messages.filter { message -> message.sender == "user" || message.sender == "ai" }
+            messages.filter { message ->
+                message.sender == "user" || message.sender == "ai" || message.sender == "summary"
+            }
         }
+    val userMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "user" } }
+    val aiMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "ai" } }
+    val toolMessageCount = remember(visibleMessages) {
+        visibleMessages.count {
+            ChatMarkupRegex.containsToolTag(it.content) || ChatMarkupRegex.containsToolResultTag(it.content)
+        }
+    }
+    val summaryMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "summary" } }
+    val filterOptions = remember(toolMessageCount, summaryMessageCount, speaker) {
+        buildList {
+            add("")
+            add("user")
+            add("ai")
+            if (toolMessageCount > 0 || speaker == "tool") add("tool")
+            if (summaryMessageCount > 0 || speaker == "summary") add("summary")
+        }
+    }
     val normalized = query.trim()
     val bySpeaker =
         remember(visibleMessages, speaker) {
-            if (speaker.isEmpty()) visibleMessages else visibleMessages.filter { it.sender == speaker }
+            when (speaker) {
+                "" -> visibleMessages
+                "tool" -> visibleMessages.filter {
+                    ChatMarkupRegex.containsToolTag(it.content) || ChatMarkupRegex.containsToolResultTag(it.content)
+                }
+                else -> visibleMessages.filter { it.sender == speaker }
+            }
         }
     // 大段正文不在 UI 线程逐键扫全表。切换查询或对话会取消旧扫描，等待期间不显示旧匹配数或“无结果”。
     val filtered =
@@ -125,8 +158,6 @@ internal fun AuditConversation(
     val displayedMessages = remember(filtered, sortDescending) {
         filtered?.let { list -> if (sortDescending) list.asReversed() else list }
     }
-    val userMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "user" } }
-    val aiMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "ai" } }
 
     // 只有点概览中的最新消息才重置过滤并定位；普通换页保留各自位置。
     LaunchedEffect(showLatest, visibleMessages.lastOrNull()?.timestamp) {
@@ -172,20 +203,49 @@ internal fun AuditConversation(
                     showSearch = showSearchBar,
                     filters = {
                         WorkspaceHorizontalFilters(
-                            options = listOf("", "user", "ai"),
+                            options = filterOptions,
                             selected = speaker,
                             label = { role ->
-                                stringResource(
-                                    when (role) {
-                                        "user" -> R.string.conversation_audit_speaker_user
-                                        "ai" -> R.string.chat_sender_ai
-                                        else -> R.string.agent_center_all
-                                    },
-                                )
+                                when (role) {
+                                    "user" -> "${stringResource(R.string.conversation_audit_speaker_user)} ($userMessageCount)"
+                                    "ai" -> "${stringResource(R.string.chat_sender_ai)} ($aiMessageCount)"
+                                    "tool" -> "含工具 ($toolMessageCount)"
+                                    "summary" -> "摘要 ($summaryMessageCount)"
+                                    else -> "${stringResource(R.string.agent_center_all)} (${visibleMessages.size})"
+                                }
                             },
                         ) {
                             speaker = it
                             resetMatches()
+                        }
+                    },
+                    trailingActions = {
+                        if (onToggleSearch != null) {
+                            IconButton(
+                                onClick = onToggleSearch,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = stringResource(R.string.agent_message_search),
+                                    tint = if (showSearchBar || query.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        if (onOpenExport != null) {
+                            IconButton(
+                                onClick = onOpenExport,
+                                enabled = canExport,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FileDownload,
+                                    contentDescription = stringResource(R.string.export),
+                                    tint = if (canExport) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     },
                     matchingCount = displayedMessages?.size,
@@ -305,9 +365,11 @@ internal fun AuditConversation(
 }
 
 @Composable
-internal fun messageAuthor(message: ChatMessage): String =
-    if (message.sender == "user") stringResource(R.string.conversation_audit_speaker_user)
-    else message.roleName.ifBlank { stringResource(R.string.chat_sender_ai) }
+internal fun messageAuthor(message: ChatMessage): String = when (message.sender) {
+    "user" -> stringResource(R.string.conversation_audit_speaker_user)
+    "summary" -> "上下文摘要"
+    else -> message.roleName.ifBlank { stringResource(R.string.chat_sender_ai) }
+}
 
 /** 折叠状态也展示命中处。截取范围不拆开 UTF-16 代理对，正文与保存快照不受截取影响。 */
 internal fun messageExcerpt(text: String, query: String): String {
@@ -335,14 +397,23 @@ private fun AuditMessageRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val user = message.sender == "user"
+    val isSummary = message.sender == "summary"
     val author = messageAuthor(message)
     WorkspaceExpandableRow(
         expanded = expanded,
         toggle = onClick,
         header = {
             WorkspaceGlyph(
-                icon = if (user) Icons.Outlined.Person else Icons.Outlined.AutoAwesome,
-                tone = if (user) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.PURPLE,
+                icon = when {
+                    user -> Icons.Outlined.Person
+                    isSummary -> Icons.Outlined.Summarize
+                    else -> Icons.Outlined.AutoAwesome
+                },
+                tone = when {
+                    user -> KiyoriSemanticTone.BLUE
+                    isSummary -> KiyoriSemanticTone.GREEN
+                    else -> KiyoriSemanticTone.PURPLE
+                },
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(

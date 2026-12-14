@@ -310,8 +310,8 @@ class NativePlanModeAndChangesTest {
                 sender = "ai",
                 content = """
                     <think>先检查目录，然后读取统计页面代码。</think>
-                    <tool name="read_file"><param name="path">TokenUsageStatisticsScreen.kt</param></tool>
-                    <tool_result name="read_file">${"line_content ".repeat(80)}</tool_result>
+                    <tool_Ab3kX name="read_file"><param name="path">TokenUsageStatisticsScreen.kt</param></tool_Ab3kX>
+                    <tool_result_Ab3kX name="read_file">${"line_content ".repeat(80)}</tool_result_Ab3kX>
                     <tool name="web_search"><param name="q">codex usage dashboard</param></tool>
                     <tool_result name="web_search">summary result</tool_result>
                     已完成详细分析与重构建议。
@@ -321,18 +321,40 @@ class NativePlanModeAndChangesTest {
         )
         val breakdown = computeConversationTokenBreakdown(
             messages = messages,
-            toolDefinitionsTokens = 320L,
-            userProfileTokens = 64L,
-            planAndProjectTokens = 48L,
+            staticSnapshot = com.kiyori.feature.chat.components.ContextStaticPromptSnapshot(
+                systemToolItems = listOf(
+                    com.kiyori.feature.chat.components.ContextBreakdownItem("sys_read", "read_file", 320L),
+                ),
+                memoryItems = listOf(
+                    com.kiyori.feature.chat.components.ContextBreakdownItem("mem_profile", "user.md", 64L),
+                ),
+                ruleItems = listOf(
+                    com.kiyori.feature.chat.components.ContextBreakdownItem("rule_plan", "项目与目标计划", 48L),
+                ),
+            ),
         )
-        assertEquals(2, breakdown.messageCount)
+        assertEquals(2, breakdown.activeMessageCount)
         assertEquals(2, breakdown.totalToolCalls)
-        assertTrue(breakdown.entries.size >= 5)
-        // 验证严格按 Token 从高到低排序
-        assertEquals(breakdown.entries.sortedByDescending { it.tokens }, breakdown.entries)
-        assertEquals("read_file", breakdown.toolEntries.first().label)
-        assertEquals(1, breakdown.toolEntries.first().callCount)
-        assertTrue(breakdown.toolEntries.any { it.label == "web_search" })
+        assertTrue(breakdown.groups.size >= 5)
+        // 验证严格按 Token 从高到低排序，且带随机后缀的 <tool_Ab3kX> / <tool_result_Ab3kX> 精准计入
+        assertEquals(breakdown.groups.sortedByDescending { it.tokens }, breakdown.groups)
+        assertEquals("read_file", breakdown.toolUsageItems.first().label)
+        assertEquals(1, breakdown.toolUsageItems.first().callCount)
+        assertTrue(breakdown.toolUsageItems.first().resultTokens > breakdown.toolUsageItems.first().callTokens)
+        assertTrue(breakdown.toolUsageItems.any { it.label == "web_search" })
+
+        // 验证存在 summary 摘要消息时仅统计摘要之后的消息，并把摘要归入记忆文件
+        val withSummary = listOf(
+            ChatMessage(sender = "user", content = "早期的旧消息 ".repeat(200), timestamp = 1L),
+            ChatMessage(sender = "summary", content = "已压缩的上下文摘要内容", timestamp = 2L),
+            ChatMessage(sender = "user", content = "压缩后的最新问题", timestamp = 3L),
+        )
+        val summaryBreakdown = computeConversationTokenBreakdown(withSummary)
+        assertTrue(summaryBreakdown.hasActiveSummaryBoundary)
+        assertEquals(1, summaryBreakdown.activeMessageCount)
+        assertTrue(summaryBreakdown.groups.any {
+            it.category == com.kiyori.feature.chat.components.ContextBreakdownCategory.MEMORY_FILES
+        })
     }
 
     @Test

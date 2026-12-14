@@ -124,4 +124,22 @@ class KiyoriFileStorageTest {
         assertEquals("LINUX_WORKSPACE", layout.visible(changed.map { it.kind.name }).first())
     }
 
+    @Test
+    fun `ai project top level summary matches recycle bin folder and file format`() {
+        val dir = java.nio.file.Files.createTempDirectory("kiyori-proj-summary").toFile()
+        try {
+            java.io.File(dir, "src").mkdir()
+            java.io.File(dir, ".git").mkdir()
+            java.io.File(dir, "README.md").writeText("hello")
+            java.io.File(dir, "build.gradle").writeText("plugins {}")
+            java.io.File(dir, ".env").writeText("SECRET=1")
+
+            assertEquals("文件夹: 1 文件: 2", summarizeAiProjectTopLevelEntries(listOf(dir.absolutePath), includeHidden = false))
+            assertEquals("文件夹: 2 文件: 3", summarizeAiProjectTopLevelEntries(listOf(dir.absolutePath), includeHidden = true))
+            assertEquals("Linux 目录", summarizeAiProjectTopLevelEntries(listOf("/workspace/demo"), includeHidden = false))
+            assertEquals("未配置目录", summarizeAiProjectTopLevelEntries(emptyList(), includeHidden = false))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

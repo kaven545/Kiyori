@@ -116,6 +116,13 @@ fun ChatScreenHeader(
     val maxWindowSizeInK by actualViewModel.maxWindowSizeInK.collectAsState()
     val providerUsageAggregate by actualViewModel.providerUsageAggregate.collectAsState()
     val currentChatId by actualViewModel.currentChatId.collectAsState()
+    val enableSummary by actualViewModel.enableSummary.collectAsState()
+    val summaryTokenThreshold by actualViewModel.summaryTokenThreshold.collectAsState()
+    val chatHistory by actualViewModel.chatHistory.collectAsState()
+    val isGenerating by actualViewModel.isLoading.collectAsState()
+    val lastCompressibleMessage = remember(chatHistory) {
+        chatHistory.lastOrNull { it.sender == "user" || it.sender == "ai" }
+    }
 
     val permissionLauncher =
         rememberLauncherForActivityResult(
@@ -168,6 +175,14 @@ fun ChatScreenHeader(
             maxTokens = maxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L,
             usage = providerUsageAggregate,
             speedFlow = actualViewModel.generationSpeed,
+            enableSummary = enableSummary,
+            summaryTokenThreshold = summaryTokenThreshold,
+            canCompress = !isGenerating && lastCompressibleMessage != null,
+            onToggleSummary = actualViewModel::toggleEnableSummary,
+            onUpdateSummaryThreshold = actualViewModel::updateSummaryTokenThreshold,
+            onCompressConversation = {
+                lastCompressibleMessage?.let(actualViewModel::insertSummary)
+            },
         )
     }
 }

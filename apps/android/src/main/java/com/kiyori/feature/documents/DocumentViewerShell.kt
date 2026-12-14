@@ -60,6 +60,7 @@ internal fun DocumentViewerScaffold(
     hideStatusBar: Boolean = false,
     hideNavigationBar: Boolean = false,
     floatingOffice: Boolean = false,
+    imeAwareBottom: Boolean = false,
     content: @Composable (PaddingValues, PaddingValues) -> Unit,
 ) {
     var topHeight by remember { mutableIntStateOf(0) }
@@ -92,10 +93,15 @@ internal fun DocumentViewerScaffold(
             .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
             KiyoriBrowserTheme {
                 DocumentReaderTheme(readingPaper) {
+                    val imeVisible = WindowInsets.isImeVisible
+                    val bottomSafePadding = if (hideNavigationBar || (imeAwareBottom && imeVisible)) {
+                        WindowInsets(0, 0, 0, 0)
+                    } else {
+                        WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)
+                    }
                     Box(Modifier.background(if (floatingOffice) Color.Transparent else MaterialTheme.colorScheme.surface)
-                        .then(if (floatingOffice) Modifier.imePadding() else Modifier)
-                        .windowInsetsPadding(if (hideNavigationBar) WindowInsets(0, 0, 0, 0)
-                            else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
+                        .then(if (floatingOffice || imeAwareBottom) Modifier.imePadding() else Modifier)
+                        .windowInsetsPadding(bottomSafePadding)) { bottomBar() }
                 }
             }
         }
@@ -149,9 +155,11 @@ internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: (
 }
 
 /** 普通文本沿用五格；Office/PDF 将四项放入胶囊，AI 独立成圆形按钮。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAction: (DocumentViewerAction) -> Unit,
-    onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null, floating: Boolean = false) {
+    onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null, floating: Boolean = false,
+    hideMainBarOnIme: Boolean = false) {
     require(items.size == 5) { "底部必须包含五个动作" }
     if (floating) {
         val palette = rememberDocumentOfficePalette()
@@ -210,22 +218,28 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
         }
         return
     }
+    val showMainBar = !(hideMainBarOnIme && WindowInsets.isImeVisible)
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
-            contextRow?.let { it(); HorizontalDivider() }
-            // Scaffold 已消费系统栏；这里只测量同软件/浏览器一致的50dp内容。
-            KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                items.forEach { item ->
-                    KiyoriBottomBarItem(
-                        contentDescription = item.blockedReason?.let { "${item.label}，$it" } ?: item.label,
-                        onClick = { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
-                        label = item.label,
-                        selected = item.selected,
-                        // 格式受限仍可点击说明原因，不能把视觉置灰误作真正禁用。
-                        visualEnabled = item.enabled,
-                        contentColor = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    ) { modifier ->
-                        Icon(documentViewerIcon(item.action), null, modifier)
+            contextRow?.let {
+                it()
+                if (showMainBar) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+            if (showMainBar) {
+                // Scaffold 已消费系统栏；这里只测量同软件/浏览器一致的50dp内容。
+                KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    items.forEach { item ->
+                        KiyoriBottomBarItem(
+                            contentDescription = item.blockedReason?.let { "${item.label}，$it" } ?: item.label,
+                            onClick = { item.blockedReason?.let(onBlocked) ?: onAction(item.action) },
+                            label = item.label,
+                            selected = item.selected,
+                            // 格式受限仍可点击说明原因，不能把视觉置灰误作真正禁用。
+                            visualEnabled = item.enabled,
+                            contentColor = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        ) { modifier ->
+                            Icon(documentViewerIcon(item.action), null, modifier)
+                        }
                     }
                 }
             }

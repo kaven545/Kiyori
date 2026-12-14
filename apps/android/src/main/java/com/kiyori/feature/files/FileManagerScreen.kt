@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -235,9 +236,37 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
     val workspaceRepo = remember(context) {
         runCatching { ConversationWorkspaceRepository.open(context) }.getOrNull()
     }
-    val aiProjects by remember(workspaceRepo) {
+    val rawAiProjects by remember(workspaceRepo) {
         workspaceRepo?.projects?.observeProjectsWithFolders() ?: kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial = emptyList())
+    val savedProjectOrder by remember(apiPreferences) {
+        apiPreferences.projectOrderFlow
+    }.collectAsState(initial = emptyList())
+    val pinnedProjectIds by remember(apiPreferences) {
+        apiPreferences.pinnedProjectIdsFlow
+    }.collectAsState(initial = emptySet())
+    val aiProjects = remember(rawAiProjects, savedProjectOrder, pinnedProjectIds) {
+        if (rawAiProjects.size <= 1) rawAiProjects
+        else {
+            val orderIdx = savedProjectOrder.withIndex().associate { (i, id) -> id to i }
+            val fallbackIdx = rawAiProjects.withIndex().associate { (i, p) -> p.project.projectId to i }
+            rawAiProjects.sortedWith(
+                compareByDescending<com.kiyori.data.agent.ProjectWithFolders> { it.project.projectId in pinnedProjectIds }
+                    .thenBy { orderIdx[it.project.projectId] ?: Int.MAX_VALUE }
+                    .thenBy { fallbackIdx[it.project.projectId] ?: Int.MAX_VALUE }
+            )
+        }
+    }
+    var managedProject by remember { mutableStateOf<FileManagerAiProjectEntry?>(null) }
+    var managedProjectFolder by remember { mutableStateOf<Pair<FileManagerAiProjectEntry, FileManagerAiProjectFolderItem>?>(null) }
+    var sortingProjects by remember { mutableStateOf(false) }
+    var managingFoldersProjectId by remember { mutableStateOf<String?>(null) }
+    var renamingProject by remember { mutableStateOf<FileManagerAiProjectEntry?>(null) }
+    var renameProjectDraft by remember { mutableStateOf("") }
+    var deletingProject by remember { mutableStateOf<FileManagerAiProjectEntry?>(null) }
+    var shortcutPickingProject by remember { mutableStateOf<FileManagerAiProjectEntry?>(null) }
+    var projectActionBusy by remember { mutableStateOf(false) }
+    var showSmartSelectionDrawer by remember { mutableStateOf(false) }
     val fileNetworks by remember(apiPreferences) { apiPreferences.fileNetworksFlow.catch { bookmarkError = "网络位置读取失败"; emit(emptyList()) } }.collectAsState(initial = emptyList())
     val networkGroups by remember(apiPreferences) { apiPreferences.fileNetworkGroupsFlow.catch { bookmarkError = "网络分组读取失败"; emit(emptyList()) } }.collectAsState(initial = emptyList())
     var showNetworkDialog by remember { mutableStateOf(false) }
@@ -313,7 +342,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath
         }
     }
-    val aiProjectDrawerEntries = remember(aiProjects) {
+    val aiProjectDrawerEntries = remember(aiProjects, pinnedProjectIds) {
         aiProjects.map { item ->
             FileManagerAiProjectEntry(
                 projectId = item.project.projectId,
@@ -325,6 +354,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         isPrimary = index == 0,
                     )
                 },
+                pinned = item.project.projectId in pinnedProjectIds,
             )
         }
     }
@@ -379,6 +409,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                         scope.launch { storageDrawerOpen = false }
                         viewModel.navigateToPath(folderPath, folderEnv)
                     },
+                    onManageAiProject = { project -> managedProject = project },
+                    onManageAiProjectFolder = { project, folder -> managedProjectFolder = project to folder },
                     onAddNetwork = { editingNetwork = null; showNetworkDialog = true },
                     onAddNetworkGroup = { networkGroupName = ""; showNetworkGroup = true },
                     onRecycleBin = {
@@ -512,6 +544,12 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     onMirrorPath = viewModel::mirrorActivePaneToOther,
                     onOpenMenu = viewModel::openActionMenu,
                     canCreate = viewModel.canCreateHere,
+                    selectionMode = viewModel.selectionModeForPane(viewModel.activePane),
+                    allSelected = fileManagerAllSelected(viewModel.files, viewModel.selectedFiles),
+                    onSelectAll = viewModel::selectAll,
+                    onInvertSelection = viewModel::invertSelection,
+                    onCancelSelection = viewModel::clearSelection,
+                    onMoreSelection = { showSmartSelectionDrawer = true },
                 )
             }
             SnackbarHost(
@@ -656,7 +694,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             onDismissRequest = { if (!savingAiProject) pendingAiProjectFolder = null },
         ) { dismissDrawer ->
             KiyoriDrawerScaffold(
-                title = "加入 AI 项目",
+                title = "加入项目",
                 onClose = { if (!savingAiProject) dismissDrawer() },
                 compact = true,
                 showScrollHandle = aiProjects.size > 4,
@@ -689,7 +727,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                             )
                         }
                     }
-                    Text("新建 AI 项目", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("新建项目", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     androidx.compose.foundation.layout.Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
@@ -715,7 +753,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                                             folderPaths = listOf(folderPath),
                                         )
                                         pendingAiProjectFolder = null
-                                        feedback.show("已创建 AI 项目「${created.title}」")
+                                        feedback.show("已创建项目「${created.title}」")
                                     } catch (error: Exception) {
                                         aiProjectError = error.message ?: "创建项目失败"
                                     } finally {
@@ -1066,6 +1104,356 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             viewModel.showBottomActionMenu = false
         },
     )
+
+    if (showSmartSelectionDrawer) {
+        FileManagerSmartSelectionDrawer(
+            pane = viewModel.activePane,
+            files = viewModel.files,
+            currentSelection = viewModel.selectedFiles,
+            onDismiss = { showSmartSelectionDrawer = false },
+            onApply = { selected ->
+                viewModel.applySelection(selected)
+                feedback.show(if (selected.isEmpty()) "已清空选择" else "已选择 ${selected.size} 项")
+            },
+        )
+    }
+
+    fun requestProjectFolderShortcut(title: String, folder: FileManagerAiProjectFolderItem) {
+        try {
+            requestFileManagerShortcut(
+                context,
+                FileManagerStorageEntry(
+                    title = title,
+                    path = folder.path,
+                    environment = folder.environment,
+                    category = "项目",
+                ),
+            )
+            feedback.show("已请求创建，请在桌面提示中确认")
+        } catch (failure: Exception) {
+            AppLogger.e(FILE_MANAGER_TAG, "创建项目目录快捷方式失败", failure)
+            bookmarkError = failure.message ?: "创建快捷方式失败"
+        }
+    }
+
+    managedProject?.let { project ->
+        FileManagerProjectMenu(
+            project = project,
+            onDismiss = { managedProject = null },
+        ) { action ->
+            managedProject = null
+            when (action) {
+                "置顶项目", "取消置顶" -> scope.launch {
+                    apiPreferences.toggleProjectPinned(project.projectId)
+                    feedback.show(if (project.pinned) "已取消置顶「${project.title}」" else "已置顶「${project.title}」")
+                }
+                "排序" -> sortingProjects = true
+                "管理绑定目录" -> managingFoldersProjectId = project.projectId
+                "重命名" -> {
+                    renameProjectDraft = project.title
+                    renamingProject = project
+                }
+                "创建快捷方式" -> {
+                    if (project.folders.size == 1) {
+                        requestProjectFolderShortcut(project.title, project.folders.first())
+                    } else if (project.folders.size > 1) {
+                        shortcutPickingProject = project
+                    }
+                }
+                "删除项目" -> deletingProject = project
+            }
+        }
+    }
+
+    managedProjectFolder?.let { (project, folder) ->
+        FileManagerProjectFolderMenu(
+            project = project,
+            folder = folder,
+            onDismiss = { managedProjectFolder = null },
+        ) { action ->
+            managedProjectFolder = null
+            val rawProject = aiProjects.firstOrNull { it.project.projectId == project.projectId }
+            when (action) {
+                "设为主目录" -> {
+                    val repo = workspaceRepo ?: return@FileManagerProjectFolderMenu
+                    if (rawProject != null) {
+                        val reordered = listOf(folder.path) + rawProject.folders.map { it.path }.filterNot { it == folder.path }
+                        scope.launch {
+                            projectActionBusy = true
+                            try {
+                                repo.projects.updateProject(
+                                    projectId = rawProject.project.projectId,
+                                    title = rawProject.project.title,
+                                    folderPaths = reordered,
+                                    description = rawProject.project.description,
+                                )
+                                feedback.show("已将目录设为「${project.title}」主目录")
+                            } catch (e: Exception) {
+                                bookmarkError = e.message ?: "更新主目录失败"
+                            } finally {
+                                projectActionBusy = false
+                            }
+                        }
+                    }
+                }
+                "在另一栏打开" -> {
+                    val otherPane = if (viewModel.activePane == FileManagerPane.LEFT) FileManagerPane.RIGHT else FileManagerPane.LEFT
+                    scope.launch { storageDrawerOpen = false }
+                    viewModel.activatePane(otherPane)
+                    viewModel.navigateToPath(folder.path, folder.environment)
+                }
+                "复制路径" -> {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("项目路径", folder.path))
+                    feedback.show("已复制路径")
+                }
+                "创建快捷方式" -> {
+                    val shortName = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { project.title }
+                    requestProjectFolderShortcut("${project.title} · $shortName", folder)
+                }
+                "从项目移除" -> {
+                    val repo = workspaceRepo ?: return@FileManagerProjectFolderMenu
+                    if (rawProject != null && rawProject.folders.size > 1) {
+                        val remaining = rawProject.folders.map { it.path }.filterNot { it == folder.path }
+                        scope.launch {
+                            projectActionBusy = true
+                            try {
+                                repo.projects.updateProject(
+                                    projectId = rawProject.project.projectId,
+                                    title = rawProject.project.title,
+                                    folderPaths = remaining,
+                                    description = rawProject.project.description,
+                                )
+                                feedback.show("已从「${project.title}」移除该目录")
+                            } catch (e: Exception) {
+                                bookmarkError = e.message ?: "移除目录失败"
+                            } finally {
+                                projectActionBusy = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (sortingProjects && aiProjectDrawerEntries.isNotEmpty()) {
+        FileManagerProjectSortDialog(
+            projects = aiProjectDrawerEntries,
+            onDismiss = { sortingProjects = false },
+            onSave = { orderedIds ->
+                sortingProjects = false
+                scope.launch {
+                    apiPreferences.saveProjectOrder(orderedIds)
+                    feedback.show("项目顺序已保存")
+                }
+            },
+        )
+    }
+
+    managingFoldersProjectId?.let { targetId ->
+        val entry = aiProjectDrawerEntries.firstOrNull { it.projectId == targetId }
+        val rawProject = aiProjects.firstOrNull { it.project.projectId == targetId }
+        if (entry == null || rawProject == null) {
+            managingFoldersProjectId = null
+        } else {
+            val currentLoc = viewModel.currentPath
+            val canAddCurrent = currentLoc.startsWith("/") &&
+                !viewModel.isBrowsingArchive &&
+                viewModel.currentEnvironment != "recycle" &&
+                viewModel.currentEnvironment?.startsWith("network:") != true
+            FileManagerProjectFoldersDialog(
+                project = entry,
+                currentPath = currentLoc,
+                canAddCurrentPath = canAddCurrent,
+                busy = projectActionBusy,
+                onDismiss = { managingFoldersProjectId = null },
+                onSetPrimary = { path ->
+                    val repo = workspaceRepo ?: return@FileManagerProjectFoldersDialog
+                    val reordered = listOf(path) + rawProject.folders.map { it.path }.filterNot { it == path }
+                    scope.launch {
+                        projectActionBusy = true
+                        try {
+                            repo.projects.updateProject(
+                                projectId = rawProject.project.projectId,
+                                title = rawProject.project.title,
+                                folderPaths = reordered,
+                                description = rawProject.project.description,
+                            )
+                            feedback.show("已更新主目录")
+                        } catch (e: Exception) {
+                            bookmarkError = e.message ?: "更新主目录失败"
+                        } finally {
+                            projectActionBusy = false
+                        }
+                    }
+                },
+                onRemoveFolder = { path ->
+                    val repo = workspaceRepo ?: return@FileManagerProjectFoldersDialog
+                    val remaining = rawProject.folders.map { it.path }.filterNot { it == path }
+                    if (remaining.isEmpty()) return@FileManagerProjectFoldersDialog
+                    scope.launch {
+                        projectActionBusy = true
+                        try {
+                            repo.projects.updateProject(
+                                projectId = rawProject.project.projectId,
+                                title = rawProject.project.title,
+                                folderPaths = remaining,
+                                description = rawProject.project.description,
+                            )
+                            feedback.show("已移除目录")
+                        } catch (e: Exception) {
+                            bookmarkError = e.message ?: "移除目录失败"
+                        } finally {
+                            projectActionBusy = false
+                        }
+                    }
+                },
+                onAddCurrentPath = {
+                    val repo = workspaceRepo ?: return@FileManagerProjectFoldersDialog
+                    val updated = rawProject.folders.map { it.path } + currentLoc
+                    scope.launch {
+                        projectActionBusy = true
+                        try {
+                            repo.projects.updateProject(
+                                projectId = rawProject.project.projectId,
+                                title = rawProject.project.title,
+                                folderPaths = updated,
+                                description = rawProject.project.description,
+                            )
+                            feedback.show("已将当前目录加入「${entry.title}」")
+                        } catch (e: Exception) {
+                            bookmarkError = e.message ?: "添加目录失败"
+                        } finally {
+                            projectActionBusy = false
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    renamingProject?.let { project ->
+        val rawProject = aiProjects.firstOrNull { it.project.projectId == project.projectId }
+        KiyoriAlertDialog(
+            onDismissRequest = { if (!projectActionBusy) renamingProject = null },
+            title = { Text("重命名项目") },
+            text = {
+                KiyoriOutlinedTextField(
+                    value = renameProjectDraft,
+                    onValueChange = { renameProjectDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    enabled = !projectActionBusy,
+                    label = { Text("项目名称") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !projectActionBusy && renameProjectDraft.trim().isNotEmpty() && rawProject != null && workspaceRepo != null,
+                    onClick = {
+                        val repo = workspaceRepo ?: return@TextButton
+                        val target = rawProject ?: return@TextButton
+                        val trimmed = renameProjectDraft.trim()
+                        scope.launch {
+                            projectActionBusy = true
+                            try {
+                                repo.projects.updateProject(
+                                    projectId = target.project.projectId,
+                                    title = trimmed,
+                                    folderPaths = target.folders.map { it.path },
+                                    description = target.project.description,
+                                )
+                                renamingProject = null
+                                feedback.show("已重命名为「$trimmed」")
+                            } catch (e: Exception) {
+                                bookmarkError = e.message ?: "重命名项目失败"
+                            } finally {
+                                projectActionBusy = false
+                            }
+                        }
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(enabled = !projectActionBusy, onClick = { renamingProject = null }) { Text("取消") }
+            },
+        )
+    }
+
+    shortcutPickingProject?.let { project ->
+        KiyoriAlertDialog(
+            onDismissRequest = { shortcutPickingProject = null },
+            title = { Text("选择快捷方式目录 · ${project.title}") },
+            text = {
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    project.folders.forEach { folder ->
+                        val shortName = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
+                        androidx.compose.material3.Surface(
+                            onClick = {
+                                shortcutPickingProject = null
+                                requestProjectFolderShortcut("${project.title} · $shortName", folder)
+                            },
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = if (folder.isPrimary) "$shortName（主目录）" else shortName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = folder.path,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { shortcutPickingProject = null }) { Text("取消") } },
+        )
+    }
+
+    deletingProject?.let { project ->
+        KiyoriAlertDialog(
+            onDismissRequest = { if (!projectActionBusy) deletingProject = null },
+            title = { Text("删除项目「${project.title}」？") },
+            text = { Text("仅删除项目记录并解除对话关联，绝不删除磁盘上的任何文件夹或文件。") },
+            confirmButton = {
+                TextButton(
+                    enabled = !projectActionBusy && workspaceRepo != null,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        val repo = workspaceRepo ?: return@TextButton
+                        scope.launch {
+                            projectActionBusy = true
+                            try {
+                                repo.projects.deleteProject(project.projectId, deleteChats = false)
+                                deletingProject = null
+                                feedback.show("已删除项目「${project.title}」")
+                            } catch (e: Exception) {
+                                bookmarkError = e.message ?: "删除项目失败"
+                            } finally {
+                                projectActionBusy = false
+                            }
+                        }
+                    },
+                ) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(enabled = !projectActionBusy, onClick = { deletingProject = null }) { Text("取消") }
+            },
+        )
+    }
 }
 
 private fun storageBookmarkDisplayPath(rawUri: String): String {

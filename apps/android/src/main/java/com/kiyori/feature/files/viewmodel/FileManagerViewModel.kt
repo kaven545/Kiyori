@@ -1215,6 +1215,18 @@ class FileManagerViewModel(
         setSelectedFile(pane, null)
     }
 
+    fun applySelection(items: List<FileItem>) {
+        if (isLoading || error != null) return
+        val pane = activePane
+        val available = paneState(pane).filesByName
+        val sanitized = items.mapNotNull { candidate ->
+            if (candidate.name == "..") null else available[candidate.name]
+        }.distinctBy { it.name }
+        setSelectionAnchor(pane, null)
+        setSelectedFiles(pane, sanitized)
+        setSelectedFile(pane, null)
+    }
+
     fun canNavigateUp(pane: FileManagerPane): Boolean =
         paneState(pane).let { fileManagerCanNavigateUp(FileManagerLocation(it.path, it.environment)) }
 

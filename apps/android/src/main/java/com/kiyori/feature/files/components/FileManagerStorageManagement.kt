@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -127,4 +128,273 @@ fun FileManagerStorageSortDialog(entries: List<FileManagerStorageEntry>, categor
         }
     }, confirmButton = { TextButton(onClick = { onSave(ordered.map { it.storageId }) }) { Text("保存") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
+}
+
+/** 长按左抽屉「项目」主行弹窗：区分项目级管理（置顶 / 排序 / 改名 / 管理绑定目录 / 快捷方式 / 删除项目）。 */
+@Composable
+fun FileManagerProjectMenu(
+    project: FileManagerAiProjectEntry,
+    onDismiss: () -> Unit,
+    onAction: (String) -> Unit,
+) {
+    val actions = listOf(
+        if (project.pinned) "取消置顶" else "置顶项目",
+        "排序",
+        "管理绑定目录",
+        "重命名",
+        "创建快捷方式",
+        "删除项目",
+    )
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(project.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = "共 ${project.folders.size} 个绑定目录",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                actions.forEach { action ->
+                    val tone = when (action) {
+                        "删除项目" -> KiyoriSemanticTone.RED
+                        "排序" -> KiyoriSemanticTone.ORANGE
+                        "置顶项目", "取消置顶" -> KiyoriSemanticTone.PURPLE
+                        "创建快捷方式" -> KiyoriSemanticTone.GREEN
+                        else -> KiyoriSemanticTone.BLUE
+                    }
+                    val icon = when (action) {
+                        "置顶项目", "取消置顶" -> Icons.Outlined.PushPin
+                        "排序" -> Icons.Outlined.SwapVert
+                        "管理绑定目录" -> Icons.Outlined.FolderOpen
+                        "创建快捷方式" -> Icons.AutoMirrored.Outlined.ArrowForward
+                        "删除项目" -> Icons.Outlined.Delete
+                        else -> Icons.Outlined.Edit
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(action) }
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, null, tint = tone.resolveColors().icon)
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            action,
+                            color = if (action == "删除项目") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 长按多目录项目展开后的单个子目录弹窗：精细处理单目录操作（设为主目录 / 在另一栏打开 / 复制路径 / 快捷方式 / 移除目录）。 */
+@Composable
+fun FileManagerProjectFolderMenu(
+    project: FileManagerAiProjectEntry,
+    folder: FileManagerAiProjectFolderItem,
+    onDismiss: () -> Unit,
+    onAction: (String) -> Unit,
+) {
+    val label = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
+    val canRemove = project.folders.size > 1
+    val actions = buildList {
+        if (!folder.isPrimary) add("设为主目录")
+        add("在另一栏打开")
+        add("复制路径")
+        add("创建快捷方式")
+        if (canRemove) add("从项目移除")
+    }
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = "${project.title} · ${folder.path}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                actions.forEach { action ->
+                    val tone = when (action) {
+                        "从项目移除" -> KiyoriSemanticTone.RED
+                        "设为主目录" -> KiyoriSemanticTone.PURPLE
+                        "创建快捷方式" -> KiyoriSemanticTone.GREEN
+                        else -> KiyoriSemanticTone.BLUE
+                    }
+                    val icon = when (action) {
+                        "设为主目录" -> Icons.Outlined.StarOutline
+                        "在另一栏打开" -> Icons.AutoMirrored.Outlined.OpenInNew
+                        "复制路径" -> Icons.Outlined.ContentCopy
+                        "创建快捷方式" -> Icons.AutoMirrored.Outlined.ArrowForward
+                        else -> Icons.Outlined.LinkOff
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(action) }
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, null, tint = tone.resolveColors().icon)
+                        Spacer(Modifier.width(16.dp))
+                        Text(
+                            action,
+                            color = if (action == "从项目移除") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 排序全部项目，保存后全局同步至文件管理器左抽屉、文件首页与 AI 对话左抽屉。 */
+@Composable
+fun FileManagerProjectSortDialog(
+    projects: List<FileManagerAiProjectEntry>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
+    var ordered by remember(projects) { mutableStateOf(projects) }
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("排序 · 项目") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    "使用上下箭头调整项目顺序，保存后与 AI 对话侧栏同步生效。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ordered.forEachIndexed { index, project ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (project.pinned) "${project.title}（已置顶）" else project.title,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${project.folders.size} 个绑定目录",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(
+                            enabled = index > 0 && ordered[index - 1].pinned == project.pinned,
+                            onClick = { ordered = ordered.toMutableList().apply { add(index - 1, removeAt(index)) } },
+                        ) {
+                            Icon(Icons.Outlined.KeyboardArrowUp, "上移${project.title}")
+                        }
+                        IconButton(
+                            enabled = index < ordered.lastIndex && ordered[index + 1].pinned == project.pinned,
+                            onClick = { ordered = ordered.toMutableList().apply { add(index + 1, removeAt(index)) } },
+                        ) {
+                            Icon(Icons.Outlined.KeyboardArrowDown, "下移${project.title}")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(ordered.map { it.projectId }) }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+/** 管理单个项目绑定的 1..N 个目录：调整主目录、移除目录或一键加入当前浏览目录。 */
+@Composable
+fun FileManagerProjectFoldersDialog(
+    project: FileManagerAiProjectEntry,
+    currentPath: String,
+    canAddCurrentPath: Boolean,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSetPrimary: (String) -> Unit,
+    onRemoveFolder: (String) -> Unit,
+    onAddCurrentPath: () -> Unit,
+) {
+    val alreadyHasCurrent = project.folders.any { it.path.trimEnd('/') == currentPath.trimEnd('/') }
+    KiyoriAlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("绑定目录 · ${project.title}") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "每个项目至少保留 1 个目录；第 1 个目录为主目录，创建新对话时默认作为活动工作目录。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                project.folders.forEach { folder ->
+                    val label = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (folder.isPrimary) "$label（主目录）" else label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = folder.path,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (!folder.isPrimary) {
+                            IconButton(enabled = !busy, onClick = { onSetPrimary(folder.path) }) {
+                                Icon(Icons.Outlined.StarOutline, "设为主目录", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        if (project.folders.size > 1) {
+                            IconButton(enabled = !busy, onClick = { onRemoveFolder(folder.path) }) {
+                                Icon(Icons.Outlined.LinkOff, "移除目录", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+                if (canAddCurrentPath && !alreadyHasCurrent) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = onAddCurrentPath,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Add, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("将当前目录加入本项目", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("完成") } },
+    )
 }

@@ -209,7 +209,32 @@ internal fun KiyoriFileManagementPage(
             KiyoriFileStorageKind.RECYCLE_BIN -> recycleLabel
             else -> ""
         }, kiyoriFileStorageIcon(it.kind), kiyoriFileStorageTone(it.kind)) }
-    val aiProjectEntries = remember(aiProjects) {
+    val aiProjectSummaries by produceState<Map<String, String>>(
+        initialValue = emptyMap(),
+        aiProjects,
+        settings.showHiddenFiles,
+        lifecycle,
+        active && (page == null || page == "ai_projects"),
+        manager?.isWriting,
+    ) {
+        if (!active || (page != null && page != "ai_projects") || manager?.isWriting == true) return@produceState
+        if (aiProjects.isEmpty()) {
+            value = emptyMap()
+            return@produceState
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = withContext(Dispatchers.IO) {
+                aiProjects.associate { project ->
+                    project.project.projectId to summarizeAiProjectTopLevelEntries(
+                        folderPaths = project.folders.map { it.path },
+                        includeHidden = settings.showHiddenFiles,
+                    )
+                }
+            }
+            awaitCancellation()
+        }
+    }
+    val aiProjectEntries = remember(aiProjects, aiProjectSummaries) {
         val projectTones = listOf(
             KiyoriSemanticTone.BLUE,
             KiyoriSemanticTone.PURPLE,
@@ -222,10 +247,9 @@ internal fun KiyoriFileManagementPage(
             val primaryFolder = project.folders.firstOrNull()?.path.orEmpty()
             val isLinux = primaryFolder.isNotEmpty() &&
                 WorkspaceEnvironment.isLinux(WorkspaceEnvironment.inferForPath(primaryFolder))
-            val detail = when {
-                project.folders.size > 1 -> "共 ${project.folders.size} 个目录"
-                primaryFolder.isNotBlank() -> primaryFolder.substringAfterLast('/').ifBlank { primaryFolder }
-                else -> "未配置目录"
+            val detail = aiProjectSummaries[project.project.projectId] ?: when {
+                project.folders.isEmpty() -> "未配置目录"
+                else -> "统计中…"
             }
             val toneIndex = (project.project.projectId.hashCode() and Int.MAX_VALUE) % projectTones.size
             KiyoriFileHomeEntry(
@@ -948,12 +972,13 @@ private fun FileHomeSection(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FileHomeEntryIcon(entry, 32.dp, 20.dp, customColorName = settings.homeItemColor(group, entry.id))
-                        Text(entry.title, Modifier.weight(1f).padding(start = 12.dp, end = 4.dp),
+                        Text(entry.title, Modifier.weight(1f).padding(start = 12.dp, end = 8.dp),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (entry.detail.isNotEmpty()) Text(entry.detail, Modifier.weight(1.8f).padding(end = 4.dp),
+                        if (entry.detail.isNotEmpty()) Text(entry.detail, Modifier.widthIn(max = 152.dp).padding(end = 4.dp),
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false,
+                            overflow = TextOverflow.Ellipsis)
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -1037,4 +1062,37 @@ internal fun FileHomeEntryIcon(
         toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
         colorsOverride = customColors,
     )
+}
+
+/** 轻量统计 AI 项目绑定目录的顶层文件夹与文件总数，展示风格与回收站一致（不深递归扫描）。 */
+internal fun summarizeAiProjectTopLevelEntries(
+    folderPaths: List<String>,
+    includeHidden: Boolean,
+): String {
+    if (folderPaths.isEmpty()) return "未配置目录"
+    var folderCount = 0
+    var fileCount = 0
+    var countedLocalDirs = 0
+    var linuxDirCount = 0
+    folderPaths.distinct().forEach { path ->
+        val env = WorkspaceEnvironment.inferForPath(path)
+        if (WorkspaceEnvironment.isLinux(env)) {
+            linuxDirCount++
+            return@forEach
+        }
+        val dir = java.io.File(path)
+        if (dir.isAbsolute && dir.exists() && dir.isDirectory) {
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: return@forEach
+            countedLocalDirs++
+            children.forEach { child ->
+                if (!includeHidden && child.name.startsWith('.')) return@forEach
+                if (child.isDirectory) folderCount++ else fileCount++
+            }
+        }
+    }
+    return when {
+        countedLocalDirs > 0 -> "文件夹: $folderCount 文件: $fileCount"
+        linuxDirCount > 0 -> if (linuxDirCount > 1) "Linux · $linuxDirCount 目录" else "Linux 目录"
+        else -> "目录不可用"
+    }
 }

@@ -121,7 +121,7 @@ fun FileContextMenu(
         MenuAction("反选", Icons.Outlined.FlipToBack, KiyoriIconRole.AUTOMATION, canSelect, onInvertSelection),
         MenuAction("打开方式", Icons.AutoMirrored.Outlined.OpenInNew, KiyoriIconRole.BROWSER, singleItem && !writing && localActions && !contextMenuFile.isDirectory, onOpen),
         MenuAction("加书签", Icons.Outlined.BookmarkAdd, KiyoriIconRole.FAVORITE, singleItem && !recycleBin && !indexedFiles && !archiveBrowsing, onBookmark),
-        MenuAction("加入 AI 项目", Icons.Outlined.Workspaces, KiyoriIconRole.ACCOUNT, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles && !archiveBrowsing, onWorkspace),
+        MenuAction("加项目", Icons.Outlined.Workspaces, KiyoriIconRole.ACCOUNT, singleItem && !recycleBin && contextMenuFile.isDirectory && !indexedFiles && !archiveBrowsing, onWorkspace),
     )
     // 复用浏览器菜单几何和动画：无展开锚点，手势只滚动内容，不能把菜单上拉为全屏。
     KiyoriContentTheme {

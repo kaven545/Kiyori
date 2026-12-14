@@ -178,6 +178,7 @@ internal fun ConversationChangesTab(
     var inspectingFile by remember { mutableStateOf<Pair<ChangedFileItem, Boolean>?>(null) } // file to openInEditMode
     var revertTargetFile by remember { mutableStateOf<ChangedFileItem?>(null) }
     var fileFilterQuery by rememberSaveable(chatId) { mutableStateOf("") }
+    var kindFilter by rememberSaveable(chatId) { mutableStateOf<ChangedFileKind?>(null) }
     var sortField by rememberSaveable(chatId) { mutableStateOf(ChangesSortField.PATH) }
     var sortDescending by rememberSaveable(chatId) { mutableStateOf(false) }
 
@@ -394,9 +395,10 @@ internal fun ConversationChangesTab(
                     }
                 }
             } else {
-                val orderedFiles = remember(current.files, fileFilterQuery, sortField, sortDescending) {
+                val orderedFiles = remember(current.files, fileFilterQuery, kindFilter, sortField, sortDescending) {
                     val q = fileFilterQuery.trim()
-                    val filtered = if (q.isEmpty()) current.files else current.files.filter {
+                    val byKind = if (kindFilter == null) current.files else current.files.filter { it.kind == kindFilter }
+                    val filtered = if (q.isEmpty()) byKind else byKind.filter {
                         it.relativePath.contains(q, ignoreCase = true)
                     }
                     val sorted = when (sortField) {
@@ -417,6 +419,8 @@ internal fun ConversationChangesTab(
                     displayedFiles = orderedFiles,
                     filterQuery = fileFilterQuery,
                     onFilterQueryChange = { fileFilterQuery = it },
+                    kindFilter = kindFilter,
+                    onKindFilterChange = { kindFilter = it },
                     sortField = sortField,
                     onSortFieldChange = { sortField = it },
                     sortDescending = sortDescending,
@@ -877,6 +881,8 @@ private fun ChangedFilesListCard(
     displayedFiles: List<ChangedFileItem>,
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
+    kindFilter: ChangedFileKind?,
+    onKindFilterChange: (ChangedFileKind?) -> Unit,
     sortField: ChangesSortField,
     onSortFieldChange: (ChangesSortField) -> Unit,
     sortDescending: Boolean,
@@ -919,6 +925,48 @@ private fun ChangedFilesListCard(
                         fontWeight = FontWeight.SemiBold,
                         color = red,
                     )
+                }
+            }
+        }
+
+        val presentKinds = remember(snapshot.files) {
+            ChangedFileKind.entries.filter { k -> snapshot.files.any { it.kind == k } }
+        }
+        if (presentKinds.size > 1 || kindFilter != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val options: List<ChangedFileKind?> = listOf(null) + presentKinds
+                options.forEach { kind ->
+                    val selected = kind == kindFilter
+                    val count = if (kind == null) snapshot.files.size else snapshot.files.count { it.kind == kind }
+                    val label = when (kind) {
+                        null -> "全部 ($count)"
+                        ChangedFileKind.MODIFIED -> "修改 ($count)"
+                        ChangedFileKind.ADDED -> "新增 ($count)"
+                        ChangedFileKind.DELETED -> "删除 ($count)"
+                        ChangedFileKind.RENAMED -> "重命名 ($count)"
+                    }
+                    Surface(
+                        onClick = { onKindFilterChange(kind) },
+                        shape = KiyoriUiShapes.pill,
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            width = if (selected) 1.dp else 0.6.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        ),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }

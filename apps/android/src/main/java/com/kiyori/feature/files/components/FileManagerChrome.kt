@@ -21,9 +21,12 @@ import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -172,30 +175,57 @@ fun FileManagerBottomBar(
     canGoBack: Boolean, canGoForward: Boolean, activePane: FileManagerPane,
     onBack: () -> Unit, onForward: () -> Unit, onNew: () -> Unit,
     onMirrorPath: () -> Unit, onOpenMenu: () -> Unit, canCreate: Boolean,
+    selectionMode: Boolean = false,
+    allSelected: Boolean = false,
+    onSelectAll: () -> Unit = {},
+    onInvertSelection: () -> Unit = {},
+    onCancelSelection: () -> Unit = {},
+    onMoreSelection: () -> Unit = {},
 ) {
     KiyoriContentTheme {
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
             KiyoriBottomBarRow {
-                BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_back, "后退", onBack, canGoBack)
-                BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_forward, "前进", onForward, canGoForward)
-                BrowserBottomBarSlot("新建", onNew, canCreate) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
-                }
-                BrowserBottomBarSlot(if (activePane == FileManagerPane.LEFT) "将左栏位置同步到右栏" else "将右栏位置同步到左栏", onMirrorPath) {
-                    // 同一 SyncAlt 图标分上下半部着色，保持原有箭头轮廓及位置。
-                    val ink = LocalContentColor.current
-                    val upper = if (activePane == FileManagerPane.LEFT) ink else ink.copy(alpha = 0.38f)
-                    val lower = if (activePane == FileManagerPane.RIGHT) ink else ink.copy(alpha = 0.38f)
-                    Box(Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp)) {
-                        Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
-                            clipRect(bottom = size.height / 2f) { this@drawWithContent.drawContent() }
-                        }, tint = upper)
-                        Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
-                            clipRect(top = size.height / 2f) { this@drawWithContent.drawContent() }
-                        }, tint = lower)
+                if (selectionMode) {
+                    BrowserBottomBarSlot(if (allSelected) "已全选" else "全选", onSelectAll) {
+                        Icon(
+                            Icons.Outlined.SelectAll,
+                            null,
+                            Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp),
+                            tint = if (allSelected) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
                     }
+                    BrowserBottomBarSlot("反选", onInvertSelection) {
+                        Icon(Icons.Outlined.FlipToBack, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
+                    }
+                    BrowserBottomBarSlot("取消选择", onCancelSelection) {
+                        Icon(Icons.Outlined.Close, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
+                    }
+                    BrowserBottomBarSlot("更多选择", onMoreSelection) {
+                        Icon(Icons.Outlined.Tune, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
+                    }
+                    BrowserBottomBarAction(R.drawable.ic_kiyori_tool_toolbox, "菜单", onOpenMenu)
+                } else {
+                    BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_back, "后退", onBack, canGoBack)
+                    BrowserBottomBarAction(R.drawable.ic_kiyori_browser_bottom_forward, "前进", onForward, canGoForward)
+                    BrowserBottomBarSlot("新建", onNew, canCreate) {
+                        Icon(Icons.Outlined.Add, null, Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp))
+                    }
+                    BrowserBottomBarSlot(if (activePane == FileManagerPane.LEFT) "将左栏位置同步到右栏" else "将右栏位置同步到左栏", onMirrorPath) {
+                        // 同一 SyncAlt 图标分上下半部着色，保持原有箭头轮廓及位置。
+                        val ink = LocalContentColor.current
+                        val upper = if (activePane == FileManagerPane.LEFT) ink else ink.copy(alpha = 0.38f)
+                        val lower = if (activePane == FileManagerPane.RIGHT) ink else ink.copy(alpha = 0.38f)
+                        Box(Modifier.size(WEB_SESSION_BROWSER_BOTTOM_ICON_SIZE_DP.dp)) {
+                            Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
+                                clipRect(bottom = size.height / 2f) { this@drawWithContent.drawContent() }
+                            }, tint = upper)
+                            Icon(Icons.Rounded.SyncAlt, null, Modifier.fillMaxSize().drawWithContent {
+                                clipRect(top = size.height / 2f) { this@drawWithContent.drawContent() }
+                            }, tint = lower)
+                        }
+                    }
+                    BrowserBottomBarAction(R.drawable.ic_kiyori_tool_toolbox, "菜单", onOpenMenu)
                 }
-                BrowserBottomBarAction(R.drawable.ic_kiyori_tool_toolbox, "菜单", onOpenMenu)
             }
         }
     }
@@ -225,6 +255,7 @@ data class FileManagerAiProjectEntry(
     val projectId: String,
     val title: String,
     val folders: List<FileManagerAiProjectFolderItem>,
+    val pinned: Boolean = false,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -246,6 +277,8 @@ fun FileManagerStorageDrawer(
     networkGroups: List<String> = emptyList(),
     aiProjects: List<FileManagerAiProjectEntry> = emptyList(),
     onOpenAiProjectFolder: (path: String, environment: String?) -> Unit = { _, _ -> },
+    onManageAiProject: (FileManagerAiProjectEntry) -> Unit = {},
+    onManageAiProjectFolder: (FileManagerAiProjectEntry, FileManagerAiProjectFolderItem) -> Unit = { _, _ -> },
 ) {
     var showAdd by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()
@@ -273,8 +306,8 @@ fun FileManagerStorageDrawer(
                 }
             }
         }
-        listOf("本地", "AI 项目", "网络", "书签", "工具").filter {
-            (it != "书签" || showBookmarks) && (it != "AI 项目" || showWorkspaces)
+        listOf("本地", "项目", "网络", "书签", "工具").filter {
+            (it != "书签" || showBookmarks) && (it != "项目" || showWorkspaces)
         }.forEach { category ->
             var expanded by androidx.compose.runtime.saveable.rememberSaveable(category) { mutableStateOf(true) }
             CompactStorageRow(
@@ -284,10 +317,10 @@ fun FileManagerStorageDrawer(
             )
             if (expanded) {
                 val items = entries.filter { it.category == category }
-                if (category == "AI 项目") {
+                if (category == "项目") {
                     if (aiProjects.isEmpty()) {
                         Text(
-                            "长按目录 → 加入 AI 项目",
+                            "长按目录 → 加项目",
                             Modifier.padding(start = 28.dp, bottom = 12.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -298,23 +331,72 @@ fun FileManagerStorageDrawer(
                                 val folder = project.folders.firstOrNull()
                                 if (folder != null) {
                                     CompactStorageRow(
-                                        headlineContent = { Text(project.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        headlineContent = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    project.title,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                if (project.pinned) {
+                                                    Icon(
+                                                        Icons.Outlined.PushPin,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(12.dp),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        },
                                         supportingContent = { LeadingEllipsisPath(folder.path) },
                                         leadingContent = { KiyoriFolderIcon(Icons.Rounded.Workspaces, null, tint = KiyoriSemanticTone.PURPLE.resolveColors().icon) },
                                         selected = folder.path == currentPath && folder.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
-                                        modifier = Modifier.padding(start = 12.dp, end = 8.dp).clickable {
-                                            onOpenAiProjectFolder(folder.path, folder.environment)
-                                        },
+                                        modifier = Modifier.padding(start = 12.dp, end = 8.dp).combinedClickable(
+                                            onClick = { onOpenAiProjectFolder(folder.path, folder.environment) },
+                                            onLongClick = { onManageAiProject(project) },
+                                            onLongClickLabel = "管理项目 ${project.title}",
+                                        ),
                                     )
                                 }
                             } else {
                                 var projectExpanded by androidx.compose.runtime.saveable.rememberSaveable("ai-proj-${project.projectId}") { mutableStateOf(false) }
                                 CompactStorageRow(
-                                    headlineContent = { Text(project.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    supportingContent = { Text("${project.folders.size} 个绑定目录", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                                    headlineContent = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                project.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            if (project.pinned) {
+                                                Icon(
+                                                    Icons.Outlined.PushPin,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(12.dp),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    supportingContent = { Text("${project.folders.size} 个绑定目录 · 长按管理", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                     leadingContent = { KiyoriFolderIcon(Icons.Rounded.Workspaces, null, tint = KiyoriSemanticTone.PURPLE.resolveColors().icon) },
                                     trailingContent = { Icon(if (projectExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) },
-                                    modifier = Modifier.padding(start = 12.dp, end = 8.dp).clickable { projectExpanded = !projectExpanded },
+                                    modifier = Modifier.padding(start = 12.dp, end = 8.dp).combinedClickable(
+                                        onClick = { projectExpanded = !projectExpanded },
+                                        onLongClick = { onManageAiProject(project) },
+                                        onLongClickLabel = "管理项目 ${project.title}",
+                                    ),
                                 )
                                 if (projectExpanded) {
                                     project.folders.forEach { folder ->
@@ -338,9 +420,11 @@ fun FileManagerStorageDrawer(
                                                 )
                                             },
                                             selected = folder.path == currentPath && folder.environment.orEmpty().removePrefix("android") == currentEnvironment.orEmpty().removePrefix("android"),
-                                            modifier = Modifier.padding(start = 28.dp, end = 8.dp).clickable {
-                                                onOpenAiProjectFolder(folder.path, folder.environment)
-                                            },
+                                            modifier = Modifier.padding(start = 28.dp, end = 8.dp).combinedClickable(
+                                                onClick = { onOpenAiProjectFolder(folder.path, folder.environment) },
+                                                onLongClick = { onManageAiProjectFolder(project, folder) },
+                                                onLongClickLabel = "管理目录 $label",
+                                            ),
                                         )
                                     }
                                 }
@@ -348,7 +432,7 @@ fun FileManagerStorageDrawer(
                         }
                     }
                 }
-                items.filter { category != "网络" && category != "AI 项目" && (!it.isDefaultDirectory || showWorkspaces) }.forEach { entry ->
+                items.filter { category != "网络" && category != "项目" && (!it.isDefaultDirectory || showWorkspaces) }.forEach { entry ->
                     CompactStorageRow(
                         headlineContent = { Text(entry.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         supportingContent = {

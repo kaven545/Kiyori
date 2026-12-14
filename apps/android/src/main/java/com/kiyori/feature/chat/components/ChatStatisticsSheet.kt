@@ -1,21 +1,28 @@
 package com.kiyori.feature.chat.components
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DataUsage
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,23 +46,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.core.config.SystemPromptConfig
 import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.preferences.ActivePromptManager
+import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.UserProfileDocumentRepository
 import com.kiyori.data.repository.ChatHistoryManager
+import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.SystemToolPrompts
+import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManager
+import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.runtime.workspace.WorkspaceRuleFileReader
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
@@ -68,163 +85,288 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-internal enum class BreakdownKind {
-    MODULE,
-    TOOL,
+internal enum class ContextBreakdownCategory(
+    val id: String,
+    val label: String,
+    val color: Color,
+) {
+    MESSAGES("messages", "消息", Color(0xFF3B82F6)),
+    TOOL_IO("tool_io", "工具调用与返回", Color(0xFFF97316)),
+    SKILLS("skills", "技能", Color(0xFF8B5CF6)),
+    RULES_INJECTION("rules", "注入与规则", Color(0xFF6366F1)),
+    SYSTEM_TOOLS("system_tools", "系统工具", Color(0xFFEA580C)),
+    MEMORY_FILES("memory", "记忆文件", Color(0xFF64748B)),
+    MCP_TOOLS("mcp_tools", "MCP 工具", Color(0xFF10B981)),
+    SYSTEM_PROMPT("system_prompt", "系统提示词", Color(0xFFEAB308)),
+    MCP_INSTRUCTIONS("mcp_instructions", "扩展与 MCP 指令", Color(0xFF94A3B8)),
 }
 
-private enum class BreakdownFilterTab(val label: String) {
-    ALL("全部"),
-    MODULES("按模块"),
-    TOOLS("按工具"),
-}
-
-internal data class TokenBreakdownEntry(
+internal data class ContextBreakdownItem(
     val id: String,
     val label: String,
     val tokens: Long,
-    val kind: BreakdownKind,
+    val subtitle: String? = null,
     val callCount: Int = 0,
-    val tone: KiyoriSemanticTone,
+    val callTokens: Long = 0L,
+    val resultTokens: Long = 0L,
+    val monospace: Boolean = false,
+)
+
+internal data class ContextBreakdownGroup(
+    val category: ContextBreakdownCategory,
+    val tokens: Long,
+    val items: List<ContextBreakdownItem>,
+    val countLabel: Int = items.size,
 )
 
 internal data class ConversationTokenBreakdown(
-    val entries: List<TokenBreakdownEntry>,
-    val moduleEntries: List<TokenBreakdownEntry>,
-    val toolEntries: List<TokenBreakdownEntry>,
+    val groups: List<ContextBreakdownGroup>,
+    val toolUsageItems: List<ContextBreakdownItem>,
+    val deferredToolsTokens: Long,
+    val deferredToolsCount: Int,
     val totalEstimatedTokens: Long,
-    val messageCount: Int,
+    val activeMessageCount: Int,
+    val totalMessageCount: Int,
     val totalToolCalls: Int,
+    val hasActiveSummaryBoundary: Boolean,
 )
 
 private val THINK_TAG_REGEX = Regex("<think\\b[^>]*>([\\s\\S]*?)</think>", RegexOption.IGNORE_CASE)
-private val TOOL_CALL_REGEX = Regex(
-    "<tool\\b[^>]*\\bname\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>[\\s\\S]*?</tool>",
-    RegexOption.IGNORE_CASE,
-)
-private val TOOL_RESULT_REGEX = Regex(
-    "<tool_result\\b[^>]*\\bname\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>[\\s\\S]*?</tool_result>",
-    RegexOption.IGNORE_CASE,
-)
-private val TOOL_TONE_PALETTE = listOf(
-    KiyoriSemanticTone.BLUE,
-    KiyoriSemanticTone.CYAN,
-    KiyoriSemanticTone.PURPLE,
-    KiyoriSemanticTone.ORANGE,
-    KiyoriSemanticTone.GREEN,
-    KiyoriSemanticTone.PINK,
+private val STATUS_TAG_REGEX = Regex("<status\\b[^>]*>[\\s\\S]*?</status>", RegexOption.IGNORE_CASE)
+private val META_TAG_REGEX = Regex("<meta\\b[^>]*>[\\s\\S]*?</meta>", RegexOption.IGNORE_CASE)
+
+private fun extractToolNameFromMarkup(markup: String): String {
+    ChatMarkupRegex.nameAttr.find(markup)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    ChatMarkupRegex.providerToolNameAttr.find(markup)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    ChatMarkupRegex.toolAttr.find(markup)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    return "tool"
+}
+
+internal data class ContextStaticPromptSnapshot(
+    val skillItems: List<ContextBreakdownItem> = emptyList(),
+    val ruleItems: List<ContextBreakdownItem> = emptyList(),
+    val systemToolItems: List<ContextBreakdownItem> = emptyList(),
+    val memoryItems: List<ContextBreakdownItem> = emptyList(),
+    val mcpToolItems: List<ContextBreakdownItem> = emptyList(),
+    val systemPromptItems: List<ContextBreakdownItem> = emptyList(),
+    val mcpInstructionItems: List<ContextBreakdownItem> = emptyList(),
+    val deferredToolsTokens: Long = 0L,
+    val deferredToolsCount: Int = 0,
 )
 
+/**
+ * 精准计算当前对话的有效上下文 Token 拆解：
+ * 1. 使用 [ChatMarkupRegex] 识别带防注入随机后缀与自闭合的 `<tool_xxx>` / `<tool_result_xxx>` 标签，
+ *    彻底修复旧写死 `<tool>` 正则导致工具载荷漏统计的问题；
+ * 2. 若对话存在摘要消息（`sender == "summary"`），仅将最新摘要及其后的消息计入当前上下文窗口，
+ *    并将最新摘要本身归入「记忆文件」，与真实发给模型的上下文口径严格对齐。
+ */
 internal fun computeConversationTokenBreakdown(
     messages: List<ChatMessage>,
-    toolDefinitionsTokens: Long,
-    userProfileTokens: Long,
-    planAndProjectTokens: Long,
+    staticSnapshot: ContextStaticPromptSnapshot = ContextStaticPromptSnapshot(),
 ): ConversationTokenBreakdown {
+    val lastSummaryIdx = messages.indexOfLast { it.sender == "summary" }
+    val activeSummary = if (lastSummaryIdx >= 0) messages[lastSummaryIdx] else null
+    val activeMessages = if (lastSummaryIdx >= 0) messages.drop(lastSummaryIdx + 1) else messages
+
     var userTokens = 0L
+    var userMsgCount = 0
     var aiReplyTokens = 0L
+    var aiMsgCount = 0
     var thinkingTokens = 0L
-    var totalToolPayloadTokens = 0L
+    var thinkBlocks = 0
     var totalToolCalls = 0
-    val perToolTokens = linkedMapOf<String, Long>()
+    val perToolCallTokens = linkedMapOf<String, Long>()
+    val perToolResultTokens = linkedMapOf<String, Long>()
     val perToolCalls = linkedMapOf<String, Int>()
 
-    messages.forEach { msg ->
+    fun recordToolCall(markup: String) {
+        val name = extractToolNameFromMarkup(markup)
+        val tok = ChatUtils.estimateTokenCount(markup).toLong().coerceAtLeast(1L)
+        totalToolCalls++
+        perToolCallTokens[name] = (perToolCallTokens[name] ?: 0L) + tok
+        perToolCalls[name] = (perToolCalls[name] ?: 0) + 1
+    }
+
+    fun recordToolResult(markup: String) {
+        val name = extractToolNameFromMarkup(markup)
+        val tok = ChatUtils.estimateTokenCount(markup).toLong().coerceAtLeast(1L)
+        perToolResultTokens[name] = (perToolResultTokens[name] ?: 0L) + tok
+    }
+
+    activeMessages.forEach { msg ->
         val raw = msg.content
         if (raw.isBlank()) return@forEach
         when (msg.sender) {
             "user" -> {
-                userTokens += ChatUtils.estimateTokenCount(raw).toLong()
+                userMsgCount++
+                var remaining = raw
+                ChatMarkupRegex.toolResultTag.findAll(remaining).forEach { recordToolResult(it.value) }
+                remaining = ChatMarkupRegex.toolResultTag.replace(remaining, "")
+                ChatMarkupRegex.toolResultSelfClosingTag.findAll(remaining).forEach { recordToolResult(it.value) }
+                remaining = ChatMarkupRegex.toolResultSelfClosingTag.replace(remaining, "")
+                val clean = remaining.trim()
+                if (clean.isNotEmpty()) {
+                    userTokens += ChatUtils.estimateTokenCount(clean).toLong()
+                }
             }
             "think" -> {
+                thinkBlocks++
                 thinkingTokens += ChatUtils.estimateTokenCount(raw).toLong()
             }
             "ai" -> {
+                aiMsgCount++
                 var remaining = raw
                 THINK_TAG_REGEX.findAll(remaining).forEach { m ->
+                    thinkBlocks++
                     thinkingTokens += ChatUtils.estimateTokenCount(m.value).toLong()
                 }
                 remaining = THINK_TAG_REGEX.replace(remaining, "")
 
-                TOOL_CALL_REGEX.findAll(remaining).forEach { m ->
-                    val toolName = m.groupValues[1].trim().ifBlank { "tool" }
-                    val tok = ChatUtils.estimateTokenCount(m.value).toLong()
-                    totalToolPayloadTokens += tok
-                    totalToolCalls++
-                    perToolTokens[toolName] = (perToolTokens[toolName] ?: 0L) + tok
-                    perToolCalls[toolName] = (perToolCalls[toolName] ?: 0) + 1
-                }
-                remaining = TOOL_CALL_REGEX.replace(remaining, "")
+                // 先匹配工具返回，再匹配工具调用（防止标签嵌套时顺序冲突）
+                ChatMarkupRegex.toolResultTag.findAll(remaining).forEach { recordToolResult(it.value) }
+                remaining = ChatMarkupRegex.toolResultTag.replace(remaining, "")
+                ChatMarkupRegex.toolResultSelfClosingTag.findAll(remaining).forEach { recordToolResult(it.value) }
+                remaining = ChatMarkupRegex.toolResultSelfClosingTag.replace(remaining, "")
 
-                TOOL_RESULT_REGEX.findAll(remaining).forEach { m ->
-                    val toolName = m.groupValues[1].trim().ifBlank { "tool" }
-                    val tok = ChatUtils.estimateTokenCount(m.value).toLong()
-                    totalToolPayloadTokens += tok
-                    perToolTokens[toolName] = (perToolTokens[toolName] ?: 0L) + tok
-                }
-                remaining = TOOL_RESULT_REGEX.replace(remaining, "")
+                ChatMarkupRegex.toolTag.findAll(remaining).forEach { recordToolCall(it.value) }
+                remaining = ChatMarkupRegex.toolTag.replace(remaining, "")
+                ChatMarkupRegex.toolSelfClosingTag.findAll(remaining).forEach { recordToolCall(it.value) }
+                remaining = ChatMarkupRegex.toolSelfClosingTag.replace(remaining, "")
+
+                // 清理不发送给模型的界面状态/元数据标签
+                remaining = STATUS_TAG_REGEX.replace(remaining, "")
+                remaining = META_TAG_REGEX.replace(remaining, "")
 
                 val cleanReply = remaining.trim()
                 if (cleanReply.isNotEmpty()) {
                     aiReplyTokens += ChatUtils.estimateTokenCount(cleanReply).toLong()
                 }
             }
+            "summary" -> Unit
             else -> {
-                // 系统或工具返回消息
-                var matchedTool = false
-                TOOL_RESULT_REGEX.findAll(raw).forEach { m ->
-                    matchedTool = true
-                    val toolName = m.groupValues[1].trim().ifBlank { "tool" }
-                    val tok = ChatUtils.estimateTokenCount(m.value).toLong()
-                    totalToolPayloadTokens += tok
-                    perToolTokens[toolName] = (perToolTokens[toolName] ?: 0L) + tok
+                var matched = false
+                ChatMarkupRegex.toolResultTag.findAll(raw).forEach {
+                    matched = true
+                    recordToolResult(it.value)
                 }
-                if (!matchedTool) {
+                ChatMarkupRegex.toolResultSelfClosingTag.findAll(raw).forEach {
+                    matched = true
+                    recordToolResult(it.value)
+                }
+                ChatMarkupRegex.toolTag.findAll(raw).forEach {
+                    matched = true
+                    recordToolCall(it.value)
+                }
+                if (!matched) {
                     aiReplyTokens += ChatUtils.estimateTokenCount(raw).toLong()
                 }
             }
         }
     }
 
-    val modules = buildList {
-        if (aiReplyTokens > 0L) add(TokenBreakdownEntry("mod_ai", "AI 文本回复", aiReplyTokens, BreakdownKind.MODULE, tone = KiyoriSemanticTone.BLUE))
-        if (userTokens > 0L) add(TokenBreakdownEntry("mod_user", "用户消息输入", userTokens, BreakdownKind.MODULE, tone = KiyoriSemanticTone.GREEN))
-        if (thinkingTokens > 0L) add(TokenBreakdownEntry("mod_think", "深度思考推理", thinkingTokens, BreakdownKind.MODULE, tone = KiyoriSemanticTone.PURPLE))
-        if (totalToolPayloadTokens > 0L) add(TokenBreakdownEntry("mod_tool_io", "工具调用与返回", totalToolPayloadTokens, BreakdownKind.MODULE, callCount = totalToolCalls, tone = KiyoriSemanticTone.ORANGE))
-        if (toolDefinitionsTokens > 0L) add(TokenBreakdownEntry("mod_tool_def", "工具定义提示词", toolDefinitionsTokens, BreakdownKind.MODULE, tone = KiyoriSemanticTone.CYAN))
-        if (userProfileTokens > 0L) add(TokenBreakdownEntry("mod_profile", "记忆与用户画像", userProfileTokens, BreakdownKind.MODULE, tone = KiyoriSemanticTone.PINK))
-        if (planAndProjectTokens > 0L) add(TokenBreakdownEntry("mod_plan", "项目与目标计划", planAndProjectTokens, BreakdownKind.MODULE, tone = KiyoriSemanticTone.GREEN))
-    }.sortedByDescending { it.tokens }
-
-    val tools = perToolTokens.entries
-        .filter { it.value > 0L }
-        .sortedByDescending { it.value }
-        .mapIndexed { idx, (name, tok) ->
-            TokenBreakdownEntry(
-                id = "tool_$name",
+    val allToolNames = (perToolCallTokens.keys + perToolResultTokens.keys).distinct()
+    val toolUsageItems = allToolNames
+        .map { name ->
+            val callTok = perToolCallTokens[name] ?: 0L
+            val resTok = perToolResultTokens[name] ?: 0L
+            val totalTok = callTok + resTok
+            val calls = perToolCalls[name] ?: 1
+            val detail = buildString {
+                append("×$calls")
+                if (callTok > 0L) append(" · 调 ${formatShortTokens(callTok)}")
+                if (resTok > 0L) append(" · 返 ${formatShortTokens(resTok)}")
+            }
+            ContextBreakdownItem(
+                id = "tool_io_$name",
                 label = name,
-                tokens = tok,
-                kind = BreakdownKind.TOOL,
-                callCount = perToolCalls[name] ?: 1,
-                tone = TOOL_TONE_PALETTE[idx % TOOL_TONE_PALETTE.size],
+                tokens = totalTok,
+                subtitle = detail,
+                callCount = calls,
+                callTokens = callTok,
+                resultTokens = resTok,
+                monospace = true,
             )
         }
+        .filter { it.tokens > 0L }
+        .sortedByDescending { it.tokens }
 
-    // 合并排行：模块项（去掉重复汇总的 mod_tool_io，用各具体工具替代，避免重复加总超过 100%）
-    val combined = buildList {
-        modules.filter { it.id != "mod_tool_io" || tools.isEmpty() }.forEach(::add)
-        tools.forEach(::add)
+    val messageSubItems = buildList {
+        if (aiReplyTokens > 0L) {
+            add(ContextBreakdownItem("msg_ai", "AI 文本回复", aiReplyTokens, subtitle = "$aiMsgCount 条"))
+        }
+        if (userTokens > 0L) {
+            add(ContextBreakdownItem("msg_user", "用户消息输入", userTokens, subtitle = "$userMsgCount 条"))
+        }
+        if (thinkingTokens > 0L) {
+            add(ContextBreakdownItem("msg_think", "深度思考推理", thinkingTokens, subtitle = "$thinkBlocks 段"))
+        }
     }.sortedByDescending { it.tokens }
 
-    val total = combined.sumOf { it.tokens }
-    val convMsgCount = messages.count { it.sender == "user" || it.sender == "ai" }
+    val memoryItems = buildList {
+        addAll(staticSnapshot.memoryItems)
+        if (activeSummary != null && activeSummary.content.isNotBlank()) {
+            val tok = ChatUtils.estimateTokenCount(activeSummary.content).toLong()
+            if (tok > 0L) {
+                add(ContextBreakdownItem("mem_summary", "当前上下文摘要", tok, subtitle = "已压缩早期历史"))
+            }
+        }
+    }.filter { it.tokens > 0L }.sortedByDescending { it.tokens }
+
+    val groups = buildList {
+        val msgTokens = messageSubItems.sumOf { it.tokens }
+        val activeConvCount = activeMessages.count { it.sender == "user" || it.sender == "ai" }
+        if (msgTokens > 0L || activeConvCount > 0) {
+            add(
+                ContextBreakdownGroup(
+                    category = ContextBreakdownCategory.MESSAGES,
+                    tokens = msgTokens,
+                    items = messageSubItems,
+                    countLabel = activeConvCount,
+                )
+            )
+        }
+        val toolIoTokens = toolUsageItems.sumOf { it.tokens }
+        if (toolIoTokens > 0L) {
+            add(
+                ContextBreakdownGroup(
+                    category = ContextBreakdownCategory.TOOL_IO,
+                    tokens = toolIoTokens,
+                    items = toolUsageItems,
+                    countLabel = totalToolCalls.coerceAtLeast(toolUsageItems.size),
+                )
+            )
+        }
+        fun addStaticGroup(category: ContextBreakdownCategory, items: List<ContextBreakdownItem>) {
+            val valid = items.filter { it.tokens > 0L }.sortedByDescending { it.tokens }
+            val sum = valid.sumOf { it.tokens }
+            if (sum > 0L) {
+                add(ContextBreakdownGroup(category = category, tokens = sum, items = valid))
+            }
+        }
+        addStaticGroup(ContextBreakdownCategory.SKILLS, staticSnapshot.skillItems)
+        addStaticGroup(ContextBreakdownCategory.RULES_INJECTION, staticSnapshot.ruleItems)
+        addStaticGroup(ContextBreakdownCategory.SYSTEM_TOOLS, staticSnapshot.systemToolItems)
+        addStaticGroup(ContextBreakdownCategory.MEMORY_FILES, memoryItems)
+        addStaticGroup(ContextBreakdownCategory.MCP_TOOLS, staticSnapshot.mcpToolItems)
+        addStaticGroup(ContextBreakdownCategory.SYSTEM_PROMPT, staticSnapshot.systemPromptItems)
+        addStaticGroup(ContextBreakdownCategory.MCP_INSTRUCTIONS, staticSnapshot.mcpInstructionItems)
+    }.sortedByDescending { it.tokens }
+
+    val totalEstimated = groups.sumOf { it.tokens }
+    val totalConvCount = messages.count { it.sender == "user" || it.sender == "ai" }
+    val activeConvCount = activeMessages.count { it.sender == "user" || it.sender == "ai" }
+
     return ConversationTokenBreakdown(
-        entries = combined,
-        moduleEntries = modules,
-        toolEntries = tools,
-        totalEstimatedTokens = total,
-        messageCount = convMsgCount,
+        groups = groups,
+        toolUsageItems = toolUsageItems,
+        deferredToolsTokens = staticSnapshot.deferredToolsTokens,
+        deferredToolsCount = staticSnapshot.deferredToolsCount,
+        totalEstimatedTokens = totalEstimated,
+        activeMessageCount = activeConvCount,
+        totalMessageCount = totalConvCount,
         totalToolCalls = totalToolCalls,
+        hasActiveSummaryBoundary = activeSummary != null,
     )
 }
 
@@ -243,36 +385,273 @@ private suspend fun loadConversationBreakdown(context: Context, chatId: String?)
         val enableTools = runCatching { apiPrefs.enableToolsFlow.first() }.getOrDefault(true)
         val toolVisibility = runCatching { apiPrefs.toolPromptVisibilityFlow.first() }.getOrDefault(emptyMap())
         val toolOrder = runCatching { apiPrefs.toolPromptOrderFlow.first() }.getOrDefault(emptyList())
-        val toolDefinitionsTokens = if (enableTools) {
+
+        val workspaceRepo = runCatching {
+            ConversationWorkspaceRepository(AppDatabase.getDatabase(appCtx))
+        }.getOrNull()
+        val workspaceSnap = runCatching { workspaceRepo?.observeWorkspaceSnapshot(chatId)?.first() }.getOrNull()
+
+        // 1. 技能（Skills）
+        val skillItems = if (enableTools) {
             runCatching {
-                val manageable = SystemToolPrompts.getManageableToolPrompts(useEnglish, toolOrder)
-                manageable
+                SkillRepository.getInstance(appCtx).getAiVisibleSkillPackages().entries.map { (name, skill) ->
+                    val text = "- $name : ${skill.description}"
+                    ContextBreakdownItem(
+                        id = "skill_$name",
+                        label = name,
+                        tokens = ChatUtils.estimateTokenCount(text).toLong(),
+                        subtitle = skill.description.take(48).takeIf { it.isNotBlank() },
+                    )
+                }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        // 2. 注入与规则（工作区 AGENTS.md + 产物路径规则 + 项目/目标/任务上下文）
+        val ruleItems = buildList {
+            val wsPath = workspaceSnap?.workspace?.takeIf { it.isNotBlank() }
+            if (enableTools && wsPath != null) {
+                val ruleFile = runCatching {
+                    WorkspaceRuleFileReader.inspect(appCtx, wsPath, workspaceSnap.workspaceEnv).file
+                }.getOrNull()
+                if (ruleFile != null) {
+                    val tok = ChatUtils.estimateTokenCount(ruleFile.content).toLong()
+                    if (tok > 0L) {
+                        add(ContextBreakdownItem("rule_ws_file", ruleFile.name, tok, subtitle = "工作区规则文件"))
+                    }
+                }
+            }
+            val planCtx = runCatching { workspaceRepo?.buildPromptContext(chatId, useEnglish).orEmpty() }.getOrDefault("")
+            if (planCtx.isNotBlank()) {
+                add(
+                    ContextBreakdownItem(
+                        id = "rule_plan_ctx",
+                        label = "项目与目标计划上下文",
+                        tokens = ChatUtils.estimateTokenCount(planCtx).toLong(),
+                    )
+                )
+            }
+            val artifactRule = runCatching { KiyoriArtifactStoragePolicy.prompt(appCtx, useEnglish) }.getOrDefault("")
+            if (artifactRule.isNotBlank()) {
+                add(
+                    ContextBreakdownItem(
+                        id = "rule_artifact",
+                        label = "工作区与产物路径规则",
+                        tokens = ChatUtils.estimateTokenCount(artifactRule).toLong(),
+                    )
+                )
+            }
+        }
+
+        // 3. 系统工具（基于真实系统工具完整生成文本按比例分配至各可见内置工具，避免只算标题漏算参数）
+        val systemToolItems = if (enableTools) {
+            runCatching {
+                val fullToolsPrompt = if (useEnglish) {
+                    SystemToolPrompts.generateMemoryToolsPromptEn(toolVisibility) +
+                        SystemToolPrompts.generateToolsPromptEn(
+                            chatId = chatId,
+                            hasBackendImageRecognition = false,
+                            includeMemoryTools = false,
+                            chatModelHasDirectImage = false,
+                            hasBackendAudioRecognition = false,
+                            hasBackendVideoRecognition = false,
+                            chatModelHasDirectAudio = false,
+                            chatModelHasDirectVideo = false,
+                            safBookmarkNames = emptyList(),
+                            toolVisibility = toolVisibility,
+                            toolOrder = toolOrder,
+                        )
+                } else {
+                    SystemToolPrompts.generateMemoryToolsPromptCn(toolVisibility) +
+                        SystemToolPrompts.generateToolsPromptCn(
+                            chatId = chatId,
+                            hasBackendImageRecognition = false,
+                            includeMemoryTools = false,
+                            chatModelHasDirectImage = false,
+                            hasBackendAudioRecognition = false,
+                            hasBackendVideoRecognition = false,
+                            chatModelHasDirectAudio = false,
+                            chatModelHasDirectVideo = false,
+                            safBookmarkNames = emptyList(),
+                            toolVisibility = toolVisibility,
+                            toolOrder = toolOrder,
+                        )
+                }
+                val totalSystemToolsTokens = ChatUtils.estimateTokenCount(fullToolsPrompt).toLong()
+                val visibleTools = SystemToolPrompts.getManageableToolPrompts(useEnglish, toolOrder)
                     .filter { toolVisibility[it.name] ?: true }
-                    .sumOf { ChatUtils.estimateTokenCount("${it.name}: ${it.description}").toLong() }
-            }.getOrDefault(0L)
-        } else 0L
+                if (visibleTools.isEmpty() || totalSystemToolsTokens <= 0L) {
+                    emptyList()
+                } else {
+                    val rawWeights = visibleTools.map { t ->
+                        ChatUtils.estimateTokenCount("${t.name}: ${t.description}").toLong().coerceAtLeast(8L)
+                    }
+                    val weightSum = rawWeights.sum().coerceAtLeast(1L)
+                    visibleTools.mapIndexed { idx, t ->
+                        val scaled = (totalSystemToolsTokens * rawWeights[idx] / weightSum).coerceAtLeast(1L)
+                        ContextBreakdownItem(
+                            id = "sys_tool_${t.name}",
+                            label = t.name,
+                            tokens = scaled,
+                            subtitle = t.categoryName,
+                            monospace = true,
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        } else emptyList()
 
+        // 4. 记忆文件（user.md）
         val disableProfile = runCatching { apiPrefs.disableUserPreferenceDescriptionFlow.first() }.getOrDefault(false)
-        val userProfileTokens = if (!disableProfile) {
-            runCatching {
-                val md = UserProfileDocumentRepository.getInstance(appCtx).load()
-                if (md.isBlank()) 0L else ChatUtils.estimateTokenCount(md).toLong()
-            }.getOrDefault(0L)
-        } else 0L
+        val memoryItems = buildList {
+            if (!disableProfile) {
+                val md = runCatching { UserProfileDocumentRepository.getInstance(appCtx).load() }.getOrDefault("")
+                if (md.isNotBlank()) {
+                    add(
+                        ContextBreakdownItem(
+                            id = "mem_user_md",
+                            label = "user.md（用户画像与偏好）",
+                            tokens = ChatUtils.estimateTokenCount(md).toLong(),
+                        )
+                    )
+                }
+            }
+        }
 
-        val planAndProjectTokens = runCatching {
-            val planCtx = ConversationWorkspaceRepository(AppDatabase.getDatabase(appCtx))
-                .buildPromptContext(chatId, useEnglish)
-            if (planCtx.isBlank()) 0L else ChatUtils.estimateTokenCount(planCtx).toLong()
-        }.getOrDefault(0L)
+        // 5. MCP 工具、扩展包指令 & 延迟加载包估算
+        val mcpToolItems = mutableListOf<ContextBreakdownItem>()
+        val mcpInstructionItems = mutableListOf<ContextBreakdownItem>()
+        var deferredTokens = 0L
+        var deferredCount = 0
+        if (enableTools) {
+            runCatching {
+                val toolHandler = AIToolHandler.getInstance(appCtx)
+                val packageManager = ToolPackageManager.getInstance(appCtx, toolHandler)
+                val servers = packageManager.getAvailableServerPackages()
+                servers.forEach { (serverName, config) ->
+                    val descLine = "- $serverName : ${config.description}"
+                    val descTok = ChatUtils.estimateTokenCount(descLine).toLong()
+                    if (descTok > 0L) {
+                        mcpInstructionItems += ContextBreakdownItem(
+                            id = "mcp_srv_$serverName",
+                            label = serverName,
+                            tokens = descTok,
+                            subtitle = "MCP 服务器目录",
+                            monospace = true,
+                        )
+                    }
+                    val pkgTools = runCatching { packageManager.getPackageTools(serverName) }.getOrNull()
+                    if (pkgTools != null && pkgTools.tools.isNotEmpty()) {
+                        val toolText = pkgTools.tools.joinToString("\n") { t ->
+                            "${t.name}: ${t.description.resolve(if (useEnglish) "en" else "zh")} " +
+                                t.parameters.joinToString(",") { "${it.name}:${it.type}" }
+                        }
+                        val tok = ChatUtils.estimateTokenCount(toolText).toLong()
+                        if (tok > 0L) {
+                            mcpToolItems += ContextBreakdownItem(
+                                id = "mcp_tools_$serverName",
+                                label = serverName,
+                                tokens = tok,
+                                subtitle = "${pkgTools.tools.size} 个 MCP 工具",
+                                monospace = true,
+                            )
+                        }
+                    }
+                }
+                packageManager.getEnabledPackageNames().sorted().forEach { pkgName ->
+                    if (packageManager.isToolPkgContainer(pkgName)) return@forEach
+                    val pkgTools = packageManager.getPackageTools(pkgName) ?: return@forEach
+                    val desc = pkgTools.description.resolve(if (useEnglish) "en" else "zh")
+                    val catalogTok = ChatUtils.estimateTokenCount("- $pkgName : $desc").toLong()
+                    if (catalogTok > 0L) {
+                        mcpInstructionItems += ContextBreakdownItem(
+                            id = "pkg_cat_$pkgName",
+                            label = pkgName,
+                            tokens = catalogTok,
+                            subtitle = "扩展包发现条目",
+                            monospace = true,
+                        )
+                    }
+                    if (pkgTools.tools.isNotEmpty()) {
+                        val fullSchema = pkgTools.tools.joinToString("\n") { t ->
+                            "${t.name}: ${t.description.resolve(if (useEnglish) "en" else "zh")} " +
+                                t.parameters.joinToString(",") { "${it.name}:${it.type}" }
+                        }
+                        deferredTokens += ChatUtils.estimateTokenCount(fullSchema).toLong()
+                        deferredCount += pkgTools.tools.size
+                    }
+                }
+            }
+        }
+
+        // 6. 系统提示词（角色卡设定 + 基础行为/工具协议）
+        val systemPromptItems = buildList {
+            val activePrompt = runCatching { ActivePromptManager.getInstance(appCtx).activePromptFlow.first() }.getOrNull()
+            if (activePrompt is ActivePrompt.CharacterCard) {
+                val card = runCatching {
+                    CharacterCardManager.getInstance(appCtx).getCharacterCardFlow(activePrompt.id).first()
+                }.getOrNull()
+                if (card != null) {
+                    val combined = runCatching {
+                        CharacterCardManager.getInstance(appCtx).combinePrompts(card.id)
+                    }.getOrDefault("")
+                    if (combined.isNotBlank()) {
+                        add(
+                            ContextBreakdownItem(
+                                id = "sys_card_${card.id}",
+                                label = "角色设定 · ${card.name}",
+                                tokens = ChatUtils.estimateTokenCount(combined).toLong(),
+                            )
+                        )
+                    }
+                }
+            }
+            val customTemplate = runCatching { apiPrefs.customSystemPromptTemplateFlow.first() }.getOrDefault("")
+            val baseTemplate = customTemplate.ifBlank {
+                if (useEnglish) SystemPromptConfig.SYSTEM_PROMPT_TEMPLATE else SystemPromptConfig.SYSTEM_PROMPT_TEMPLATE_CN
+            }
+            val baseTok = ChatUtils.estimateTokenCount(baseTemplate).toLong() + if (enableTools) 240L else 0L
+            if (baseTok > 0L) {
+                add(ContextBreakdownItem("sys_base_protocol", "基础系统与协议指令", baseTok))
+            }
+        }
 
         computeConversationTokenBreakdown(
             messages = messages,
-            toolDefinitionsTokens = toolDefinitionsTokens,
-            userProfileTokens = userProfileTokens,
-            planAndProjectTokens = planAndProjectTokens,
+            staticSnapshot = ContextStaticPromptSnapshot(
+                skillItems = skillItems,
+                ruleItems = ruleItems,
+                systemToolItems = systemToolItems,
+                memoryItems = memoryItems,
+                mcpToolItems = mcpToolItems,
+                systemPromptItems = systemPromptItems,
+                mcpInstructionItems = mcpInstructionItems,
+                deferredToolsTokens = deferredTokens,
+                deferredToolsCount = deferredCount,
+            ),
         )
     }
+
+internal fun formatShortTokens(tokens: Long): String {
+    val absVal = kotlin.math.abs(tokens)
+    return when {
+        absVal >= 10_000L -> String.format(Locale.US, "%.1f万", tokens / 10_000.0)
+        else -> NumberFormat.getIntegerInstance(Locale.US).format(tokens)
+    }
+}
+
+private fun formatContextCountZh(tokens: Long): String {
+    val absVal = kotlin.math.abs(tokens)
+    return if (absVal >= 10_000L) {
+        String.format(Locale.US, "%.1f万", tokens / 10_000.0)
+    } else {
+        NumberFormat.getIntegerInstance(Locale.US).format(tokens)
+    }
+}
+
+private fun formatPercent1Decimal(value: Double): String {
+    val clamped = value.coerceIn(0.0, 100.0)
+    return String.format(Locale.US, "%.1f%%", clamped)
+}
 
 @Composable
 internal fun ChatStatisticsButton(
@@ -281,6 +660,12 @@ internal fun ChatStatisticsButton(
     maxTokens: Long,
     usage: ProviderUsageAggregate,
     speedFlow: StateFlow<GenerationSpeed?>,
+    enableSummary: Boolean = false,
+    summaryTokenThreshold: Float = 0.85f,
+    canCompress: Boolean = false,
+    onToggleSummary: (() -> Unit)? = null,
+    onUpdateSummaryThreshold: ((Float) -> Unit)? = null,
+    onCompressConversation: (() -> Unit)? = null,
 ) {
     // 会话变化时关闭旧面板，避免把前一个会话的可见状态带到新会话。
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
@@ -344,6 +729,15 @@ internal fun ChatStatisticsButton(
             maxTokens = maxTokens,
             cumulativeUsage = usage,
             speed = speed,
+            enableSummary = enableSummary,
+            summaryTokenThreshold = summaryTokenThreshold,
+            canCompress = canCompress,
+            onToggleSummary = onToggleSummary,
+            onUpdateSummaryThreshold = onUpdateSummaryThreshold,
+            onCompressConversation = {
+                expanded = false
+                onCompressConversation?.invoke()
+            },
             onDismiss = { expanded = false },
         )
     }
@@ -364,6 +758,12 @@ private fun ChatStatisticsSheet(
     maxTokens: Long,
     cumulativeUsage: ProviderUsageAggregate,
     speed: GenerationSpeed?,
+    enableSummary: Boolean,
+    summaryTokenThreshold: Float,
+    canCompress: Boolean,
+    onToggleSummary: (() -> Unit)?,
+    onUpdateSummaryThreshold: ((Float) -> Unit)?,
+    onCompressConversation: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -372,9 +772,10 @@ private fun ChatStatisticsSheet(
     val unavailable = stringResource(R.string.chat_stats_unavailable)
     val title = stringResource(R.string.chat_stats_title)
     var recent by rememberSaveable { mutableStateOf(false) }
-    var breakdownTab by rememberSaveable { mutableStateOf(BreakdownFilterTab.ALL) }
     var breakdown by remember(chatId) { mutableStateOf<ConversationTokenBreakdown?>(null) }
     var breakdownLoading by remember(chatId) { mutableStateOf(true) }
+    var expandedGroupIds by remember(chatId) { mutableStateOf(emptySet<String>()) }
+    var thresholdMenuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(chatId, cumulativeUsage.requestCount, currentTokens) {
         breakdownLoading = true
@@ -384,14 +785,57 @@ private fun ChatStatisticsSheet(
 
     val usage = if (recent) speed?.providerUsage ?: ProviderUsageAggregate() else cumulativeUsage
     val scopeLabel = stringResource(if (recent) R.string.chat_stats_recent else R.string.chat_stats_cumulative)
-    val ratio = ChatStatisticsFormatter.contextUsageRatio(currentTokens, maxTokens)
-    val percentage = ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens) ?: unavailable
-    val contextLabel = stringResource(R.string.chat_stats_context_occupancy)
-    val contextCount = stringResource(
-        R.string.chat_stats_context_counts,
-        numberFormat.format(currentTokens),
-        if (maxTokens > 0) numberFormat.format(maxTokens) else unavailable,
-    )
+
+    // 统一上下文窗口基数：优先采用模型窗口上限，其次本地估算总和
+    val estimatedTotal = breakdown?.totalEstimatedTokens ?: 0L
+    val effectiveUsed = if (currentTokens > 0L) currentTokens else estimatedTotal
+    val windowDenominator = when {
+        maxTokens > 0L -> maxTokens
+        effectiveUsed > 0L -> effectiveUsed
+        else -> 0L
+    }
+    val usedRatio = if (windowDenominator > 0L) (effectiveUsed.toDouble() / windowDenominator.toDouble()) else null
+    val clampedThreshold = summaryTokenThreshold.coerceIn(0.30f, 0.98f)
+    val compressionLimitTokens = if (enableSummary && maxTokens > 0L) {
+        (maxTokens * clampedThreshold.toDouble()).toLong().coerceIn(0L, maxTokens)
+    } else {
+        maxTokens
+    }
+    val compressionBufferTokens = if (enableSummary && maxTokens > 0L) {
+        (maxTokens - compressionLimitTokens).coerceAtLeast(0L)
+    } else 0L
+    val availableSpaceTokens = if (maxTokens > 0L) {
+        (compressionLimitTokens - effectiveUsed).coerceAtLeast(0L)
+    } else 0L
+
+    // 若服务端实报了 currentTokens 且与本地估算存在口径差，按比例校准各项用于百分比条与列表显示，保证各占比严丝合缝
+    val scaleFactor = remember(currentTokens, estimatedTotal) {
+        if (currentTokens > 0L && estimatedTotal > 0L) {
+            (currentTokens.toDouble() / estimatedTotal.toDouble()).coerceIn(0.25, 4.0)
+        } else 1.0
+    }
+    val displayGroups = remember(breakdown, scaleFactor) {
+        val raw = breakdown?.groups.orEmpty()
+        raw.map { g ->
+            val scaledItems = g.items.map { item ->
+                item.copy(tokens = (item.tokens * scaleFactor).toLong().coerceAtLeast(if (item.tokens > 0L) 1L else 0L))
+            }
+            val scaledGroupTokens = if (scaledItems.isNotEmpty()) {
+                scaledItems.sumOf { it.tokens }
+            } else {
+                (g.tokens * scaleFactor).toLong()
+            }
+            g.copy(tokens = scaledGroupTokens, items = scaledItems)
+        }.sortedByDescending { it.tokens }
+    }
+
+    val percentage = usedRatio?.let { formatPercent1Decimal(it * 100.0) } ?: unavailable
+    val contextCountCompact = if (maxTokens > 0L) {
+        "${formatContextCountZh(effectiveUsed)} / ${formatContextCountZh(maxTokens)}"
+    } else {
+        formatContextCountZh(effectiveUsed)
+    }
+
     val speedLabel = stringResource(R.string.chat_stats_generation_speed)
     val speedValue = ChatStatisticsFormatter.formatGenerationSpeed(speed?.tokensPerSecond)?.let {
         stringResource(R.string.chat_stats_speed_value, it)
@@ -422,54 +866,33 @@ private fun ChatStatisticsSheet(
         stringResource(R.string.chat_stats_uncached_label) to tokens(usage.providerUncachedInputTokens, hasUsage),
         stringResource(R.string.chat_stats_cache_denominator) to tokens(usage.providerCacheMetricPromptTokens, hasCache),
     )
-    val coverageRows = listOf(
-        stringResource(R.string.chat_stats_requests_label) to numberFormat.format(usage.requestCount),
-        stringResource(R.string.chat_stats_usage_coverage_label) to ChatStatisticsFormatter.formatCoverage(
-            usage.providerUsageRequestCount, usage.requestCount,
-        ),
-        stringResource(R.string.chat_stats_cache_coverage_label) to ChatStatisticsFormatter.formatCoverage(
-            usage.providerCacheMetricRequestCount, usage.providerUsageRequestCount,
-        ),
-    )
-
-    val latencyLabel = stringResource(R.string.chat_stats_first_output)
-    val durationLabel = stringResource(R.string.chat_stats_request_duration)
     val latency = ChatStatisticsFormatter.formatDuration(speed?.firstOutputLatencyMs) ?: unavailable
     val duration = ChatStatisticsFormatter.formatDuration(speed?.requestDurationMs) ?: unavailable
     val cacheHitDisplay = ChatStatisticsFormatter.formatCacheHitRate(usage.cacheHitRate) ?: unavailable
 
-    val activeBreakdownItems = remember(breakdown, breakdownTab) {
-        val data = breakdown ?: return@remember emptyList()
-        when (breakdownTab) {
-            BreakdownFilterTab.ALL -> data.entries
-            BreakdownFilterTab.MODULES -> data.moduleEntries
-            BreakdownFilterTab.TOOLS -> data.toolEntries
-        }
-    }
-    val activeBreakdownTotal = remember(activeBreakdownItems) {
-        activeBreakdownItems.sumOf { it.tokens }.coerceAtLeast(1L)
-    }
-
     val report = {
         buildString {
             appendLine(title)
-            appendLine(scopeLabel)
-            if (recent) speed?.providerModel?.let { appendLine(it) }
-            appendLine("$contextLabel: $percentage ($contextCount)")
-            appendLine("$speedLabel: $speedValue · $speedSource")
-            appendLine("$latencyLabel: $latency · $durationLabel: $duration")
-            appendLine("${context.getString(R.string.chat_stats_cache_rate_label)}: $cacheHitDisplay")
-            (usageRows + cacheRows + coverageRows).forEach { (label, value) -> appendLine("$label: $value") }
-            val bd = breakdown
-            if (bd != null && bd.entries.isNotEmpty()) {
-                appendLine("--- 模块与工具 Token 占比估算 ---")
-                val sum = bd.totalEstimatedTokens.coerceAtLeast(1L)
-                bd.entries.forEach { item ->
-                    val pct = String.format(Locale.US, "%.1f%%", item.tokens * 100.0 / sum)
-                    val calls = if (item.callCount > 0) " (×${item.callCount})" else ""
-                    appendLine("${item.label}$calls: ${numberFormat.format(item.tokens)} ($pct)")
+            appendLine("上下文：已使用 $percentage ($contextCountCompact)")
+            if (enableSummary && maxTokens > 0L) {
+                appendLine("自动压缩阈值：${formatContextCountZh(compressionLimitTokens)} · ${(clampedThreshold * 100).toInt()}%")
+            }
+            if (displayGroups.isNotEmpty()) {
+                appendLine("--- 上下文模块与工具占比 ---")
+                val denom = windowDenominator.coerceAtLeast(1L)
+                displayGroups.forEach { g ->
+                    val pct = formatPercent1Decimal(g.tokens * 100.0 / denom)
+                    appendLine("${g.category.label}: ${numberFormat.format(g.tokens)} ($pct)")
+                    g.items.forEach { item ->
+                        val sub = item.subtitle?.let { " ($it)" }.orEmpty()
+                        appendLine("  - ${item.label}$sub: ${numberFormat.format(item.tokens)}")
+                    }
                 }
             }
+            appendLine("--- $scopeLabel ---")
+            appendLine("$speedLabel: $speedValue · 首字 $latency · 耗时 $duration")
+            appendLine("缓存命中率: $cacheHitDisplay")
+            (usageRows + cacheRows).forEach { (l, v) -> appendLine("$l: $v") }
         }
     }
 
@@ -483,13 +906,12 @@ private fun ChatStatisticsSheet(
 
     val listState = rememberLazyListState()
 
-    // 统一使用全局浏览器同款初始高度（0.64f）+ 右侧快速滚动拉链
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
         modifier = Modifier.semantics { paneTitle = title },
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
-            title = title,
+            title = "上下文与统计",
             onClose = dismissDrawer,
             scrollableContent = false,
             compact = true,
@@ -509,61 +931,305 @@ private fun ChatStatisticsSheet(
                     )
                 }
             },
-        ) {
-            // 顶部紧凑切换栏：累计 / 最近一次 + 模型标识
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                StatsSegmentedSwitch(
-                    options = listOf(
-                        false to stringResource(R.string.chat_stats_cumulative),
-                        true to stringResource(R.string.chat_stats_recent),
-                    ),
-                    selected = recent,
-                    onSelect = { recent = it },
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                val subtitleBadge = when {
-                    copied -> stringResource(R.string.copied_to_clipboard)
-                    recent && !speed?.providerModel.isNullOrBlank() -> speed?.providerModel.orEmpty()
-                    else -> "${numberFormat.format(usage.requestCount)} req"
+            footer = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val footerLabel = when {
+                        maxTokens <= 0L -> "上下文窗口未配置上限"
+                        enableSummary && availableSpaceTokens <= 0L -> "已达到自动压缩阈值"
+                        enableSummary -> "距离自动压缩还剩 ${formatContextCountZh(availableSpaceTokens)}"
+                        else -> "剩余可用空间 ${formatContextCountZh(availableSpaceTokens)}"
+                    }
+                    Text(
+                        text = footerLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (enableSummary && maxTokens > 0L && availableSpaceTokens <= 0L) {
+                            KiyoriSemanticTone.ORANGE.resolveColors().icon
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onCompressConversation != null) {
+                        FilledTonalButton(
+                            onClick = onCompressConversation,
+                            enabled = canCompress,
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Icon(Icons.Outlined.Compress, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "压缩会话",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = subtitleBadge,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
+            },
+        ) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    // 1. 2x2 核心 KPI 仪表网格
-                    item(key = "kpi_grid") {
+                    // 1. 顶部「上下文」总览卡（对标 Antigravity 多色堆叠条 + 自动压缩阈值 + 精细模块占比表）
+                    item(key = "context_inspector") {
+                        StatisticsSectionCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "已使用 $percentage",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = contextCountCompact,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            // 多色分段堆叠上下文条
+                            StackedContextProgressBar(
+                                groups = displayGroups,
+                                compressionBufferTokens = compressionBufferTokens,
+                                availableSpaceTokens = availableSpaceTokens,
+                                totalWindowTokens = windowDenominator,
+                            )
+
+                            // 自动压缩阈值配置行
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "自动压缩阈值",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Box {
+                                        val thresholdLabel = if (enableSummary && maxTokens > 0L) {
+                                            "${formatContextCountZh(compressionLimitTokens)} · ${(clampedThreshold * 100).toInt()}%"
+                                        } else if (enableSummary) {
+                                            "${(clampedThreshold * 100).toInt()}%"
+                                        } else {
+                                            "未开启"
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(KiyoriUiShapes.small)
+                                                .clickable(enabled = onUpdateSummaryThreshold != null || onToggleSummary != null) {
+                                                    thresholdMenuOpen = true
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = thresholdLabel,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (enableSummary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (onUpdateSummaryThreshold != null || onToggleSummary != null) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                                                    contentDescription = "调整自动压缩阈值",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = thresholdMenuOpen,
+                                            onDismissRequest = { thresholdMenuOpen = false },
+                                            shape = RoundedCornerShape(14.dp),
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        ) {
+                                            if (onToggleSummary != null) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = if (enableSummary) "关闭自动压缩" else "开启自动压缩",
+                                                            fontWeight = FontWeight.Medium,
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        thresholdMenuOpen = false
+                                                        onToggleSummary()
+                                                    },
+                                                )
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                            }
+                                            listOf(0.50f, 0.65f, 0.75f, 0.85f, 0.90f, 0.95f).forEach { preset ->
+                                                val isSel = enableSummary && kotlin.math.abs(clampedThreshold - preset) < 0.01f
+                                                val presetTok = if (maxTokens > 0L) " · ${formatContextCountZh((maxTokens * preset).toLong())}" else ""
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = "${(preset * 100).toInt()}%$presetTok",
+                                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                        )
+                                                    },
+                                                    trailingIcon = if (isSel) {
+                                                        { Icon(Icons.Outlined.Check, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
+                                                    } else null,
+                                                    onClick = {
+                                                        thresholdMenuOpen = false
+                                                        if (!enableSummary) onToggleSummary?.invoke()
+                                                        onUpdateSummaryThreshold?.invoke(preset)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "阈值越低，Kiyori 越早整理较早的消息。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                            if (breakdownLoading) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            } else {
+                                // 细分类占比列表（色点 + 名称 | Token | 占窗口 %）
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    displayGroups.forEach { group ->
+                                        val pctText = if (windowDenominator > 0L) {
+                                            formatPercent1Decimal(group.tokens * 100.0 / windowDenominator.toDouble())
+                                        } else "—"
+                                        ContextLegendRow(
+                                            dotColor = group.category.color,
+                                            label = group.category.label,
+                                            tokenText = formatContextCountZh(group.tokens),
+                                            percentText = pctText,
+                                            onClick = if (group.items.isNotEmpty()) {
+                                                {
+                                                    val id = group.category.id
+                                                    expandedGroupIds = if (id in expandedGroupIds) expandedGroupIds - id else expandedGroupIds + id
+                                                }
+                                            } else null,
+                                        )
+                                    }
+                                }
+
+                                // 缓冲区 / 可用空间 / 延迟加载行
+                                if (maxTokens > 0L || (breakdown?.deferredToolsTokens ?: 0L) > 0L) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        if (enableSummary && compressionBufferTokens > 0L && windowDenominator > 0L) {
+                                            ContextLegendRow(
+                                                dotColor = Color(0xFFBDBDBD),
+                                                label = "自动压缩缓冲区",
+                                                tokenText = formatContextCountZh(compressionBufferTokens),
+                                                percentText = formatPercent1Decimal(compressionBufferTokens * 100.0 / windowDenominator.toDouble()),
+                                                muted = true,
+                                            )
+                                        }
+                                        if (maxTokens > 0L && windowDenominator > 0L) {
+                                            ContextLegendRow(
+                                                dotColor = Color(0xFFE0E0E0),
+                                                label = "可用空间",
+                                                tokenText = formatContextCountZh(availableSpaceTokens),
+                                                percentText = formatPercent1Decimal(availableSpaceTokens * 100.0 / windowDenominator.toDouble()),
+                                                muted = true,
+                                            )
+                                        }
+                                        val deferred = breakdown?.deferredToolsTokens ?: 0L
+                                        if (deferred > 0L) {
+                                            ContextLegendRow(
+                                                dotColor = Color(0xFF9E9E9E),
+                                                label = "扩展包 / MCP 工具（延迟加载）",
+                                                tokenText = formatContextCountZh(deferred),
+                                                percentText = "—",
+                                                muted = true,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 下半区：可折叠逐项展开树（▸ 消息 · N / ▸ 工具调用与返回 · N / ▸ 技能 · N ...）
+                                if (displayGroups.isNotEmpty()) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        displayGroups.forEach { group ->
+                                            val isOpen = group.category.id in expandedGroupIds
+                                            CollapsibleBreakdownSection(
+                                                group = group,
+                                                expanded = isOpen,
+                                                windowDenominator = windowDenominator,
+                                                numberFormat = numberFormat,
+                                                onToggle = {
+                                                    val id = group.category.id
+                                                    expandedGroupIds = if (isOpen) expandedGroupIds - id else expandedGroupIds + id
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. 2x2 实时性能与账单 KPI 卡片（含 累计 / 最近一次 切换）
+                    item(key = "usage_kpi") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                StatsSegmentedSwitch(
+                                    options = listOf(
+                                        false to stringResource(R.string.chat_stats_cumulative),
+                                        true to stringResource(R.string.chat_stats_recent),
+                                    ),
+                                    selected = recent,
+                                    onSelect = { recent = it },
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                val subtitleBadge = when {
+                                    copied -> stringResource(R.string.copied_to_clipboard)
+                                    recent && !speed?.providerModel.isNullOrBlank() -> speed.providerModel.orEmpty()
+                                    else -> "${numberFormat.format(usage.requestCount)} req"
+                                }
+                                Text(
+                                    text = subtitleBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                StatsKpiTile(
-                                    icon = Icons.Outlined.Memory,
-                                    label = contextLabel,
-                                    value = percentage,
-                                    subtext = contextCount,
-                                    accentColor = contextUsageColor(ratio),
-                                    progress = (ratio ?: 0.0).toFloat().coerceIn(0f, 1f),
-                                    modifier = Modifier.weight(1f),
-                                )
                                 StatsKpiTile(
                                     icon = Icons.Outlined.DataUsage,
                                     label = stringResource(R.string.chat_stats_total_label),
@@ -572,11 +1238,6 @@ private fun ChatStatisticsSheet(
                                     accentColor = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
                                 StatsKpiTile(
                                     icon = Icons.Outlined.Cached,
                                     label = stringResource(R.string.chat_stats_cache_rate_label),
@@ -586,6 +1247,11 @@ private fun ChatStatisticsSheet(
                                     progress = (usage.cacheHitRate ?: 0.0).toFloat().coerceIn(0f, 1f),
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 StatsKpiTile(
                                     icon = Icons.Outlined.Bolt,
                                     label = speedLabel,
@@ -594,121 +1260,21 @@ private fun ChatStatisticsSheet(
                                     accentColor = KiyoriSemanticTone.PURPLE.resolveColors().icon,
                                     modifier = Modifier.weight(1f),
                                 )
-                            }
-                            if (ratio != null && ratio >= 0.9) {
-                                Surface(
-                                    shape = KiyoriUiShapes.control,
-                                    color = contextUsageColor(ratio).copy(alpha = 0.12f),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            if (ratio >= 1) R.string.chat_stats_context_over_limit
-                                            else R.string.chat_stats_context_near_limit
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = contextUsageColor(ratio),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. 各模块与工具 Token 消耗占比（由高到低横向彩色占比条）
-                    item(key = "token_breakdown") {
-                        StatisticsSectionCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "模块与工具 Token 占比",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    val bd = breakdown
-                                    val metaSummary = if (bd != null) {
-                                        "估算总计 ${numberFormat.format(bd.totalEstimatedTokens)} tok · ${bd.messageCount} 消息 · ${bd.totalToolCalls} 次工具调用"
-                                    } else {
-                                        "正在分析当前对话构成…"
-                                    }
-                                    Text(
-                                        text = metaSummary,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-
-                            // 全部 / 按模块 / 按工具 紧凑切换条
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                BreakdownFilterTab.entries.forEach { tab ->
-                                    val selectedTab = breakdownTab == tab
-                                    val count = when (tab) {
-                                        BreakdownFilterTab.ALL -> breakdown?.entries?.size ?: 0
-                                        BreakdownFilterTab.MODULES -> breakdown?.moduleEntries?.size ?: 0
-                                        BreakdownFilterTab.TOOLS -> breakdown?.toolEntries?.size ?: 0
-                                    }
-                                    Surface(
-                                        onClick = { breakdownTab = tab },
-                                        shape = CircleShape,
-                                        color = if (selectedTab) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        border = if (selectedTab) BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
-                                    ) {
-                                        Text(
-                                            text = if (count > 0) "${tab.label} ($count)" else tab.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (selectedTab) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selectedTab) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (breakdownLoading) {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            } else if (activeBreakdownItems.isEmpty()) {
-                                Text(
-                                    text = if (breakdownTab == BreakdownFilterTab.TOOLS) {
-                                        "当前对话暂无工具调用 Token 记录"
-                                    } else {
-                                        "暂无可拆解的对话 Token 记录"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(vertical = 8.dp),
+                                val toolCalls = breakdown?.totalToolCalls ?: 0
+                                val activeMsgs = breakdown?.activeMessageCount ?: 0
+                                StatsKpiTile(
+                                    icon = Icons.Outlined.Memory,
+                                    label = "窗口消息与工具",
+                                    value = "$activeMsgs 消息",
+                                    subtext = "$toolCalls 次工具调用" + if (breakdown?.hasActiveSummaryBoundary == true) " · 含摘要" else "",
+                                    accentColor = KiyoriSemanticTone.ORANGE.resolveColors().icon,
+                                    modifier = Modifier.weight(1f),
                                 )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    activeBreakdownItems.forEach { entry ->
-                                        TokenBreakdownBarRow(
-                                            entry = entry,
-                                            fraction = (entry.tokens.toFloat() / activeBreakdownTotal.toFloat()).coerceIn(0f, 1f),
-                                            formattedTokens = numberFormat.format(entry.tokens),
-                                        )
-                                    }
-                                }
                             }
-
-                            Text(
-                                text = "口径说明：模块与单工具拆解基于本对话真实消息、工具载荷与提示词快照本地估算；账单总计以模型服务商实报为准。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                            )
                         }
                     }
 
-                    // 3. Provider 实报 Token 明细 + 缓存明细
+                    // 3. Provider 实报明细 + 缓存明细
                     item(key = "provider_usage") {
                         StatisticsSectionCard {
                             Text(
@@ -729,27 +1295,6 @@ private fun ChatStatisticsSheet(
                             cacheRows.forEach { (label, value) ->
                                 StatisticsCompactRow(label, value)
                             }
-                        }
-                    }
-
-                    // 4. 请求覆盖率与采样质量
-                    item(key = "coverage") {
-                        StatisticsSectionCard {
-                            Text(
-                                text = stringResource(R.string.chat_stats_coverage_section),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            coverageRows.forEach { (label, value) ->
-                                StatisticsCompactRow(label, value)
-                            }
-                            if (usage.providerUsageRequestCount < usage.requestCount) {
-                                Text(
-                                    text = stringResource(R.string.chat_stats_partial_usage),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = KiyoriSemanticTone.ORANGE.resolveColors().icon,
-                                )
-                            }
                             Text(
                                 text = speedSource,
                                 style = MaterialTheme.typography.labelSmall,
@@ -762,6 +1307,205 @@ private fun ChatStatisticsSheet(
                     listState = listState,
                     modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackedContextProgressBar(
+    groups: List<ContextBreakdownGroup>,
+    compressionBufferTokens: Long,
+    availableSpaceTokens: Long,
+    totalWindowTokens: Long,
+) {
+    val denom = totalWindowTokens.coerceAtLeast(
+        groups.sumOf { it.tokens } + compressionBufferTokens + availableSpaceTokens
+    ).coerceAtLeast(1L)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(7.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        horizontalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        groups.forEach { group ->
+            val w = (group.tokens.toFloat() / denom.toFloat()).coerceAtLeast(0f)
+            if (w >= 0.004f) {
+                Box(
+                    modifier = Modifier
+                        .weight(w)
+                        .fillMaxHeight()
+                        .background(group.category.color)
+                )
+            }
+        }
+        val bufWeight = (compressionBufferTokens.toFloat() / denom.toFloat()).coerceAtLeast(0f)
+        if (bufWeight >= 0.004f) {
+            Box(
+                modifier = Modifier
+                    .weight(bufWeight)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f))
+            )
+        }
+        val availWeight = (availableSpaceTokens.toFloat() / denom.toFloat()).coerceAtLeast(0f)
+        if (availWeight >= 0.004f) {
+            Box(
+                modifier = Modifier
+                    .weight(availWeight)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContextLegendRow(
+    dotColor: Color,
+    label: String,
+    tokenText: String,
+    percentText: String,
+    muted: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.extraSmall)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(RoundedCornerShape(2.5.dp))
+                .background(dotColor)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = tokenText,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = if (muted) FontWeight.Normal else FontWeight.Medium,
+            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+        )
+        Text(
+            text = percentText,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.widthIn(min = 46.dp),
+        )
+    }
+}
+
+@Composable
+private fun CollapsibleBreakdownSection(
+    group: ContextBreakdownGroup,
+    expanded: Boolean,
+    windowDenominator: Long,
+    numberFormat: NumberFormat,
+    onToggle: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(KiyoriUiShapes.small)
+                .clickable(enabled = group.items.isNotEmpty(), onClick = onToggle)
+                .padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Outlined.ExpandMore else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "${group.category.label} · ${group.countLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = formatContextCountZh(group.tokens),
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedVisibility(visible = expanded && group.items.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 22.dp, top = 2.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                group.items.forEach { item ->
+                    val pct = if (windowDenominator > 0L) {
+                        formatPercent1Decimal(item.tokens * 100.0 / windowDenominator.toDouble())
+                    } else ""
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = if (item.monospace) FontFamily.Monospace else FontFamily.Default,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!item.subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = item.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Text(
+                            text = numberFormat.format(item.tokens),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (pct.isNotEmpty()) {
+                            Text(
+                                text = pct,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = group.category.color,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.widthIn(min = 42.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -870,99 +1614,6 @@ private fun StatsKpiTile(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TokenBreakdownBarRow(
-    entry: TokenBreakdownEntry,
-    fraction: Float,
-    formattedTokens: String,
-) {
-    val toneColors = entry.tone.resolveColors()
-    val reducedMotion = rememberKiyoriReducedMotion()
-    val animatedFraction by animateFloatAsState(
-        targetValue = fraction.coerceIn(0.015f, 1f),
-        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
-        label = "TokenBreakdownBar_${entry.id}",
-    )
-    val percentText = remember(fraction) {
-        val pct = fraction * 100f
-        if (pct < 0.1f && pct > 0f) "<0.1%" else String.format(Locale.US, "%.1f%%", pct)
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(toneColors.icon)
-            )
-            Text(
-                text = entry.label,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = if (entry.kind == BreakdownKind.TOOL) FontFamily.Monospace else FontFamily.Default,
-                ),
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (entry.kind == BreakdownKind.TOOL && entry.callCount > 0) {
-                Surface(
-                    shape = CircleShape,
-                    color = toneColors.container,
-                ) {
-                    Text(
-                        text = "×${entry.callCount}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = toneColors.icon,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 0.5.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = formattedTokens,
-                style = MaterialTheme.typography.labelMedium,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = percentText,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = toneColors.icon,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.End,
-                modifier = Modifier.widthIn(min = 42.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animatedFraction)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(toneColors.icon)
             )
         }
     }
