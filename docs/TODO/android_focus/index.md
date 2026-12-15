@@ -1,5 +1,12 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-15 终端环境配置失败修复
+
+- 现场：终端可进入，但 PNPM 12 + TypeScript 7、OpenJDK 25 LTS 显示需要配置，点击配置仍失败；终端反复报 `/proc/sys/kernel/random/{uuid,boot_id}` 缺失，Rust 安装器报 `no /proc/self/exe available`。这是 [终端专项](../code_runner_terminal_toolchain/index.md#终端环境配置与-procfs-兼容2026-12-15-晚间) 的 procfs 与 PRoot 兼容问题，不是 PNPM/Java 本身损坏。
+- 修复：随包 PROOT 与 loader 升级到 Termux 上游 `5.1.107.105`，补齐 `libkiyori_talloc.so` / `libkiyori_shmem.so`、`$ORIGIN` RUNPATH 与 PROOT 进程依赖路径；当 Ubuntu 升级带来 systemd OSC 3008 提示符钩子时，仅在 guest 挂载表用 `/dev/null` 遮住该脚本，不修改 rootfs 文件、不伪造随机数据。可见 PTY、隐藏执行器与探针共用同一运行时。
+- 验证：终端测试 101 项通过；WSL 上用最新 PRoot 验证 TypeScript 7、OpenJDK 25、真实 rustup-init 的 `/proc/self/exe` 路径与遮罩前后提示符（uuid/boot_id 报错 6→0）；MuMu Android 15 上原生 x86_64 PRoot 用 `-b /proc` 实测自路径、stat 与随机 uuid 可读，去掉绑定即缺失；串行构建 Debug APK 通过，实包审计 90 个原生库、16 KB 对齐、V2 签名通过。完整 ARM64 应用终端仍因 Houdini/Scudo 环境崩溃不可作为验收证据。
+- 剩余：原设备需更新后打开新本地会话，重新检查并安装上述工具；WSL/模拟器证据不等于原设备现场通过，保持 `verification_pending`。
+
 ## 2026-12-15 近期提交回归审计与终端交付
 
 - 目标与基线：审计父仓 `762eb8134` 之前多轮代码提交及终端子模块 `7dce969`，先修复用户反馈的“终端准备失败”，再处理审计确认的其他回归。起点工作区含前序未提交的终端启动、工具链、绘制修复及两份文档，均先复核后保留或修正。

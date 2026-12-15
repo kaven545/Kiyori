@@ -4,6 +4,7 @@
 <details>
 <summary>本页导航</summary>
 
+- [终端环境配置与 procfs 兼容（2026-12-15 晚间）](#终端环境配置与-procfs-兼容2026-12-15-晚间)
 - [Ubuntu 进程视图与原生工具链（2026-12-15）](#ubuntu-进程视图与原生工具链2026-12-15)
 - [终端并发绘制崩溃（2026-12-15）](#终端并发绘制崩溃2026-12-15)
 - [Linux 代码搜索路径修复（2026-09-10）](#linux-代码搜索路径修复2026-09-10)
@@ -20,6 +21,30 @@
 
 </details>
 <!-- doc-toc:end -->
+
+## 终端环境配置与 procfs 兼容（2026-12-15 晚间）
+
+状态：源码、JVM 回归与 Debug APK 已完成；原设备复测和 Android 终端现场验收保持 `verification_pending`。
+
+### 现场与复现
+
+- 用户反馈终端可以进入，但「PNPM 12 + TypeScript 7」「OpenJDK 25 LTS」显示需要配置，点击配置仍报错；终端出现 `/proc/sys/kernel/random/{uuid,boot_id}` 缺失，Rust 安装报 `no /proc/self/exe available`。前一版的“重开新会话”提示不能解决：Ubuntu 的 systemd 包更新后新增 `/etc/profile.d/80-systemd-osc-context.sh`，其 OSC 3008 提示符钩子在每个新提示符读取受限 procfs。
+- WSL 在空 `/proc` 下用真实 Node 24.20.0 / pnpm 12.3.4 / TypeScript 7.0.2 与 OpenJDK 25.0.5.1 复现：`tsc` 报 `vfs: failed to get executable path: readlink /proc/self/exe`，`java` 报 `libjli.so` 无法加载；有 `/proc/self/exe` 时版本、编译与运行均通过。真实 `rustup-init 1.29.3` 在无 `/proc` 绑定时复现 `Could not locate working directory`，加 `-b /proc` 后可正常运行。
+- 旧随包 PROOT 为 `5.1.0`（2026-06-12 引入），早于 Termux 上游在 `5.1.107.105` 中修复的不可 `stat` 目录、伪硬链接在 `/proc/self/exe` 与 `/proc/<pid>/fd` 泄漏 `/.l2s` 路径等问题。Android 可能在应用 UID 下限制部分 procfs 的 `stat`/读取，使旧 PRoot 跳过 `/proc` 绑定；没有该绑定时，新测试的 PRoot 也无法合成 `/proc/self/exe`，因此必须同时修复绑定与工具可见的自路径。
+
+### 修复
+
+- 随包 PRoot 与 loader 更新到 Termux 上游 `5.1.107.105`（含 link2symlink、受限目录和现代 `readlinkat` 修复），显式携带运行依赖 `libkiyori_talloc.so`、`libkiyori_shmem.so`，并以 `$ORIGIN` 设置 RUNPATH。运行时把应用原生库目录加入 PROOT 进程的 `LD_LIBRARY_PATH`，并在 `usr/bin` 建立依赖名链接；所有可见 PTY、隐藏执行器与探针使用同一套新二进制。
+- Ubuntu 软件包的 `/etc/profile.d/80-systemd-osc-context.sh` 如存在，PRoot 启动时在 guest 挂载表中用 `/dev/null` 遮盖它。Kiyori 不消费 OSC 3008，因此不删除 rootfs 文件、不改写用户项目、不伪造 procfs 的 uuid/boot_id；无该脚本的环境不增加绑定。
+- 保留上一轮的逐项组合探测和 procfs 登录独立原则；新 PRoot 仅修复绑定与路径语义，`/proc` 可读性仍不能成为 Bash 开始工作的前提。不修改应用版本、rootfs 归档、持久化 schema 或用户数据。
+
+### 验证与边界
+
+- `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04` 下 `:terminal:testDebugUnitTest --no-daemon --console=plain`：`101` 项通过，`0` 失败、`0` 错误、`0` 跳过；包含完整登录脚本解析与遮罩标记回归。
+- 用最新 Termux PRoot 源码构建 x86_64 验证副本（WSL，仅作宿主行为验证，不是 Android 实包运行）：无 `-b /proc` 时真实 `rustup-init` 报与用户相同的 `/proc/self/exe` 错误，有绑定时通过；同一绑定下 Node、pnpm、TypeScript 7 编译运行、OpenJDK 25 `java` 均通过；用空目录覆盖 `/proc/sys/kernel/random` 模拟 Android 限制，真实交互 PTY 未遮罩时出现 4 次 uuid 与 2 次 boot_id 缺失，遮罩后均为 0 次且提示符正常。
+- MuMu Android 15 模拟器（x86_64）上，最新 PRoot 以原生架构实测：`-b /proc` 时 guest 的 `/proc/self/exe` 为 `/bin/busybox`，`/proc/self/stat` 与 `/proc/sys/kernel/random/uuid` 可读；去掉 `/proc` 绑定后自路径与 stat 均缺失。旧、新随包 ARM64 PROOT 在该模拟器 `--version` 可运行，新版输出 `5.1.107.105` 并加载相邻依赖；但应用内 ARM64 `bash` 在 Houdini 翻译层以 `code 139`/系统 Scudo 崩溃退出，故模拟器不能作为完整终端、安装或 UI 验收证据，已停止使用。
+- 串行 `:terminal:assembleDebug` 与 `:app:assembleDebug` 通过；最终 APK `564268955` bytes、SHA-256 `4a4b0b5a94479ee0545cb3381dc92e2b2bf17185d568b0bed4e49c0240d75476`，ARM64 新 PROOT 二进制、依赖和 loader 已实际入包，`audit_android.py` 通过（90 个原生库、16 KB ELF/ZIP 对齐、V2 签名与固定证书摘要、`deviceVerified=false`）。
+- 原设备尚未复测：更新安装后需打开新的本地会话，重新检测并配置 PNPM/TypeScript、OpenJDK、rustup，核对提示符、`readlink /proc/self/exe` 与项目编译；该现场保持 `verification_pending`，不能以 WSL/模拟器证据代替。
 
 ## Ubuntu 进程视图与原生工具链（2026-12-15）
 
