@@ -3,6 +3,13 @@ package com.kiyori.capability.settings.navigation
 /** 设置搜索的类型化导航意图；实际页面仍由原 AI 路由 owner 解析。 */
 internal enum class KiyoriSettingsDetail {
     ACCOUNT_CONNECTIONS_SETTINGS,
+    KIYORI_ACCOUNT_DETAIL,
+    KIYORI_ACCOUNT_ACCESS,
+    KIYORI_ACCOUNT_SECURITY,
+    GITHUB_ACCOUNT_DETAIL,
+    BILIBILI_ACCOUNT_DETAIL,
+    DOUBAO_ACCOUNT_DETAIL,
+    BANGUMI_ACCOUNT_DETAIL,
     SETTINGS,
     APPEARANCE_SETTINGS,
     DATA_MANAGEMENT_SETTINGS,

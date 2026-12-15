@@ -176,11 +176,139 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     }
     addEntry("files.open", "按格式设置默认打开方式", "$settingsRoot › ${resolveString(R.string.file_manager_title)}", "文件格式、默认应用与每次询问", page(KiyoriSettingsRoute.FILE_MANAGER))
     val accountRoot = "$settingsRoot › ${resolveString(R.string.kiyori_account_settings_title)}"
-    addEntry("account.kiyori", "Kiyori 账号", accountRoot, "登录、注册、找回账号、设备会话与本机授权", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "密码 邮箱 换绑邮箱 UID 卡密 激活 设备 换绑 重命名 撤销 会话 下线 安全动态 昵称 网页账号中心")
-    addEntry("account.doubao", "豆包账号", accountRoot, "登录豆包以使用语音服务", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "语音 豆包 Doubao")
-    addEntry("account.bilibili", "哔哩哔哩账号", accountRoot, "登录、Cookie 与浏览器导入", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "B站 Bilibili")
-    addEntry("account.github", "GitHub 账号", accountRoot, "连接或退出 GitHub", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS))
-    addEntry("account.bangumi", "Bangumi 账号", accountRoot, "Access Token、Cookie 与浏览器登录；与番剧共用账号", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "bgm 追番 令牌")
+    val kiyoriAccountTitle = resolveString(R.string.kiyori_account_title)
+    val kiyoriAccountPath = "$accountRoot › $kiyoriAccountTitle"
+    val accessGroupTitle = resolveString(R.string.kiyori_account_access_group)
+    val securityGroupTitle = resolveString(R.string.kiyori_account_security_group)
+    val accessPath = "$kiyoriAccountPath › $accessGroupTitle"
+    val securityPath = "$kiyoriAccountPath › $securityGroupTitle"
+    addEntry(
+        "account.kiyori",
+        kiyoriAccountTitle,
+        accountRoot,
+        "登录、注册、找回账号、设备会话与本机授权",
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_DETAIL),
+        "密码 邮箱 换绑邮箱 UID 卡密 激活 设备 换绑 重命名 撤销 会话 下线 安全动态 昵称 网页账号中心",
+    )
+    addEntry(
+        "account.kiyori.access",
+        accessGroupTitle,
+        kiyoriAccountPath,
+        resolveString(R.string.kiyori_account_access_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS),
+        "授权 卡密 激活 设备 会话 刷新",
+    )
+    addEntry(
+        "account.kiyori.security",
+        securityGroupTitle,
+        kiyoriAccountPath,
+        resolveString(R.string.kiyori_account_security_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "昵称 用户名 邮箱 密码 安全动态 网页账号中心 退出登录",
+    )
+    addEntry(
+        "account.kiyori.devices",
+        resolveString(R.string.kiyori_account_devices),
+        accessPath,
+        resolveString(R.string.kiyori_account_devices_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS),
+        "设备管理 重命名 撤销 迁移 换绑",
+    )
+    addEntry(
+        "account.kiyori.sessions",
+        resolveString(R.string.kiyori_account_sessions),
+        accessPath,
+        resolveString(R.string.kiyori_account_sessions_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS),
+        "活跃会话 下线 退出其他设备 网页端",
+    )
+    addEntry(
+        "account.kiyori.redeem",
+        resolveString(R.string.kiyori_account_redeem),
+        accessPath,
+        resolveString(R.string.kiyori_account_redeem_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS),
+        "卡密 激活码 兑换 授权",
+    )
+    addEntry(
+        "account.kiyori.activity",
+        resolveString(R.string.kiyori_account_activity),
+        securityPath,
+        resolveString(R.string.kiyori_account_activity_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "安全动态 登录记录 设备记录 操作记录",
+    )
+    addEntry(
+        "account.kiyori.password",
+        resolveString(R.string.kiyori_account_change_password),
+        securityPath,
+        resolveString(R.string.kiyori_account_security_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "修改密码 登录密码 当前密码 新密码",
+    )
+    addEntry(
+        "account.kiyori.email",
+        resolveString(R.string.kiyori_account_change_email),
+        securityPath,
+        resolveString(R.string.kiyori_account_email_unbound_hint),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "绑定邮箱 更换邮箱 换绑邮箱 安全邮箱 验证码",
+    )
+    addEntry(
+        "account.kiyori.username",
+        resolveString(R.string.kiyori_account_change_username),
+        securityPath,
+        resolveString(R.string.kiyori_account_security_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "修改用户名 账号名 登录名",
+    )
+    addEntry(
+        "account.kiyori.nickname",
+        resolveString(R.string.kiyori_account_nickname),
+        securityPath,
+        resolveString(R.string.kiyori_account_security_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "昵称 显示名称 资料",
+    )
+    addEntry(
+        "account.kiyori.logout",
+        resolveString(R.string.kiyori_account_logout),
+        securityPath,
+        resolveString(R.string.kiyori_account_security_summary),
+        detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+        "退出登录 退出账号 注销本机",
+    )
+    addEntry(
+        "account.doubao",
+        resolveString(R.string.kiyori_account_provider_doubao),
+        accountRoot,
+        "登录豆包以使用语音服务",
+        detail(KiyoriSettingsDetail.DOUBAO_ACCOUNT_DETAIL),
+        "语音 豆包 Doubao",
+    )
+    addEntry(
+        "account.bilibili",
+        resolveString(R.string.kiyori_account_provider_bilibili),
+        accountRoot,
+        "登录、Cookie 与浏览器导入",
+        detail(KiyoriSettingsDetail.BILIBILI_ACCOUNT_DETAIL),
+        "B站 Bilibili",
+    )
+    addEntry(
+        "account.github",
+        resolveString(R.string.kiyori_account_provider_github),
+        accountRoot,
+        "连接或退出 GitHub",
+        detail(KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL),
+    )
+    addEntry(
+        "account.bangumi",
+        resolveString(R.string.kiyori_account_provider_bangumi),
+        accountRoot,
+        "Access Token、Cookie 与浏览器登录；与番剧共用账号",
+        detail(KiyoriSettingsDetail.BANGUMI_ACCOUNT_DETAIL),
+        "bgm 追番 令牌",
+    )
     listOf("自动匹配在线歌曲", "资料匹配平台", "播放音质", "播放模式", "音量", "播放速度", "封面旋转", "显示歌词翻译",
         "歌词对齐方式", "允许通过拖拽歌词调整播放进度", "保持屏幕常亮", "歌词字号", "歌词时间偏移", "点击歌曲播放整个列表",
         "显示歌曲封面", "显示歌曲来源", "显示专辑名称", "显示歌曲时长", "显示搜索历史", "清空搜索历史", "清空播放历史")

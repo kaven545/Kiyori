@@ -28,7 +28,11 @@ import com.ai.assistance.operit.ui.features.packages.market.ArtifactPublishClust
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.navigation.AppRouterGateway
+import com.kiyori.app.ai.shell.KiyoriAccountAccessPage
+import com.kiyori.app.ai.shell.KiyoriAccountCenterAction
 import com.kiyori.app.ai.shell.KiyoriAccountConnectionsSettingsPage
+import com.kiyori.app.ai.shell.KiyoriAccountDetailPage
+import com.kiyori.app.ai.shell.KiyoriAccountSecurityPage
 import com.kiyori.app.ai.shell.KiyoriAiAssistantSettingsAction
 import com.kiyori.app.ai.shell.KiyoriAiAssistantSettingsPage
 import com.kiyori.app.ai.shell.KiyoriAppearanceSettingsAction
@@ -58,9 +62,12 @@ import com.kiyori.feature.extensions.screens.toArtifactPublishClusterContext
 import com.kiyori.feature.help.screens.HelpScreen
 import com.kiyori.feature.knowledge.screens.MemoryScreen
 import com.kiyori.feature.settings.screens.ArtifactStorageSettingsScreen
+import com.kiyori.feature.settings.screens.BangumiAccountScreen
+import com.kiyori.feature.settings.screens.BilibiliAccountScreen
 import com.kiyori.feature.settings.screens.ChatBackupSettingsScreen
 import com.kiyori.feature.settings.screens.ChatHistorySettingsScreen
 import com.kiyori.feature.settings.screens.ContextSummarySettingsScreen
+import com.kiyori.feature.settings.screens.DoubaoAccountScreen
 import com.kiyori.feature.settings.screens.ExternalHttpChatSettingsScreen
 import com.kiyori.feature.settings.screens.FunctionalConfigScreen
 import com.kiyori.feature.settings.screens.GitHubAccountScreen
@@ -697,7 +704,152 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            KiyoriAccountConnectionsSettingsPage()
+            KiyoriAccountConnectionsSettingsPage(
+                onAction = { action ->
+                    navigateTo(
+                        when (action) {
+                            KiyoriAccountCenterAction.OPEN_KIYORI -> KiyoriAccountDetail
+                            KiyoriAccountCenterAction.OPEN_GITHUB -> GitHubAccount
+                            KiyoriAccountCenterAction.OPEN_BILIBILI -> BilibiliAccount
+                            KiyoriAccountCenterAction.OPEN_DOUBAO -> DoubaoAccount
+                            KiyoriAccountCenterAction.OPEN_BANGUMI -> BangumiAccount
+                        },
+                    )
+                },
+            )
+        }
+    }
+
+    data object KiyoriAccountDetail :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriAccountDetailPage(
+                onOpenAccess = { navigateTo(KiyoriAccountAccess) },
+                onOpenSecurity = { navigateTo(KiyoriAccountSecurity) },
+            )
+        }
+    }
+
+    data object KiyoriAccountAccess :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_access_group,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriAccountAccessPage(
+                onOpenKiyoriAccountDetail = { navigateTo(KiyoriAccountDetail) },
+            )
+        }
+    }
+
+    data object KiyoriAccountSecurity :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_security_group,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            KiyoriAccountSecurityPage(
+                onOpenKiyoriAccountDetail = { navigateTo(KiyoriAccountDetail) },
+            )
+        }
+    }
+
+    data object BilibiliAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_bilibili,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            BilibiliAccountScreen(onBackPressed = onGoBack)
+        }
+    }
+
+    data object DoubaoAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_doubao,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            DoubaoAccountScreen(onBackPressed = onGoBack)
+        }
+    }
+
+    data object BangumiAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_bangumi,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            BangumiAccountScreen(onBackPressed = onGoBack)
         }
     }
 

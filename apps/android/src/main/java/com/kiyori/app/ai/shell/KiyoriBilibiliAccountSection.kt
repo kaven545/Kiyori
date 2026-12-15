@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -30,10 +31,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ai.assistance.operit.ui.main.MainActivity
+import com.ai.assistance.operit.R
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -56,6 +59,56 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+internal fun KiyoriBilibiliAccountSummaryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val repository = remember(context) { BilibiliAccountRepository.getInstance(context.applicationContext) }
+    val account by repository.account.collectAsState()
+    var loading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(repository) {
+        try {
+            repository.load()
+            loadFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            loadFailed = true
+        } finally {
+            loading = false
+        }
+    }
+    val current = account
+    val status = when {
+        loading -> R.string.kiyori_account_connection_status_loading to AccountBadgeStyle.NEUTRAL
+        loadFailed && current == null -> R.string.kiyori_account_connection_status_failed to AccountBadgeStyle.ERROR
+        current?.valid == true -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
+        current != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.WARNING
+        else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
+    }
+    val subtitle = when {
+        current != null -> buildString {
+            append(current.name)
+            if (current.valid) append(" · UID ${current.uid} · Lv.${current.level}")
+        }
+        else -> stringResource(R.string.kiyori_account_provider_bilibili_desc)
+    }
+    KiyoriConnectedAccountSummaryCard(
+        title = stringResource(R.string.kiyori_account_provider_bilibili),
+        subtitle = subtitle,
+        statusText = stringResource(status.first),
+        statusStyle = status.second,
+        icon = Icons.Outlined.LiveTv,
+        iconTone = KiyoriSemanticTone.PINK,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 internal fun KiyoriBilibiliAccountSection() {
     val context = LocalContext.current
     val repository = remember(context) { BilibiliAccountRepository.getInstance(context) }
@@ -71,62 +124,111 @@ internal fun KiyoriBilibiliAccountSection() {
         catch (failure: Exception) { error = accountErrorMessage(failure) }
         finally { loading = false }
     }
-    KiyoriSettingsGroupSection(
-        title = "哔哩哔哩账号",
-        description = "影音栏目与 AI 工具共用账号，凭据在本机加密保存。",
-    ) {
-        val current = account
-        KiyoriSettingsRow(
-            title = current?.name ?: "登录哔哩哔哩",
-            description = when {
-                loading -> "正在读取本机账号…"
-                current == null -> "扫码登录，或使用 Cookie / 浏览器已有登录信息"
-                !current.valid -> "UID ${current.uid} · 登录已失效，请重新登录"
-                else -> "UID ${current.uid} · Lv.${current.level}" + if (current.vip) " · 大会员" else ""
-            },
-            kind = KiyoriSettingsRowKind.NAVIGATION,
+    val current = account
+    val colors = LocalKiyoriSettingsColors.current
+    val status = when {
+        loading -> R.string.kiyori_account_connection_status_loading to AccountBadgeStyle.NEUTRAL
+        error != null && current == null -> R.string.kiyori_account_connection_status_failed to AccountBadgeStyle.ERROR
+        current?.valid == true -> R.string.kiyori_account_connection_status_connected to AccountBadgeStyle.SUCCESS
+        current != null -> R.string.kiyori_account_connection_status_reauth to AccountBadgeStyle.WARNING
+        else -> R.string.kiyori_account_connection_status_disconnected to AccountBadgeStyle.NEUTRAL
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ConnectedAccountDetailHero(
             icon = Icons.Outlined.LiveTv,
-            iconTone = com.kiyori.design.theme.KiyoriSemanticTone.PINK,
-            value = if (current?.valid == true) "已连接" else "未连接",
-            enabled = !loading && !busy,
-            onClick = { showLogin = true },
-        )
-        if (current != null) {
-            Text(
-                "上次验证：${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(current.verifiedAt))}",
-                style = MaterialTheme.typography.bodySmall,
-                color = LocalKiyoriSettingsColors.current.secondaryText,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            iconTone = KiyoriSemanticTone.PINK,
+            title = current?.name ?: stringResource(R.string.kiyori_account_provider_bilibili),
+            subtitle = when {
+                current != null -> "UID ${current.uid} · Lv.${current.level}" + if (current.vip) " · 大会员" else ""
+                else -> stringResource(R.string.kiyori_account_provider_bilibili_desc)
+            },
+            statusText = stringResource(status.first),
+            statusStyle = status.second,
+        ) {
+            current?.let { account ->
+                Text(
+                    "上次验证：${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(account.verifiedAt))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+            }
+            error?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+
+        KiyoriSettingsGroupSection(
+            title = stringResource(R.string.kiyori_account_detail_actions_title),
+            description = "",
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(enabled = !busy && !showLogin, onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        try { repository.refresh() } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (failure: Exception) { error = accountErrorMessage(failure) }
-                        finally { busy = false }
+                if (current == null) {
+                    Button(
+                        onClick = { error = null; showLogin = true },
+                        enabled = !loading && !busy,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.kiyori_account_provider_bilibili_sign_in))
                     }
-                }) { Text(if (busy) "正在验证…" else "重新验证登录") }
-                TextButton(
-                    enabled = !busy && !showLogin,
-                    onClick = { showRemove = true },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("移除本地账号") }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { error = null; showLogin = true },
+                            enabled = !busy,
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Text(stringResource(R.string.kiyori_account_provider_manage_account))
+                        }
+                        TextButton(enabled = !busy && !showLogin, onClick = {
+                            busy = true
+                            error = null
+                            scope.launch {
+                                try { repository.refresh() } catch (cancelled: CancellationException) { throw cancelled }
+                                catch (failure: Exception) { error = accountErrorMessage(failure) }
+                                finally { busy = false }
+                            }
+                        }) { Text(if (busy) "正在验证…" else "重新验证登录") }
+                        TextButton(
+                            enabled = !busy && !showLogin,
+                            onClick = { showRemove = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) { Text("移除本地账号") }
+                    }
+                }
+                if (error != null && current == null) {
+                    TextButton(
+                        onClick = { showRemove = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("清除无法读取的本地账号") }
+                }
             }
         }
-        error?.let { message ->
-            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
-            if (current == null) {
-                TextButton(
-                    onClick = { showRemove = true },
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("清除无法读取的本地账号") }
+
+        KiyoriSettingsGroupSection(
+            title = stringResource(R.string.kiyori_account_detail_about_title),
+            description = "",
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.kiyori_account_provider_bilibili_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+                Text(
+                    stringResource(R.string.kiyori_account_detail_local_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
             }
         }
     }

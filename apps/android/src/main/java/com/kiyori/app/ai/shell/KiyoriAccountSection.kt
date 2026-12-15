@@ -134,9 +134,21 @@ internal data class AccountForm(
 
 private data class BindingConfirmation(val license: AccountLicense, val bind: Boolean)
 
+internal enum class KiyoriAccountSectionMode {
+    FULL,
+    DETAIL,
+    ACCESS,
+    SECURITY,
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun KiyoriAccountSection() {
+internal fun KiyoriAccountSection(
+    mode: KiyoriAccountSectionMode = KiyoriAccountSectionMode.FULL,
+    onOpenAccess: (() -> Unit)? = null,
+    onOpenSecurity: (() -> Unit)? = null,
+    onOpenKiyoriAccountDetail: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val owner = remember(context) { KiyoriAccountRepository.getInstance(context) }
     val view by owner.view.collectAsStateWithLifecycle()
@@ -197,8 +209,20 @@ internal fun KiyoriAccountSection() {
         }
     }
 
-    LaunchedEffect(owner) {
+    LaunchedEffect(owner, mode) {
         owner.initialize()
+        if (mode == KiyoriAccountSectionMode.ACCESS || mode == KiyoriAccountSectionMode.SECURITY) {
+            if (owner.view.value.configured) {
+                try {
+                    capabilities = owner.capabilities()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    capabilities = null
+                }
+            }
+            return@LaunchedEffect
+        }
         if (owner.view.value.configured) {
             try {
                 capabilities = owner.capabilities()
@@ -234,7 +258,10 @@ internal fun KiyoriAccountSection() {
             }
         }
     }
-    LaunchedEffect(owner, lifecycle, view.offlineUntil) {
+    LaunchedEffect(owner, lifecycle, view.offlineUntil, mode) {
+        if (mode != KiyoriAccountSectionMode.FULL && mode != KiyoriAccountSectionMode.DETAIL) {
+            return@LaunchedEffect
+        }
         if (view.offlineUntil == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
@@ -257,12 +284,13 @@ internal fun KiyoriAccountSection() {
 
     Column(Modifier.fillMaxWidth()) {
         // Primary Identity Hero Card
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            shape = KiyoriUiShapes.card,
-            color = colors.cardBackground,
-            contentColor = colors.primaryText,
-        ) {
+        if (mode == KiyoriAccountSectionMode.FULL || mode == KiyoriAccountSectionMode.DETAIL) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = KiyoriUiShapes.card,
+                color = colors.cardBackground,
+                contentColor = colors.primaryText,
+            ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (signedIn) {
                     val displayName = view.nickname?.takeIf { it.isNotBlank() }
@@ -509,8 +537,50 @@ internal fun KiyoriAccountSection() {
                 }
             }
         }
+        }
 
-        if (signedIn) {
+        if (mode == KiyoriAccountSectionMode.DETAIL && signedIn) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                KiyoriAccountNavigationCard(
+                    title = stringResource(R.string.kiyori_account_access_group),
+                    description = stringResource(R.string.kiyori_account_access_summary),
+                    icon = Icons.Outlined.Devices,
+                    iconTone = KiyoriSemanticTone.BLUE,
+                    onClick = { onOpenAccess?.invoke() },
+                )
+                KiyoriAccountNavigationCard(
+                    title = stringResource(R.string.kiyori_account_security_group),
+                    description = stringResource(R.string.kiyori_account_security_summary),
+                    icon = Icons.Outlined.Security,
+                    iconTone = KiyoriSemanticTone.CYAN,
+                    onClick = { onOpenSecurity?.invoke() },
+                )
+            }
+        }
+
+        if ((mode == KiyoriAccountSectionMode.ACCESS || mode == KiyoriAccountSectionMode.SECURITY) && sheet == null) {
+            if (result != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = KiyoriUiShapes.control,
+                    color = if (isPositiveResult) scheme.primaryContainer else scheme.errorContainer,
+                    contentColor = if (isPositiveResult) scheme.onPrimaryContainer else scheme.onErrorContainer,
+                ) {
+                    Text(
+                        text = stringResource(accountStatus(result.orEmpty())),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        }
+
+        if (signedIn && (mode == KiyoriAccountSectionMode.FULL || mode == KiyoriAccountSectionMode.ACCESS)) {
             KiyoriSettingsGroupSection(stringResource(R.string.kiyori_account_access_group), "") {
                 AccountRow(
                     title = R.string.kiyori_account_redeem,
@@ -570,7 +640,9 @@ internal fun KiyoriAccountSection() {
                     perform("entitlement_refreshed") { owner.refreshEntitlement() }
                 }
             }
+        }
 
+        if (signedIn && (mode == KiyoriAccountSectionMode.FULL || mode == KiyoriAccountSectionMode.SECURITY)) {
             KiyoriSettingsGroupSection(stringResource(R.string.kiyori_account_security_group), "") {
                 AccountRow(
                     title = R.string.kiyori_account_nickname,
@@ -650,6 +722,39 @@ internal fun KiyoriAccountSection() {
                     icon = Icons.AutoMirrored.Outlined.Logout,
                     iconTone = KiyoriSemanticTone.RED,
                 ) { confirmLogout = true }
+            }
+        }
+
+        if ((mode == KiyoriAccountSectionMode.ACCESS || mode == KiyoriAccountSectionMode.SECURITY) && !signedIn) {
+            KiyoriSettingsGroupSection(
+                title = stringResource(
+                    if (mode == KiyoriAccountSectionMode.ACCESS) {
+                        R.string.kiyori_account_access_group
+                    } else {
+                        R.string.kiyori_account_security_group
+                    },
+                ),
+                description = "",
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.kiyori_account_signed_out_required),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.secondaryText,
+                    )
+                    if (onOpenKiyoriAccountDetail != null) {
+                        Button(
+                            onClick = { onOpenKiyoriAccountDetail?.invoke() },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.kiyori_account_open_detail))
+                        }
+                    }
+                }
             }
         }
     }

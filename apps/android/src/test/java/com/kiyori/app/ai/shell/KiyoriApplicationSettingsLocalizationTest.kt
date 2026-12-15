@@ -21,6 +21,52 @@ class KiyoriApplicationSettingsLocalizationTest {
             "values-pt-rBR",
         )
 
+    private val accountLocales =
+        listOf(
+            "values",
+            "values-en",
+            "values-es",
+            "values-id",
+            "values-ko",
+            "values-ms",
+            "values-pt",
+        )
+
+    private val accountCenterKeys =
+        listOf(
+            "kiyori_account_status_signed_out",
+            "kiyori_account_access_summary",
+            "kiyori_account_security_summary",
+            "kiyori_account_signed_out_required",
+            "kiyori_account_open_detail",
+            "kiyori_account_provider_github",
+            "kiyori_account_provider_bilibili",
+            "kiyori_account_provider_doubao",
+            "kiyori_account_provider_bangumi",
+            "kiyori_account_provider_github_desc",
+            "kiyori_account_provider_bilibili_desc",
+            "kiyori_account_provider_doubao_desc",
+            "kiyori_account_provider_bangumi_desc",
+            "kiyori_account_provider_bangumi_sign_in",
+            "kiyori_account_provider_bangumi_manage",
+            "kiyori_account_provider_github_sign_in",
+            "kiyori_account_provider_bilibili_sign_in",
+            "kiyori_account_provider_doubao_sign_in",
+            "kiyori_account_provider_manage_account",
+            "kiyori_account_connection_status_loading",
+            "kiyori_account_connection_status_failed",
+            "kiyori_account_connection_status_authorizing",
+            "kiyori_account_connection_status_waiting_browser",
+            "kiyori_account_connection_status_connected",
+            "kiyori_account_connection_status_reauth",
+            "kiyori_account_connection_status_disconnected",
+            "kiyori_account_connection_status_verifying",
+            "kiyori_account_detail_actions_title",
+            "kiyori_account_detail_about_title",
+            "kiyori_account_detail_local_note",
+            "kiyori_account_detail_bangumi_note",
+        )
+
     private val expectedKeys = listOf(
         "kiyori_account_settings_title",
         "kiyori_appearance_settings_title",
@@ -100,6 +146,36 @@ class KiyoriApplicationSettingsLocalizationTest {
     }
 
     @Test
+    fun `account center copy is complete in all seven account resource locales`() {
+        val parsed = accountLocales.associateWith { locale -> readStrings(locale, "kiyori_account.xml") }
+        for ((locale, strings) in parsed) {
+            for (key in accountCenterKeys) {
+                val value = strings[key]
+                assertTrue("$locale missing account resource $key", !value.isNullOrBlank())
+            }
+        }
+        assertTrue(
+            "translated account copy must not reuse Chinese",
+            accountLocales.filterNot { it == "values" }.all { locale ->
+                accountCenterKeys.none { key ->
+                    Regex("[\\u4e00-\\u9fff]").containsMatchIn(parsed.getValue(locale).getValue(key))
+                }
+            },
+        )
+        listOf(
+            ACCOUNT_CENTER_UI_SOURCE,
+            ACCOUNT_CENTER_PAGES_SOURCE,
+            CONNECTED_ACCOUNT_SCREENS_SOURCE,
+        ).forEach { path ->
+            val source = repositoryFile(path).readText()
+            assertFalse(
+                "$path must not contain raw Chinese UI copy",
+                Regex("[\\u4e00-\\u9fff]").containsMatchIn(source),
+            )
+        }
+    }
+
+    @Test
     fun `search catalog resolves appearance data and account path segments from resources`() {
         val resolve: (Int) -> String = { resourceId -> "resource-$resourceId" }
         val catalog = buildKiyoriSettingsSearchCatalog(resolve)
@@ -143,8 +219,28 @@ class KiyoriApplicationSettingsLocalizationTest {
         val accountEntries = catalog.filter { entry -> entry.id.startsWith("account.") }
         assertTrue(accountEntries.isNotEmpty())
         accountEntries.forEach { entry ->
-            assertEquals("$root › $accountRoot", entry.path)
+            assertTrue(
+                "account path ${entry.id}=${entry.path} must stay under its account page",
+                entry.path == "$root › $accountRoot" ||
+                    entry.path.startsWith("$root › $accountRoot › "),
+            )
         }
+        assertTrue(accountEntries.map { it.target }.distinct().size >= 6)
+        val kiyoriAccount = resolve(R.string.kiyori_account_title)
+        val access = resolve(R.string.kiyori_account_access_group)
+        val security = resolve(R.string.kiyori_account_security_group)
+        assertEquals(
+            "$root › $accountRoot › $kiyoriAccount",
+            catalog.single { it.id == "account.kiyori.access" }.path,
+        )
+        assertEquals(
+            "$root › $accountRoot › $kiyoriAccount › $access",
+            catalog.single { it.id == "account.kiyori.devices" }.path,
+        )
+        assertEquals(
+            "$root › $accountRoot › $kiyoriAccount › $security",
+            catalog.single { it.id == "account.kiyori.password" }.path,
+        )
 
         val localizedPaths =
             (catalog.filter { entry ->
@@ -159,8 +255,8 @@ class KiyoriApplicationSettingsLocalizationTest {
         )
     }
 
-    private fun readStrings(locale: String): Map<String, String> {
-        val file = repositoryFile("apps/android/src/main/res/$locale/strings.xml")
+    private fun readStrings(locale: String, fileName: String = "strings.xml"): Map<String, String> {
+        val file = repositoryFile("apps/android/src/main/res/$locale/$fileName")
         val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
         val nodes = document.getElementsByTagName("string")
         val strings = LinkedHashMap<String, String>()
@@ -187,5 +283,11 @@ class KiyoriApplicationSettingsLocalizationTest {
     private companion object {
         const val SETTINGS_PAGES_SOURCE =
             "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt"
+        const val ACCOUNT_CENTER_UI_SOURCE =
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountCenterUi.kt"
+        const val ACCOUNT_CENTER_PAGES_SOURCE =
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountCenterPages.kt"
+        const val CONNECTED_ACCOUNT_SCREENS_SOURCE =
+            "apps/android/src/main/java/com/kiyori/feature/settings/screens/ConnectedAccountScreens.kt"
     }
 }

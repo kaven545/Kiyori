@@ -1,6 +1,7 @@
 package com.kiyori.app.ai.shell
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
@@ -42,8 +46,9 @@ import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
-import com.kiyori.integration.ai.KiyoriBangumiAccountSection
-import com.kiyori.integration.ai.KiyoriGitHubAccountSection
+import com.kiyori.integration.ai.KiyoriBangumiAccountSummaryCard
+import com.kiyori.integration.ai.KiyoriGitHubAccountSummaryCard
+import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
@@ -268,6 +273,14 @@ internal enum class KiyoriDataSettingsAction {
 internal val KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_account_settings_title
 internal val KIYORI_DATA_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_data_settings_title
 
+internal enum class KiyoriAccountCenterAction {
+    OPEN_KIYORI,
+    OPEN_GITHUB,
+    OPEN_BILIBILI,
+    OPEN_DOUBAO,
+    OPEN_BANGUMI,
+}
+
 internal val kiyoriDataSettingsGroups =
     listOf(
         KiyoriNavigationSettingsGroupSpec(
@@ -467,35 +480,64 @@ internal fun KiyoriDataSettingsPage(
 
 @Composable
 internal fun KiyoriAccountConnectionsSettingsPage(
+    onAction: (KiyoriAccountCenterAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
+    val context = LocalContext.current
+    val owner = remember(context) { KiyoriAccountRepository.getInstance(context.applicationContext) }
+    val view by owner.view.collectAsStateWithLifecycle()
+    var accountInitialized by remember { mutableStateOf(false) }
+    LaunchedEffect(owner) {
+        try {
+            owner.initialize()
+        } finally {
+            accountInitialized = true
+        }
+    }
+
     KiyoriCollapsingSettingsPage(
         title = stringResource(KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES),
         onBack = navigation.onClick,
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
-        item(key = "kiyori_account") {
-            KiyoriAccountSection()
+        item(key = "kiyori_account_summary") {
+            KiyoriAccountCompactIdentityCard(
+                view = view,
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_KIYORI) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                loading = !accountInitialized,
+            )
         }
         item(key = "connected_services_header") {
             KiyoriConnectedServicesSectionHeader()
         }
         item(key = "github_account") {
-            KiyoriGitHubAccountSection()
+            KiyoriGitHubAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_GITHUB) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         item(key = "bilibili_account") {
-            KiyoriBilibiliAccountSection()
+            KiyoriBilibiliAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_BILIBILI) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         item(key = "doubao_account") {
-            KiyoriDoubaoAccountSection()
+            KiyoriDoubaoAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_DOUBAO) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         item(key = "bangumi_account") {
-            KiyoriBangumiAccountSection()
+            KiyoriBangumiAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_BANGUMI) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
     }
-
 }
 
 @Composable

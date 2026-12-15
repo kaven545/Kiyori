@@ -1224,6 +1224,13 @@ fun KiyoriApp(
 
 internal fun resolveKiyoriSettingsSearchDetail(detail: KiyoriSettingsDetail): Screen = when (detail) {
     KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS -> Screen.AccountConnectionsSettings
+    KiyoriSettingsDetail.KIYORI_ACCOUNT_DETAIL -> Screen.KiyoriAccountDetail
+    KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS -> Screen.KiyoriAccountAccess
+    KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY -> Screen.KiyoriAccountSecurity
+    KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL -> Screen.GitHubAccount
+    KiyoriSettingsDetail.BILIBILI_ACCOUNT_DETAIL -> Screen.BilibiliAccount
+    KiyoriSettingsDetail.DOUBAO_ACCOUNT_DETAIL -> Screen.DoubaoAccount
+    KiyoriSettingsDetail.BANGUMI_ACCOUNT_DETAIL -> Screen.BangumiAccount
     KiyoriSettingsDetail.SETTINGS -> Screen.Settings
     KiyoriSettingsDetail.APPEARANCE_SETTINGS -> Screen.AppearanceSettings
     KiyoriSettingsDetail.DATA_MANAGEMENT_SETTINGS -> Screen.DataManagementSettings

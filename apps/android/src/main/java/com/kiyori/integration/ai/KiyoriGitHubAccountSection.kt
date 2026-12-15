@@ -14,15 +14,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.rememberAsyncImagePainter
+import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
+import com.kiyori.app.ai.shell.AccountBadgeStyle
+import com.kiyori.app.ai.shell.ConnectedAccountDetailHero
+import com.kiyori.app.ai.shell.KiyoriConnectedAccountSummaryCard
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
-import com.kiyori.app.ai.shell.KiyoriSettingsRow
-import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.github.GitHubLoginWebViewDialog
 import com.kiyori.feature.github.GitHubOAuthCoordinator
@@ -33,7 +37,79 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** 我的账号与兼容详情页复用同一表面，不复制登录/退出逻辑。 */
+/** 根页账号目录卡：只读取 GitHub 原 owner 的状态，唯一主动作是进入详情。 */
+@Composable
+internal fun KiyoriGitHubAccountSummaryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val auth = remember(context) { GitHubAuthPreferences.getInstance(context.applicationContext) }
+    val state by auth.accountState.collectAsState(initial = GitHubAccountState())
+    val deviceLogin by auth.deviceLoginState.collectAsState()
+    val user = state.user
+    val status = githubAccountSummaryStatus(state, deviceLogin.running)
+    val subtitle = when {
+        state.problem != null -> state.problem!!.publicMessage
+        user != null -> "@${user.login}"
+        else -> stringResource(R.string.kiyori_account_provider_github_desc)
+    }
+    KiyoriConnectedAccountSummaryCard(
+        title = stringResource(R.string.kiyori_account_provider_github),
+        subtitle = subtitle,
+        statusText = stringResource(status.textRes),
+        statusStyle = status.style,
+        icon = Icons.Default.AccountCircle,
+        iconTone = KiyoriSemanticTone.BLUE,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+private data class GitHubAccountSummaryStatus(
+    @androidx.annotation.StringRes val textRes: Int,
+    val style: AccountBadgeStyle,
+)
+
+private fun githubAccountSummaryStatus(
+    state: GitHubAccountState,
+    deviceLoginRunning: Boolean,
+): GitHubAccountSummaryStatus = when {
+    !state.loaded -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_loading,
+        AccountBadgeStyle.NEUTRAL,
+    )
+    state.problem == GitHubAccountProblem.STORAGE -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_failed,
+        AccountBadgeStyle.ERROR,
+    )
+    deviceLoginRunning -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_authorizing,
+        AccountBadgeStyle.WARNING,
+    )
+    state.pendingExternal -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_waiting_browser,
+        AccountBadgeStyle.WARNING,
+    )
+    state.connected -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_connected,
+        AccountBadgeStyle.SUCCESS,
+    )
+    state.problem != null && state.user != null -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_reauth,
+        AccountBadgeStyle.ERROR,
+    )
+    state.user != null -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_reauth,
+        AccountBadgeStyle.WARNING,
+    )
+    else -> GitHubAccountSummaryStatus(
+        R.string.kiyori_account_connection_status_disconnected,
+        AccountBadgeStyle.NEUTRAL,
+    )
+}
+
+/** GitHub 详情页。保留原 owner / 生命周期 / 登录与移除动作，只移除旧的原地展开折叠。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriGitHubAccountSection() {
@@ -50,7 +126,6 @@ internal fun KiyoriGitHubAccountSection() {
     var error by remember { mutableStateOf(false) }
     var login by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
-    var details by remember { mutableStateOf(false) }
 
     fun action(success: String? = null, block: suspend () -> Unit) {
         if (busy) return
@@ -78,67 +153,103 @@ internal fun KiyoriGitHubAccountSection() {
         catch (_: Exception) { message = "无法打开浏览器，请检查浏览器是否可用"; error = true }
     }
 
-    KiyoriSettingsGroupSection(title = "GitHub 账号", description = "用于扩展市场的发布、管理与通知；凭据在本机加密保存。") {
-        val user = state.user
-        KiyoriSettingsRow(
-            title = user?.name?.takeIf(String::isNotBlank) ?: user?.login ?: "登录 GitHub",
-            description = when {
-                !state.loaded -> "正在读取本机账号…"
-                state.problem == GitHubAccountProblem.STORAGE -> state.problem!!.publicMessage
-                deviceLogin.running -> "正在等待 GitHub 验证码授权；点击继续查看"
-                state.problem != null -> state.problem!!.publicMessage
-                state.pendingExternal -> "等待浏览器授权；返回后可验证或重新发起"
-                user != null -> "@${user.login} · 点击查看账号资料"
-                else -> "GitHub 官方授权，或验证个人访问令牌登录"
-            },
-            kind = KiyoriSettingsRowKind.NAVIGATION,
+    val user = state.user
+    val summaryStatus = githubAccountSummaryStatus(state, deviceLogin.running)
+    val heroTitle = user?.name?.takeIf(String::isNotBlank)
+        ?: user?.login
+        ?: stringResource(R.string.kiyori_account_provider_github)
+    val heroSubtitle = when {
+        user != null -> "@${user.login} · ID ${user.id}"
+        state.pendingExternal -> stringResource(R.string.kiyori_account_connection_status_waiting_browser)
+        else -> stringResource(R.string.kiyori_account_provider_github_desc)
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ConnectedAccountDetailHero(
             icon = Icons.Default.AccountCircle,
-            value = when {
-                !state.loaded -> "读取中"
-                state.problem == GitHubAccountProblem.STORAGE -> "读取失败"
-                deviceLogin.running -> "等待授权"
-                state.connected -> "已连接"
-                user != null -> "需重新授权"
-                else -> "未连接"
-            },
-            enabled = state.loaded && !busy && !login,
-            onClick = { if (user == null || deviceLogin.running) login = true else details = !details },
-        )
-        val showFooterDetails =
-            (details && user != null) ||
-                state.verifiedAt > 0 ||
-                busy ||
-                user != null ||
-                state.problem != null ||
-                state.pendingExternal ||
-                deviceLogin.running ||
-                message != null ||
-                (!login && deviceLogin.problem != null)
-        if (showFooterDetails) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (details && user != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Image(rememberAsyncImagePainter(user.avatarUrl), "GitHub 头像",
-                            Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                        Column {
-                            Text("@${user.login}", style = MaterialTheme.typography.titleSmall)
-                            Text("ID ${user.id}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+            iconTone = KiyoriSemanticTone.BLUE,
+            title = heroTitle,
+            subtitle = heroSubtitle,
+            statusText = stringResource(summaryStatus.textRes),
+            statusStyle = summaryStatus.style,
+        ) {
+            if (state.problem != null && user != null) {
+                Text(
+                    text = state.problem!!.publicMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (state.loaded && user != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Image(
+                        rememberAsyncImagePainter(user.avatarUrl),
+                        "GitHub 头像",
+                        Modifier.size(48.dp).clip(CircleShape),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Column {
+                        Text("@${user.login}", style = MaterialTheme.typography.titleSmall)
+                        Text("ID ${user.id}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    }
+                }
+                user.bio?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                user.email?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text(
+                    "公开仓库 ${user.publicRepos?.toString() ?: "—"} · 关注者 ${user.followers?.toString() ?: "—"} · 正在关注 ${user.following?.toString() ?: "—"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+                if (state.loginAt > 0) {
+                    Text("上次登录：${accountDate(state.loginAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                }
+                state.expiresAt?.let {
+                    Text("授权到期：${accountDate(it)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                }
+                Text(
+                    "授权用途：读取个人资料与邮箱、公开仓库发布和通知。具体权限以 GitHub 授权页为准。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+                Text(
+                    if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "登录方式：个人访问令牌（classic）" else "登录方式：GitHub OAuth",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+            }
+            if (state.verifiedAt > 0) {
+                Text("上次验证：${accountDate(state.verifiedAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            message?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (error) MaterialTheme.colorScheme.error else colors.secondaryText,
+                )
+            }
+            if (!login) deviceLogin.problem?.let {
+                Text(it.publicMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+
+        KiyoriSettingsGroupSection(
+            title = stringResource(R.string.kiyori_account_detail_actions_title),
+            description = "",
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (state.loaded && user == null && state.problem != GitHubAccountProblem.STORAGE) {
+                        TextButton(enabled = !busy && !login, onClick = { message = null; login = true }) {
+                            Text(stringResource(R.string.kiyori_account_provider_github_sign_in))
                         }
                     }
-                    user.bio?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    user.email?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    Text("公开仓库 ${user.publicRepos?.toString() ?: "—"} · 关注者 ${user.followers?.toString() ?: "—"} · 正在关注 ${user.following?.toString() ?: "—"}",
-                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                    if (state.loginAt > 0) Text("上次登录：${accountDate(state.loginAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                    state.expiresAt?.let { Text("授权到期：${accountDate(it)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText) }
-                    Text("授权用途：读取个人资料与邮箱、公开仓库发布和通知。具体权限以 GitHub 授权页为准。",
-                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                    Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "登录方式：个人访问令牌（classic）" else "登录方式：GitHub OAuth",
-                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                }
-                if (state.verifiedAt > 0) Text("上次验证：${accountDate(state.verifiedAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (state.connected) TextButton(enabled = !busy && !login, onClick = {
                         action("GitHub 登录有效，资料已更新") { coordinator.refreshAccount().getOrThrow() }
                     }) { Text("重新验证登录") }
@@ -157,18 +268,33 @@ internal fun KiyoriGitHubAccountSection() {
                 }
                 if (user != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { open("https://github.com/${Uri.encode(user.login)}") }) { Text("GitHub 主页") }
-                    TextButton(onClick = { open(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "https://github.com/settings/tokens" else "https://github.com/settings/applications") }) {
+                    TextButton(onClick = {
+                        open(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "https://github.com/settings/tokens" else "https://github.com/settings/applications")
+                    }) {
                         Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "管理访问令牌" else "管理 GitHub 授权")
                     }
                 }
-                message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                    color = if (error) MaterialTheme.colorScheme.error else colors.secondaryText) }
-                if (!login) deviceLogin.problem?.let { Text(it.publicMessage, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error) }
-                if (user != null) {
-                    Text("移除仅清除 Kiyori 本机凭据，不退出浏览器，也不撤销 GitHub 网站上的授权。",
-                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                }
+            }
+        }
+
+        KiyoriSettingsGroupSection(
+            title = stringResource(R.string.kiyori_account_detail_about_title),
+            description = "",
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.kiyori_account_provider_github_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
+                Text(
+                    "移除仅清除 Kiyori 本机凭据，不退出浏览器，也不撤销 GitHub 网站上的授权。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                )
             }
         }
     }

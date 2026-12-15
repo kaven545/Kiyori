@@ -44,10 +44,50 @@ class KiyoriSettingsSearchTest {
         assertEquals(kiyoriAiAssistantSettingsGroups.sumOf { it.entries.size }, catalog.count { it.id.startsWith("ai.") })
         assertEquals(kiyoriBrowserSettingsGroups.sumOf { it.entries.size }, catalog.count { it.id.startsWith("browser.") })
         assertTrue(catalog.all { it.title.isNotBlank() && it.path.isNotBlank() })
-        val bangumi = searchKiyoriSettings(catalog,"Bangumi").first()
-        assertEquals("account.bangumi",bangumi.id)
-        assertEquals("$settingsRoot › ${resolve(R.string.kiyori_account_settings_title)}", bangumi.path)
-        assertTrue(searchKiyoriSettings(catalog,"追番 令牌").any { it.id == "account.bangumi" })
+        val accountRoot = "$settingsRoot › ${resolve(R.string.kiyori_account_settings_title)}"
+        val kiyoriPath = "$accountRoot › ${resolve(R.string.kiyori_account_title)}"
+        val accessPath = "$kiyoriPath › ${resolve(R.string.kiyori_account_access_group)}"
+        val securityPath = "$kiyoriPath › ${resolve(R.string.kiyori_account_security_group)}"
+        val bangumi = searchKiyoriSettings(catalog, "追番 令牌").single { it.id == "account.bangumi" }
+        assertEquals(accountRoot, bangumi.path)
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.BANGUMI_ACCOUNT_DETAIL),
+            bangumi.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.kiyori" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS),
+            catalog.single { it.id == "account.kiyori.access" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.BILIBILI_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.bilibili" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.DOUBAO_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.doubao" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.github" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+            catalog.single { it.id == "account.kiyori.security" }.target,
+        )
+        assertEquals(accessPath, catalog.single { it.id == "account.kiyori.devices" }.path)
+        assertEquals(securityPath, catalog.single { it.id == "account.kiyori.activity" }.path)
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS),
+            catalog.single { it.id == "account.kiyori.devices" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
+            catalog.single { it.id == "account.kiyori.email" }.target,
+        )
         assertTrue(catalog.filter { it.target is KiyoriSettingsSearchTarget.Page }.all {
             (it.target as KiyoriSettingsSearchTarget.Page).route !in listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.SEARCH, KiyoriSettingsRoute.SCANNER)
         })
