@@ -112,6 +112,7 @@ object KiyoriArtifactStoragePolicy {
 - A user-provided path or an explicitly selected workspace takes precedence; do not silently relocate it.
 - Installed runtimes, virtual environments, package caches and ToolPkg private data retain their managed locations. Do not move dependencies into delivery directories.
 - Bundled scripts read live defaults through getArtifactPath(environment). The two default roots are independent; local Ubuntu also binds Android shared storage. get_artifact_paths reports mounts (configured bindings, subject to Android permissions); SSH returns no local mounts. Arbitrary code is not sandboxed by this policy.
+- Batch independent reads in one response. Wait for dependent results before writes. Prefer Linux for Git metadata because shared storage can reject object writes. For Canvas pages draw an initial frame synchronously, as background animation frames may pause.
 - TOOL RESPONSE BUDGET: text above 24000 UTF-16 characters is saved with a path and 280-character preview; use read_file_part to retrieve ranges. This is a character budget, not KB/tokens. File reads have their own byte limits and final protocol messages a 64000-character safety limit. browser uses the same 24000-character inline budget. Prefer browser:screenshot -> read_file(path, direct_image=true) over base64 in evaluate. For Canvas HTML, run code_runner:webapp_smoke and inspect the real browser before delivery; simulation does not prove rendering or device performance.
 """.trimIndent()
         } else {
@@ -123,6 +124,7 @@ object KiyoriArtifactStoragePolicy {
 - 用户明确给出的路径或已选择的工作区优先，不得静默改写。
 - 已安装运行时、虚拟环境、依赖缓存和 ToolPkg 私有数据保持各自管理目录，不把环境依赖搬进交付目录。
 - 内置脚本通过 getArtifactPath(environment) 读取默认值。两端默认根独立，但本地 Ubuntu 另有 Android 共享存储绑定；get_artifact_paths 返回 mounts（配置合同，仍受 Android 权限约束），SSH 不返回本地挂载。该策略不是任意代码的沙箱。
+- 独立读取可在同一次响应中批量调用，依赖结果的写入应等读取完成。共享存储可能拒绝写入 Git 对象，优先把 Git 元数据放在 Linux。Canvas 页面先同步绘制首帧，后台动画帧可能暂停。
 - 工具返回预算：文本超过 24000 个 UTF-16 字符时保存完整内容，返回路径和前 280 字符摘要；用 read_file_part 分段读取。这是字符预算，不是 KB/token。文件读取另有字节上限，最终协议消息另有 64000 字符保护上限；browser 使用相同的 24000 字符内联预算。视觉验证使用 browser:screenshot → read_file(path, direct_image=true)，不要在 evaluate 返回 base64。Canvas HTML 交付前运行 code_runner:webapp_smoke 并检查真实浏览器；模拟通过不能证明渲染或设备性能。
 """.trimIndent()
         }

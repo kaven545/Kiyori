@@ -6182,4 +6182,8 @@
     <string name="kiyori_data_settings_chat_history_title">Pengurusan Sejarah Sembang</string>
     <string name="kiyori_data_settings_chat_history_desc">Statistik, pengelasan beramai-ramai watak dan kumpulan, pembinaan semula memori dan pembersihan ruang kerja</string>
     <string name="kiyori_data_settings_chat_count">%1$d sembang</string>
+    <string name="chat_request_limit">Permintaan model setiap giliran</string>
+    <string name="chat_request_limit_detail">Terpakai pada semua sembang mulai giliran seterusnya. Lalai %1$d. Susulan alat dan pemulihan automatik dikira. Permintaan terakhir untuk jawapan. Had lebih tinggi mungkin meningkatkan kos.</string>
+    <string name="enhanced_finalizing_turn">Merumuskan hasil dan baki kerja…</string>
+    <string name="enhanced_answer_required">Model tidak memberikan jawapan akhir. Permintaan dihentikan tanpa menjalankan alat baharu. Semak kemajuan tersimpan sebelum meneruskan.</string>
 </resources>

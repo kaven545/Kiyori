@@ -62,12 +62,20 @@ class LocalManagedFileActionsTest {
         val args = listOf("path" to "/storage/emulated/0/Download/report.pdf", "environment" to "android", "digest_only" to "sha256")
         fun tool(parameters: List<Pair<String, String>>) = com.ai.assistance.operit.data.model.AITool("read_file",
             parameters.map { com.ai.assistance.operit.data.model.ToolParameter(it.first, it.second) })
-        assertEquals(args[0].second, requireDigestPath(tool(args)))
+        assertEquals(ArtifactDigestRequest(args[0].second, null), requireDigestRequest(tool(args)))
+        val hash = "a1".repeat(32)
+        val request = requireDigestRequest(tool(args.dropLast(1) + ("digest_only" to hash.uppercase())))
+        assertTrue(request.result(hash).success)
+        val mismatch = request.result("0".repeat(64))
+        assertFalse(mismatch.success)
+        assertTrue(mismatch.error!!.contains("mismatch"))
         for (invalid in listOf(args.drop(1), args - args[1], args + args.first(), args + ("direct_image" to "true"),
             args + ("intent" to "send"), args.dropLast(1) + ("digest_only" to "md5"),
+            args.dropLast(1) + ("digest_only" to "0".repeat(63)),
+            args.dropLast(1) + ("digest_only" to "x".repeat(64)),
             args.drop(1) + ("path" to "/storage/../private")) +
             listOf("linux", "ssh", "root", "repo:test", "network:smb").map { args - args[1] + ("environment" to it) }
-        ) assertThrows(IllegalArgumentException::class.java) { requireDigestPath(tool(invalid)) }
+        ) assertThrows(IllegalArgumentException::class.java) { requireDigestRequest(tool(invalid)) }
         for (all in listOf(com.kiyori.runtime.config.SystemToolPrompts.getAIAllCategoriesCn(),
             com.kiyori.runtime.config.SystemToolPrompts.getAIAllCategoriesEn())) {
             val read = all.flatMap { it.tools }.single { it.name == "read_file" }

@@ -19,7 +19,8 @@ internal object BrowserBackgroundAnchorPolicy {
     fun anchorFlags(): Int =
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
 
     fun resolvePresentationTarget(
         appPresentationActive: Boolean,

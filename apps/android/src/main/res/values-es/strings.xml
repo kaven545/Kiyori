@@ -6294,4 +6294,8 @@
     <string name="kiyori_data_settings_chat_history_title">Gestión del historial de chat</string>
     <string name="kiyori_data_settings_chat_history_desc">Estadísticas, clasificación masiva de personajes y grupos, reconstrucción de memoria y limpieza de espacios de trabajo</string>
     <string name="kiyori_data_settings_chat_count">%1$d chats</string>
+    <string name="chat_request_limit">Solicitudes al modelo por turno</string>
+    <string name="chat_request_limit_detail">Se aplica a todos los chats desde el próximo turno. Valor predeterminado de %1$d. Incluye el seguimiento de herramientas y la recuperación automática. La última solicitud se reserva para responder. Un límite mayor puede aumentar el coste.</string>
+    <string name="enhanced_finalizing_turn">Resumiendo resultados y tareas pendientes…</string>
+    <string name="enhanced_answer_required">El modelo no dio una respuesta final. Se detuvieron las solicitudes sin ejecutar nuevas herramientas. Revisa el progreso guardado antes de continuar.</string>
 </resources>

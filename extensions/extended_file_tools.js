@@ -38,7 +38,8 @@
             "parameters": [
                 { "name": "source", "description": { "zh": "源路径", "en": "Source path" }, "type": "string", "required": true },
                 { "name": "destination", "description": { "zh": "目标路径", "en": "Destination path" }, "type": "string", "required": true },
-                { "name": "recursive", "description": { "zh": "可选：是否递归，默认 false", "en": "Optional: recursive (default: false)" }, "type": "boolean", "required": false },
+                { "name": "recursive", "description": { "zh": "可选：是否递归，默认 true", "en": "Optional: recursive (default: true)" }, "type": "boolean", "required": false },
+                { "name": "environment", "description": { "zh": "同环境复制时同时指定两端 android/linux。单独指定的源或目标环境优先。", "en": "Shared android/linux environment. Explicit source or destination environment takes precedence." }, "type": "string", "required": false },
                 { "name": "source_environment", "description": { "zh": "可选：源环境 android/linux", "en": "Optional: source environment android/linux" }, "type": "string", "required": false },
                 { "name": "dest_environment", "description": { "zh": "可选：目标环境 android/linux", "en": "Optional: destination environment android/linux" }, "type": "string", "required": false }
             ]
@@ -56,7 +57,7 @@
             "description": { "zh": "压缩文件/目录。", "en": "Zip files/directories." },
             "parameters": [
                 { "name": "source", "description": { "zh": "源路径", "en": "Source path" }, "type": "string", "required": true },
-                { "name": "destination", "description": { "zh": "输出 zip 文件路径", "en": "Destination zip path" }, "type": "string", "required": true },
+                { "name": "destination", "description": { "zh": "输出 zip 路径，须在源目录外且不同于源文件", "en": "Destination ZIP outside the source directory and distinct from the source file" }, "type": "string", "required": true },
                 { "name": "environment", "description": { "zh": "可选：android/linux", "en": "Optional: android/linux" }, "type": "string", "required": false },
                 { "name": "include_root_directory", "description": { "zh": "压缩目录时是否保留源目录名作为顶层目录，默认 true", "en": "When zipping a directory, keep the source directory name as the top-level folder, default true" }, "type": "boolean", "required": false }
             ]
@@ -100,8 +101,15 @@ const ExtendedFileTools = (function () {
         return { success: !!result, message: '移动完成', data: result };
     }
     async function copy_file(params) {
-        const result = await Tools.Files.copy(params.source, params.destination, params.recursive, params.source_environment, params.dest_environment);
-        return { success: !!result, message: '复制完成', data: result };
+        const source = params.source_environment ?? params.environment;
+        const destination = params.dest_environment ?? params.environment;
+        for (const env of [source, destination]) {
+            if (env !== undefined && env !== 'linux' && env !== 'android') {
+                throw new Error('copy_file requires android or linux for each environment');
+            }
+        }
+        const result = await Tools.Files.copy(params.source, params.destination, params.recursive, source, destination);
+        return { success: result.successful, message: result.successful ? '复制完成' : result.details, data: result };
     }
     async function file_info(params) {
         const result = await Tools.Files.info(params.path, params.environment);

@@ -4,4 +4,8 @@
     <string name="market_badge_incompatible">Incompatível</string>
     <string name="kiyori_ai_settings_value_configs">%1$d configurações</string>
     <string name="kiyori_ai_settings_value_enabled">Ativado</string>
+    <string name="chat_request_limit">Solicitações ao modelo por turno</string>
+    <string name="chat_request_limit_detail">Vale para todos os chats a partir do próximo turno. O padrão é %1$d. Inclui o retorno das ferramentas e a recuperação automática. A última solicitação fica reservada para a resposta. Um limite maior pode aumentar o custo.</string>
+    <string name="enhanced_finalizing_turn">Resumindo resultados e tarefas pendentes…</string>
+    <string name="enhanced_answer_required">O modelo não forneceu uma resposta final. As solicitações pararam sem executar novas ferramentas. Confira o progresso salvo antes de continuar.</string>
 </resources>

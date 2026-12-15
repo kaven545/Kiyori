@@ -416,11 +416,17 @@ const superAdmin = (function () {
             const result = execution.result;
             const timedOut = result.timedOut === true;
 
+            // Shell 重建后不能假定 cwd 或 export 仍有效，也不能自动重放可能已产生副作用的命令。
+            const failure = timedOut ? `Command timed out after ${timeout}ms`
+                : execution.failureMessage ?? (result.exitCode !== 0 ? `Command exited with code ${result.exitCode}` : null);
+            const message = failure !== null && result.contextPreserved === false
+                ? `${failure}. Shell state lost. Verify prior effects before retrying. Restore the working directory and required environment explicitly.`
+                : failure;
             const persistedResult = await persistTerminalOutputIfTooLong(command, result);
             if (persistedResult) {
                 persistedResult.timeoutMsUsed = timeout;
-                return timedOut || execution.failureMessage !== null
-                    ? { success: false, message: timedOut ? `Command timed out after ${timeout}ms` : execution.failureMessage ?? "Terminal command failed", data: persistedResult }
+                return message !== null
+                    ? { success: false, message, data: persistedResult }
                     : persistedResult;
             }
 
@@ -438,8 +444,8 @@ const superAdmin = (function () {
                 timeoutMsUsed: timeout,
                 context_preserved: result.contextPreserved !== false,
             };
-            return timedOut || execution.failureMessage !== null
-                ? { success: false, message: timedOut ? `Command timed out after ${timeout}ms` : execution.failureMessage ?? "Terminal command failed", data: terminalResult }
+            return message !== null
+                ? { success: false, message, data: terminalResult }
                 : terminalResult;
 
         } catch (error: unknown) {

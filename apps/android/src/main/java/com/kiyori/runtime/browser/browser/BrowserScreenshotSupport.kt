@@ -31,9 +31,6 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
         val useBackgroundAnchor = foregroundWindow == null
         if (useBackgroundAnchor) {
             prepareBackgroundAnchorForScreenshot(session)
-            withContext(Dispatchers.Main.immediate) {
-                browserHost?.setAgentBackgroundActivity(active = true, capturingScreenshot = true)
-            }
         }
         val webView = session.webView
         val original = withContext(Dispatchers.Main.immediate) {
@@ -45,6 +42,9 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
         fun validate() {
             check(sessionById(session.id) === session && StandardBrowserSessionTools.activeSessionId == session.id &&
                 session.credentialDocumentToken == document) { "Browser session or document changed during screenshot" }
+            if (useBackgroundAnchor) check(browserHost?.hasBackgroundAnchorPresentation() == true) {
+                "Browser presentation changed during background screenshot"
+            }
             check(webView.width == original[2] && webView.height == original[3] &&
                 webView.scrollX == ownedScrollX && webView.scrollY == ownedScrollY) { "Browser viewport or scroll changed during screenshot" }
         }
@@ -56,6 +56,10 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
             }
         var bitmap: Bitmap? = null
         try {
+            if (useBackgroundAnchor) withContext(Dispatchers.Main.immediate) {
+                validate()
+                browserHost?.setAgentBackgroundActivity(active = true, capturingScreenshot = true)
+            }
             bitmap = when {
                 fullPage -> {
                     val (width, height) = withContext(Dispatchers.IO) { resolveFullPageBitmapSize(webView) }
@@ -104,13 +108,17 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                     }
                     JSONObject().put("path", output.absolutePath).put("width", captured.width).put("height", captured.height)
                         .put("bytes", output.length()).put("mimeType", if (png) "image/png" else "image/jpeg")
-                        .put("captureMethod", if (useBackgroundAnchor) "background_anchor_render" else "window_pixelcopy")
+                        .put("captureMethod", when {
+                            !useBackgroundAnchor -> "window_pixelcopy"
+                            android.os.Build.VERSION.SDK_INT >= 34 -> "background_anchor_pixelcopy"
+                            else -> "background_anchor_render"
+                        })
                         .put("keptInBackground", useBackgroundAnchor)
                         .put("fullPageStitched", fullPage)
                         .put("hint", "Inspect with read_file(path, direct_image=true)")
                         .apply {
                             if (uniformBlankWarning) {
-                                put("backgroundRenderWarning", "Page rendered a uniform frame in background mode (possible WebGL/DRM surface); tap the browser floating ball if foreground inspection is needed.")
+                                put("backgroundRenderWarning", "Uniform background frame. This is not visual verification. Check canvas readiness and document visibility. Background animation frames may pause. Inspect in foreground if needed.")
                             }
                         }
                 } catch (error: Exception) {
@@ -161,12 +169,17 @@ private suspend fun StandardBrowserSessionTools.prepareBackgroundAnchorForScreen
         ensureSessionAttachedOnMain(session.id)
     }
     val deadline = SystemClock.uptimeMillis() + 8_000L
+    var previous: Pair<Int, Int>? = null
     while (SystemClock.uptimeMillis() < deadline) {
         val ready = withContext(Dispatchers.Main.immediate) {
             check(sessionById(session.id) === session && StandardBrowserSessionTools.activeSessionId == session.id) {
                 "Browser session changed while preparing background screenshot"
             }
-            session.webView.isAttachedToWindow && session.webView.width > 0 && session.webView.height > 0
+            val view = session.webView
+            // 旧宿主移交及 resize 会短暂留下有效的旧尺寸。只在同一后台宿主布局稳定后冻结视口。
+            val size = if (browserHost?.hasBackgroundAnchorPresentation() == true && view.isAttachedToWindow &&
+                !view.isLayoutRequested && view.width > 0 && view.height > 0) view.width to view.height else null
+            (size != null && size == previous).also { previous = size }
         }
         if (ready) return
         delay(32)

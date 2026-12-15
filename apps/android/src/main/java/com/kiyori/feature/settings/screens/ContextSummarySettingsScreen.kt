@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -350,6 +353,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                     summaryError = summaryError
                 )
 
+                Spacer(modifier = Modifier.size(12.dp))
+                ChatRequestLimitSection(apiPreferences, componentBackgroundColor, snackbarHostState)
                 Spacer(modifier = Modifier.size(12.dp))
                 RenderHistoryRetentionSection(
                     componentBackgroundColor = componentBackgroundColor,
@@ -910,6 +915,62 @@ private fun buildBoundConfigDisplayName(config: ModelConfigData?, fallbackConfig
         effectiveConfig.id
     } else {
         effectiveConfig.name
+    }
+}
+
+@Composable
+private fun ChatRequestLimitSection(
+    preferences: ApiPreferences,
+    backgroundColor: Color,
+    snackbar: SnackbarHostState,
+) {
+    val selected by preferences.chatRequestLimitFlow.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+    val saveError = stringResource(R.string.model_config_error_save_failed)
+    var saving by remember { mutableStateOf(false) }
+    SectionTitle(stringResource(R.string.chat_request_limit), Icons.Default.Analytics)
+    Column(
+        Modifier.fillMaxWidth().clip(KiyoriUiShapes.small).background(backgroundColor).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.chat_request_limit_detail, ApiPreferences.DEFAULT_CHAT_REQUEST_LIMIT),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ApiPreferences.CHAT_REQUEST_LIMITS.forEach { limit ->
+                val active = selected == limit
+                Box(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .clip(KiyoriUiShapes.small)
+                        .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                        .selectable(active, enabled = selected != null && !saving, role = Role.RadioButton) {
+                            if (active || saving) return@selectable
+                            saving = true
+                            scope.launch {
+                                try {
+                                    preferences.saveChatRequestLimit(limit)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    AppLogger.e(CONTEXT_SUMMARY_LOG_TAG, "Cannot save chat request limit", error)
+                                    snackbar.showSnackbar(saveError)
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        limit.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
     }
 }
 

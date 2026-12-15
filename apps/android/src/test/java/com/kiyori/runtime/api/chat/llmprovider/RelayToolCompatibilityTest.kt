@@ -304,6 +304,33 @@ class RelayToolCompatibilityTest {
         }
     }
 
+    @Test fun deepseekBudgetFinalizationClosesHistoryAndOffersNoNewTools() {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            val history = listOf(
+                PromptTurn(PromptTurnKind.SYSTEM, "original"),
+                PromptTurn(PromptTurnKind.USER, "read"),
+                PromptTurn(PromptTurnKind.TOOL_CALL, "<think>reasoning</think>\n<tool name=\"read_file\" provider_call_id=\"call_a\"><param name=\"path\">a.txt</param></tool>"),
+                PromptTurn(PromptTurnKind.TOOL_RESULT, "<tool_result name=\"read_file\" provider_call_id=\"call_a\"><content>done</content></tool_result>"),
+            )
+            val budget = com.ai.assistance.operit.api.chat.ConversationTurnBudget()
+            repeat(63) { assertTrue(budget.tryBeginProviderHop()) }
+            val final = budget.nextStep(true, emptyList(), emptyList())
+            assertTrue(final.answerOnly)
+            for (stream in listOf(true, false)) {
+                val wire = RequestProvider(true).request(final.project(history), stream)
+                assertFalse(wire.has("tools"))
+                assertFalse(wire.has("tool_choice"))
+                val messages = wire.getJSONArray("messages")
+                assertEquals(4, messages.length())
+                assertTrue(messages.getJSONObject(0).getString("content").contains(final.guidance))
+                assertEquals("reasoning", messages.getJSONObject(2).getString("reasoning_content"))
+                assertEquals("call_a", messages.getJSONObject(2).getJSONArray("tool_calls").getJSONObject(0).getString("id"))
+                assertEquals("call_a", messages.getJSONObject(3).getString("tool_call_id"))
+                assertEquals("original", history.first().content)
+            }
+        }
+    }
+
     @Test fun genericDeepseekRequestPreservesReasoningInNativeAndXmlModes() {
         Mockito.mockStatic(KiyoriLogger::class.java).use {
             val original = listOf(

@@ -170,6 +170,7 @@ for (const packagePath of packageSources) {
         assert.equal(result.data.exitCode, 3);
         assert.equal(result.data.output, 'before failure');
         assert.equal(result.data.contextPreserved, false);
+        assert.match(result.message, /Shell state lost.*Verify prior effects/);
         assert.equal(result.data.sessionRecovered, true);
         assert.equal(h.requests.filter(r => r.name === 'execute_in_terminal_session').length, 1);
     });

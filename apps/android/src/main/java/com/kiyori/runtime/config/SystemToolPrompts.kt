@@ -128,10 +128,10 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "read_file",
-                description = "Read the content of a file. For image files (jpg, jpeg, png, gif, bmp), it automatically extracts text using OCR.",
+                description = "Read a file. For large text use grep_code then read_file_part by line range. For image files (jpg, jpeg, png, gif, bmp), it automatically extracts text using OCR.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "digest_only", type = "string", required = false,
-                        description = "Optional sha256: return only the file digest. Supply only path, environment=android and digest_only=sha256. Regular files up to 64 MiB under the Android get_artifact_paths root. No media or text extraction."),
+                        description = "Supply only path, environment=android and digest_only. Use the literal sha256 to compute or a 64-digit hexadecimal SHA-256 to verify. Regular files up to 64 MiB under the Android get_artifact_paths root. No media or text extraction."),
                     ToolParameterSchema(
                         name = "path",
                         type = "string",
@@ -182,7 +182,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "create_file",
-                description = "Create a new file; returns path, line/UTF-8 byte counts and SHA-256 without repeating the source by default.",
+                description = "Create a new file without overwriting. For existing files use edit_file. This tool returns path, line/UTF-8 byte counts and SHA-256 without repeating the source by default.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "file path", required = true),
@@ -192,11 +192,11 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "edit_file",
-                description = "Edit an existing file by delegating to apply_file with type=replace.",
+                description = "Replace one exact, unique fragment in an existing file. Inline and multiline text are supported.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "file path", required = true),
-                    ToolParameterSchema(name = "old", type = "string", description = "the exact content to be matched and replaced", required = true),
+                    ToolParameterSchema(name = "old", type = "string", description = "unique exact text including whitespace. For duplicates include surrounding text in both old and new", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "the new content to insert", required = true),
                     ToolParameterSchema(name = "environment", type = "string", description = "optional, same as read_file environment", required = false)
                 )
@@ -284,10 +284,10 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "read_file",
-                description = "读取文件内容。对于图片文件(jpg, jpeg, png, gif, bmp)，自动使用OCR提取文本。",
+                description = "读取文件内容。大文件先用 grep_code 定位再用 read_file_part 按行读取。对于图片文件(jpg, jpeg, png, gif, bmp)，自动使用OCR提取文本。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "digest_only", type = "string", required = false,
-                        description = "可选 sha256，仅返回文件摘要。只能传 path、environment=android 和 digest_only=sha256。限 get_artifact_paths 的 Android 产物目录内不超过 64 MiB 的普通文件，不提取媒体或正文。"),
+                        description = "只传 path、environment=android 和 digest_only。计算摘要填字面量 sha256，校验则填预期的 64 位十六进制 SHA-256。限 get_artifact_paths 的 Android 产物目录内不超过 64 MiB 的普通文件，不提取媒体或正文。"),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
                     ToolParameterSchema(
                         name = "environment",
@@ -333,7 +333,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "create_file",
-                description = "创建新文件；默认返回路径、行数、UTF-8 字节数和 SHA-256，不重复返回源码。",
+                description = "只创建新文件，已有文件请用 edit_file。默认返回路径、行数、UTF-8 字节数和 SHA-256，不重复返回源码。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
@@ -343,11 +343,11 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "edit_file",
-                description = "通过委托给 apply_file 且 type=replace 来编辑已存在文件。",
+                description = "精确替换已有文件中唯一的文本片段，支持行内和多行。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
-                    ToolParameterSchema(name = "old", type = "string", description = "用于匹配并替换的原始内容", required = true),
+                    ToolParameterSchema(name = "old", type = "string", description = "原文唯一片段，保留空白。重复时为 old 和 new 同时补充上下文", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "要插入的新内容", required = true),
                     ToolParameterSchema(name = "environment", type = "string", description = "可选，同 read_file 的 environment", required = false)
                 )

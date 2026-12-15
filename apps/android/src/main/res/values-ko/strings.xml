@@ -6039,4 +6039,8 @@
     <string name="kiyori_data_settings_chat_history_title">채팅 기록 관리</string>
     <string name="kiyori_data_settings_chat_history_desc">통계, 캐릭터 및 그룹 일괄 분류, 메모리 재구축 및 작업 공간 정리</string>
     <string name="kiyori_data_settings_chat_count">대화 %1$d개</string>
+    <string name="chat_request_limit">턴당 모델 요청 한도</string>
+    <string name="chat_request_limit_detail">다음 턴부터 모든 채팅에 적용됩니다. 기본값은 %1$d회이며 도구 후속 요청과 자동 복구를 포함합니다. 마지막 요청은 답변용입니다. 한도를 늘리면 비용이 증가할 수 있습니다.</string>
+    <string name="enhanced_finalizing_turn">결과와 남은 작업 정리 중…</string>
+    <string name="enhanced_answer_required">모델이 최종 답변을 제공하지 않아 새 도구를 실행하지 않고 요청을 중단했습니다. 저장된 진행 상황을 확인한 후 계속하세요.</string>
 </resources>

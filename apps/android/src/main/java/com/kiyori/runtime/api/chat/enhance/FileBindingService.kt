@@ -17,6 +17,32 @@ class FileBindingService(context: Context) {
                 RegexOption.DOT_MATCHES_ALL
             )
         private const val PARALLEL_MIN_ITERATIONS = 2000
+
+        /** edit_file 精确定位到字符，避免整行相似度误替换相邻代码。保留未编辑区域的原始换行。 */
+        internal fun replaceUniqueFragment(original: String, old: String, new: String): Pair<String, String> {
+            require(old.isNotBlank())
+            // 模型通常返回 LF。匹配时按逻辑换行比较，写回时按原始偏移拼接，混合换行也不全文件改写。
+            val text = original.replace("\r\n", "\n")
+            val needle = old.replace("\r\n", "\n")
+            val start = text.indexOf(needle)
+            if (start < 0) return original to
+                "Error: No exact match for old. Read the current lines with read_file_part and copy the exact fragment including whitespace."
+            if (text.indexOf(needle, start + 1) >= 0) return original to
+                "Error: Multiple exact matches for old. Include more surrounding text in both old and new to select one occurrence."
+            val end = start + needle.length
+            var raw = 0
+            var rawStart = start
+            if (text.length != original.length) {
+                for (index in 0 until end) {
+                    if (index == start) rawStart = raw
+                    raw += if (original.startsWith("\r\n", raw)) 2 else 1
+                }
+            } else raw = end
+            val replacement = if (original.indexOf('\n').let { it > 0 && original[it - 1] == '\r' }) {
+                new.replace("\r\n", "\n").replace("\n", "\r\n")
+            } else new
+            return original.replaceRange(rawStart, raw, replacement) to ""
+        }
     }
 
     private enum class EditAction {
@@ -281,8 +307,8 @@ class FileBindingService(context: Context) {
                 onProgress?.invoke(overall, "Matching ${index + 1}/$totalOps: $msg")
             }
             if (start == -1) {
-                AppLogger.w(TAG, "Could not find a suitable match for OLD block: ${op.oldContent.take(100)}...")
-                return Pair(false, "Could not find a match for an OLD block. The file may have changed too much.")
+                AppLogger.w(TAG, "No suitable OLD block match")
+                return Pair(false, "No matching OLD line block. Read the current lines and include complete lines with unique context.")
             }
             if (hasMultiplePerfectMatches(originalContent, op.oldContent)) {
                 AppLogger.w(TAG, "Multiple perfect matches found for OLD block; aborting to avoid ambiguous replacement.")

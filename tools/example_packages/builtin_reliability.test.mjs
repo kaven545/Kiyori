@@ -41,6 +41,20 @@ test('Cookie operations consume the native string result rather than an HTTP sta
     }
 });
 
+test('copy_file carries shared and per-end environments to the host exactly once', async () => {
+    const calls = [];
+    const script = await load('extended_file_tools', { Tools: { Files: { copy: async (...args) => {
+        calls.push(args);
+        return { successful: true };
+    } } } });
+    const same = { source: '/workspace/a', destination: '/workspace/b', environment: 'linux' };
+    assert.equal((await script.invoke('copy_file', same)).success, true);
+    assert.equal((await script.invoke('copy_file', { ...same, dest_environment: 'android' })).success, true);
+    assert.equal((await script.invoke('copy_file', { ...same, source_environment: 'android' })).success, true);
+    assert.equal((await script.invoke('copy_file', { ...same, environment: 'invalid' })).success, false);
+    assert.deepEqual(calls.map(args => args.slice(3)), [['linux', 'linux'], ['linux', 'android'], ['android', 'linux']]);
+});
+
 test('missing file is a successful existence query, preserving the negative answer', async () => {
     const script = await load('extended_file_tools', { Tools: { Files: { exists: async () => ({ exists: false, path: '/missing', env: 'android' }) } } });
     const result = await script.invoke('file_exists', { path: '/missing' });

@@ -14,6 +14,7 @@ class BrowserBackgroundAnchorPolicyTest {
         assertTrue(flags and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN != 0)
         assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0)
         assertTrue(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        assertTrue(flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED != 0)
         assertFalse(flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS != 0)
     }
 

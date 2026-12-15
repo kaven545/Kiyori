@@ -6187,4 +6187,8 @@
     <string name="kiyori_data_settings_chat_history_title">Manajemen Riwayat Obrolan</string>
     <string name="kiyori_data_settings_chat_history_desc">Statistik, klasifikasi massal karakter dan grup, pembangunan ulang memori, dan pembersihan ruang kerja</string>
     <string name="kiyori_data_settings_chat_count">%1$d obrolan</string>
+    <string name="chat_request_limit">Permintaan model per giliran</string>
+    <string name="chat_request_limit_detail">Berlaku untuk semua obrolan mulai giliran berikutnya. Default %1$d. Tindak lanjut alat dan pemulihan otomatis ikut dihitung. Permintaan terakhir untuk jawaban. Batas yang lebih tinggi dapat menambah biaya.</string>
+    <string name="enhanced_finalizing_turn">Merangkum hasil dan pekerjaan tersisa…</string>
+    <string name="enhanced_answer_required">Model tidak memberikan jawaban akhir. Permintaan berhenti tanpa menjalankan alat baru. Periksa progres tersimpan sebelum melanjutkan.</string>
 </resources>

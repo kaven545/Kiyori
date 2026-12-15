@@ -220,12 +220,13 @@ SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie
 
 ## AI 网页工具
 
-- `browser:screenshot({path?, fullPage?, selector?})` 通过 Shell 呈现同一共享 WebView 到前台，
-  关闭遮挡抽屉，等待视觉状态与窗口 draw/帧提交后，使用所属 Window 的 PixelCopy 捕获真实像素。
-  返回 `path/width/height/bytes/mimeType/captureMethod=window_pixelcopy`，随后调用
-  `read_file(path, direct_image=true)` 看图。窗口不附着、透明/缩放、受保护、裁剪不完整、
-  文档/视口发生变化或 PixelCopy 失败时明确报错；不回退到软件重绘或 canvas.toDataURL。
-  DOM focus 不是成功条件，真实窗口和提交帧才是像素来源。
+- `browser:screenshot({path?, fullPage?, selector?})` 只捕获当前共享 WebView，不主动切换前台。
+  前台使用所属窗口的 `window_pixelcopy`。后台等待锚点布局稳定，Android 14 起由透明、不可触摸且不可聚焦的
+  窗口承载硬件帧，等待视觉状态与帧提交后通过 `PixelCopy.Request.Builder.ofWindow(view)` 裁取视口，
+  返回 `background_anchor_pixelcopy`。更早系统保留 `background_anchor_render` 离屏绘制路径。
+  受保护窗口不做 PixelCopy，文档或几何变化及捕获失败明确报错，不从错误切换捕获路径。
+  返回 `path/width/height/bytes/mimeType/captureMethod`，用 `read_file(path, direct_image=true)` 看图。
+  单色采样只作提示，不能证明页面完成渲染。后台动画可能暂停，Canvas 首帧宜同步绘制。
   默认目标沿用本次 Android 工作区/产物根的 `browser/`；相对名称原子分配，显式绝对名称
   保留覆盖语义。`selector` 捕获滚入视口后的可见部分，不能与 `fullPage` 合用。
   整页保持视口滚动拼接，最多 1600 万像素/64 块，返回 `fullPageStitched=true`，

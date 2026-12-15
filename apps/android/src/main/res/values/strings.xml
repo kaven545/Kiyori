@@ -6812,4 +6812,8 @@
     <string name="kiyori_data_settings_chat_history_title">聊天历史管理</string>
     <string name="kiyori_data_settings_chat_history_desc">统计、批量归类角色与分组、重建记忆与清理工作区</string>
     <string name="kiyori_data_settings_chat_count">%1$d 条对话</string>
+    <string name="chat_request_limit">每轮模型请求上限</string>
+    <string name="chat_request_limit_detail">所有对话从下一轮生效，默认 %1$d 次。工具调用后的追问和自动恢复均计入。最后一次留给回答，提高上限可能增加费用。</string>
+    <string name="enhanced_finalizing_turn">正在整理结果与未完成事项…</string>
+    <string name="enhanced_answer_required">模型在收尾时没有给出正文。已停止请求，未执行新的工具。请查看已保存的进度后再继续。</string>
 </resources>

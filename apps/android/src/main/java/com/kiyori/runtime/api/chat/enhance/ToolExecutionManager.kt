@@ -43,6 +43,8 @@ import com.kiyori.ui.common.displays.MessageContentParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asContextElement
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -64,6 +66,28 @@ internal data class ToolExecutionWave<T>(
     val parallel: List<T> = emptyList(),
     val serial: T? = null,
 )
+
+// 只并行互不写入的本地查询。下载会落盘，网页访问共享会话，必须与后续操作保持顺序。
+internal val parallelReadTools = setOf(
+    "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
+    "find_files", "file_info", "grep_code", "calculate", "ffmpeg_info",
+)
+
+/** 移动端限制同时驻留的读缓冲区和协程数量。完成一个即领取下一项，结果顺序归 publication。 */
+internal suspend fun <T> runReadWave(items: List<T>, execute: suspend (T) -> Unit) = coroutineScope {
+    val next = AtomicInteger()
+    List(minOf(items.size, 4)) {
+        async {
+            while (true) {
+                ensureActive()
+                val index = next.getAndIncrement()
+                if (index >= items.size) break
+                execute(items[index])
+            }
+        }
+    }.awaitAll()
+    Unit
+}
 
 internal fun <T> planToolExecutionWaves(
     items: List<T>,
@@ -1146,13 +1170,8 @@ object ToolExecutionManager {
 
         // 4. 按模型调用顺序分波次：连续只读工具并行，遇到有副作用的串行工具先等待前序波次完成，
         // 避免 read_file(A)+edit_file(A) 同批竞争，同时保持同一批串行工具的顺序。
-        val parallelizableToolNames = setOf(
-            "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
-            "find_files", "file_info", "grep_code", "calculate", "ffmpeg_info",
-            "visit_web", "download_file"
-        )
         val executionWaves = planToolExecutionWaves(injectedInvocations) { indexed ->
-            indexed.value.tool.name in parallelizableToolNames
+            indexed.value.tool.name in parallelReadTools
         }
 
         // 5. 逐波次执行；每波结束（含并行 awaitAll）后才会启动后续调用。
@@ -1163,13 +1182,9 @@ object ToolExecutionManager {
                 val result = executeAdmitted(index, invocation)
                 publication.complete(index, result)
             } else if (wave.parallel.isNotEmpty()) {
-                coroutineScope {
-                    wave.parallel.map { (index, invocation) ->
-                        async {
-                            val result = executeAdmitted(index, invocation)
-                            publication.complete(index, result)
-                        }
-                    }.awaitAll()
+                runReadWave(wave.parallel) { (index, invocation) ->
+                    val result = executeAdmitted(index, invocation)
+                    publication.complete(index, result)
                 }
             }
         }

@@ -89,14 +89,26 @@ internal fun inspectManagedTree(root: Path, checkActive: () -> Unit = {}): Manag
     return ManagedSnapshot(ordered, digest.digest().joinToString("") { "%02x".format(it) })
 }
 
-internal fun requireDigestPath(tool: AITool): String {
+private val expectedSha256 = Regex("[a-fA-F0-9]{64}")
+
+internal data class ArtifactDigestRequest(val path: String, val expected: String?) {
+    fun result(actual: String): ToolResult {
+        val matched = expected == null || actual.equals(expected, ignoreCase = true)
+        return ToolResult("read_file", matched, com.ai.assistance.operit.core.tools.StringResultData("SHA-256: $actual"),
+            if (matched) null else "SHA-256 mismatch. Actual SHA-256: $actual. Recheck the file and its version.")
+    }
+}
+
+internal fun requireDigestRequest(tool: AITool): ArtifactDigestRequest {
     val args = tool.parameters.associate { it.name to it.value }
     require(tool.name == "read_file" && tool.parameters.size == 3 && args.size == 3 &&
-        args["environment"] == "android" && args["digest_only"] == "sha256")
+        args["environment"] == "android")
+    val mode = requireNotNull(args["digest_only"])
+    require(mode == "sha256" || expectedSha256.matches(mode))
     val path = requireNotNull(args["path"])
     require(PathValidator.validateAndroidPath(path, tool.name) == null &&
         com.kiyori.platform.storage.ArtifactPathRules.normalizeAbsolute(path) == path)
-    return path
+    return ArtifactDigestRequest(path, mode.takeUnless { it == "sha256" })
 }
 
 internal fun artifactDigest(root: Path, file: Path, checkActive: () -> Unit): String {
@@ -154,7 +166,15 @@ internal fun zipManagedEntry(source: Path, destination: Path, commit: (Path, Pat
     zipManagedEntries(listOf(source), destination, commit, checkActive)
 }
 
-internal fun zipManagedEntries(sources: List<Path>, destination: Path, commit: (Path, Path) -> Unit, checkActive: () -> Unit = {}, password: String? = null) {
+internal fun zipManagedEntries(
+    sources: List<Path>,
+    destination: Path,
+    commit: (Path, Path) -> Unit,
+    checkActive: () -> Unit = {},
+    password: String? = null,
+    includeRootDirectory: Boolean = true,
+) {
+    require(includeRootDirectory || sources.size == 1)
     require(sources.isNotEmpty() && sources.size <= 100_000) { "请选择 1 至 100000 个项目" }
     val normalized = sources.map { it.toAbsolutePath().normalize() }
     require(normalized.distinct().size == normalized.size && normalized.none { from -> normalized.any { it != from && it.startsWith(from) } }) { "压缩源包含重复或嵌套项目" }
@@ -177,11 +197,15 @@ internal fun zipManagedEntries(sources: List<Path>, destination: Path, commit: (
     try {
         net.lingala.zip4j.io.outputstream.ZipOutputStream(Files.newOutputStream(payload, CREATE_NEW, WRITE), password?.toCharArray()).use { zip ->
             snapshots.forEach { (from, before) ->
-            before.entries.forEach { entry ->
+            val contentsOnly = !includeRootDirectory && before.entries.first().attributes.isDirectory
+            before.entries.forEach entryLoop@{ entry ->
                 checkActive()
+                if (contentsOnly && entry.relative.isEmpty()) return@entryLoop
                 val path = from.resolve(entry.relative)
                 check(sameEntry(entry.attributes, Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS))) { "压缩期间源项目发生变化" }
-                val name = archiveRoot.relativize(from).toString().replace(java.io.File.separatorChar, '/') + if (entry.relative.isBlank()) "" else "/${entry.relative}"
+                val name = if (contentsOnly) entry.relative else
+                    archiveRoot.relativize(from).toString().replace(java.io.File.separatorChar, '/') +
+                        if (entry.relative.isEmpty()) "" else "/${entry.relative}"
                 require(name.split('/').none { it == ".." || it == "." || '\\' in it }) { "文件名不能安全表示为 ZIP 项目" }
                 managedArchiveName(name)
                 zip.putNextEntry(net.lingala.zip4j.model.ZipParameters().apply {

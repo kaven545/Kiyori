@@ -6,6 +6,41 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-12-15 工作区长任务与工具闭环
+
+基线 `main / 709c51d10`，工作区干净。以本轮提交为独立回滚单元，不改数据表、权限、版本或终端子模块。
+
+- 对照两次对话的脱敏事件序列，定位第 64 次完成后本地拒绝下一次请求的路径。改用迭代驱动、有限并发、临近上限提醒与只回答的最后一步，长任务由用户显式选档。保持取消、历史闭合、工具账本和子任务边界。
+- 验证 Android 文件摘要、整行编辑、复制与归档环境，改善环境探测、浏览器截图与失败反馈。不安装工具链、不更改设备 Git 配置、不代为发起付费请求。
+- 以定向 JVM、脚本行为、文档检查、串行 Debug 构建及实包核验为本地验收。真实模型、设备交互及远端 CI 分开记录。
+
+### 诊断与决策
+
+2026-12-15 的有界导出标为 PARTIAL。第一轮 64 个 HTTP attempt 均完成，141 次工具调用中 122 次成功、
+19 次失败（含预期反例）。第 64 次模型响应要求创建文件，工具已完成，准备反馈时由宿主拒绝第 65 次请求。
+第二轮另有 28 次完成的请求，不能合并计为一次超限。首轮请求体从 26297 增到 422570 字节，
+最后两次分别耗时约 22 秒和 20 秒，不能据此认定网络超时或推算实际费用。
+
+参考 [DeepSeek Harness 循环](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/agent-loop/src/agent.ts)
+和[调度器](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/agent-loop/src/tool-calls.ts)，
+采用逐步执行与顺序发布。移动端保留独立费用边界，详见[长任务合同](../../doc-src/contracts/ai_execution.md#长任务与单轮请求上限)。
+报告中两次摘要调用传入的是预期哈希，复制丢参位于脚本包。新增预期值比对、精确片段编辑、归档源保护与脚本参数回归。
+编译器缺失、外网、共享存储 Git 对象写入、终端重建与后台页面调度仍取决于运行环境。
+
+### 本地验证与待验收项
+
+- 2026-12-15，`:app:testDebugUnitTest` 定向扩大至 26 个类、242 项通过，无失败或跳过。覆盖 10000 步控制流夹具、
+  四档预算、重复失败、取消、并发顺序、DeepSeek Chat 末步实际请求体、协议重放、摘要、编辑及 ZIP 往返。
+  控制流夹具不发起真实请求，也不代表实测耗时。
+- `tsc -p extensions/tsconfig.json` 输出到任务目录，`node --test` 覆盖 builtin_reliability、terminal_input、
+  terminal_timeout、ai_tool_feedback 四组，67 项通过。文档检查 643 个文件无问题，正式开发准备检查通过。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功，Debug APK 565689123 字节，
+  SHA-256 `d97fcb26f8c2fe0df5a2ecb5e89eeb0756cee01a6aedc2fb1475d077d84bd9bd`。核对包名、版本、签名、native 模式与 JNI，
+  三份预置脚本与 TypeScript 编译输出逐字节一致。
+- `verification_pending` 保留真实 DeepSeek 多步任务、用户取消与恢复、设置页与 TalkBack、真实共享存储、
+  终端和 OEM WebView 的 Canvas/滚动截图。Android 14 起核对后台 PixelCopy 与同页前台像素，
+  低版本单独核对原离屏绘制及单色警告。未操作设备、部署或启用远端 CI。
+
 ## 2026-12-14 AI 核心、设置与多协议联合审计
 
 状态：实现与本地验证完成（定向 Android JVM、Rust 单测、文档检查、串行 Debug 构建与实包核验）；

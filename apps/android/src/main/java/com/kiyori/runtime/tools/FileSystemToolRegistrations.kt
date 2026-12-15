@@ -7,7 +7,7 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.runtime.tools.builtin.ToolGetter
 import com.kiyori.runtime.tools.builtin.standard.NetworkFileSystemTools
 import com.kiyori.runtime.tools.builtin.standard.artifactDigest
-import com.kiyori.runtime.tools.builtin.standard.requireDigestPath
+import com.kiyori.runtime.tools.builtin.standard.requireDigestRequest
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.flow
@@ -15,16 +15,22 @@ import kotlinx.coroutines.flow.flow
 internal suspend fun readArtifactDigest(tool: AITool, root: () -> String): ToolResult =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
-            val path = java.nio.file.Paths.get(requireDigestPath(tool))
+            val request = try {
+                requireDigestRequest(tool)
+            } catch (_: IllegalArgumentException) {
+                return@withContext ToolResult(tool.name, false, StringResultData(""),
+                    "Supply only an absolute normalized path, environment=android and digest_only=sha256 or a 64-digit hexadecimal SHA-256 to verify.")
+            }
+            val path = java.nio.file.Paths.get(request.path)
             val base = java.nio.file.Paths.get(root())
             val sha = artifactDigest(base, path) { ensureActive() }
             check(base == java.nio.file.Paths.get(root()))
-            ToolResult(tool.name, true, StringResultData("SHA-256: $sha"))
+            request.result(sha)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             ToolResult(tool.name, false, StringResultData(""),
-                "SHA-256 unavailable for this Android artifact (${error.javaClass.simpleName})")
+                "SHA-256 unavailable (${error.javaClass.simpleName}). Check get_artifact_paths, access and file stability. Only regular files up to 64 MiB under the Android artifact root, without symlinks.")
         }
     }
 

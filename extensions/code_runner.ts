@@ -355,7 +355,7 @@
     },
     {
       name: get_environment_info
-      description: { zh: "报告 code_runner 当前终端、Ubuntu/proot、Python 虚拟环境、Node 工作区和 PATH。", en: "Report the code_runner terminal, Ubuntu/proot, Python virtual environment, Node workspace, and PATH." }
+      description: { zh: "运行前一次检查编译器与解释器路径、终端、Ubuntu、Python 虚拟环境和 PATH。missing 表示不在执行路径中。", en: "Check compilers, interpreters, terminal, Ubuntu, Python venv and PATH in one call before running code. Missing tools are marked missing." }
       parameters: []
     }
   ]
@@ -534,17 +534,17 @@ const codeRunner = (function () {
   }
 
   async function get_environment_info() {
-    const { pythonBin } = await ensurePersistentVenv();
+    // 查询不能创建 venv，Python 缺失也不应阻断其余工具链的探测。
+    const pythonBin = "~/.code_runner/py/bin/python";
     const probeCommand = [
       `printf 'session_name=${CODE_RUNNER_SESSION_NAME}\\n'`,
       "printf 'cwd='; pwd",
       `printf 'python_bin=${pythonBin}\\n'`,
-      `${pythonBin} -c 'import json,os,sys; print("python_runtime=" + json.dumps({"executable":sys.executable,"prefix":sys.prefix,"base_prefix":sys.base_prefix,"virtualenv":sys.prefix != sys.base_prefix}, sort_keys=True))'`,
-      "printf 'python3_bin='; command -v python3",
-      `printf 'pip='; ${pythonBin} -m pip --version`,
-      "printf 'node_bin='; command -v node",
-      "printf 'node_version='; node --version",
-      "printf 'npm_prefix='; npm prefix -g",
+      `if [ -x ${pythonBin} ]; then ${pythonBin} -c 'import json,sys; print("python_runtime=" + json.dumps({"executable":sys.executable,"prefix":sys.prefix,"base_prefix":sys.base_prefix,"virtualenv":sys.prefix != sys.base_prefix}, sort_keys=True))'; printf 'pip='; ${pythonBin} -m pip --version; else echo python_runtime=missing; fi`,
+      `for tool in python3 node npm tsc java javac gcc g++ go ruby git; do printf '%s_bin=' "$tool"; command -v "$tool" || echo missing; done`,
+      `(${RUST_TOOLCHAIN_ENV}; for tool in rustc cargo; do printf '%s_bin=' "$tool"; command -v "$tool" || echo missing; done)`,
+      "if command -v node >/dev/null; then printf 'node_version='; node --version; fi",
+      "if command -v npm >/dev/null; then printf 'npm_prefix='; npm prefix -g; fi",
       "printf 'path=%s\\n' \"$PATH\"",
       "printf 'ubuntu='; . /etc/os-release; printf '%s %s\\n' \"$ID\" \"$VERSION_ID\""
     ].join("; ");
@@ -554,7 +554,9 @@ const codeRunner = (function () {
     }
     return {
       sessionId: result.sessionId,
-      output: result.output.trim()
+      output: result.output.trim(),
+      inlineWorkingDirectory: `${resolveArtifactRoot().replace(/\/+$/, "")}/code-runner`,
+      hint: "Paths indicate discovery only. Use absolute project paths. Keep Git metadata on the Linux filesystem, as Android shared storage can reject object writes."
     };
   }
 

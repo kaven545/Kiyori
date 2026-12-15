@@ -212,6 +212,10 @@ class ApiPreferences private constructor(private val context: Context) {
         // Custom System Prompt Template (Advanced Configuration)
         val CUSTOM_SYSTEM_PROMPT_TEMPLATE = stringPreferencesKey("custom_system_prompt_template")
 
+        private val CHAT_REQUEST_LIMIT = intPreferencesKey("chat_request_limit")
+        const val DEFAULT_CHAT_REQUEST_LIMIT = 64
+        val CHAT_REQUEST_LIMITS = listOf(32, DEFAULT_CHAT_REQUEST_LIMIT, 128, 256)
+
         val MAX_IMAGE_HISTORY_USER_TURNS = intPreferencesKey("max_image_history_user_turns")
         val MAX_MEDIA_HISTORY_USER_TURNS = intPreferencesKey("max_media_history_user_turns")
 
@@ -555,6 +559,18 @@ class ApiPreferences private constructor(private val context: Context) {
             context.apiDataStore.data.map { preferences ->
                 preferences[CUSTOM_SYSTEM_PROMPT_TEMPLATE] ?: DEFAULT_SYSTEM_PROMPT_TEMPLATE
             }
+
+    val chatRequestLimitFlow: Flow<Int> =
+        context.apiDataStore.data.map { preferences ->
+            (preferences[CHAT_REQUEST_LIMIT] ?: DEFAULT_CHAT_REQUEST_LIMIT).also {
+                require(it in CHAT_REQUEST_LIMITS) { "Invalid chat request limit" }
+            }
+        }
+
+    suspend fun saveChatRequestLimit(limit: Int) {
+        require(limit in CHAT_REQUEST_LIMITS)
+        context.apiDataStore.edit { it[CHAT_REQUEST_LIMIT] = limit }
+    }
 
     val maxImageHistoryUserTurnsFlow: Flow<Int> =
         context.apiDataStore.data.map { preferences ->

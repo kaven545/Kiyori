@@ -26,7 +26,8 @@ internal class BrowserBackgroundAnchor(context: Context) {
     private val container =
         FrameLayout(appContext).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            alpha = 0f
+            // API 34 起需要真实合成帧。透明度交给窗口，View 的 alpha=0 会让渲染器跳过子树。
+            if (android.os.Build.VERSION.SDK_INT < 34) alpha = 0f
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             isClickable = false
             isFocusable = false
@@ -128,6 +129,7 @@ internal class BrowserBackgroundAnchor(context: Context) {
             BrowserBackgroundAnchorPolicy.anchorFlags(),
             PixelFormat.TRANSLUCENT,
         ).apply {
+            alpha = 0f
             gravity = Gravity.TOP or Gravity.START
             this.x = x
             this.y = y

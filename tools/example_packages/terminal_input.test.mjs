@@ -28,6 +28,18 @@ async function loadPackage(name, options = {}) {
     return { tools: context.exports, calls, writes, completions };
 }
 
+test('one read-only environment probe covers compiler discovery even without a Python venv', async () => {
+    const { tools, calls, completions } = await loadPackage('code_runner');
+    await tools.get_environment_info({});
+    assert.equal(calls.length, 1);
+    assert.doesNotMatch(calls[0][1], /-m venv|pip install|rustup default/);
+    for (const compiler of ['go', 'gcc', 'g++', 'rustc', 'cargo', 'ruby', 'javac', 'tsc']) {
+        assert.ok(calls[0][1].includes(compiler));
+    }
+    assert.match(calls[0][1], /command -v .*missing/);
+    assert.ok(JSON.stringify(completions).includes('/workspace/code-runner'));
+});
+
 test('Rust SDK compiler rejection preserves exit code, stderr and its complete temporary project', async () => {
     const { tools, calls, completions } = await loadPackage('code_runner', { compileFailure: true });
     await tools.run_rust({ script: 'fn main() { let x: i32 = "bad"; }' });

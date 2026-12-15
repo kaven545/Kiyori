@@ -35,20 +35,25 @@ internal object BrowserSurfaceCapture {
         }) { "Browser presentation frame timed out after 10 seconds" }
     }
 
-    suspend fun capture(webView: WebView, window: Window, region: Rect? = null, validate: () -> Unit = {}): Bitmap {
+    suspend fun capture(webView: WebView, window: Window, region: Rect? = null, validate: () -> Unit = {}): Bitmap =
+        captureWindow(webView, window, region, validate)
+
+    private suspend fun captureWindow(webView: WebView, window: Window?, region: Rect?, validate: () -> Unit): Bitmap {
         val completed = AtomicReference<Bitmap?>()
         try {
             val result = withTimeoutOrNull(10_000L) {
                 withContext(Dispatchers.Main.immediate) {
+                    val root = webView.rootView
                     sourceRect(webView, window, region)
                     validate()
                     awaitFrame(webView, validate)
+                    check(webView.rootView === root) { "Browser window changed before capture" }
                     val source = sourceRect(webView, window, region)
                     val bitmap = Bitmap.createBitmap(source.width(), source.height(), Bitmap.Config.ARGB_8888)
                     // 请求无法取消；超时/取消后 bitmap 仍归 PixelCopy，必须等回调到达才回收。
                     suspendCancellableCoroutine<Bitmap> { continuation ->
                         try {
-                            PixelCopy.request(window, source, bitmap, { code ->
+                            val complete: (Int) -> Unit = { code ->
                                 if (!continuation.isActive) {
                                     bitmap.recycle()
                                 } else if (code != PixelCopy.SUCCESS) {
@@ -57,7 +62,7 @@ internal object BrowserSurfaceCapture {
                                 } else {
                                     try {
                                         validate()
-                                        check(source == sourceRect(webView, window, region)) { "Browser moved during screenshot" }
+                                        check(webView.rootView === root && source == sourceRect(webView, window, region)) { "Browser moved during screenshot" }
                                         completed.set(bitmap)
                                         continuation.resume(bitmap, onCancellation = { _, value, _ ->
                                             if (completed.compareAndSet(value, null)) value.recycle()
@@ -67,7 +72,16 @@ internal object BrowserSurfaceCapture {
                                         continuation.resumeWithException(error)
                                     }
                                 }
-                            }, main)
+                            }
+                            if (window != null) {
+                                PixelCopy.request(window, source, bitmap, { complete(it) }, main)
+                            } else {
+                                check(Build.VERSION.SDK_INT >= 34)
+                                // 只读取本应用的透明锚点 Surface。请求失败必须显式传播，不能切换到其他窗口。
+                                val request = PixelCopy.Request.Builder.ofWindow(webView)
+                                    .setSourceRect(Rect(source)).setDestinationBitmap(bitmap).build()
+                                PixelCopy.request(request, webView.context.mainExecutor) { complete(it.status) }
+                            }
                         } catch (error: Exception) {
                             bitmap.recycle()
                             continuation.resumeWithException(error)
@@ -93,6 +107,7 @@ internal object BrowserSurfaceCapture {
         region: Rect? = null,
         validate: () -> Unit = {},
     ): Bitmap {
+        if (Build.VERSION.SDK_INT >= 34) return captureWindow(webView, null, region, validate)
         val completed = AtomicReference<Bitmap?>()
         try {
             val result = withTimeoutOrNull(10_000L) {
@@ -116,6 +131,7 @@ internal object BrowserSurfaceCapture {
                         Rect(0, 0, viewportWidth, viewportHeight)
                     }
                     check(target.width() > 0 && target.height() > 0) { "Background screenshot target region is empty" }
+                    BrowserScreenshotPolicy.checkSize(target.width(), target.height())
                     val bitmap = Bitmap.createBitmap(target.width(), target.height(), Bitmap.Config.ARGB_8888)
                     try {
                         val canvas = Canvas(bitmap)
@@ -205,8 +221,17 @@ internal object BrowserSurfaceCapture {
         check(view.width > 0 && view.height > 0) { "Browser viewport is empty" }
     }
 
-    private fun sourceRect(view: WebView, window: Window, region: Rect?): Rect {
-        checkPresentation(view, window)
+    private fun sourceRect(view: WebView, window: Window?, region: Rect?): Rect {
+        if (window != null) {
+            checkPresentation(view, window)
+        } else {
+            val params = view.rootView.layoutParams as? WindowManager.LayoutParams
+            check(view.isAttachedToWindow && view.isHardwareAccelerated && params != null &&
+                params.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY && params.alpha == 0f &&
+                params.flags and WindowManager.LayoutParams.FLAG_SECURE == 0) {
+                "Browser is no longer attached to the background capture window"
+            }
+        }
         val visibleScreen = Rect()
         check(view.getGlobalVisibleRect(visibleScreen)) { "Browser has no visible region" }
         val inWindow = IntArray(2).also(view::getLocationInWindow)

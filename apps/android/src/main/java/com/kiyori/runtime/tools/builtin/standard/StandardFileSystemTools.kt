@@ -60,7 +60,6 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -3011,41 +3010,26 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
 
-            // Create parent directory for zip file if needed
-            val zipDir = destZipFile.parentFile
-            if (zipDir != null && !zipDir.exists()) {
-                zipDir.mkdirs()
+            // 先检查目标，避免原地截断、递归读取正在生成的 ZIP 或在源树中留下目标目录。
+            val source = sourceFile.canonicalFile.toPath()
+            val target = destZipFile.canonicalFile.toPath()
+            require(!target.startsWith(source) && !Files.isSymbolicLink(destZipFile.toPath())) {
+                "Choose a ZIP destination outside the source, without a symbolic link"
             }
-
-            // Initialize buffer for file operations
-            val buffer = ByteArray(1024)
-
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(destZipFile))).use { zos ->
-                if (sourceFile.isDirectory) {
-                    // Keep legacy behavior by default, but allow callers to zip only directory contents.
-                    if (includeRootDirectory) {
-                        addDirectoryToZip(sourceFile, sourceFile.name, zos)
-                    } else {
-                        addDirectoryContentsToZip(sourceFile, sourceFile, zos)
-                    }
-                } else {
-                    // For a single file, add it directly
-                    val entryName = sourceFile.name
-                    zos.putNextEntry(ZipEntry(entryName))
-
-                    FileInputStream(sourceFile).use { fis ->
-                        BufferedInputStream(fis).use { bis ->
-                            var len: Int
-                            while (bis.read(buffer).also { len = it } >
-                                0) {
-                                zos.write(buffer, 0, len)
-                            }
-                        }
-                    }
-
-                    zos.closeEntry()
-                }
+            if (destZipFile.exists()) {
+                require(destZipFile.isFile && !Files.isSameFile(source, target)) { "ZIP destination must be a different file" }
             }
+            Files.createDirectories(target.parent)
+            val job = kotlinx.coroutines.currentCoroutineContext()
+            zipManagedEntries(
+                sources = listOf(sourceFile.toPath()),
+                destination = target,
+                commit = { temporary, output ->
+                    Files.move(temporary, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                },
+                checkActive = { job.ensureActive() },
+                includeRootDirectory = includeRootDirectory,
+            )
 
             if (destZipFile.exists()) {
                 return ToolResult(
@@ -3054,6 +3038,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                     result =
                     FileOperationData(
                         operation = "zip",
+                        env = environment.orEmpty().ifBlank { "android" },
+                        destination = zipPath,
                         path = sourcePath,
                         successful = true,
                         details =
@@ -3078,60 +3064,6 @@ open class StandardFileSystemTools(protected val context: Context) {
                 result = StringResultData(""),
                 error = "Error compressing files: ${e.message}"
             )
-        }
-    }
-
-    /** Helper method to add directory contents to zip */
-    private fun addDirectoryToZip(dir: File, baseName: String, zos: ZipOutputStream) {
-        val buffer = ByteArray(1024)
-        val files = dir.listFiles() ?: return
-
-        for (file in files) {
-            if (file.isDirectory) {
-                addDirectoryToZip(file, "$baseName/${file.name}", zos)
-                continue
-            }
-
-            val entryName = "$baseName/${file.name}"
-            zos.putNextEntry(ZipEntry(entryName))
-
-            FileInputStream(file).use { fis ->
-                BufferedInputStream(fis).use { bis ->
-                    var len: Int
-                    while (bis.read(buffer).also { len = it } > 0) {
-                        zos.write(buffer, 0, len)
-                    }
-                }
-            }
-
-            zos.closeEntry()
-        }
-    }
-
-    /** Helper method to add directory contents to zip without prefixing the source directory name */
-    private fun addDirectoryContentsToZip(rootDir: File, currentDir: File, zos: ZipOutputStream) {
-        val buffer = ByteArray(1024)
-        val files = currentDir.listFiles() ?: return
-
-        for (file in files) {
-            if (file.isDirectory) {
-                addDirectoryContentsToZip(rootDir, file, zos)
-                continue
-            }
-
-            val entryName = file.relativeTo(rootDir).invariantSeparatorsPath
-            zos.putNextEntry(ZipEntry(entryName))
-
-            FileInputStream(file).use { fis ->
-                BufferedInputStream(fis).use { bis ->
-                    var len: Int
-                    while (bis.read(buffer).also { len = it } > 0) {
-                        zos.write(buffer, 0, len)
-                    }
-                }
-            }
-
-            zos.closeEntry()
         }
     }
 
@@ -3198,6 +3130,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 var zipEntry: ZipEntry? = zis.nextEntry
 
                 while (zipEntry != null) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     val fileName = zipEntry.name
                     val newFile = File(destDir, fileName)
 
@@ -3225,6 +3158,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                                 while (zis.read(buffer).also {
                                         len = it
                                     } > 0) {
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                     bos.write(buffer, 0, len)
                                 }
                             }
@@ -3257,6 +3191,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                 result =
                 FileOperationData(
                     operation = "unzip",
+                    env = environment.orEmpty().ifBlank { "android" },
+                    destination = destPath,
                     path = zipPath,
                     successful = true,
                     details =
@@ -3283,7 +3219,8 @@ open class StandardFileSystemTools(protected val context: Context) {
         if (tool.parameters.any { it.name == "create_mode" }) return executeLocalManagerTool(tool)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
-        val newContent = tool.parameters.find { it.name == "new" }?.value ?: ""
+        val newContent = tool.parameters.find { it.name == "new" }?.value
+            ?: return ToolResult(tool.name, false, StringResultData(""), "create_file requires new, including an explicit empty string for an empty file")
 
         val applyResult = applyFile(
             AITool(
@@ -3308,7 +3245,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         val oldContent = tool.parameters.find { it.name == "old" }?.value ?: ""
         val newContent = tool.parameters.find { it.name == "new" }?.value ?: ""
 
-        val applyResult = applyFile(
+        val applyResult = applyFileInternal(
             AITool(
                 name = "apply_file",
                 parameters = listOfNotNull(
@@ -3319,7 +3256,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                     ToolParameter("new", newContent),
                     environment?.takeIf { it.isNotBlank() }?.let { ToolParameter("environment", it) }
                 )
-            )
+            ),
+            exactEdit = true,
         ).last()
 
         return wrapApplyFileResult(tool.name, applyResult)
@@ -3332,7 +3270,9 @@ open class StandardFileSystemTools(protected val context: Context) {
     /**
      * 智能应用文件绑定，将AI生成的代码与原始文件内容智能合并 该工具会读取原始文件内容，应用AI生成的代码（通常包含//existing code标记）， 然后将合并后的内容写回文件
      */
-    open fun applyFile(tool: AITool): Flow<ToolResult> = flow {
+    open fun applyFile(tool: AITool): Flow<ToolResult> = applyFileInternal(tool, exactEdit = false)
+
+    private fun applyFileInternal(tool: AITool, exactEdit: Boolean): Flow<ToolResult> = flow {
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
         val typeParam = tool.parameters.find { it.name == "type" }?.value
@@ -3416,9 +3356,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                                     operation = "apply",
                                     path = path,
                                     successful = false,
-                                    details = "File does not exist. Use type=create with 'new' to create it."
+                                    details = "File does not exist. Use create_file with path and new to create it."
                                 ),
-                            error = "File does not exist. Use type=create with 'new' to create it."
+                            error = "File does not exist. Use create_file with path and new to create it."
                         )
                     )
                     return@flow
@@ -3510,7 +3450,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             if (operationType == "create") {
                 val errorMsg =
-                    "File already exists. Use type=replace for a targeted edit or type=overwrite with the complete 'new' content. Do not delete the original file first."
+                    "File already exists. Read it and use edit_file with a unique old fragment and its replacement. Do not delete the original file first."
                 emit(
                     ToolResult(
                         toolName = tool.name,
@@ -3654,6 +3594,9 @@ open class StandardFileSystemTools(protected val context: Context) {
             val lastEmitMs = java.util.concurrent.atomic.AtomicLong(0L)
             val bindingResult = if (operationType == "overwrite") {
                 newParam!! to ""
+            } else if (exactEdit) {
+                val edit = editOperations.single()
+                FileBindingService.replaceUniqueFragment(originalContent, edit.oldContent, edit.newContent)
             } else {
                 EnhancedAIService.applyFileBindingOperations(context, originalContent, editOperations) { p, msg ->
                     val now = System.currentTimeMillis()
