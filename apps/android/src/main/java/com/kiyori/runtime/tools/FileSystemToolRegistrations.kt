@@ -12,6 +12,18 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.flow
 
+private const val DIGEST_ARGUMENT_ERROR =
+    "Supply only an absolute normalized path, environment=android and digest_only=sha256 or a 64-digit hexadecimal SHA-256 to verify."
+private const val DIGEST_ENVIRONMENT_ERROR =
+    "digest_only is only supported for Android (environment=android); remove digest_only or use an Android artifact path."
+
+/** 显式选择了非 Android environment 时给出专用提示；缺少或其它非法参数仍走原通用校验文案。 */
+internal fun digestEnvironmentError(tool: AITool): String? {
+    if (tool.name != "read_file" || tool.parameters.none { it.name == "digest_only" }) return null
+    val environment = tool.parameters.singleOrNull { it.name == "environment" }?.value ?: return null
+    return if (environment == "android") null else DIGEST_ENVIRONMENT_ERROR
+}
+
 internal suspend fun readArtifactDigest(tool: AITool, root: () -> String): ToolResult =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
@@ -19,7 +31,7 @@ internal suspend fun readArtifactDigest(tool: AITool, root: () -> String): ToolR
                 requireDigestRequest(tool)
             } catch (_: IllegalArgumentException) {
                 return@withContext ToolResult(tool.name, false, StringResultData(""),
-                    "Supply only an absolute normalized path, environment=android and digest_only=sha256 or a 64-digit hexadecimal SHA-256 to verify.")
+                    digestEnvironmentError(tool) ?: DIGEST_ARGUMENT_ERROR)
             }
             val path = java.nio.file.Paths.get(request.path)
             val base = java.nio.file.Paths.get(root())

@@ -74,6 +74,10 @@ pty('relative Python output stays in the configured artifact directory while HOM
     const state = JSON.parse(result.data);
     assert.equal(state.cwd, f.artifactRoot + '/code-runner');
     assert.notEqual(state.cwd, state.home);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.exit_code, 0);
+    assert.equal(result.timedOut, false);
+    assert.equal(result.timed_out, false);
     assert.equal((await f.run({ script: "from pathlib import Path; print(Path('报告.txt').read_text())" })).data, 'ok');
 });
 
@@ -125,7 +129,10 @@ pty("SDK-rejected syntax/runtime failures preserve separate streams and readable
         assert.equal(result.success, false);
         assert.match(result.message, /SyntaxError|ValueError/);
         const path = result.script_preview.path;
+        assert.equal(result.exitCode, 1);
         assert.equal(result.exit_code, 1);
+        assert.equal(result.timedOut, false);
+        assert.equal(result.timed_out, false);
         assert.match(result.stderr, /SyntaxError|ValueError/);
         assert.equal(result.stdout, '');
         assert.equal((await f.exec(`test -e '${path}'`)).exitCode, 0);
@@ -171,6 +178,10 @@ pty("timeouts are explicit and cleanup permits the next Python invocation", asyn
     const f = await fixture(t);
     const result = await f.run({ script: "import time; print('before wait'); time.sleep(30)" });
     assert.equal(result.success, false);
+    assert.equal(result.exitCode, -1);
+    assert.equal(result.exit_code, -1);
+    assert.equal(result.timedOut, true);
+    assert.equal(result.timed_out, true);
     assert.match(result.message, /超时/);
     assert.match(result.message, /before wait/);
     assert.equal((await f.run({ script: "print('after timeout')" })).data, "after timeout");
@@ -222,4 +233,60 @@ pty("invalid NUL inputs fail before any terminal work", async t => {
     }
     assert.match((await f.run({ file_path: "a\0b" }, "run_python_file")).message, /NUL/);
     assert.equal(f.calls.length, 0);
+});
+
+pty("run_python cwd defaults to artifactRoot/code-runner and accepts an explicit readable directory", async t => {
+    const f = await fixture(t);
+    const project = `${f.artifactRoot}/tool-test-r3`;
+    const quotedProject = "'" + project.replaceAll("'", "'\\''") + "'";
+    assert.equal((await f.exec(`mkdir -p ${quotedProject}`)).exitCode, 0);
+    const custom = await f.run({ script: "import os; print(os.getcwd())", cwd: project });
+    assert.equal(custom.success, true, JSON.stringify(custom));
+    assert.equal(custom.data, project);
+    assert.equal(custom.exitCode, 0);
+    const written = await f.run({ script: "from pathlib import Path; Path('marker.txt').write_text('cwd-ok'); print(Path('marker.txt').read_text())", cwd: project });
+    assert.equal(written.data, 'cwd-ok');
+    assert.equal((await f.exec(`test -f ${quotedProject}/marker.txt`)).exitCode, 0);
+    assert.equal((await f.run({ script: "import os; print(os.getcwd())" })).data, `${f.artifactRoot}/code-runner`);
+    assert.equal((await f.run({ script: "import os; print(os.getcwd())", cwd: project })).data, project);
+});
+
+pty("run_python cwd quotes spaces and apostrophes as a literal directory argument", async t => {
+    const f = await fixture(t);
+    const project = `${f.artifactRoot}/项目 'quoted' r3`;
+    const quotedProject = "'" + project.replaceAll("'", "'\\''") + "'";
+    assert.equal((await f.exec(`mkdir -p ${quotedProject}`)).exitCode, 0);
+    const result = await f.run({ script: "import os; print(os.getcwd())", cwd: project });
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.equal(result.data, project);
+    assert.equal((await f.run({ script: "import os; print(os.getcwd())" })).data, `${f.artifactRoot}/code-runner`);
+});
+
+pty("run_python rejects invalid or missing cwd before running Python or writing source", async t => {
+    const f = await fixture(t);
+    for (const cwd of ["relative/path", "", "   ", "/workspace/../etc", "/workspace/./here", "/workspace/bad\nname", "/workspace/bad\0name"]) {
+        const count = f.calls.length, writes = f.writes.length;
+        const result = await f.run({ script: "print('must not run')", cwd });
+        assert.equal(result.success, false, JSON.stringify({ cwd, result }));
+        assert.match(result.message, /cwd/, JSON.stringify({ cwd, result }));
+        assert.equal(f.calls.length, count, `invalid cwd must fail before terminal work: ${JSON.stringify(cwd)}`);
+        assert.equal(f.writes.length, writes, `invalid cwd must fail before writing source: ${JSON.stringify(cwd)}`);
+    }
+    const missing = `${f.artifactRoot}/missing-project-r3`;
+    const count = f.calls.length, writes = f.writes.length;
+    const missingResult = await f.run({ script: "print('must not run')", cwd: missing });
+    assert.equal(missingResult.success, false);
+    assert.match(missingResult.message, /cwd 不存在或不是可读目录/);
+    assert.equal(f.writes.length, writes, 'missing cwd must fail before writing source');
+    assert.equal(f.calls.length, count + 1, 'missing cwd only performs the directory probe');
+    assert.ok(!f.calls.at(-1).includes('.code_runner/py'), 'missing cwd must not probe or start Python');
+
+    const injected = `${f.artifactRoot}/it's-not-a-dir; touch unexpected`;
+    const injectedWrites = f.writes.length;
+    const injectedResult = await f.run({ script: "print('must not run')", cwd: injected });
+    assert.equal(injectedResult.success, false);
+    assert.match(injectedResult.message, /cwd 不存在或不是可读目录/);
+    assert.equal(f.writes.length, injectedWrites);
+    assert.equal((await f.exec("test ! -e unexpected")).exitCode, 0, 'cwd must be quoted rather than executed as shell text');
+    assert.equal((await f.exec(`test ! -e ${"'" + `${f.artifactRoot}/it's-not-a-dir; touch unexpected`.replaceAll("'", "'\\''") + "'"}`)).exitCode, 0);
 });

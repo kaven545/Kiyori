@@ -427,6 +427,117 @@ fn excluded_directories_are_pruned_before_visiting_children_but_not_similar_file
 }
 
 #[test]
+fn vcs_metadata_directories_are_pruned_even_with_hidden_filter_disabled() {
+    let fixture = Fixture::new();
+    for path in [
+        ".git/logs/HEAD",
+        ".hg/store/data.txt",
+        ".svn/pristine/entry",
+        "nested/.git/objects/pack/entry",
+        "nested/.hg/log",
+        "nested/.svn/tmp/entry",
+        ".gitignore",
+    ] {
+        fixture.write(path, b"needle\n");
+    }
+    fixture.write("src/current.txt", b"needle\n");
+    let entries: Vec<_> = search_walker(&fixture.0)
+        .build()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .strip_prefix(&fixture.0)
+                .unwrap()
+                .to_path_buf()
+        })
+        .collect();
+    assert!(
+        entries.iter().all(|path| !path
+            .components()
+            .any(|part| { matches!(part.as_os_str().to_str(), Some(".git" | ".hg" | ".svn")) })),
+        "VCS metadata was visited: {entries:?}"
+    );
+    let response = search(&fixture.options(fixture.0.clone())).unwrap();
+    assert_eq!(response.files_searched, 2);
+    assert_eq!(response.blocks.len(), 2);
+    let paths: Vec<_> = response
+        .blocks
+        .iter()
+        .map(|block| block.file_path.as_str())
+        .collect();
+    assert!(paths.iter().any(|path| path.ends_with(".gitignore")));
+    assert!(paths.iter().any(|path| path.ends_with("current.txt")));
+}
+
+#[test]
+fn root_gitignore_excludes_ignored_directories_but_keeps_hidden_sources() {
+    let fixture = Fixture::new();
+    fixture.write(".git/HEAD", b"ref: refs/heads/main\nneedle\n");
+    fixture.write(".gitignore", b"artifacts/\n*.generated.py\n");
+    fixture.write("artifacts/out.py", b"needle\n");
+    fixture.write("nested/artifacts/out.py", b"needle\n");
+    fixture.write("src/ignored.generated.py", b"needle\n");
+    fixture.write("src/current.py", b"needle\n");
+    fixture.write(".hidden/source.py", b"needle\n");
+    fixture.write(".github/workflows/ci.yml", b"needle\n");
+    fixture.write(".env.example", b"needle\n");
+
+    let response = search(&fixture.options(fixture.0.clone())).unwrap();
+    let mut paths: Vec<_> = response
+        .blocks
+        .iter()
+        .map(|block| block.file_path.replace('\\', "/"))
+        .collect();
+    paths.sort();
+    // `.gitignore` itself is readable and searched; only files containing the pattern enter blocks.
+    assert_eq!(response.files_searched, 5, "paths: {paths:?}");
+    assert_eq!(paths.len(), 4);
+    assert!(paths.iter().all(|path| !path.contains("/artifacts/")));
+    assert!(paths.iter().all(|path| !path.ends_with(".generated.py")));
+    assert!(
+        paths
+            .iter()
+            .any(|path| path.ends_with("/.hidden/source.py"))
+    );
+    assert!(
+        paths
+            .iter()
+            .any(|path| path.ends_with("/.github/workflows/ci.yml"))
+    );
+    assert!(paths.iter().any(|path| path.ends_with("/.env.example")));
+    assert!(paths.iter().any(|path| path.ends_with("/src/current.py")));
+
+    let explicit_ignored = search(&fixture.options(fixture.0.join("artifacts/out.py"))).unwrap();
+    assert_eq!(explicit_ignored.files_searched, 1);
+    assert_eq!(explicit_ignored.blocks.len(), 1);
+}
+
+#[test]
+fn explicit_hidden_files_and_search_roots_keep_explicit_file_semantics() {
+    let fixture = Fixture::new();
+    let hidden_file = fixture.write(".env.example", b"needle\n");
+    fixture.write("src/current.py", b"other\n");
+    let explicit_file = search(&fixture.options(hidden_file.clone())).unwrap();
+    assert_eq!(explicit_file.files_searched, 1);
+    assert_eq!(explicit_file.blocks.len(), 1);
+    assert_eq!(
+        explicit_file.blocks[0].file_path,
+        hidden_file.to_string_lossy()
+    );
+
+    let directory = fixture.0.join(".hidden");
+    fixture.write(".hidden/source.py", b"needle\n");
+    let explicit_directory = search(&fixture.options(directory)).unwrap();
+    assert_eq!(explicit_directory.files_searched, 1);
+    assert!(
+        explicit_directory.blocks[0]
+            .file_path
+            .ends_with("source.py")
+    );
+}
+
+#[test]
 fn cancelled_search_does_not_start_or_return_partial_results() {
     let fixture = Fixture::new();
     let cancellation = SearchCancellation::default();

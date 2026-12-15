@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import test from 'node:test';
@@ -63,11 +63,16 @@ test('browser small content stays inline; large content has a readable preview a
     assert.ok(result.length < 1000);
 });
 
-function smoke(t, html, options = {}) {
+function smoke(t, html, options = {}, files = {}) {
     const directory = mkdtempSync(join(tmpdir(), 'kiyori-smoke-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const entry = join(directory, 'index.html'), logPath = join(directory, 'smoke.json');
     writeFileSync(entry, html);
+    for (const [name, content] of Object.entries(files)) {
+        const target = join(directory, name);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, content);
+    }
     const code = source('code_runner');
     const start = code.indexOf('function webappSmokeRuntime(');
     const end = code.indexOf('async function webapp_smoke(', start);
@@ -160,6 +165,156 @@ test('watch is observational while expect defines a required state', t => {
     assert.equal(result.observed.Uncaught.count, 0);
 });
 
+test('DOM shim provides writable dataset, classList, attributes and body/html styles', t => {
+    const result = smoke(t, `<!doctype html><html class="root"><head><style>
+      html, body { margin: 0; padding: 0; height: 100%; }
+      body { display: flex; flex-direction: column; }
+      #board { flex: 1; width: 100%; }
+      #btn { height: 48px; width: 100%; }
+    </style></head><body class="phone" data-screen="game" style="margin:0">
+      <canvas id="board"></canvas><button id="btn" data-role="next">下一步</button>
+      <script>
+        const root = document.documentElement;
+        root.dataset.ready = '1';
+        root.classList.add('ready');
+        root.setAttribute('data-phase', 'boot');
+        if (root.dataset.ready !== '1' || !root.classList.contains('ready') || root.getAttribute('data-phase') !== 'boot') throw new Error('dataset/classList shim failed');
+        if (!Array.isArray(root.children) || root.children.length !== 2) throw new Error('html children lost');
+        if (document.body.dataset.screen !== 'game' || document.body.className !== 'phone') throw new Error('body attributes lost');
+        if (document.body.style.margin !== '0') throw new Error('body inline style lost');
+        if (!document.body.classList.contains('phone')) throw new Error('body classList lost');
+        const btn = document.getElementById('btn');
+        if (btn.dataset.role !== 'next' || btn.textContent !== '下一步') throw new Error('button dataset/text failed');
+        const ctx = document.getElementById('board').getContext('2d');
+        ctx.fillText('READY', 1, 1);
+        btn.addEventListener('click', event => {
+          if (event.target !== btn) throw new Error('wrong click target');
+          ctx.fillText('CLICKED', 1, 2);
+        });
+      </script>
+    </body></html>`, { frames: 60, clicks: [{ frame: 15, selector: '#btn' }], expect: ['READY', 'CLICKED'] });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.framesRun, 60);
+    assert.deepEqual(result.crashes, []);
+    assert.equal(result.observed.READY.firstFrame, 0);
+    assert.equal(result.observed.CLICKED.firstFrame, 15);
+});
+
+test('CSS-positioned bottom button is hit by selector-only, x/y-only and combined clicks while canvas clicks stay on canvas', t => {
+    const html = `<!doctype html><html><head><style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+      #stage { position: relative; width: 100%; height: 100%; }
+      #game { display: block; width: 100%; height: 100%; }
+      #btn { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 180px; height: 51px; border: 0; }
+    </style></head><body>
+      <div id="stage"><canvas id="game"></canvas><button id="btn">下一步</button></div>
+      <script src="web/app.js"></script>
+    </body></html>`;
+    const app = `
+      const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+      let done = 1;
+      function render() { ctx.clearRect(0, 0, 360, 600); ctx.fillText('完成 ' + done + ' / 3', 20, 40); }
+      document.documentElement.dataset.ready = '1';
+      document.getElementById('btn').addEventListener('click', () => { done = 2; render(); });
+      canvas.addEventListener('click', () => ctx.fillText('CANVAS CLICK', 20, 80));
+      render();
+    `;
+    for (const click of [{ frame: 30, selector: '#btn' }, { frame: 30, x: 180, y: 565 }, { frame: 30, x: 12, y: 12, selector: '#btn' }]) {
+        const result = smoke(t, html, { frames: 120, width: 360, height: 600, clicks: [click], expect: ['完成 1 / 3', '完成 2 / 3'] }, { 'web/app.js': app });
+        assert.equal(result.ok, true, JSON.stringify({ click, result }));
+        assert.deepEqual(result.crashes, []);
+        assert.equal(result.observed['完成 2 / 3'].firstFrame, 30, JSON.stringify(click));
+        assert.equal(result.observed['完成 2 / 3'].count, 1);
+    }
+    const canvasOnly = smoke(t, html, { frames: 120, width: 360, height: 600, clicks: [{ frame: 30, x: 20, y: 20 }], watch: ['完成 2 / 3'], expect: ['CANVAS CLICK'] }, { 'web/app.js': app });
+    assert.equal(canvasOnly.ok, true, JSON.stringify(canvasOnly));
+    assert.equal(canvasOnly.observed['CANVAS CLICK'].firstFrame, 30);
+    assert.equal(canvasOnly.observed['完成 2 / 3'].count, 0);
+});
+
+test('clicks bubble through DOM ancestors with correct currentTarget and stopPropagation', t => {
+    const result = smoke(t, `<div id="outer"><div id="middle"><button id="btn">A</button></div><div id="stopWrap"><button id="stopBtn">B</button></div></div>
+      <canvas id="c"></canvas><script>
+        const ctx = document.getElementById('c').getContext('2d');
+        const log = value => ctx.fillText(value, 0, 0);
+        document.getElementById('btn').addEventListener('click', event => {
+          if (event.target.id !== 'btn' || event.currentTarget.id !== 'btn') throw new Error('button currentTarget');
+          log('BTN');
+        });
+        document.getElementById('middle').addEventListener('click', event => {
+          if (event.target.id !== 'btn' || event.currentTarget.id !== 'middle') throw new Error('middle currentTarget');
+          log('MIDDLE');
+        });
+        document.getElementById('outer').addEventListener('click', event => {
+          if (event.currentTarget.id !== 'outer') throw new Error('outer currentTarget');
+          log('OUTER');
+        });
+        document.getElementById('stopWrap').addEventListener('click', event => {
+          if (event.currentTarget.id !== 'stopWrap' || event.target.id !== 'stopBtn') throw new Error('stopWrap currentTarget');
+          log('STOPWRAP');
+          event.stopPropagation();
+        });
+        document.getElementById('stopBtn').addEventListener('click', () => log('STOPBTN'));
+        document.addEventListener('click', event => log(event.target.id === 'stopBtn' ? 'DOCUMENT-STOP-LEAK' : 'DOCUMENT'));
+        window.addEventListener('click', event => log(event.target.id === 'stopBtn' ? 'WINDOW-STOP-LEAK' : 'WINDOW'));
+      </script>`, { frames: 30, clicks: [{ frame: 5, selector: '#btn' }, { frame: 10, selector: '#stopBtn' }], watch: ['DOCUMENT-STOP-LEAK', 'WINDOW-STOP-LEAK'], expect: ['BTN', 'MIDDLE', 'OUTER', 'DOCUMENT', 'WINDOW', 'STOPBTN', 'STOPWRAP'] });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result.crashes, []);
+    assert.equal(result.observed.BTN.firstFrame, 5);
+    assert.equal(result.observed.MIDDLE.firstFrame, 5);
+    assert.equal(result.observed.OUTER.firstFrame, 5);
+    assert.equal(result.observed.DOCUMENT.firstFrame, 5);
+    assert.equal(result.observed.WINDOW.firstFrame, 5);
+    assert.equal(result.observed.STOPBTN.firstFrame, 10);
+    assert.equal(result.observed.STOPWRAP.firstFrame, 10);
+    assert.equal(result.observed['DOCUMENT-STOP-LEAK'].count, 0);
+    assert.equal(result.observed['WINDOW-STOP-LEAK'].count, 0);
+});
+
+test('flex-column layout and fixed positioning both resolve the bottom button hit area', t => {
+    const script = `<script>
+      const ctx = document.getElementById('game').getContext('2d'), btn = document.getElementById('btn');
+      let done = 1;
+      function render() { ctx.fillText('完成 ' + done + ' / 3', 20, 40); }
+      btn.addEventListener('click', () => { done = 2; render(); });
+      render();
+    </script>`;
+    const flex = smoke(t, `<style>
+      html, body { margin: 0; padding: 0; height: 100%; }
+      body { display: flex; flex-direction: column; }
+      #game { flex: 1; width: 100%; display: block; }
+      #btn { flex: 0 0 51px; width: 100%; border: 0; }
+    </style><canvas id="game"></canvas><button id="btn">下一步</button>${script}`, { frames: 60, width: 360, height: 600, clicks: [{ frame: 3, x: 180, y: 565 }], expect: ['完成 2 / 3'] });
+    assert.equal(flex.ok, true, JSON.stringify(flex));
+    assert.equal(flex.observed['完成 2 / 3'].firstFrame, 3);
+
+    const fixed = smoke(t, `<style>
+      html, body { margin: 0; padding: 0; height: 100%; }
+      #game { display: block; width: 100%; height: 100%; }
+      #btn { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: 180px; height: 51px; border: 0; }
+    </style><canvas id="game"></canvas><button id="btn">下一步</button>${script}`, { frames: 60, width: 360, height: 600, clicks: [{ frame: 4, x: 180, y: 565 }], expect: ['完成 2 / 3'] });
+    assert.equal(fixed.ok, true, JSON.stringify(fixed));
+    assert.equal(fixed.observed['完成 2 / 3'].firstFrame, 4);
+
+    const autoHeightBar = smoke(t, `<style>
+      html, body { margin: 0; padding: 0; height: 100%; }
+      #game { display: block; width: 100%; height: 100%; }
+      .controls { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 12px 0; }
+      #btn { width: 200px; height: 52px; border: 0; }
+    </style><canvas id="game"></canvas><div class="controls"><button id="btn">下一步</button></div>${script}`, { frames: 60, width: 360, height: 600, clicks: [{ frame: 6, x: 180, y: 565 }], expect: ['完成 2 / 3'] });
+    assert.equal(autoHeightBar.ok, true, JSON.stringify(autoHeightBar));
+    assert.equal(autoHeightBar.observed['完成 2 / 3'].firstFrame, 6);
+    const aboveBar = smoke(t, `<style>
+      html, body { margin: 0; padding: 0; height: 100%; }
+      #game { display: block; width: 100%; height: 100%; }
+      .controls { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; padding: 12px 0; }
+      #btn { width: 200px; height: 52px; border: 0; }
+    </style><canvas id="game"></canvas><div class="controls"><button id="btn">下一步</button></div>${script}`, { frames: 20, width: 360, height: 600, watch: ['完成 2 / 3'], expect: ['完成 1 / 3'], clicks: [{ frame: 6, x: 180, y: 510 }] });
+    assert.equal(aboveBar.ok, true, JSON.stringify(aboveBar));
+    assert.equal(aboveBar.observed['完成 2 / 3'].count, 0);
+});
+
 test('full smoke package validates inputs and serializes a working Node preset', async t => {
     mkdirSync(join(process.cwd(), 'work'), { recursive: true });
     const directory = mkdtempSync(join(process.cwd(), 'work', 'smoke-package-'));
@@ -168,8 +323,16 @@ test('full smoke package validates inputs and serializes a working Node preset',
     const entry = join(directory, 'index.html');
     writeFileSync(entry, '<canvas></canvas><script>requestAnimationFrame(()=>console.log("PASSED"))</script>');
     const writes = new Map(), calls = [], completions = [];
+    let lastNodeOutput = '';
     const sandbox = { exports: {}, console: { error() {} }, getArtifactPath: () => posix(directory), complete: value => completions.push(value),
-        Tools: { Files: { write: async (path, content) => { writes.set(path, content); return { successful: true }; } },
+        Tools: { Files: {
+            write: async (path, content) => { writes.set(path, content); return { successful: true }; },
+            read: async options => {
+                const target = typeof options === 'string' ? options : options.path;
+                const content = target.endsWith('/stdout') ? lastNodeOutput : '';
+                return { path: target, content, size: content.length, env: 'linux' };
+            },
+        },
             System: { terminal: { create: async () => ({ sessionId: 'fixture' }), exec: async (_id, command) => {
                 calls.push(command);
                 let output = 'OK';
@@ -178,6 +341,7 @@ test('full smoke package validates inputs and serializes a working Node preset',
                     assert.ok(script);
                     output = '';
                     vm.runInNewContext(script, { require, console: { log: value => { output += value; } } });
+                    lastNodeOutput = output;
                 }
                 return { sessionId: 'fixture', exitCode: 0, output };
             } } } } };

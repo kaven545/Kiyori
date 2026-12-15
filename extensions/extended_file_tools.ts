@@ -53,7 +53,7 @@
         },
         {
             "name": "zip_files",
-            "description": { "zh": "压缩文件/目录。", "en": "Zip files/directories." },
+            "description": { "zh": "压缩文件或目录为 ZIP。递归压缩目录时默认排除 __pycache__/、*.pyc、.git/、node_modules/、.pytest_cache/、.hg/、.svn/；显式指定的源项目本身仍会保留。", "en": "Compress files or directories into a ZIP. Directory recursion skips __pycache__/, *.pyc, .git/, node_modules/, .pytest_cache/, .hg/, and .svn/ by default; explicitly selected source roots are retained." },
             "parameters": [
                 { "name": "source", "description": { "zh": "源路径", "en": "Source path" }, "type": "string", "required": true },
                 { "name": "destination", "description": { "zh": "输出 zip 路径，须在源目录外且不同于源文件", "en": "Destination ZIP outside the source directory and distinct from the source file" }, "type": "string", "required": true },

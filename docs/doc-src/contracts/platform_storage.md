@@ -32,6 +32,9 @@ ANR 看门狗报告中的计数表示延迟采样及疑似 ANR 采样，不等�
   允许行内或多行，匹配时统一 LF 与 CRLF，未编辑区保留原换行。重复（包括重叠）或缺失时拒绝，
   不做近似替换。标准本地 `zip_files` 复用受管目录快照与同卷暂存，拒绝输出到源内、原文件或符号链接，
   提交前检查取消及源变化；保留原覆盖语义，`include_root_directory=false` 只省略顶层目录名。
+  `zip_files` 工具入口在扫描、归档和提交前复核中共用默认排除：`__pycache__/`、`*.pyc`、`.git/`、
+  `node_modules/`、`.pytest_cache/`、`.hg/`、`.svn/`；显式传入的源根仍保留。`file_info`、删除和
+  文件管理器的受管压缩不启用这套工具级默认过滤，仍按完整目录树处理。
 - AI `apply_file` 区分 `create`、局部 `replace/delete` 与整文件 `overwrite`。整文件更新无需
   删除原文件；`overwrite` 要求目标已存在和完整 `new`，允许空内容，可选完整 `old` 必须精确匹配。
   文件存在性读取失败不等于不存在，非文本结果不能作为空正文编辑。生成大文件前先读取或检查目标。
@@ -156,6 +159,8 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 ### 代码搜索的路径空间
 
 - `grep_code` 与 `grep_context` 默认使用 Android 路径。本地 Ubuntu 的 `/root/...`、`/home/...`、`~/...` 必须显式传 `environment=linux`；不根据文件是否存在自动切换环境。
+- `grep_code` 保留合法隐藏源码，但始终剪枝 `.git`、`.hg`、`.svn` 元数据目录，不把 VCS 日志当源码；
+  walker 继续应用根、全局与本地 exclusions 的 Git ignore 规则，例如被 `.gitignore` 排除的 `artifacts/`。
 - Linux native 搜索复用 `PRootMountMapping` 的 rootfs 与挂载映射，先在 guest 空间规范化路径，再交给 Android JNI ripgrep。结果文件路径还原为 Linux 路径，`env=linux`，可直接用于同环境的 `read_file` / `read_file_part`；不返回宿主 rootfs 前缀作为文件路径。
 - Android 和 Linux 的单文件 `grep_context` 直接搜索指定文件，`file_pattern` 用于目录下的文件过滤。
   并行查询共用本轮验证后的搜索根。模型显式选段只接受当前摘要中显示的候选 ID，
@@ -219,6 +224,9 @@ Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程�
   文件写入失败明确终止，不执行残缺源码；环境和默认产物目录继续由原所有者解析。
 - `code_runner_session` 是可见 PTY。Python/pip 使用 `~/.code_runner/py/bin/python`，Node 安装位于 `~/.code_runner/node`；环境信息工具报告实际会话、cwd、解释器、包路径与 rootfs。
 - `run_python` 接收原始 Python 源码并以临时文件执行，无需调用方进行 Shell 转义。它与 `run_python_file` 都是非交互批处理：stdin 为 EOF、输出默认 `-u` 无缓冲；需要按键输入或 REPL 时使用 `super_admin:terminal` / `terminal_input`。
+- `run_python` 支持可选 `cwd`，只接受非空 Linux 绝对目录路径，拒绝 NUL、换行及 `.`/`..` 路径段，
+  并在写入源码或启动解释器前确认目录存在且可读、可进入；路径按字面量引用。省略时仍使用本次产物根的
+  `code-runner` 子目录，`run_python_file` 继续保留调用方 cwd 语义。
 - `python_flags` 按空白、引号及反斜杠解析为独立参数，再逐项 Shell 引用，不展开变量、命令替换或重定向。接受脚本解释器开关及 `-W`、`-X`、`--check-hash-based-pycs` 的值；交互、`-c`、`-m`、帮助/版本模式、位置参数、缺值、未闭合引号和 NUL 在终端调用前失败。
 - Python 文件路径保留 cwd 语义，前导 `-` 按文件处理；结果以真实退出码及 `timedOut` 判断，普通输出中的 Shell 错误示例不改变成功状态。每条命令默认限时 120000 ms，执行超时明确报告并保留已捕获输出；不把本地测试的中断/复用等同于 Android 现场验收。
 - venv/探针在稳定 `$HOME` 子 shell 执行；用户相对文件路径保持调用方 cwd 语义。Go/Rust 临时构建使用每调用唯一目录；带引号 here-document 在独立 LF 行关闭。
@@ -234,6 +242,10 @@ Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程�
 - SSH hidden probe 读取目标登录交互 Bash 初始化，不复制当前 PTY 临时 export 或虚拟环境。自动安装只支持 APT Linux arm64/x64 和 root/免交互 sudo；每一步比对目标系统、架构、UID、HOME、主机和 machine-id 指纹，SSH 断线不得进入本地 Shell，远端负责发出就绪标记。
 - Node 官方归档按架构及 SHA-256 固定，已可执行的兼容 Node 和独立升级 npm 不因随附版本差异重装。安装器按 Node 报告的 Linux 架构显式请求 pnpm、TypeScript 及各自的固定版原生包，禁用 npm 自动生命周期脚本，单独执行 pnpm 安装脚本。通过 pnpm 配置接口设置全局 copy 导入方式，确认框说明持久变更和空间代价。项目配置仍可覆盖此项。就绪要求各命令成功退出，含实际编译与 Node 运行。
 - 后台任务使用独立递增命名会话并返回 ID；显式后台 timeout 先验证再按协议忽略，省略时不设置限时。
+- 新建本地终端会话在用户初始化命令前幂等配置仅属于 Kiyori 公共工作区的 Git 所有权信任：
+  `/sdcard/Download/Kiyori/workspace` 与 `/storage/emulated/0/Download/Kiyori/workspace` 两种挂载拼写
+  及其 `/*` 子树，不配置全局 `*`、不放宽到其它共享目录，SSH 会话不写本地配置。初始化输出被抑制，
+  失败不改变调用方命令或原工作目录初始化的退出状态；git 配置未生效时仍按原错误报告，不伪装成功。
 
 ## Rootfs 与工具链
 

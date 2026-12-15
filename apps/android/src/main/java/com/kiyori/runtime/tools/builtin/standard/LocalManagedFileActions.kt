@@ -57,20 +57,31 @@ internal fun managedTreeChangeAfterMove(before: ManagedSnapshot, after: ManagedS
 }
 
 /** 只统计真实文件树，不跟随链接。超限失败，不能把不完整扫描作为删除确认依据。 */
-internal fun inspectManagedTree(root: Path, checkActive: () -> Unit = {}): ManagedSnapshot {
+internal fun inspectManagedTree(root: Path, checkActive: () -> Unit = {}): ManagedSnapshot =
+    inspectManagedTreeFiltered(root, { _, _ -> false }, checkActive)
+
+/** 与 inspectManagedTree 相同的指纹规则；排除项在下降前剪枝，不进入快照或链接/数量校验。 */
+internal fun inspectManagedTreeFiltered(
+    root: Path,
+    exclude: (relative: String, isDirectory: Boolean) -> Boolean,
+    checkActive: () -> Unit = {},
+): ManagedSnapshot {
     val entries = mutableListOf<ManagedEntry>()
+    fun relativePath(path: Path) = root.relativize(path).joinToString("/") { it.toString() }
     fun add(path: Path, attributes: BasicFileAttributes) {
         checkActive()
         require(entries.size < 100_000) { "项目超过 100000 个，无法一次处理" }
         require(attributes.isDirectory || attributes.isRegularFile) { "包含链接或特殊文件，操作未执行" }
         // 逐段连接，保留 Android 文件名中的反斜杠；不能将合法名称改写为另一条路径。
-        entries += ManagedEntry(root.relativize(path).joinToString("/") { it.toString() }, attributes)
+        entries += ManagedEntry(relativePath(path), attributes)
     }
     Files.walkFileTree(root, emptySet(), 129, object : SimpleFileVisitor<Path>() {
         override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+            if (dir != root && exclude(relativePath(dir), true)) return FileVisitResult.SKIP_SUBTREE
             add(dir, attrs); return FileVisitResult.CONTINUE
         }
         override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+            if (exclude(relativePath(file), attrs.isDirectory)) return FileVisitResult.CONTINUE
             require(attrs.isRegularFile) { "目录层级超过 128 或包含链接" }
             add(file, attrs); return FileVisitResult.CONTINUE
         }
@@ -166,6 +177,26 @@ internal fun zipManagedEntry(source: Path, destination: Path, commit: (Path, Pat
     zipManagedEntries(listOf(source), destination, commit, checkActive)
 }
 
+private val ZIP_TOOL_EXCLUDED_NAMES = setOf(
+    "__pycache__",
+    ".git",
+    "node_modules",
+    ".pytest_cache",
+    ".hg",
+    ".svn",
+)
+
+/**
+ * 仅由 zip_files 工具入口启用的默认排除；显式源根本身始终保留，
+ * 文件管理器的受控压缩及 file_info/删除仍使用无过滤扫描。
+ */
+internal fun isZipToolDefaultExcluded(relative: String, isDirectory: Boolean): Boolean {
+    if (relative.isEmpty()) return false
+    val parts = relative.split('/')
+    if (parts.any { it in ZIP_TOOL_EXCLUDED_NAMES }) return true
+    return !isDirectory && parts.last().endsWith(".pyc")
+}
+
 internal fun zipManagedEntries(
     sources: List<Path>,
     destination: Path,
@@ -173,6 +204,7 @@ internal fun zipManagedEntries(
     checkActive: () -> Unit = {},
     password: String? = null,
     includeRootDirectory: Boolean = true,
+    exclude: (relative: String, isDirectory: Boolean) -> Boolean = { _, _ -> false },
 ) {
     require(includeRootDirectory || sources.size == 1)
     require(sources.isNotEmpty() && sources.size <= 100_000) { "请选择 1 至 100000 个项目" }
@@ -182,7 +214,7 @@ internal fun zipManagedEntries(
     val target = parent.resolve(destination.fileName)
     val snapshots = normalized.associateWith { from ->
         require(from.fileName != null && target != from.toRealPath() && !target.startsWith(from.toRealPath())) { "压缩包不能放在源项目内部" }
-        inspectManagedTree(from, checkActive)
+        inspectManagedTreeFiltered(from, exclude, checkActive)
     }
     // 分类多选可跨父目录且 basename 相同。以共同父目录保留相对层级，不能扁平化覆盖或改名。
     val archiveRoot = normalized.map { requireNotNull(it.parent) }.reduce { common, next ->
@@ -202,7 +234,8 @@ internal fun zipManagedEntries(
                 checkActive()
                 if (contentsOnly && entry.relative.isEmpty()) return@entryLoop
                 val path = from.resolve(entry.relative)
-                check(sameEntry(entry.attributes, Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS))) { "压缩期间源项目发生变化" }
+                val current = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                check(sameEntry(entry.attributes, current)) { "压缩期间源项目发生变化" }
                 val name = if (contentsOnly) entry.relative else
                     archiveRoot.relativize(from).toString().replace(java.io.File.separatorChar, '/') +
                         if (entry.relative.isEmpty()) "" else "/${entry.relative}"
@@ -223,7 +256,9 @@ internal fun zipManagedEntries(
             }
             }
         }
-        snapshots.forEach { (from, before) -> check(inspectManagedTree(from, checkActive).fingerprint == before.fingerprint) { "压缩期间源项目发生变化" } }
+        snapshots.forEach { (from, before) ->
+            check(inspectManagedTreeFiltered(from, exclude, checkActive).fingerprint == before.fingerprint) { "压缩期间源项目发生变化" }
+        }
         FileChannel.open(payload, WRITE).use { it.force(true) }
         checkActive(); commit(payload, target)
     } catch (error: Throwable) { failure = error }

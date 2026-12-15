@@ -3334,13 +3334,13 @@ internal fun StandardBrowserSessionTools.readBrowserViewportMetrics(
     if (!json.optBoolean("ok", false)) {
         return null
     }
-    return BrowserViewportMetrics(
+    return BrowserViewportPolicy.viewportMetrics(
         innerWidth = json.optInt("innerWidth"),
         innerHeight = json.optInt("innerHeight"),
         clientWidth = json.optInt("clientWidth"),
         clientHeight = json.optInt("clientHeight"),
-        visualWidth = json.optDouble("visualWidth").takeIf { it.isFinite() && it > 0 },
-        visualHeight = json.optDouble("visualHeight").takeIf { it.isFinite() && it > 0 },
+        visualWidth = json.optDouble("visualWidth"),
+        visualHeight = json.optDouble("visualHeight"),
     )
 }
 

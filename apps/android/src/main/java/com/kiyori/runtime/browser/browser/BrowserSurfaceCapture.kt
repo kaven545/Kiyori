@@ -21,6 +21,36 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal const val BACKGROUND_RENDER_WARNING =
+    "Uniform background frame. This is not visual verification. Check canvas readiness and document visibility. Background animation frames may pause. Inspect in foreground if needed."
+
+/**
+ * 仅真正单帧且该帧采样为单色的后台锚点截图才提示空帧。
+ * 多帧拼接的最终合成图混合了不同块/滚动位置，不能再据合成图采样误报“单帧空帧”；前台窗口像素也不产生后台警告。
+ */
+internal fun backgroundRenderWarning(
+    backgroundAnchor: Boolean,
+    frameCopies: Int,
+    uniformBlankFrame: Boolean,
+): String? =
+    if (backgroundAnchor && frameCopies == 1 && uniformBlankFrame) BACKGROUND_RENDER_WARNING else null
+
+/** 与 Android Bitmap 解耦的单色帧采样，便于在纯 JVM 单测中覆盖采样点和边界。 */
+internal fun isLikelyUniformBlankFrame(width: Int, height: Int, pixelAt: (Int, Int) -> Int): Boolean {
+    if (width <= 0 || height <= 0) return true
+    val sampleCols = 6
+    val sampleRows = 6
+    val firstPixel = pixelAt(width / 2, height / 2)
+    for (r in 1..sampleRows) {
+        val y = (height * r / (sampleRows + 1)).coerceIn(0, height - 1)
+        for (c in 1..sampleCols) {
+            val x = (width * c / (sampleCols + 1)).coerceIn(0, width - 1)
+            if (pixelAt(x, y) != firstPixel) return false
+        }
+    }
+    return true
+}
+
 /** 只复制真实窗口 Surface；禁止用软件重绘或页面 canvas 导出代替浏览器像素。 */
 internal object BrowserSurfaceCapture {
     private val main = Handler(Looper.getMainLooper())
@@ -157,22 +187,8 @@ internal object BrowserSurfaceCapture {
     }
 
     /** 采样检测截屏是否为纯单色空帧（例如受保护视频/WebGL 独立 Surface 场景）。 */
-    internal fun isLikelyUniformBlank(bitmap: Bitmap): Boolean {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w <= 0 || h <= 0) return true
-        val sampleCols = 6
-        val sampleRows = 6
-        val firstPixel = bitmap.getPixel(w / 2, h / 2)
-        for (r in 1..sampleRows) {
-            val y = (h * r / (sampleRows + 1)).coerceIn(0, h - 1)
-            for (c in 1..sampleCols) {
-                val x = (w * c / (sampleCols + 1)).coerceIn(0, w - 1)
-                if (bitmap.getPixel(x, y) != firstPixel) return false
-            }
-        }
-        return true
-    }
+    internal fun isLikelyUniformBlank(bitmap: Bitmap): Boolean =
+        isLikelyUniformBlankFrame(bitmap.width, bitmap.height) { x, y -> bitmap.getPixel(x, y) }
 
     private suspend fun awaitBackgroundFrame(view: WebView, validate: () -> Unit) =
         suspendCancellableCoroutine<Unit> { continuation ->

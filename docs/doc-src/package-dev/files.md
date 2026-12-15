@@ -151,6 +151,9 @@ apply(path, 'replace' | 'delete' | 'create', old?, newContent?, environment?, di
 
 ### 搜索与信息
 
+正则内容搜索始终跳过 `.git/`、`.hg/`、`.svn/` 等 VCS 元数据目录，并遵循 Git ignore 规则（含根
+`.gitignore`）；合法隐藏源码（如 `.github/`）仍可被搜索。`grep_context` 的路径和上下文语义不变。
+
 #### `exists(path, environment?)`
 
 检查路径是否存在，返回 `FileExistsData`。
@@ -190,6 +193,8 @@ grep(path, pattern, {
 - `include_root_directory` 仅在 `source` 为目录时生效。
 - 默认 `true`：压缩包内会保留源目录名作为顶层目录。
 - 传 `false`：只压缩目录内容本身，不额外套一层顶层目录。
+- 目录递归默认排除 `__pycache__/`、`*.pyc`、`.git/`、`node_modules/`、`.pytest_cache/`、`.hg/` 和
+  `.svn/`；显式传入的源根本身仍保留。文件管理器、`file_info` 与删除等其它受管操作不继承此工具过滤。
 
 #### `unzip(source, destination, environment?)`
 

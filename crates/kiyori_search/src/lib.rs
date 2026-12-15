@@ -37,7 +37,9 @@ const MAX_CONTEXT_LINES: usize = 4096;
 const MAX_RESULT_FILES: usize = 10_000;
 pub const MAX_PATTERNS: usize = 1024;
 pub const MAX_PATTERN_BYTES: usize = 1024 * 1024;
-const EXCLUDED_DIRECTORIES: &[&str] = &[".backup", ".operit", "backup"];
+// hidden(false) 保留合法隐藏源码，因此 VCS 元数据目录必须在这里显式剪枝；
+// 不能依赖 ignore 的隐藏过滤，否则 .git/logs 等会被当作普通文本扫描。
+const EXCLUDED_DIRECTORIES: &[&str] = &[".backup", ".operit", "backup", ".git", ".hg", ".svn"];
 
 #[derive(Debug, Clone)]
 pub struct SearchRequest {

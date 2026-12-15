@@ -103,9 +103,11 @@ class Terminal private constructor(private val context: Context, private val ter
         // 默认只初始化 AI 新建的本地会话；明确指定目录时也可初始化新 SSH 会话。
         // 复用会话不会走这里，其 cwd 属于实际终端。
         // READY 后等待目录命令完成，失败关闭本次新会话，不能在 /root 静默继续执行。
-        if (explicitCommand != null || newSession.terminalType == TerminalType.LOCAL) {
+        val localSession = newSession.terminalType == TerminalType.LOCAL
+        if (explicitCommand != null || localSession) {
             try {
-                val command = explicitCommand ?: ArtifactPathRules.initialDirectoryCommand(ArtifactStorageAccess.root(context, "linux", chatId))
+                val baseCommand = explicitCommand ?: ArtifactPathRules.initialDirectoryCommand(ArtifactStorageAccess.root(context, "linux", chatId))
+                val command = withKiyoriSharedWorkspaceGitTrust(baseCommand, localSession)
                 val result = withTimeout(30_000L) {
                     executeCommandFlow(newSession.id, command).filter { it.isCompleted }.last()
                 }
@@ -263,4 +265,40 @@ class Terminal private constructor(private val context: Context, private val ter
     fun isConnected(): Boolean {
         return true
     }
+}
+
+/**
+ * PRoot 将同一 Android 共享目录分别 bind mount 到 `/sdcard` 和 `/storage/emulated/0`；
+ * Git 按实际访问路径比较 safe.directory，因此两个拼写都必须配置。只信任 Kiyori 公共工作区根。
+ */
+internal val KIYORI_SHARED_WORKSPACE_GIT_TRUST_ROOTS: List<String> = listOf(
+    "/sdcard/Download/Kiyori/workspace",
+    "/storage/emulated/0/Download/Kiyori/workspace",
+)
+
+/**
+ * Git 的精确 safe.directory 条目只匹配仓库根正好位于该目录的仓库；带子树通配后缀的条目才覆盖其下任意深度的仓库。
+ * 因此每个挂载拼写同时信任工作区根本身和它的子树，不配置全局 `*`，也不放宽到共享存储的其他目录。
+ */
+internal fun kiyoriSharedWorkspaceGitTrustEntries(): List<String> =
+    KIYORI_SHARED_WORKSPACE_GIT_TRUST_ROOTS.flatMap { listOf(it, "$it/*") }
+
+internal fun buildKiyoriSharedWorkspaceGitTrustSetup(): String {
+    val entries = kiyoriSharedWorkspaceGitTrustEntries().joinToString(" ") { ArtifactPathRules.shellQuote(it) }
+    // --get-all + grep -Fxq 做整行字面查重，重复初始化不会追加同一条目。
+    // 子 shell 隔离初始化变量；整体输出重定向并 `|| :`：git 缺失或配置失败都不产生输出、不改变原初始化命令的退出码。
+    return "( if command -v git >/dev/null 2>&1; then " +
+        "for __kiyori_safe_dir in $entries; do " +
+        "git config --global --get-all safe.directory 2>/dev/null | grep -Fxq -- \"\$__kiyori_safe_dir\" || " +
+        "git config --global --add safe.directory \"\$__kiyori_safe_dir\"; " +
+        "done; fi ) >/dev/null 2>&1 || :;"
+}
+
+internal fun withKiyoriSharedWorkspaceGitTrust(
+    initializationCommand: String,
+    applySharedWorkspaceGitTrust: Boolean,
+): String = if (applySharedWorkspaceGitTrust) {
+    "${buildKiyoriSharedWorkspaceGitTrustSetup()} $initializationCommand"
+} else {
+    initializationCommand
 }

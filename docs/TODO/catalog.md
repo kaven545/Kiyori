@@ -92,6 +92,7 @@
 | [文字转语音双页与合成文件重做](speech_synthesis_rework/index.md) | `speech_synthesis_rework` |
 | [语音转文字工作台重做](speech_transcription_rework/index.md) | `speech_transcription_rework` |
 | [工具箱 UI 与功能完善](toolbox_refinement/index.md) | `toolbox_refinement` |
+| [第 3 轮工具链缺陷修复](toolchain_r3_fixes/index.md) | `toolchain_r3_fixes` |
 | [ToolPkg AssemblyScript WASM 模块接入](toolpkg_assemblyscript_wasm/index.md) | `toolpkg_assemblyscript_wasm` |
 | [ToolPkg 引擎超时与生命周期修复](toolpkg_engine_timeout/index.md) | `toolpkg_engine_timeout` |
 | [ToolPkg AST 压缩](toolpkg_protection_ast_minify/index.md) | `toolpkg_protection_ast_minify` |

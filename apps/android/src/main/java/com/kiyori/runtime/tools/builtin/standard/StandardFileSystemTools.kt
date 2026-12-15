@@ -3029,6 +3029,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 },
                 checkActive = { job.ensureActive() },
                 includeRootDirectory = includeRootDirectory,
+                exclude = ::isZipToolDefaultExcluded,
             )
 
             if (destZipFile.exists()) {

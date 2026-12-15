@@ -818,7 +818,7 @@ object SystemToolPromptsInternal {
                         ),
                         ToolPrompt(
                             name = "zip_files",
-                            description = "Compress files or directories.",
+                            description = "Compress files or directories into a ZIP. Directory recursion skips __pycache__/, *.pyc, .git/, node_modules/, .pytest_cache/, .hg/, and .svn/ by default; explicitly selected source roots are retained.",
                             parametersStructured = listOf(
                                 ToolParameterSchema(name = "source", type = "string", description = "path to compress", required = true),
                                 ToolParameterSchema(name = "destination", type = "string", description = "output zip file", required = true)
@@ -3934,7 +3934,7 @@ object SystemToolPromptsInternal {
                         ),
                         ToolPrompt(
                             name = "zip_files",
-                            description = "压缩文件或目录。",
+                            description = "压缩文件或目录为 ZIP。递归压缩目录时默认排除 __pycache__/、*.pyc、.git/、node_modules/、.pytest_cache/、.hg/、.svn/；显式指定的源项目本身仍会保留。",
                             parametersStructured = listOf(
                                 ToolParameterSchema(name = "source", type = "string", description = "要压缩的路径", required = true),
                                 ToolParameterSchema(name = "destination", type = "string", description = "输出zip文件", required = true)

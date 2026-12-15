@@ -20,7 +20,7 @@
       parameters: [
         {"name": "entry", "type": "string", "required": true, "description": {"zh": "Linux 绝对路径或本地共享挂载中的 HTML 路径", "en": "Absolute Linux or locally mounted HTML path"}},
         {"name": "frames", "type": "number", "required": false, "description": {"zh": "驱动帧数，1..12000，默认 6000", "en": "Frames to drive, 1..12000; default 6000"}},
-        {"name": "clicks", "type": "array", "required": false, "description": {"zh": "点击序列 [{x,y,frame?,selector?}]；默认第 0 帧，使用 CSS 坐标", "en": "Events [{x,y,frame?,selector?}], default frame=0; CSS coordinates"}},
+        {"name": "clicks", "type": "array", "required": false, "description": {"zh": "点击序列 [{x,y,frame?,selector?}]；默认第 0 帧。selector 可单独使用（直接命中该节点）或与 x/y 并用；只给 x/y 时按 CSS 坐标命中页面元素并派发 pointer/click 事件", "en": "Events [{x,y,frame?,selector?}], default frame=0. selector may be used alone to target that element or together with x/y; x/y alone hit-tests the page element at those CSS coordinates and dispatches pointer/click events"}},
         {"name": "watch", "type": "array", "required": false, "description": {"zh": "只观察这些区分大小写的文本片段；缺失本身不算失败", "en": "Case-sensitive text fragments to observe; absence alone is not a failure"}},
         {"name": "expect", "type": "array", "required": false, "description": {"zh": "必须出现的文本片段；缺失会使 ok=false", "en": "Required text fragments; missing observations make ok=false"}},
         {"name": "canvasStub", "type": "string", "required": false, "description": {"zh": "full（默认）或 minimal；有限 API 集，未知方法明确失败", "en": "full (default) or minimal; finite API set, unknown methods fail"}},
@@ -145,6 +145,12 @@
         {
           name: script_args
           description: { zh: "传递给 Python 脚本的参数，使用 | 分隔，例如 arg1|arg with space|--name=alice", en: "Arguments passed to the Python script, separated by | (e.g. arg1|arg with space|--name=alice)." }
+          type: string
+          required: false
+        },
+        {
+          name: cwd
+          description: { zh: "可选的工作目录（Linux 绝对目录路径）；默认使用产物根下的 code-runner（通常为 /workspace/code-runner）", en: "Optional working directory (absolute Linux directory); defaults to code-runner under the artifact root (normally /workspace/code-runner)." }
           type: string
           required: false
         }
@@ -385,14 +391,17 @@ const codeRunner = (function () {
             throw error;
         }
     }
-    async function executeSourceCommand(command, phase, path, source, artifactRoot) {
+    async function executeSourceCommand(command, phase, path, source, artifactRoot, workingDirectory, language) {
+        const startedAt = Date.now();
         const capture = `/tmp/code_runner_${createTempToken("capture")}`;
         // 两个 tee 同时消费独立文件描述符，实时终端仍可见；不用顺序读取管道，
         // 也不把 PTY 混合流冒充 stderr。关闭写端并等 tee 完成后才读取文件。
         const wrapped = `mkdir -m 700 -- '${capture}' && (exec 3> >(tee '${capture}/stdout'); out_pid=$!; exec 4> >(tee '${capture}/stderr' >&2); err_pid=$!; ( ${command} ) </dev/null >&3 2>&4 3>&- 4>&-; run_status=$?; exec 3>&- 4>&-; wait "$out_pid" "$err_pid"; exit "$run_status")`;
-        const result = artifactRoot === undefined
-            ? await executeTerminalCommand(wrapped)
-            : await executeInArtifactDirectory(wrapped, artifactRoot);
+        const result = workingDirectory !== undefined
+            ? await executeTerminalCommand(buildSubshellCommand(workingDirectory, wrapped))
+            : artifactRoot === undefined
+                ? await executeTerminalCommand(wrapped)
+                : await executeInArtifactDirectory(wrapped, artifactRoot);
         let stdout = null, stderr = null, diagnosticReadError;
         try {
             const [out, err] = await Promise.all([
@@ -407,7 +416,9 @@ const codeRunner = (function () {
         }
         const details = {
             output: result.output, stdout, stderr,
-            exit_code: result.exitCode, phase, timed_out: result.timedOut === true,
+            exit_code: result.exitCode, exitCode: result.exitCode,
+            phase, timed_out: result.timedOut === true, timedOut: result.timedOut === true,
+            durationMs: Date.now() - startedAt, language: language ?? phase.split(" ")[0],
             environment: "linux",
             script_preview: { path, environment: "linux", lines: source === undefined ? undefined : source.replace(/\r\n|\r/g, "\n").split("\n").length - (source.endsWith("\n") ? 1 : 0), retained: result.exitCode !== 0 || result.timedOut === true || !!diagnosticReadError },
             stdout_path: `${capture}/stdout`, stderr_path: `${capture}/stderr`,
@@ -433,6 +444,7 @@ const codeRunner = (function () {
                 details.diagnostic_cleanup_error = error.message;
             }
         }
+        details.durationMs = Date.now() - startedAt;
         return details;
     }
     function createTempToken(prefix) {
@@ -681,65 +693,27 @@ const codeRunner = (function () {
         }
         return args.map(arg => `'${escapeForShell(arg)}'`).join(" ");
     }
-    // Helper function to execute JavaScript code and capture logs/completion value.
-    async function executeJavaScript(script) {
+    async function evaluateJavaScript(script) {
         const logs = [];
-        // Create a proxy for the console object
+        const formatArgs = (args) => args.map(arg => {
+            if (arg === null)
+                return 'null';
+            if (arg === undefined)
+                return 'undefined';
+            if (typeof arg === 'object') {
+                try {
+                    return JSON.stringify(arg, null, 2);
+                }
+                catch (e) {
+                    return arg.toString();
+                }
+            }
+            return arg.toString();
+        }).join(' ');
         const consoleProxy = {
-            log: (...args) => {
-                const formattedArgs = args.map(arg => {
-                    if (arg === null)
-                        return 'null';
-                    if (arg === undefined)
-                        return 'undefined';
-                    if (typeof arg === 'object') {
-                        try {
-                            return JSON.stringify(arg, null, 2);
-                        }
-                        catch (e) {
-                            return arg.toString();
-                        }
-                    }
-                    return arg.toString();
-                });
-                logs.push(formattedArgs.join(' '));
-            },
-            warn: (...args) => {
-                const formattedArgs = args.map(arg => {
-                    if (arg === null)
-                        return 'null';
-                    if (arg === undefined)
-                        return 'undefined';
-                    if (typeof arg === 'object') {
-                        try {
-                            return JSON.stringify(arg, null, 2);
-                        }
-                        catch (e) {
-                            return arg.toString();
-                        }
-                    }
-                    return arg.toString();
-                });
-                logs.push(`WARN: ${formattedArgs.join(' ')}`);
-            },
-            error: (...args) => {
-                const formattedArgs = args.map(arg => {
-                    if (arg === null)
-                        return 'null';
-                    if (arg === undefined)
-                        return 'undefined';
-                    if (typeof arg === 'object') {
-                        try {
-                            return JSON.stringify(arg, null, 2);
-                        }
-                        catch (e) {
-                            return arg.toString();
-                        }
-                    }
-                    return arg.toString();
-                });
-                logs.push(`ERROR: ${formattedArgs.join(' ')}`);
-            },
+            log: (...args) => logs.push(formatArgs(args)),
+            warn: (...args) => logs.push(`WARN: ${formatArgs(args)}`),
+            error: (...args) => logs.push(`ERROR: ${formatArgs(args)}`),
         };
         try {
             let returnValue;
@@ -768,13 +742,11 @@ const codeRunner = (function () {
             }
             let output = logs.join('\n');
             if (returnValue !== undefined) {
-                if (output) {
+                if (output)
                     output += '\n';
-                }
                 let formattedReturnValue;
-                if (returnValue === null) {
+                if (returnValue === null)
                     formattedReturnValue = 'null';
-                }
                 else if (typeof returnValue === 'object') {
                     try {
                         formattedReturnValue = JSON.stringify(returnValue, null, 2);
@@ -783,22 +755,50 @@ const codeRunner = (function () {
                         formattedReturnValue = returnValue.toString();
                     }
                 }
-                else {
+                else
                     formattedReturnValue = returnValue.toString();
-                }
                 output += `Return value: ${formattedReturnValue}`;
             }
-            return output || "(No output from console.log or return value)";
+            return { output: output || "(No output from console.log or return value)", logs };
         }
         catch (e) {
-            console.error("JavaScript execution failed", e);
-            const errorOutput = logs.join('\n');
-            if (errorOutput) {
-                throw new Error(`Script execution failed: ${e.message}\n\nLogs before error:\n${errorOutput}`);
-            }
-            else {
-                throw new Error(`Script execution failed: ${e.message}`);
-            }
+            const detail = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
+            const failure = new Error(detail);
+            failure.logs = logs;
+            failure.cause = e;
+            failure.errorName = e && typeof e === "object" && "name" in e ? String(e.name) : "Error";
+            throw failure;
+        }
+    }
+    function formatJavaScriptFailure(error) {
+        const logs = (error?.logs ?? []).join('\n');
+        return `Script execution failed: ${error?.message ?? String(error)}${logs ? `\n\nLogs before error:\n${logs}` : ''}`;
+    }
+    // Helper function to execute JavaScript code and capture logs/completion value.
+    async function executeJavaScript(script) {
+        try {
+            return (await evaluateJavaScript(script)).output;
+        }
+        catch (error) {
+            console.error("JavaScript execution failed", error);
+            throw new Error(formatJavaScriptFailure(error));
+        }
+    }
+    async function executeJavaScriptStructured(script) {
+        const startedAt = Date.now();
+        try {
+            const { output } = await evaluateJavaScript(script);
+            return { output, data: output, stdout: output, stderr: "", exit_code: 0, exitCode: 0, timed_out: false, timedOut: false, phase: "javascript es5", environment: "quickjs", language: "javascript", durationMs: Date.now() - startedAt };
+        }
+        catch (error) {
+            const message = formatJavaScriptFailure(error);
+            const stdout = (error?.logs ?? []).join('\n');
+            const errorName = error?.cause && typeof error.cause === "object" && "name" in error.cause ? String(error.cause.name) : "Error";
+            const stderr = `${errorName}: ${error?.message ?? String(error)}`;
+            const execution = { stdout, stderr, exit_code: 1, exitCode: 1, timed_out: false, timedOut: false, phase: "javascript es5", environment: "quickjs", language: "javascript", durationMs: Date.now() - startedAt };
+            const failure = new Error(message);
+            failure.execution = execution;
+            throw failure;
         }
     }
     // Exit codes are authoritative; only detect launcher diagnostics that can be emitted with rc=0.
@@ -1070,7 +1070,7 @@ int main() {
         if (!script || script.trim() === "") {
             throw new Error("请提供要执行的脚本内容");
         }
-        return executeJavaScript(script);
+        return executeJavaScriptStructured(script);
     }
     async function run_javascript_file(params) {
         const filePath = params.file_path;
@@ -1089,7 +1089,7 @@ int main() {
         if (fileResult.exitCode !== 0) {
             throw new Error(`无法读取文件: ${filePath}\n${fileResult.output}`);
         }
-        return executeJavaScript(fileResult.output);
+        return executeJavaScriptStructured(fileResult.output);
     }
     async function run_javascript_node(params) {
         const script = params.script;
@@ -1104,16 +1104,11 @@ int main() {
         const tempFilePath = `${workspaceDir}/${tempFileName}`;
         try {
             await writeTextFile(tempFilePath, script);
-            const result = await executeInArtifactDirectory(`NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} ${tempFilePath}`.trim(), artifactRoot);
-            if (result.exitCode === 0 && !hasError(result.output)) {
-                return result.output.trim();
-            }
-            else {
-                throw new Error(`JavaScript (Node.js) 脚本执行失败:\n${result.output}`);
-            }
+            return await executeSourceCommand(`NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} ${tempFilePath}`.trim(), "node run", tempFilePath, script, artifactRoot, undefined, "javascript");
         }
         finally {
-            await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
+            if (!retainedSources.delete(tempFilePath))
+                await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
         }
     }
     async function run_javascript_node_file(params) {
@@ -1128,13 +1123,8 @@ int main() {
             throw new Error(`JavaScript 文件不存在或路径错误: ${filePath}`);
         }
         const nodeFlags = params.node_flags || "";
-        const result = await executeTerminalCommand(`NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} '${escapedPath}'`.trim());
-        if (result.exitCode === 0 && !hasError(result.output)) {
-            return result.output.trim();
-        }
-        else {
-            throw new Error(`JavaScript (Node.js) 文件执行失败:\n${result.output}`);
-        }
+        const sourcePath = await absoluteSourcePath(filePath);
+        return await executeSourceCommand(`NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} '${escapedPath}'`.trim(), "node run", sourcePath, undefined, undefined, undefined, "javascript");
     }
     async function run_python(params) {
         const script = params.script;
@@ -1147,7 +1137,28 @@ int main() {
         if (script.includes("\0") || params.script_args?.includes("\0")) {
             throw new Error("Python 源码和 script_args 不能包含 NUL");
         }
+        let workingDirectory;
+        if (params.cwd !== undefined) {
+            if (typeof params.cwd !== "string" || !params.cwd.trim() || /[\0\r\n]/.test(params.cwd)) {
+                throw new Error("cwd 必须是非空的 Linux 绝对目录路径（不能包含 NUL 或换行）");
+            }
+            if (!params.cwd.startsWith("/")) {
+                throw new Error(`cwd 必须是 Linux 绝对目录路径：${params.cwd}`);
+            }
+            const segments = params.cwd.split("/");
+            if (segments.includes(".") || segments.includes("..")) {
+                throw new Error(`cwd 不能包含 . 或 .. 路径段：${params.cwd}`);
+            }
+            workingDirectory = params.cwd.length > 1 ? params.cwd.replace(/\/+$/, "") : "/";
+        }
         const scriptArgs = buildPipeSeparatedShellArgs(params.script_args);
+        if (workingDirectory !== undefined) {
+            const quotedCwd = escapeForShell(workingDirectory);
+            const cwdCheck = await executeTerminalCommand(`test -d '${quotedCwd}' && test -r '${quotedCwd}' && test -x '${quotedCwd}'`);
+            if (cwdCheck.exitCode !== 0 || hasError(cwdCheck.output)) {
+                throw new Error(`cwd 不存在或不是可读目录：${workingDirectory}`);
+            }
+        }
         // Validate caller-controlled arguments before initializing the persistent interpreter.
         const { pythonBin } = await ensurePersistentVenv();
         const tempFilePath = `/tmp/code_runner_${createTempToken("python")}.py`;
@@ -1155,7 +1166,7 @@ int main() {
         try {
             await writeTextFile(tempFilePath, script);
             // 批处理不能继承共享 PTY 的输入，否则 input()/子进程会等待 AI 无法提供的按键。
-            return await executeSourceCommand(`${pythonBin} -u ${pythonFlags} -- '${escapedTempFilePath}' ${scriptArgs}`, "python", tempFilePath, script, artifactRoot);
+            return await executeSourceCommand(`${pythonBin} -u ${pythonFlags} -- '${escapedTempFilePath}' ${scriptArgs}`, "python", tempFilePath, script, artifactRoot, workingDirectory, "python");
         }
         finally {
             if (!retainedSources.delete(tempFilePath))
@@ -1194,16 +1205,11 @@ int main() {
         const tempFilePath = `/tmp/code_runner_${createTempToken("ruby")}.rb`;
         try {
             await writeTextFile(tempFilePath, script);
-            const result = await executeInArtifactDirectory(`ruby ${rubyFlags} ${tempFilePath}`, artifactRoot);
-            if (result.exitCode === 0 && !hasError(result.output)) {
-                return result.output.trim();
-            }
-            else {
-                throw new Error(`Ruby 脚本执行失败:\n${result.output}`);
-            }
+            return await executeSourceCommand(`ruby ${rubyFlags} ${tempFilePath}`, "ruby run", tempFilePath, script, artifactRoot, undefined, "ruby");
         }
         finally {
-            await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
+            if (!retainedSources.delete(tempFilePath))
+                await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
         }
     }
     async function run_ruby_file(params) {
@@ -1217,13 +1223,8 @@ int main() {
             throw new Error(`Ruby 文件不存在或路径错误: ${filePath}`);
         }
         const rubyFlags = params.ruby_flags || "";
-        const result = await executeTerminalCommand(`ruby ${rubyFlags} '${escapedPath}'`);
-        if (result.exitCode === 0 && !hasError(result.output)) {
-            return result.output.trim();
-        }
-        else {
-            throw new Error(`Ruby 文件执行失败:\n${result.output}`);
-        }
+        const sourcePath = await absoluteSourcePath(filePath);
+        return await executeSourceCommand(`ruby ${rubyFlags} '${escapedPath}'`, "ruby run", sourcePath, undefined, undefined, undefined, "ruby");
     }
     async function run_go(params) {
         const script = params.script;
@@ -1238,20 +1239,12 @@ int main() {
         try {
             await executeFromHome(`mkdir -p ${tempDirPath}`);
             await writeTextFile(tempFilePath, script);
-            const compileResult = await executeTerminalCommand(buildSubshellCommand(tempDirPath, `go build ${buildFlags} -o main main.go`));
-            if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-                throw new Error(`Go 代码编译失败:\n${compileResult.output}`);
-            }
-            const result = await executeInArtifactDirectory(`${tempDirPath}/main`, artifactRoot);
-            if (result.exitCode === 0 && !hasError(result.output)) {
-                return result.output.trim();
-            }
-            else {
-                throw new Error(`Go 代码执行失败:\n${result.output}`);
-            }
+            await executeSourceCommand(buildSubshellCommand(tempDirPath, `go build ${buildFlags} -o main main.go`), "go compile", tempFilePath, script, undefined, undefined, "go");
+            return await executeSourceCommand(`${tempDirPath}/main`, "go run", tempFilePath, script, artifactRoot, undefined, "go");
         }
         finally {
-            await executeFromHome(`rm -rf ${tempDirPath}`).catch(err => console.error(`删除临时目录失败: ${err.message}`));
+            if (!retainedSources.delete(tempFilePath))
+                await executeFromHome(`rm -rf ${tempDirPath}`).catch(err => console.error(`删除临时目录失败: ${err.message}`));
         }
     }
     async function run_go_file(params) {
@@ -1267,20 +1260,13 @@ int main() {
             throw new Error(`Go 文件不存在或路径错误: ${filePath}`);
         }
         const buildFlags = params.build_flags || "";
+        const sourcePath = await absoluteSourcePath(filePath);
         try {
-            const compileResult = await executeTerminalCommand(`go build ${buildFlags} -o '${escapedTempExecPath}' '${escapedPath}'`);
-            if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-                throw new Error(`Go 文件编译失败:\n${compileResult.output}`);
-            }
-            const result = await executeTerminalCommand(`'${escapedTempExecPath}'`);
-            if (result.exitCode === 0 && !hasError(result.output)) {
-                return result.output.trim();
-            }
-            else {
-                throw new Error(`Go 文件执行失败:\n${result.output}`);
-            }
+            await executeSourceCommand(`go build ${buildFlags} -o '${escapedTempExecPath}' '${escapedPath}'`, "go compile", sourcePath, undefined, undefined, undefined, "go");
+            return await executeSourceCommand(`'${escapedTempExecPath}'`, "go run", sourcePath, undefined, undefined, undefined, "go");
         }
         finally {
+            retainedSources.delete(sourcePath);
             await executeTerminalCommand(`rm -f '${escapedTempExecPath}'`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
         }
     }
@@ -1472,21 +1458,38 @@ edition = "2021"
         class SmokeEvent {
             constructor(type, init = {}) {
                 this.propagationStopped = false;
+                this.immediatePropagationStopped = false;
                 this.defaultPrevented = false;
                 this.type = type;
                 Object.assign(this, init);
             }
             preventDefault() { this.defaultPrevented = true; }
             stopPropagation() { this.propagationStopped = true; }
+            stopImmediatePropagation() { this.propagationStopped = true; this.immediatePropagationStopped = true; }
         }
         const eventTarget = () => {
             const listeners = new Map();
             return {
-                addEventListener(type, fn) { if (!listeners.has(type))
+                addEventListener(type, fn) { if (typeof fn !== "function" && !(fn && typeof fn.handleEvent === "function"))
+                    return; if (!listeners.has(type))
                     listeners.set(type, new Set()); listeners.get(type).add(fn); },
                 removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
-                dispatchEvent(event) { event.target ?? (event.target = this); event.currentTarget = this; for (const fn of [...(listeners.get(event.type) ?? [])])
-                    fn.call(this, event); return true; },
+                dispatchEvent(event) {
+                    event.target ?? (event.target = this);
+                    event.currentTarget = this;
+                    const handler = this["on" + event.type];
+                    if (typeof handler === "function" && handler.call(this, event) === false)
+                        event.preventDefault();
+                    for (const fn of [...(listeners.get(event.type) ?? [])]) {
+                        if (typeof fn === "function")
+                            fn.call(this, event);
+                        else
+                            fn.handleEvent(event);
+                        if (event.immediatePropagationStopped)
+                            break;
+                    }
+                    return !event.defaultPrevented;
+                },
             };
         };
         const basic = "save restore scale rotate translate transform setTransform resetTransform clearRect fillRect strokeRect beginPath closePath moveTo lineTo bezierCurveTo quadraticCurveTo arc arcTo ellipse rect fill stroke clip drawImage setLineDash";
@@ -1504,26 +1507,790 @@ edition = "2021"
             return new Proxy(state, { get(target, key) { if (key in target || typeof key === "symbol")
                     return target[key]; throw new Error(`Unsupported Canvas API: ${String(key)}`); }, set(target, key, value) { target[key] = value; return true; } });
         };
+        const camelCase = (name) => name.startsWith("--") ? name : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+        const splitCssTokens = (value) => {
+            const tokens = [];
+            let current = "", depth = 0, quote = "";
+            for (const char of String(value ?? "")) {
+                if (quote) {
+                    current += char;
+                    if (char === quote)
+                        quote = "";
+                    continue;
+                }
+                if (char === '"' || char === "'") {
+                    quote = char;
+                    current += char;
+                    continue;
+                }
+                if (char === "(")
+                    depth++;
+                else if (char === ")")
+                    depth = Math.max(0, depth - 1);
+                if (/\s/.test(char) && depth === 0) {
+                    if (current) {
+                        tokens.push(current);
+                        current = "";
+                    }
+                    continue;
+                }
+                current += char;
+            }
+            if (current)
+                tokens.push(current);
+            return tokens;
+        };
+        const parseDeclarations = (text) => {
+            const declarations = {};
+            const chunks = [];
+            let depth = 0, quote = "", start = 0;
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                if (quote) {
+                    if (char === "\\")
+                        i++;
+                    else if (char === quote)
+                        quote = "";
+                    continue;
+                }
+                if (char === '"' || char === "'") {
+                    quote = char;
+                    continue;
+                }
+                if (char === "(")
+                    depth++;
+                else if (char === ")")
+                    depth = Math.max(0, depth - 1);
+                else if (char === ";" && depth === 0) {
+                    chunks.push(text.slice(start, i));
+                    start = i + 1;
+                }
+            }
+            chunks.push(text.slice(start));
+            for (const chunk of chunks) {
+                const colon = chunk.indexOf(":");
+                if (colon <= 0)
+                    continue;
+                const name = chunk.slice(0, colon).trim().toLowerCase();
+                if (!name)
+                    continue;
+                const value = chunk.slice(colon + 1).trim().replace(/\s*!important\s*$/i, "");
+                if (name.startsWith("--"))
+                    declarations[name] = value;
+                else
+                    declarations[camelCase(name)] = value;
+            }
+            return declarations;
+        };
+        const splitSelectorList = (text) => {
+            const result = [];
+            let depth = 0, quote = "", start = 0;
+            for (let i = 0; i < text.length; i++) {
+                const char = text[i];
+                if (quote) {
+                    if (char === "\\")
+                        i++;
+                    else if (char === quote)
+                        quote = "";
+                    continue;
+                }
+                if (char === '"' || char === "'") {
+                    quote = char;
+                    continue;
+                }
+                if (char === "[" || char === "(")
+                    depth++;
+                else if (char === "]" || char === ")")
+                    depth = Math.max(0, depth - 1);
+                else if (char === "," && depth === 0) {
+                    result.push(text.slice(start, i).trim());
+                    start = i + 1;
+                }
+            }
+            result.push(text.slice(start).trim());
+            return result.filter(Boolean);
+        };
+        const parseCompoundSelector = (text) => {
+            const part = { tag: null, id: null, classes: [], attrs: [], pseudos: [] };
+            let i = 0;
+            if (text[i] === "*")
+                i++;
+            else if (/[a-zA-Z]/.test(text[i] ?? "")) {
+                const start = i;
+                while (i < text.length && /[\w-]/.test(text[i]))
+                    i++;
+                part.tag = text.slice(start, i).toLowerCase();
+            }
+            while (i < text.length) {
+                const char = text[i];
+                if (char === "#" || char === ".") {
+                    const start = ++i;
+                    while (i < text.length && /[\w-]/.test(text[i]))
+                        i++;
+                    const name = text.slice(start, i);
+                    if (!name)
+                        return null;
+                    if (char === "#") {
+                        if (part.id !== null)
+                            return null;
+                        part.id = name;
+                    }
+                    else
+                        part.classes.push(name);
+                }
+                else if (char === "[") {
+                    const end = text.indexOf("]", i + 1);
+                    if (end < 0)
+                        return null;
+                    const body = text.slice(i + 1, end).trim();
+                    const match = /^([\w:-]+)\s*(?:([~^$*|]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+)))?$/.exec(body);
+                    if (!match)
+                        return null;
+                    part.attrs.push({ name: match[1].toLowerCase(), op: match[2], value: match[3] ?? match[4] ?? match[5] });
+                    i = end + 1;
+                }
+                else if (char === ":") {
+                    i++;
+                    if (text[i] === ":")
+                        i++;
+                    const match = /^([\w-]+)(?:\(([^()]*)\))?/.exec(text.slice(i));
+                    if (!match)
+                        return null;
+                    part.pseudos.push(match[1].toLowerCase() + (match[2] !== undefined ? `(${match[2]})` : ""));
+                    i += match[0].length;
+                }
+                else
+                    return null;
+            }
+            return part;
+        };
+        const parseComplexSelector = (text) => {
+            const cleaned = text.trim().replace(/\s*([>+~])\s*/g, " $1 ");
+            if (!cleaned)
+                return null;
+            const parts = [];
+            let combinator = null;
+            for (const token of cleaned.split(/\s+/)) {
+                if (token === ">" || token === "+" || token === "~") {
+                    if (!parts.length)
+                        return null;
+                    combinator = token;
+                    continue;
+                }
+                const compound = parseCompoundSelector(token);
+                if (!compound)
+                    return null;
+                parts.push({ combinator: parts.length ? (combinator ?? " ") : null, compound });
+                combinator = null;
+            }
+            return parts.length ? parts : null;
+        };
+        const matchesCompound = (el, compound) => {
+            if (!el || !el.__tag)
+                return false;
+            if (compound.tag && compound.tag !== el.__tag)
+                return false;
+            if (compound.id !== null && el.id !== compound.id)
+                return false;
+            for (const name of compound.classes)
+                if (!el.classList.contains(name))
+                    return false;
+            for (const attr of compound.attrs) {
+                const actual = el.getAttribute(attr.name);
+                if (actual === null)
+                    return false;
+                if (!attr.op)
+                    continue;
+                const expected = attr.value ?? "";
+                if (attr.op === "=" && actual !== expected)
+                    return false;
+                if (attr.op === "~=" && !actual.split(/\s+/).includes(expected))
+                    return false;
+                if (attr.op === "^=" && !actual.startsWith(expected))
+                    return false;
+                if (attr.op === "$=" && !actual.endsWith(expected))
+                    return false;
+                if (attr.op === "*=" && !actual.includes(expected))
+                    return false;
+                if (attr.op === "|=" && actual !== expected && !actual.startsWith(expected + "-"))
+                    return false;
+            }
+            for (const pseudo of compound.pseudos) {
+                if (pseudo === "root") {
+                    if (el.__tag !== "html" || el.parentElement)
+                        return false;
+                }
+                else if (pseudo === "first-child") {
+                    if (!el.parentElement || el.parentElement.children[0] !== el)
+                        return false;
+                }
+                else if (pseudo === "last-child") {
+                    const siblings = el.parentElement?.children ?? [];
+                    if (siblings[siblings.length - 1] !== el)
+                        return false;
+                }
+                else if (pseudo === "only-child") {
+                    const siblings = el.parentElement?.children ?? [];
+                    if (siblings.length !== 1 || siblings[0] !== el)
+                        return false;
+                }
+                else if (pseudo === "empty") {
+                    if (el.children.length || textOf(el).length)
+                        return false;
+                }
+                else
+                    return false;
+            }
+            return true;
+        };
+        const matchesComplex = (el, parts, index) => {
+            if (!el || !el.__tag || !matchesCompound(el, parts[index].compound))
+                return false;
+            if (index === 0)
+                return true;
+            const combinator = parts[index].combinator;
+            if (combinator === ">")
+                return matchesComplex(el.parentElement, parts, index - 1);
+            if (combinator === " ") {
+                for (let parent = el.parentElement; parent && parent.__tag; parent = parent.parentElement)
+                    if (matchesComplex(parent, parts, index - 1))
+                        return true;
+                return false;
+            }
+            const siblings = el.parentElement?.children ?? [];
+            const position = siblings.indexOf(el);
+            if (combinator === "+")
+                return position > 0 && matchesComplex(siblings[position - 1], parts, index - 1);
+            if (combinator === "~") {
+                for (let i = position - 1; i >= 0; i--)
+                    if (matchesComplex(siblings[i], parts, index - 1))
+                        return true;
+                return false;
+            }
+            return false;
+        };
+        const parseSelectorList = (selector) => {
+            if (typeof selector !== "string" || !selector.trim())
+                throw new Error(`Unsupported DOM selector: ${String(selector)}`);
+            return splitSelectorList(selector).map(part => { const parsed = parseComplexSelector(part); if (!parsed)
+                throw new Error(`Unsupported DOM selector: ${selector}`); return parsed; });
+        };
+        let dispatchBubbling = noop;
         const elements = new Map();
-        const makeElement = (tag, id = "") => {
-            let text = "";
-            const element = Object.assign(eventTarget(), {
-                tagName: tag.toUpperCase(), id, style: {}, width, height, clientWidth: width, clientHeight: height,
-                getBoundingClientRect: () => ({ left: 0, top: 0, right: width, bottom: height, width, height }),
-                setPointerCapture: noop, releasePointerCapture: noop,
-                appendChild(child) { if (child.id)
-                    elements.set(child.id, child); return child; },
-                remove: noop,
+        let layoutRects = new Map();
+        let styleCache = new Map();
+        let layoutOrderList = [];
+        let layoutIndex = new Map();
+        let layoutReady = false;
+        function textOf(node) {
+            if (!node)
+                return "";
+            let value = node.__ownText ?? "";
+            for (const child of node.children ?? [])
+                if (child && child.__tag)
+                    value += textOf(child);
+            return value;
+        }
+        function removeFromParent(parent, child) {
+            const index = parent.__children.indexOf(child);
+            if (index >= 0)
+                parent.__children.splice(index, 1);
+            child.__parent = null;
+            return child;
+        }
+        const makeElement = (tag, id = "", attributes = {}) => {
+            const normalizedTag = String(tag).toLowerCase();
+            let ownText = "", classNameValue = "", elementId = id;
+            const attrs = new Map();
+            const childList = [];
+            const dataset = {};
+            const style = {};
+            const element = eventTarget();
+            Object.defineProperties(style, {
+                setProperty: { value(name, value) { const key = camelCase(String(name)); if (value === undefined || value === null || value === "")
+                        delete style[key];
+                    else
+                        style[key] = String(value).replace(/\s*!important\s*$/i, ""); } },
+                getPropertyValue: { value(name) { return style[camelCase(String(name))] ?? ""; } },
+                removeProperty: { value(name) { const key = camelCase(String(name)); const old = style[key]; delete style[key]; return old ?? ""; } },
+                cssText: {
+                    get() { return Object.keys(style).filter(key => typeof style[key] !== "function").map(key => `${key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase())}: ${style[key]}`).join("; "); },
+                    set(value) { for (const key of Object.keys(style))
+                        delete style[key]; Object.assign(style, parseDeclarations(String(value))); },
+                },
             });
-            Object.defineProperty(element, "textContent", { get: () => text, set: value => { text = String(value); record(text); } });
-            Object.defineProperty(element, "innerText", { get: () => text, set: value => { text = String(value); record(text); } });
-            if (tag === "canvas") {
-                const context = makeContext(element);
-                Object.defineProperty(element, "getContext", { value: kind => { if (kind !== "2d")
+            const setClassName = (value) => {
+                classNameValue = String(value ?? "").trim();
+                attrs.set("class", classNameValue);
+            };
+            const classList = {
+                get length() { return classNameValue.split(/\s+/).filter(Boolean).length; },
+                get value() { return classNameValue; },
+                set value(value) { setClassName(value); },
+                item(index) { return classNameValue.split(/\s+/).filter(Boolean)[index] ?? null; },
+                contains(name) { return classNameValue.split(/\s+/).filter(Boolean).includes(String(name)); },
+                add(...names) { const list = classNameValue.split(/\s+/).filter(Boolean); for (const name of names)
+                    for (const token of String(name).split(/\s+/).filter(Boolean))
+                        if (!list.includes(token))
+                            list.push(token); setClassName(list.join(" ")); },
+                remove(...names) { const removed = new Set(); for (const name of names)
+                    for (const token of String(name).split(/\s+/).filter(Boolean))
+                        removed.add(token); setClassName(classNameValue.split(/\s+/).filter(token => token && !removed.has(token)).join(" ")); },
+                toggle(name, force) { const has = classList.contains(name); const next = force === undefined ? !has : Boolean(force); if (next)
+                    classList.add(name);
+                else
+                    classList.remove(name); return next; },
+                replace(oldName, newName) { const list = classNameValue.split(/\s+/).filter(Boolean); const index = list.indexOf(String(oldName)); if (index < 0)
+                    return false; list[index] = String(newName); setClassName([...new Set(list)].join(" ")); return true; },
+                forEach(callback, thisArg) { classNameValue.split(/\s+/).filter(Boolean).forEach((token, index) => callback.call(thisArg, token, index, classList)); },
+                toString() { return classNameValue; },
+                [Symbol.iterator]() { return classNameValue.split(/\s+/).filter(Boolean)[Symbol.iterator](); },
+            };
+            const syncAttribute = (rawName, rawValue) => {
+                const name = String(rawName).toLowerCase();
+                const value = String(rawValue ?? "");
+                if (name === "id") {
+                    if (elementId && elements.get(elementId) === element)
+                        elements.delete(elementId);
+                    elementId = value;
+                    attrs.set("id", value);
+                    if (value)
+                        elements.set(value, element);
+                }
+                else if (name === "class")
+                    setClassName(value);
+                else if (name === "style") {
+                    for (const key of Object.keys(style))
+                        if (typeof style[key] !== "function")
+                            delete style[key];
+                    Object.assign(style, parseDeclarations(value));
+                    attrs.set("style", value);
+                }
+                else if (name.startsWith("data-")) {
+                    const key = name.slice(5).replace(/-([a-z])/g, (_, char) => char.toUpperCase());
+                    dataset[key] = value;
+                    attrs.set(name, value);
+                }
+                else
+                    attrs.set(name, value);
+                if (name === "hidden")
+                    element.hidden = true;
+                if (name === "disabled")
+                    element.disabled = true;
+            };
+            element.__tag = normalizedTag;
+            element.__parent = null;
+            element.__children = childList;
+            element.__ownText = "";
+            Object.defineProperty(element, "tagName", { get: () => normalizedTag.toUpperCase(), enumerable: true });
+            Object.defineProperty(element, "nodeName", { get: () => normalizedTag.toUpperCase(), enumerable: true });
+            Object.defineProperty(element, "id", { get: () => elementId, set: value => syncAttribute("id", value), enumerable: true });
+            Object.defineProperty(element, "className", { get: () => classNameValue, set: value => setClassName(value), enumerable: true });
+            Object.defineProperty(element, "parentNode", { get: () => element.__parent, enumerable: true });
+            Object.defineProperty(element, "parentElement", { get: () => element.__parent, enumerable: true });
+            Object.defineProperty(element, "children", { get: () => childList, enumerable: true });
+            Object.defineProperty(element, "childNodes", { get: () => childList, enumerable: true });
+            Object.defineProperty(element, "childElementCount", { get: () => childList.length, enumerable: true });
+            Object.defineProperty(element, "firstChild", { get: () => childList[0] ?? null, enumerable: true });
+            Object.defineProperty(element, "lastChild", { get: () => childList[childList.length - 1] ?? null, enumerable: true });
+            Object.defineProperty(element, "firstElementChild", { get: () => childList[0] ?? null, enumerable: true });
+            Object.defineProperty(element, "lastElementChild", { get: () => childList[childList.length - 1] ?? null, enumerable: true });
+            Object.defineProperty(element, "textContent", { get: () => textOf(element), set: value => { for (const child of [...childList])
+                    removeFromParent(element, child); ownText = String(value); element.__ownText = ownText; record(ownText); } });
+            Object.defineProperty(element, "innerText", { get: () => textOf(element), set: value => { for (const child of [...childList])
+                    removeFromParent(element, child); ownText = String(value); element.__ownText = ownText; record(ownText); } });
+            Object.defineProperty(element, "innerHTML", {
+                get: () => textOf(element),
+                set: value => {
+                    for (const child of [...childList])
+                        removeFromParent(element, child);
+                    ownText = "";
+                    element.__ownText = "";
+                    const source = String(value ?? "");
+                    if (/<[a-zA-Z!]/.test(source))
+                        parseHtmlInto(source, element);
+                    else {
+                        ownText = decodeEntities(source);
+                        element.__ownText = ownText;
+                        if (ownText)
+                            record(ownText);
+                    }
+                },
+            });
+            Object.assign(element, {
+                style, dataset, classList, hidden: false, disabled: false,
+                getAttribute(name) { const key = String(name).toLowerCase(); if (key === "id")
+                    return elementId || null; if (key === "class")
+                    return classNameValue || null; if (key === "style")
+                    return style.cssText || null; return attrs.has(key) ? attrs.get(key) : null; },
+                setAttribute(name, value) { syncAttribute(name, value); },
+                hasAttribute(name) { return element.getAttribute(name) !== null; },
+                removeAttribute(name) {
+                    const key = String(name).toLowerCase();
+                    attrs.delete(key);
+                    if (key === "id") {
+                        if (elementId && elements.get(elementId) === element)
+                            elements.delete(elementId);
+                        elementId = "";
+                    }
+                    else if (key === "class")
+                        setClassName("");
+                    else if (key === "style") {
+                        for (const prop of Object.keys(style))
+                            if (typeof style[prop] !== "function")
+                                delete style[prop];
+                    }
+                    else if (key.startsWith("data-"))
+                        delete dataset[key.slice(5).replace(/-([a-z])/g, (_, char) => char.toUpperCase())];
+                    else if (key === "hidden")
+                        element.hidden = false;
+                    else if (key === "disabled")
+                        element.disabled = false;
+                    layoutReady = false;
+                },
+                appendChild(child) {
+                    if (!child)
+                        return child;
+                    if (child.__parent)
+                        removeFromParent(child.__parent, child);
+                    child.__parent = element;
+                    childList.push(child);
+                    if (child.id)
+                        elements.set(child.id, child);
+                    layoutReady = false;
+                    return child;
+                },
+                append(...nodes) { for (const node of nodes) {
+                    if (typeof node === "string") {
+                        ownText += node;
+                        element.__ownText = ownText;
+                    }
+                    else
+                        element.appendChild(node);
+                } },
+                insertBefore(newNode, reference) {
+                    if (!reference)
+                        return element.appendChild(newNode);
+                    const index = childList.indexOf(reference);
+                    if (index < 0)
+                        return element.appendChild(newNode);
+                    if (newNode.__parent)
+                        removeFromParent(newNode.__parent, newNode);
+                    newNode.__parent = element;
+                    childList.splice(index, 0, newNode);
+                    if (newNode.id)
+                        elements.set(newNode.id, newNode);
+                    layoutReady = false;
+                    return newNode;
+                },
+                removeChild(child) { removeFromParent(element, child); layoutReady = false; return child; },
+                replaceChildren(...nodes) { for (const child of [...childList])
+                    removeFromParent(element, child); for (const node of nodes)
+                    element.appendChild(node); layoutReady = false; },
+                remove() { if (element.__parent)
+                    removeFromParent(element.__parent, element); layoutReady = false; },
+                contains(other) { for (let node = other; node; node = node.__parent)
+                    if (node === element)
+                        return true; return false; },
+                matches(selector) { return parseSelectorList(selector).some(parts => matchesComplex(element, parts, parts.length - 1)); },
+                closest(selector) { const list = parseSelectorList(selector); for (let node = element; node && node.__tag; node = node.__parent)
+                    if (list.some(parts => matchesComplex(node, parts, parts.length - 1)))
+                        return node; return null; },
+                querySelector(selector) { return queryAllElements(selector, element, true)[0] ?? null; },
+                querySelectorAll(selector) { return queryAllElements(selector, element, true); },
+                getBoundingClientRect() { const rect = layoutRectOf(element); return { x: rect.left, y: rect.top, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height, toJSON() { return { x: rect.left, y: rect.top, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }; } }; },
+                focus: noop, blur: noop, scrollIntoView: noop, animate: () => ({ finished: Promise.resolve(), cancel: noop }),
+                click() {
+                    const rect = layoutRectOf(element);
+                    const init = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, button: 0, buttons: 0, target: element };
+                    dispatchBubbling(element, new SmokeEvent("pointerdown", { ...init, buttons: 1 }));
+                    dispatchBubbling(element, new SmokeEvent("pointerup", init));
+                    dispatchBubbling(element, new SmokeEvent("click", init));
+                },
+            });
+            for (const [name, value] of Object.entries(attributes ?? {}))
+                syncAttribute(name, value);
+            const context = normalizedTag === "canvas" ? makeContext(element) : null;
+            if (context)
+                Object.defineProperty(element, "getContext", { value: (kind) => { if (kind !== "2d")
                         throw new Error(`Unsupported canvas context: ${kind}`); return context; } });
+            for (const property of ["clientWidth", "clientHeight", "offsetWidth", "offsetHeight", "scrollWidth", "scrollHeight"]) {
+                Object.defineProperty(element, property, { get: () => { const rect = layoutRectOf(element); return property.includes("Width") ? rect.width : rect.height; } });
             }
             return element;
         };
+        const cssRules = [];
+        function specificityOf(parts) {
+            let ids = 0, classes = 0, tags = 0;
+            for (const part of parts) {
+                const compound = part.compound;
+                if (compound.id !== null)
+                    ids++;
+                classes += compound.classes.length + compound.attrs.length + compound.pseudos.length;
+                if (compound.tag)
+                    tags++;
+            }
+            return [ids, classes, tags];
+        }
+        function mediaQueryMatches(query) {
+            return query.split(",").some(part => {
+                const lower = part.trim().toLowerCase();
+                if (!lower || /\bprint\b/.test(lower))
+                    return false;
+                const conditions = [...lower.matchAll(/\((min|max)-(width|height)\s*:\s*([^)]+)\)/g)];
+                if (!conditions.length)
+                    return /^(?:(?:only\s+)?(?:all|screen))$/.test(lower);
+                const unknown = lower.replace(/\((min|max)-(width|height)\s*:\s*[^)]+\)/g, "").replace(/\b(?:screen|all|only|and)\b/g, "").replace(/[\s,]/g, "");
+                if (unknown)
+                    return false;
+                for (const condition of conditions) {
+                    const kind = condition[1], dimension = condition[2], raw = condition[3].trim();
+                    const basis = dimension === "width" ? width : height;
+                    const value = parseLength(raw, basis);
+                    if (value === undefined)
+                        return false;
+                    if (kind === "min" && basis < value)
+                        return false;
+                    if (kind === "max" && basis > value)
+                        return false;
+                }
+                return true;
+            });
+        }
+        function parseCssSheet(text) {
+            const clean = text.replace(/\/\*[\s\S]*?\*\//g, "");
+            let i = 0;
+            while (i < clean.length) {
+                while (i < clean.length && /[\s;}]/.test(clean[i]))
+                    i++;
+                if (i >= clean.length)
+                    break;
+                const start = i;
+                let quote = "", depth = 0;
+                while (i < clean.length) {
+                    const char = clean[i];
+                    if (quote) {
+                        if (char === "\\")
+                            i++;
+                        else if (char === quote)
+                            quote = "";
+                        i++;
+                        continue;
+                    }
+                    if (char === '"' || char === "'") {
+                        quote = char;
+                        i++;
+                        continue;
+                    }
+                    if (char === "(")
+                        depth++;
+                    else if (char === ")")
+                        depth = Math.max(0, depth - 1);
+                    else if (depth === 0 && (char === "{" || char === ";"))
+                        break;
+                    i++;
+                }
+                if (i >= clean.length)
+                    break;
+                const prelude = clean.slice(start, i).trim();
+                if (clean[i] === ";") {
+                    i++;
+                    continue;
+                }
+                i++;
+                const bodyStart = i;
+                let nested = 1;
+                quote = "";
+                while (i < clean.length && nested > 0) {
+                    const char = clean[i];
+                    if (quote) {
+                        if (char === "\\")
+                            i++;
+                        else if (char === quote)
+                            quote = "";
+                        i++;
+                        continue;
+                    }
+                    if (char === '"' || char === "'") {
+                        quote = char;
+                        i++;
+                        continue;
+                    }
+                    if (char === "{")
+                        nested++;
+                    else if (char === "}") {
+                        nested--;
+                        if (nested === 0)
+                            break;
+                    }
+                    i++;
+                }
+                const body = clean.slice(bodyStart, i);
+                i++;
+                if (!prelude)
+                    continue;
+                if (prelude.startsWith("@")) {
+                    if (/^@media\b/i.test(prelude)) {
+                        if (mediaQueryMatches(prelude.replace(/^@media\b/i, "")))
+                            parseCssSheet(body);
+                    }
+                    else if (/^@(?:supports|layer)\b/i.test(prelude))
+                        parseCssSheet(body);
+                    continue;
+                }
+                const declarations = parseDeclarations(body);
+                if (!Object.keys(declarations).length)
+                    continue;
+                for (const selector of splitSelectorList(prelude)) {
+                    const parts = parseComplexSelector(selector);
+                    if (!parts)
+                        continue;
+                    let dynamic = false;
+                    for (const part of parts)
+                        for (const pseudo of part.compound.pseudos)
+                            if (!["root", "first-child", "last-child", "only-child", "empty"].includes(pseudo))
+                                dynamic = true;
+                    if (dynamic)
+                        continue;
+                    cssRules.push({ parts, declarations, specificity: specificityOf(parts), order: cssRules.length });
+                }
+            }
+        }
+        function decodeEntities(text) {
+            return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (match, code) => {
+                const lower = String(code).toLowerCase();
+                if (lower === "amp")
+                    return "&";
+                if (lower === "lt")
+                    return "<";
+                if (lower === "gt")
+                    return ">";
+                if (lower === "quot")
+                    return '"';
+                if (lower === "apos")
+                    return "'";
+                if (lower === "nbsp")
+                    return " ";
+                const numeric = lower.startsWith("#x") ? parseInt(lower.slice(2), 16) : parseInt(lower.slice(1), 10);
+                return Number.isFinite(numeric) ? String.fromCodePoint(numeric) : match;
+            });
+        }
+        function parseAttributes(raw) {
+            const result = {};
+            const pattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+            let match;
+            while ((match = pattern.exec(raw)))
+                result[match[1].toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? "");
+            return result;
+        }
+        const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+        function parseHtmlInto(source, root) {
+            const stack = [root];
+            const lower = source.toLowerCase();
+            let inHead = false, i = 0;
+            while (i < source.length) {
+                const lt = source.indexOf("<", i);
+                if (lt < 0) {
+                    appendOwnText(stack[stack.length - 1], decodeEntities(source.slice(i)));
+                    break;
+                }
+                if (lt > i)
+                    appendOwnText(stack[stack.length - 1], decodeEntities(source.slice(i, lt)));
+                if (source.startsWith("<!--", lt)) {
+                    const end = source.indexOf("-->", lt + 4);
+                    i = end < 0 ? source.length : end + 3;
+                    continue;
+                }
+                if (source[lt + 1] === "!" || source[lt + 1] === "?") {
+                    const end = source.indexOf(">", lt);
+                    i = end < 0 ? source.length : end + 1;
+                    continue;
+                }
+                let j = lt + 1, quote = "";
+                for (; j < source.length; j++) {
+                    const char = source[j];
+                    if (quote) {
+                        if (char === quote)
+                            quote = "";
+                    }
+                    else if (char === '"' || char === "'")
+                        quote = char;
+                    else if (char === ">")
+                        break;
+                }
+                if (j >= source.length)
+                    break;
+                const raw = source.slice(lt + 1, j).trim();
+                i = j + 1;
+                if (!raw)
+                    continue;
+                if (raw.startsWith("/")) {
+                    const tag = raw.slice(1).trim().toLowerCase().split(/\s+/)[0];
+                    if (tag === "head") {
+                        inHead = false;
+                        continue;
+                    }
+                    if (tag === "html" || tag === "body")
+                        continue;
+                    for (let k = stack.length - 1; k >= 1; k--)
+                        if (stack[k].__tag === tag) {
+                            stack.length = k;
+                            break;
+                        }
+                    continue;
+                }
+                const selfClosing = /\/\s*$/.test(raw);
+                const bodyRaw = selfClosing ? raw.replace(/\/\s*$/, "") : raw;
+                const match = /^([a-zA-Z][\w:-]*)([\s\S]*)$/.exec(bodyRaw);
+                if (!match)
+                    continue;
+                const tag = match[1].toLowerCase();
+                if (tag === "html") {
+                    if (root === body)
+                        for (const [name, value] of Object.entries(parseAttributes(match[2])))
+                            documentElement.setAttribute(name, value);
+                    continue;
+                }
+                if (tag === "head") {
+                    inHead = true;
+                    continue;
+                }
+                if (tag === "body") {
+                    if (root === body) {
+                        for (const [name, value] of Object.entries(parseAttributes(match[2])))
+                            body.setAttribute(name, value);
+                        stack.length = 1;
+                    }
+                    inHead = false;
+                    continue;
+                }
+                if (["script", "style", "title", "textarea", "noscript", "template"].includes(tag)) {
+                    const closeIndex = lower.indexOf("</" + tag, i);
+                    if (closeIndex >= 0) {
+                        const closeEnd = source.indexOf(">", closeIndex);
+                        i = closeEnd < 0 ? source.length : closeEnd + 1;
+                    }
+                    else
+                        i = source.length;
+                    continue;
+                }
+                if (inHead) {
+                    if (!voidTags.has(tag) && !selfClosing)
+                        stack.push({ __tag: tag, __ignore: true });
+                    continue;
+                }
+                const attributes = parseAttributes(match[2]);
+                const element = makeElement(tag, attributes.id ?? "", attributes);
+                stack[stack.length - 1].appendChild(element);
+                if (!voidTags.has(tag) && !selfClosing)
+                    stack.push(element);
+            }
+        }
+        function appendOwnText(element, text) {
+            if (!element || element.__ignore || !text)
+                return;
+            element.__ownText = (element.__ownText ?? "") + text;
+        }
         const scripts = [];
         const entry = fs.realpathSync(options.entry), root = path.dirname(entry);
         const html = fs.readFileSync(entry, "utf8");
@@ -1553,25 +2320,805 @@ edition = "2021"
             else
                 scripts.push({ code: match[2], filename: `${entry}:inline-${scripts.length + 1}` });
         }
-        // 不从脚本字符串中的 HTML 片段伪造 DOM。
+        // 不从脚本字符串中的 HTML 片段伪造 DOM；style 块仅作为样式表解析。
         const markup = html.replace(scriptPattern, "");
-        for (const match of markup.matchAll(/<(canvas|button|div|span|p)\b([^>]*)>/gi)) {
-            const id = attr(match[2], "id");
-            const element = makeElement(match[1].toLowerCase(), id);
-            if (id)
-                elements.set(id, element);
-            if (match[1].toLowerCase() === "canvas" && !elements.has("__canvas"))
-                elements.set("__canvas", element);
+        for (const match of markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi))
+            parseCssSheet(match[1]);
+        cssRules.sort((a, b) => a.specificity[0] - b.specificity[0] || a.specificity[1] - b.specificity[1] || a.specificity[2] - b.specificity[2] || a.order - b.order);
+        const documentElement = makeElement("html");
+        const head = makeElement("head");
+        const body = makeElement("body");
+        documentElement.appendChild(head);
+        documentElement.appendChild(body);
+        parseHtmlInto(markup, body);
+        const firstCanvas = queryAllElements("canvas")[0];
+        if (firstCanvas)
+            elements.set("__canvas", firstCanvas);
+        function queryAllElements(selector, root = documentElement, descendantsOnly = false) {
+            const partsList = parseSelectorList(selector);
+            const found = [];
+            const visit = (node) => {
+                for (const child of node.children ?? []) {
+                    if (!child || !child.__tag)
+                        continue;
+                    if (partsList.some(parts => matchesComplex(child, parts, parts.length - 1)))
+                        found.push(child);
+                    visit(child);
+                }
+            };
+            if (!descendantsOnly && partsList.some(parts => matchesComplex(root, parts, parts.length - 1)))
+                found.push(root);
+            visit(root);
+            return found;
         }
-        const select = selector => selector === "canvas" ? elements.get("__canvas") : selector.startsWith("#") ? elements.get(selector.slice(1)) : (() => { throw new Error(`Unsupported DOM selector: ${selector}`); })();
+        function select(selector) {
+            if (typeof selector !== "string" || !selector.trim())
+                throw new Error(`Unsupported DOM selector: ${String(selector)}`);
+            const trimmed = selector.trim();
+            if (/^#[\w-]+$/.test(trimmed))
+                return elements.get(trimmed.slice(1)) ?? null;
+            return queryAllElements(trimmed)[0] ?? null;
+        }
         const document = Object.assign(eventTarget(), {
-            body: makeElement("body"), documentElement: makeElement("html"), readyState: "complete", hidden: false,
-            getElementById: id => elements.get(id) ?? null,
-            querySelector: selector => select(selector) ?? null,
-            querySelectorAll: selector => { const value = select(selector); return value ? [value] : []; },
-            createElement: tag => { if (!["canvas", "div", "span", "button"].includes(tag))
-                throw new Error(`Unsupported DOM element: ${tag}`); return makeElement(tag); },
+            body, documentElement, head, readyState: "complete", hidden: false,
+            getElementById: (id) => elements.get(String(id)) ?? null,
+            querySelector: (selector) => select(selector) ?? null,
+            querySelectorAll: (selector) => queryAllElements(selector),
+            getElementsByTagName: (tag) => queryAllElements(tag),
+            getElementsByClassName: (name) => queryAllElements(String(name).split(/\s+/).filter(Boolean).map(token => "." + token).join("")),
+            createElement: (tag) => {
+                const normalized = String(tag).toLowerCase();
+                if (!["canvas", "div", "span", "button", "p", "section", "main", "header", "footer", "nav", "ul", "ol", "li", "label", "input", "textarea", "select", "option", "a", "img", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "em", "small", "table", "tr", "td", "th", "tbody", "form", "br", "hr", "dialog", "progress"].includes(normalized))
+                    throw new Error(`Unsupported DOM element: ${tag}`);
+                return makeElement(normalized);
+            },
         });
+        const viewportRect = makeRect(0, 0, width, height);
+        const inlineTags = new Set(["span", "a", "label", "strong", "em", "small", "b", "i", "code"]);
+        function makeRect(left, top, w, h) {
+            const safeWidth = Number.isFinite(w) ? Math.max(0, w) : 0;
+            const safeHeight = Number.isFinite(h) ? Math.max(0, h) : 0;
+            return { left, top, width: safeWidth, height: safeHeight, right: left + safeWidth, bottom: top + safeHeight };
+        }
+        function resolveStyle(el) {
+            if (!el)
+                return {};
+            if (styleCache.has(el))
+                return styleCache.get(el);
+            const style = {};
+            const parentStyle = el.parentElement ? resolveStyle(el.parentElement) : null;
+            if (parentStyle)
+                for (const key of Object.keys(parentStyle))
+                    if (key.startsWith("--"))
+                        style[key] = parentStyle[key];
+            const localVars = {};
+            for (const rule of cssRules)
+                if (matchesComplex(el, rule.parts, rule.parts.length - 1)) {
+                    for (const [key, value] of Object.entries(rule.declarations)) {
+                        if (key.startsWith("--"))
+                            localVars[key] = String(value);
+                        else
+                            style[key] = value;
+                    }
+                }
+            const inlineStyle = el.style ?? {};
+            for (const key of Object.keys(inlineStyle)) {
+                const value = inlineStyle[key];
+                if (typeof value === "function")
+                    continue;
+                if (key.startsWith("--"))
+                    localVars[key] = String(value);
+                else
+                    style[key] = String(value);
+            }
+            Object.assign(style, localVars);
+            const vars = {};
+            for (const key of Object.keys(style))
+                if (key.startsWith("--"))
+                    vars[key] = String(style[key]);
+            const resolveVars = (value, depth = 0) => {
+                if (depth > 8 || !value.includes("var("))
+                    return value;
+                const replaced = value.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g, (whole, name, fallback) => vars[name] !== undefined ? vars[name] : fallback !== undefined ? String(fallback).trim() : whole);
+                return replaced === value ? value : resolveVars(replaced, depth + 1);
+            };
+            for (const key of Object.keys(style))
+                if (!key.startsWith("--") && typeof style[key] === "string" && style[key].includes("var("))
+                    style[key] = resolveVars(style[key]);
+            styleCache.set(el, style);
+            return style;
+        }
+        function boxSides(style, prefix) {
+            const tokens = splitCssTokens(style[prefix]);
+            const values = [tokens[0], tokens[0], tokens[0], tokens[0]];
+            if (tokens.length === 2) {
+                values[1] = tokens[1];
+                values[3] = tokens[1];
+            }
+            else if (tokens.length === 3) {
+                values[1] = tokens[1];
+                values[2] = tokens[2];
+                values[3] = tokens[1];
+            }
+            else if (tokens.length >= 4) {
+                values[0] = tokens[0];
+                values[1] = tokens[1];
+                values[2] = tokens[2];
+                values[3] = tokens[3];
+            }
+            const sides = { top: values[0], right: values[1], bottom: values[2], left: values[3] };
+            for (const side of ["top", "right", "bottom", "left"]) {
+                const key = `${prefix}${side[0].toUpperCase()}${side.slice(1)}`;
+                if (style[key] !== undefined)
+                    sides[side] = style[key];
+            }
+            return sides;
+        }
+        function parseLength(value, basis, horizontal = true) {
+            if (value === undefined || value === null)
+                return undefined;
+            const text = String(value).trim();
+            if (!text)
+                return undefined;
+            const lower = text.toLowerCase();
+            if (["auto", "none", "normal", "initial", "inherit", "unset", "content"].includes(lower))
+                return undefined;
+            const match = /^([+-]?(?:\d+\.?\d*|\.\d+))(px|%|vw|vh|dvw|dvh|svw|svh|lvw|lvh|vmin|vmax|em|rem)?$/.exec(lower);
+            if (match) {
+                const number = parseFloat(match[1]);
+                switch (match[2] ?? "px") {
+                    case "px": return number;
+                    case "%": return number === 0 ? 0 : basis === undefined || basis === null ? undefined : basis * number / 100;
+                    case "vw":
+                    case "dvw":
+                    case "svw":
+                    case "lvw": return width * number / 100;
+                    case "vh":
+                    case "dvh":
+                    case "svh":
+                    case "lvh": return height * number / 100;
+                    case "vmin": return Math.min(width, height) * number / 100;
+                    case "vmax": return Math.max(width, height) * number / 100;
+                    case "em":
+                    case "rem": return number * 16;
+                }
+            }
+            const calc = /^calc\(([\s\S]*)\)$/.exec(text);
+            if (calc)
+                return evalCalc(calc[1], basis);
+            return undefined;
+        }
+        function evalCalc(expression, basis) {
+            const tokens = [];
+            let i = 0;
+            while (i < expression.length) {
+                const char = expression[i];
+                if (/\s/.test(char)) {
+                    i++;
+                    continue;
+                }
+                if (char === "(" || char === ")" || char === "*" || char === "/") {
+                    tokens.push(char);
+                    i++;
+                    continue;
+                }
+                if (char === "+" || char === "-") {
+                    const previous = tokens[tokens.length - 1];
+                    const unary = tokens.length === 0 || previous === "(" || previous === "+" || previous === "-" || previous === "*" || previous === "/";
+                    if (unary) {
+                        const match = /^[+-](?:\d+\.?\d*|\.\d+)(?:[a-z%]+)?/i.exec(expression.slice(i));
+                        if (match) {
+                            tokens.push(match[0]);
+                            i += match[0].length;
+                            continue;
+                        }
+                    }
+                    tokens.push(char);
+                    i++;
+                    continue;
+                }
+                const match = /^(?:\d+\.?\d*|\.\d+)(?:[a-z%]+)?/i.exec(expression.slice(i));
+                if (!match)
+                    return undefined;
+                tokens.push(match[0]);
+                i += match[0].length;
+            }
+            let position = 0;
+            const parseAdd = () => {
+                let current = parseMul();
+                if (current === undefined)
+                    return undefined;
+                while (tokens[position] === "+" || tokens[position] === "-") {
+                    const operator = tokens[position++];
+                    const next = parseMul();
+                    if (next === undefined)
+                        return undefined;
+                    current = operator === "+" ? current + next : current - next;
+                }
+                return current;
+            };
+            const parseMul = () => {
+                let current = parsePrimary();
+                if (current === undefined)
+                    return undefined;
+                while (tokens[position] === "*" || tokens[position] === "/") {
+                    const operator = tokens[position++];
+                    const next = parsePrimary();
+                    if (next === undefined)
+                        return undefined;
+                    current = operator === "*" ? current * next : current / next;
+                }
+                return current;
+            };
+            const parsePrimary = () => {
+                const token = tokens[position++];
+                if (token === undefined)
+                    return undefined;
+                if (token === "(") {
+                    const value = parseAdd();
+                    if (tokens[position] !== ")")
+                        return undefined;
+                    position++;
+                    return value;
+                }
+                if (typeof token !== "string" || ["+", "-", "*", "/", ")"].includes(token))
+                    return undefined;
+                return parseLength(token, basis);
+            };
+            const result = parseAdd();
+            return position === tokens.length ? result : undefined;
+        }
+        function resolveMargins(style, basis) {
+            const sides = boxSides(style, "margin");
+            const result = { top: 0, right: 0, bottom: 0, left: 0, autoTop: false, autoRight: false, autoBottom: false, autoLeft: false };
+            for (const side of ["top", "right", "bottom", "left"]) {
+                const raw = sides[side];
+                if (raw === "auto") {
+                    result["auto" + side[0].toUpperCase() + side.slice(1)] = true;
+                    continue;
+                }
+                const parsed = parseLength(raw, basis);
+                if (parsed !== undefined)
+                    result[side] = parsed;
+            }
+            return result;
+        }
+        function resolvePadding(style, basis) {
+            const sides = boxSides(style, "padding");
+            return { top: parseLength(sides.top, basis) ?? 0, right: parseLength(sides.right, basis) ?? 0, bottom: parseLength(sides.bottom, basis) ?? 0, left: parseLength(sides.left, basis) ?? 0 };
+        }
+        function applyTranslation(rect, transform) {
+            if (!transform || typeof transform !== "string" || transform === "none")
+                return;
+            const pattern = /(translate(?:3d|x|y)?)\(([^)]*)\)/gi;
+            let match;
+            while ((match = pattern.exec(transform))) {
+                const fn = match[1].toLowerCase();
+                const args = splitCssTokens(match[2].replace(/,/g, " "));
+                if (!args.length)
+                    continue;
+                let dx = 0, dy = 0;
+                if (fn === "translatex")
+                    dx = parseLength(args[0], rect.width) ?? 0;
+                else if (fn === "translatey")
+                    dy = parseLength(args[0], rect.height) ?? 0;
+                else {
+                    dx = parseLength(args[0], rect.width) ?? 0;
+                    if (args.length > 1)
+                        dy = parseLength(args[1], rect.height) ?? 0;
+                }
+                rect.left += dx;
+                rect.right += dx;
+                rect.top += dy;
+                rect.bottom += dy;
+            }
+        }
+        function ensureLayout() {
+            layoutRects = new Map();
+            styleCache = new Map();
+            layoutOrderList = [];
+            layoutIndex = new Map();
+            layoutElement(document.documentElement, { viewportRect, positionedCb: viewportRect, x: 0, y: 0, availWidth: width, availHeight: height });
+        }
+        function layoutRectOf(el) {
+            ensureLayout();
+            return layoutRects.get(el) ?? makeRect(0, 0, 0, 0);
+        }
+        function shiftLayoutTree(el, dy) {
+            const rect = layoutRects.get(el);
+            if (!rect)
+                return;
+            rect.top += dy;
+            rect.bottom += dy;
+            for (const child of el.children ?? [])
+                if (child && child.__tag && layoutRects.has(child))
+                    shiftLayoutTree(child, dy);
+        }
+        function hitTest(x, y) {
+            ensureLayout();
+            const candidates = [];
+            for (const el of layoutOrderList) {
+                if (!el || el === document.documentElement || el === document.body)
+                    continue;
+                if (["script", "style", "head", "meta", "link", "title"].includes(el.__tag))
+                    continue;
+                const rect = layoutRects.get(el);
+                if (!rect || rect.width <= 0 || rect.height <= 0)
+                    continue;
+                const style = resolveStyle(el);
+                if (String(style.visibility ?? "").toLowerCase() === "hidden" || String(style.pointerEvents ?? "").toLowerCase() === "none")
+                    continue;
+                if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
+                    continue;
+                const position = String(style.position ?? "static").toLowerCase();
+                const rawZ = style.zIndex !== undefined ? parseFloat(style.zIndex) : NaN;
+                const z = Number.isFinite(rawZ) ? rawZ : (position !== "static" ? 1 : 0);
+                const order = layoutIndex.get(el) ?? 0;
+                candidates.push({ el, z, order });
+            }
+            const isAncestor = (ancestor, node) => { for (let parent = node?.parentElement; parent; parent = parent.parentElement)
+                if (parent === ancestor)
+                    return true; return false; };
+            let best = null, bestZ = -Infinity, bestOrder = -1;
+            for (const candidate of candidates) {
+                if (candidates.some(other => other !== candidate && isAncestor(candidate.el, other.el)))
+                    continue;
+                if (candidate.z > bestZ || (candidate.z === bestZ && candidate.order > bestOrder)) {
+                    best = candidate.el;
+                    bestZ = candidate.z;
+                    bestOrder = candidate.order;
+                }
+            }
+            return best;
+        }
+        function readInset(style, side, container) {
+            const raw = style[side] !== undefined ? style[side] : boxSides(style, "inset")[side];
+            if (raw === undefined || raw === null || raw === "auto")
+                return undefined;
+            const horizontal = side === "left" || side === "right";
+            return parseLength(raw, horizontal ? container.width : container.height, horizontal);
+        }
+        function layoutElement(el, input) {
+            if (!el || !el.__tag)
+                return null;
+            const tag = el.__tag;
+            if (["script", "style", "head", "meta", "link", "title", "base", "noscript", "template"].includes(tag))
+                return null;
+            const style = resolveStyle(el);
+            const display = String(style.display ?? "").toLowerCase();
+            if (display === "none") {
+                const hiddenRect = makeRect(input.x ?? 0, input.y ?? 0, 0, 0);
+                layoutRects.set(el, hiddenRect);
+                return hiddenRect;
+            }
+            const viewport = input.viewportRect;
+            const position = String(style.position ?? "static").toLowerCase();
+            const isAbs = position === "absolute" || position === "fixed";
+            const isRel = position === "relative" || position === "sticky";
+            const availW = input.availWidth;
+            const availH = input.availHeight;
+            const container = position === "fixed" ? viewport : position === "absolute" ? (input.positionedCb ?? viewport) : null;
+            const margins = resolveMargins(style, isAbs ? container.width : (availW ?? viewport.width));
+            const leftOffset = isAbs ? readInset(style, "left", container) : undefined;
+            const rightOffset = isAbs ? readInset(style, "right", container) : undefined;
+            const topOffset = isAbs ? readInset(style, "top", container) : undefined;
+            const bottomOffset = isAbs ? readInset(style, "bottom", container) : undefined;
+            const paddings = resolvePadding(style, availW ?? viewport.width);
+            const fontSize = parseLength(style.fontSize, 16) ?? 14;
+            let width;
+            if (input.forcedWidth !== undefined)
+                width = Math.max(0, input.forcedWidth);
+            else {
+                const parsedWidth = style.width !== undefined && style.width !== "auto" ? parseLength(style.width, isAbs ? container.width : availW) : undefined;
+                if (parsedWidth !== undefined)
+                    width = parsedWidth;
+                else if (isAbs && leftOffset !== undefined && rightOffset !== undefined)
+                    width = Math.max(0, container.width - leftOffset - rightOffset - (margins.autoLeft ? 0 : margins.left) - (margins.autoRight ? 0 : margins.right));
+                else if (tag === "button") {
+                    const padX = (paddings.left || paddings.right) ? paddings.left + paddings.right : 24;
+                    width = textOf(el).trim().length * fontSize + padX;
+                }
+                else if (tag === "canvas") {
+                    const attrWidth = Number(el.getAttribute("width"));
+                    width = Number.isFinite(attrWidth) && attrWidth > 0 ? attrWidth : (availW ?? viewport.width);
+                }
+                else if (inlineTags.has(tag))
+                    width = textOf(el).trim().length * fontSize + paddings.left + paddings.right;
+                else if (tag === "html")
+                    width = availW ?? viewport.width;
+                else if (tag === "body")
+                    width = Math.max(0, (availW ?? viewport.width) - margins.left - margins.right);
+                else if (isAbs)
+                    width = Math.max(0, (availW ?? container.width) - margins.left - margins.right);
+                else
+                    width = Math.max(0, (availW ?? container.width) - margins.left - margins.right);
+            }
+            if (style.minWidth !== undefined) {
+                const min = parseLength(style.minWidth, availW ?? viewport.width);
+                if (min !== undefined)
+                    width = Math.max(width ?? 0, min);
+            }
+            if (style.maxWidth !== undefined && style.maxWidth !== "none") {
+                const max = parseLength(style.maxWidth, availW ?? viewport.width);
+                if (max !== undefined && width !== undefined)
+                    width = Math.min(width, max);
+            }
+            let height;
+            if (input.forcedHeight !== undefined)
+                height = Math.max(0, input.forcedHeight);
+            else {
+                const parsedHeight = style.height !== undefined && style.height !== "auto" ? parseLength(style.height, isAbs ? container.height : availH, false) : undefined;
+                if (parsedHeight !== undefined)
+                    height = parsedHeight;
+                else if (isAbs && topOffset !== undefined && bottomOffset !== undefined)
+                    height = Math.max(0, container.height - topOffset - bottomOffset - (margins.autoTop ? 0 : margins.top) - (margins.autoBottom ? 0 : margins.bottom));
+                else if (tag === "canvas") {
+                    const attrHeight = Number(el.getAttribute("height"));
+                    height = Number.isFinite(attrHeight) && attrHeight > 0 ? attrHeight : (availH ?? viewport.height);
+                }
+                else if (tag === "html")
+                    height = viewport.height;
+                else if (tag === "body")
+                    height = availH ?? viewport.height;
+                else if (tag === "button" || inlineTags.has(tag))
+                    height = fontSize * 1.4 + ((paddings.top || paddings.bottom) ? paddings.top + paddings.bottom : 8);
+                else
+                    height = undefined;
+            }
+            if (style.minHeight !== undefined) {
+                const min = parseLength(style.minHeight, availH ?? container?.height ?? viewport.height, false);
+                if (min !== undefined)
+                    height = Math.max(height ?? 0, min);
+            }
+            if (style.maxHeight !== undefined && style.maxHeight !== "none") {
+                const max = parseLength(style.maxHeight, availH ?? container?.height ?? viewport.height, false);
+                if (max !== undefined && height !== undefined)
+                    height = Math.min(height, max);
+            }
+            let x, y;
+            const flowX = input.x ?? 0, flowY = input.y ?? 0;
+            if (isAbs) {
+                if (leftOffset !== undefined)
+                    x = container.left + leftOffset + (margins.autoLeft ? 0 : margins.left);
+                else if (rightOffset !== undefined)
+                    x = container.right - rightOffset - (width ?? 0) - (margins.autoRight ? 0 : margins.right);
+                else
+                    x = flowX;
+                if (leftOffset !== undefined && rightOffset !== undefined) {
+                    const fixedLeft = margins.autoLeft ? 0 : margins.left, fixedRight = margins.autoRight ? 0 : margins.right;
+                    const free = container.width - leftOffset - rightOffset - (width ?? 0) - fixedLeft - fixedRight;
+                    if (margins.autoLeft || margins.autoRight) {
+                        if (free > 0) {
+                            if (margins.autoLeft && margins.autoRight)
+                                x = container.left + leftOffset + fixedLeft + free / 2;
+                            else if (margins.autoLeft)
+                                x = container.left + leftOffset + fixedLeft + free;
+                            else
+                                x = container.left + leftOffset + fixedLeft;
+                        }
+                        else
+                            x = container.left + leftOffset + fixedLeft;
+                    }
+                    else if (width !== undefined)
+                        x = container.left + leftOffset + fixedLeft;
+                }
+                if (topOffset !== undefined)
+                    y = container.top + topOffset + (margins.autoTop ? 0 : margins.top);
+                else if (bottomOffset !== undefined)
+                    y = container.bottom - bottomOffset - (height ?? 0) - (margins.autoBottom ? 0 : margins.bottom);
+                else
+                    y = flowY;
+                if (topOffset !== undefined && bottomOffset !== undefined && height !== undefined) {
+                    const fixedTop = margins.autoTop ? 0 : margins.top, fixedBottom = margins.autoBottom ? 0 : margins.bottom;
+                    const free = container.height - topOffset - bottomOffset - height - fixedTop - fixedBottom;
+                    if (margins.autoTop || margins.autoBottom) {
+                        if (free > 0) {
+                            if (margins.autoTop && margins.autoBottom)
+                                y = container.top + topOffset + fixedTop + free / 2;
+                            else if (margins.autoTop)
+                                y = container.top + topOffset + fixedTop + free;
+                            else
+                                y = container.top + topOffset + fixedTop;
+                        }
+                        else
+                            y = container.top + topOffset + fixedTop;
+                    }
+                }
+            }
+            else if (input.place) {
+                x = input.place.x;
+                y = input.place.y;
+            }
+            else {
+                if (margins.autoLeft && margins.autoRight && width !== undefined && availW !== undefined)
+                    x = flowX + Math.max(0, (availW - width) / 2);
+                else
+                    x = flowX + margins.left;
+                y = flowY + margins.top;
+                if (isRel) {
+                    const positionValue = (key, basisValue) => {
+                        const raw = style[key];
+                        if (raw === undefined || raw === "auto")
+                            return undefined;
+                        return parseLength(raw, basisValue);
+                    };
+                    const relLeft = positionValue("left", availW ?? viewport.width);
+                    const relRight = positionValue("right", availW ?? viewport.width);
+                    const relTop = positionValue("top", availH ?? viewport.height);
+                    const relBottom = positionValue("bottom", availH ?? viewport.height);
+                    if (relLeft !== undefined)
+                        x += relLeft;
+                    else if (relRight !== undefined)
+                        x -= relRight;
+                    if (relTop !== undefined)
+                        y += relTop;
+                    else if (relBottom !== undefined)
+                        y -= relBottom;
+                }
+            }
+            const rect = makeRect(x, y, width ?? 0, height ?? 0);
+            applyTranslation(rect, style.transform);
+            const definiteHeight = height !== undefined;
+            layoutRects.set(el, rect);
+            if (!layoutIndex.has(el)) {
+                layoutIndex.set(el, layoutOrderList.length);
+                layoutOrderList.push(el);
+            }
+            const isCanvas = tag === "canvas";
+            const padding = resolvePadding(style, rect.width);
+            const contentLeft = rect.left + padding.left;
+            const contentTop = rect.top + padding.top;
+            const contentWidth = Math.max(0, rect.width - padding.left - padding.right);
+            const contentHeight = definiteHeight ? Math.max(0, rect.height - padding.top - padding.bottom) : undefined;
+            const ownPositionedCb = position !== "static" ? rect : input.positionedCb;
+            const flowChildren = [], positionedChildren = [];
+            if (!isCanvas && Array.isArray(el.children)) {
+                for (const child of el.children) {
+                    if (!child || !child.__tag)
+                        continue;
+                    if (["script", "style", "head", "meta", "link", "title"].includes(child.__tag))
+                        continue;
+                    const childStyle = resolveStyle(child);
+                    const childDisplay = String(childStyle.display ?? "").toLowerCase();
+                    if (childDisplay === "none") {
+                        layoutRects.set(child, makeRect(0, 0, 0, 0));
+                        continue;
+                    }
+                    const childPosition = String(childStyle.position ?? "static").toLowerCase();
+                    if (childPosition === "absolute" || childPosition === "fixed")
+                        positionedChildren.push(child);
+                    else
+                        flowChildren.push(child);
+                }
+            }
+            let contentBottom = contentTop;
+            if (!isCanvas && flowChildren.length) {
+                const isFlex = ["flex", "inline-flex", "grid", "inline-grid"].includes(display);
+                if (isFlex)
+                    contentBottom = layoutFlexChildren(style, flowChildren, contentLeft, contentTop, contentWidth, contentHeight, ownPositionedCb, viewport);
+                else {
+                    let cursor = contentTop;
+                    for (const child of flowChildren) {
+                        const childMargins = resolveMargins(resolveStyle(child), contentWidth);
+                        const childRect = layoutElement(child, { viewportRect: viewport, positionedCb: ownPositionedCb, x: contentLeft, y: cursor, availWidth: contentWidth, availHeight: contentHeight });
+                        if (childRect)
+                            cursor = childRect.bottom + childMargins.bottom;
+                    }
+                    contentBottom = cursor;
+                }
+            }
+            if (!definiteHeight && !isCanvas) {
+                const automatic = Math.max(0, contentBottom - contentTop + padding.top + padding.bottom);
+                const textHeight = textOf(el).trim() ? fontSize * 1.4 + padding.top + padding.bottom : padding.top + padding.bottom;
+                rect.height = Math.max(automatic, textHeight);
+                rect.bottom = rect.top + rect.height;
+            }
+            for (const child of positionedChildren) {
+                layoutElement(child, { viewportRect: viewport, positionedCb: ownPositionedCb, x: contentLeft, y: contentTop, availWidth: contentWidth, availHeight: Math.max(0, rect.height - padding.top - padding.bottom) });
+            }
+            if (isAbs && topOffset === undefined && bottomOffset !== undefined && height === undefined) {
+                // bottom 定位且高度为 auto：布局完子节点才能得到真实高度，随后把整棵子树贴到底边。
+                shiftLayoutTree(el, -rect.height);
+            }
+            return rect;
+        }
+        function layoutFlexChildren(parentStyle, children, contentLeft, contentTop, contentWidth, contentHeight, positionedCb, viewport) {
+            const direction = String(parentStyle.flexDirection ?? "row").toLowerCase();
+            const isColumn = !direction.startsWith("row");
+            const reverse = direction.endsWith("-reverse");
+            const ordered = reverse ? [...children].reverse() : [...children];
+            const gapTokens = splitCssTokens(parentStyle.gap);
+            let mainGap = 0;
+            if (isColumn)
+                mainGap = parseLength(parentStyle.rowGap ?? gapTokens[0], contentHeight ?? contentWidth) ?? 0;
+            else
+                mainGap = parseLength(parentStyle.columnGap ?? gapTokens[1] ?? gapTokens[0], contentWidth) ?? 0;
+            const alignItems = String(parentStyle.alignItems ?? "stretch").toLowerCase();
+            const justify = String(parentStyle.justifyContent ?? "flex-start").toLowerCase();
+            const mainSize = isColumn ? contentHeight : contentWidth;
+            const items = [];
+            for (const child of ordered) {
+                const childStyle = resolveStyle(child);
+                const margins = resolveMargins(childStyle, contentWidth);
+                let grow = 0, shrink = 1, basis = childStyle.flexBasis;
+                const flexRaw = String(childStyle.flex ?? "").trim().toLowerCase();
+                if (flexRaw) {
+                    if (flexRaw === "none") {
+                        grow = 0;
+                        shrink = 0;
+                        basis = "auto";
+                    }
+                    else if (flexRaw === "auto") {
+                        grow = 1;
+                        shrink = 1;
+                        basis = "auto";
+                    }
+                    else if (flexRaw !== "initial") {
+                        const parts = flexRaw.split(/\s+/);
+                        const growValue = parseFloat(parts[0]);
+                        if (Number.isFinite(growValue))
+                            grow = growValue;
+                        shrink = 1;
+                        basis = "0%";
+                        if (parts.length >= 2) {
+                            if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(parts[1])) {
+                                shrink = parseFloat(parts[1]);
+                                basis = parts[2] ?? "0%";
+                            }
+                            else
+                                basis = parts[1];
+                        }
+                    }
+                }
+                if (childStyle.flexGrow !== undefined) {
+                    const value = parseFloat(childStyle.flexGrow);
+                    if (Number.isFinite(value))
+                        grow = value;
+                }
+                if (childStyle.flexShrink !== undefined) {
+                    const value = parseFloat(childStyle.flexShrink);
+                    if (Number.isFinite(value))
+                        shrink = value;
+                }
+                if (childStyle.flexBasis !== undefined)
+                    basis = childStyle.flexBasis;
+                const natural = layoutElement(child, { viewportRect: viewport, positionedCb, x: contentLeft, y: contentTop, availWidth: contentWidth, availHeight: contentHeight }) ?? makeRect(contentLeft, contentTop, 0, 0);
+                let baseMain = isColumn ? natural.height : natural.width;
+                if (basis !== undefined && basis !== "auto" && basis !== "content") {
+                    const parsedBasis = parseLength(basis, mainSize ?? (isColumn ? viewport.height : contentWidth), !isColumn);
+                    if (parsedBasis !== undefined)
+                        baseMain = parsedBasis;
+                }
+                items.push({
+                    child, childStyle, margins, grow, shrink, baseMain, finalMain: baseMain,
+                    autoMainStart: isColumn ? margins.autoTop : margins.autoLeft,
+                    autoMainEnd: isColumn ? margins.autoBottom : margins.autoRight,
+                    marginStart: isColumn ? margins.top : margins.left,
+                    marginEnd: isColumn ? margins.bottom : margins.right,
+                    naturalWidth: natural.width, naturalHeight: natural.height,
+                    autoStartShare: 0, autoEndShare: 0,
+                });
+            }
+            let remainingFree = 0;
+            if (mainSize !== undefined) {
+                const total = items.reduce((sum, item) => sum + item.baseMain + item.marginStart + item.marginEnd, 0) + mainGap * Math.max(0, items.length - 1);
+                remainingFree = mainSize - total;
+            }
+            const initialFree = remainingFree;
+            if (remainingFree > 0) {
+                const slots = items.reduce((sum, item) => sum + (item.autoMainStart ? 1 : 0) + (item.autoMainEnd ? 1 : 0), 0);
+                if (slots > 0) {
+                    const share = remainingFree / slots;
+                    for (const item of items) {
+                        if (item.autoMainStart) {
+                            item.autoStartShare = share;
+                            remainingFree -= share;
+                        }
+                        if (item.autoMainEnd) {
+                            item.autoEndShare = share;
+                            remainingFree -= share;
+                        }
+                    }
+                }
+            }
+            if (remainingFree > 0) {
+                const totalGrow = items.reduce((sum, item) => sum + item.grow, 0);
+                if (totalGrow > 0)
+                    for (const item of items)
+                        item.finalMain += remainingFree * item.grow / totalGrow;
+            }
+            else if (remainingFree < 0) {
+                const totalShrink = items.reduce((sum, item) => sum + item.shrink * item.baseMain, 0);
+                if (totalShrink > 0) {
+                    const deficit = -remainingFree;
+                    for (const item of items)
+                        item.finalMain = Math.max(0, item.baseMain - deficit * item.shrink * item.baseMain / totalShrink);
+                }
+            }
+            let justifyOffset = 0, justifyGap = 0;
+            if (mainSize !== undefined && initialFree > 0) {
+                const leftover = mainSize - items.reduce((sum, item) => sum + item.finalMain + item.marginStart + item.marginEnd + item.autoStartShare + item.autoEndShare, 0) - mainGap * Math.max(0, items.length - 1);
+                if (leftover > 0) {
+                    if (justify === "center")
+                        justifyOffset = leftover / 2;
+                    else if (justify === "flex-end" || justify === "end" || justify === "right")
+                        justifyOffset = leftover;
+                    else if (justify === "space-between" && items.length > 1)
+                        justifyGap = leftover / (items.length - 1);
+                    else if (justify === "space-around" && items.length > 0) {
+                        justifyGap = leftover / items.length;
+                        justifyOffset = justifyGap / 2;
+                    }
+                    else if (justify === "space-evenly" && items.length > 0) {
+                        justifyGap = leftover / (items.length + 1);
+                        justifyOffset = justifyGap;
+                    }
+                }
+            }
+            let cursor = (isColumn ? contentTop : contentLeft) + justifyOffset;
+            let maxBottom = contentTop;
+            for (const item of items) {
+                const child = item.child, childStyle = item.childStyle, margins = item.margins;
+                const alignSelf = String(childStyle.alignSelf ?? "").toLowerCase();
+                const align = alignSelf && alignSelf !== "auto" ? alignSelf : alignItems;
+                const mainStart = cursor + item.marginStart + item.autoStartShare;
+                const mainEnd = mainStart + item.finalMain + item.marginEnd + item.autoEndShare;
+                cursor = mainEnd + mainGap + justifyGap;
+                if (isColumn) {
+                    maxBottom = Math.max(maxBottom, mainEnd);
+                    const explicitWidth = childStyle.width !== undefined && childStyle.width !== "auto" ? parseLength(childStyle.width, contentWidth) : undefined;
+                    const stretch = align === "stretch";
+                    let childWidth;
+                    if (explicitWidth !== undefined)
+                        childWidth = explicitWidth;
+                    else if (stretch)
+                        childWidth = Math.max(0, contentWidth - margins.left - margins.right);
+                    else if (child.__tag === "canvas")
+                        childWidth = Math.max(0, contentWidth - margins.left - margins.right);
+                    else
+                        childWidth = item.naturalWidth;
+                    let childLeft;
+                    if (margins.autoLeft && margins.autoRight)
+                        childLeft = contentLeft + (contentWidth - childWidth) / 2;
+                    else if (margins.autoLeft)
+                        childLeft = contentLeft + contentWidth - margins.right - childWidth;
+                    else if (margins.autoRight)
+                        childLeft = contentLeft + margins.left;
+                    else if (align === "center")
+                        childLeft = contentLeft + margins.left + (contentWidth - margins.left - margins.right - childWidth) / 2;
+                    else if (align === "flex-end" || align === "end" || align === "right")
+                        childLeft = contentLeft + contentWidth - margins.right - childWidth;
+                    else
+                        childLeft = contentLeft + margins.left;
+                    layoutElement(child, { viewportRect: viewport, positionedCb, place: { x: childLeft, y: mainStart }, forcedWidth: childWidth, forcedHeight: Math.max(0, item.finalMain), availWidth: contentWidth, availHeight: contentHeight });
+                }
+                else {
+                    const explicitHeight = childStyle.height !== undefined && childStyle.height !== "auto" ? parseLength(childStyle.height, contentHeight, false) : undefined;
+                    const stretch = align === "stretch";
+                    let childHeight;
+                    if (explicitHeight !== undefined)
+                        childHeight = explicitHeight;
+                    else if (stretch && contentHeight !== undefined)
+                        childHeight = Math.max(0, contentHeight - margins.top - margins.bottom);
+                    else
+                        childHeight = item.naturalHeight;
+                    let childTop;
+                    if (margins.autoTop && margins.autoBottom && contentHeight !== undefined)
+                        childTop = contentTop + (contentHeight - childHeight) / 2;
+                    else if (margins.autoTop && contentHeight !== undefined)
+                        childTop = contentTop + contentHeight - margins.bottom - childHeight;
+                    else if (align === "center" && contentHeight !== undefined)
+                        childTop = contentTop + margins.top + (contentHeight - margins.top - margins.bottom - childHeight) / 2;
+                    else if ((align === "flex-end" || align === "end" || align === "bottom") && contentHeight !== undefined)
+                        childTop = contentTop + contentHeight - margins.bottom - childHeight;
+                    else
+                        childTop = contentTop + margins.top;
+                    maxBottom = Math.max(maxBottom, childTop + childHeight + margins.bottom);
+                    layoutElement(child, { viewportRect: viewport, positionedCb, place: { x: mainStart, y: childTop }, forcedWidth: Math.max(0, item.finalMain), forcedHeight: childHeight, availWidth: contentWidth, availHeight: contentHeight });
+                }
+            }
+            return maxBottom;
+        }
         const storage = new Map();
         const math = Object.create(Math);
         math.random = () => { random ^= random << 13; random ^= random >>> 17; random ^= random << 5; return (random >>> 0) / 4294967296; };
@@ -1582,6 +3129,7 @@ edition = "2021"
             innerWidth: width, innerHeight: height, devicePixelRatio: 1,
             navigator: { userAgent: "Kiyori Canvas smoke simulation", maxTouchPoints: 1 },
             PointerEvent: SmokeEvent, MouseEvent: SmokeEvent, Event: SmokeEvent,
+            getComputedStyle: element => ({ ...resolveStyle(element) }),
             performance: { now: () => now }, Date: class extends Date {
                 constructor(...args) { super(args.length ? args[0] : now); }
                 static now() { return now; }
@@ -1593,16 +3141,15 @@ edition = "2021"
             setInterval: (fn, delay = 0) => timer(fn, delay, true), clearInterval: id => timers.delete(id),
             __step: () => {
                 for (const click of clicks.filter(click => (click.frame ?? 0) === frame)) {
-                    const target = click.selector ? select(click.selector) : elements.get("__canvas") ?? document.body;
+                    const target = click.selector ? select(click.selector) : hitTest(click.x, click.y) ?? elements.get("__canvas") ?? document.body;
                     if (!target)
                         throw new Error("Click target not found");
+                    const rect = layoutRectOf(target);
+                    const clientX = click.x ?? rect.left + rect.width / 2;
+                    const clientY = click.y ?? rect.top + rect.height / 2;
                     for (const type of ["pointerdown", "pointerup", "click"]) {
-                        const event = new SmokeEvent(type, { clientX: click.x, clientY: click.y, pointerId: 1, button: 0, buttons: type === "pointerdown" ? 1 : 0, target });
-                        target.dispatchEvent(event);
-                        if (!event.propagationStopped)
-                            document.dispatchEvent(event);
-                        if (!event.propagationStopped)
-                            sandbox.dispatchEvent(event);
+                        const event = new SmokeEvent(type, { clientX, clientY, pointerId: 1, button: 0, buttons: type === "pointerdown" ? 1 : 0, target });
+                        dispatchBubbling(target, event);
                     }
                 }
                 let tasks = 0;
@@ -1625,6 +3172,16 @@ edition = "2021"
             },
         });
         Object.assign(sandbox, { window: sandbox, self: sandbox });
+        document.defaultView = sandbox;
+        dispatchBubbling = (target, event) => {
+            target.dispatchEvent(event);
+            for (let node = target.parentElement; node && !event.propagationStopped; node = node.parentElement)
+                node.dispatchEvent(event);
+            if (!event.propagationStopped && target !== document)
+                document.dispatchEvent(event);
+            if (!event.propagationStopped && target !== sandbox)
+                sandbox.dispatchEvent(event);
+        };
         const context = vm.createContext(sandbox, { microtaskMode: "afterEvaluate" });
         const started = Date.now();
         try {
@@ -1648,7 +3205,7 @@ edition = "2021"
         const result = { ok: crashes.length === 0 && missing.length === 0 && framesRun === frames,
             mode: "canvas-simulation", framesRun, observed, missing, crashes,
             renderedText: [...rendered], logPath: options.logPath,
-            limitations: "Trusted local classic JS only; simulated DOM/Canvas/timers, no pixels/layout/network/audio/modules. Not a browser or security sandbox; verify screenshot and real interaction separately." };
+            limitations: "Trusted local classic JS only; simulated DOM/Canvas/timers with minimal static CSS layout/hit-testing (not a full layout engine), no pixels/network/audio/modules. Not a browser or security sandbox; verify screenshot and real interaction separately." };
         fs.mkdirSync(path.dirname(options.logPath), { recursive: true });
         fs.writeFileSync(options.logPath, JSON.stringify({ ...result, logs }, null, 2), "utf8");
         console.log(JSON.stringify(result));
@@ -1669,20 +3226,39 @@ edition = "2021"
         for (const words of [params.watch, params.expect])
             if (words !== undefined && (!Array.isArray(words) || words.length > 40 || words.some(word => typeof word !== "string" || !word || word.length > 200)))
                 throw new Error("watch/expect must contain at most 40 nonempty strings (200 characters each)");
-        if (params.clicks !== undefined && (!Array.isArray(params.clicks) || params.clicks.length > 100 || params.clicks.some(click => !click || !Number.isFinite(click.x) || !Number.isFinite(click.y) || !Number.isInteger(click.frame ?? 0) || (click.frame ?? 0) < 0 || (click.frame ?? 0) >= frames || (click.selector !== undefined && (typeof click.selector !== "string" || click.selector.length > 200)))))
-            throw new Error("Invalid clicks; at most 100 scheduled finite coordinates within frame range");
+        if (params.clicks !== undefined) {
+            const clickHint = "each click requires a nonempty selector or finite CSS x and y coordinates (or both)";
+            if (!Array.isArray(params.clicks) || params.clicks.length > 100)
+                throw new Error(`Invalid clicks: at most 100 scheduled clicks within frame range; ${clickHint}`);
+            for (const click of params.clicks) {
+                if (!click || typeof click !== "object" || Array.isArray(click))
+                    throw new Error(`Invalid click: ${clickHint}`);
+                const hasX = click.x !== undefined, hasY = click.y !== undefined;
+                if (hasX !== hasY)
+                    throw new Error(`Invalid click coordinates: CSS x and y must be provided together (missing ${hasX ? "y" : "x"}); alternatively provide selector alone`);
+                if (hasX && (typeof click.x !== "number" || typeof click.y !== "number" || !Number.isFinite(click.x) || !Number.isFinite(click.y)))
+                    throw new Error("Invalid click coordinates: CSS x and y must be finite numbers; alternatively provide selector alone");
+                const hasSelector = click.selector !== undefined;
+                if (hasSelector && (typeof click.selector !== "string" || !click.selector.trim() || click.selector.length > 200))
+                    throw new Error("Invalid click selector: use a nonempty selector up to 200 characters, or x/y coordinates alone");
+                if (!hasSelector && !(hasX && hasY))
+                    throw new Error(`Invalid clicks: ${clickHint}`);
+                if (!Number.isInteger(click.frame ?? 0) || (click.frame ?? 0) < 0 || (click.frame ?? 0) >= frames)
+                    throw new Error("Invalid click frame: frame must be an integer within range for selector and x/y clicks");
+            }
+        }
         const logPath = `${resolveArtifactRoot()}/code-runner/smoke-${createTempToken("webapp")}.json`;
         const output = await run_javascript_node({ script: `(${webappSmokeRuntime.toString()})(${JSON.stringify({ ...params, frames, logPath })});` });
-        return JSON.parse(output);
+        return JSON.parse(output.output.trim());
     }
     function wrap(func) {
         return async (params) => {
             try {
                 const result = await func(params);
-                if (result && typeof result === "object" && "stdout_path" in result) {
-                    const { output, ...execution } = result;
+                if (result && typeof result === "object" && "exit_code" in result) {
+                    const { output, data, ...execution } = result;
                     // data 保留旧调用者的成功文本；独立 stdout/stderr 已足够，不再重复附送混合 output。
-                    complete({ success: true, data: output.trim(), ...execution });
+                    complete({ success: true, data: data !== undefined ? data : String(output ?? "").trim(), ...execution });
                     return;
                 }
                 complete({

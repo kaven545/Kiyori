@@ -236,14 +236,18 @@ SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie
   后台软件离屏路径使用 WebView 当前可见视口坐标；`View.draw` 已体现页面滚动，裁剪只能按目标区域偏移，不能再次减去滚动量。
   `browser:resize` 等待主线程时遇到标签、文档或布局失效，必须还原原始状态错误并保留页面诊断语义。
   返回 `path/width/height/bytes/mimeType/captureMethod`，用 `read_file(path, direct_image=true)` 看图。
-  单色采样只作提示，不能证明页面完成渲染。后台动画可能暂停，Canvas 首帧宜同步绘制。
+  单色采样只作提示，不能证明页面完成渲染。`backgroundRenderWarning` 仅用于真正单帧且采样为单色的
+  后台锚点捕获；多帧拼接的合成图混合了不同块或滚动位置，不再据合成图采样误报空帧。后台动画可能暂停，
+  Canvas 首帧宜同步绘制。
   默认目标沿用本次 Android 工作区/产物根的 `browser/`；相对名称原子分配，显式绝对名称
   保留覆盖语义。`selector` 捕获滚入视口后的可见部分，不能与 `fullPage` 合用。
   整页保持视口滚动拼接，返回 `fullPageStitched=true` 并恢复本次仍持有的滚动。
   整页和窗口分块合计最多 64 次帧复制，输出最多 1600 万像素。结果的 `frameCopies` 为实际复制次数，
   `viewportStitched` 表示单个视口内发生拼接，`viewportWidthPx/viewportHeightPx` 是实际 WebView 像素，
   后台硬件捕获另有 `windowWidthPx/windowHeightPx`。指定布局时另报 `clientWidthCss/clientHeightCss`、
-  `innerWidthCss/innerHeightCss` 和可用的 `visualWidthCss/visualHeightCss`。
+  `innerWidthCss/innerHeightCss` 和可用的 `visualWidthCss/visualHeightCss`；`visual*Css` 与其它
+  CSS 字段一样统一取整为整数 CSS px，resize 与 screenshot 共用同一 metrics owner。visualViewport
+  反映真实可见区域，可能因后台锚点窗口被显示高度或 insets 裁小而小于 client/inner；不得为对齐字段强行改成布局尺寸。
   多帧结果附带 `timing` 提示，动画或 sticky/fixed 元素不具有时间一致性。
   捕获序列总限时 45 秒、单帧/PixelCopy 10 秒；取消后由迟到回调释放尚在写入的 Bitmap。
   原生 SDK `browserTakeScreenshot({structured:true})` 返回同一 JSON 元数据，兼容入口仍可返回 Markdown。

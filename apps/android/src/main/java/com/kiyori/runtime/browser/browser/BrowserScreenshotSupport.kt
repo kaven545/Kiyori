@@ -140,7 +140,12 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                 anchor?.close()
             }
             val captured = requireNotNull(bitmap)
-            val uniformBlankWarning = useBackgroundAnchor && BrowserSurfaceCapture.isLikelyUniformBlank(captured)
+            val renderWarning = backgroundRenderWarning(
+                backgroundAnchor = useBackgroundAnchor,
+                frameCopies = copies,
+                // 多帧拼接后的合成图不是单帧样本；仅在真正单帧时对捕获帧本身采样。
+                uniformBlankFrame = copies == 1 && BrowserSurfaceCapture.isLikelyUniformBlank(captured),
+            )
             withContext(Dispatchers.IO) {
                 val png = type == "png"
                 val output = resolveBrowserOutputFile(filename, "page", if (png) "png" else "jpg", chatId)
@@ -174,9 +179,7 @@ internal suspend fun StandardBrowserSessionTools.takeScreenshot(
                         }
                         .put("hint", "Inspect with read_file(path, direct_image=true)")
                         .apply {
-                            if (uniformBlankWarning) {
-                                put("backgroundRenderWarning", "Uniform background frame. This is not visual verification. Check canvas readiness and document visibility. Background animation frames may pause. Inspect in foreground if needed.")
-                            }
+                            renderWarning?.let { put("backgroundRenderWarning", it) }
                         }
                 } catch (error: Exception) {
                     if ((filename.isNullOrBlank() || !File(filename).isAbsolute) && !output.delete()) {

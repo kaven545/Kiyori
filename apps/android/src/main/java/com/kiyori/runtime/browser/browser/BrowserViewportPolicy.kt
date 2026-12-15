@@ -13,8 +13,8 @@ internal data class BrowserViewportMetrics(
     val innerHeight: Int,
     val clientWidth: Int,
     val clientHeight: Int,
-    val visualWidth: Double? = null,
-    val visualHeight: Double? = null,
+    val visualWidth: Int? = null,
+    val visualHeight: Int? = null,
 ) {
     fun describe(): String = buildString {
         append("${clientWidth}x$clientHeight client / ${innerWidth}x$innerHeight inner")
@@ -23,6 +23,30 @@ internal data class BrowserViewportMetrics(
 }
 
 internal object BrowserViewportPolicy {
+    /**
+     * 脚本原始测量到共享 metrics 的唯一入口。visualViewport 宽高在浏览器实现里是小数，
+     * resize 文案与 screenshot 元数据都消费这份 metrics，因此在所有者这里统一成整数 CSS px。
+     */
+    fun viewportMetrics(
+        innerWidth: Int,
+        innerHeight: Int,
+        clientWidth: Int,
+        clientHeight: Int,
+        visualWidth: Double? = null,
+        visualHeight: Double? = null,
+    ): BrowserViewportMetrics =
+        BrowserViewportMetrics(
+            innerWidth = innerWidth,
+            innerHeight = innerHeight,
+            clientWidth = clientWidth,
+            clientHeight = clientHeight,
+            visualWidth = integerCssPixels(visualWidth),
+            visualHeight = integerCssPixels(visualHeight),
+        )
+
+    private fun integerCssPixels(value: Double?): Int? =
+        value?.takeIf { it.isFinite() && it > 0.0 }?.roundToInt()?.takeIf { it > 0 }
+
     fun requestedSize(width: Int, height: Int): BrowserViewportSize {
         require(width > 0 && height > 0) {
             "Browser viewport width and height must be positive"

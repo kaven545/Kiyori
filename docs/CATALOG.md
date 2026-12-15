@@ -902,6 +902,12 @@
 | --- | --- |
 | [index.md](TODO/toolbox_refinement/index.md) | 工具箱 UI 与功能完善 |
 
+## docs/TODO/toolchain_r3_fixes
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/toolchain_r3_fixes/index.md) | 第 3 轮工具链缺陷修复 |
+
 ## docs/TODO/toolpkg_assemblyscript_wasm
 
 | 文档 | 用途或标题 |

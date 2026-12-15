@@ -158,4 +158,5 @@ OpenAI 搜索使用自己的包配置，不自动沿用当前聊天模型的端�
 Python 代码运行器接受原始源码，无需手动做 Shell 引号转义；`run_python` 与 `run_python_file`
 按非交互方式运行，标准输入为 EOF，输出默认无缓冲。需要 `input()` 人工输入或交互式解释器时，
 请使用可见终端与 `terminal_input`；`python_flags` 用于 `-O`、`-W`、`-X` 等解释器选项，
-不接受 `-i`、`-c`、`-m` 或 Shell 命令片段。
+不接受 `-i`、`-c`、`-m` 或 Shell 命令片段。`run_python` 可用可选 `cwd` 指定已存在的 Linux 绝对目录；
+省略时仍在本次产物根下的 `code-runner` 运行，相对输出位置保持兼容。

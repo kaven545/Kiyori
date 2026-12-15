@@ -83,6 +83,42 @@ class LocalManagedFileActionsTest {
         }
     }
 
+    @Test fun readFileDigestReportsNonAndroidEnvironmentSeparatelyFromInvalidArguments(): Unit =
+        kotlinx.coroutines.runBlocking {
+            val args = listOf("path" to "/storage/emulated/0/Download/report.pdf", "environment" to "android", "digest_only" to "sha256")
+            fun tool(parameters: List<Pair<String, String>>) = com.ai.assistance.operit.data.model.AITool("read_file",
+                parameters.map { com.ai.assistance.operit.data.model.ToolParameter(it.first, it.second) })
+            val unusedRoot: () -> String = { error("Rejected digest requests must fail before resolving the Android root") }
+            for (environment in listOf("linux", "ssh", "root", "repo:test", "network:smb", "")) {
+                val request = tool(args - args[1] + ("environment" to environment))
+                assertTrue(com.kiyori.runtime.tools.digestEnvironmentError(request)!!.contains("only supported"))
+                val result = com.kiyori.runtime.tools.readArtifactDigest(request, unusedRoot)
+                assertFalse(result.success)
+                val error = result.error!!
+                assertTrue(error.contains("only supported"))
+                assertTrue(error.contains("Android"))
+                assertFalse(error.startsWith("Supply only an absolute normalized path"))
+            }
+            // 缺少 environment、缺少 path、多余参数、非法摘要或非规范路径仍沿用原通用错误。
+            val missingEnvironment = tool(args - args[1])
+            assertNull(com.kiyori.runtime.tools.digestEnvironmentError(missingEnvironment))
+            for (invalid in listOf(
+                missingEnvironment,
+                tool(args.drop(1)),
+                tool(args.dropLast(1)),
+                tool(args + ("intent" to "send")),
+                tool(args.dropLast(1) + ("digest_only" to "md5")),
+                tool(args.dropLast(1) + ("digest_only" to "0".repeat(63))),
+                tool(args.drop(1) + ("path" to "/storage/../private")),
+            )) {
+                assertNull(com.kiyori.runtime.tools.digestEnvironmentError(invalid))
+                val result = com.kiyori.runtime.tools.readArtifactDigest(invalid, unusedRoot)
+                assertFalse(result.success)
+                assertTrue(result.error!!.startsWith("Supply only an absolute normalized path, environment=android"))
+            }
+            assertNull(com.kiyori.runtime.tools.digestEnvironmentError(tool(args)))
+        }
+
     @Test fun artifactDigestReadsBoundedBytesAndNeverPublishesChangedOrCancelledContent() {
         val folder = Files.createDirectory(root.resolve("output"))
         val file = Files.write(folder.resolve("report"), ByteArray(150000) { it.toByte() })
@@ -271,6 +307,108 @@ class LocalManagedFileActionsTest {
         Files.createSymbolicLink(source.resolve("link"), external)
         assertThrows(IllegalArgumentException::class.java) { inspectManagedTree(source) }
         assertArrayEquals(byteArrayOf(9), Files.readAllBytes(external))
+    }
+    @Test fun `ZIP tool default exclusions only match generated names and bytecode files`() {
+        for (path in listOf("__pycache__", "a/__pycache__", "node_modules", "a/node_modules/pkg/x.js",
+            ".git", "a/.git/logs/HEAD", ".pytest_cache", "a/.hg/hgrc", "a/.svn/entries")) {
+            assertTrue(path, isZipToolDefaultExcluded(path, true))
+            assertTrue(path, isZipToolDefaultExcluded(path, false))
+        }
+        assertTrue(isZipToolDefaultExcluded("src/cache.pyc", false))
+        assertTrue(isZipToolDefaultExcluded("cache.pyc", false))
+        assertFalse(isZipToolDefaultExcluded("", true))
+        assertFalse(isZipToolDefaultExcluded("src/cache.pyc", true))
+        for (path in listOf(".hidden/source.py", ".github/workflows/ci.yml", ".env.example",
+            "src/my__pycache__/x.py", "src/node_modules_backup/x.js", "src/cache.pyc.bak", "src/build.py")) {
+            assertFalse(path, isZipToolDefaultExcluded(path, false))
+        }
+    }
+
+    @Test fun `ZIP tool default exclusions skip generated trees while explicit zip keeps them`() {
+        val source = Files.createDirectory(root.resolve("project"))
+        val contents = mapOf(
+            "src/app.py" to "print('keep')",
+            ".hidden/source.py" to "hidden source",
+            ".github/workflows/ci.yml" to "name: ci",
+            ".env.example" to "TOKEN=example",
+            "README.txt" to "readme",
+            ".gitignore" to "artifacts/",
+            "__pycache__/app.cpython-311.pyc" to "cache",
+            "src/cache.pyc" to "bytecode",
+            "node_modules/pkg/index.js" to "dependency",
+            ".git/logs/HEAD" to "git history",
+            ".pytest_cache/v/cache/state" to "pytest",
+            ".hg/hgrc" to "mercurial",
+            ".svn/entries" to "subversion",
+        )
+        contents.forEach { (relative, text) ->
+            val path = source.resolve(relative)
+            Files.createDirectories(path.parent)
+            Files.writeString(path, text)
+        }
+        // Windows 的目录时间戳可能在最后一次子项写入后延迟落盘；先固定目录时间再开始受管快照。
+        val stableTimestamp = java.nio.file.attribute.FileTime.fromMillis(1_700_000_000_000L)
+        source.toFile().walkTopDown().filter { it.isDirectory }.forEach { Files.setLastModifiedTime(it.toPath(), stableTimestamp) }
+        fun archiveNames(name: String): Set<String> = ZipFile(root.resolve(name).toFile()).use { zip ->
+            zip.entries().asSequence().map { it.name }.toSet()
+        }
+
+        val complete = root.resolve("complete.zip")
+        zipManagedEntries(listOf(source), complete, commit)
+        val all = archiveNames("complete.zip")
+        for (expected in listOf("project/.git/logs/HEAD", "project/node_modules/pkg/index.js", "project/src/cache.pyc",
+            "project/__pycache__/app.cpython-311.pyc", "project/.pytest_cache/v/cache/state", "project/.hg/hgrc",
+            "project/.svn/entries")) {
+            assertTrue("missing $expected from explicit caller archive", expected in all)
+        }
+
+        // 被排除目录中的链接不应让工具入口扫描失败；压缩期间被排除项的增减也不影响受管快照。
+        val external = Files.writeString(root.resolve("external.txt"), "outside")
+        Files.createSymbolicLink(source.resolve("node_modules/pkg/link.txt"), external)
+        Files.createSymbolicLink(source.resolve("__pycache__/link.pyc"), external)
+        val includedEntries = inspectManagedTreeFiltered(source, ::isZipToolDefaultExcluded).entries.size
+        var activeChecks = 0
+        var mutatedExcludedTree = false
+        val filtered = root.resolve("filtered.zip")
+        zipManagedEntries(
+            listOf(source),
+            filtered,
+            commit,
+            checkActive = {
+                activeChecks++
+                if (activeChecks == includedEntries + 1) {
+                    Files.writeString(source.resolve("node_modules/new.js"), "created during zip")
+                    Files.writeString(source.resolve("__pycache__/late.pyc"), "created during zip")
+                    Files.delete(source.resolve("node_modules/pkg/index.js"))
+                    mutatedExcludedTree = true
+                }
+            },
+            exclude = ::isZipToolDefaultExcluded,
+        )
+        assertTrue("excluded tree was not mutated during compression", mutatedExcludedTree)
+        val kept = archiveNames("filtered.zip")
+        for (expected in listOf("project/src/app.py", "project/.hidden/source.py", "project/.github/workflows/ci.yml",
+            "project/.env.example", "project/README.txt", "project/.gitignore")) {
+            assertTrue("missing $expected in $kept", expected in kept)
+        }
+        for (excluded in listOf("__pycache__", ".pyc", "node_modules", ".git/", ".pytest_cache", ".hg/", ".svn/")) {
+            assertTrue("unexpected $excluded in $kept", kept.none { it.contains(excluded) })
+        }
+
+        val explicitBytecode = Files.writeString(root.resolve("explicit.pyc"), "explicit source")
+        val explicitArchive = root.resolve("explicit.zip")
+        zipManagedEntries(listOf(explicitBytecode), explicitArchive, commit, exclude = ::isZipToolDefaultExcluded)
+        assertEquals(setOf("explicit.pyc"), archiveNames("explicit.zip"))
+    }
+
+    @Test fun `ZIP tool descriptions document default exclusions`() {
+        for (categories in listOf(com.kiyori.runtime.config.SystemToolPrompts.getAllCategoriesCn(),
+            com.kiyori.runtime.config.SystemToolPrompts.getAllCategoriesEn())) {
+            val description = categories.flatMap { it.tools }.single { it.name == "zip_files" }.description
+            for (term in listOf("__pycache__", "*.pyc", ".git", "node_modules", ".pytest_cache", ".hg", ".svn")) {
+                assertTrue("$term missing from: $description", description.contains(term))
+            }
+        }
     }
     @Test fun `SHA256 is content hash and cancelled inspection stops`() {
         val source = Files.write(root.resolve("abc"), "abc".toByteArray())

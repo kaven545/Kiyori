@@ -202,6 +202,7 @@ export namespace Files {
 
     /**
      * Zip files/directories
+     * Directory recursion excludes __pycache__/, *.pyc, .git/, node_modules/, .pytest_cache/, .hg/, and .svn/ by default; explicitly selected source roots are retained.
      * @param source - Source path
      * @param destination - Destination path
      * @param environment - Execution environment ("android" or "linux"), default "android"
