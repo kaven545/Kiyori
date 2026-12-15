@@ -1858,34 +1858,23 @@ class EnhancedAIService private constructor(
         return trimmed.contains("</$tagName>")
     }
 
-    private data class TruncatedToolRoundRecovery(
+    internal data class TruncatedToolRoundRecovery(
         val repairedContent: String,
         val appendedSuffix: String,
         val invalidatedToolNames: List<String>
     )
 
-    private fun detectAndRepairTruncatedToolRound(content: String): TruncatedToolRoundRecovery? {
-        if (!content.contains("<tool", ignoreCase = true)) {
+    internal fun detectAndRepairTruncatedToolRound(
+        content: String,
+        visible: String = ChatMarkupRegex.toolProtocolView(content),
+    ): TruncatedToolRoundRecovery? {
+        if (!visible.contains("<tool", ignoreCase = true)) {
             return null
         }
 
-        val completeToolBlocks = ChatMarkupRegex.toolCallPattern.findAll(content).toList()
-        val openToolPattern =
-            Regex(
-                "<(${ChatMarkupRegex.TOOL_TAG_NAME_REGEX_SOURCE})\\b[^>]*",
-                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-            )
-
-        val candidate = openToolPattern.findAll(content).lastOrNull { match ->
-            completeToolBlocks.none { block ->
-                match.range.first >= block.range.first && match.range.last <= block.range.last
-            }
-        } ?: return null
-
-        val fragment = content.substring(candidate.range.first)
-        if (!Regex("\\bname\\s*=\\s*\"", RegexOption.IGNORE_CASE).containsMatchIn(fragment)) {
-            return null
-        }
+        // 思考里的示例不应作废真实调用，也不能消耗连续恢复预算。
+        val candidate = ChatMarkupRegex.truncatedToolOpening(visible) ?: return null
+        val fragment = visible.substring(candidate.range.first)
 
         val tagName =
             (ChatMarkupRegex.extractOpeningTagName(fragment) ?: candidate.groupValues.getOrNull(1))
@@ -1903,12 +1892,12 @@ class EnhancedAIService private constructor(
         val repairedContent = content + appendedSuffix
         val invalidatedToolNames =
             buildList {
-                ChatMarkupRegex.toolCallPattern.findAll(content)
+                ChatMarkupRegex.toolCallPattern.findAll(visible)
                     .mapNotNull { match ->
                         match.groupValues.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
                     }
                     .forEach { add(it) }
-                extractXmlAttributeValue(fragment, "name")
+                ChatMarkupRegex.nameAttr.find(candidate.value)?.groupValues?.get(1)
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { add(it) }
@@ -2020,15 +2009,6 @@ class EnhancedAIService private constructor(
         return suffix.toString()
     }
 
-    private fun extractXmlAttributeValue(source: String, attributeName: String): String? {
-        val pattern =
-            Regex(
-                "\\b${Regex.escape(attributeName)}\\s*=\\s*\"([^\"]*)\"",
-                RegexOption.IGNORE_CASE
-            )
-        return pattern.find(source)?.groupValues?.getOrNull(1)
-    }
-
     private fun extractTrailingPartialTag(fragment: String): String? {
         val lastOpen = fragment.lastIndexOf('<')
         val lastClose = fragment.lastIndexOf('>')
@@ -2062,7 +2042,14 @@ class EnhancedAIService private constructor(
             partialNamePatterns.firstOrNull { it.first.containsMatchIn(partialTag) }?.second
 
         when {
-            attrValueOpenPattern.containsMatchIn(partialTag) -> suffix.append("\"")
+            attrValueOpenPattern.containsMatchIn(partialTag) -> {
+                // 截在 name 的起始引号时，空名无法通过整组作废校验。沿用截断标识，
+                // 仅供未执行组闭合与哈希匹配，不送入执行器或供应商历史。
+                if (ChatMarkupRegex.isToolTagName(tagName) && partialTag.substringAfterLast('"').isBlank()) {
+                    suffix.append(defaultNameValue)
+                }
+                suffix.append('"')
+            }
             attrEqPattern.containsMatchIn(partialTag) -> suffix.append("\"\"")
             partialNameCompletion != null -> suffix.append(partialNameCompletion)
             normalizedPartial == tagPrefix || defaultAttrPattern.matches(partialTag) -> {
@@ -2198,8 +2185,8 @@ class EnhancedAIService private constructor(
             )
 
             // 禁止“纯思考输出”：移除 thinking 后正文为空时，发出专用告警并回传给 AI 继续生成
-            val contentWithoutThinking = ChatUtils.removeThinkingContent(content)
-            if (contentWithoutThinking.isEmpty()) {
+            val visible = ChatMarkupRegex.toolProtocolView(content)
+            if (visible.isBlank()) {
                 if (disableWarning) {
                     AppLogger.w(TAG, "检测到纯思考输出，disableWarning=true，直接结束本轮而不注入警告")
                     finalizeAssistantResponse(
@@ -2265,7 +2252,7 @@ class EnhancedAIService private constructor(
 
             // 使用增强的工具检测功能处理内容
             val enhancedContent = enhanceToolDetection(content)
-            val truncatedToolRecovery = detectAndRepairTruncatedToolRound(content)
+            val truncatedToolRecovery = detectAndRepairTruncatedToolRound(content, visible)
             val finalContent = truncatedToolRecovery?.repairedContent ?: enhancedContent
 
             // 截断修复仅追加缺失后缀，不撤回已经发出的内容
@@ -2739,7 +2726,7 @@ class EnhancedAIService private constructor(
         val replayIdentities =
             toolInvocations.map { invocation ->
                 ConversationMarkupManager.ToolResultReplayIdentity(
-                    providerToolName = invocation.tool.name,
+                    providerToolName = ChatMarkupRegex.protocolToolName(invocation.tool.name, invocation.providerName),
                     providerCallId = invocation.providerCallId,
                     providerResultTerminal = true,
                 )

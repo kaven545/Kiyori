@@ -4,7 +4,6 @@ import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.platform.util.ChatMarkupRegex
-import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
 
 enum class AssistantReplayHistoryProjectionReason {
@@ -35,9 +34,10 @@ data class AssistantReplayHistoryProjection(
     val pendingToolCalls: List<AssistantReplayPendingToolCall> = emptyList(),
     val reorderedTransactionCount: Int = 0,
     val crossMessageClosureEligible: Boolean = false,
+    val hasReplacements: Boolean = false,
 ) {
     val changed: Boolean
-        get() = content.length != originalLength || reorderedTransactionCount > 0
+        get() = hasReplacements || content.length != originalLength || reorderedTransactionCount > 0
 
     val truncated: Boolean
         get() = truncationIndex != null
@@ -88,7 +88,10 @@ object AssistantReplayHistoryProjector {
         require(projection.reason == AssistantReplayHistoryProjectionReason.MISSING_TOOL_RESULT)
         val start = requireNotNull(projection.truncationIndex)
         val calls = content.substring(start).trimEnd()
-        require(!ChatMarkupRegex.toolResultAnyPattern.containsMatchIn(calls))
+        // 参数内可以包含结果标签的源码。只有顶层结果才能证明本批已经开始执行。
+        require(ChatMarkupRegex.toolOrToolResultBlock.findAll(ChatMarkupRegex.toolProtocolView(calls)).none {
+            ChatMarkupRegex.isToolResultTagName(it.groupValues[1])
+        })
         return "<meta name=\"kiyori_invalidated_tool_round\" sha256=\"${toolRoundHash(calls)}\"></meta>"
     }
 
@@ -103,7 +106,7 @@ object AssistantReplayHistoryProjector {
     fun eligibility(content: String): AssistantReplayEligibility {
         val projection = project(content)
         val contentWithoutThinking =
-            ChatUtils.removeThinkingContent(projection.content)
+            ChatMarkupRegex.toolProtocolView(projection.content)
                 .replace(ChatMarkupRegex.metaTag, " ")
                 .replace(ChatMarkupRegex.statusTag, " ")
                 .replace(ChatMarkupRegex.statusSelfClosingTag, " ")
@@ -130,11 +133,12 @@ object AssistantReplayHistoryProjector {
             if (turn.kind != PromptTurnKind.ASSISTANT) {
                 turn
             } else {
+                val visible = ChatMarkupRegex.toolProtocolView(turn.content)
                 val contentWithoutCompleteCalls =
-                    ChatMarkupRegex.toolCallPattern.replace(turn.content, "")
+                    ChatMarkupRegex.toolCallPattern.replace(visible, "")
                 val hasCompleteTypedToolCall =
                     (allowTypedToolHistory || turn.metadata[com.ai.assistance.operit.core.chat.hooks.XML_TOOL_HISTORY_METADATA] == true) &&
-                        contentWithoutCompleteCalls != turn.content &&
+                        contentWithoutCompleteCalls != visible &&
                         !ChatMarkupRegex.containsToolTag(contentWithoutCompleteCalls)
                 if (hasCompleteTypedToolCall) {
                     return@mapNotNull turn
@@ -146,6 +150,7 @@ object AssistantReplayHistoryProjector {
         }
 
     fun project(content: String): AssistantReplayHistoryProjection {
+        val visible = ChatMarkupRegex.toolProtocolView(content)
         val transactionCalls = mutableListOf<TransactionCall>()
         val resultRanges = mutableListOf<IntRange>()
         val replacements = mutableListOf<ContentReplacement>()
@@ -157,7 +162,7 @@ object AssistantReplayHistoryProjector {
         var cursor = 0
 
         while (cursor < content.length) {
-            val marker = TOOL_LIKE_TAG_MARKER.find(content, cursor) ?: break
+            val marker = TOOL_LIKE_TAG_MARKER.find(visible, cursor) ?: break
             val invalidation = INVALIDATED_TOOL_ROUND.matchAt(content, marker.range.first)
             if (invalidation != null) {
                 val start = transactionStart
@@ -181,7 +186,7 @@ object AssistantReplayHistoryProjector {
             }
             if (
                 transactionCalls.isNotEmpty() &&
-                    content.substring(cursor, marker.range.first).isNotBlank()
+                    visible.substring(cursor, marker.range.first).isNotBlank()
             ) {
                 val betweenResults = content.substring(cursor, marker.range.first)
                 // 文件与预览工具将媒体链接放在结果信封外。只接纳紧随真实结果的纯媒体附件；
@@ -206,8 +211,8 @@ object AssistantReplayHistoryProjector {
                     )
                 }
             }
-            val block = ChatMarkupRegex.toolOrToolResultBlock.find(content, marker.range.first)
-            if (block == null || block.range.first != marker.range.first) {
+            val block = ChatMarkupRegex.toolOrToolResultBlock.matchAt(visible, marker.range.first)
+            if (block == null) {
                 return truncate(
                     content = content,
                     index = transactionStart ?: marker.range.first,
@@ -246,13 +251,17 @@ object AssistantReplayHistoryProjector {
                     if (transactionStart == null) {
                         transactionStart = block.range.first
                     }
+                    val provider = ChatMarkupRegex.callProvider(block.value)
+                    val protocolName = ChatMarkupRegex.protocolToolName(toolName, provider)
                     transactionCalls.add(
                         TransactionCall(
+                            directPackageName = toolName.takeIf { it != protocolName },
+                            requireAliasId = provider.equals("DEEPSEEK", ignoreCase = true),
                             descriptor =
                                 AssistantReplayPendingToolCall(
-                                    name = toolName,
+                                    name = protocolName,
                                     providerCallId = extractProviderCallId(block.value),
-                                    acceptedResultNames = acceptedResultNames(toolName, block.value),
+                                    acceptedResultNames = acceptedResultNames(toolName, block.value) + protocolName,
                                 ),
                         )
                     )
@@ -271,8 +280,19 @@ object AssistantReplayHistoryProjector {
                             reorderedTransactionCount = reorderedTransactionCount,
                         )
                     }
+                    val resultCallId = extractProviderCallId(block.value)
                     val explicitProviderToolName = extractProviderToolName(block.value)
-                    val resultName = explicitProviderToolName ?: extractToolName(block.value)
+                    val displayName = extractToolName(block.value)
+                    // 旧宿主将直接包调用的目标同时写入两个名称。只修订同批唯一 ID 且目标
+                    // 完全一致的直接调用，不能覆盖显式 package_proxy 的冲突身份。
+                    val legacyDirectCall =
+                        if (resultCallId != null && explicitProviderToolName != null &&
+                            displayName == explicitProviderToolName && ':' in explicitProviderToolName
+                        ) {
+                            transactionCalls.singleOrNull { it.descriptor.providerCallId == resultCallId }
+                                ?.takeIf { it.result == null && it.directPackageName == displayName }
+                        } else null
+                    val resultName = legacyDirectCall?.descriptor?.name ?: explicitProviderToolName ?: displayName
                         ?: return truncate(
                             content = content,
                             index = start,
@@ -282,7 +302,6 @@ object AssistantReplayHistoryProjector {
                             replacements = replacements,
                             reorderedTransactionCount = reorderedTransactionCount,
                         )
-                    val resultCallId = extractProviderCallId(block.value)
                     val matchIndex =
                         findMatchingCallIndex(
                             calls = transactionCalls,
@@ -328,10 +347,11 @@ object AssistantReplayHistoryProjector {
                     }
                     val matchedCall = transactionCalls[matchIndex].descriptor
                     val canonicalResult =
-                        if (
-                            explicitProviderToolName == null &&
-                                resultName != matchedCall.name
-                        ) {
+                        if (legacyDirectCall != null) {
+                            val attribute = PROVIDER_TOOL_NAME_ATTRIBUTE.find(block.value.substringBefore('>'))
+                            val value = requireNotNull(attribute?.groups?.get(1))
+                            block.value.replaceRange(value.range, matchedCall.name)
+                        } else if (explicitProviderToolName == null && resultName != matchedCall.name) {
                             addProviderToolNameAttribute(block.value, matchedCall.name)
                         } else {
                             block.value
@@ -422,6 +442,7 @@ object AssistantReplayHistoryProjector {
         }
         return AssistantReplayHistoryProjection(
             content = applyReplacements(content, content.length, replacements),
+            hasReplacements = replacements.isNotEmpty(),
             originalLength = content.length,
             reorderedTransactionCount = reorderedTransactionCount,
         )
@@ -442,12 +463,14 @@ object AssistantReplayHistoryProjector {
         allowDisplayAlias: Boolean,
     ): Int {
         val unresolvedCalls = calls.withIndex().filter { it.value.result == null }
-        fun acceptsResultName(call: TransactionCall): Boolean =
-            if (allowDisplayAlias) {
-                resultName in call.descriptor.acceptedResultNames
-            } else {
-                resultName == call.descriptor.name
-            }
+        fun acceptsResultName(call: TransactionCall): Boolean {
+            val descriptor = call.descriptor
+            if (resultName == descriptor.name) return true
+            if (!allowDisplayAlias || resultName !in descriptor.acceptedResultNames) return false
+            // 与请求编译保持一致。即使同名目标只剩一个，也不能用位置猜测 DeepSeek 代理身份。
+            return !call.requireAliasId || (resultCallId != null && descriptor.providerCallId == resultCallId &&
+                calls.count { it.descriptor.providerCallId == resultCallId } == 1)
+        }
         if (resultCallId != null) {
             val unresolvedCallsWithIds =
                 unresolvedCalls.filter { it.value.descriptor.providerCallId != null }
@@ -571,6 +594,8 @@ object AssistantReplayHistoryProjector {
 
     private data class TransactionCall(
         val descriptor: AssistantReplayPendingToolCall,
+        val directPackageName: String? = null,
+        val requireAliasId: Boolean = false,
         var result: MatchedToolResult? = null,
     )
 
@@ -673,7 +698,8 @@ object AssistantReplayHistoryRepairPolicy {
             if (message.sender != "ai") {
                 return null
             }
-            val blocks = ChatMarkupRegex.toolOrToolResultBlock.findAll(message.content).toList()
+            val visible = ChatMarkupRegex.toolProtocolView(message.content)
+            val blocks = ChatMarkupRegex.toolOrToolResultBlock.findAll(visible).toList()
             if (blocks.isEmpty()) {
                 return null
             }
@@ -716,7 +742,7 @@ object AssistantReplayHistoryRepairPolicy {
                         pendingCalls.removeAt(0)
                         if (pendingCalls.isEmpty()) {
                             val remainingContent =
-                                message.content.substring(block.range.last + 1)
+                                visible.substring(block.range.last + 1)
                             if (ChatMarkupRegex.containsAnyToolLikeTag(remainingContent)) {
                                 return null
                             }
@@ -728,7 +754,7 @@ object AssistantReplayHistoryRepairPolicy {
                 cursor = block.range.last + 1
             }
             val unmatchedContent =
-                ChatMarkupRegex.toolOrToolResultBlock.replace(message.content, " ")
+                ChatMarkupRegex.toolOrToolResultBlock.replace(visible, " ")
             if (ChatMarkupRegex.containsAnyToolLikeTag(unmatchedContent)) {
                 return null
             }

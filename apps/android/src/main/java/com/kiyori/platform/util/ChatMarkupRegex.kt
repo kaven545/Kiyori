@@ -69,6 +69,76 @@ object ChatMarkupRegex {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     )
 
+    // 第 1 组保留工具信封的反向引用。先消费完整信封，参数与结果中的同名标签只是数据。
+    // 第 2、3 组分别保存思考正文和闭合标签，未闭合的思考只隔离，不回放为完整推理。
+    private val protocolSpan = Regex(
+        toolOrToolResultBlock.pattern +
+            """|<think(?:ing)?(?:\s[^<>]*?)?(?:/>|>([\s\S]*?)(</think(?:ing)?>|\z))""" +
+            """|<search(?:\s[^<>]*?)?(?:/>|>[\s\S]*?(?:</search>|\z))""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun hiddenProtocolSpans(content: String): Sequence<MatchResult> {
+        if (!content.contains("<think", ignoreCase = true) &&
+            !content.contains("<search", ignoreCase = true)
+        ) return emptySequence()
+        return protocolSpan.findAll(content).filter { it.groups[1] == null }
+    }
+
+    /** 仅用于定位。保留原文 UTF-16 下标，不能把扫描副本写入历史、哈希或模型正文。 */
+    internal fun toolProtocolView(content: String): String {
+        var masked: CharArray? = null
+        for (span in hiddenProtocolSpans(content)) {
+            val buffer = masked ?: content.toCharArray().also { masked = it }
+            buffer.fill(' ', span.range.first, span.range.last + 1)
+        }
+        return masked?.concatToString() ?: content
+    }
+
+    /** 请求只保留顶层推理。分隔符防止移除隐藏片段时把两段普通文本拼成一个调用。 */
+    internal fun splitToolReasoning(content: String): Pair<String, String> {
+        var cursor = 0
+        val body = StringBuilder()
+        val reasoning = mutableListOf<String>()
+        for (span in hiddenProtocolSpans(content)) {
+            body.append(content, cursor, span.range.first).append(' ')
+            cursor = span.range.last + 1
+            if (span.groupValues[3].isNotEmpty()) reasoning.add(span.groupValues[2].trim())
+        }
+        if (cursor == 0) return content.trim() to ""
+        return body.append(content, cursor, content.length).toString().trim() to reasoning.joinToString("\n")
+    }
+
+    private val openToolPattern =
+        Regex("""<($TOOL_TAG_NAME_REGEX_SOURCE)\b[^<>]*""", RegexOption.IGNORE_CASE)
+    private val startedNameAttribute = Regex("""\sname\s*=\s*["]""", RegexOption.IGNORE_CASE)
+
+    /** 只认起始标签自己的 name，避免借用后续参数或另一个调用的属性。 */
+    internal fun truncatedToolOpening(visible: String): MatchResult? {
+        val blocks = toolOrToolResultBlock.findAll(visible).iterator()
+        var block = if (blocks.hasNext()) blocks.next() else null
+        var candidate: MatchResult? = null
+        for (opening in openToolPattern.findAll(visible)) {
+            val start = opening.range.first
+            while (block != null && block.range.last < start) {
+                block = if (blocks.hasNext()) blocks.next() else null
+            }
+            if (block != null && start in block.range) continue
+            if (startedNameAttribute.containsMatchIn(opening.value)) candidate = opening
+        }
+        return candidate
+    }
+
+    private val providerNameAttribute =
+        Regex("""(?:^|\s)provider_name\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+
+    // DeepseekProvider 入队前会代理直接包调用。协议身份只从调用确定，不从结果展示名推断。
+    internal fun protocolToolName(name: String, provider: String?): String =
+        if (provider.equals("DEEPSEEK", ignoreCase = true) && ':' in name) "package_proxy" else name
+
+    internal fun callProvider(block: String): String? =
+        providerNameAttribute.find(block.substringBefore('>'))?.groupValues?.get(1)
+
     val xmlStatusPattern = Regex(
         "<status\\s+type=\"([^\"]+)\"(?:\\s+uuid=\"([^\"]+)\")?(?:\\s+title=\"([^\"]+)\")?(?:\\s+subtitle=\"([^\"]+)\")?>([\\s\\S]*?)</status>"
     )

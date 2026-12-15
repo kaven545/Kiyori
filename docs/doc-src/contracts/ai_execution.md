@@ -367,11 +367,21 @@ Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具�
   `finalInputStateAfterSend`，保证服务随后重放 `Idle` 时，cleanup 后仍由消息 owner 恢复
   Error；缺失任何终态的回合以 `AI_TURN_TERMINAL_MISSING` 失败。写入 `COMPLETED` 前还必须由
   `AssistantReplayHistoryProjector` 证明所有工具事务闭合，不能把 call-only 正文标记为成功。
+- 工具执行、截断判定、历史重放和压缩校验以 `ChatMarkupRegex.toolProtocolView` 定位调用。
+  顶层 `think / thinking / search` 中引用的调用、结果和残缺标签不参与工具事务，也不消耗截断恢复预算。
+  纯思考续答仍受原有预算约束。扫描保留原文 UTF-16 下标，截断候选只认自身起始标签中的 `name`。
+  DeepSeek 原生请求与结构化工具桥使用相同边界。只提取闭合的顶层推理，工具参数和结果中的
+  同名标签按数据处理。扫描副本不写入展示、哈希、审计或请求。
 - `AssistantReplayHistoryProjector` 是 durable assistant replay surface 的唯一纯状态机。它按
   原顺序识别稳定或旧版随机后缀 `tool_* / tool_result_*`、独立 `name`、协议工具名
   `provider_tool_name`、可选 `provider_call_id` 和流式终态标记 `provider_result_terminal`。
-  `name` 保留代理目标等 UI 展示名，协议匹配和 Provider follow-up 使用原始 invocation 名；同一
-  工具 Flow 的中间结果标记为非终态并只留在实时流与审计中，只有正常结束后的终态结果可以闭合
+  `name` 保留代理目标等 UI 展示名。实时结果和后续请求从调用确定协议名。带 `DEEPSEEK` 来源的
+  直接包调用（如 `code_runner:run_python`）按请求封装使用 `package_proxy`。旧版同消息直接调用
+  只有在唯一调用 ID、原始目标、显示名与旧协议名一致时，才可在重放副本改写旧协议名。
+  带 DeepSeek 来源的历史及 DeepSeek 请求中，若结果缺少协议名，仅可凭同批次唯一调用 ID 与
+  调用目标名确认代理映射。映射随结果消费，不能跨批次复用。显式冲突、多余结果、错误 ID 和
+  缺失结果沿用严格校验。
+- 同一工具 Flow 的中间结果标记为非终态并只留在实时流与审计中，只有正常结束后的终态结果可以闭合
   调用。新生成的真实工具结果标签由 `provider_call_id`（缺失时由工具名/状态/正文）确定性派生，
   实时发布与随后模型 follow-up 共用同一调用身份、重放属性和确定性标签；旧版随机标签仍可解析。
   旧 `package_proxy / proxy` 的同消息结果只有在调用参数能证明原始协议工具名时，才会补写

@@ -27,6 +27,113 @@ import org.mockito.kotlin.mock
 
 class DeepseekCanonicalRequestTest {
     @Test
+    fun quotedProxyAndPartialTagLeaveExactlyTwoRealToolCalls() {
+        val reasoning = """example <tool name="package_proxy"></tool> and <tool"""
+        val assistant = "<think>$reasoning</think>" +
+            toolCallXml("grep_code", "call_a", "pattern", "x") +
+            toolCallXml("read_file_part", "call_b", "path", "a.txt")
+        val results = toolResultXml("grep_code", "one", "call_a") +
+            toolResultXml("read_file_part", "two", "call_b")
+        val history = listOf(
+            PromptTurn(PromptTurnKind.ASSISTANT, assistant),
+            PromptTurn(PromptTurnKind.TOOL_RESULT, results),
+        )
+        val messages = JSONObject(provider().requestJson(context, history, stream = true, tools = listOf(readFileTool())))
+            .getJSONArray("messages")
+        assertEquals(3, messages.length())
+        assertEquals(reasoning, messages.getJSONObject(0).getString("reasoning_content"))
+        assertEquals(2, messages.getJSONObject(0).getJSONArray("tool_calls").length())
+        assertEquals("call_a", messages.getJSONObject(1).getString("tool_call_id"))
+        assertEquals("call_b", messages.getJSONObject(2).getString("tool_call_id"))
+        val bridge = org.json.JSONArray(StructuredToolCallBridge.buildMessagesJson(history, true))
+        assertEquals(2, bridge.getJSONObject(0).getJSONArray("tool_calls").length())
+    }
+
+    @Test
+    fun legacyProxyNeedsExactTargetAndIdAndCannotLeakIntoAnotherBatch() {
+        val direct = toolCallXml("code_runner:run_python", "p", "code", "1")
+        val proxy = toolCallXml("package_proxy", "p", "tool_name", "code_runner:run_python")
+        fun pair(call: String, name: String, id: String?) = listOf(
+            PromptTurn(PromptTurnKind.ASSISTANT, call),
+            PromptTurn(PromptTurnKind.TOOL_RESULT, toolResultXml(name, "ok", id)),
+        )
+        fun compile(history: List<PromptTurn>) =
+            provider().requestJson(context, history, stream = false, tools = listOf(readFileTool()))
+        for (call in listOf(direct, proxy)) {
+            val message = JSONObject(compile(pair(call, "code_runner:run_python", "p")))
+                .getJSONArray("messages").getJSONObject(1)
+            assertEquals("p", message.getString("tool_call_id"))
+            assertEquals("ok", message.getString("content"))
+        }
+        val good = pair(direct, "code_runner:run_python", "p")
+        val other = toolCallXml("other:run", "p", "code", "2")
+        for (bad in listOf(
+            pair(proxy, "other:run", "p"),
+            pair(proxy, "code_runner:run_python", null),
+            good + pair(other, "code_runner:run_python", "p"),
+        )) {
+            val error = assertThrows<ProviderToolHistoryProtocolException> { compile(bad) }
+            assertEquals(ProviderToolHistoryViolation.TOOL_RESULT_NAME_MISMATCH, error.violation)
+        }
+        val wrongId = assertThrows<ProviderToolHistoryProtocolException> {
+            compile(pair(proxy, "code_runner:run_python", "another"))
+        }
+        assertEquals(ProviderToolHistoryViolation.TOOL_RESULT_CALL_ID_MISMATCH, wrongId.violation)
+    }
+
+    @Test
+    fun literalReasoningInPackageArgumentsStaysInThePayload() {
+        val code = "print('<think>literal</think><search>source</search>')"
+        val call = toolCallXml("code_runner:run_python", "p", "code", code)
+        val history = listOf(
+            PromptTurn(PromptTurnKind.ASSISTANT, "<think>plan</think>$call"),
+            PromptTurn(PromptTurnKind.TOOL_RESULT, toolResultXml("code_runner:run_python", "ok", "p")),
+        )
+        val messages = JSONObject(provider().requestJson(context, history, stream = false, tools = listOf(readFileTool())))
+            .getJSONArray("messages")
+        val assistant = messages.getJSONObject(0)
+        assertEquals("plan", assistant.getString("reasoning_content"))
+        val function = assistant.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function")
+        assertEquals("package_proxy", function.getString("name"))
+        val arguments = JSONObject(function.getString("arguments"))
+        assertEquals("code_runner:run_python", arguments.getString("tool_name"))
+        assertEquals(code, arguments.getJSONObject("params").getString("code"))
+        for (keep in listOf(true, false)) {
+            val bridged = org.json.JSONArray(StructuredToolCallBridge.buildMessagesJson(history, keep)).getJSONObject(0)
+            val wrapped = bridged.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function")
+            assertEquals(code, JSONObject(wrapped.getString("arguments")).getJSONObject("params").getString("code"))
+        }
+    }
+
+    @Test
+    fun bridgeKeepsTheQuotedCopyWhenRemovingAnIdenticalRealCall() {
+        val call = toolCallXml("read_file", "a", "path", "file")
+        val quote = "<think>$call</think>"
+        val history = listOf(
+            PromptTurn(PromptTurnKind.ASSISTANT, quote + call),
+            PromptTurn(PromptTurnKind.TOOL_RESULT, toolResultXml("read_file", "ok", "a")),
+        )
+        val assistant = org.json.JSONArray(StructuredToolCallBridge.buildMessagesJson(history, true)).getJSONObject(0)
+        assertEquals(quote, assistant.getString("content"))
+        assertEquals(1, assistant.getJSONArray("tool_calls").length())
+    }
+
+    @Test
+    fun toolResultExamplesAreNotExtraTerminalResults() {
+        val result = toolResultXml("read_file", "ok", "a")
+        val history = listOf(
+            PromptTurn(PromptTurnKind.TOOL_CALL, toolCallXml("read_file", "a", "path", "file")),
+            PromptTurn(PromptTurnKind.TOOL_RESULT, "<think>$result</think>$result"),
+        )
+        val messages = JSONObject(provider().requestJson(context, history, stream = false, tools = listOf(readFileTool())))
+            .getJSONArray("messages")
+        assertEquals(2, messages.length())
+        assertEquals("ok", messages.getJSONObject(1).getString("content"))
+        val bridge = org.json.JSONArray(StructuredToolCallBridge.buildMessagesJson(history, true))
+        assertEquals(2, bridge.length())
+    }
+
+    @Test
     fun closedNativeHistorySurvivesEmptyCurrentToolDefinitions() {
         val request = JSONObject(provider().requestJson(
             context,

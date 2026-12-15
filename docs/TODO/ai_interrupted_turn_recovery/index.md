@@ -2,10 +2,33 @@
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
 status: verification_pending
-observed_at: 2026-12-12 Asia/Shanghai
+observed_at: 2026-12-15 Asia/Shanghai
 ---
 
 # AI 中断后会话损坏：根因、回合收口与恢复方案
+
+## 2026-12-15 DeepSeek 思考内容与工具协议隔离
+
+基线为 `main / 8abf53b0f`。目标是阻止思考示例触发工具执行、误判截断或破坏历史闭合，
+并统一 DeepSeek 包工具的协议名。先验证扫描与整组作废，再验证并行结果、请求编译、旧历史
+与压缩，最后串行构建并核对实包。保留原始审计、调用 ID 校验和恢复次数限制，不重放旧工具。
+契约见 [AI 请求与执行](../../doc-src/contracts/ai_execution.md)。
+
+包内独立 Java 实验报告了 13 组样例中的 12 次截断误判和 1 次额外调用，未附原始会话。
+在本地完整工程对候选补丁补测，首轮 168 项中有 5 项失败。残缺起始标签会借用后续属性，
+带属性的思考与自闭合搜索会改变调用边界，参数内的标签被抽成推理，引用结果被计为额外终态，
+缺少 ID 时还可按展示别名闭合。修订后对照原文位置、倒序完成的并行结果及历史协议名进行复测。
+
+- `:app:testDebugUnitTest` 定向运行 27 类，JUnit XML 记录 263 项通过，失败、错误和跳过均为 0。
+  17 个新增用例均已运行。覆盖思考与正文中的相同调用、参数与结果中的标签、代理目标与 ID、
+  截在名称起始引号或参数中的未执行组、原文哈希及部分执行保护。并行发布使用模拟结果。
+- 串行执行 `:app:assembleDebug` 成功。`check_android_mode.py` 和 `audit_android.py` 核对
+  `build/android/app/outputs/apk/debug/app-debug.apk`，确认 `com.kiyori / 0.1.0 / 1`、
+  原生 ARM64、V2 单签名、88 个原生库的 ELF 与 ZIP 16 KB 对齐、搜索与运行时 JNI。
+  包大小为 569,970,337 字节，SHA-256 为
+  `e3be45eb353906cd97aa03b7f4abb132de0f3197f2e44ab15f2bae1ed6e15057`。
+- 真机工具领取、权限交互、Room 持久化和真实 DeepSeek 多轮请求仍为 `verification_pending`。
+  后续用只读样例核对思考区的代理示例没有领取记录，两个真实调用各产生一个终态，重载后仍按原 ID 闭合。
 
 ## 2026-12-12 本地主分支合并验收
 
@@ -852,6 +875,7 @@ Debug APK 和候选提交审查后提交推送。非目标为更改用户模型�
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-15 DeepSeek 思考内容与工具协议隔离](#2026-12-15-deepseek-思考内容与工具协议隔离)
 - [2026-12-12 本地主分支合并验收](#2026-12-12-本地主分支合并验收)
 - [2026-12-12 云端运行时专项与本地交接](#2026-12-12-云端运行时专项与本地交接)
 - [2026-11-16 环境诊断对话复核与标准 Shell 修复](#2026-11-16-环境诊断对话复核与标准-shell-修复)

@@ -4,12 +4,58 @@ import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolInvocation
 import com.ai.assistance.operit.data.model.ToolResult
+import com.kiyori.platform.util.ChatMarkupRegex
+import com.kiyori.runtime.chat.AssistantReplayHistoryProjector
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ToolExecutionManagerTest {
+    @Test
+    fun onlyTwoRealCallsReachExecutionWhenReasoningQuotesAThird() = kotlinx.coroutines.test.runTest {
+        org.mockito.Mockito.mockStatic(com.kiyori.platform.logging.KiyoriLogger::class.java).use {
+            val example = """<tool name="package_proxy"></tool>"""
+            val first = """<tool_a name="grep_code" provider_name="DEEPSEEK" provider_call_id="a"></tool_a>"""
+            val second = """<tool_b name="read_file_part" provider_name="DEEPSEEK" provider_call_id="b"></tool_b>"""
+            val source = "<think>🔎 $example</think>\n$first\n$second"
+            val calls = ToolExecutionManager.normalizeProviderInvocations(
+                ToolExecutionManager.extractToolInvocations(source),
+            )
+            assertEquals(listOf("grep_code", "read_file_part"), calls.map { it.tool.name })
+            assertEquals(listOf("a", "b"), calls.map { it.providerCallId })
+            assertEquals(listOf(first, second), calls.map { it.rawText })
+            assertEquals(listOf(first, second), calls.map { source.substring(it.responseLocation) })
+            val published = mutableListOf<String>()
+            val batch = ToolResultPublication(calls.size) { index, result ->
+                published += ToolExecutionManager.formatToolResultForMessage(result, calls[index])
+            }
+            batch.complete(1, result("read_file_part"))
+            assertEquals(0, published.size)
+            batch.complete(0, result("grep_code"))
+            assertEquals(2, batch.results().size)
+            assertEquals(2, published.size)
+            val transcript = source + published.joinToString("")
+            assertEquals(transcript, AssistantReplayHistoryProjector.requireClosed(transcript, "parallel"))
+            val nested = """<tool_result_a name="grep_code"><content>$example</content></tool_result_a>"""
+            assertEquals(0, ToolExecutionManager.extractToolInvocations(nested).size)
+            assertEquals(0, ToolExecutionManager.extractToolInvocations("text<think>$example").size)
+        }
+    }
+
+    @Test
+    fun directPackageKeepsItsDisplayNameAndIdWithAProxyProtocolName() {
+        val target = "code_runner:run_python"
+        val invocation = ToolInvocation(
+            tool = AITool(name = target), rawText = "", responseLocation = IntRange.EMPTY,
+            providerName = "DEEPSEEK", providerCallId = "p",
+        )
+        val xml = ToolExecutionManager.formatToolResultForMessage(result(target), invocation)
+        assertEquals(target, ChatMarkupRegex.nameAttr.find(xml)?.groupValues?.get(1))
+        assertEquals("package_proxy", ChatMarkupRegex.extractToolResultProtocolName(xml))
+        assertEquals(true, xml.contains("provider_call_id=\"p\""))
+    }
+
     @Test
     fun sameCallIdInDifferentResponsesRemainsTwoDistinctInvocations() {
         val first = ToolInvocation(tool = AITool(name = "calculate"), rawText = "", responseLocation = IntRange.EMPTY,

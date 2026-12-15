@@ -1,5 +1,6 @@
 package com.kiyori.runtime.chat
 
+import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ChatMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,85 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantReplayHistoryProjectionTest {
+    @Test
+    fun hiddenExamplesNeverCloseCallsOrInvalidateLaterContent() {
+        val prefix = """<think>🔎 <tool> <tool_result name="x"> ${call("fake", "0")}</think>"""
+        val calls = call("grep_code", "1") + call("read_file_part", "2")
+        val body = prefix + calls + result("grep_code", "1") + result("read_file_part", "2") + "done"
+        assertEquals(body, AssistantReplayHistoryProjector.requireClosed(body, "replay"))
+        val cut = AssistantReplayHistoryProjector.project(prefix + calls)
+        assertEquals(prefix.length, cut.truncationIndex)
+        assertEquals(2, cut.pendingToolCallCount)
+        val marker = AssistantReplayHistoryProjector.invalidatedToolRoundMarker(prefix + calls)
+        assertEquals(prefix + "done", AssistantReplayHistoryProjector.requireClosed(prefix + calls + marker + "done", "cut"))
+        assertTrue(AssistantReplayHistoryProjector.project(calls + "<think>" + result("grep_code", "1") + "</think>").truncated)
+    }
+
+    @Test
+    fun directDeepseekPackageUsesWireIdentityAndKeepsNameAndIdChecks() {
+        val direct = """<tool_x name="code_runner:run_python" provider_name="DEEPSEEK" provider_call_id="a"></tool_x>"""
+        val wire = result("code_runner:run_python", "a", providerToolName = "package_proxy")
+        val complete = direct + wire
+        assertEquals(complete, AssistantReplayHistoryProjector.requireClosed(complete, "wire"))
+        val legacy = AssistantReplayHistoryProjector.requireClosed(
+            direct + result("code_runner:run_python", "a"), "legacy",
+        )
+        assertTrue(legacy.startsWith(direct))
+        assertTrue(legacy.contains("provider_tool_name=\"package_proxy\""))
+        assertEquals(legacy, AssistantReplayHistoryProjector.requireClosed(legacy, "again"))
+        val original = direct + result("code_runner:run_python", "a", providerToolName = "code_runner:run_python")
+        assertEquals(complete, AssistantReplayHistoryProjector.requireClosed(original, "old_direct"))
+        val equalLength = original.replace("code_runner:run_python", "demo:run_test")
+        assertTrue(AssistantReplayHistoryProjector.project(equalLength).changed)
+        val conflict = direct + result("code_runner:run_python", "a", providerToolName = "other:run")
+        assertTrue(AssistantReplayHistoryProjector.project(conflict).truncated)
+        assertTrue(AssistantReplayHistoryProjector.project(direct + result("other:run", "a")).truncated)
+        assertTrue(AssistantReplayHistoryProjector.project(direct + result("code_runner:run_python", "b")).truncated)
+    }
+
+    @Test
+    fun truncationImmediatelyAfterNameQuoteInvalidatesTheUnexecutedGroupOnly() {
+        val service = org.mockito.Mockito.mock(EnhancedAIService::class.java, org.mockito.Mockito.CALLS_REAL_METHODS)
+        val prefix = "before<think><tool name=\"example</think>"
+        val first = call("grep_code", "a")
+        val quote = "<think>" + result("grep_code", "a") + "</think>"
+        assertEquals(null, service.detectAndRepairTruncatedToolRound(prefix + first))
+        for (cut in listOf("<tool_z name=\"", "<tool_z name=\"read", "<tool_z name=\"read\"><param name=\"path\">a")) {
+            val raw = prefix + first + quote + cut
+            val recovered = requireNotNull(service.detectAndRepairTruncatedToolRound(raw))
+            assertEquals(raw + recovered.appendedSuffix, recovered.repairedContent)
+            val marker = AssistantReplayHistoryProjector.invalidatedToolRoundMarker(recovered.repairedContent)
+            val transcript = recovered.repairedContent + marker + "done"
+            assertEquals(prefix + "done", AssistantReplayHistoryProjector.requireClosed(transcript, "truncated"))
+            assertTrue(AssistantReplayHistoryProjector.project(transcript.replace("grep_code", "changed")).truncated)
+        }
+    }
+
+    @Test
+    fun onlyTopLevelResultsBlockInvalidationAndHashStillCoversLiteralMarkup() {
+        val quoted = result("grep_code", "a")
+        val calls = call("example", "x").replace(">1</param>", ">$quoted</param>") + call("cut", "y")
+        val marker = AssistantReplayHistoryProjector.invalidatedToolRoundMarker(calls)
+        assertEquals("next", AssistantReplayHistoryProjector.requireClosed(calls + marker + "next", "quoted"))
+        assertTrue(AssistantReplayHistoryProjector.project(calls.replace("grep_code", "changed") + marker).truncated)
+        val partial = calls + result("example", "x")
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            AssistantReplayHistoryProjector.invalidatedToolRoundMarker(partial)
+        }
+    }
+
+    @Test
+    fun deepseekDisplayAliasRequiresAnUnambiguousCallId() {
+        val name = "code_runner:run_python"
+        val direct = """<tool_a name="$name" provider_name="DEEPSEEK" provider_call_id="a"></tool_a>"""
+        val proxy = """<tool_b name="package_proxy" provider_name="DEEPSEEK" provider_call_id="a"><param name="tool_name">$name</param></tool_b>"""
+        for (invocation in listOf(direct, proxy)) {
+            assertTrue(AssistantReplayHistoryProjector.project(invocation + result(name, null)).truncated)
+            val duplicate = invocation + invocation + result(name, "a") + result(name, "a")
+            assertTrue(AssistantReplayHistoryProjector.project(duplicate).truncated)
+        }
+    }
+
     @Test
     fun emptyAssistant_isNotReplayable() {
         assertEquals(

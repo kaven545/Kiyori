@@ -9,6 +9,51 @@ import org.junit.Test
 
 class ChatMarkupRegexTest {
     @Test
+    fun reasoningCannotStartRecoveryOrBorrowAnAttributeFromTheNextCall() {
+        val prefix = """<think>🔎 <tool> <tool_result name="x"> <tool name="package_proxy"></think>"""
+        val real = """<tool_ab name="grep_code" provider_call_id="a"></tool_ab>"""
+        val scan = ChatMarkupRegex.toolProtocolView(prefix + real)
+        assertEquals(prefix.length + real.length, scan.length)
+        assertEquals(prefix.length, ChatMarkupRegex.toolCallPattern.findAll(scan).single().range.first)
+        assertNull(ChatMarkupRegex.truncatedToolOpening(scan))
+        assertNull(ChatMarkupRegex.truncatedToolOpening("<tool>" + real))
+        assertNull(ChatMarkupRegex.truncatedToolOpening("<tool " + real))
+        val cut = """<tool_cd name="read_file"><param name="path">x"""
+        val truncated = ChatMarkupRegex.toolProtocolView(prefix + real + cut)
+        assertEquals(scan.length, ChatMarkupRegex.truncatedToolOpening(truncated)?.range?.first)
+    }
+
+    @Test
+    fun opaqueSpansPreservePayloadAndDoNotJoinPiecesOfATag() {
+        val fake = """<tool name="package_proxy"></tool>"""
+        val result = """<tool_result_z name="grep_code"><content><think>$fake</content></tool_result_z>"""
+        val hidden = """<THINKING>$fake</THINKING><search source="web">$fake</search>"""
+        val scan = ChatMarkupRegex.toolProtocolView(result + hidden + "<think>" + fake)
+        assertEquals(result, scan.trimEnd())
+        assertNull(ChatMarkupRegex.truncatedToolOpening(scan))
+        assertFalse(ChatMarkupRegex.containsToolTag(ChatMarkupRegex.toolProtocolView("<to" + hidden + "ol>")))
+    }
+
+    @Test
+    fun attributedReasoningAndEmptySearchDoNotChangeTheNextCall() {
+        val example = """<tool name="package_proxy"></tool>"""
+        val real = """<tool_a name="grep_code"></tool_a>"""
+        val prefix = """<thinking source="model">$example</thinking><search source="web" />"""
+        val scan = ChatMarkupRegex.toolProtocolView(prefix + real)
+        assertEquals(real, scan.trimStart())
+        assertEquals(prefix.length, ChatMarkupRegex.toolCallPattern.findAll(scan).single().range.first)
+    }
+
+    @Test
+    fun directPackageIdentityIsScopedToDeepSeek() {
+        val raw = "code_runner:run_python"
+        assertEquals("package_proxy", ChatMarkupRegex.protocolToolName(raw, "DEEPSEEK"))
+        assertEquals(raw, ChatMarkupRegex.protocolToolName(raw, "GEMINI"))
+        assertEquals(raw, ChatMarkupRegex.protocolToolName(raw, null))
+        assertEquals("read_file", ChatMarkupRegex.protocolToolName("read_file", "DEEPSEEK"))
+    }
+
+    @Test
     fun toolResultProtocolName_prefersProtocolMetadataWithoutConfusingProviderAttributes() {
         val result =
             "<tool_result_exec provider_name=\"OPENAI\" name=\"terminal:run\" " +

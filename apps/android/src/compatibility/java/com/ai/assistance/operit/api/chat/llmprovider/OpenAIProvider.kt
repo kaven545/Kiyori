@@ -2086,6 +2086,7 @@ open class OpenAIProvider(
      */
     internal fun parseXmlToolResultRecords(
         content: String,
+        proxyTargetsByCallId: Map<String, String> = emptyMap(),
     ): Pair<String, List<ProviderToolResultRecord>?> {
         val matches = ChatMarkupRegex.toolResultTagWithAttrs.findAll(content).toList()
         if (matches.isEmpty()) {
@@ -2102,9 +2103,13 @@ open class OpenAIProvider(
             val callId = extractXmlAttribute(attributes, "provider_call_id")
             // `name` is the display name of a proxied invocation. The provider protocol identity
             // is persisted separately so DeepSeek can match package_proxy results before submit.
-            val toolName =
-                extractXmlAttribute(attributes, "provider_tool_name")
-                    ?: extractXmlAttribute(attributes, "name")
+            val displayName = extractXmlAttribute(attributes, "name")
+            val explicitName = ChatMarkupRegex.providerToolNameAttr.find(attributes)
+                ?.groupValues?.get(1)?.let { XmlEscaper.unescape(it) }
+            // 仅在调用 ID 和展示目标均匹配时识别缺失的代理名，显式协议名始终优先。
+            val toolName = explicitName ?: if (callId != null && displayName != null &&
+                proxyTargetsByCallId[callId] == displayName
+            ) "package_proxy" else displayName
             results +=
                 ProviderToolResultRecord(
                     callId = callId,

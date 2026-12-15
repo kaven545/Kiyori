@@ -565,19 +565,25 @@ object ToolExecutionManager {
      */
     suspend fun extractToolInvocations(response: String): List<ToolInvocation> {
         val invocations = mutableListOf<ToolInvocation>()
-        val content = response
+        // 引用的工具 XML 不能进入领取、权限或发布流程。仅解析外层为调用的流分组。
+        val content = ChatMarkupRegex.toolProtocolView(response)
 
         val charStream = content.stream()
         val plugins = listOf(StreamXmlPlugin())
+        var offset = 0
 
         charStream.splitBy(plugins).collect { group ->
             val chunkContent = StringBuilder()
             group.stream.collect { chunk -> chunkContent.append(chunk) }
             val chunkString = chunkContent.toString()
+            val start = offset
+            offset += chunkString.length
 
             if (chunkString.isEmpty()) return@collect
 
-            if (group.tag is StreamXmlPlugin) {
+            if (group.tag is StreamXmlPlugin &&
+                ChatMarkupRegex.isToolTagName(ChatMarkupRegex.extractOpeningTagName(chunkString))
+            ) {
                 ChatMarkupRegex.toolCallPattern.findAll(chunkString).forEach { toolMatch ->
                     val toolName = toolMatch.groupValues.getOrNull(2) ?: return@forEach
                     val toolBody = toolMatch.groupValues.getOrNull(3).orEmpty()
@@ -592,11 +598,12 @@ object ToolExecutionManager {
                         }
 
                     val tool = AITool(name = toolName, parameters = parameters)
+                    val location = (start + toolMatch.range.first)..(start + toolMatch.range.last)
                     invocations.add(
                         ToolInvocation(
                             tool = tool,
-                            rawText = toolMatch.value,
-                            responseLocation = toolMatch.range,
+                            rawText = response.substring(location),
+                            responseLocation = location,
                             providerName =
                                 extractXmlAttribute(openingTag, "provider_name"),
                             providerCallId =
@@ -1496,14 +1503,14 @@ object ToolExecutionManager {
         collector.emit(ensureOwnLine(content))
     }
 
-    private fun formatToolResultForMessage(
+    internal fun formatToolResultForMessage(
         result: ToolResult,
         invocation: ToolInvocation,
         providerResultTerminal: Boolean = true,
     ): String =
         ConversationMarkupManager.formatToolResultForMessage(
             result = result,
-            providerToolName = invocation.tool.name,
+            providerToolName = ChatMarkupRegex.protocolToolName(invocation.tool.name, invocation.providerName),
             providerCallId = invocation.providerCallId,
             providerResultTerminal = providerResultTerminal,
         )

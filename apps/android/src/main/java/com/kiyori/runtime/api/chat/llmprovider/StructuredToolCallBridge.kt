@@ -255,8 +255,10 @@ internal object StructuredToolCallBridge {
 
         for (turn in mergedHistory) {
             val content =
-                if (!preserveThinkInHistory && turn.kind == PromptTurnKind.ASSISTANT) {
-                    ChatUtils.removeThinkingContent(turn.content)
+                if (turn.kind == PromptTurnKind.TOOL_RESULT ||
+                    (!preserveThinkInHistory && turn.kind == PromptTurnKind.ASSISTANT)
+                ) {
+                    ChatMarkupRegex.splitToolReasoning(turn.content).first
                 } else {
                     turn.content
                 }
@@ -633,18 +635,21 @@ internal object StructuredToolCallBridge {
     }
 
     private fun parseXmlToolCalls(content: String): Pair<String, JSONArray?> {
-        val matches = ChatMarkupRegex.toolCallPattern.findAll(content)
+        val matches = ChatMarkupRegex.toolCallPattern.findAll(ChatMarkupRegex.toolProtocolView(content))
         if (!matches.any()) {
             return content to null
         }
 
         val toolCalls = JSONArray()
-        var textContent = content
+        val textContent = StringBuilder()
+        var cursor = 0
         var callIndex = 0
         val providerCallSignatures =
             linkedMapOf<ProviderToolCallKey, ProviderToolCallSignature>()
 
         matches.forEach { match ->
+            textContent.append(content, cursor, match.range.first)
+            cursor = match.range.last + 1
             val toolName = match.groupValues[2]
             val toolBody = match.groupValues[3]
             val openingTag = match.value.substringBefore('>')
@@ -680,7 +685,6 @@ internal object StructuredToolCallBridge {
                         incoming = signature,
                     )
                     callIndex++
-                    textContent = textContent.replace(match.value, "")
                     return@forEach
                 }
                 providerCallSignatures[providerIdentity] = signature
@@ -704,10 +708,10 @@ internal object StructuredToolCallBridge {
             })
 
             callIndex++
-            textContent = textContent.replace(match.value, "")
         }
 
-        return textContent.trim() to toolCalls
+        textContent.append(content, cursor, content.length)
+        return textContent.toString().trim() to toolCalls
     }
 
     private fun extractXmlAttribute(openingTag: String, attributeName: String): String? {

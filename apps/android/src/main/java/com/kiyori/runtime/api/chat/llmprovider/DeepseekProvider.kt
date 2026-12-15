@@ -9,7 +9,7 @@ import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolPrompt
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.platform.util.ChatUtils
+import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.stream.Stream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -207,6 +207,7 @@ open class DeepseekProvider(
         val queuedToolCallIds = mutableListOf<String>()
         val queuedToolCallDescriptors = mutableListOf<ProviderToolCallDescriptor>()
         val openToolCallIds = mutableListOf<String>()
+        val pendingProxyTargets = mutableMapOf<String, String>()
         val toolHistoryState = ProviderToolHistoryState()
 
         fun appendQueuedAssistantToolText(text: String) {
@@ -251,6 +252,11 @@ open class DeepseekProvider(
                     )
                 }
                 toolCall.put("id", callId)
+                val function = toolCall.optJSONObject("function")
+                if (function != null && function.optString("name") == "package_proxy") {
+                    val target = JSONObject(function.getString("arguments")).opt("tool_name") as? String
+                    if (!target.isNullOrBlank()) pendingProxyTargets[callId] = target
+                }
                 queuedToolCalls.put(toolCall)
                 queuedToolCallIds.add(callId)
                 queuedToolCallDescriptors.add(
@@ -330,7 +336,7 @@ open class DeepseekProvider(
                         }
 
                         PromptTurnKind.ASSISTANT -> {
-                            val (content, reasoningContent) = ChatUtils.extractThinkingContent(originalContent)
+                            val (content, reasoningContent) = ChatMarkupRegex.splitToolReasoning(originalContent)
                             val (textContent, parsedToolCalls) = parseXmlToolCalls(content)
                             val toolCalls =
                                 if (parsedToolCalls != null) {
@@ -360,7 +366,7 @@ open class DeepseekProvider(
                         }
 
                         PromptTurnKind.TOOL_CALL -> {
-                            val (content, reasoningContent) = ChatUtils.extractThinkingContent(originalContent)
+                            val (content, reasoningContent) = ChatMarkupRegex.splitToolReasoning(originalContent)
                             val (textContent, parsedToolCalls) = parseXmlToolCalls(content)
                             val toolCalls =
                                 if (parsedToolCalls != null) {
@@ -382,7 +388,11 @@ open class DeepseekProvider(
 
                         PromptTurnKind.TOOL_RESULT -> {
                             emitQueuedToolCallsIfNeeded()
-                            val (textContent, toolResults) = parseXmlToolResultRecords(originalContent)
+                            val (textContent, toolResults) =
+                                parseXmlToolResultRecords(
+                                    ChatMarkupRegex.splitToolReasoning(originalContent).first,
+                                    pendingProxyTargets,
+                                )
                             val resultsList =
                                 toolResults
                                     ?: throw ProviderToolHistoryProtocolException(
@@ -406,6 +416,7 @@ open class DeepseekProvider(
                                         providerCallId = result.callId,
                                         boundary = "deepseek_tool_result",
                                     )
+                                pendingProxyTargets.remove(resultCallId)
                                 messagesArray.put(
                                     JSONObject().apply {
                                         put("role", "tool")
@@ -447,7 +458,7 @@ open class DeepseekProvider(
                         }
 
                         PromptTurnKind.ASSISTANT -> {
-                            val (content, reasoningContent) = ChatUtils.extractThinkingContent(originalContent)
+                            val (content, reasoningContent) = ChatMarkupRegex.splitToolReasoning(originalContent)
                             messagesArray.put(
                                 JSONObject().apply {
                                     put("role", "assistant")

@@ -383,15 +383,16 @@ object ConversationCompactionContract {
                     state.requireClosed("message_${messageIndex}_${message.sender}")
                     return@forEachIndexed
                 }
-                val blocks = ChatMarkupRegex.toolOrToolResultBlock.findAll(message.content).toList()
+                val visible = ChatMarkupRegex.toolProtocolView(message.content)
+                val blocks = ChatMarkupRegex.toolOrToolResultBlock.findAll(visible).toList()
                 if (blocks.isEmpty()) {
                     if (
-                        ChatMarkupRegex.containsAnyToolLikeTag(message.content) ||
+                        ChatMarkupRegex.containsAnyToolLikeTag(visible) ||
                             message.content.isNotBlank()
                     ) {
                         state.requireClosed("message_${messageIndex}_${message.sender}")
                     }
-                    if (ChatMarkupRegex.containsAnyToolLikeTag(message.content)) {
+                    if (ChatMarkupRegex.containsAnyToolLikeTag(visible)) {
                         error("Tool markup is incomplete at message $messageIndex")
                     }
                     return@forEachIndexed
@@ -413,7 +414,7 @@ object ConversationCompactionContract {
 
                 blocks.forEachIndexed { blockIndex, match ->
                     if (
-                        message.content.substring(cursor, match.range.first).isNotBlank() &&
+                        visible.substring(cursor, match.range.first).isNotBlank() &&
                             (pendingCalls.isNotEmpty() || state.pendingCount() > 0)
                     ) {
                         error("Text interrupted a tool transaction at message $messageIndex")
@@ -426,7 +427,7 @@ object ConversationCompactionContract {
                         "tool" -> {
                             val toolName =
                                 ChatMarkupRegex.nameAttr
-                                    .find(match.value)
+                                    .find(match.value.substringBefore('>'))
                                     ?.groupValues
                                     ?.getOrNull(1)
                                     ?.trim()
@@ -447,7 +448,9 @@ object ConversationCompactionContract {
                             pendingCalls.add(
                                 ProviderToolCallDescriptor(
                                     callId = stableCallId,
-                                    toolName = toolName,
+                                    toolName = ChatMarkupRegex.protocolToolName(
+                                        toolName, ChatMarkupRegex.callProvider(match.value),
+                                    ),
                                 )
                             )
                         }
@@ -482,7 +485,7 @@ object ConversationCompactionContract {
                 flushToolCalls()
 
                 val unmatchedContent =
-                    ChatMarkupRegex.toolOrToolResultBlock.replace(message.content, " ")
+                    ChatMarkupRegex.toolOrToolResultBlock.replace(visible, " ")
                 if (ChatMarkupRegex.containsAnyToolLikeTag(unmatchedContent)) {
                     error("Tool markup is incomplete at message $messageIndex")
                 }

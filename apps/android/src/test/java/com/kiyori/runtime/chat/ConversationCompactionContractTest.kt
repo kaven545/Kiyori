@@ -9,6 +9,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationCompactionContractTest {
+    @Test
+    fun compactionChecksOnlyRealCallsAndRetainsOriginalMessages() {
+        val prefix = """<think><tool name="package_proxy"></tool><tool_result></think>"""
+        val call = toolCall("call_1", "code_runner:run_python")
+        val result = """<tool_result_x name="code_runner:run_python" provider_tool_name="package_proxy" provider_call_id="call_1"><content>ok</content></tool_result_x>"""
+        val messages = listOf(message("user", "run", 10L), message("ai", prefix + call + result, 20L))
+        val ready = ConversationCompactionContract.plan("chat", messages, route) as ConversationCompactionPlanResult.Ready
+        assertEquals(messages, ready.plan.sourceMessages)
+        val quoted = "<thinking>$result</thinking>"
+        val interleaved = messages.take(1) + message("ai", call + quoted + result, 20L)
+        val preserved = ConversationCompactionContract.plan("chat", interleaved, route) as ConversationCompactionPlanResult.Ready
+        assertEquals(interleaved, preserved.plan.sourceMessages)
+        assertRejected(
+            ConversationCompactionRejection.TOOL_HISTORY_INVALID,
+            ConversationCompactionContract.plan("chat", messages.take(1) + message("ai", prefix + call, 20L), route),
+        )
+    }
+
     @Test fun longMixedLanguageTaskBlocksOpenToolsAndStaleCommits() {
         val history = (1..120).flatMap { index ->
             val time = index.toLong() * 10
