@@ -5,6 +5,7 @@
 | 专项 | 目录 |
 | --- | --- |
 | [Academic 学术脚本分组与五源 API](academic_script_catalog/index.md) | `academic_script_catalog` |
+| [账号中心重设计](account_center_redesign/index.md) | `account_center_redesign` |
 | [自主 Agent 任务、项目协作与上下文](agent_task_and_project_workspace/index.md) | `agent_task_and_project_workspace` |
 | [已发布用户协议版本确认（历史记录）](agreement_version_confirmation/index.md) | `agreement_version_confirmation` |
 | [AI 对话全界面与交互优化](ai_chat_experience_refinement/index.md) | `ai_chat_experience_refinement` |
@@ -25,6 +26,8 @@
 | [内置脚本与插件规范化](builtin_script_plugin_standardization/index.md) | `builtin_script_plugin_standardization` |
 | [角色卡和提示词页面与环境识别修复](character_card_prompt_ui/index.md) | `character_card_prompt_ui` |
 | [code_runner 与终端工具链收口](code_runner_terminal_toolchain/index.md) | `code_runner_terminal_toolchain` |
+| [DeepSeek 账号登录可行性结论](deepseek_account_login/index.md) | `deepseek_account_login` |
+| [DeepSeek 官方搜索插件](deepseek_web_search/index.md) | `deepseek_web_search` |
 | [Dependabot 安全告警修复](dependabot_security_remediation/index.md) | `dependabot_security_remediation` |
 | [统一文档工作台](document_workbench/index.md) | `document_workbench` |
 | [文档体系整理与开发入口优化](documentation_system_refinement/index.md) | `documentation_system_refinement` |

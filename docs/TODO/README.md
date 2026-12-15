@@ -95,7 +95,8 @@
 | AI 配置 | [供应商与协议](api_provider_configuration_redesign/index.md) | 配置来源、请求编译与 UI |
 | 扩展 | [内置脚本契约](kiyori_extension_script_brand_migration/index.md) · [Bilibili](bilibili_toolkit/index.md) · [Windows 工具包](windows_toolkit_refinement/index.md) | 品牌、宿主变量与远程连接 |
 | 办公 | [办公文档套件](office_document_suite/index.md) | 多模态页图、原生对象、增量编辑与放映验收 |
-| 搜索 | [OpenAI 搜索](openai_hosted_web_search/index.md) | 独立工具配置、证据与请求边界 |
+| 账号 | [账号中心重设计](account_center_redesign/index.md) · [DeepSeek 账号登录](deepseek_account_login/index.md) | 我的账号信息架构、统一卡片、原 owner 与接入边界 |
+| 搜索 | [OpenAI 搜索](openai_hosted_web_search/index.md) · [DeepSeek 官方搜索](deepseek_web_search/index.md) | 独立工具配置、证据与请求边界 |
 | 终端 | [代码运行与环境](code_runner_terminal_toolchain/index.md) · [Ubuntu rootfs](kiyori_ubuntu_26_rootfs_upgrade/index.md) · [第 3 轮工具链缺陷修复](toolchain_r3_fixes/index.md) | PTY、工具链、安装和设备执行 |
 | 平台 | [Shizuku 与日志](kiyori_shizuku_privileged_execution_and_log_migration/index.md) | 权限、执行身份和诊断 |
 | 媒体 | [工具箱剪辑优化](media_studio_refinement/index.md) · [FFmpeg 运行时](ffmpeg_runtime_completion/index.md) · [native 与 16 KB](android_toolchain_16kb_native/index.md) | 统一渲染计划、双通道预览、虚拟化时间轴、专业剪辑与打包 |

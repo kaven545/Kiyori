@@ -4,7 +4,7 @@
 
 ## 根与领域
 
-设置首页“我的账号”提供 GitHub、哔哩哔哩、豆包与 Bangumi 连接。
+设置首页“我的账号”进入账号中心根页，保留 Kiyori 账号与 GitHub、哔哩哔哩、豆包、Bangumi 的既有连接；各账号从根页摘要卡片进入独立详情，Kiyori 详情再进入“设备与授权”或“资料与安全”，见[账号中心](#账号中心)。
 GitHub 资料、重新验证、切换、本地移除与浏览器/内嵌 OAuth 共用同一 owner，见 [GitHub 账号契约](github_account.md)。
 哔哩哔哩支持扫码、Cookie 与普通浏览器显式导入，账号所有权、生命周期和隐私边界见 [产品账号契约](bilibili_account.md)。
 
@@ -146,9 +146,19 @@ Back 直接回负一屏，更深子页先逐级弹出。Browser workspace 挂起
   表单 `BasicTextField` 使用自身焦点滚动。工作台标题只响应用户滚动，不响应 IME 或
   `bringIntoView` 的程序性滚动，防止聚焦期间改变内容起点。
 
+## 账号中心
+
+- `Screen.AccountConnectionsSettings`（`native.account_connections_settings`）保留为根页：只在 LazyColumn 中放 Kiyori 紧凑身份卡和已连接服务标题，以及 GitHub、哔哩哔哩、豆包、Bangumi 四张统一摘要卡。每张卡唯一主动作是整卡点击进入详情；根页不内联重新验证、移除、扫码、Cookie、设备、安全或退出动作。
+- Kiyori 紧凑身份卡只读取 `KiyoriAccountRepository.view` 并调用 `initialize()`，不在根页发起资料/权益刷新网络请求；未登录与未配置分别显示可见状态。第三方摘要卡读取各自原 owner，保留加载、已连接、等待授权、需重新授权、读取失败、待验证等语义，不压平成单一布尔值。
+- 详情路由：`Screen.KiyoriAccountDetail` → `Screen.KiyoriAccountAccess`（设备与授权）或 `Screen.KiyoriAccountSecurity`（资料与安全）；GitHub 复用并升级既有 `Screen.GitHubAccount`；`Screen.BilibiliAccount`、`Screen.DoubaoAccount`、`Screen.BangumiAccount` 各自独立。所有新 Screen 设 `navItem = NavItem.Settings`、`usesEmbeddedSettingsTopBar = true`、`participatesInCrossfadeTransition = false`，通过 `Screen.Content` 的 `navigateTo` 推入当前设置会话栈，Back/顶部返回按真实 Router 栈逐级回退。
+- Kiyori 详情复用 `KiyoriAccountRepository` 的完整身份（UID 复制、昵称/用户名、状态、套餐、邮箱/硬件密钥标识、有效期与未绑定邮箱提示）；未登录时在这里登录、注册或找回。Access 只呈现原“设备与授权”行，Security 只呈现原“资料与安全”行，并保留所有 capability 门控、凭据确认、忙碌去重、错误/成功反馈与四个原有底部抽屉。短表单/认证/确认仍使用原 Dialog；四个大列表本轮不改叶子页面。
+- GitHub、哔哩哔哩、豆包、Bangumi 详情保留原状态所有者与动作语义：GitHub 的 `ON_RESUME load`、重新验证/切换/移除/取消；Bilibili 的登录控制器生命周期与 Cookie 普通 `remember`；Doubao 所有写操作经 `mutateDoubaoAccount`；Bangumi 仅在当前页刷新并复用共享登录弹窗。不得新建第二个账号 Repository/Store/凭据字段；摘要与详情只做 UI 投影和导航。
+- `KiyoriSettingsDetail` 细粒度目标映射到上述同一批 Screen，搜索直达真实详情或二级目录而不合成根部中间页；路径由资源标题拼接。设置首页、负一屏、搜索和“前往我的账号”仍进入根页；`openKiyoriSettingsRoot` 的既有 rootId 约定不改。`KiyoriAccountSection()` FULL 兼容模式和 `KiyoriBangumiAccountSection()` 供既有 Anima/番剧测试调用，不形成第二套账号界面。
+- 新文案在 7 套 `kiyori_account.xml` 中提供；视觉只复用 `KiyoriSettingsTheme`、`KiyoriUiShapes`、语义色与 `AccountStatusPill`，不新增账号专用色板。凭据、密码、验证码、卡密与 Cookie 不进入路由参数、`SavedState`、日志或新持久化。
+
 ## 工具箱与文档设置
 
-工具箱「网络代理」和应用设置打开同一网络代理页面，并从各自入口返回。「我的账号」首组是 Kiyori 账号，第三方账号继续使用原有连接入口。授权行为见 [账号与权益](kiyori_account.md)。
+工具箱「网络代理」和应用设置打开同一网络代理页面，并从各自入口返回。账号中心根页只展示摘要卡片，各账号在详情页继续原有连接流程；授权行为见 [账号与权益](kiyori_account.md)。
 
 - 普通工具正文使用局部紧凑 Material 排版和共享输入组件，独立影音、文档与终端保留其领域呈现。
   网页打包、模型服务商、日志控制台沿用原稳定入口；手机自动化合并任务/配置并迁移旧偏好。

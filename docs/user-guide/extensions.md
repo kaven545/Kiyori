@@ -115,9 +115,9 @@ T4 探测使用实际的 `tesseract` / `xelatex` 二进制。中文 TeX 安装�
 
 ## 搜索与学术工具
 
-OpenAI 搜索使用自己的包配置，不自动沿用当前聊天模型的端点或 Key。Brave 搜索及 arXiv、Crossref、PubMed、Semantic Scholar、OpenAlex 等工具分别遵循声明的接口、权限与限额。
+OpenAI 搜索使用自己的包配置，不自动沿用当前聊天模型的端点或 Key。DeepSeek 搜索使用独立的 DeepSeek API Key 调用官方 Search API，不依赖 DeepSeek 账号登录，也不读取当前聊天模型的 Key；结果只返回检索列表，由主聊天模型据此回答。Brave 搜索及 arXiv、Crossref、PubMed、Semantic Scholar、OpenAlex 等工具分别遵循声明的接口、权限与限额。
 
-配置后通过明确查询确认；设置中的兼容性探测可能调用付费服务，不在后台自动执行。相关契约见 [OpenAI 搜索](../doc-src/architecture/openai_hosted_web_search.md)。
+配置后通过明确查询确认；设置中的兼容性探测可能调用付费服务，不在后台自动执行。DeepSeek 搜索只由主动查询或工具调用联网，并在工作台提示可能计费。相关契约见 [OpenAI 搜索](../doc-src/architecture/openai_hosted_web_search.md) 与 [DeepSeek 官方搜索](../doc-src/architecture/deepseek_web_search.md)。
 
 ## 编辑器与远程 Kiyori
 

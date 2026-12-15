@@ -318,6 +318,15 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - 探测证据绑定精确 fingerprint，含 credential 不可逆摘要，最多 16 项；持久化成功后才回调，配置变化需要新的证据。有效 URL 引用探测与时间/天气 structured feed 分开。
 - 详细字段、来源与验证见 [OpenAI Hosted Web Search](../architecture/openai_hosted_web_search.md)。
 
+## DeepSeek 搜索
+
+- `deepseek_web_search:deepseek_search` 是独立 ToolPkg 联网检索工具，ToolPkg ID 为 `com.kiyori.deepseek_web_search`；配置唯一来自该包的 `PACKAGE + HOST_SERVICE` 环境变量，不跟随当前对话模型，不依赖 DeepSeek 账号登录或 DSH Host。
+- 宿主固定调用 `https://api.deepseek.com/v1/tools/search`，只开放 `DEEPSEEK_WEB_SEARCH_API_KEY`（sensitive）、`DEEPSEEK_WEB_SEARCH_DEFAULT_COUNT`、`DEEPSEEK_WEB_SEARCH_NEED_CONTENT` 与 `DEEPSEEK_WEB_SEARCH_TIMEOUT_SECONDS`。Key 仅宿主读取，JS 不能提交端点、模型、认证头或 Key。
+- 宿主 gateway 关闭重定向与 OkHttp 自动重试，限制超时与响应大小；仅对 HTTP 408、429、5xx 执行最多额外 2 次的可取消退避（尊重 `Retry-After` 并设上限），其他状态、网络、超时或解析失败不重试，不切换端点或 Key。错误结构化并脱敏，空 `results` 是成功结果。
+- 结果是结构化网页检索列表（`schema_version = 1`、`provider = "deepseek"`、`backend = "tools_search"`），不伪造 answer、citations 或 usage。完整结果给结果卡；主模型 projection 排除整页 `content`。网页文本只作不可信纯文本显示，URL 只接受 http(s)。
+- 工具结果在 `ConversationMarkupManager` 按精确工具名做 XML-safe JSON 转义与主模型投影；`CustomXmlRenderer` 只对精确工具名渲染 DeepSeek 结果卡，单次调用进入 L0 工具组；`OpenAIHostedWebSearch*` 既有行为保持不变。
+- 详细字段、重试、结果展示与验证边界见 [DeepSeek 官方搜索](../architecture/deepseek_web_search.md)。
+
 ## Bilibili 工具包
 
 - `com.kiyori.bilibili_toolkit` 内的 Media 子包为 `bilibili`，默认关闭，16 项工具默认由宿主读取设置中的产品账号；`BILIBILI_ACCOUNT_SOURCE` 可选 `settings / cookie / guest`，独立 Cookie 仅在 `cookie` 模式生效。JavaScript 不接触 Cookie，来源迁移与失效语义见[账号契约](bilibili_account.md)。
