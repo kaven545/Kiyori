@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deepseek_web_search_title">DeepSeek 검색</string>
+    <string name="deepseek_web_search_results_count">결과 %1$d개</string>
+    <string name="deepseek_web_search_query">검색: %1$s</string>
+    <string name="deepseek_web_search_empty">결과를 찾을 수 없습니다</string>
+    <string name="deepseek_web_search_show_more">결과 더 보기 (%1$d개 더)</string>
+    <string name="deepseek_web_search_expand_text">전체 보기</string>
+    <string name="deepseek_web_search_collapse_text">접기</string>
+    <string name="deepseek_web_search_content_title">웹페이지 본문</string>
+    <string name="deepseek_web_search_open_link">링크 열기: %1$s</string>
+    <string name="deepseek_web_search_invalid_title">검색 결과 카드 파싱 실패</string>
+    <string name="deepseek_web_search_error_code">오류 코드</string>
+    <string name="deepseek_web_search_schema_revision">스키마 개정</string>
+    <string name="deepseek_web_search_request_id_present">요청 ID 있음</string>
+    <string name="deepseek_web_search_invalid_field">잘못된 필드</string>
+    <string name="deepseek_web_search_not_present">없음</string>
+</resources>

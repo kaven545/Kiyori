@@ -3788,6 +3788,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/integration/http/ExternalChatAsyncJobStore.kt',
             'apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt',
             'apps/android/src/main/java/com/kiyori/runtime/performance/monitor/PerformanceMonitor.kt',
+            'apps/android/src/main/java/com/kiyori/feature/chat/components/part/DeepSeekWebSearchToolResultDisplay.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

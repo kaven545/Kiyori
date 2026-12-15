@@ -30,6 +30,7 @@ workflow.js
 xai_draw.js
 openai_draw.js
 openai_web_search
+deepseek_web_search
 openalex_search.js
 kiyori_editor.js
 browser.js

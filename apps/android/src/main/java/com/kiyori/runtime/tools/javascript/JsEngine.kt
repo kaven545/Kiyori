@@ -30,6 +30,12 @@ import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchErrorCode
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchException
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchToolResultMarkupCodec
 import com.kiyori.runtime.api.chat.llmprovider.ToolPkgOpenAIWebSearchBridge
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchErrorCode
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchException
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchToolResultMarkupCodec
+import com.kiyori.runtime.api.chat.llmprovider.ToolPkgDeepSeekWebSearchBridge
+import com.kiyori.runtime.api.chat.llmprovider.ToolPkgDeepSeekWebSearchBridgePolicy
 import com.kiyori.runtime.chat.logMessageTiming
 import com.kiyori.runtime.chat.messageTimingNow
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
@@ -109,6 +115,28 @@ class JsEngine(
         )
     }
     private val openAIWebSearchBridge by openAIWebSearchBridgeDelegate
+    private val ownsDeepSeekWebSearchBridge =
+        ToolPkgDeepSeekWebSearchBridgePolicy.ownsBridge(boundToolPkgContainerName)
+    private val deepSeekWebSearchBridgeDelegate = lazy {
+        ToolPkgDeepSeekWebSearchBridge(
+            context = context.applicationContext,
+            boundToolPkgContainerName = boundToolPkgContainerName,
+            isExecutionCallActive = { callId -> resolveExecutionSession(callId) != null },
+            resolveExecutionRuntimeKind = { callId ->
+                resolveExecutionSession(callId)?.toolPkgRuntimeKind
+            },
+            openConfigurationAction = {
+                ToolPkgHostEnvironmentEditRequestStore.request(
+                    DeepSeekWebSearchContract.TOOLPKG_ID
+                )
+                AppRouterGateway.navigate(
+                    routeId = ScreenRouteRegistry.routeIdOf(Screen.Packages),
+                    source = RouteEntrySource.SCRIPT,
+                )
+            },
+        )
+    }
+    private val deepSeekWebSearchBridge by deepSeekWebSearchBridgeDelegate
     private val ownsBilibiliBridge =
         BilibiliToolPkgContract.ownsBridge(boundToolPkgContainerName)
     private val bilibiliBridgeDelegate = lazy {
@@ -463,6 +491,26 @@ class JsEngine(
             message = "OpenAI Web Search is only available to its bound ToolPkg container.",
         ).toJson(requestId = null).toString()
 
+    private fun deepSeekWebSearchBridgeForHostCall(): ToolPkgDeepSeekWebSearchBridge? =
+        if (ownsDeepSeekWebSearchBridge) {
+            deepSeekWebSearchBridge
+        } else {
+            null
+        }
+
+    private fun initializedDeepSeekWebSearchBridge(): ToolPkgDeepSeekWebSearchBridge? =
+        if (deepSeekWebSearchBridgeDelegate.isInitialized()) {
+            deepSeekWebSearchBridge
+        } else {
+            null
+        }
+
+    private fun deepSeekWebSearchCallerNotAuthorizedEnvelope(): String =
+        DeepSeekWebSearchException(
+            code = DeepSeekWebSearchErrorCode.CALLER_NOT_AUTHORIZED,
+            message = "DeepSeek Search is only available to its bound ToolPkg container.",
+        ).toJson(requestId = null).toString()
+
     private fun bilibiliBridgeForHostCall(): ToolPkgBilibiliBridge? =
         if (ownsBilibiliBridge) {
             bilibiliBridge
@@ -494,6 +542,10 @@ class JsEngine(
             initializedOpenAIWebSearchBridge()?.cancelForCall(
                 callId = normalizedCallId,
                 reason = "OpenAI Web Search execution owner completed.",
+            )
+            initializedDeepSeekWebSearchBridge()?.cancelForCall(
+                callId = normalizedCallId,
+                reason = "DeepSeek Search execution owner completed.",
             )
             // Bilibili HTTP work is owned by the invoking script call. Cancelling here prevents an
             // un-awaited Promise from retaining the user's private Cookie or network request.
@@ -613,6 +665,7 @@ class JsEngine(
 
     private fun cancelExecutionSessionInJs(callId: String, reason: String) {
         initializedOpenAIWebSearchBridge()?.cancelForCall(callId = callId, reason = reason)
+        initializedDeepSeekWebSearchBridge()?.cancelForCall(callId = callId, reason = reason)
         if (!canScheduleQuickJsWork() || quickJs == null || !jsEnvironmentInitialized) return
         val safeCallId = JSONObject.quote(callId)
         val safeReason = JSONObject.quote(reason)
@@ -1995,6 +2048,86 @@ class JsEngine(
         }
 
         @JavascriptInterface
+        fun deepSeekWebSearchGetStatus(callId: String, callbackId: String) {
+            val normalizedCallback = callbackId.trim()
+            if (normalizedCallback.isEmpty()) {
+                return
+            }
+            val bridge = deepSeekWebSearchBridgeForHostCall()
+            if (bridge == null) {
+                sendToolPkgIpcResult(
+                    normalizedCallback,
+                    deepSeekWebSearchCallerNotAuthorizedEnvelope(),
+                    false,
+                )
+                return
+            }
+            bridge.getStatus(callId) { resultJson ->
+                sendToolPkgIpcResult(normalizedCallback, resultJson, false)
+            }
+        }
+
+        @JavascriptInterface
+        fun deepSeekWebSearchValidateLocalConfiguration(callId: String, callbackId: String) {
+            val normalizedCallback = callbackId.trim()
+            if (normalizedCallback.isEmpty()) {
+                return
+            }
+            val bridge = deepSeekWebSearchBridgeForHostCall()
+            if (bridge == null) {
+                sendToolPkgIpcResult(
+                    normalizedCallback,
+                    deepSeekWebSearchCallerNotAuthorizedEnvelope(),
+                    false,
+                )
+                return
+            }
+            bridge.validateLocalConfiguration(callId) { resultJson ->
+                sendToolPkgIpcResult(normalizedCallback, resultJson, false)
+            }
+        }
+
+        @JavascriptInterface
+        fun deepSeekWebSearchOpenConfiguration(callId: String): String =
+            deepSeekWebSearchBridgeForHostCall()
+                ?.openConfiguration(callId)
+                ?: deepSeekWebSearchCallerNotAuthorizedEnvelope()
+
+        @JavascriptInterface
+        fun deepSeekWebSearchSearch(
+            callId: String,
+            callbackId: String,
+            requestJson: String,
+        ): String {
+            val normalizedCallback = callbackId.trim()
+            if (normalizedCallback.isEmpty()) {
+                return JSONObject()
+                    .put("success", false)
+                    .put("message", "DeepSeek Search callback ID is required.")
+                    .toString()
+            }
+            val bridge =
+                deepSeekWebSearchBridgeForHostCall()
+                    ?: return deepSeekWebSearchCallerNotAuthorizedEnvelope()
+            return bridge.search(
+                callId = callId,
+                requestJson = requestJson,
+                deliverResult = { resultJson ->
+                    sendToolPkgIpcResult(normalizedCallback, resultJson, false)
+                },
+            )
+        }
+
+        @JavascriptInterface
+        fun deepSeekWebSearchCancel(callId: String, requestId: String): String =
+            deepSeekWebSearchBridgeForHostCall()
+                ?.cancel(
+                    callId = callId,
+                    requestId = requestId,
+                )
+                ?: deepSeekWebSearchCallerNotAuthorizedEnvelope()
+
+        @JavascriptInterface
         fun bilibiliRequest(
             callId: String,
             callbackId: String,
@@ -3014,10 +3147,12 @@ class JsEngine(
                     return
                 }
                 val completedResult =
-                    if (ownsOpenAIWebSearchBridge) {
-                        OpenAIHostedWebSearchToolResultMarkupCodec.encodeSerializedJson(result)
-                    } else {
-                        result
+                    when {
+                        ownsOpenAIWebSearchBridge ->
+                            OpenAIHostedWebSearchToolResultMarkupCodec.encodeSerializedJson(result)
+                        ownsDeepSeekWebSearchBridge ->
+                            DeepSeekWebSearchToolResultMarkupCodec.encodeSerializedJson(result)
+                        else -> result
                     }
                 session.executionListener?.onCompleted(callId, completedResult)
                 completeCallFuture(
@@ -3225,6 +3360,8 @@ class JsEngine(
             clearPendingJsBridgeCallbacks("java bridge callback canceled: Engine destroyed")
             initializedOpenAIWebSearchBridge()
                 ?.close("OpenAI Web Search bridge closed: Engine destroyed")
+            initializedDeepSeekWebSearchBridge()
+                ?.close("DeepSeek Search bridge closed: Engine destroyed")
             initializedBilibiliBridge()
                 ?.close("Bilibili bridge closed: Engine destroyed")
             toolCallInterface.detachJavaBridgeLifecycle()

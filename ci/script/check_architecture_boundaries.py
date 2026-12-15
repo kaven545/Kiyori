@@ -735,7 +735,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 59
+M05B_KIYORI_CONSUMER_COUNT = 60
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -9344,6 +9344,7 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/runtime/tools/agent/PhoneAutomationTaskLogStore.kt",
                     "apps/android/src/main/java/com/kiyori/ui/common/markdown/PooledImageRenderer.kt",
                     "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistoryProjectDrawer.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/chat/components/part/DeepSeekWebSearchToolResultDisplay.kt",
                     "apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationChangesTab.kt",
                     "apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationWorkbench.kt",
                     "apps/android/src/main/java/com/kiyori/feature/chat/details/WorkspaceChangesEngine.kt",

@@ -43,6 +43,8 @@ import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.platform.util.stream.stream
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchEvidenceParseResult
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchEvidenceParser
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchEvidenceParseResult
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchEvidenceParser
@@ -974,11 +976,28 @@ class CustomXmlRenderer(
                     OpenAIHostedWebSearchEvidenceParseResult.NotApplicable
                 }
             }
+        val deepSeekSearchParseResult =
+            remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
+                if (renderState.isSuccess) {
+                    DeepSeekWebSearchEvidenceParser.parse(
+                        toolName = renderState.toolName,
+                        resultJson = renderState.resultContent,
+                    )
+                } else {
+                    DeepSeekWebSearchEvidenceParseResult.NotApplicable
+                }
+            }
 
         // 检查结果是否为 file-diff
         if (webSearchParseResult is OpenAIHostedWebSearchEvidenceParseResult.Parsed) {
             OpenAIWebSearchToolResultDisplay(
                 evidence = webSearchParseResult.evidence,
+                renderInstanceKey = renderInstanceKey,
+                modifier = modifier,
+            )
+        } else if (deepSeekSearchParseResult is DeepSeekWebSearchEvidenceParseResult.Parsed) {
+            DeepSeekWebSearchToolResultDisplay(
+                evidence = deepSeekSearchParseResult.evidence,
                 renderInstanceKey = renderInstanceKey,
                 modifier = modifier,
             )
@@ -1024,6 +1043,9 @@ class CustomXmlRenderer(
             val invalidEvidence =
                 webSearchParseResult as?
                     OpenAIHostedWebSearchEvidenceParseResult.Invalid
+            val invalidDeepSeekEvidence =
+                deepSeekSearchParseResult as?
+                    DeepSeekWebSearchEvidenceParseResult.Invalid
 
             if (invalidEvidence != null) {
                 LaunchedEffect(
@@ -1048,6 +1070,12 @@ class CustomXmlRenderer(
                     invalidEvidence != null ->
                         OpenAIWebSearchEvidenceInvalidDisplay(
                             invalid = invalidEvidence,
+                            renderInstanceKey = renderInstanceKey,
+                        )
+
+                    invalidDeepSeekEvidence != null ->
+                        DeepSeekWebSearchEvidenceInvalidDisplay(
+                            invalid = invalidDeepSeekEvidence,
                             renderInstanceKey = renderInstanceKey,
                         )
 

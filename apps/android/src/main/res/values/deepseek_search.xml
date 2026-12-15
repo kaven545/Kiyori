@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deepseek_web_search_title">DeepSeek 搜索</string>
+    <string name="deepseek_web_search_results_count">%1$d 条结果</string>
+    <string name="deepseek_web_search_query">搜索：%1$s</string>
+    <string name="deepseek_web_search_empty">未找到结果</string>
+    <string name="deepseek_web_search_show_more">显示更多结果（还有 %1$d 条）</string>
+    <string name="deepseek_web_search_expand_text">展开全文</string>
+    <string name="deepseek_web_search_collapse_text">收起</string>
+    <string name="deepseek_web_search_content_title">网页正文</string>
+    <string name="deepseek_web_search_open_link">打开链接：%1$s</string>
+    <string name="deepseek_web_search_invalid_title">搜索结果解析失败</string>
+    <string name="deepseek_web_search_error_code">错误码</string>
+    <string name="deepseek_web_search_schema_revision">Schema revision</string>
+    <string name="deepseek_web_search_request_id_present">包含 request ID</string>
+    <string name="deepseek_web_search_invalid_field">无效字段</string>
+    <string name="deepseek_web_search_not_present">未提供</string>
+</resources>

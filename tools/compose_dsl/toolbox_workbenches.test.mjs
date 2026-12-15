@@ -210,5 +210,5 @@ test('every shipped plugin registration has the expected toolbox surface and off
       assert.ok(calls.some(call => call.method === 'registerUiRoute' && call.specification.route === 'toolpkg.office_suite.office_console'));
     }
   }
-  assert.deepEqual(entries.sort(), ['linux_ssh', 'message_insert', 'openai_web_search', 'qqbot', 'remote_kiyori', 'windows_control', 'worldbook']);
+  assert.deepEqual(entries.sort(), ['deepseek_web_search', 'linux_ssh', 'message_insert', 'openai_web_search', 'qqbot', 'remote_kiyori', 'windows_control', 'worldbook']);
 });

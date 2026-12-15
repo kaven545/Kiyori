@@ -190,6 +190,7 @@ internal fun buildToolPkgRegistrationBridgeScript(): String {
                 : (typeof window !== 'undefined' ? window : this);
             var moduleRefFunctionCounter = 0;
             var openAIWebSearchCallbackCounter = 0;
+            var deepSeekWebSearchCallbackCounter = 0;
             var bilibiliCallbackCounter = 0;
 
             function installGlobal(name, value) {
@@ -440,6 +441,208 @@ internal fun buildToolPkgRegistrationBridgeScript(): String {
                             'openAIWebSearchRunCompatibilityProbe',
                             []
                         );
+                    }
+                };
+            }
+
+            function nextDeepSeekWebSearchCallbackId() {
+                deepSeekWebSearchCallbackCounter += 1;
+                return '__operit_deepseek_web_search_callback_' +
+                    Date.now() + '_' + deepSeekWebSearchCallbackCounter;
+            }
+
+            function parseDeepSeekWebSearchEnvelope(raw) {
+                var parsed;
+                try {
+                    parsed = JSON.parse(String(raw || ''));
+                } catch (error) {
+                    throw new Error(
+                        'DeepSeek Search host returned invalid JSON: ' +
+                            String(error && error.message ? error.message : error)
+                    );
+                }
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                    throw new Error('DeepSeek Search host returned an invalid envelope');
+                }
+                return parsed;
+            }
+
+            function deepSeekWebSearchError(envelope) {
+                var errorPayload =
+                    envelope && envelope.error && typeof envelope.error === 'object'
+                        ? envelope.error
+                        : null;
+                var message =
+                    errorPayload && typeof errorPayload.message === 'string'
+                        ? errorPayload.message
+                        : (envelope && typeof envelope.message === 'string'
+                            ? envelope.message
+                            : 'DeepSeek Search host operation failed');
+                var code =
+                    errorPayload && typeof errorPayload.code === 'string'
+                        ? errorPayload.code.trim()
+                        : '';
+                if (code && message.indexOf('[' + code + ']') !== 0) {
+                    message = '[' + code + '] ' + message;
+                }
+                var error = new Error(message);
+                if (code) {
+                    error.code = code;
+                }
+                if (errorPayload && typeof errorPayload.attempts === 'number') {
+                    error.attempts = errorPayload.attempts;
+                }
+                error.details = envelope;
+                return error;
+            }
+
+            function invokeDeepSeekWebSearchAsync(nativeMethodName, args) {
+                return new Promise(function(resolve, reject) {
+                    var callbackId = nextDeepSeekWebSearchCallbackId();
+                    root[callbackId] = function(resultJson, isError) {
+                        try {
+                            delete root[callbackId];
+                        } catch (_deleteError) {
+                            root[callbackId] = undefined;
+                        }
+                        if (isError === true) {
+                            reject(new Error(String(resultJson || 'DeepSeek Search host call failed')));
+                            return;
+                        }
+                        try {
+                            var envelope = parseDeepSeekWebSearchEnvelope(resultJson);
+                            if (envelope.success !== true) {
+                                reject(deepSeekWebSearchError(envelope));
+                                return;
+                            }
+                            resolve(envelope);
+                        } catch (error) {
+                            reject(error);
+                        }
+                    };
+                    try {
+                        requireNative(nativeMethodName).apply(
+                            null,
+                            [currentExecutionCallId(), callbackId].concat(args || [])
+                        );
+                    } catch (error) {
+                        try {
+                            delete root[callbackId];
+                        } catch (_deleteError2) {
+                            root[callbackId] = undefined;
+                        }
+                        reject(error);
+                    }
+                });
+            }
+
+            function startDeepSeekWebSearchRequest(nativeMethodName, args) {
+                var resolveResult;
+                var rejectResult;
+                var resultPromise = new Promise(function(resolve, reject) {
+                    resolveResult = resolve;
+                    rejectResult = reject;
+                });
+                var callbackId = nextDeepSeekWebSearchCallbackId();
+                root[callbackId] = function(resultJson, isError) {
+                    try {
+                        delete root[callbackId];
+                    } catch (_deleteError) {
+                        root[callbackId] = undefined;
+                    }
+                    if (isError === true) {
+                        rejectResult(new Error(String(resultJson || 'DeepSeek Search host call failed')));
+                        return;
+                    }
+                    try {
+                        var envelope = parseDeepSeekWebSearchEnvelope(resultJson);
+                        if (envelope.success !== true) {
+                            rejectResult(deepSeekWebSearchError(envelope));
+                            return;
+                        }
+                        resolveResult(envelope);
+                    } catch (error) {
+                        rejectResult(error);
+                    }
+                };
+                try {
+                    var started = parseDeepSeekWebSearchEnvelope(
+                        requireNative(nativeMethodName).apply(
+                            null,
+                            [currentExecutionCallId(), callbackId].concat(args || [])
+                        )
+                    );
+                    if (started.success !== true) {
+                        try {
+                            delete root[callbackId];
+                        } catch (_deleteError2) {
+                            root[callbackId] = undefined;
+                        }
+                        rejectResult(deepSeekWebSearchError(started));
+                        return resultPromise;
+                    }
+                    Object.defineProperty(resultPromise, 'requestId', {
+                        value: String(started.request_id || ''),
+                        enumerable: true,
+                        configurable: false,
+                        writable: false
+                    });
+                } catch (error) {
+                    try {
+                        delete root[callbackId];
+                    } catch (_deleteError3) {
+                        root[callbackId] = undefined;
+                    }
+                    rejectResult(error);
+                }
+                return resultPromise;
+            }
+
+            function createDeepSeekWebSearchService() {
+                return {
+                    getStatus: function() {
+                        return invokeDeepSeekWebSearchAsync('deepSeekWebSearchGetStatus', []);
+                    },
+                    validateLocalConfiguration: function() {
+                        return invokeDeepSeekWebSearchAsync(
+                            'deepSeekWebSearchValidateLocalConfiguration',
+                            []
+                        );
+                    },
+                    openConfiguration: function() {
+                        var envelope = parseDeepSeekWebSearchEnvelope(
+                            requireNative('deepSeekWebSearchOpenConfiguration')(
+                                currentExecutionCallId()
+                            )
+                        );
+                        if (envelope.success !== true) {
+                            return Promise.reject(deepSeekWebSearchError(envelope));
+                        }
+                        return Promise.resolve(envelope);
+                    },
+                    search: function(request) {
+                        var requestJson;
+                        try {
+                            requestJson = JSON.stringify(request || {});
+                        } catch (error) {
+                            return Promise.reject(error);
+                        }
+                        return startDeepSeekWebSearchRequest(
+                            'deepSeekWebSearchSearch',
+                            [requestJson]
+                        );
+                    },
+                    cancel: function(requestId) {
+                        var envelope = parseDeepSeekWebSearchEnvelope(
+                            requireNative('deepSeekWebSearchCancel')(
+                                currentExecutionCallId(),
+                                String(requestId || '').trim()
+                            )
+                        );
+                        if (envelope.success !== true) {
+                            return Promise.reject(deepSeekWebSearchError(envelope));
+                        }
+                        return Promise.resolve(envelope);
                     }
                 };
             }
@@ -1251,6 +1454,7 @@ internal fun buildToolPkgRegistrationBridgeScript(): String {
                 buildArtifact: buildToolPkgArtifact,
                 services: {
                     openAIWebSearch: createOpenAIWebSearchService(),
+                    deepSeekWebSearch: createDeepSeekWebSearchService(),
                     bilibili: createBilibiliService()
                 },
                 ui: uiApi,

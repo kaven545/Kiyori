@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Language
 import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import com.ai.assistance.operit.data.preferences.ToolboxLayout
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
@@ -23,7 +24,8 @@ class ToolboxCatalogTest {
     @Test fun bundledPluginsUseExplicitOwnerAndPreserveUserGrouping() {
         val packages = mapOf("linux_ssh" to ToolboxCategory.DEVICE, "windows_control" to ToolboxCategory.DEVICE,
             "remote_kiyori" to ToolboxCategory.DEVICE, "message_insert" to ToolboxCategory.AI,
-            "qqbot" to ToolboxCategory.AI, "worldbook" to ToolboxCategory.AI, "openai_web_search" to ToolboxCategory.AI)
+            "qqbot" to ToolboxCategory.AI, "worldbook" to ToolboxCategory.AI, "openai_web_search" to ToolboxCategory.AI,
+            "deepseek_web_search" to ToolboxCategory.AI)
         for ((name, category) in packages) {
             val source = entry("toolpkg:$name:module").copy(ownerPackageName = name)
             val tool = buildToolboxCatalog(listOf(source)).last()
@@ -31,6 +33,22 @@ class ToolboxCatalogTest {
             assertEquals("custom:daily", toolboxGroupId(tool, ToolboxDisplayPreferences(
                 layout = ToolboxLayout(assignments = mapOf(source.entryId to "custom:daily")))))
         }
+    }
+
+    @Test fun `deepseek search plugin uses explicit AI presentation and searchable keywords`() {
+        val source = entry("toolpkg:deepseek_web_search:module").copy(ownerPackageName = "deepseek_web_search")
+        val item = buildToolboxCatalog(listOf(source)).last()
+
+        assertEquals("DeepSeek 搜索", item.title)
+        assertEquals("搜索网页并查看结果列表、摘要与来源", item.description)
+        assertEquals(ToolboxCategory.AI, item.category)
+        assertEquals(Icons.Outlined.Language, item.icon)
+        assertEquals(source, item.entry)
+        assertTrue(item.matches("DeepSeek 搜索"))
+        assertTrue(item.matches("网页 结果"))
+        assertTrue(item.matches("来源"))
+        assertTrue(item.matches("deepseek"))
+        assertFalse(item.matches("OpenAI 引用"))
     }
 
     @Test fun `initial groups separate reading media text and development with short tool names`() {

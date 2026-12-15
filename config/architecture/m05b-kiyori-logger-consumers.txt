@@ -22,6 +22,7 @@ apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingServic
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt
 apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistoryProjectDrawer.kt
+apps/android/src/main/java/com/kiyori/feature/chat/components/part/DeepSeekWebSearchToolResultDisplay.kt
 apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationWorkbench.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt

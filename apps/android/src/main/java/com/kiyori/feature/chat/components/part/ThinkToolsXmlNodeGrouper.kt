@@ -30,6 +30,7 @@ import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.platform.util.stream.Stream
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.ui.common.markdown.MarkdownGroupedItem
 import com.kiyori.ui.common.markdown.MarkdownNodeGrouper
@@ -453,9 +454,13 @@ private fun shouldCollapseToolSequence(
         ToolCollapseMode.READ_ONLY,
         ToolCollapseMode.ALL ->
             toolNames.any(::isOpenAIWebSearchToolName) ||
+                toolNames.any(::isDeepSeekWebSearchToolName) ||
                 (toolCount >= 2 && xmlToolRelatedCount >= 2)
     }
 }
 
 internal fun isOpenAIWebSearchToolName(toolName: String?): Boolean =
     toolName?.trim() == OpenAIHostedWebSearchContract.TOOL_NAME
+
+internal fun isDeepSeekWebSearchToolName(toolName: String?): Boolean =
+    toolName?.trim() == DeepSeekWebSearchContract.TOOL_NAME

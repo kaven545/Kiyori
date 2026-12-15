@@ -262,6 +262,8 @@ jobs:
           node --test tools/example_packages/bilibili_toolkit.test.mjs tools/example_packages/bilibili_host_runtime.test.mjs
           node node_modules/typescript/bin/tsc -p extensions/openai_web_search/tsconfig.json --pretty false
           git diff --exit-code -- extensions/openai_web_search/dist
+          node node_modules/typescript/bin/tsc -p extensions/deepseek_web_search/tsconfig.json --pretty false
+          git diff --exit-code -- extensions/deepseek_web_search/dist
           node --test tools/compose_dsl/module_resolution.test.mjs tools/compose_dsl/toolbox_workbenches.test.mjs tools/compose_dsl/toolbox_plugin_forms.test.mjs
           npm run build:examples:github
           git diff --exit-code -- extensions/github.js

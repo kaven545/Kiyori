@@ -4,6 +4,7 @@ import com.ai.assistance.operit.core.tools.EnvVarConsumer
 import com.ai.assistance.operit.core.tools.EnvVarInputType
 import com.ai.assistance.operit.core.tools.EnvVarScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PackageEnvironmentVariablesPolicyTest {
@@ -302,6 +303,104 @@ class PackageEnvironmentVariablesPolicyTest {
             0.72f,
             resolvePackageEnvironmentDrawerPartialVisibleFraction(900f, 900f),
             0f,
+        )
+    }
+
+    @Test
+    fun `deepseek search variables get labels and grouped sections without changing identity`() {
+        val apiKey =
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_API_KEY",
+            )
+        val defaultCount =
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_DEFAULT_COUNT",
+            )
+        val needContent =
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_NEED_CONTENT",
+            )
+        val timeout =
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_TIMEOUT_SECONDS",
+            )
+
+        assertEquals(SearchEnvironmentField(0, "API 密钥", "API key"), apiKey)
+        assertEquals(
+            SearchEnvironmentField(1, "默认结果数", "Default result count"),
+            defaultCount,
+        )
+        assertEquals(
+            SearchEnvironmentField(1, "是否取正文", "Fetch page content"),
+            needContent,
+        )
+        assertEquals(SearchEnvironmentField(3, "超时（秒）", "Timeout (seconds)"), timeout)
+        assertEquals(
+            apiKey,
+            searchEnvironmentField("com.kiyori.deepseek_web_search", "API_KEY"),
+        )
+        assertNull(
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_UNKNOWN",
+            )
+        )
+        assertNull(
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "OPENAI_WEB_SEARCH_API_KEY",
+            )
+        )
+    }
+
+    @Test
+    fun `openai search variables keep original labels and groups`() {
+        assertEquals(
+            SearchEnvironmentField(0, "API 密钥", "API key"),
+            searchEnvironmentField(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_API_KEY",
+            ),
+        )
+        assertEquals(
+            SearchEnvironmentField(0, "服务地址", "Service endpoint"),
+            searchEnvironmentField(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT",
+            ),
+        )
+        assertEquals(
+            SearchEnvironmentField(1, "实时联网", "Live web access"),
+            searchEnvironmentField(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_EXTERNAL_WEB_ACCESS",
+            ),
+        )
+        assertEquals(
+            SearchEnvironmentField(3, "请求超时（秒）", "Request timeout (seconds)"),
+            searchEnvironmentField(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_TIMEOUT_SECONDS",
+            ),
+        )
+        assertEquals(
+            SearchEnvironmentField(4, "认证请求头名称", "Authentication header name"),
+            searchEnvironmentField(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_AUTH_HEADER_NAME",
+            ),
+        )
+        assertNull(searchEnvironmentField("com.example.other", "OPENAI_WEB_SEARCH_API_KEY"))
+        assertNull(searchEnvironmentField(null, "API_KEY"))
+        assertNull(
+            searchEnvironmentField(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_UNKNOWN",
+            )
         )
     }
 

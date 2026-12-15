@@ -18,10 +18,16 @@ internal fun packageEnvironmentEdits(
 /** 只影响已知宿主搜索字段的显示，不改变环境变量身份、持久化或凭据消费者。 */
 internal data class SearchEnvironmentField(val section: Int, val zh: String, val en: String)
 
-internal fun searchEnvironmentField(owner: String?, name: String): SearchEnvironmentField? {
-    if (owner != "com.kiyori.openai_web_search") return null
-    return searchEnvironmentFields[name.removePrefix("OPENAI_WEB_SEARCH_")]
-}
+internal fun searchEnvironmentField(owner: String?, name: String): SearchEnvironmentField? =
+    when (owner) {
+        "com.kiyori.openai_web_search" ->
+            searchEnvironmentFields[name.removePrefix("OPENAI_WEB_SEARCH_")]
+
+        "com.kiyori.deepseek_web_search" ->
+            deepSeekSearchEnvironmentFields[name.removePrefix("DEEPSEEK_WEB_SEARCH_")]
+
+        else -> null
+    }
 
 private val searchEnvironmentFields = mapOf(
     "RESPONSES_ENDPOINT" to SearchEnvironmentField(0, "服务地址", "Service endpoint"),
@@ -43,6 +49,13 @@ private val searchEnvironmentFields = mapOf(
     "AUTH_HEADER_NAME" to SearchEnvironmentField(4, "认证请求头名称", "Authentication header name"),
     "AUTH_SCHEME" to SearchEnvironmentField(4, "认证前缀", "Authentication scheme"),
     "EXTRA_HEADERS_JSON" to SearchEnvironmentField(4, "附加请求头", "Additional headers"),
+)
+
+private val deepSeekSearchEnvironmentFields = mapOf(
+    "API_KEY" to SearchEnvironmentField(0, "API 密钥", "API key"),
+    "DEFAULT_COUNT" to SearchEnvironmentField(1, "默认结果数", "Default result count"),
+    "NEED_CONTENT" to SearchEnvironmentField(1, "是否取正文", "Fetch page content"),
+    "TIMEOUT_SECONDS" to SearchEnvironmentField(3, "超时（秒）", "Timeout (seconds)"),
 )
 
 internal data class PackageEnvironmentVariableKey(

@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "toolpkg_id": "com.kiyori.deepseek_web_search",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
+  "category": "Search",
+  "main": "dist/main.js",
+  "display_name": {
+    "zh": "DeepSeek 搜索",
+    "en": "DeepSeek Search"
+  },
+  "description": {
+    "zh": "通过 Kiyori 宿主调用 DeepSeek 官方 Search API，返回结构化网页搜索结果供主聊天模型检索与引用。",
+    "en": "Invoke the official DeepSeek Search API through Kiyori and return structured web search results for the primary chat model."
+  },
+  "enabled_by_default": false,
+  "environment": [
+    {
+      "name": "DEEPSEEK_WEB_SEARCH_API_KEY",
+      "description": {
+        "zh": "仅由 Kiyori 宿主读取的 DeepSeek API Key，插件 JavaScript 无法读取。",
+        "en": "DeepSeek API key read only by the Kiyori host and inaccessible to plugin JavaScript."
+      },
+      "required": true,
+      "scope": "package",
+      "sensitive": true,
+      "consumer": "host_service",
+      "input_type": "password"
+    },
+    {
+      "name": "DEEPSEEK_WEB_SEARCH_DEFAULT_COUNT",
+      "description": {
+        "zh": "默认返回结果条数，范围 1 到 50。",
+        "en": "Default number of search results, from 1 to 50."
+      },
+      "required": false,
+      "default_value": "10",
+      "scope": "package",
+      "consumer": "host_service",
+      "input_type": "number"
+    },
+    {
+      "name": "DEEPSEEK_WEB_SEARCH_NEED_CONTENT",
+      "description": {
+        "zh": "默认是否在结果中返回网页正文。开启会增加响应体积与模型上下文占用。",
+        "en": "Whether search results should include full page content by default. Enabling this increases response size and model context usage."
+      },
+      "required": false,
+      "default_value": "false",
+      "scope": "package",
+      "consumer": "host_service",
+      "input_type": "boolean"
+    },
+    {
+      "name": "DEEPSEEK_WEB_SEARCH_TIMEOUT_SECONDS",
+      "description": {
+        "zh": "单次 HTTP 尝试的超时秒数，范围 1 到 300。",
+        "en": "Timeout in seconds for each HTTP attempt, from 1 to 300."
+      },
+      "required": false,
+      "default_value": "60",
+      "scope": "package",
+      "consumer": "host_service",
+      "input_type": "number"
+    }
+  ],
+  "subpackages": [
+    {
+      "id": "deepseek_web_search",
+      "entry": "dist/packages/deepseek_web_search.js"
+    }
+  ]
+}

@@ -3,6 +3,7 @@ package com.kiyori.feature.chat.components.part
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.ui.common.markdown.MarkdownGroupedItem
 import java.io.File
@@ -107,6 +108,73 @@ class ThinkToolsXmlNodeGrouperTest {
         assertFalse(isOpenAIWebSearchToolName("openai_web_search:search_more"))
         assertFalse(isOpenAIWebSearchToolName("other:openai_web_search:search"))
         assertFalse(isOpenAIWebSearchToolName(null))
+    }
+
+    @Test
+    fun `single DeepSeek Web Search result becomes a level zero group in every mode`() {
+        ToolCollapseMode.entries.forEach { mode ->
+            val grouped =
+                grouper(mode).group(
+                    nodes =
+                        listOf(
+                            xmlNode(
+                                """<tool_result name="${DeepSeekWebSearchContract.TOOL_NAME}" status="success"><content>{}</content></tool_result>"""
+                            )
+                        ),
+                    rendererId = "renderer",
+                )
+
+            assertEquals(
+                "$mode should group one rich DeepSeek Search result",
+                listOf(
+                    MarkdownGroupedItem.Group(
+                        startIndex = 0,
+                        endIndexInclusive = 0,
+                        stableKey = "tools-only-0",
+                    )
+                ),
+                grouped,
+            )
+        }
+    }
+
+    @Test
+    fun `single DeepSeek Web Search request and request result pair both group`() {
+        val request =
+            xmlNode(
+                """<tool name="${DeepSeekWebSearchContract.TOOL_NAME}"><param name="query">test</param></tool>"""
+            )
+        val result =
+            xmlNode(
+                """<tool_result name="${DeepSeekWebSearchContract.TOOL_NAME}" status="success"><content>{}</content></tool_result>"""
+            )
+
+        assertEquals(
+            MarkdownGroupedItem.Group(0, 0, "tools-only-0"),
+            grouper(ToolCollapseMode.ALL).group(listOf(request), "renderer").single(),
+        )
+        assertEquals(
+            MarkdownGroupedItem.Group(0, 1, "tools-only-0"),
+            grouper(ToolCollapseMode.READ_ONLY)
+                .group(listOf(request, result), "renderer")
+                .single(),
+        )
+    }
+
+    @Test
+    fun `DeepSeek Web Search tool name matching is exact and separate from OpenAI`() {
+        assertTrue(isDeepSeekWebSearchToolName(DeepSeekWebSearchContract.TOOL_NAME))
+        assertTrue(
+            isDeepSeekWebSearchToolName(
+                " ${DeepSeekWebSearchContract.TOOL_NAME} "
+            )
+        )
+        assertFalse(isDeepSeekWebSearchToolName("deepseek_web_search:search_more"))
+        assertFalse(isDeepSeekWebSearchToolName("other:deepseek_web_search:deepseek_search"))
+        assertFalse(isDeepSeekWebSearchToolName("deepseek_search"))
+        assertFalse(isDeepSeekWebSearchToolName(null))
+        assertFalse(isOpenAIWebSearchToolName(DeepSeekWebSearchContract.TOOL_NAME))
+        assertFalse(isDeepSeekWebSearchToolName(OpenAIHostedWebSearchContract.TOOL_NAME))
     }
 
     @Test

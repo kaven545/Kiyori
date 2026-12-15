@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deepseek_web_search_title">Carian DeepSeek</string>
+    <string name="deepseek_web_search_results_count">%1$d hasil</string>
+    <string name="deepseek_web_search_query">Carian: %1$s</string>
+    <string name="deepseek_web_search_empty">Tiada hasil ditemui</string>
+    <string name="deepseek_web_search_show_more">Tunjukkan lebih banyak hasil (%1$d lagi)</string>
+    <string name="deepseek_web_search_expand_text">Tunjukkan semua</string>
+    <string name="deepseek_web_search_collapse_text">Tunjukkan kurang</string>
+    <string name="deepseek_web_search_content_title">Kandungan halaman</string>
+    <string name="deepseek_web_search_open_link">Buka pautan: %1$s</string>
+    <string name="deepseek_web_search_invalid_title">Penghuraian kad hasil carian gagal</string>
+    <string name="deepseek_web_search_error_code">Kod ralat</string>
+    <string name="deepseek_web_search_schema_revision">Semakan skema</string>
+    <string name="deepseek_web_search_request_id_present">ID permintaan tersedia</string>
+    <string name="deepseek_web_search_invalid_field">Medan tidak sah</string>
+    <string name="deepseek_web_search_not_present">Tiada</string>
+</resources>

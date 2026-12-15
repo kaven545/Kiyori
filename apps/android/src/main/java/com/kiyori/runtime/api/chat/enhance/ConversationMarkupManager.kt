@@ -4,6 +4,9 @@ import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.platform.util.ChatMarkupRegex
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchMainModelProjection
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchToolResultMarkupCodec
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchMainModelProjection
@@ -140,17 +143,26 @@ class ConversationMarkupManager {
                         OpenAIHostedWebSearchMainModelProjection.project(
                             toolName = result.toolName,
                             serializedResult = rawResult,
+                        ) ?: DeepSeekWebSearchMainModelProjection.project(
+                            toolName = result.toolName,
+                            serializedResult = rawResult,
                         ) ?: rawResult
                     } else {
                         rawResult
                     }
                 val xmlSafeResult =
-                    if (result.toolName == OpenAIHostedWebSearchContract.TOOL_NAME) {
-                        OpenAIHostedWebSearchToolResultMarkupCodec.encodeSerializedJson(
-                            projectedResult
-                        )
-                    } else {
-                        projectedResult
+                    when (result.toolName) {
+                        OpenAIHostedWebSearchContract.TOOL_NAME ->
+                            OpenAIHostedWebSearchToolResultMarkupCodec.encodeSerializedJson(
+                                projectedResult
+                            )
+
+                        DeepSeekWebSearchContract.TOOL_NAME ->
+                            DeepSeekWebSearchToolResultMarkupCodec.encodeSerializedJson(
+                                projectedResult
+                            )
+
+                        else -> projectedResult
                     }
                 val (toolPayload, mediaLinkPayload) =
                     splitMediaLinksForModel(xmlSafeResult)

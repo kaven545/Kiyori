@@ -1292,6 +1292,108 @@ export namespace ToolPkg {
         runCompatibilityProbe(): OpenAIWebSearchPendingRequest<OpenAIWebSearchResult>;
     }
 
+    export interface DeepSeekWebSearchRequest {
+        query: string;
+        count?: number;
+        need_content?: boolean;
+        ori_question?: string;
+    }
+
+    export interface DeepSeekWebSearchResultItem extends JsonObject {
+        rank: number;
+        title: string;
+        url: string;
+        snippet: string;
+        summary: string;
+        content: string;
+        site_name: string | null;
+        site_icon: string | null;
+        date: string | null;
+        authority: number;
+        rerank_score: number;
+    }
+
+    export interface DeepSeekWebSearchExecutionDiagnostics extends JsonObject {
+        total_elapsed_ms: number;
+        attempts: number;
+        http_elapsed_ms: number | null;
+        retry_wait_ms: number;
+        submission_state: "not_sent" | "submission_unknown" | "response_started";
+        provider_request_id: string | null;
+    }
+
+    export interface DeepSeekWebSearchResult extends JsonObject {
+        success: true;
+        schema_version: 1;
+        provider: "deepseek";
+        backend: "tools_search";
+        request_id: string;
+        query: string;
+        count: number;
+        need_content: boolean;
+        results: DeepSeekWebSearchResultItem[];
+        result_count: number;
+        warnings: string[];
+        execution_diagnostics: DeepSeekWebSearchExecutionDiagnostics;
+    }
+
+    export interface DeepSeekWebSearchReadinessCheck extends JsonObject {
+        state: string;
+        error_code: string | null;
+        message: string | null;
+    }
+
+    export interface DeepSeekWebSearchStatus extends JsonObject {
+        toolpkg_id: string;
+        tool_name: string;
+        local_valid: boolean;
+        endpoint_host: string | null;
+        default_count: number | null;
+        need_content: boolean | null;
+        timeout_seconds: number | null;
+        api_key_configured: boolean;
+        api_key_revision: string | null;
+        chat_provider_independent: true;
+        readiness: Record<
+            "credential" | "search_options" | "timeout",
+            DeepSeekWebSearchReadinessCheck
+        >;
+    }
+
+    export interface DeepSeekWebSearchStatusResult extends JsonObject {
+        success: true;
+        status: DeepSeekWebSearchStatus;
+    }
+
+    export interface DeepSeekWebSearchValidationResult extends JsonObject {
+        success: true;
+        valid: boolean;
+        status: DeepSeekWebSearchStatus;
+    }
+
+    export interface DeepSeekWebSearchOpenConfigurationResult extends JsonObject {
+        success: true;
+        opened: true;
+    }
+
+    export interface DeepSeekWebSearchCancelResult extends JsonObject {
+        success: true;
+        request_id: string;
+        cancelled: boolean;
+    }
+
+    export interface DeepSeekWebSearchPendingRequest<T> extends Promise<T> {
+        readonly requestId: string;
+    }
+
+    export interface DeepSeekWebSearchService {
+        getStatus(): Promise<DeepSeekWebSearchStatusResult>;
+        validateLocalConfiguration(): Promise<DeepSeekWebSearchValidationResult>;
+        openConfiguration(): Promise<DeepSeekWebSearchOpenConfigurationResult>;
+        search(request: DeepSeekWebSearchRequest): DeepSeekWebSearchPendingRequest<DeepSeekWebSearchResult>;
+        cancel(requestId: string): Promise<DeepSeekWebSearchCancelResult>;
+    }
+
     export type BilibiliRequestMode = "api" | "api_anonymous" | "public" | "resolve";
 
     export interface BilibiliHostRequest {
@@ -1316,6 +1418,7 @@ export namespace ToolPkg {
 
     export interface HostServices {
         openAIWebSearch: OpenAIWebSearchService;
+        deepSeekWebSearch: DeepSeekWebSearchService;
         bilibili: BilibiliService;
     }
 

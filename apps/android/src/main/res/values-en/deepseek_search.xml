@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deepseek_web_search_title">DeepSeek Search</string>
+    <string name="deepseek_web_search_results_count">%1$d results</string>
+    <string name="deepseek_web_search_query">Search: %1$s</string>
+    <string name="deepseek_web_search_empty">No results found</string>
+    <string name="deepseek_web_search_show_more">Show more results (%1$d more)</string>
+    <string name="deepseek_web_search_expand_text">Show more</string>
+    <string name="deepseek_web_search_collapse_text">Show less</string>
+    <string name="deepseek_web_search_content_title">Page content</string>
+    <string name="deepseek_web_search_open_link">Open link: %1$s</string>
+    <string name="deepseek_web_search_invalid_title">Search result card parsing failed</string>
+    <string name="deepseek_web_search_error_code">Error code</string>
+    <string name="deepseek_web_search_schema_revision">Schema revision</string>
+    <string name="deepseek_web_search_request_id_present">Request ID present</string>
+    <string name="deepseek_web_search_invalid_field">Invalid field</string>
+    <string name="deepseek_web_search_not_present">Not present</string>
+</resources>

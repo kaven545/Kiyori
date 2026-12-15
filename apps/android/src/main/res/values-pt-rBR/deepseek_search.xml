@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deepseek_web_search_title">Pesquisa do DeepSeek</string>
+    <string name="deepseek_web_search_results_count">%1$d resultados</string>
+    <string name="deepseek_web_search_query">Pesquisa: %1$s</string>
+    <string name="deepseek_web_search_empty">Nenhum resultado encontrado</string>
+    <string name="deepseek_web_search_show_more">Mostrar mais resultados (%1$d a mais)</string>
+    <string name="deepseek_web_search_expand_text">Mostrar tudo</string>
+    <string name="deepseek_web_search_collapse_text">Mostrar menos</string>
+    <string name="deepseek_web_search_content_title">Conteúdo da página</string>
+    <string name="deepseek_web_search_open_link">Abrir link: %1$s</string>
+    <string name="deepseek_web_search_invalid_title">Falha ao analisar o cartão de resultados</string>
+    <string name="deepseek_web_search_error_code">Código do erro</string>
+    <string name="deepseek_web_search_schema_revision">Revisão do esquema</string>
+    <string name="deepseek_web_search_request_id_present">ID da solicitação presente</string>
+    <string name="deepseek_web_search_invalid_field">Campo inválido</string>
+    <string name="deepseek_web_search_not_present">Não presente</string>
+</resources>
