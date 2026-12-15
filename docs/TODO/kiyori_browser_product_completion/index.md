@@ -10,6 +10,26 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 
 # 浏览器产品能力连续完善
 
+## 2026-12-15 AI 视口与真实像素截图
+
+- 基线 `7e69ac738`。复测 N1 为 390×844 CSS 布局成功但窗口高度不足，N2 为 360×600
+  的文档视口和 390×650 的 inner 尺寸不一致。目标是让 Agent 明确区分布局、页面缩放与实际可捕获区域。
+- 沿用内置 browser 扩展、同一 WebSession 和原有授权。由宿主规划后台窗口分块，维持页面尺寸、
+  滚动及硬件合成。禁止改写作者布局、移动前台页面、放宽窗口边界或捕获其他应用。
+- 验收覆盖尺寸判定、跨边界元素、二维末块、整页与窗口组合、预算、取消和移交，定向 JVM、
+  扩展检查和 Debug 构建后用设备像素探针核对 Canvas、DOM 及恢复。每块可能来自不同帧。
+  回滚使用本次提交的反向提交，无数据迁移。
+- 当日 `:app:testDebugUnitTest --tests "com.kiyori.runtime.browser.browser.*"` 443 项通过，
+  在线 provider 测试缺专用配置跳过 1 项。Robolectric 仅模拟 Chromium 的测量与帧边界，
+  真实 FrameLayout、锚点移动、可见区域和移交复位断言通过。扩展与工具反馈 Node 测试 17 项通过。
+- `check_formal_readiness.py --repository . --require-main` 与 `:app:assembleDebug` 通过。
+  Debug APK 的 v2 签名通过，包内 browser.js 与编译结果一致，SHA-256（APK）
+  `2fe2eae9e3e0c87623d044d96e5a9197b3f02d7570995ecafebcda3ce0b1ac09`。
+- 全仓 `check_architecture_boundaries.py` 报告 20 条问题，列出的 16 个 Kotlin 文件均不在本次差异中，
+  包括设置、聊天、文件管理、持久化及日志测试约束。未调整这些模块或规则。
+- `verification_pending`。在 Android 14+ 真机后台运行[像素回归探针](../../../apps/android/src/androidTest/js/browser_surface_capture_probe.js)，
+  核对 N1 末端蓝条、重复元素截图、N2 固定内容及恢复尺寸，另测取消与前后台交接，不以 JVM 结果替代设备像素。
+
 ## 2026-12-10 HONOR 日志根因修复
 
 - 基线：`main@95e460d6bb8093d1ee0f581fcc3d7dd1de373ebf`，起点工作区干净。用户授权分析应用、网络代理与浏览器日志，修复、验证并提交推送。原始日志只在本机分析，不进入仓库。
@@ -257,6 +277,7 @@ Activity 时 AndroidX 尝试序列化外部 `SparseArray` 的崩溃。同一入�
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-15 AI 视口与真实像素截图](#2026-12-15-ai-视口与真实像素截图)
 - [2026-12-10 HONOR 日志根因修复](#2026-12-10-honor-日志根因修复)
 - [2026-12-09 外部 Intent 保存状态与崩溃报告页](#2026-12-09-外部-intent-保存状态与崩溃报告页)
 - [2026-11-11 底部菜单、抽屉与子页完善](#2026-11-11-底部菜单抽屉与子页完善)

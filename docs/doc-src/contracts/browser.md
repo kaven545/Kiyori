@@ -220,17 +220,29 @@ SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie
 
 ## AI 网页工具
 
-- `browser:screenshot({path?, fullPage?, selector?})` 只捕获当前共享 WebView，不主动切换前台。
+- `browser:resize` 的宽高为正整数 CSS 像素。宿主按密度换算后核实实际 WebView 尺寸，
+  根元素 client 宽高与请求的差值各不超过 2 CSS 像素才接受布局。返回 client、inner 与可用的
+  visualViewport 宽高。固定宽内容和页面缩放可能使 inner 与 client 不相等，不能据此反复调整布局。
+- `browser:screenshot({path?, width?, height?, fullPage?, selector?})` 只捕获当前共享 WebView，不主动切换前台。
+  宽高必须成对提供。比如 `{"width":390,"height":844,"selector":"#c"}` 在一次调用中先调整布局再截取画布，
+  视口设置与显式 resize 一样保留在标签中，截图失败也不会自动撤销已经应用的布局。省略宽高沿用当前视口。
   前台使用所属窗口的 `window_pixelcopy`。后台等待锚点布局稳定，Android 14 起由透明、不可触摸且不可聚焦的
   窗口承载硬件帧，等待视觉状态与帧提交后通过 `PixelCopy.Request.Builder.ofWindow(view)` 裁取视口，
   返回 `background_anchor_pixelcopy`。更早系统保留 `background_anchor_render` 离屏绘制路径。
+  Android 14 及以上后台窗口小于目标时，在复制前按实际窗口规划二维分块，只移动透明锚点容器的显示范围，
+  保持 WebView 尺寸、页面滚动和像素比例。成功、取消、失败和宿主移交均释放偏移。
+  前台保持用户看到的位置，超出窗口时返回目标与可见矩形，不能静默缩小视口。
   受保护窗口不做 PixelCopy，文档或几何变化及捕获失败明确报错，不从错误切换捕获路径。
   返回 `path/width/height/bytes/mimeType/captureMethod`，用 `read_file(path, direct_image=true)` 看图。
   单色采样只作提示，不能证明页面完成渲染。后台动画可能暂停，Canvas 首帧宜同步绘制。
   默认目标沿用本次 Android 工作区/产物根的 `browser/`；相对名称原子分配，显式绝对名称
   保留覆盖语义。`selector` 捕获滚入视口后的可见部分，不能与 `fullPage` 合用。
-  整页保持视口滚动拼接，最多 1600 万像素/64 块，返回 `fullPageStitched=true`，
-  并恢复本次仍持有的滚动。各块属于不同帧，动画或 sticky/fixed 元素不具有时间一致性。
+  整页保持视口滚动拼接，返回 `fullPageStitched=true` 并恢复本次仍持有的滚动。
+  整页和窗口分块合计最多 64 次帧复制，输出最多 1600 万像素。结果的 `frameCopies` 为实际复制次数，
+  `viewportStitched` 表示单个视口内发生拼接，`viewportWidthPx/viewportHeightPx` 是实际 WebView 像素，
+  后台硬件捕获另有 `windowWidthPx/windowHeightPx`。指定布局时另报 `clientWidthCss/clientHeightCss`、
+  `innerWidthCss/innerHeightCss` 和可用的 `visualWidthCss/visualHeightCss`。
+  多帧结果附带 `timing` 提示，动画或 sticky/fixed 元素不具有时间一致性。
   捕获序列总限时 45 秒、单帧/PixelCopy 10 秒；取消后由迟到回调释放尚在写入的 Bitmap。
   原生 SDK `browserTakeScreenshot({structured:true})` 返回同一 JSON 元数据，兼容入口仍可返回 Markdown。
 - `browser:wait_for` 默认保留等待结果、页面状态和新事件，不重复附送旧快照；

@@ -9,6 +9,27 @@ import test from 'node:test';
 const source = name => readFileSync(new URL(`../../apps/android/src/main/assets/packages/${name}.js`, import.meta.url), 'utf8');
 const require = createRequire(import.meta.url);
 
+test('one screenshot request carries both CSS dimensions and preserves physical capture metadata', async () => {
+    const calls = [];
+    const metadata = { width: 1170, height: 2532, clientWidthCss: 390, clientHeightCss: 844,
+        frameCopies: 2, viewportStitched: true, fullPageStitched: false };
+    const sandbox = { exports: {}, Tools: { Net: { browserTakeScreenshot: async options => {
+        calls.push(options);
+        return JSON.stringify(metadata);
+    } } } };
+    vm.runInNewContext(source('browser'), sandbox);
+    const shot = await sandbox.exports.screenshot({ width: 390, height: 844, selector: '#c' });
+    assert.deepEqual(JSON.parse(JSON.stringify(shot)), metadata);
+    assert.equal(calls[0].width, 390);
+    assert.equal(calls[0].height, 844);
+    assert.equal(calls[0].selector, '#c');
+    for (const options of [{ width: 390 }, { height: 844 }, { width: 0, height: 2 }, { width: 1.5, height: 5 },
+        { width: '390', height: 844 }, { width: 390, height: Infinity }]) {
+        await assert.rejects(sandbox.exports.screenshot(options), /positive integer CSS/);
+    }
+    assert.equal(calls.length, 1);
+});
+
 test('browser screenshot delegates to real host capture and returns image metadata without base64', async () => {
     const calls = [];
     const metadata = { path: '/sdcard/shot.png', width: 390, height: 844, bytes: 1234 };

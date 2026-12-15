@@ -3,6 +3,7 @@ package com.kiyori.runtime.browser.browser
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -36,6 +37,51 @@ internal class BrowserBackgroundAnchor(context: Context) {
 
     private var params: WindowManager.LayoutParams? = null
     private var viewportSize: BrowserViewportSize? = null
+    private var capture: Capture? = null
+
+    /** 独占后台容器的滚动位置。前台交接先撤销租约，迟到的 finally 不得移动新页面。 */
+    inner class Capture(private val view: WebView) {
+        val aperture = windowArea(view)
+        private var panX = 0
+        private var panY = 0
+
+        fun validate() {
+            check(capture === this && view.parent === container && isAssignedTo(view) &&
+                container.scrollX == panX && container.scrollY == panY &&
+                windowArea(view) == aperture) {
+                "Background capture window changed during screenshot"
+            }
+        }
+
+        fun position(tile: BrowserSurfaceTile) {
+            validate()
+            panX = tile.panX
+            panY = tile.panY
+            container.scrollTo(panX, panY)
+        }
+
+        fun close() {
+            if (capture !== this) return
+            capture = null
+            container.scrollTo(0, 0)
+        }
+    }
+
+    // 透明锚点本身就是 ViewRoot 的根。对它取可见区域，不受子 WebView 滚动或本次平移影响。
+    private fun windowArea(view: WebView): Rect {
+        val area = Rect()
+        check(container === view.rootView && container.isAttachedToWindow && container.getGlobalVisibleRect(area)) {
+            "Background browser has no capture surface"
+        }
+        area.offset(-view.left, -view.top)
+        return area
+    }
+
+    fun beginCapture(view: WebView): Capture {
+        check(capture == null && isAssignedTo(view) && view.parent === container &&
+            container.scrollX == 0 && container.scrollY == 0) { "Background browser capture is unavailable" }
+        return Capture(view).also { capture = it }
+    }
 
     val isAttached: Boolean
         get() = params != null
@@ -60,6 +106,7 @@ internal class BrowserBackgroundAnchor(context: Context) {
     }
 
     fun setActiveWebView(webView: WebView?) {
+        if (!isAssignedTo(webView)) capture?.close()
         webViewHost.setActiveWebView(webView)
     }
 
@@ -86,7 +133,10 @@ internal class BrowserBackgroundAnchor(context: Context) {
         }
     }
 
-    fun detachActiveWebView(): WebView? = webViewHost.detachActiveWebView()
+    fun detachActiveWebView(): WebView? {
+        capture?.close()
+        return webViewHost.detachActiveWebView()
+    }
 
     fun isAssignedTo(webView: WebView?): Boolean = webViewHost.isAssignedTo(webView)
 
@@ -103,6 +153,7 @@ internal class BrowserBackgroundAnchor(context: Context) {
     }
 
     fun detachWindow() {
+        capture?.close()
         if (!isAttached) {
             return
         }
@@ -136,11 +187,14 @@ internal class BrowserBackgroundAnchor(context: Context) {
         }
     }
 
-    private fun currentWindowSize(): BrowserViewportSize =
-        BrowserViewportPolicy.hostSize(
-            requestedWidth = viewportSize?.width,
-            requestedHeight = viewportSize?.height,
-            defaultWidth = appContext.resources.displayMetrics.widthPixels,
-            defaultHeight = appContext.resources.displayMetrics.heightPixels,
+    private fun currentWindowSize(): BrowserViewportSize {
+        val metrics = appContext.resources.displayMetrics
+        // WebView 保留完整布局，仅限制透明窗口的缓冲分配。实际窗口还可能被系统进一步裁小。
+        return BrowserViewportPolicy.hostSize(
+            requestedWidth = viewportSize?.width?.coerceAtMost(metrics.widthPixels),
+            requestedHeight = viewportSize?.height?.coerceAtMost(metrics.heightPixels),
+            defaultWidth = metrics.widthPixels,
+            defaultHeight = metrics.heightPixels,
         )
+    }
 }

@@ -15,9 +15,11 @@
     "tools": [
         {
             "name": "screenshot",
-            "description": { "zh": "将共享页面呈现到前台，等待窗口帧后采集真实像素并保存图片，返回 path、width、height、bytes；随后用 read_file(path, direct_image=true) 看图，无需 evaluate/base64。selector 截取目标的可见区域。", "en": "Bring the shared page to the foreground and copy its rendered window pixels to an image file. Returns path, width, height, bytes; inspect with read_file(path, direct_image=true). selector captures the target's visible area." },
+            "description": { "zh": "保存共享网页的真实截图，不切换前台。可同时传 width 和 height 设定并保留 CSS 视口，例如 390×844。后台大视口可分帧拼接。返回图片路径和像素尺寸，用 read_file(path, direct_image=true) 看图。", "en": "Save rendered pixels without switching to the foreground. Optionally set and keep the CSS viewport with width and height, e.g. 390 by 844. Large background views may span frames. Inspect the returned path with read_file(path, direct_image=true)." },
             "parameters": [
                 {"name": "path", "type": "string", "required": false, "description": {"zh": "可选绝对目标路径，或 browser 产物目录下的相对文件名", "en": "Optional absolute destination or relative name under the browser artifact directory."}},
+                {"name": "width", "type": "number", "required": false, "description": {"zh": "布局宽度，正整数 CSS 像素，与 height 同传", "en": "Positive integer CSS width, paired with height."}},
+                {"name": "height", "type": "number", "required": false, "description": {"zh": "布局高度，正整数 CSS 像素，与 width 同传", "en": "Positive integer CSS height, paired with width."}},
                 {"name": "fullPage", "type": "boolean", "required": false, "description": {"zh": "是否截取整页，不能与 selector 合用", "en": "Capture the full page; cannot combine with selector."}},
                 {"name": "selector", "type": "string", "required": false, "description": {"zh": "可选 CSS 选择器，截取目标的可见区域", "en": "Optional CSS selector for a visible element."}}
             ]
@@ -125,7 +127,7 @@
         },
         {
             "name": "resize",
-            "description": { "zh": "调整浏览器视口大小。", "en": "Resize the browser viewport." },
+            "description": { "zh": "按 CSS 像素调整当前标签布局。只需截图时可直接给 screenshot 传宽高。", "en": "Resize the current tab in CSS pixels. For a screenshot pass both dimensions to screenshot directly." },
             "parameters": [
                 { "name": "width", "description": { "zh": "宽度。", "en": "Width." }, "type": "number", "required": true },
                 { "name": "height", "description": { "zh": "高度。", "en": "Height." }, "type": "number", "required": true }
@@ -204,7 +206,7 @@ interface SnapshotPayload extends FilenamePayload {
     depth?: number;
 }
 
-interface ScreenshotPayload { path?: string; fullPage?: boolean; selector?: string; }
+interface ScreenshotPayload { path?: string; fullPage?: boolean; selector?: string; width?: number; height?: number; }
 
 interface ClickPayload {
     ref?: string;
@@ -367,7 +369,16 @@ async function screenshot(params: ScreenshotPayload = {}) {
     const selector = normalizeOptionalString(params.selector, "selector");
     if (params.fullPage !== undefined && typeof params.fullPage !== "boolean") throw new Error("fullPage must be a boolean");
     if (params.fullPage && selector) throw new Error("fullPage cannot be combined with selector");
-    const result = await Tools.Net.browserTakeScreenshot({ filename: path, selector, fullPage: params.fullPage, type: "png", structured: true });
+    const { width, height } = params;
+    if (width !== undefined || height !== undefined) {
+        if (width === undefined || height === undefined || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
+            throw new Error("width and height must be supplied together as positive integer CSS pixels");
+        }
+    }
+    const result = await Tools.Net.browserTakeScreenshot({
+        filename: path, selector, fullPage: params.fullPage, type: "png", structured: true,
+        ...(width !== undefined ? { width, height } : {}),
+    });
     return JSON.parse(result);
 }
 

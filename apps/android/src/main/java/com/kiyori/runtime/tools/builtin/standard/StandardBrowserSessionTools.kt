@@ -89,7 +89,7 @@ import com.kiyori.runtime.browser.browser.WebSessionProfileResolution
 import com.kiyori.runtime.browser.browser.WebSessionSiteFeature
 import com.kiyori.runtime.browser.browser.activateSessionOnMain
 import com.kiyori.runtime.browser.browser.applyBrowserAdBlockRulesToAllSessionsOnMain
-import com.kiyori.runtime.browser.browser.applyViewportOverride
+import com.kiyori.runtime.browser.browser.resizeBrowserViewport
 import com.kiyori.runtime.browser.browser.boolParam
 import com.kiyori.runtime.browser.browser.browserHomeSeedUrl
 import com.kiyori.runtime.browser.browser.browserRefResolverScript
@@ -157,7 +157,7 @@ import com.kiyori.runtime.browser.browser.settleBrowserAction
 import com.kiyori.runtime.browser.browser.showToast
 import com.kiyori.runtime.browser.browser.takeScreenshot
 import com.kiyori.runtime.browser.browser.typeIntoElementByRef
-import com.kiyori.runtime.browser.browser.waitForBrowserViewport
+import com.kiyori.runtime.browser.browser.screenshotMutex
 import com.kiyori.runtime.browser.browser.waitForDocumentReady
 import com.kiyori.runtime.browser.browser.waitForTextState
 import com.kiyori.runtime.browser.browser.writeBrowserTextOutput
@@ -1111,15 +1111,21 @@ class StandardBrowserSessionTools private constructor(
         return runJsonScript(webView, script, "click_dispatch_error")
     }
 
-    internal fun runJsonScript(webView: WebView, script: String, fallbackError: String): JSONObject? {
+    internal fun runJsonScript(
+        webView: WebView, script: String, fallbackError: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS.coerceIn(2_000L, 8_000L),
+    ): JSONObject? {
         return try {
             val payload =
                 evaluateJavascriptAsync(
                     webView,
                     script,
-                    DEFAULT_TIMEOUT_MS.coerceIn(2_000L, 8_000L)
+                    timeoutMs
                 )
             JSONObject(extractAsyncJsValue(payload))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (interrupted: InterruptedException) {
+            throw interrupted
         } catch (e: Exception) {
             JSONObject().put("ok", false).put("error", e.message ?: fallbackError)
         }
@@ -1860,37 +1866,23 @@ class StandardBrowserSessionTools private constructor(
                         creationReason = BrowserWindowCreationReason.AI_EXPLICIT_CREATE,
                     )
             }
-        runOnMainSync<Unit> {
-            ensureSessionAttachedOnMain(session.id)
-            session.viewportWidthCssPx = width
-            session.viewportHeightCssPx = height
-            applyViewportOverride(session)
-            refreshSessionUiOnMain(session.id)
-        }
         val requested = BrowserViewportPolicy.requestedSize(width, height)
-        val actual = waitForBrowserViewport(session, requested)
-        if (actual == null || !BrowserViewportPolicy.matches(actual, requested)) {
-            val metrics =
-                actual?.let {
-                    "${it.innerWidth}x${it.innerHeight} inner / " +
-                        "${it.clientWidth}x${it.clientHeight} client"
-                } ?: "unavailable"
-            return pageError(
-                tool.name,
-                session,
-                "Requested viewport ${requested.width}x${requested.height}, but the active page " +
-                    "reported $metrics. The WebView layout was not accepted as the requested viewport."
-            )
+        if (!screenshotMutex.tryLock()) return error(tool.name, "A browser capture or resize is in progress")
+        val actual = try {
+            resizeBrowserViewport(session, requested, session.credentialDocumentToken)
+        } catch (failure: IllegalStateException) {
+            return error(tool.name, failure.message ?: "Browser resize failed")
+        } finally {
+            screenshotMutex.unlock()
         }
-
         return ok(
             tool.name,
             buildBrowserResponse(
                 code = "await page.setViewportSize({ width: $width, height: $height });",
                 openTabs = renderOpenTabs(),
-                pageState = renderPageState(session),
+                pageState = renderPageState(session, actual),
                 snapshot = captureSnapshotText(session),
-                result = "Resized browser viewport to ${width}x${height}."
+                result = "Resized browser viewport to ${width}x${height}. ${actual.describe()} CSS px."
             )
         )
     }
@@ -2116,7 +2108,10 @@ class StandardBrowserSessionTools private constructor(
                 return error(tool.name, "fullPage cannot be used with element screenshots")
             }
             val filename = param(tool, "filename")?.trim()?.takeIf { it.isNotBlank() }
-            val saved = takeScreenshot(session, filename, type, fullPage, ref, selector)
+            val viewport = if (param(tool, "width") != null || param(tool, "height") != null) {
+                BrowserViewportPolicy.requestedSize(intParam(tool, "width", -1), intParam(tool, "height", -1))
+            } else null
+            val saved = takeScreenshot(session, filename, type, fullPage, ref, selector, viewport)
             if (boolParam(tool, "structured", false)) return ok(tool.name, saved.toString())
             return ok(
                 tool.name,

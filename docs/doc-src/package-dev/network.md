@@ -20,9 +20,17 @@ Tools.Net
 
 ### 真实浏览器截图
 
-`Tools.Net.browserTakeScreenshot({filename?, type?, fullPage?, ref?, element?, selector?, structured?})`
-复用当前共享 WebView，截图会通过 Shell 将页面带到前台并等待真实窗口帧。默认返回可读结果；`structured=true` 返回 JSON 字符串，
-解析后得到图片绝对 `path`、`width`、`height`、`bytes`、`mimeType` 与 `captureMethod=window_pixelcopy`。
+`Tools.Net.browserTakeScreenshot({filename?, type?, width?, height?, fullPage?, ref?, element?, selector?, structured?})`
+复用当前共享 WebView 并保持原有前后台状态。传入成对的正整数 `width`、`height` 可先设置并保留标签的 CSS 布局。
+默认返回可读结果，`structured=true` 返回 JSON 字符串，解析后得到图片绝对 `path`、物理像素 `width`、`height`、
+`bytes`、`mimeType`、实际 `captureMethod` 与帧复制次数 `frameCopies`。
+
+```ts
+const shot = JSON.parse(await Tools.Net.browserTakeScreenshot({
+    width: 390, height: 844, type: "png", structured: true,
+}));
+```
+
 `browser:screenshot` 包已封装解析，后续用 `read_file(path, direct_image=true)` 查看图片。
 `selector` 与 `ref` 互斥，均不能和 `fullPage` 组合；选择器只截取可见部分。
 整页截图的像素上限、存储与清理边界见[浏览器契约](../contracts/browser.md#ai-网页工具)。

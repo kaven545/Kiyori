@@ -46,6 +46,17 @@ paint('#f00');mode('canvas');
             const samples = [];
             let ok = true;
             try {
+                if (extra && extra.width) {
+                    ok = Math.abs(result.clientWidthCss - extra.width) <= 2 &&
+                        Math.abs(result.clientHeightCss - extra.height) <= 2 &&
+                        result.frameCopies >= 1 && bitmap.getWidth() === result.width && bitmap.getHeight() === result.height;
+                    if (!extra.selector && !extra.fullPage) {
+                        ok = ok && result.viewportWidthPx === result.width && result.viewportHeightPx === result.height;
+                        if (result.windowWidthPx < result.width || result.windowHeightPx < result.height) {
+                            ok = ok && result.viewportStitched && result.frameCopies > 1;
+                        }
+                    }
+                }
                 for (const check of checks) {
                     const x = Math.min(bitmap.getWidth() - 1, Math.floor(bitmap.getWidth() * check.x));
                     const y = Math.min(bitmap.getHeight() - 1, Math.floor(bitmap.getHeight() * check.y));
@@ -81,6 +92,17 @@ document.body.style.height='300vh';document.body.style.background='linear-gradie
     await screenshot('full-page-three-bands', [{ x: .5, y: .15, rgb: [255, 0, 0] }, { x: .5, y: .5, rgb: [0, 255, 0] }, { x: .5, y: .85, rgb: [0, 0, 255] }], { fullPage: true });
     await Tools.Net.browserWaitFor({ time: .1 });
     const scrollAfter = await Tools.Net.browserEvaluate({ function: '() => { if(scrollX!==0||scrollY!==0)throw Error("Scroll was not restored");return {x:scrollX,y:scrollY}; }' });
+    // 固定大小的画布，最底部的蓝条在短窗口外，重复截取确认后台容器没有遗留偏移。
+    await evaluate(`document.body.style.height='100%'; document.documentElement.style.overflow='hidden';
+        mode('canvas'); c.width=390; c.height=844; c.style.width='390px'; c.style.height='844px';
+        paint('#f00'); ctx.fillStyle='#0f0'; ctx.fillRect(0,380,390,84);
+        ctx.fillStyle='#00f'; ctx.fillRect(0,780,390,64)`);
+    const bands = [{ x: .5, y: .02, rgb: [255, 0, 0] }, { x: .5, y: .5, rgb: [0, 255, 0] },
+        { x: .5, y: .98, rgb: [0, 0, 255] }];
+    await screenshot('N1-tall-canvas', bands, { width: 390, height: 844 });
+    await screenshot('N1-selector-after-pan', bands, { selector: '#c' });
+    await screenshot('N2-fixed-content', [{ x: .5, y: .05, rgb: [255, 0, 0] }], { width: 360, height: 600 });
+    await screenshot('N1-restored', bands, { width: 390, height: 844 });
     const report = { ok: results.every(value => value.ok), root, results, scrollAfter,
         next: 'Open every PNG with read_file(direct_image=true). Confirm scrollAfter x/y=0. Close the dedicated Kiyori Pixel Regression tab after review.' };
     await Tools.Files.write(root + '/report.json', JSON.stringify(report, null, 2), false);

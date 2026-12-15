@@ -627,6 +627,15 @@ internal class WebSessionBrowserHost(
     fun hasBackgroundAnchorPresentation(): Boolean =
         requestedPresentationTarget == BrowserPresentationTarget.BACKGROUND_ANCHOR
 
+    internal fun ownsBackgroundView(view: WebView): Boolean =
+        hasBackgroundAnchorPresentation() && attachedPresentationTarget == BrowserPresentationTarget.BACKGROUND_ANCHOR &&
+            activeWebView === view && backgroundAnchor.isAssignedTo(view)
+
+    internal fun beginBackgroundCapture(view: WebView): BrowserBackgroundAnchor.Capture {
+        check(ownsBackgroundView(view)) { "Browser presentation changed before capture" }
+        return backgroundAnchor.beginCapture(view)
+    }
+
     fun requestMediaCandidateDownload(
         candidateId: String,
         sourceSessionId: String?,

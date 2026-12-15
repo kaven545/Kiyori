@@ -470,11 +470,14 @@ object SystemToolPromptsInternal {
                         ),
                         ToolPrompt(
                             name = "browser_take_screenshot",
-                            description = "Take a screenshot of the current page or of a specific element.",
+                            description = "Save rendered page or element pixels. Optionally resize and keep the CSS viewport in this call. Large background views may span frames.",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(name = "type", type = "string", description = "optional image type: png or jpeg", required = false, default = "png"),
                                     ToolParameterSchema(name = "filename", type = "string", description = "optional output file name", required = false),
+                                    ToolParameterSchema(name = "width", type = "number", description = "Positive CSS width in pixels, paired with height", required = false),
+                                    ToolParameterSchema(name = "height", type = "number", description = "Positive CSS height in pixels, paired with width", required = false),
+                                    ToolParameterSchema(name = "selector", type = "string", description = "Visible element crop by CSS selector. Cannot combine with ref or fullPage", required = false),
                                     ToolParameterSchema(name = "element", type = "string", description = "optional element description; when present ref is required", required = false),
                                     ToolParameterSchema(name = "ref", type = "string", description = "optional element ref; when present element is required", required = false),
                                     ToolParameterSchema(name = "fullPage", type = "boolean", description = "optional full-page capture; cannot be used with element screenshots", required = false, default = "false")
@@ -3583,11 +3586,14 @@ object SystemToolPromptsInternal {
                         ),
                         ToolPrompt(
                             name = "browser_take_screenshot",
-                            description = "截取当前页面或特定元素的截图。",
+                            description = "保存页面或元素的真实截图。可同时设置并保留 CSS 视口宽高。后台大视口可能跨帧拼接。",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(name = "type", type = "string", description = "可选，图片类型：png 或 jpeg", required = false, default = "png"),
                                     ToolParameterSchema(name = "filename", type = "string", description = "可选，输出文件名", required = false),
+                                    ToolParameterSchema(name = "width", type = "number", description = "正整数 CSS 像素宽度，与 height 同传", required = false),
+                                    ToolParameterSchema(name = "height", type = "number", description = "正整数 CSS 像素高度，与 width 同传", required = false),
+                                    ToolParameterSchema(name = "selector", type = "string", description = "按 CSS 选择器截取元素可见区域，与 ref 和 fullPage 互斥", required = false),
                                     ToolParameterSchema(name = "element", type = "string", description = "可选，元素描述；提供时必须同时提供 ref", required = false),
                                     ToolParameterSchema(name = "ref", type = "string", description = "可选，元素 ref；提供时必须同时提供 element", required = false),
                                     ToolParameterSchema(name = "fullPage", type = "boolean", description = "可选，是否整页截图；元素截图时不可使用", required = false, default = "false")

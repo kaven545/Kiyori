@@ -200,11 +200,13 @@ export namespace Net {
         element?: string;
     }): Promise<string>;
 
-    /**
-     * Capture a text snapshot of current page.
-     */
-    /** Saves a real WebView capture; structured=true returns JSON metadata for read_file(direct_image=true). */
-    function browserTakeScreenshot(options: { filename?: string; type?: "png" | "jpeg"; fullPage?: boolean; ref?: string; element?: string; selector?: string; structured?: boolean }): Promise<string>;
+    /** Pass width and height together to resize and keep the CSS viewport before capture.
+     * structured=true returns image metadata, including frameCopies and viewportStitched. */
+    function browserTakeScreenshot(options: {
+        filename?: string; type?: "png" | "jpeg"; fullPage?: boolean; ref?: string; element?: string;
+        selector?: string; structured?: boolean; width?: number; height?: number;
+    }): Promise<string>;
+    /** Capture a text snapshot of the current page. */
     function browserSnapshot(options?: {
         filename?: string;
         selector?: string;

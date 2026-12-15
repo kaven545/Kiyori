@@ -13,7 +13,14 @@ internal data class BrowserViewportMetrics(
     val innerHeight: Int,
     val clientWidth: Int,
     val clientHeight: Int,
-)
+    val visualWidth: Double? = null,
+    val visualHeight: Double? = null,
+) {
+    fun describe(): String = buildString {
+        append("${clientWidth}x$clientHeight client / ${innerWidth}x$innerHeight inner")
+        if (visualWidth != null && visualHeight != null) append(" / ${visualWidth}x$visualHeight visual")
+    }
+}
 
 internal object BrowserViewportPolicy {
     fun requestedSize(width: Int, height: Int): BrowserViewportSize {
@@ -39,7 +46,7 @@ internal object BrowserViewportPolicy {
         requested: BrowserViewportSize,
         density: Float,
     ): BrowserViewportSize {
-        require(density > 0f) {
+        require(density.isFinite() && density > 0f) {
             "Browser host density must be positive"
         }
         return BrowserViewportSize(
@@ -69,8 +76,16 @@ internal object BrowserViewportPolicy {
             metrics.innerHeight > 0 &&
             metrics.clientWidth > 0 &&
             metrics.clientHeight > 0 &&
-            abs(metrics.innerWidth - requested.width) <= tolerancePx &&
-            abs(metrics.innerHeight - requested.height) <= tolerancePx &&
+            // 固定宽内容或页面缩放可以改变 inner。布局由实测宿主和根元素 client 共同确认。
             abs(metrics.clientWidth - requested.width) <= tolerancePx &&
             abs(metrics.clientHeight - requested.height) <= tolerancePx
+
+    fun checkedLayout(requested: BrowserViewportSize, density: Float): BrowserViewportSize {
+        val size = hostLayoutSize(requested, density)
+        // Android View 的测量结果仅低 24 位是尺寸；拒绝溢出，避免把无效值写进会话。
+        require(size.width <= 0x00ffffff && size.height <= 0x00ffffff) {
+            "Requested viewport exceeds Android layout dimensions"
+        }
+        return size
+    }
 }

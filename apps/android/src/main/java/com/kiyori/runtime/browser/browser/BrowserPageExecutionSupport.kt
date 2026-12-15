@@ -3288,8 +3288,10 @@ internal fun StandardBrowserSessionTools.renderOpenTabs(
     )
 }
 
-internal fun StandardBrowserSessionTools.renderPageState(session: BrowserToolSession): String {
-    val viewport = readBrowserViewportMetrics(session.webView)
+internal fun StandardBrowserSessionTools.renderPageState(
+    session: BrowserToolSession,
+    viewport: BrowserViewportMetrics? = readBrowserViewportMetrics(session.webView),
+): String {
     return buildString {
         appendLine("- Title: ${session.pageTitle.ifBlank { "about:blank" }}")
         appendLine("- URL: ${session.currentUrl.ifBlank { "about:blank" }}")
@@ -3307,6 +3309,7 @@ internal fun StandardBrowserSessionTools.renderPageState(session: BrowserToolSes
 
 internal fun StandardBrowserSessionTools.readBrowserViewportMetrics(
     webView: WebView,
+    timeoutMs: Long = 8_000L,
 ): BrowserViewportMetrics? {
     val json =
         runJsonScript(
@@ -3319,11 +3322,14 @@ internal fun StandardBrowserSessionTools.readBrowserViewportMetrics(
                     innerWidth: Number(window.innerWidth || 0),
                     innerHeight: Number(window.innerHeight || 0),
                     clientWidth: Number(root ? root.clientWidth : 0),
-                    clientHeight: Number(root ? root.clientHeight : 0)
+                    clientHeight: Number(root ? root.clientHeight : 0),
+                    visualWidth: window.visualViewport ? window.visualViewport.width : null,
+                    visualHeight: window.visualViewport ? window.visualViewport.height : null
                 });
             })();
             """.trimIndent(),
             "viewport_metrics_error",
+            timeoutMs,
         ) ?: return null
     if (!json.optBoolean("ok", false)) {
         return null
@@ -3333,24 +3339,54 @@ internal fun StandardBrowserSessionTools.readBrowserViewportMetrics(
         innerHeight = json.optInt("innerHeight"),
         clientWidth = json.optInt("clientWidth"),
         clientHeight = json.optInt("clientHeight"),
+        visualWidth = json.optDouble("visualWidth").takeIf { it.isFinite() && it > 0 },
+        visualHeight = json.optDouble("visualHeight").takeIf { it.isFinite() && it > 0 },
     )
 }
 
-internal fun StandardBrowserSessionTools.waitForBrowserViewport(
+internal fun StandardBrowserSessionTools.resizeBrowserViewport(
     session: BrowserToolSession,
     requested: BrowserViewportSize,
-    timeoutMs: Long = 3_000L,
-): BrowserViewportMetrics? {
-    val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(250L)
+    document: String,
+): BrowserViewportMetrics {
+    val view = session.webView
+    val expected = BrowserViewportPolicy.checkedLayout(requested, context.applicationContext.resources.displayMetrics.density)
+    fun checkPage() {
+        check(sessionById(session.id) === session && StandardBrowserSessionTools.activeSessionId == session.id &&
+            session.credentialDocumentToken == document) { "Browser tab or document changed during resize" }
+    }
+    runOnMainSync {
+        checkPage()
+        ensureSessionAttachedOnMain(session.id)
+        session.viewportWidthCssPx = requested.width
+        session.viewportHeightCssPx = requested.height
+        // 投影同步负责应用视口和请求布局，此处再应用一次会重复注入页面显示脚本。
+        refreshSessionUiOnMain(session.id)
+    }
+    val deadline = android.os.SystemClock.uptimeMillis() + 3_000L
     var latest: BrowserViewportMetrics? = null
-    while (System.currentTimeMillis() < deadline) {
-        latest = readBrowserViewportMetrics(session.webView)
-        if (latest != null && BrowserViewportPolicy.matches(latest, requested)) {
-            return latest
+    var measured: BrowserViewportSize? = null
+    fun ready(): Boolean = runOnMainSync {
+        checkPage()
+        check(session.viewportWidthCssPx == requested.width && session.viewportHeightCssPx == requested.height) {
+            "A newer browser resize superseded this request"
+        }
+        measured = BrowserViewportSize(view.width, view.height)
+        view.isAttachedToWindow && !view.isLayoutRequested && measured == expected
+    }
+    while (android.os.SystemClock.uptimeMillis() < deadline) {
+        if (ready()) {
+            val remaining = deadline - android.os.SystemClock.uptimeMillis()
+            if (remaining <= 0) break
+            val sample = readBrowserViewportMetrics(view, remaining)
+            latest = sample
+            if (sample != null && BrowserViewportPolicy.matches(sample, requested) && ready()) return sample
         }
         Thread.sleep(40L)
     }
-    return latest
+    error("Requested ${requested.width}x${requested.height} CSS px. Expected WebView " +
+        "${expected.width}x${expected.height} px, measured ${measured?.width}x${measured?.height} px. " +
+        "Page reported ${latest?.describe() ?: "no stable layout"}. Check the page viewport and zoom before retrying.")
 }
 
 internal fun StandardBrowserSessionTools.locatorExpressionForElement(
@@ -3368,6 +3404,7 @@ internal fun StandardBrowserSessionTools.evaluateJavascriptAsync(
     val pending = PendingAsyncJsCall()
     StandardBrowserSessionTools.pendingAsyncJsCalls[callId] = pending
     StandardBrowserSessionTools.mainHandler.post {
+        if (StandardBrowserSessionTools.pendingAsyncJsCalls[callId] !== pending) return@post
         try {
             if (!webView.isAttachedToWindow) {
                 StandardBrowserSessionTools.pendingAsyncJsCalls.remove(callId)
@@ -3392,9 +3429,13 @@ internal fun StandardBrowserSessionTools.evaluateJavascriptAsync(
             pending.latch.countDown()
         }
     }
-    if (!pending.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+    try {
+        if (!pending.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            throw RuntimeException("JavaScript execution timeout (${timeoutMs}ms)")
+        }
+    } finally {
+        // 截图取消会中断等待线程，不能在注册表中留下永远等不到回调的页面调用。
         StandardBrowserSessionTools.pendingAsyncJsCalls.remove(callId)
-        throw RuntimeException("JavaScript execution timeout (${timeoutMs}ms)")
     }
     pending.error?.let { throw RuntimeException(it) }
     return pending.result ?: "{\"ok\":true,\"value\":null}"
@@ -3839,7 +3880,7 @@ internal fun StandardBrowserSessionTools.resolveElementRect(
             if (!target) {
                 return JSON.stringify({ ok: false, error: "ref_not_found" });
             }
-            try { target.scrollIntoView({ block: "center", inline: "center" }); } catch (_) {}
+            try { target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); } catch (_) {}
             let rect = target.getBoundingClientRect();
             let currentWindow = targetWindow;
             while (currentWindow && currentWindow !== window) {
@@ -3865,14 +3906,18 @@ internal fun StandardBrowserSessionTools.resolveElementRect(
                     break;
                 }
             }
+            // 元素坐标相对于布局视口；实际截图对应用户缩放和平移后的视觉视口。
+            const visual = window.visualViewport;
+            const offsetX = visual ? visual.offsetLeft : 0;
+            const offsetY = visual ? visual.offsetTop : 0;
             return JSON.stringify({
                 ok: true,
-                left: Math.max(0, Math.floor(rect.left)),
-                top: Math.max(0, Math.floor(rect.top)),
-                right: Math.max(0, Math.ceil(rect.right)),
-                bottom: Math.max(0, Math.ceil(rect.bottom)),
-                viewportWidth: Number(window.innerWidth || 0),
-                viewportHeight: Number(window.innerHeight || 0)
+                left: rect.left - offsetX,
+                top: rect.top - offsetY,
+                right: rect.right - offsetX,
+                bottom: rect.bottom - offsetY,
+                viewportWidth: Number(visual ? visual.width : window.innerWidth),
+                viewportHeight: Number(visual ? visual.height : window.innerHeight)
             });
         })();
         """.trimIndent()

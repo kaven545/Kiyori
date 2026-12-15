@@ -7,6 +7,25 @@ import org.junit.Test
 
 class BrowserViewportPolicyTest {
     @Test
+    fun fixedCanvasCanExpandInnerWithoutChangingLayout() {
+        val requested = BrowserViewportSize(360, 600)
+        val actual = BrowserViewportMetrics(390, 650, 360, 600, 390.0, 650.0)
+        assertTrue(BrowserViewportPolicy.matches(actual, requested))
+        assertTrue(actual.describe().contains("360x600 client / 390x650 inner"))
+        assertFalse(BrowserViewportPolicy.matches(actual.copy(clientWidth = 390), requested))
+        assertFalse(BrowserViewportPolicy.matches(actual.copy(innerHeight = 0), requested))
+        assertFalse(BrowserViewportPolicy.matches(actual.copy(innerWidth = 360, clientHeight = 603), requested))
+    }
+
+    @Test
+    fun physicalLayoutMustFitAndroidMeasureResultBeforeMutatingTheSession() {
+        assertEquals(BrowserViewportSize(1170, 2532), BrowserViewportPolicy.checkedLayout(BrowserViewportSize(390, 844), 3f))
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            BrowserViewportPolicy.checkedLayout(BrowserViewportSize(Int.MAX_VALUE, 600), 3f)
+        }
+    }
+
+    @Test
     fun `requested CSS viewport remains exact without dp minimums`() {
         assertEquals(
             BrowserViewportSize(width = 900, height = 600),
