@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.resolveKiyoriSettingsColors
@@ -95,6 +96,8 @@ internal fun KiyoriOnboardingTheme(content: @Composable () -> Unit) {
             ),
         typography = MaterialTheme.typography,
         shapes = MaterialTheme.shapes,
-        content = content,
-    )
+    ) {
+        // 首启没有外层设置页，共用权限组件需要从引导页的实际配色取得设置语义色。
+        KiyoriSettingsTheme(content = content)
+    }
 }

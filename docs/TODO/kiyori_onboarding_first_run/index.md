@@ -2,6 +2,14 @@
 
 > 状态：`IMPLEMENTED / AUTOMATED VALIDATION COMPLETE / DEBUG APK VERIFIED / DEVICE VERIFICATION PENDING`。本专项面向未发布版本的首次安装流程；真实设备视觉与触摸验收仍需安装候选 APK 后完成。
 
+## 2026-12-15 引导权限页崩溃
+
+- 基线为 `main / e45e3370c`。首启和重看共用引导主题，权限概览与分组读取设置语义色。在引导的 Material 配色生效后提供 `KiyoriSettingsTheme`，保留缺失主题时的严格检查，不改授权队列、偏好或应用版本。
+- 先用 Robolectric 在没有外层设置页的环境中渲染权限概览，核对修复前后的结果，再核对主题消费者清单、文档和 Debug APK。回滚可单独撤销本次提交，无数据迁移。
+- 修复前 `KiyoriOnboardingThemeTest` 在懒列表渲染实际概览卡时复现 `KiyoriSettingsTheme is not available`，栈帧与报告一致。修复后 `:app:testDebugUnitTest --tests "com.kiyori.integration.ai.onboarding.*"` 全部 50 项通过。主题及架构夹具 25 项、实际主题消费者检查 `ARCH040` 通过。
+- 全仓 `check_architecture_boundaries.py --require-main` 未通过，涉及聊天、文件和设置导入、`api_settings` 持久化及日志测试清单等本轮未改范围。真机首启与设置重看进入权限页、选择权限和完成引导仍为 `verification_pending`。
+- `:app:assembleDebug` 成功。以 2026-12-14 主应用审计记录的证书指纹核验，`audit_android.py` 通过，含 V2 签名、唯一启动入口、88 个原生库及 16 KB 对齐。Debug APK 的 SHA-256 为 `7d7e8b064d656bc953ecb47e415eb8ed9fd549e4902ba901a84769a1a238487f`。
+
 ## 2026-10-10 协议正文段落排版追加调整
 
 - 基线 `main / 8cfef54611c819b8c72817c7bc35581c5e8cdf7f`；继续保留三份既有无关修改。

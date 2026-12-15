@@ -430,6 +430,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {'KiyoriBrowserTheme': ('apps/android/src/comp
                          'apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt',
                          'apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt',
                          'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt',
                          'apps/android/src/main/java/com/kiyori/integration/webtoapp/KiyoriWebToAppChrome.kt',
                          'apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppAppearanceActivity.kt',
                          'apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt',
