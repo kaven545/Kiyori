@@ -4,6 +4,8 @@
 <details>
 <summary>本页导航</summary>
 
+- [Ubuntu 进程视图与原生工具链（2026-12-15）](#ubuntu-进程视图与原生工具链2026-12-15)
+- [终端并发绘制崩溃（2026-12-15）](#终端并发绘制崩溃2026-12-15)
 - [Linux 代码搜索路径修复（2026-09-10）](#linux-代码搜索路径修复2026-09-10)
 - [Python 复杂代码与终端等待排查（2026-09-10）](#python-复杂代码与终端等待排查2026-09-10)
 - [环境识别、安装闭环与 SSH 一致性（2026-09-09）](#环境识别安装闭环与-ssh-一致性2026-09-09)
@@ -18,6 +20,57 @@
 
 </details>
 <!-- doc-toc:end -->
+
+## Ubuntu 进程视图与原生工具链（2026-12-15）
+
+**17:46 终端启动回归。** 用户反馈上一版显示“终端准备失败”，终端没有进入可交互状态。截图不足以判断具体退出点。该版将设备绑定直接写进启动参数，并在无法读取当前进程号时退出，均可阻断整个会话。以下第一轮验证仅记录当时的观察，最终交付以追加复核为准。
+
+- 修正方案为恢复实际 PRoot 逐项试启动，保留系统描述符链接。Shell 登录不依赖 procfs 进程号，SSH 就绪仍只由远端发出。
+- 第一轮验收覆盖挂载拒绝、缺失或陈旧进程信息、隐藏命令的标准输入、SSH 引导及真实 Bash PTY；当时只单独验证了脚本片段，未发现模板组装错误，最终追加复核补齐了完整登录块回归。
+- 起点为父仓 `762eb8134`、子模块 `7dce969` 上的未提交修复。仅调整启动相关差异，保留工具链和绘制改动，不碰设备和 rootfs。
+- 旧包 `50875ce1` 的 DEX 登录脚本在 WSL 隔离运行。空 procfs 和陈旧进程号下，交互 PTY、隐藏 stdin、SSH 引导均在第一条命令前退出，正常 procfs 下均通过。该结果证明原检查可独立导致启动失败，截图没有提供设备实际退出日志。
+- 同时消除共享启动脚本更新时的截断窗口。Windows 不允许原子替换正被读取的文件，测试通过硬链接保留旧文件，检查替换后旧内容不变且新脚本可完整读取。
+- 第一轮在 `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04` 下记录终端 99 项通过、无跳过，并生成中间包 `681e688232dd2383bf1b33c136f47bf4c4543adbcba403ae599a51fa16915e73`。该包只覆盖独立片段验证，后续发现完整生成脚本阻断，不再是交付包。
+- 中间 DEX 的登录脚本在空/陈旧/正常 procfs 的九组场景均越过登录门槛；该结果只说明 procfs 限制不再阻断，不代表完整 `common.sh` 可解析。
+
+**最终追加复核与交付（2026-12-15）**
+
+- 阻断根因：第一轮把零缩进的 PRoot 绑定片段和登录命令直接插入 `loginUbuntu` 模板，导致 `trimIndent()` 不再去除模板最小缩进，chroot heredoc 的 `EOF` 保留前导空格，运行时生成的 `common.sh` 无法解析；本地可见 PTY、隐藏执行器和 SSH 引导都受影响。
+- 修正：`renderLoginUbuntuBlock` 独立持有模板，先去缩进，再注入绑定片段与登录命令；新增 `bash -n`、函数声明和 heredoc 终止符回归，最终 APK 的 DEX 登录脚本在空/陈旧/正常 procfs 的交互、隐藏 stdin 和 SSH 引导九组场景均越过登录门槛，SSH 引导不发出本地就绪标记。
+- PRoot 绑定只接受逐项组合探测成功的参数；`/proc/self/fd*` 永不绑定，避免复制 tracer 的描述符表。共享启动脚本完整写入并 `force(true)` 刷盘后再原子替换。
+- 最终 `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04` 下 `:terminal:testDebugUnitTest --no-daemon --console=plain` 为 101 项通过、0 失败/错误/跳过；`KIYORI_ENV_INSTALL_SMOKE=1` 的 `SetupEnvironmentShellTest` 3 项通过，真实 Node 24.20.0 / npm 11.19.0 / pnpm 12.3.4 / TypeScript 7.0.2 安装、缺原生包修复及项目编译通过。
+- 最终串行执行 `:terminal:assembleDebug --no-daemon --console=plain` 与 `:app:assembleDebug --no-daemon --console=plain` 均通过。APK 为 `com.kiyori / 0.1.0 / 1 / arm64-v8a`，`574051592` bytes，v2 签名与固定证书摘要 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e` 一致，SHA-256 为 `f51d049031ea8109b0938a58831c1fa5c636001d348d034065d70cf187cc6164`；`audit_android.py` 实包审计通过（88 个 native 库、16 KB 对齐、JNI/DEX、签名均通过，`deviceVerified=false`）。
+- Android 真机现场仍为 `verification_pending`：需覆盖安装后在原设备复测保留数据启动、提示符、`cat <(echo ok)`、`df -h`、`ps`、持续输出、滚动、选择、输入法及 pnpm 项目编译。本机无连接设备，未操作设备或远端 CI。
+
+**17:31 早期验证记录（已被上述回归修正取代；以下旧本地验证不再作为最终证据）**
+
+- 现场为 Ubuntu 26.04.1 arm64。静态 proc 文件可见，进程目录和挂载表缺失，Bash 每次提示都报告 uuid、boot_id 不存在，进程替换失败。npm 返回成功后 pnpm 找不到原生包。
+- 让 PRoot 保留必需的设备和进程视图，避免覆盖系统描述符链接，发出就绪标记前验证当前进程。npm 按运行架构安装固定版原生依赖，验证 pnpm、TypeScript 和项目编译。保留 rootfs、用户项目、现有 SSH 目标隔离和软件源选择。
+- 验收覆盖 Bash、PTY、终端单测及 Debug 构建。Android 现场检查提示符、进程替换、挂载表及 pnpm 配置。回滚以父仓 `762eb8134` 和终端 `7dce969` 为起点，只反向应用本项差异，保留已有并发绘制工作。
+
+**17:31 早期本地验证（已被 17:46 修正取代）**
+
+- PRoot 必需绑定不再经过可跳过的候选探测。已有描述符符号链接不再重复绑定。真实 Bash 覆盖可选探测全部跳过、失效进程信息拒绝就绪、进程替换和 SSH 引导标记。缺少设备侧 PRoot 跟踪，无法确定原现场是哪一步遗漏了绑定。
+- 已安装勾选不再进入用户选择。复测覆盖刷新后清理无效项、保留待配置项、安装工具退出非零却输出正确版本、原生包下载失败中止。
+- `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04`、`KIYORI_ENV_INSTALL_SMOKE=1` 下 `:terminal:testDebugUnitTest :terminal:assembleDebug --no-daemon --console=plain` 通过，98 项通过，无跳过。WSL x64 临时 HOME 首次全新安装通过。另一次实测先移开原生包以复现缺包错误，再原位修复。仅设置 npm 的 `--omit=optional` 无法稳定构造故障。
+- Node 24.20.0、npm 11.19.0、pnpm 12.3.4、TypeScript 7.0.2 通过全局和项目编译运行，错误用例得到 `TS2322`，临时 HOME 已清理。ARM64 只核对官方与镜像元数据、镜像下载地址响应及依赖计划。
+- `:app:assembleDebug --no-daemon --console=plain` 通过。工作区 Debug 包含既有终端绘制改动，`com.kiyori / 0.1.0 / 1 / arm64-v8a`，v2 签名通过，SHA-256 为 `50875ce1247b8c8120540371216a0fd34b94f0e8a0872b0fa02e5314b09c5c19`。DEX 包含启动检查、原生依赖和选择清理逻辑，包内 Ubuntu 归档与子模块输入相同。
+- Android 现场为 `verification_pending`。须在同一设备保留数据覆盖后打开新会话，检查 UUID 提示、`cat <(echo ok)`、`df -h`、`ps` 和 pnpm 修复。未操作设备。
+
+## 终端并发绘制崩溃（2026-12-15）
+
+- 目标与证据：主线程在 `CanvasTerminalView.drawLine` 读取行长度时崩溃。使用已有 Debug 类并发解析普通文本与读取历史边界，复现了空行引用与越界。
+- 方案：在终端子模块内串行化 ANSI 解析、重排和快照采集。绘制、选区与光标共用一帧，避免持锁画图或调用监听器。保持 PTY、AIDL、终端设置和数据格式不变。
+- 验收：检查快照隔离、历史滚动、清屏和尺寸变化，执行终端单测、终端与应用 Debug 构建并核验 APK。设备持续输出时滚动、选择和切换键盘仍待验证。
+- 回滚：父仓 `762eb8134`、终端 `7dce969` 为起点，仅反向应用本轮差异。
+
+2026-12-15 本地验证
+
+- `AnsiTerminalEmulator` 在内容变化后按需生成帧，复制仍会被写入的屏幕行，保留已独立保存的历史行。无障碍节点用同一帧计算文本和位置。公开数组接口返回副本。
+- JVM 并发写入 512,000 行普通文本、读取历史区与屏幕交界处。修复前一次观察到 9,538 次空行引用、390 次越界，修复后通过绘制快照读取，两轮均为零。读取次数取决于线程调度，不能据此推算设备崩溃率。
+- `:terminal:testDebugUnitTest :terminal:assembleDebug --no-daemon --console=plain` 通过。95 项通过，含 3 项新增回归。未指定 `KIYORI_PTY_WSL_DISTRO`，2 项 Bash / PTY 测试跳过。
+- `:app:assembleDebug --no-daemon --console=plain` 通过。Debug APK 为 `com.kiyori / 0.1.0 / 1 / arm64-v8a`，v2 签名有效，DEX 包含 `TerminalFrame`，旧 `FullContentView` 已移除。SHA-256 为 `838a0a528e3089e5f59fe4048b7223fc3e2a4de291c6ae42baf1e78effbe46b6`。
+- Android 实机仍为 `verification_pending`，需在历史区达到 200 行上限后持续输出，检查滚动、选区拖动、输入法开合与帧流畅度。
 
 ## Linux 代码搜索路径修复（2026-09-10）
 

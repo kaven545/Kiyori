@@ -135,6 +135,8 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具循环中回放，已完成的历史回合剥离 `<think>`
 标记且不再重放旧推理内容，关闭思考时不写入空 `reasoning_content`；Anthropic 使用其原生字段并解析
 `output_tokens_details.thinking_tokens`。
+专用 DeepSeek 与通用 OpenAI-compatible Chat 路径执行同一活跃回合判定；XML 工具模式下由工具结果映射出的
+`user` 行不构成新的用户回合，历史 assistant 不携带空的 `reasoning_content`。
 `package_proxy.params` 在 XML 执行投影后重放回原生协议时仍为 JSON 对象，嵌套布尔、数字、
 数组与字符串类型保持原义。其他工具的普通字符串参数不按内容猜测类型。
 
@@ -155,6 +157,7 @@ Responses 的明文 `reasoning` item 均只在当前活跃用户回合的工具�
 - `GenerationSpeedMonitor` 只允许当前请求发布，旧请求的迟到更新/清理无权覆盖新请求。统计委托按 chat 隔离内存样本；会话切换后使用对应样本，不持久化或从历史累计数推算速度。
 - 累计用量继续使用已入账的 `ProviderUsageAggregate`，正在执行的回合稍后计入。总量为输入加输出，缓存是输入细分，推理是输出细分，均不重复相加。推理与缓存写入分别保存字段报告覆盖，最近请求及累计均区分明确 0 与未提供；Room 24→25 只追加默认 0 的覆盖字段，旧零值保持未知，不反推历史事实。消息、变体、聊天、模型累计、Parcel 与归档映射使用同一覆盖语义。
 - OpenAI Chat/Responses 的一个 HTTP 请求可分段返回累计 usage，已报告的字段按最后观测覆盖，缺失/null 不清空其他字段，不把多份累计快照相加。每次请求与显式重置清空观测；无效新总数不沿用旧完整快照。真实输出报告后补发文本或工具 XML 只改变展示，不再追加本地 token 估算。失败终态携带的 usage 在传播异常前记录。只有缓存写入而没有读取字段时，不推断读取为 0 或命中率；有效写入仍单独入账。
+- 未报告 usage 的流式 Chat 工具调用中，工具参数增量已按估算入账后，最终重建的工具 XML 快照不得再次累加输出 token；未收到参数增量而只有最终快照时仍计入一次。
 - 可恢复 Responses 只消费 writer 确认后由 Rust 按原文累计的用量投影，重复事件不再回调。
   兼容 Responses 在校验身份后观察各帧 `response.usage`，包括进度和带顶层错误的失败帧；
   与持久路径分开，不把同一帧交给两个累计器。失败用量不会使请求转为成功。

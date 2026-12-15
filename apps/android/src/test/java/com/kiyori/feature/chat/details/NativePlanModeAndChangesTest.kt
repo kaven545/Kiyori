@@ -364,7 +364,12 @@ class NativePlanModeAndChangesTest {
         assertEquals(null, com.kiyori.platform.storage.WorkspaceEnvironment.normalize("android"))
         assertEquals(null, com.kiyori.platform.storage.WorkspaceEnvironment.normalize("ANDROID"))
         assertEquals("linux", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("Linux"))
-        assertEquals("ssh", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("remote"))
+        assertEquals("linux", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("remote"))
+        assertEquals("linux", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("ssh"))
+        assertEquals(
+            com.kiyori.platform.storage.WorkspaceEnvironmentKind.LINUX,
+            com.kiyori.platform.storage.WorkspaceEnvironment.classify("/root/project", "ssh"),
+        )
         assertEquals("repo:docs", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("repo:docs"))
 
         assertEquals(

@@ -250,32 +250,39 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                 FileSettingsPanel.LEFT_PATH, FileSettingsPanel.RIGHT_PATH, FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE -> FileSettingsPathDialog(
                     panel = current, settings = settings, onDismiss = { panel = null },
                     onSave = { path ->
-                        preferences.update { when (current) {
-                            FileSettingsPanel.LEFT_PATH -> it.copy(leftStartPath = path)
-                            FileSettingsPanel.RIGHT_PATH -> it.copy(rightStartPath = path)
-                            FileSettingsPanel.ANDROID_WORKSPACE -> it.copy(defaultWorkspacePath = path)
-                            else -> it.copy(linuxWorkspacePath = path.ifBlank { "/workspace" })
-                        } }
                         if (current == FileSettingsPanel.ANDROID_WORKSPACE || current == FileSettingsPanel.LINUX_WORKSPACE) {
-                            runCatching {
-                                val currentRoots = com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.roots(context)
-                                val defaults = com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.normalizeRoots(null, null)
-                                val nextAndroid = if (current == FileSettingsPanel.ANDROID_WORKSPACE) {
-                                    path.ifBlank { defaults.android }
-                                } else {
-                                    currentRoots.android
-                                }
-                                val nextLinux = if (current == FileSettingsPanel.LINUX_WORKSPACE) {
-                                    path.ifBlank { defaults.linux }
-                                } else {
-                                    currentRoots.linux
-                                }
-                                com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.setRoots(context, nextAndroid, nextLinux)
-                            }.onFailure { syncError ->
-                                AppLogger.w("FileManagerSettings", "Default workspace saved in FileManager but skipped ArtifactStoragePolicy sync: ${syncError.message}")
+                            val policy = com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+                            val currentRoots = policy.roots(context)
+                            val defaults = policy.normalizeRoots(null, null)
+                            val nextAndroid = if (current == FileSettingsPanel.ANDROID_WORKSPACE) {
+                                path.ifBlank { defaults.android }
+                            } else {
+                                currentRoots.android
+                            }
+                            val nextLinux = if (current == FileSettingsPanel.LINUX_WORKSPACE) {
+                                path.ifBlank { defaults.linux }
+                            } else {
+                                currentRoots.linux
+                            }
+                            // Validate both stores before either write so an invalid root cannot split them.
+                            val normalized = policy.normalizeRoots(nextAndroid, nextLinux)
+                            policy.setRoots(context, normalized.android, normalized.linux)
+                            try {
+                                preferences.update { it.copy(
+                                    defaultWorkspacePath = if (current == FileSettingsPanel.ANDROID_WORKSPACE) path else it.defaultWorkspacePath,
+                                    linuxWorkspacePath = if (current == FileSettingsPanel.LINUX_WORKSPACE) path.ifBlank { "/workspace" } else it.linuxWorkspacePath,
+                                ) }
+                            } catch (failure: Exception) {
+                                runCatching { policy.setRoots(context, currentRoots.android, currentRoots.linux) }
+                                    .onFailure(failure::addSuppressed)
+                                throw failure
                             }
                             complete("默认工作目录已保存，并与 AI 项目外默认目录同步")
                         } else {
+                            preferences.update { when (current) {
+                                FileSettingsPanel.LEFT_PATH -> it.copy(leftStartPath = path)
+                                else -> it.copy(rightStartPath = path)
+                            } }
                             complete("路径已保存；启动目录仅对新会话生效，已有文件不移动")
                         }
                     },

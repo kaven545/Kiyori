@@ -10,8 +10,7 @@ import java.util.Locale
  * Web 预览服务、工作区配置读取和文件工具之间频繁出现 `Unsupported workspace environment`。
  * 所有读写边界均通过本文件归一化：
  * - Android 本地：`normalizeWorkspaceEnv(...) == null`
- * - Linux 终端：`"linux"`
- * - 远程 SSH：`"ssh"`
+ * - Linux 终端（含活动文件提供者为 SSH 的情形）：`"linux"`；历史 `"ssh"`/`"remote"` 归一到此值
  * - SAF 授权书签：`"repo:<bookmark>"`
  */
 enum class WorkspaceEnvironmentKind {
@@ -24,7 +23,6 @@ enum class WorkspaceEnvironmentKind {
 object WorkspaceEnvironment {
 
     const val ENV_LINUX = "linux"
-    const val ENV_SSH = "ssh"
     const val SAF_PREFIX = "repo:"
 
     /**
@@ -36,11 +34,12 @@ object WorkspaceEnvironment {
         if (trimmed.isEmpty() || trimmed.equals("android", ignoreCase = true)) {
             return null
         }
-        if (trimmed.equals(ENV_LINUX, ignoreCase = true)) {
+        if (
+            trimmed.equals(ENV_LINUX, ignoreCase = true) ||
+            trimmed.equals("ssh", ignoreCase = true) ||
+            trimmed.equals("remote", ignoreCase = true)
+        ) {
             return ENV_LINUX
-        }
-        if (trimmed.equals(ENV_SSH, ignoreCase = true) || trimmed.equals("remote", ignoreCase = true)) {
-            return ENV_SSH
         }
         if (trimmed.startsWith(SAF_PREFIX, ignoreCase = true)) {
             return trimmed
@@ -53,13 +52,7 @@ object WorkspaceEnvironment {
         return trimmed.isEmpty() || trimmed.equals("android", ignoreCase = true)
     }
 
-    fun isLinux(rawEnv: String?): Boolean =
-        rawEnv?.trim()?.equals(ENV_LINUX, ignoreCase = true) == true
-
-    fun isRemoteSsh(rawEnv: String?): Boolean {
-        val trimmed = rawEnv?.trim().orEmpty()
-        return trimmed.equals(ENV_SSH, ignoreCase = true) || trimmed.equals("remote", ignoreCase = true)
-    }
+    fun isLinux(rawEnv: String?): Boolean = normalize(rawEnv) == ENV_LINUX
 
     fun isSafBookmark(rawEnv: String?, path: String? = null): Boolean {
         val envTrimmed = rawEnv?.trim().orEmpty()
@@ -73,8 +66,7 @@ object WorkspaceEnvironment {
     fun classify(path: String?, rawEnv: String?): WorkspaceEnvironmentKind = when {
         isSafBookmark(rawEnv, path) -> WorkspaceEnvironmentKind.SAF_BOOKMARK
         isLinux(rawEnv) -> WorkspaceEnvironmentKind.LINUX
-        isRemoteSsh(rawEnv) -> WorkspaceEnvironmentKind.REMOTE_SSH
-        isAndroidLocal(rawEnv) -> WorkspaceEnvironmentKind.ANDROID_LOCAL
+        isAndroidLocal(normalize(rawEnv)) -> WorkspaceEnvironmentKind.ANDROID_LOCAL
         else -> WorkspaceEnvironmentKind.REMOTE_SSH
     }
 

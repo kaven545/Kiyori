@@ -489,7 +489,7 @@ object ConversationCompactionContract {
                 if (ChatMarkupRegex.containsAnyToolLikeTag(unmatchedContent)) {
                     error("Tool markup is incomplete at message $messageIndex")
                 }
-                if (message.content.substring(cursor).isNotBlank()) {
+                if (visible.substring(cursor).isNotBlank()) {
                     state.requireClosed("message_${messageIndex}_${message.sender}_text")
                 }
             }

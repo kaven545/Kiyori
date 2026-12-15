@@ -128,9 +128,8 @@ internal class WorkspaceChangesEngine(private val context: Context) {
 
         val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
         val isLinux = com.kiyori.platform.storage.WorkspaceEnvironment.isLinux(normalizedEnv)
-        val isRemoteSsh = com.kiyori.platform.storage.WorkspaceEnvironment.isRemoteSsh(normalizedEnv)
         val isSaf = com.kiyori.platform.storage.WorkspaceEnvironment.isSafBookmark(normalizedEnv, workspacePath)
-        val canProbeGit = !isSaf && (isLinux || isRemoteSsh || File(workspacePath, ".git").exists())
+        val canProbeGit = !isSaf && (isLinux || File(workspacePath, ".git").exists())
 
         if (canProbeGit) {
             val gitProbe = runGit(workspacePath, normalizedEnv, "git rev-parse --is-inside-work-tree")
@@ -164,7 +163,7 @@ internal class WorkspaceChangesEngine(private val context: Context) {
             mode = ChangesEngineMode.SNAPSHOT,
             workspacePath = workspacePath,
             workspaceEnv = normalizedEnv,
-            canInitGit = isLinux || isRemoteSsh,
+            canInitGit = isLinux,
             gitInfo = null,
             files = files,
             auditTouchedPaths = auditPaths,

@@ -8,6 +8,7 @@ import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolPrompt
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.api.chat.enhance.ConversationInputProjection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -352,6 +353,28 @@ class RelayToolCompatibilityTest {
         }
     }
 
+    @Test fun genericDeepseekRequestDoesNotReplayCompletedTurnReasoning() {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            val history = listOf(
+                PromptTurn(PromptTurnKind.USER, "old question"),
+                PromptTurn(PromptTurnKind.ASSISTANT, "<think>old hidden reasoning</think>\nold answer"),
+                PromptTurn(PromptTurnKind.USER, "new question"),
+                PromptTurn(PromptTurnKind.ASSISTANT, "<think>active reasoning</think>\nactive answer"),
+            )
+            for (native in listOf(true, false)) for (stream in listOf(true, false)) {
+                val messages = RequestProvider(native).request(history, stream).getJSONArray("messages")
+                val historical = messages.getJSONObject(1)
+                assertFalse(historical.has("reasoning_content"))
+                assertEquals("old answer", historical.getString("content"))
+                assertFalse(historical.getString("content").contains("<think>"))
+
+                val active = messages.getJSONObject(3)
+                assertEquals("active reasoning", active.getString("reasoning_content"))
+                assertEquals("active answer", active.getString("content"))
+            }
+        }
+    }
+
     @Test fun knownRelayAliasGetsDeepseekResponsesContractWithoutOfficialPrivileges() {
         for (name in listOf("deepseek-v4-flash","deepseek/deepseek-v4-flash","deepseek-flash")) {
             val profile = ModelCapabilityResolver.resolve(ApiProviderType.OPENAI_RESPONSES_GENERIC,name,"https://relay.example/v1/responses")
@@ -392,6 +415,47 @@ class RelayToolCompatibilityTest {
                 assertTrue(output.contains("a.txt"))
                 assertTrue(output.indexOf("Ready.") < output.indexOf("<tool_"))
                 assertEquals(1,server.requestCount)
+            }
+        }
+    }
+
+    @Test fun streamingToolArgumentsWithoutUsageAreCountedOnce() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            val args = """{"path":"a.txt"}"""
+            MockWebServer().use { server ->
+                val chunk = JSONObject().put("choices", JSONArray().put(JSONObject()
+                    .put("delta", JSONObject().put("tool_calls", JSONArray().put(
+                        JSONObject()
+                            .put("index", 0)
+                            .put("id", "call_1")
+                            .put("type", "function")
+                            .put("function", JSONObject()
+                                .put("name", "read_file")
+                                .put("arguments", args)),
+                    )))
+                    .put("finish_reason", JSONObject.NULL)))
+                server.enqueue(MockResponse().setBody(
+                    "data: $chunk\n\n" +
+                        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                ))
+                server.start()
+                val provider = StreamProvider(server.url("/v1/chat/completions").toString())
+                val output = StringBuilder()
+                provider.sendMessage(
+                    mock(),
+                    listOf(PromptTurn(PromptTurnKind.USER, "read")),
+                    emptyList(),
+                    false,
+                    true,
+                    null,
+                    onTokensUpdated = { _, _, outputTokens ->
+                        if (outputTokens > 0) assertEquals(provider.outputTokenCount, outputTokens)
+                    },
+                ).collect { output.append(it) }
+
+                assertTrue(output.contains("provider_call_id=\"call_1\""))
+                assertEquals(ChatUtils.estimateTokenCount(args), provider.outputTokenCount)
             }
         }
     }

@@ -1,5 +1,25 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-15 近期提交回归审计与终端交付
+
+- 目标与基线：审计父仓 `762eb8134` 之前多轮代码提交及终端子模块 `7dce969`，先修复用户反馈的“终端准备失败”，再处理审计确认的其他回归。起点工作区含前序未提交的终端启动、工具链、绘制修复及两份文档，均先复核后保留或修正。
+- 范围：终端启动链与脚本组装、PRoot 绑定、环境配置；工作区环境/提供者/受管根与默认目录保存；浏览器后台截图与 resize；AI 历史推理与流式 token 估算；对应回归测试与权威契约。不改版本、依赖、Room schema、rootfs 或设备数据，不启用 Actions。
+
+### 修复结果
+
+- 终端：恢复 PRoot 逐项组合探测，保留设备与进程视图，移除 procfs/PID 登录门槛；`/proc/self/fd*` 不绑定 tracer 描述符；完整登录模板先 `trimIndent()` 再注入动态片段，修复 heredoc 未终止阻断；启动脚本写入后 `force(true)` 再原子替换；安装器按运行架构请求 pnpm/TypeScript 原生包，独立运行 pnpm linker 并校验命令真实退出；刷新后只保留仍可配置的选择。实现和证据见[终端专项](../code_runner_terminal_toolchain/index.md#ubuntu-进程视图与原生工具链2026-12-15)。
+- 工作区：删除未接入任何消费端的独立 `ssh`/`remote` 工作区环境，历史值归一到 `linux`，界面不再提供“远程 SSH”假入口；恢复工作区命令对实际终端 provider 与文件 provider 同一实例的校验；重命名和未绑定清理统一使用私有根、旧默认根和当前 Android 产物根的受管根集合；默认目录双写先校验后持久化并尽力回滚，失败不再报同步成功；`.kiyori` 加入默认排除。契约见[扩展与工作区](../../doc-src/contracts/extensions_workspace.md)。
+- 浏览器：修复 Android 8–13 后台软件截图对已滚动 WebView 再次平移滚动量导致的裁切错误；`browser:resize` 从主线程同步包装的异常链中还原 `IllegalStateException` 诊断。契约见[浏览器](../../doc-src/contracts/browser.md)。
+- AI：通用 OpenAI-compatible DeepSeek 别名仅在当前活跃回合回放 `reasoning_content`，历史回合与空推理不再写入；隐藏推理边界只按可见正文判断；没有真实 usage 的流式工具调用不重复累计 JSON 参数与重建 XML 的估算 token。契约见[AI 请求与执行](../../doc-src/contracts/ai_execution.md)。
+
+### 验证与边界
+
+- 终端最终套件 101 项通过、0 跳过；真实环境安装冒烟 3 项通过（Node、npm、pnpm、TypeScript 安装/修复/全局与项目编译）；`terminal-proc` 对最终包 DEX 在空、陈旧、正常 procfs 下验证交互、隐藏 stdin 与 SSH 标记九组场景通过。
+- 父仓定向回归 131 项通过；受影响包的扩展回归 1183 项通过、仅 2 项需外部实服务的可选测试跳过、0 失败/错误；末次空推理保护改动后复测 Relay/Reasoning/Deepseek 相关 44 项通过。
+- 最终串行 `:terminal:assembleDebug`、`:app:assembleDebug` 通过；APK `574051592` bytes、SHA-256 `f51d049031ea8109b0938a58831c1fa5c636001d348d034065d70cf187cc6164`，v2 证书摘要与固定锚点一致，`audit_android.py` 实包审计通过；`git diff --check`、文档检查与正式准备检查通过。
+- 真机、真实 SSH、API 34+ 后台 `PixelCopy`、API 26–33 WebView 像素、实际 DeepSeek 网关与远端 CI 均未执行，保持 `verification_pending`。本机未连接设备，未操作设备或生产服务。
+- 审计另确认一项需独立架构改造的风险：同一缓存 `AIService` 在 `maxConcurrentRequests > 0` 时允许多流并发，但 provider 的输出 token/usage 快照、`cancelStreaming()` 仍是实例级共享；本轮未冒险改写该请求级所有权，后续应将会话句柄与用量改为按请求隔离，再补双流并发回归。本轮所有静态检查、JUnit 与包内脚本证据不等同于该现场及并发矩阵验收。
+
 ## 2026-12-11 内置示例删除与启动优化
 
 - 目标：核对报告 `a74c9fe4-f3e3-42d5-9884-55efa4fcc043` 的外键删除失败与崩溃，确保内置示例在全新题库和外部导入题库中均可删除。

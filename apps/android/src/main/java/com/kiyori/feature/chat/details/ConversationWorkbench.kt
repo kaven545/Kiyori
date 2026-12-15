@@ -949,7 +949,6 @@ private fun RuntimeEnvironmentCard(
                     val envOptions = listOf(
                         Triple(WorkspaceEnvironmentKind.ANDROID_LOCAL, "Android", Icons.Outlined.PhoneAndroid),
                         Triple(WorkspaceEnvironmentKind.LINUX, "Linux 终端", Icons.Outlined.Terminal),
-                        Triple(WorkspaceEnvironmentKind.REMOTE_SSH, "远程 SSH", Icons.Outlined.CloudQueue),
                     )
                     envOptions.forEach { (kind, label, icon) ->
                         val selected = envKind == kind && workspacePath != null
@@ -964,7 +963,7 @@ private fun RuntimeEnvironmentCard(
                                     val targetEnv = when (kind) {
                                         WorkspaceEnvironmentKind.ANDROID_LOCAL -> null
                                         WorkspaceEnvironmentKind.LINUX -> WorkspaceEnvironment.ENV_LINUX
-                                        WorkspaceEnvironmentKind.REMOTE_SSH -> WorkspaceEnvironment.ENV_SSH
+                                        WorkspaceEnvironmentKind.REMOTE_SSH -> WorkspaceEnvironment.ENV_LINUX
                                         WorkspaceEnvironmentKind.SAF_BOOKMARK -> workspaceEnv
                                     }
                                     val targetPath = when {

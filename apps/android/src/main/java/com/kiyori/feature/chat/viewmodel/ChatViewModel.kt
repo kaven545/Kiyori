@@ -2452,13 +2452,6 @@ class ChatViewModel(
         if (normalizedEnv.startsWith("repo:", ignoreCase = true)) {
             return@withContext LoadedWorkspaceConfiguration(WorkspaceConfig(), environment = normalizedEnv)
         }
-        if (normalizedEnv.equals("ssh", ignoreCase = true)) {
-            val sshProvider = SSHFileConnectionManager.getInstance(context).getFileSystemProvider()
-                ?: throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
-                    "远程 SSH 尚未连接。请先在终端页面建立 SSH 连接后再加载该目录。"
-                )
-            return@withContext loadRemoteWorkspaceConfiguration(workspacePath, normalizedEnv, sshProvider)
-        }
         if (!normalizedEnv.equals("linux", ignoreCase = true)) {
             throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
                 "暂不支持的工作区环境：$normalizedEnv"
@@ -2477,8 +2470,7 @@ class ChatViewModel(
             kotlinx.coroutines.withTimeout(5_000L) {
                 val rootEntries = provider.listDirectory(workspacePath)
                     ?: throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
-                        if (environment == "ssh") "无法访问远程目录：$workspacePath（请确认 SSH 连接与目录权限）"
-                        else "无法读取 Linux 目录：$workspacePath（请确认终端环境已初始化且目录存在）"
+                        "无法读取 Linux/SSH 工作区目录：$workspacePath（请确认文件连接、终端环境与目录权限）"
                     )
                 val hasWebIndex = rootEntries.any {
                     !it.isDirectory && (it.name.equals("index.html", ignoreCase = true) || it.name.equals("index.htm", ignoreCase = true))
@@ -2516,8 +2508,7 @@ class ChatViewModel(
             }
         } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
             throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
-                if (environment == "ssh") "读取远程 SSH 目录超时（5 秒），请检查网络连接后重试。"
-                else "读取 Linux 终端目录超时（5 秒），请先打开终端确认环境已就绪后重试。",
+                "读取 Linux/SSH 工作区目录超时（5 秒），请检查文件连接与环境状态后重试。",
                 timeout,
             )
         }
@@ -2531,9 +2522,10 @@ class ChatViewModel(
         withContext(Dispatchers.IO) {
             val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
             if (normalizedEnv == null) return@withContext
-            check((normalizedEnv.equals("linux", ignoreCase = true) || normalizedEnv.equals("ssh", ignoreCase = true)) &&
+            check(normalizedEnv == com.kiyori.platform.storage.WorkspaceEnvironment.ENV_LINUX &&
                 expectedFileSystem != null &&
-                currentLinuxWorkspaceFileSystem() === expectedFileSystem) {
+                currentLinuxWorkspaceFileSystem() === expectedFileSystem &&
+                TerminalManager.getInstance(context).getFileSystemProvider() === expectedFileSystem) {
                 context.getString(R.string.workspace_command_environment_changed)
             }
         }

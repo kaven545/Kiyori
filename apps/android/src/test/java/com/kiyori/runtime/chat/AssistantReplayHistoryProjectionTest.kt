@@ -374,6 +374,17 @@ class AssistantReplayHistoryProjectionTest {
     }
 
     @Test
+    fun trailingHiddenThinkingAfterCallIsNotVisibleTextBoundary() {
+        val projection = AssistantReplayHistoryProjector.project(
+            call("run", "1") + "<think>继续分析但尚无结果</think>",
+        )
+
+        assertTrue(projection.truncated)
+        assertEquals("", projection.content)
+        assertEquals(AssistantReplayHistoryProjectionReason.MISSING_TOOL_RESULT, projection.reason)
+    }
+
+    @Test
     fun truncatedOpeningOrClosingTag_truncatesFromItsTransactionStart() {
         listOf(
             "safe<tool_exec name=\"run\">",

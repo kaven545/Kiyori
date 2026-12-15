@@ -88,10 +88,11 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
         scope.launch {
             try {
                 val saved = KiyoriArtifactStoragePolicy.Roots(androidValidation.getOrThrow(), linuxValidation.getOrThrow())
+                val previousRoots = runCatching { KiyoriArtifactStoragePolicy.roots(context) }.getOrNull()
                 // commit 已开始后应完成持久化，不能因导航中途留下半次操作；同时与文件管理器默认工作目录双向同步，确保单一事实源。
                 withContext(NonCancellable + Dispatchers.IO) {
                     KiyoriArtifactStoragePolicy.setRoots(context, saved.android, saved.linux)
-                    runCatching {
+                    try {
                         val fmAndroid = if (saved.android == defaults.android) "" else saved.android
                         FileManagerPreferences.getInstance(context).update { current ->
                             current.copy(
@@ -99,8 +100,12 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
                                 linuxWorkspacePath = saved.linux,
                             )
                         }
-                    }.onFailure { syncError ->
-                        AppLogger.w("ArtifactStorageSettings", "Failed to sync FileManagerPreferences default workspace: ${syncError.message}")
+                    } catch (failure: Exception) {
+                        if (previousRoots != null) {
+                            runCatching { KiyoriArtifactStoragePolicy.setRoots(context, previousRoots.android, previousRoots.linux) }
+                                .onFailure(failure::addSuppressed)
+                        }
+                        throw failure
                     }
                 }
                 savedAndroid = saved.android

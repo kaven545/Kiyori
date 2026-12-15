@@ -69,7 +69,7 @@ import com.kiyori.feature.settings.components.CharacterCardAssignDialog
 import com.kiyori.feature.settings.components.CharacterGroupAssignDialog
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.platform.util.OperitPaths
+import com.kiyori.platform.storage.ManagedWorkspaceRoots
 import com.kiyori.runtime.api.chat.library.ChatMemoryRebuildManager
 import com.kiyori.runtime.api.chat.library.ChatMemoryWindowPlanner
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -235,85 +235,26 @@ fun ChatHistorySettingsScreen(onBackPressed: () -> Unit) {
             val internalStorageLabel = localizedResources.getString(R.string.chathistory_internal_storage)
             val externalStorageLabel = localizedResources.getString(R.string.chathistory_external_storage)
             val result = withContext(Dispatchers.IO) {
-                val workspaces = mutableListOf<UnboundWorkspaceInfo>()
-
-                // 1. 检查内部存储工作区 (/data/data/files/workspace)
-                val internalWorkspaceDir = File(context.filesDir, "workspace")
-                val internalWorkspaceRoot = internalWorkspaceDir.canonicalFile
-                val boundInternalWorkspaceNames = chatHistories
-                    .mapNotNull { history ->
-                        val workspace = history.workspace ?: return@mapNotNull null
-                        try {
-                            val workspaceDir = File(workspace).canonicalFile
-                            if (workspaceDir.parentFile?.canonicalFile == internalWorkspaceRoot) {
-                                workspaceDir.name
-                            } else {
-                                null
-                            }
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                "ChatHistorySettings",
-                                "统计内部工作区绑定失败: chatId=${history.id}, workspace=$workspace",
-                                e
-                            )
-                            null
-                        }
+                val boundPaths = chatHistories.mapNotNull { history ->
+                    history.workspace?.let { workspace ->
+                        runCatching { File(workspace).canonicalPath }.getOrNull()
                     }
-                    .toSet()
-                val boundExternalWorkspacePaths = chatHistories
-                    .mapNotNull { history ->
-                        val workspace = history.workspace ?: return@mapNotNull null
-                        try {
-                            val workspaceDir = File(workspace).canonicalFile
-                            if (workspaceDir.parentFile?.canonicalFile != internalWorkspaceRoot) {
-                                workspace
-                            } else {
-                                null
-                            }
-                        } catch (e: Exception) {
-                            AppLogger.e(
-                                "ChatHistorySettings",
-                                "统计外部工作区绑定失败: chatId=${history.id}, workspace=$workspace",
-                                e
-                            )
-                            null
-                        }
+                }.toSet()
+                val internalRoot = runCatching { File(context.filesDir, "workspace").canonicalFile }
+                    .getOrNull()
+                ManagedWorkspaceRoots.resolve(context).flatMap { root ->
+                    if (!root.isDirectory) return@flatMap emptyList()
+                    val label = if (root == internalRoot) internalStorageLabel else externalStorageLabel
+                    root.listFiles { file -> file.isDirectory }.orEmpty().mapNotNull { dir ->
+                        val canonical = runCatching { dir.canonicalFile }.getOrNull()
+                        if (canonical == null || canonical.path in boundPaths) return@mapNotNull null
+                        UnboundWorkspaceInfo(
+                            name = canonical.name,
+                            fullPath = canonical.absolutePath,
+                            location = label,
+                        )
                     }
-                    .toSet()
-
-                if (internalWorkspaceDir.exists() && internalWorkspaceDir.isDirectory) {
-                    internalWorkspaceDir.listFiles { file -> file.isDirectory }?.forEach { dir ->
-                        val workspaceName = dir.canonicalFile.name
-                        if (workspaceName !in boundInternalWorkspaceNames) {
-                            workspaces.add(
-                                UnboundWorkspaceInfo(
-                                    name = dir.name,
-                                    fullPath = dir.absolutePath,
-                                    location = internalStorageLabel
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // 2. 检查外部存储工作区（旧位置）
-                val externalWorkspaceDir = OperitPaths.workspaceDir()
-                if (externalWorkspaceDir.exists() && externalWorkspaceDir.isDirectory) {
-                    externalWorkspaceDir.listFiles { file -> file.isDirectory }?.forEach { dir ->
-                        val fullPath = dir.absolutePath
-                        if (fullPath !in boundExternalWorkspacePaths) {
-                            workspaces.add(
-                                UnboundWorkspaceInfo(
-                                    name = dir.name,
-                                    fullPath = fullPath,
-                                    location = externalStorageLabel
-                                )
-                            )
-                        }
-                    }
-                }
-
-                workspaces
+                }.distinctBy { it.fullPath }
             }
 
             unboundWorkspaces = result

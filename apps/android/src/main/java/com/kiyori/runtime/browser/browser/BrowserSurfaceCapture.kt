@@ -137,7 +137,9 @@ internal object BrowserSurfaceCapture {
                     try {
                         val canvas = Canvas(bitmap)
                         canvas.drawColor(Color.WHITE)
-                        canvas.translate(-(webView.scrollX + target.left).toFloat(), -(webView.scrollY + target.top).toFloat())
+                        // View.draw already renders the scrolled viewport at the canvas origin. The
+                        // target is a viewport-local crop, so translating by scroll again clips it.
+                        canvas.translate(-target.left.toFloat(), -target.top.toFloat())
                         webView.draw(canvas)
                         completed.set(bitmap)
                         bitmap

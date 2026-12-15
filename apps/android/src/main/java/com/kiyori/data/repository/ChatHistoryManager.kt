@@ -2739,7 +2739,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             withContext(Dispatchers.IO) {
                 deleteUnboundWorkspaceDirectories(
                     selectedPaths = selectedPaths,
-                    workspaceRoots = listOf(File(context.filesDir, "workspace"), KiyoriPaths.workspaceDir()),
+                    workspaceRoots = com.kiyori.platform.storage.ManagedWorkspaceRoots.resolve(context),
                     boundPaths = boundPaths,
                 )
             }
@@ -2793,18 +2793,20 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 ?: throw IllegalStateException(context.getString(R.string.workspace_rename_chat_missing))
             val workspacePath = chat.workspace
                 ?: throw IllegalStateException(context.getString(R.string.chat_not_bound_to_workspace))
-            if (!chat.workspaceEnv.isNullOrBlank()) {
+            if (!com.kiyori.platform.storage.WorkspaceEnvironment.isAndroidLocal(chat.workspaceEnv)) {
                 throw IllegalStateException(
                     context.getString(R.string.workspace_rename_only_managed_supported)
                 )
             }
 
-            val workspaceRoot = File(context.filesDir, "workspace").apply { mkdirs() }.canonicalFile
             val sourceDir = File(workspacePath).canonicalFile
             if (!sourceDir.exists() || !sourceDir.isDirectory) {
                 throw IllegalStateException(context.getString(R.string.workspace_directory_invalid))
             }
-            if (sourceDir.parentFile?.canonicalFile != workspaceRoot) {
+            val workspaceRoot = sourceDir.parentFile?.takeIf { parent ->
+                parent in com.kiyori.platform.storage.ManagedWorkspaceRoots.resolve(context)
+            }
+            if (workspaceRoot == null) {
                 throw IllegalStateException(
                     context.getString(R.string.workspace_rename_only_managed_supported)
                 )

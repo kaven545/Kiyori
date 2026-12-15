@@ -417,7 +417,7 @@ object AssistantReplayHistoryProjector {
 
         if (
             transactionCalls.any { it.result == null } &&
-                content.substring(cursor).isNotBlank()
+                visible.substring(cursor).isNotBlank()
         ) {
             return truncate(
                 content = content,

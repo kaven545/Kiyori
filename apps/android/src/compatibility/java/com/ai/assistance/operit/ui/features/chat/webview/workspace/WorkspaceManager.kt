@@ -423,10 +423,8 @@ fun WorkspaceManager(
     val canRenameWorkspace by remember(workspacePath, workspaceEnv) {
         mutableStateOf(
             !isSafEnv &&
-                runCatching {
-                    val workspaceRoot = File(context.filesDir, "workspace").canonicalFile
-                    File(workspacePath).canonicalFile.parentFile?.canonicalFile == workspaceRoot
-                }.getOrDefault(false)
+                com.kiyori.platform.storage.WorkspaceEnvironment.isAndroidLocal(workspaceEnv) &&
+                com.kiyori.platform.storage.ManagedWorkspaceRoots.contains(context, workspacePath)
         )
     }
     

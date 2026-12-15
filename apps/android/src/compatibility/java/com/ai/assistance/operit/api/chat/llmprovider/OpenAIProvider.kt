@@ -1172,6 +1172,7 @@ open class OpenAIProvider(
 
         var queuedAssistantToolText: String? = null
         var queuedAssistantReasoning = ""
+        var queuedAssistantReasoningActive = false
         var queuedToolCalls = JSONArray()
         val queuedToolCallIds = mutableListOf<String>()
         val openToolCallIds = mutableListOf<String>()
@@ -1206,7 +1207,9 @@ open class OpenAIProvider(
 
             val historyMessage = JSONObject()
             historyMessage.put("role", "assistant")
-            if (replayChatReasoning) historyMessage.put("reasoning_content", queuedAssistantReasoning)
+            if (replayChatReasoning && queuedAssistantReasoningActive && queuedAssistantReasoning.isNotEmpty()) {
+                historyMessage.put("reasoning_content", queuedAssistantReasoning)
+            }
             val effectiveContent = when {
                 !queuedAssistantToolText.isNullOrBlank() -> queuedAssistantToolText
                 else -> null
@@ -1226,6 +1229,7 @@ open class OpenAIProvider(
             )
             queuedAssistantToolText = null
             queuedAssistantReasoning = ""
+            queuedAssistantReasoningActive = false
             queuedToolCalls = JSONArray()
             queuedToolCallIds.clear()
         }
@@ -1238,12 +1242,21 @@ open class OpenAIProvider(
 
         // 添加聊天历史
         if (effectiveHistory.isNotEmpty()) {
-            for (turn in effectiveHistory) {
+            val lastUserTurnIndex = effectiveHistory.indexOfLast {
+                (it.kind == PromptTurnKind.USER || it.kind == PromptTurnKind.SUMMARY) &&
+                    it.metadata[com.ai.assistance.operit.core.chat.hooks.XML_TOOL_HISTORY_METADATA] != true
+            }
+            effectiveHistory.forEachIndexed { turnIndex, turn ->
+                val isActiveReasoningTurn = lastUserTurnIndex < 0 || turnIndex > lastUserTurnIndex
                 val originalContent = comparableContentForTurn(turn, preserveThinkInHistory || replayChatReasoning)
                 val (content, reasoning) = if (replayChatReasoning &&
                     turn.kind in setOf(PromptTurnKind.ASSISTANT, PromptTurnKind.TOOL_CALL)) {
-                    ChatUtils.extractThinkingContent(originalContent)
+                    ChatMarkupRegex.splitToolReasoning(originalContent)
                 } else originalContent to ""
+                // DeepSeek-compatible relays only accept reasoning_content for the active tool
+                // loop; replaying completed turns inflates context and can be rejected by strict
+                // gateways. Keep stripping historical hidden reasoning from visible content.
+                val requestReasoning = if (isActiveReasoningTurn) reasoning else ""
                 // 当启用Tool Call API时，转换XML格式的工具调用
                 if (useToolCall) {
                     when (turn.kind) {
@@ -1279,14 +1292,17 @@ open class OpenAIProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("assistant_tool_call_before_result")
-                                queuedAssistantReasoning = reasoning
+                                queuedAssistantReasoning = requestReasoning
+                                queuedAssistantReasoningActive = isActiveReasoningTurn
                                 queueToolCalls(textContent, toolCalls)
                             } else {
                                 requireNoOpenToolCalls("assistant_boundary")
                                 messagesArray.put(
                                     JSONObject().apply {
                                         put("role", "assistant")
-                                        if (replayChatReasoning) put("reasoning_content", reasoning)
+                                        if (replayChatReasoning && isActiveReasoningTurn && requestReasoning.isNotEmpty()) {
+                                            put("reasoning_content", requestReasoning)
+                                        }
                                         put(
                                             "content",
                                             if (content.isBlank()) JSONObject.NULL else buildContentField(context, content),
@@ -1307,7 +1323,8 @@ open class OpenAIProvider(
 
                             if (toolCalls != null && toolCalls.length() > 0) {
                                 requireNoOpenToolCalls("typed_tool_call_before_result")
-                                queuedAssistantReasoning = reasoning
+                                queuedAssistantReasoning = requestReasoning
+                                queuedAssistantReasoningActive = isActiveReasoningTurn
                                 queueToolCalls(textContent, toolCalls)
                             } else {
                                 throw ProviderToolHistoryProtocolException(
@@ -1368,7 +1385,9 @@ open class OpenAIProvider(
                     // 不启用Tool Call API时，保持原样
                     val historyMessage = JSONObject()
                     historyMessage.put("role", role)
-                    if (replayChatReasoning && role == "assistant") historyMessage.put("reasoning_content", reasoning)
+                    if (replayChatReasoning && isActiveReasoningTurn && role == "assistant" && requestReasoning.isNotEmpty()) {
+                        historyMessage.put("reasoning_content", requestReasoning)
+                    }
 
                     historyMessage.put(
                         "content",
@@ -1669,7 +1688,11 @@ open class OpenAIProvider(
             streamingState = state
         }
 
-        suspend fun emitContent(content: String, reasoning: Boolean = false) {
+        suspend fun emitContent(
+            content: String,
+            reasoning: Boolean = false,
+            countOutputTokens: Boolean = true,
+        ) {
             if (content.isNotEmpty()) {
                 emit(content)
                 receivedContent.append(content)
@@ -1679,7 +1702,7 @@ open class OpenAIProvider(
                 }
                 // usage 后可能仍需补发完整工具 XML/文本快照。UI 投影不额外消耗服务端 token，
                 // 已有真实输出总数时不能再把本地字符估算叠到计费用量上。
-                if (latestProviderUsageSnapshot?.outputTokensReported != true) {
+                if (countOutputTokens && latestProviderUsageSnapshot?.outputTokensReported != true) {
                     tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(content))
                 }
                 onTokensUpdated(
@@ -1722,12 +1745,19 @@ open class OpenAIProvider(
             if (delta.isEmpty()) return
             if (latestProviderUsageSnapshot?.outputTokensReported != true) {
                 tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(delta).coerceAtLeast(1))
+                streamingState?.toolArgumentTokensEstimated = true
             }
             onTokensUpdated(
                 tokenCacheManager.totalInputTokenCount,
                 tokenCacheManager.cachedInputTokenCount,
                 tokenCacheManager.outputTokenCount
             )
+        }
+
+        suspend fun emitCompletedToolXml(content: String) {
+            // Raw tool arguments were already accounted for as they arrived. Do not bill both the
+            // JSON deltas and the reconstructed XML projection when the endpoint sent no usage.
+            emitContent(content, countOutputTokens = streamingState?.toolArgumentTokensEstimated != true)
         }
 
         suspend fun emitSavepoint(id: String) {
@@ -2489,6 +2519,7 @@ open class OpenAIProvider(
         var chatFinishReason: String? = null,
         var chatDoneReceived: Boolean = false,
         val chatTools: ChatToolCallAccumulator = ChatToolCallAccumulator(),
+        var toolArgumentTokensEstimated: Boolean = false,
     )
 
     private suspend fun emitCompletedChatTools(state: StreamingState, emitter: StreamEmitter) {
@@ -2507,7 +2538,7 @@ open class OpenAIProvider(
         }
         if (calls.isNotEmpty()) {
             // 工具组置于所有思考/正文之后，避免纯思考检测吞调用、并行 XML 嵌套和重放文本边界。
-            emitter.emitContent(convertToolCallsToXml(JSONArray(calls), state.providerResponseId))
+            emitter.emitCompletedToolXml(convertToolCallsToXml(JSONArray(calls), state.providerResponseId))
         }
     }
 

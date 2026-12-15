@@ -1870,8 +1870,10 @@ class StandardBrowserSessionTools private constructor(
         if (!screenshotMutex.tryLock()) return error(tool.name, "A browser capture or resize is in progress")
         val actual = try {
             resizeBrowserViewport(session, requested, session.credentialDocumentToken)
-        } catch (failure: IllegalStateException) {
-            return error(tool.name, failure.message ?: "Browser resize failed")
+        } catch (failure: RuntimeException) {
+            val stateFailure = illegalStateInCauseChain(failure)
+                ?: throw failure
+            return error(tool.name, stateFailure.message ?: "Browser resize failed")
         } finally {
             screenshotMutex.unlock()
         }
@@ -2344,4 +2346,14 @@ class StandardBrowserSessionTools private constructor(
         @Suppress("UNCHECKED_CAST")
         return result as T
     }
+}
+
+/** runOnMainSync wraps work-thread failures; resize still needs the original state diagnostic. */
+internal fun illegalStateInCauseChain(failure: Throwable): IllegalStateException? {
+    var current: Throwable? = failure
+    while (current != null) {
+        if (current is IllegalStateException) return current
+        current = current.cause
+    }
+    return null
 }
