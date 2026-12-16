@@ -861,7 +861,14 @@ class MessageCoordinationDelegate(
             }
             return
         }
-        val currentChat = chatHistoryDelegate.chatHistories.value.find { it.id == chatId }
+        // 子对话可能刚创建，或重启后尚未在前台打开。直接读取目标元数据，避免使用尚未刷新的抽屉快照。
+        val currentChat = if (isBackgroundSend && turnOptions.persistTurn) {
+            chatHistoryDelegate.getChatHistorySnapshot(chatId)?.also {
+                tokenStatsDelegate.restoreBackgroundStatisticsIfAbsent(it)
+            }
+        } else {
+            chatHistoryDelegate.chatHistories.value.find { it.id == chatId }
+        }
         val workspacePath = currentChat?.workspace
         val workspaceEnv = currentChat?.workspaceEnv
 

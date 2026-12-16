@@ -61,7 +61,6 @@ import com.kiyori.data.agent.ChatPlanSnapshot
 import com.kiyori.data.agent.ChatTask
 import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
-import com.kiyori.data.agent.GoalStatus
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -82,13 +81,15 @@ internal fun ChatPlanProgressCapsule(
     onRestoreArchived: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val plan by remember(chatId, repository) {
+    val observedPlan by remember(chatId, repository) {
         if (chatId.isNullOrBlank()) flowOf(null)
         else repository.observePlan(chatId)
     }.collectAsState(initial = null)
 
+    // collectAsState 在切换对话后可能暂时保留上一条快照，不能把旧计划操作绑定到新会话。
+    val plan = observedPlan?.takeIf { it.chatId == chatId }
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
-    val isPlanCompleted = plan != null && (plan!!.allTasksFinished || plan!!.goal?.goalStatus == GoalStatus.COMPLETED)
+    val isPlanCompleted = plan?.isCompleted == true
     val completionSignature = remember(plan) {
         val p = plan ?: return@remember ""
         "${p.goal?.updatedAt ?: 0L}:${p.tasks.size}:${p.resolvedTasks}:${p.goal?.status.orEmpty()}"
@@ -176,10 +177,9 @@ internal fun ChatPlanProgressCapsule(
                     dismissedCompletedSig = completionSignature
                 },
                 onClearCompletedPlan = {
-                    val cid = chatId ?: return@ChatPlanCapsuleBody
                     expanded = false
                     scope.launch {
-                        runCatching { repository.clearPlan(cid) }
+                        runCatching { repository.clearPlan(snapshot.chatId) }
                     }
                 },
                 onToggleTaskDone = { task ->
@@ -213,20 +213,21 @@ private fun ChatPlanCapsuleBody(
     onOpenWorkbench: () -> Unit,
 ) {
     val tone = when {
-        plan.blockedCount > 0 -> KiyoriSemanticTone.RED
         isCompleted -> KiyoriSemanticTone.GREEN
+        plan.blockedCount > 0 -> KiyoriSemanticTone.RED
         plan.inProgressTask != null -> KiyoriSemanticTone.BLUE
         else -> KiyoriSemanticTone.PURPLE
     }
     val toneColors = tone.resolveColors()
-    val headlineText = plan.inProgressTask?.title
+    val headlineText = plan.goal?.title?.takeIf { isCompleted }
+        ?: plan.inProgressTask?.title
         ?: plan.goal?.title
         ?: plan.nextPendingTask?.title
         ?: plan.tasks.lastOrNull()?.title.orEmpty()
 
     val leadingIcon = when {
-        plan.blockedCount > 0 -> Icons.Outlined.ErrorOutline
         isCompleted -> Icons.Outlined.CheckCircle
+        plan.blockedCount > 0 -> Icons.Outlined.ErrorOutline
         plan.inProgressTask != null -> Icons.Outlined.Pending
         else -> Icons.Outlined.Flag
     }

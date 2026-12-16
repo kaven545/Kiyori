@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,9 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -46,7 +45,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -73,6 +71,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -80,13 +79,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.agent.SubagentBusyReason
 import com.kiyori.data.agent.SubagentLineageNode
 import com.kiyori.data.agent.SubagentLineageSnapshot
+import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
-import com.kiyori.data.agent.SubagentRepository
 import com.kiyori.data.agent.SubagentRunStatus
+import com.kiyori.data.agent.SubagentSpawnType
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -98,21 +99,26 @@ import com.kiyori.runtime.extensions.plugins.subagent.PendingSubagentApproval
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentApprovalDecision
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames
+import com.kiyori.ui.chat.SubagentToolCardData
+import com.kiyori.ui.chat.SubagentUiStatus
+import com.kiyori.ui.chat.subagentActivitySummary
+import com.kiyori.ui.chat.subagentStatusCounts
+import com.kiyori.ui.chat.subagentUiStatus
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * 顶栏第二行数据统计圆环左侧的「子智能体实时胶囊」。
  * - 关闭且无历史子智能体时：零占位；
  * - 模式开启但未派发：32dp 柔和语义图标按钮；
- * - 存在子智能体时：32dp 紧凑计数胶囊，运行中/待审批附带节能脉冲点；
+ * - 存在子智能体时：32dp 紧凑计数胶囊，运行中/待审批/排队中附带节能脉冲点；
  * - 点击打开标准 0.64f 谱系底部抽屉。
  */
 @Composable
@@ -128,35 +134,34 @@ fun SubagentHeaderCapsule(
         repository.observeLineageForChat(chatId)
     }.collectAsState(initial = null)
     val allPendingApprovals by coordinator.pendingApprovals.collectAsState()
+    val livePhases by coordinator.livePhaseByChatId.collectAsState()
     val pendingForTree = remember(allPendingApprovals, lineage?.rootChatId) {
         val rootId = lineage?.rootChatId ?: return@remember emptyList()
         allPendingApprovals.filter { it.rootChatId == rootId }
     }
 
-    val snapshot = lineage
+    val snapshot = lineage?.takeIf { it.currentChatId == chatId }
     if (snapshot == null || !snapshot.shouldShowHeaderEntry) return
 
     var drawerOpen by rememberSaveable(chatId) { mutableStateOf(false) }
     var settingsOpen by rememberSaveable(chatId) { mutableStateOf(false) }
 
     val count = snapshot.totalCount
-    val hasPendingApproval = pendingForTree.isNotEmpty() || snapshot.awaitingApprovalCount > 0
-    val hasRunning = snapshot.runningCount > 0
-    val hasFailed = snapshot.failedCount > 0
-
-    val semanticTone = when {
-        hasPendingApproval -> KiyoriSemanticTone.ORANGE
-        hasRunning -> KiyoriSemanticTone.CYAN
-        hasFailed -> KiyoriSemanticTone.RED
-        count > 0 -> KiyoriSemanticTone.BLUE
-        else -> KiyoriSemanticTone.PURPLE
+    val counts = remember(snapshot.allNodes, livePhases) {
+        subagentStatusCounts(snapshot.allNodes, livePhases)
     }
-    val colors = semanticTone.resolveColors()
-    val description = when {
-        hasPendingApproval -> "子智能体：$count 个，${pendingForTree.size.coerceAtLeast(snapshot.awaitingApprovalCount)} 个待审批"
-        hasRunning -> "子智能体：$count 个，${snapshot.runningCount} 个运行中"
-        count > 0 -> "子智能体：$count 个"
-        else -> "子智能体模式已就绪"
+    val activity = subagentActivitySummary(counts, pendingForTree.size)
+    val hasPendingApproval = pendingForTree.isNotEmpty() || SubagentUiStatus.AWAITING_APPROVAL in counts
+    val prominent = if (hasPendingApproval) {
+        SubagentUiStatus.AWAITING_APPROVAL
+    } else {
+        SubagentUiStatus.entries.firstOrNull { it in counts }
+    }
+    val colors = (prominent?.tone ?: KiyoriSemanticTone.PURPLE).resolveColors()
+    val description = if (count == 0) {
+        stringResource(R.string.subagent_ready_description)
+    } else {
+        listOf(stringResource(R.string.subagent_count, count), activity).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
     if (count == 0) {
@@ -190,7 +195,7 @@ fun SubagentHeaderCapsule(
                     role = Role.Button
                 },
             shape = KiyoriUiShapes.control,
-            color = colors.container.copy(alpha = if (hasPendingApproval || hasRunning) 0.92f else 0.76f),
+            color = colors.container.copy(alpha = if (activity.isNotEmpty()) 0.92f else 0.76f),
             border = if (hasPendingApproval) {
                 BorderStroke(1.dp, colors.icon.copy(alpha = 0.55f))
             } else null,
@@ -202,12 +207,17 @@ fun SubagentHeaderCapsule(
             ) {
                 Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Outlined.AccountTree,
+                        imageVector = when (prominent) {
+                            SubagentUiStatus.AWAITING_APPROVAL -> Icons.Outlined.NotificationsActive
+                            SubagentUiStatus.CANCELLING -> Icons.Outlined.StopCircle
+                            SubagentUiStatus.QUEUED -> Icons.Outlined.Schedule
+                            else -> Icons.Outlined.AccountTree
+                        },
                         contentDescription = null,
                         tint = colors.icon,
                         modifier = Modifier.size(16.dp),
                     )
-                    if (hasPendingApproval || hasRunning) {
+                    if (activity.isNotEmpty()) {
                         PulsingStatusDot(
                             color = colors.icon,
                             modifier = Modifier.align(Alignment.TopEnd),
@@ -218,7 +228,7 @@ fun SubagentHeaderCapsule(
                     text = count.toString(),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.icon,
+                    color = colors.content,
                     maxLines = 1,
                 )
             }
@@ -238,6 +248,7 @@ fun SubagentHeaderCapsule(
                 drawerOpen = false
                 settingsOpen = true
             },
+            livePhases = livePhases,
         )
     }
 
@@ -286,6 +297,7 @@ fun SubagentLineageDrawer(
     onDismiss: () -> Unit,
     onSelectChat: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    livePhases: Map<String, SubagentLivePhase> = emptyMap(),
 ) {
     val context = LocalContext.current
     val coordinator = remember(context) { SubagentRuntimeCoordinator.getInstance(context) }
@@ -303,8 +315,8 @@ fun SubagentLineageDrawer(
     var confirmStopAll by remember { mutableStateOf(false) }
     var confirmAlwaysAllow by remember { mutableStateOf<PendingSubagentApproval?>(null) }
 
-    // 仅在存在运行中子智能体时启动 1 秒时钟，无运行任务时零重组开销。
-    val hasActiveTimer = snapshot.runningCount > 0
+    // 与 check_subagent 一致，排队和审批等待也计入本轮总耗时。
+    val hasActiveTimer = snapshot.activeCount > 0
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(hasActiveTimer) {
         if (!hasActiveTimer) return@LaunchedEffect
@@ -314,19 +326,37 @@ fun SubagentLineageDrawer(
         }
     }
 
-    val subtitle = remember(snapshot, pendingApprovals.size, maxConcurrent) {
-        val parts = mutableListOf<String>()
-        if (pendingApprovals.isNotEmpty()) parts += "${pendingApprovals.size} 待审批"
-        if (snapshot.runningCount > 0) parts += "${snapshot.runningCount} 运行中"
-        if (snapshot.failedCount > 0) parts += "${snapshot.failedCount} 失败"
-        if (snapshot.cancelledCount > 0) parts += "${snapshot.cancelledCount} 已中止"
-        if (snapshot.totalCount > 0 && parts.isEmpty()) parts += "全部完成"
-        parts += "并发 ${snapshot.activeCount}/$maxConcurrent"
-        if (snapshot.totalTokens > 0L) parts += formatCompactTokens(snapshot.totalTokens)
-        parts.joinToString(" · ")
+    val counts = remember(snapshot.allNodes, livePhases) {
+        subagentStatusCounts(snapshot.allNodes, livePhases)
     }
+    val activity = subagentActivitySummary(counts, pendingApprovals.size)
+    val subtitle = buildList {
+        if (activity.isNotEmpty()) add(activity)
+        if (snapshot.failedCount > 0) add("${snapshot.failedCount} ${stringResource(R.string.subagent_status_failed)}")
+        if (snapshot.cancelledCount > 0) add("${snapshot.cancelledCount} ${stringResource(R.string.subagent_status_cancelled)}")
+        if (snapshot.completedCount > 0) add("${snapshot.completedCount} ${stringResource(R.string.subagent_status_completed)}")
+        // 排队与等待后代的回合均不占用并发许可，界面只显示配置上限。
+        add(stringResource(R.string.subagent_concurrency_limit, maxConcurrent))
+        if (snapshot.totalTokens > 0L) add(formatCompactTokens(snapshot.totalTokens))
+    }.joinToString(" · ")
 
     val listState = rememberLazyListState()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    var previousRequests by remember(snapshot.rootChatId) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(pendingApprovals) {
+        val requestIds = pendingApprovals.mapTo(mutableSetOf()) { it.requestId }
+        val newRequest = requestIds.any { it !in previousRequests }
+        previousRequests = requestIds
+        confirmAlwaysAllow?.let { if (it.requestId !in requestIds) confirmAlwaysAllow = null }
+        if (newRequest) {
+            // 按稳定键插入首项时，LazyColumn 可能保留原首项，须显式定位到新请求。
+            if (reducedMotion || listState.firstVisibleItemIndex == 0) {
+                listState.scrollToItem(0)
+            } else {
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
     val surfaces = kiyoriSurfaceColors()
 
     KiyoriModalBottomDrawer(
@@ -374,169 +404,164 @@ fun SubagentLineageDrawer(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
                 )
                 Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    // 1. 置顶后台待审批区
-                    if (pendingApprovals.isNotEmpty()) {
-                        item(key = "approvals_section") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pendingApprovals.forEach { approval ->
-                                    PendingApprovalCard(
-                                        approval = approval,
-                                        onDecision = { decision ->
-                                            if (decision == SubagentApprovalDecision.ALWAYS_ALLOW) {
-                                                confirmAlwaysAllow = approval
-                                            } else {
-                                                coordinator.resolveBackgroundApproval(approval.requestId, decision)
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        // 1. 置顶后台待审批区
+                        items(pendingApprovals.asReversed(), key = { it.requestId }) { approval ->
+                            PendingApprovalCard(
+                                approval = approval,
+                                onDecision = { decision ->
+                                    if (decision == SubagentApprovalDecision.ALWAYS_ALLOW) {
+                                        confirmAlwaysAllow = approval
+                                    } else {
+                                        coordinator.resolveBackgroundApproval(approval.requestId, decision)
+                                    }
+                                },
+                                onJump = { onSelectChat(approval.childChatId) },
+                            )
+                        }
+
+                        // 2. 谱系树主体或空态
+                        if (snapshot.nodes.isEmpty()) {
+                            item(key = "empty_lineage") {
+                                Surface(
+                                    shape = KiyoriUiShapes.card,
+                                    color = surfaces.card,
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        val purple = KiyoriSemanticTone.PURPLE.resolveColors()
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = purple.container,
+                                            modifier = Modifier.size(44.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.AccountTree,
+                                                    contentDescription = null,
+                                                    tint = purple.icon,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
                                             }
-                                        },
-                                        onJump = { onSelectChat(approval.childChatId) },
-                                    )
+                                        }
+                                        Text(
+                                            text = "尚未派出子智能体",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "当前对话已开启子智能体模式。面对复杂多模块调研或并行分析任务时，AI 会自动拆分子任务并在此实时展示谱系与进度。",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            PolicyChip("深度 ≤ $maxDepth")
+                                            PolicyChip("并发 ≤ $maxConcurrent")
+                                            PolicyChip(if (modelSelectionEnabled) "白名单选模" else "继承主模型")
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            OutlinedButton(onClick = onOpenSettings) {
+                                                Text("引擎设置")
+                                            }
+                                            if (snapshot.subagentModeEnabled && !snapshot.isViewingSubagent) {
+                                                TextButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            NativeSubagentPlugin.setSubagentModeEnabled(
+                                                                context,
+                                                                snapshot.rootChatId,
+                                                                false,
+                                                            )
+                                                            onDismiss()
+                                                        }
+                                                    },
+                                                ) {
+                                                    Text("关闭模式")
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-
-                    // 2. 谱系树主体或空态
-                    if (snapshot.nodes.isEmpty()) {
-                        item(key = "empty_lineage") {
-                            Surface(
-                                shape = KiyoriUiShapes.card,
-                                color = surfaces.card,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                ),
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        } else {
+                            // 根对话锚点行 + 递归谱系树卡片
+                            item(key = "lineage_tree_card") {
+                                val flatRows = remember(snapshot.nodes) {
+                                    val rows = mutableListOf<Pair<SubagentLineageNode, Int>>()
+                                    fun collect(node: SubagentLineageNode, depth: Int) {
+                                        rows += node to depth
+                                        node.children.forEach { collect(it, depth + 1) }
+                                    }
+                                    snapshot.nodes.forEach { collect(it, 0) }
+                                    rows
+                                }
+                                Surface(
+                                    shape = KiyoriUiShapes.card,
+                                    color = surfaces.card,
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
+                                    ),
                                 ) {
-                                    val purple = KiyoriSemanticTone.PURPLE.resolveColors()
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = purple.container,
-                                        modifier = Modifier.size(44.dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.AccountTree,
-                                                contentDescription = null,
-                                                tint = purple.icon,
-                                                modifier = Modifier.size(22.dp),
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        RootConversationRow(
+                                            title = snapshot.rootTitle,
+                                            isCurrent = snapshot.currentChatId == snapshot.rootChatId,
+                                            onClick = { onSelectChat(snapshot.rootChatId) },
+                                        )
+                                        flatRows.forEach { (node, visualDepth) ->
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(
+                                                    start = (14 + visualDepth * 16).dp,
+                                                    end = 14.dp,
+                                                ),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+                                            )
+                                            SubagentLineageRow(
+                                                node = node,
+                                                visualDepth = visualDepth,
+                                                isCurrent = node.childChatId == snapshot.currentChatId,
+                                                livePhase = livePhases[node.childChatId] ?: SubagentLivePhase.IDLE,
+                                                nowMillis = nowMillis,
+                                                onOpen = { onSelectChat(node.childChatId) },
+                                                onStop = {
+                                                    scope.launch {
+                                                        coordinator.interruptSubagent(null, node.childChatId)
+                                                    }
+                                                },
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = "尚未派出子智能体",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = "当前对话已开启子智能体模式。面对复杂多模块调研或并行分析任务时，AI 会自动拆分子任务并在此实时展示谱系与进度。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        PolicyChip("深度 ≤ $maxDepth")
-                                        PolicyChip("并发 ≤ $maxConcurrent")
-                                        PolicyChip(if (modelSelectionEnabled) "白名单选模" else "继承主模型")
-                                    }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        OutlinedButton(onClick = onOpenSettings) {
-                                            Text("引擎设置")
-                                        }
-                                        if (snapshot.subagentModeEnabled && !snapshot.isViewingSubagent) {
-                                            TextButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        NativeSubagentPlugin.setSubagentModeEnabled(
-                                                            context,
-                                                            snapshot.rootChatId,
-                                                            false,
-                                                        )
-                                                        onDismiss()
-                                                    }
-                                                },
-                                            ) {
-                                                Text("关闭模式")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // 根对话锚点行 + 递归谱系树卡片
-                        item(key = "lineage_tree_card") {
-                            val flatRows = remember(snapshot.nodes) {
-                                val rows = mutableListOf<Pair<SubagentLineageNode, Int>>()
-                                fun collect(node: SubagentLineageNode, depth: Int) {
-                                    rows += node to depth
-                                    node.children.forEach { collect(it, depth + 1) }
-                                }
-                                snapshot.nodes.forEach { collect(it, 0) }
-                                rows
-                            }
-                            Surface(
-                                shape = KiyoriUiShapes.card,
-                                color = surfaces.card,
-                                border = BorderStroke(
-                                    0.8.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
-                                ),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    RootConversationRow(
-                                        title = snapshot.rootTitle,
-                                        isCurrent = snapshot.currentChatId == snapshot.rootChatId,
-                                        onClick = { onSelectChat(snapshot.rootChatId) },
-                                    )
-                                    flatRows.forEach { (node, visualDepth) ->
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(
-                                                start = (14 + visualDepth * 16).dp,
-                                                end = 14.dp,
-                                            ),
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-                                        )
-                                        SubagentLineageRow(
-                                            node = node,
-                                            visualDepth = visualDepth,
-                                            isCurrent = node.childChatId == snapshot.currentChatId,
-                                            nowMillis = nowMillis,
-                                            onOpen = { onSelectChat(node.childChatId) },
-                                            onStop = {
-                                                scope.launch {
-                                                    coordinator.interruptSubagent(null, node.childChatId)
-                                                }
-                                            },
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
-                }
-                KiyoriLazyListScrollHandle(
-                    listState = listState,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                )
+                    KiyoriLazyListScrollHandle(
+                        listState = listState,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
                 }
             }
         }
@@ -747,40 +772,31 @@ private fun SubagentLineageRow(
     node: SubagentLineageNode,
     visualDepth: Int,
     isCurrent: Boolean,
+    livePhase: SubagentLivePhase,
     nowMillis: Long,
     onOpen: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val statusTone = when (node.status) {
-        SubagentRunStatus.RUNNING -> KiyoriSemanticTone.CYAN
-        SubagentRunStatus.AWAITING_APPROVAL -> KiyoriSemanticTone.ORANGE
-        SubagentRunStatus.COMPLETED -> KiyoriSemanticTone.GREEN
-        SubagentRunStatus.FAILED -> KiyoriSemanticTone.RED
-        SubagentRunStatus.CANCELLED, SubagentRunStatus.IDLE -> KiyoriSemanticTone.BLUE
-    }
-    val statusColors = statusTone.resolveColors()
-    val statusLabel = when (node.status) {
-        SubagentRunStatus.RUNNING -> "运行中"
-        SubagentRunStatus.AWAITING_APPROVAL -> "待审批"
-        SubagentRunStatus.COMPLETED -> "已完成"
-        SubagentRunStatus.FAILED -> "失败"
-        SubagentRunStatus.CANCELLED -> "已中止"
-        SubagentRunStatus.IDLE -> "就绪"
-    }
-    val elapsedMs = remember(node.entity.settledDurationMs, node.entity.activeTurnStartedAt, node.status, nowMillis) {
-        val activeDelta = if (node.status == SubagentRunStatus.RUNNING && node.entity.activeTurnStartedAt != null) {
-            (nowMillis - node.entity.activeTurnStartedAt).coerceAtLeast(0L)
-        } else 0L
-        node.entity.settledDurationMs + activeDelta
-    }
-    val metaParts = remember(node, elapsedMs) {
-        buildList {
-            add(if (node.mode == SubagentMode.CONTINUABLE) "可续聊" else "一次性")
-            if (elapsedMs > 0L) add(formatDurationCompact(elapsedMs))
-            node.entity.assignedModelLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
-            if (node.totalTokens > 0L) add(formatCompactTokens(node.totalTokens))
-            if (node.children.isNotEmpty()) add("${node.children.size} 下级")
-        }.joinToString(" · ")
+    val status = subagentUiStatus(node.status, livePhase)
+    val statusColors = status.tone.resolveColors()
+    val elapsedMs = node.entity.settledDurationMs + if (node.isActive) {
+        node.entity.activeTurnStartedAt?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L
+    } else 0L
+    val metaParts = buildList {
+        add(stringResource(if (node.mode == SubagentMode.CONTINUABLE) R.string.subagent_continuable else R.string.subagent_one_shot))
+        if (node.spawnType == SubagentSpawnType.FORK) add(stringResource(R.string.subagent_fork))
+        if (node.entity.readOnlyTools) add(stringResource(R.string.subagent_read_only))
+        if (elapsedMs > 0L) add(formatDurationCompact(elapsedMs))
+        node.entity.assignedModelLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
+        if (node.totalTokens > 0L) add(formatCompactTokens(node.totalTokens))
+        if (node.children.isNotEmpty()) add(stringResource(R.string.subagent_children, node.children.size))
+    }.joinToString(" · ")
+    val settledNote = remember(node.status, node.entity.lastTurnSummary, node.entity.lastError) {
+        when (node.status) {
+            SubagentRunStatus.COMPLETED -> node.entity.lastTurnSummary?.takeIf { it.isNotBlank() }
+            SubagentRunStatus.FAILED -> node.entity.lastError?.takeIf { it.isNotBlank() }
+            else -> null
+        }
     }
 
     Row(
@@ -814,45 +830,7 @@ private fun SubagentLineageRow(
             modifier = Modifier.size(28.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                when (node.status) {
-                    SubagentRunStatus.RUNNING -> {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            strokeWidth = 2.dp,
-                            color = statusColors.icon,
-                        )
-                    }
-                    SubagentRunStatus.AWAITING_APPROVAL -> Icon(
-                        Icons.Outlined.NotificationsActive,
-                        contentDescription = null,
-                        tint = statusColors.icon,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    SubagentRunStatus.COMPLETED -> Icon(
-                        Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = statusColors.icon,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    SubagentRunStatus.FAILED -> Icon(
-                        Icons.Outlined.ErrorOutline,
-                        contentDescription = null,
-                        tint = statusColors.icon,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    SubagentRunStatus.CANCELLED -> Icon(
-                        Icons.Outlined.Cancel,
-                        contentDescription = null,
-                        tint = statusColors.icon,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    SubagentRunStatus.IDLE -> Icon(
-                        Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = statusColors.icon,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
+                SubagentStatusIcon(status, statusColors.icon)
             }
         }
 
@@ -883,19 +861,34 @@ private fun SubagentLineageRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!settledNote.isNullOrBlank()) {
+                Text(
+                    text = settledNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (node.status == SubagentRunStatus.FAILED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
-        MiniTagBadge(statusLabel, statusColors.container, statusColors.icon)
+        MiniTagBadge(stringResource(status.label), statusColors.container, statusColors.content)
 
         if (node.isActive) {
             IconButton(
                 onClick = onStop,
-                modifier = Modifier.size(28.dp),
+                enabled = status != SubagentUiStatus.CANCELLING,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.StopCircle,
-                    contentDescription = "中止子智能体",
-                    tint = MaterialTheme.colorScheme.error,
+                    contentDescription = stringResource(R.string.subagent_stop),
+                    tint = if (status == SubagentUiStatus.CANCELLING) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    } else MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1098,62 +1091,72 @@ fun SubagentReadOnlyBottomBar(
     }
 }
 
-/**
- * 主对话内联子智能体工具结果卡片（挂载于 CustomXmlRenderer）：
- * 解析返回 JSON 并实时订阅 SubagentRepository，点击即可直达对应子智能体对话。
- */
 @Composable
-fun SubagentToolResultCard(
+private fun SubagentStatusIcon(status: SubagentUiStatus, tint: Color) {
+    if (status == SubagentUiStatus.RUNNING && !rememberKiyoriReducedMotion()) {
+        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = tint)
+        return
+    }
+    Icon(
+        imageVector = when (status) {
+            SubagentUiStatus.AWAITING_APPROVAL -> Icons.Outlined.NotificationsActive
+            SubagentUiStatus.CANCELLING -> Icons.Outlined.StopCircle
+            SubagentUiStatus.COMPLETED -> Icons.Outlined.CheckCircle
+            SubagentUiStatus.FAILED -> Icons.Outlined.ErrorOutline
+            SubagentUiStatus.CANCELLED -> Icons.Outlined.Cancel
+            SubagentUiStatus.QUEUED -> Icons.Outlined.Schedule
+            else -> Icons.Outlined.AccountTree
+        },
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(15.dp),
+    )
+}
+
+/** 续发冲突属于这次工具调用，后续子对话的真实运行状态不能把该次失败改写成成功。 */
+@Composable
+internal fun SubagentToolResultCard(
     toolName: String,
-    resultContent: String,
-    isSuccess: Boolean,
+    data: SubagentToolCardData,
     onOpenSubagentChat: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val parsed = remember(resultContent) {
-        runCatching {
-            val trimmed = resultContent.trim()
-            if (trimmed.startsWith("{")) JSONObject(trimmed) else null
-        }.getOrNull()
-    }
-    val subagentId = parsed?.optString("subagent_id")?.takeIf { it.isNotBlank() }
     val context = LocalContext.current
-    val repository = remember(context) { SubagentRuntimeCoordinator.getInstance(context).repository }
-    val liveEntity by remember(subagentId, repository) {
-        if (subagentId.isNullOrBlank()) flowOf(null) else repository.observeSubagent(subagentId)
+    val coordinator = remember(context) { SubagentRuntimeCoordinator.getInstance(context) }
+    val subagentId = data.subagentId
+    val observed by remember(subagentId, coordinator) {
+        coordinator.repository.observeSubagent(subagentId)
     }.collectAsState(initial = null)
-
-    val taskTitle = liveEntity?.taskLabel
-        ?: parsed?.optString("task")?.takeIf { it.isNotBlank() }
-        ?: when (toolName) {
-            SubagentToolNames.FORK -> "分叉子智能体"
-            SubagentToolNames.MESSAGE -> "续发子智能体指令"
-            else -> "子智能体任务"
+    val liveEntity = observed?.takeIf { it.childChatId == subagentId }
+    val livePhase by remember(subagentId, coordinator) {
+        coordinator.livePhaseByChatId.map { it[subagentId] }.distinctUntilChanged()
+    }.collectAsState(initial = coordinator.getLivePhase(subagentId))
+    val taskTitle = liveEntity?.taskLabel ?: data.task ?: stringResource(
+        when (toolName) {
+            SubagentToolNames.FORK -> R.string.subagent_fork_title
+            SubagentToolNames.MESSAGE -> R.string.subagent_message_title
+            else -> R.string.subagent_task_title
         }
-    val liveStatus = liveEntity?.runStatus ?: SubagentRunStatus.parse(parsed?.optString("status"))
-    val mode = liveEntity?.subagentMode ?: SubagentMode.parse(parsed?.optString("mode"))
-    val durationMs = liveEntity?.settledDurationMs?.takeIf { it > 0L }
-        ?: parsed?.optLong("duration_ms", 0L)?.coerceAtLeast(0L)
-        ?: 0L
-    val summary = liveEntity?.lastTurnSummary?.takeIf { it.isNotBlank() }
-        ?: parsed?.optString("summary")?.takeIf { it.isNotBlank() }
-        ?: parsed?.optString("error")?.takeIf { it.isNotBlank() }
-
-    val tone = when {
-        !isSuccess || liveStatus == SubagentRunStatus.FAILED -> KiyoriSemanticTone.RED
-        liveStatus == SubagentRunStatus.AWAITING_APPROVAL -> KiyoriSemanticTone.ORANGE
-        liveStatus == SubagentRunStatus.RUNNING -> KiyoriSemanticTone.CYAN
-        liveStatus == SubagentRunStatus.COMPLETED -> KiyoriSemanticTone.GREEN
-        else -> KiyoriSemanticTone.BLUE
+    )
+    val mode = liveEntity?.subagentMode ?: data.mode
+    val durationMs = liveEntity?.settledDurationMs ?: data.durationMs
+    val status = if (data.busyReason != null) {
+        SubagentUiStatus.FAILED
+    } else {
+        subagentUiStatus(liveEntity?.runStatus ?: data.status, livePhase)
     }
-    val colors = tone.resolveColors()
-    val statusText = when {
-        !isSuccess || liveStatus == SubagentRunStatus.FAILED -> "失败"
-        liveStatus == SubagentRunStatus.AWAITING_APPROVAL -> "待审批"
-        liveStatus == SubagentRunStatus.RUNNING -> "运行中"
-        liveStatus == SubagentRunStatus.COMPLETED -> "已完成"
-        liveStatus == SubagentRunStatus.CANCELLED -> "已中止"
-        else -> "就绪"
+    val colors = status.tone.resolveColors()
+    val summary = when (data.busyReason) {
+        SubagentBusyReason.QUEUED -> stringResource(R.string.subagent_busy_queued)
+        SubagentBusyReason.AWAITING_APPROVAL -> stringResource(R.string.subagent_busy_approval)
+        SubagentBusyReason.USER_INTERACTING -> stringResource(R.string.subagent_busy_user)
+        SubagentBusyReason.RUNNING -> stringResource(R.string.subagent_busy_running)
+        null -> when (liveEntity?.runStatus) {
+            SubagentRunStatus.COMPLETED -> liveEntity.lastTurnSummary
+            SubagentRunStatus.FAILED, SubagentRunStatus.CANCELLED -> liveEntity.lastError
+            null -> data.summary
+            else -> null
+        }
     }
 
     Surface(
@@ -1161,7 +1164,7 @@ fun SubagentToolResultCard(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .then(
-                if (subagentId != null) {
+                if (liveEntity != null) {
                     Modifier.clickable { onOpenSubagentChat(subagentId) }
                 } else Modifier
             ),
@@ -1183,20 +1186,7 @@ fun SubagentToolResultCard(
                     modifier = Modifier.size(26.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (liveStatus == SubagentRunStatus.RUNNING) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = colors.icon,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.AccountTree,
-                                contentDescription = null,
-                                tint = colors.icon,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
+                        SubagentStatusIcon(status, colors.icon)
                     }
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -1208,8 +1198,14 @@ fun SubagentToolResultCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val meta = buildList {
-                        add(if (toolName == SubagentToolNames.FORK) "分叉" else if (toolName == SubagentToolNames.MESSAGE) "续聊" else "委派")
-                        add(if (mode == SubagentMode.CONTINUABLE) "可续聊" else "一次性")
+                        add(stringResource(when (toolName) {
+                            SubagentToolNames.FORK -> R.string.subagent_fork
+                            SubagentToolNames.MESSAGE -> R.string.subagent_message
+                            else -> R.string.subagent_spawn
+                        }))
+                        if (mode != null) {
+                            add(stringResource(if (mode == SubagentMode.CONTINUABLE) R.string.subagent_continuable else R.string.subagent_one_shot))
+                        }
                         if (durationMs > 0L) add(formatDurationCompact(durationMs))
                     }.joinToString(" · ")
                     Text(
@@ -1218,11 +1214,11 @@ fun SubagentToolResultCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                MiniTagBadge(statusText, colors.container, colors.icon)
-                if (subagentId != null) {
+                MiniTagBadge(stringResource(status.label), colors.container, colors.content)
+                if (liveEntity != null) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = "进入子智能体对话",
+                        contentDescription = stringResource(R.string.subagent_open),
                         tint = colors.icon,
                         modifier = Modifier.size(18.dp),
                     )

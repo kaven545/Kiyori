@@ -387,6 +387,8 @@ class ChatServiceCore(
         }
     }
 
+    internal fun getActiveTurnReceipt(chatId: String) = messageProcessingDelegate.getActiveTurnReceipt(chatId)
+
     fun getActiveTurnId(chatId: String): Long {
         return messageProcessingDelegate.getActiveTurnId(chatId)
     }

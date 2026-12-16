@@ -272,8 +272,8 @@ object NativeSubagentPlugin : OperitPlugin {
             [Subagent Mode Enabled]
             You can delegate independent, multi-part, or exploratory subtasks to isolated subagents:
             - Prefer issuing multiple `spawn_subagent` calls in the SAME turn when subtasks are independent — they execute in parallel automatically.
-            - Use `fork_subagent` only when the subtask genuinely needs the existing conversation history as context; otherwise use `spawn_subagent` for a clean, focused context.
-            - Choose `mode="one_shot"` (default) for self-contained lookups/reviews, and `mode="continuable"` when you expect iterative follow-ups via `message_subagent`.
+            - Use `fork_subagent` only when the subtask genuinely needs the existing conversation history as context (pass `context_brief` if summarizing findings from the current unclosed turn); otherwise use `spawn_subagent` for a clean, focused context.
+            - Choose `mode="one_shot"` (default) for self-contained lookups/reviews, and `mode="continuable"` when you expect iterative follow-ups via `message_subagent` (supports `on_busy="reject" | "wait" | "interrupt_and_send"`).
             - Use `wait=true` (default) when you need the results before continuing; use `wait=false` for background work and collect later with `check_subagent`.
             - Do NOT spawn subagents for trivial single-step lookups or simple direct answers. Synthesize subagent outputs cleanly for the user.
             """.trimIndent()
@@ -282,8 +282,8 @@ object NativeSubagentPlugin : OperitPlugin {
             [子智能体模式已开启]
             你可以将可并行、上下文较重或相对独立的子任务委派给隔离的子智能体协同完成：
             - 当存在多个相互独立的调研、模块分析或对比任务时，优先在**同一回合内**并发发出多个 `spawn_subagent` 调用，运行时会自动并行调度并汇总结果。
-            - 仅当子任务明确依赖当前对话既有背景时使用 `fork_subagent`；否则优先使用 `spawn_subagent` 以保持清爽聚焦的独立上下文。
-            - 一次性检索/审阅/验证默认使用 `mode="one_shot"`；需要多轮跟进或可能由用户继续追问的专项负责人使用 `mode="continuable"`（后续可通过 `message_subagent` 续发指令）。
+            - 仅当子任务明确依赖当前对话既有背景时使用 `fork_subagent`（如需传递本轮刚获得的未闭合结论，可附带 `context_brief`）；否则优先使用 `spawn_subagent` 以保持清爽聚焦的独立上下文。
+            - 一次性检索/审阅/验证默认使用 `mode="one_shot"`；需要多轮跟进或可能由用户继续追问的专项负责人使用 `mode="continuable"`（后续可通过 `message_subagent` 续发指令，支持 `on_busy="reject" | "wait" | "interrupt_and_send"`）。
             - 需要汇总后再继续主线时使用 `wait=true`（默认）；需要后台推进时传 `wait=false`，稍后用 `check_subagent` 查收或 `interrupt_subagent` 中止。
             - 简单直接的单步问答或单文件读取请直接完成，不要滥用子智能体。拿到子智能体结果后请为最终用户提炼清晰的综合结论。
             """.trimIndent()

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subagent_status_approval">待审批</string>
+    <string name="subagent_status_cancelling">中止中</string>
+    <string name="subagent_status_running">运行中</string>
+    <string name="subagent_status_queued">排队中</string>
+    <string name="subagent_status_failed">失败</string>
+    <string name="subagent_status_cancelled">已中止</string>
+    <string name="subagent_status_completed">已完成</string>
+    <string name="subagent_status_ready">就绪</string>
+    <string name="subagent_ready_description">子智能体模式已就绪</string>
+    <string name="subagent_count">子智能体 %1$d</string>
+    <string name="subagent_concurrency_limit">并发上限 %1$d</string>
+    <string name="subagent_continuable">可续聊</string>
+    <string name="subagent_one_shot">一次性</string>
+    <string name="subagent_fork">分叉</string>
+    <string name="subagent_read_only">只读</string>
+    <string name="subagent_children">下级 %1$d</string>
+    <string name="subagent_stop">中止子智能体</string>
+    <string name="subagent_fork_title">分叉子智能体</string>
+    <string name="subagent_message_title">续发子智能体指令</string>
+    <string name="subagent_task_title">子智能体任务</string>
+    <string name="subagent_busy_queued">未发送，上一轮正在排队。</string>
+    <string name="subagent_busy_approval">未发送，上一轮正在等待审批。</string>
+    <string name="subagent_busy_user">未发送，用户正在该子对话中交互。</string>
+    <string name="subagent_busy_running">未发送，上一轮仍在执行。</string>
+    <string name="subagent_message">续聊</string>
+    <string name="subagent_spawn">委派</string>
+    <string name="subagent_open">进入子智能体对话</string>
+</resources>

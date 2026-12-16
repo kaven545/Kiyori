@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subagent_status_approval">승인 대기</string>
+    <string name="subagent_status_cancelling">중지 중</string>
+    <string name="subagent_status_running">실행 중</string>
+    <string name="subagent_status_queued">대기열</string>
+    <string name="subagent_status_failed">실패</string>
+    <string name="subagent_status_cancelled">중지됨</string>
+    <string name="subagent_status_completed">완료</string>
+    <string name="subagent_status_ready">준비됨</string>
+    <string name="subagent_ready_description">하위 에이전트 모드 준비됨</string>
+    <string name="subagent_count">하위 에이전트 %1$d개</string>
+    <string name="subagent_concurrency_limit">동시 실행 한도 %1$d</string>
+    <string name="subagent_continuable">대화 가능</string>
+    <string name="subagent_one_shot">일회성</string>
+    <string name="subagent_fork">분기</string>
+    <string name="subagent_read_only">읽기 전용</string>
+    <string name="subagent_children">하위 항목 %1$d개</string>
+    <string name="subagent_stop">하위 에이전트 중지</string>
+    <string name="subagent_fork_title">분기된 하위 에이전트</string>
+    <string name="subagent_message_title">후속 메시지</string>
+    <string name="subagent_task_title">하위 에이전트 작업</string>
+    <string name="subagent_busy_queued">이전 작업이 대기 중이어서 전송되지 않았습니다.</string>
+    <string name="subagent_busy_approval">이전 작업이 승인 대기 중이어서 전송되지 않았습니다.</string>
+    <string name="subagent_busy_user">사용자가 이 대화에 참여 중이어서 전송되지 않았습니다.</string>
+    <string name="subagent_busy_running">이전 작업이 실행 중이어서 전송되지 않았습니다.</string>
+    <string name="subagent_message">후속 대화</string>
+    <string name="subagent_spawn">위임</string>
+    <string name="subagent_open">하위 에이전트 대화 열기</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subagent_status_approval">A aguardar aprovação</string>
+    <string name="subagent_status_cancelling">A parar</string>
+    <string name="subagent_status_running">Em curso</string>
+    <string name="subagent_status_queued">Em fila</string>
+    <string name="subagent_status_failed">Falhou</string>
+    <string name="subagent_status_cancelled">Parado</string>
+    <string name="subagent_status_completed">Concluído</string>
+    <string name="subagent_status_ready">Pronto</string>
+    <string name="subagent_ready_description">Modo de subagentes pronto</string>
+    <string name="subagent_count">Subagentes %1$d</string>
+    <string name="subagent_concurrency_limit">Limite simultâneo %1$d</string>
+    <string name="subagent_continuable">Continuável</string>
+    <string name="subagent_one_shot">Turno único</string>
+    <string name="subagent_fork">Ramificação</string>
+    <string name="subagent_read_only">Só de leitura</string>
+    <string name="subagent_children">Descendentes %1$d</string>
+    <string name="subagent_stop">Parar subagente</string>
+    <string name="subagent_fork_title">Subagente ramificado</string>
+    <string name="subagent_message_title">Mensagem de seguimento</string>
+    <string name="subagent_task_title">Tarefa do subagente</string>
+    <string name="subagent_busy_queued">Não enviada. O turno anterior estava em fila.</string>
+    <string name="subagent_busy_approval">Não enviada. O turno anterior aguardava aprovação.</string>
+    <string name="subagent_busy_user">Não enviada. O utilizador estava ativo nesta conversa.</string>
+    <string name="subagent_busy_running">Não enviada. O turno anterior ainda estava em curso.</string>
+    <string name="subagent_message">Seguimento</string>
+    <string name="subagent_spawn">Delegar</string>
+    <string name="subagent_open">Abrir conversa do subagente</string>
+</resources>

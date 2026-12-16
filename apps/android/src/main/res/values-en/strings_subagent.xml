@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subagent_status_approval">Approval needed</string>
+    <string name="subagent_status_cancelling">Stopping</string>
+    <string name="subagent_status_running">Running</string>
+    <string name="subagent_status_queued">Queued</string>
+    <string name="subagent_status_failed">Failed</string>
+    <string name="subagent_status_cancelled">Stopped</string>
+    <string name="subagent_status_completed">Done</string>
+    <string name="subagent_status_ready">Ready</string>
+    <string name="subagent_ready_description">Subagent mode is ready</string>
+    <string name="subagent_count">Subagents %1$d</string>
+    <string name="subagent_concurrency_limit">Max concurrent %1$d</string>
+    <string name="subagent_continuable">Continuable</string>
+    <string name="subagent_one_shot">One shot</string>
+    <string name="subagent_fork">Fork</string>
+    <string name="subagent_read_only">Read only</string>
+    <string name="subagent_children">Children %1$d</string>
+    <string name="subagent_stop">Stop subagent</string>
+    <string name="subagent_fork_title">Forked subagent</string>
+    <string name="subagent_message_title">Follow-up message</string>
+    <string name="subagent_task_title">Subagent task</string>
+    <string name="subagent_busy_queued">Not sent. The previous turn was queued.</string>
+    <string name="subagent_busy_approval">Not sent. The previous turn was waiting for approval.</string>
+    <string name="subagent_busy_user">Not sent. The user was active in this chat.</string>
+    <string name="subagent_busy_running">Not sent. The previous turn was still running.</string>
+    <string name="subagent_message">Follow-up</string>
+    <string name="subagent_spawn">Delegate</string>
+    <string name="subagent_open">Open subagent chat</string>
+</resources>

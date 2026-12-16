@@ -38,6 +38,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.feature.chat.components.SubagentToolResultCard
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
@@ -54,11 +55,11 @@ import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import com.kiyori.ui.common.markdown.DefaultXmlRenderer
+import com.kiyori.ui.chat.parseSubagentToolCard
 import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.common.markdown.XmlContentRenderer
 import com.kiyori.ui.common.markdown.XmlRenderPluginRegistry
 import com.kiyori.ui.common.rememberLocal
-import org.json.JSONObject
 
 /** 支持多种 XML 标签的自定义渲染器 包含高效的前缀检测，直接解析标签类型 */
 private const val TOOL_PARAM_TOKEN_THRESHOLD = 50
@@ -989,16 +990,8 @@ class CustomXmlRenderer(
                 }
             }
 
-        val hasStructuredSubagentResult = remember(toolName, renderState.resultContent, renderState.isSuccess) {
-            if (!renderState.isSuccess) return@remember false
-            if (toolName != com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.SPAWN &&
-                toolName != com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.FORK &&
-                toolName != com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.MESSAGE
-            ) return@remember false
-            runCatching {
-                val payload = JSONObject(renderState.resultContent.trim())
-                payload.optString("subagent_id").isNotBlank()
-            }.getOrDefault(false)
+        val subagentCard = remember(toolName, renderState.resultContent, renderState.isSuccess) {
+            parseSubagentToolCard(toolName, renderState.resultContent, renderState.isSuccess)
         }
 
         // 检查结果是否为 file-diff
@@ -1014,11 +1007,10 @@ class CustomXmlRenderer(
                 renderInstanceKey = renderInstanceKey,
                 modifier = modifier,
             )
-        } else if (hasStructuredSubagentResult) {
-            com.kiyori.feature.chat.components.SubagentToolResultCard(
+        } else if (subagentCard != null) {
+            SubagentToolResultCard(
                 toolName = toolName,
-                resultContent = renderState.resultContent,
-                isSuccess = renderState.isSuccess,
+                data = subagentCard,
                 onOpenSubagentChat = { targetChatId ->
                     com.kiyori.runtime.api.chat.ChatRuntimeHolder
                         .getInstance(context)

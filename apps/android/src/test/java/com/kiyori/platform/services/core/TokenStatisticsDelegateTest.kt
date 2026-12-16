@@ -1,5 +1,6 @@
 package com.kiyori.platform.services.core
 
+import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
 import com.kiyori.platform.logging.KiyoriLogger
@@ -31,6 +32,26 @@ class TokenStatisticsDelegateTest {
     fun tearDown() {
         loggerMock.close()
         scope.cancel()
+    }
+
+    @Test
+    fun unopenedBackgroundChatRestoresPersistedUsageOnceWithoutSwitchingTheForeground() {
+        delegate.setActiveChatId("root")
+        delegate.setTokenCounts("root", 1, 2, 3)
+        val chat = ChatHistory(
+            id = "child", title = "review", messages = emptyList(), isSubagent = true,
+            inputTokens = 90, outputTokens = 15, currentWindowSize = 65,
+            providerRequestCount = 1, providerUsageRequestCount = 1,
+            providerTotalInputTokens = 84, providerUncachedInputTokens = 84, providerOutputTokens = 14,
+        )
+        delegate.restoreBackgroundStatisticsIfAbsent(chat)
+        assertEquals(90L to 15L, delegate.getCumulativeTokenCounts("child"))
+        assertEquals(65L, delegate.getLastCurrentWindowSize("child"))
+        assertEquals(84L, delegate.getCumulativeProviderUsage("child").providerTotalInputTokens)
+        delegate.setTokenCounts("child", 110, 28, 80)
+        delegate.restoreBackgroundStatisticsIfAbsent(chat)
+        assertEquals(110L to 28L, delegate.getCumulativeTokenCounts("child"))
+        assertEquals(1L to 2L, delegate.getCumulativeTokenCounts())
     }
 
     @Test

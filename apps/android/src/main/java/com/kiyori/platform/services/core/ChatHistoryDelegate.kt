@@ -404,6 +404,9 @@ class ChatHistoryDelegate(
     suspend fun getChatHistory(chatId: String): List<ChatMessage> =
         chatHistoryManager.loadChatMessages(chatId)
 
+    internal suspend fun getChatHistorySnapshot(chatId: String) =
+        chatHistoryManager.getChatHistorySnapshot(chatId)
+
     suspend fun getRuntimeChatHistory(chatId: String): List<ChatMessage> =
         chatHistoryManager.loadRuntimeChatMessages(chatId)
 

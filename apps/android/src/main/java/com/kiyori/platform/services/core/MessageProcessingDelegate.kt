@@ -226,6 +226,32 @@ class MessageProcessingDelegate(
                 )
             }
         }
+
+        /** 统计和完成通知的消费者不同。群聊及自动续聊只能在回执释放后收到完成信号。 */
+        internal suspend fun finalizeTurnStatisticsBeforeRelease(
+            shouldNotifyTurnComplete: Boolean,
+            deferTurnCompleteToAsyncJob: Boolean,
+            persistStatistics: suspend () -> Unit,
+            onStatisticsError: (Exception) -> Unit,
+            releaseRuntime: () -> Boolean,
+            notifyTurnComplete: () -> Unit,
+        ) {
+            var notify = shouldNotifyTurnComplete && !deferTurnCompleteToAsyncJob
+            try {
+                if (notify) {
+                    try {
+                        persistStatistics()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        notify = false
+                        throw cancelled
+                    } catch (error: Exception) {
+                        onStatisticsError(error)
+                    }
+                }
+            } finally {
+                if (releaseRuntime() && notify) notifyTurnComplete()
+            }
+        }
     }
 
 
@@ -330,10 +356,7 @@ class MessageProcessingDelegate(
         var requestSentAt: Long = 0L,
         var requestStartElapsed: Long = 0L,
         var firstResponseElapsed: Long? = null,
-        @Volatile var activeTurnId: Long = 0L,
-        @Volatile var activeReceipt: ChatTurnSubmissionReceipt? = null,
         val cancellationMutex: Mutex = Mutex(),
-        @Volatile var cancellationInProgress: Boolean = false,
         val isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     )
 
@@ -372,8 +395,9 @@ class MessageProcessingDelegate(
         val groupParticipantNamesText: String?,
         val turnOptions: ChatTurnOptions,
         val chatRuntime: ChatRuntime,
-        val turnId: Long,
+        val receipt: ChatTurnSubmissionReceipt,
     ) {
+        val turnId: Long = receipt.turnId
         val activeChatId: String = chatId
         val effectivePersistTurn: Boolean = turnOptions.persistTurn
         val effectiveHideUserMessage: Boolean =
@@ -387,7 +411,6 @@ class MessageProcessingDelegate(
         var workspaceToolHookSession: WorkspaceBackupManager.WorkspaceToolHookSession? = null
 
         lateinit var service: EnhancedAIService
-        var serviceForTurnComplete: EnhancedAIService? = null
         var providerExecutionStarted: Boolean = false
         var characterName: String? = null
         var avatarUri: String? = null
@@ -610,10 +633,9 @@ class MessageProcessingDelegate(
     )
 
     private fun readCurrentTurnCancellationSnapshot(chatId: String): TurnCancellationSnapshot? {
-        val service = EnhancedAIService.getChatInstance(context, chatId)
         val runtime = runtimeFor(chatId)
         return runCatching {
-            val snapshot = service.captureCurrentTurnTokenSnapshot()
+            val snapshot = EnhancedAIService.getChatInstance(context, chatId).captureCurrentTurnTokenSnapshot()
             val sentAt = runtime.requestSentAt
             val firstResponseElapsed = runtime.firstResponseElapsed
             val waitDurationMs =
@@ -750,77 +772,52 @@ class MessageProcessingDelegate(
     ) {
         val chatRuntime = runtimeFor(chatId)
         chatRuntime.cancellationMutex.withLock {
-            val turnId = expectedTurnId ?: chatRuntime.activeTurnId
-            if (!chatRuntime.isLoading.value || chatRuntime.activeTurnId != turnId) {
-                return@withLock
-            }
-
-            chatRuntime.cancellationInProgress = true
-            val currentTurnOptions = chatRuntime.currentTurnOptions
-            val activeTurn =
-                if (keepPartialResponse) chatRuntime.activeStreamingTurn else null
-            val cancellationSnapshot =
-                if (keepPartialResponse) readCurrentTurnCancellationSnapshot(chatId) else null
-            val jobsToCancel =
-                linkedSetOf<Job>().apply {
-                    chatRuntime.sendJob?.let { add(it) }
-                    chatRuntime.stateCollectionJob?.let { add(it) }
-                    chatRuntime.streamCollectionJob?.let { add(it) }
-                }
-
-            try {
-                clearCurrentTurnToolInvocationCount(chatId)
-                AIMessageManager.cancelOperation(
-                    chatId = chatId,
-                    source = source,
-                    operationId = turnId,
-                )
-
-                jobsToCancel.forEach { job -> job.cancel() }
-                jobsToCancel.forEach { job ->
+            val receipt = admissionCoordinator.beginCancellation(chatId, expectedTurnId) ?: return@withLock
+            // 接管后必须等待旧 Job 退出，不能因发起取消的调用方离开而放行下一轮。
+            withContext(NonCancellable) {
+                try {
+                    val activeTurn = if (keepPartialResponse) chatRuntime.activeStreamingTurn else null
+                    val snapshot =
+                        if (activeTurn != null) readCurrentTurnCancellationSnapshot(chatId) else null
                     try {
-                        job.join()
-                    } catch (_: kotlinx.coroutines.CancellationException) {
+                        AIMessageManager.cancelOperation(
+                            chatId = chatId,
+                            source = source,
+                            operationId = receipt.turnId,
+                        )
+                    } finally {
+                        val sendJob = chatRuntime.sendJob
+                        sendJob?.cancel()
+                        chatRuntime.stateCollectionJob?.cancel()
+                        chatRuntime.streamCollectionJob?.cancel()
+                        sendJob?.join()
+                        // 请求准备期间可能刚好注册了独立的流收集器，发送 Job 退出后再收敛一次。
+                        chatRuntime.stateCollectionJob?.cancelAndJoin()
+                        chatRuntime.streamCollectionJob?.cancelAndJoin()
                     }
-                }
-
-                if (activeTurn != null) {
-                    detachStreamingAiMessage(
-                        chatId = chatId,
-                        activeTurn = activeTurn,
-                        snapshot = cancellationSnapshot,
+                    if (activeTurn != null) {
+                        detachStreamingAiMessage(chatId, activeTurn, snapshot)
+                    }
+                    if (keepPartialResponse && chatRuntime.currentTurnOptions.persistTurn) {
+                        withContext(Dispatchers.IO) { saveCurrentChat(chatId) }
+                    }
+                } finally {
+                    cleanupRuntimeAfterSend(
+                        chatId, chatRuntime, receipt.turnId, EnhancedInputProcessingState.Idle,
+                        fromCancellation = true,
                     )
-                }
-
-                if (currentTurnOptions.persistTurn) {
-                    withContext(Dispatchers.IO) { saveCurrentChat(chatId) }
-                }
-            } finally {
-                chatRuntime.cancellationInProgress = false
-                if (chatRuntime.activeTurnId == turnId) {
-                    chatRuntime.sendJob = null
-                    chatRuntime.stateCollectionJob = null
-                    chatRuntime.streamCollectionJob = null
-                    chatRuntime.responseStream = null
-                    chatRuntime.activeStreamingTurn = null
-                    chatRuntime.currentTurnOptions = ChatTurnOptions()
-                    chatRuntime.requestSentAt = 0L
-                    chatRuntime.requestStartElapsed = 0L
-                    chatRuntime.firstResponseElapsed = null
-                    chatRuntime.activeReceipt = null
-                    chatRuntime.isLoading.value = false
-                    updateGlobalLoadingState()
-                    setChatInputProcessingState(chatId, EnhancedInputProcessingState.Idle)
-                    admissionCoordinator.releaseIfMatches(chatId, turnId, EnhancedInputProcessingState.Idle)
                 }
             }
         }
     }
 
-    fun getActiveTurnId(chatId: String): Long = runtimeFor(chatId).activeTurnId
+    internal fun getActiveTurnReceipt(chatId: String): ChatTurnSubmissionReceipt? =
+        admissionCoordinator.activeReceipt(chatId)
+
+    fun getActiveTurnId(chatId: String): Long = getActiveTurnReceipt(chatId)?.turnId ?: 0L
 
     fun cancelMessage(chatId: String) {
-        val expectedTurnId = runtimeFor(chatId).activeTurnId
+        val expectedTurnId = getActiveTurnId(chatId)
         cancelMessage(chatId, expectedTurnId)
     }
 
@@ -829,8 +826,7 @@ class MessageProcessingDelegate(
      */
     fun cancelMessage(chatId: String, expectedTurnId: Long) {
         if (expectedTurnId <= 0L) return
-        val runtime = runtimeFor(chatId)
-        if (runtime.activeTurnId != expectedTurnId) return
+        if (getActiveTurnId(chatId) != expectedTurnId) return
         coroutineScope.launch(Dispatchers.IO) {
             cancelMessageInternal(
                 chatId = chatId,
@@ -945,9 +941,34 @@ class MessageProcessingDelegate(
         _currentTurnToolInvocationCountByChatId.update { current -> current + (chatId to 0) }
     }
 
-    private fun incrementCurrentTurnToolInvocationCount(chatId: String) {
-        _currentTurnToolInvocationCountByChatId.update { current ->
-            current + (chatId to ((current[chatId] ?: 0) + 1))
+    private fun incrementCurrentTurnToolInvocationCount(receipt: ChatTurnSubmissionReceipt) {
+        admissionCoordinator.publishIfRunning(receipt) {
+            _currentTurnToolInvocationCountByChatId.update { current ->
+                current + (receipt.chatId to ((current[receipt.chatId] ?: 0) + 1))
+            }
+        }
+    }
+
+    private fun collectTurnInputState(
+        receipt: ChatTurnSubmissionReceipt,
+        service: EnhancedAIService,
+    ): Job = coroutineScope.launch {
+        var lastErrorMessage: String? = null
+        service.inputProcessingState.collect { state ->
+            admissionCoordinator.publishIfRunning(receipt) {
+                setChatInputProcessingState(receipt.chatId, state)
+            }
+            if (state is EnhancedInputProcessingState.Error) {
+                val message = state.message
+                if (message != lastErrorMessage) {
+                    lastErrorMessage = message
+                    withContext(Dispatchers.Main) {
+                        admissionCoordinator.publishIfRunning(receipt) { showErrorMessage(message) }
+                    }
+                }
+            } else {
+                lastErrorMessage = null
+            }
         }
     }
 
@@ -1010,7 +1031,7 @@ class MessageProcessingDelegate(
     }
 
     /**
-     * Atomically admits a chat turn under [ChatRuntime.admissionLock] and returns a strongly-typed
+     * Atomically admits a chat turn through [ChatTurnAdmissionCoordinator] and returns a strongly-typed
      * [ChatTurnSubmissionResult] carrying the bound [ChatTurnSubmissionReceipt] (R2-15).
      */
     fun submitUserMessage(
@@ -1052,37 +1073,19 @@ class MessageProcessingDelegate(
             return ChatTurnSubmissionResult.Rejected(chatId, "Message and attachments are both empty")
         }
         val chatRuntime = runtimeFor(chatId)
-        val admitted = admissionCoordinator.tryAdmit(chatId)
-        val receipt = when (admitted) {
-            is ChatTurnSubmissionResult.Accepted -> admitted.receipt
-            is ChatTurnSubmissionResult.Busy -> {
-                AppLogger.w(
-                    TAG,
-                    "sendUserMessage忽略: chat正在处理中, chatId=$chatId, roleCardId=$roleCardId, override=${!messageTextOverride.isNullOrBlank()}, suppressUserMessageInHistory=$suppressUserMessageInHistory"
-                )
-                return admitted
-            }
-            is ChatTurnSubmissionResult.Rejected -> return admitted
-        }
-        val turnId = receipt.turnId
-        chatRuntime.activeTurnId = turnId
-        chatRuntime.responseStream = null
-        chatRuntime.activeStreamingTurn = null
-        chatRuntime.isLoading.value = true
-        chatRuntime.currentTurnOptions = turnOptions
-        chatRuntime.activeReceipt = receipt
-
+        val processing = EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing))
         val originalMessageText = rawMessageText.trim()
-        
-        if (messageTextOverride == null || consumeComposerDraft) {
-            clearUserMessageDraft(chatId, expectedText = rawMessageText)
-        }
-        resetCurrentTurnToolInvocationCount(chatId)
-        updateGlobalLoadingState()
-        setChatInputProcessingState(chatId, EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing)))
+        return admissionCoordinator.tryAdmit(chatId) { receipt ->
+            if (messageTextOverride == null || consumeComposerDraft) {
+                clearUserMessageDraft(chatId, expectedText = rawMessageText)
+            }
+            chatRuntime.currentTurnOptions = turnOptions
+            chatRuntime.isLoading.value = true
+            resetCurrentTurnToolInvocationCount(chatId)
+            updateGlobalLoadingState()
+            setChatInputProcessingState(chatId, processing)
 
-        val sendJob =
-            coroutineScope.launch(Dispatchers.IO) {
+            val sendJob = coroutineScope.launch(Dispatchers.IO) {
                 executeSendUserMessageTurn(
                     attachments = attachments,
                     chatId = chatId,
@@ -1108,11 +1111,17 @@ class MessageProcessingDelegate(
                     groupParticipantNamesText = groupParticipantNamesText,
                     turnOptions = turnOptions,
                     chatRuntime = chatRuntime,
-                    turnId = turnId,
+                    receipt = receipt,
                 )
             }
-        chatRuntime.sendJob = sendJob
-        return ChatTurnSubmissionResult.Accepted(receipt)
+            chatRuntime.sendJob = sendJob
+            // 已取消的作用域可能根本不进入 launch 块，仍须终结刚受理的回执。
+            sendJob.invokeOnCompletion { failure ->
+                if (failure != null) {
+                    cleanupRuntimeAfterSend(chatId, chatRuntime, receipt.turnId, EnhancedInputProcessingState.Idle)
+                }
+            }
+        }
     }
 
     /**
@@ -1147,7 +1156,7 @@ class MessageProcessingDelegate(
         groupParticipantNamesText: String?,
         turnOptions: ChatTurnOptions,
         chatRuntime: ChatRuntime,
-        turnId: Long,
+        receipt: ChatTurnSubmissionReceipt,
     ) {
             val state =
                 SendUserMessageTurnState(
@@ -1175,7 +1184,7 @@ class MessageProcessingDelegate(
                     groupParticipantNamesText = groupParticipantNamesText,
                     turnOptions = turnOptions,
                     chatRuntime = chatRuntime,
-                    turnId = turnId,
+                    receipt = receipt,
                 )
             state.sendUserMessageStartTime = messageTimingNow()
             try {
@@ -1288,102 +1297,7 @@ class MessageProcessingDelegate(
                     handleAssistantTurnFailure(state, e)
                 }
             } finally {
-                ensureAssistantTurnTerminalOutcome(state)
-                // 失败/取消也需保存供应商报告覆盖率，但不能触发 Completed 通知。
-                // 请求准备失败时服务可能还带着上一轮累计，必须排除未启动的本轮。
-                if (state.terminalOutcome != "completed" && state.providerExecutionStarted &&
-                    state.terminalCancellationSource != AssistantTurnCancellationSource.DESTRUCTIVE_HISTORY_MUTATION) {
-                    withContext(NonCancellable) {
-                        try {
-                            onTurnStatisticsReady(state.activeChatId, state.service, null, state.turnOptions)
-                        } catch (statisticsError: Exception) {
-                            AppLogger.e(TAG, "Failed to persist unsuccessful turn statistics", statisticsError)
-                        }
-                    }
-                }
-                val finalizeMessageStartTime = messageTimingNow()
-                val deferTurnCompleteToAsyncJob =
-                    if (
-                        state.cancellationToPropagate == null &&
-                            state.terminalOutcome == "completed"
-                    ) {
-                        finalizeMessageAndNotify(
-                            chatId = state.chatId,
-                            activeChatId = state.activeChatId,
-                            aiMessageProvider = { state.aiMessage },
-                            isWaifuModeEnabled = state.isWaifuModeEnabled,
-                            skipFinalAutoRead =
-                                state.didStreamAutoRead && !state.isWaifuModeEnabled,
-                            syncWaifuMessageMetrics = { sourceMessage ->
-                                syncWaifuMessageMetrics(state, sourceMessage)
-                            },
-                            calculateNextWindowSize = state.calculateNextWindowSize,
-                            turnOptions = state.turnOptions,
-                            receipt = state.chatRuntime.activeReceipt?.takeIf { it.turnId == state.turnId }
-                        )
-                    } else {
-                        AppLogger.d(
-                            TAG,
-                            "非成功回合不执行 Completed 消息收尾: chatId=${state.activeChatId}, " +
-                                "outcome=${state.terminalOutcome}"
-                        )
-                        false
-                    }
-                logMessageTiming(
-                    stage = "delegate.finalizeMessage",
-                    startTimeMs = finalizeMessageStartTime,
-                    details = "chatId=${state.activeChatId}, notifyTurnComplete=${state.shouldNotifyTurnComplete}"
-                )
-
-                state.workspaceToolHookSession?.let { session ->
-                    val cleanupWorkspaceHookStartTime = messageTimingNow()
-                    state.toolHandler?.let { toolHandler ->
-                        runCatching { toolHandler.removeToolHook(session) }
-                            .onFailure {
-                                AppLogger.w(TAG, "Failed to remove workspace hook", it)
-                            }
-                    }
-                    runCatching { session.close() }
-                        .onFailure {
-                            AppLogger.w(TAG, "Failed to close workspace hook session", it)
-                        }
-                    logMessageTiming(
-                        stage = "delegate.cleanupWorkspaceHook",
-                        startTimeMs = cleanupWorkspaceHookStartTime,
-                        details = "chatId=${state.activeChatId}"
-                    )
-                }
-
-                val cleanupRuntimeStartTime = messageTimingNow()
-                // UI 投影可能仍是 Receiving，或已被服务重置为 Idle。回执只能消费本轮终态。
-                cleanupRuntimeAfterSend(
-                    state.chatId, state.chatRuntime, state.turnId,
-                    state.finalInputStateAfterSend ?: EnhancedInputProcessingState.Idle,
-                )
-                logMessageTiming(
-                    stage = "delegate.cleanupRuntime",
-                    startTimeMs = cleanupRuntimeStartTime,
-                    details = "chatId=${state.activeChatId}"
-                )
-
-                if (!deferTurnCompleteToAsyncJob) {
-                    state.finalInputStateAfterSend?.let { terminalState ->
-                        setChatInputProcessingState(state.chatId, terminalState)
-                    }
-                }
-
-                if (state.shouldNotifyTurnComplete && !deferTurnCompleteToAsyncJob) {
-                    state.serviceForTurnComplete?.let { service ->
-                        notifyTurnComplete(
-                            state.chatId,
-                            state.activeChatId,
-                            service,
-                            state.calculateNextWindowSize,
-                            state.turnOptions
-                        )
-                    }
-                }
-
+                finishSendUserMessageTurn(state)
                 logMessageTiming(
                     stage = "delegate.sendUserMessage.total",
                     startTimeMs = state.sendUserMessageStartTime,
@@ -1418,12 +1332,108 @@ class MessageProcessingDelegate(
                         )
                     }
                 )
-                val currentJob = coroutineContext[Job]
-                if (currentJob != null && state.chatRuntime.sendJob === currentJob) {
-                    state.chatRuntime.sendJob = null
-                }
             }
             state.cancellationToPropagate?.let { throw it }
+    }
+
+    private suspend fun finishSendUserMessageTurn(state: SendUserMessageTurnState) {
+        var deferTurnCompleteToAsyncJob = false
+        var finalized = false
+        try {
+            ensureAssistantTurnTerminalOutcome(state)
+            // 失败/取消也需保存供应商报告覆盖率，但不能触发 Completed 通知。
+            // 请求准备失败时服务可能还带着上一轮累计，必须排除未启动的本轮。
+            if (state.terminalOutcome != "completed" && state.providerExecutionStarted &&
+                state.terminalCancellationSource != AssistantTurnCancellationSource.DESTRUCTIVE_HISTORY_MUTATION) {
+                withContext(NonCancellable) {
+                    try {
+                        onTurnStatisticsReady(state.activeChatId, state.service, null, state.turnOptions)
+                    } catch (statisticsError: Exception) {
+                        AppLogger.e(TAG, "Failed to persist unsuccessful turn statistics", statisticsError)
+                    }
+                }
+            }
+            val finalizeMessageStartTime = messageTimingNow()
+            deferTurnCompleteToAsyncJob =
+                if (
+                    state.cancellationToPropagate == null &&
+                        state.terminalOutcome == "completed"
+                ) {
+                    finalizeMessageAndNotify(
+                        chatId = state.chatId,
+                        activeChatId = state.activeChatId,
+                        aiMessageProvider = { state.aiMessage },
+                        isWaifuModeEnabled = state.isWaifuModeEnabled,
+                        skipFinalAutoRead =
+                            state.didStreamAutoRead && !state.isWaifuModeEnabled,
+                        syncWaifuMessageMetrics = { sourceMessage ->
+                            syncWaifuMessageMetrics(state, sourceMessage)
+                        },
+                        calculateNextWindowSize = state.calculateNextWindowSize,
+                        turnOptions = state.turnOptions,
+                        receipt = state.receipt
+                    )
+                } else {
+                    AppLogger.d(
+                        TAG,
+                        "非成功回合不执行 Completed 消息收尾: chatId=${state.activeChatId}, " +
+                            "outcome=${state.terminalOutcome}"
+                    )
+                    false
+                }
+            logMessageTiming(
+                stage = "delegate.finalizeMessage",
+                startTimeMs = finalizeMessageStartTime,
+                details = "chatId=${state.activeChatId}, notifyTurnComplete=${state.shouldNotifyTurnComplete}"
+            )
+
+            finalized = true
+        } finally {
+            // 最终消息写入也可能被取消。释放 hook 和准入不能依赖这一步顺利返回。
+            state.workspaceToolHookSession?.let { session ->
+                val cleanupWorkspaceHookStartTime = messageTimingNow()
+                state.toolHandler?.let { toolHandler ->
+                    runCatching { toolHandler.removeToolHook(session) }
+                        .onFailure {
+                            AppLogger.w(TAG, "Failed to remove workspace hook", it)
+                        }
+                }
+                runCatching { session.close() }
+                    .onFailure {
+                        AppLogger.w(TAG, "Failed to close workspace hook session", it)
+                    }
+                logMessageTiming(
+                    stage = "delegate.cleanupWorkspaceHook",
+                    startTimeMs = cleanupWorkspaceHookStartTime,
+                    details = "chatId=${state.activeChatId}"
+                )
+            }
+
+            val finalState = if (finalized) state.finalInputStateAfterSend else null
+            finalizeTurnStatisticsBeforeRelease(
+                shouldNotifyTurnComplete = finalized && state.shouldNotifyTurnComplete,
+                deferTurnCompleteToAsyncJob = deferTurnCompleteToAsyncJob,
+                persistStatistics = {
+                    val nextWindowSize = state.calculateNextWindowSize?.invoke()
+                    onTurnStatisticsReady(state.activeChatId, state.service, nextWindowSize, state.turnOptions)
+                },
+                onStatisticsError = { error ->
+                    AppLogger.e(TAG, "Failed to persist completed turn statistics", error)
+                },
+                releaseRuntime = {
+                    cleanupRuntimeAfterSend(
+                        state.chatId, state.chatRuntime, state.turnId,
+                        finalState ?: EnhancedInputProcessingState.Idle,
+                        publishTerminalState = !deferTurnCompleteToAsyncJob,
+                    )
+                },
+                notifyTurnComplete = {
+                    _turnCompleteCounterByChatId.update { current ->
+                        current + (state.chatId to ((current[state.chatId] ?: 0L) + 1L))
+                    }
+                },
+            )
+        }
     }
 
     private suspend fun prepareSendUserMessageTurn(
@@ -1639,7 +1649,6 @@ class MessageProcessingDelegate(
         val acquireServiceStartTime = messageTimingNow()
         val service = EnhancedAIService.getChatInstance(context, state.activeChatId)
         state.service = service
-        state.serviceForTurnComplete = service
         logMessageTiming(
             stage = "delegate.acquireService",
             startTimeMs = acquireServiceStartTime,
@@ -1651,26 +1660,7 @@ class MessageProcessingDelegate(
             EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing))
         )
 
-        state.chatRuntime.stateCollectionJob?.cancel()
-        state.chatRuntime.stateCollectionJob =
-            coroutineScope.launch {
-                var lastErrorMessage: String? = null
-                service.inputProcessingState.collect { inputState ->
-                    setChatInputProcessingState(state.activeChatId, inputState)
-
-                    if (inputState is EnhancedInputProcessingState.Error) {
-                        val msg = inputState.message
-                        if (msg != lastErrorMessage) {
-                            lastErrorMessage = msg
-                            withContext(Dispatchers.Main) {
-                                showErrorMessage(msg)
-                            }
-                        }
-                    } else {
-                        lastErrorMessage = null
-                    }
-                }
-            }
+        state.chatRuntime.stateCollectionJob = collectTurnInputState(state.receipt, service)
 
         state.responseStartTime = messageTimingNow()
         val userPreferencesManager = UserPreferencesManager.getInstance(context)
@@ -1914,7 +1904,7 @@ class MessageProcessingDelegate(
                 groupParticipantNamesText = state.groupParticipantNamesText,
                 proxySenderName = state.proxySenderNameOverride,
                 onToolInvocation = {
-                    incrementCurrentTurnToolInvocationCount(state.chatId)
+                    incrementCurrentTurnToolInvocationCount(state.receipt)
                 },
                 notifyReplyOverride = state.turnOptions.notifyReply,
                 chatModelConfigIdOverride = state.chatModelConfigIdOverride,
@@ -1941,9 +1931,7 @@ class MessageProcessingDelegate(
         }
         state.sharedCharStream = responseStream
         state.chatRuntime.responseStream = responseStream
-        state.chatRuntime.activeReceipt
-            ?.takeIf { it.turnId == state.turnId }
-            ?.publishStream(responseStream)
+        state.receipt.publishStream(responseStream)
         state.aiMessage =
             ChatMessage(
                 sender = "ai",
@@ -2725,25 +2713,21 @@ class MessageProcessingDelegate(
         onVariantReady: suspend (ChatMessage) -> Unit,
     ) {
         val chatRuntime = runtimeFor(chatId)
-        if (chatRuntime.isLoading.value) {
-            throw IllegalStateException(context.getString(R.string.chat_regenerate_busy))
-        }
-        // 再生成与普通发送必须共享递增身份，旧回合的取消回调不能匹配新的再生成。
-        val turnId = admissionCoordinator.nextTurnSequence(chatId)
-        chatRuntime.activeTurnId = turnId
-
         val currentJob = coroutineContext[Job] ?: throw IllegalStateException("Missing coroutine job")
+        val processing = EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing))
+        // 重新生成与普通发送必须原子地争用同一槽位，单独读取 isLoading 无法阻止并发受理。
+        val admitted = admissionCoordinator.tryAdmit(chatId) {
+            chatRuntime.sendJob = currentJob
+            chatRuntime.isLoading.value = true
+            resetCurrentTurnToolInvocationCount(chatId)
+            updateGlobalLoadingState()
+            setChatInputProcessingState(chatId, processing)
+        }
+        val receipt = (admitted as? ChatTurnSubmissionResult.Accepted)?.receipt
+            ?: throw IllegalStateException(context.getString(R.string.chat_regenerate_busy))
+        val turnId = receipt.turnId
         var serviceForTerminalCleanup: EnhancedAIService? = null
-        var shouldResetInputStateToIdle = false
-        chatRuntime.sendJob = currentJob
-        resetCurrentTurnToolInvocationCount(chatId)
-        chatRuntime.isLoading.value = true
-        updateGlobalLoadingState()
-        setChatInputProcessingState(
-            chatId,
-            EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing)),
-        )
-        var terminalState: EnhancedInputProcessingState? = null
+        var terminalState: EnhancedInputProcessingState = EnhancedInputProcessingState.Idle
         var exceptionToPropagate: Exception? = null
 
         try {
@@ -2753,26 +2737,7 @@ class MessageProcessingDelegate(
                 EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing))
             )
 
-            chatRuntime.stateCollectionJob?.cancel()
-            chatRuntime.stateCollectionJob =
-                coroutineScope.launch {
-                    var lastErrorMessage: String? = null
-                    service.inputProcessingState.collect { state ->
-                        setChatInputProcessingState(chatId, state)
-
-                        if (state is EnhancedInputProcessingState.Error) {
-                            val msg = state.message
-                            if (msg != lastErrorMessage) {
-                                lastErrorMessage = msg
-                                withContext(Dispatchers.Main) {
-                                    showErrorMessage(msg)
-                                }
-                            }
-                        } else {
-                            lastErrorMessage = null
-                        }
-                    }
-                }
+            chatRuntime.stateCollectionJob = collectTurnInputState(receipt, service)
 
             val (provider, modelName) =
                 service.getDisplayProviderAndModelForFunction(
@@ -2813,7 +2778,7 @@ class MessageProcessingDelegate(
                     splitHistoryByRole = true,
                     groupOrchestrationMode = groupOrchestrationMode,
                     groupParticipantNamesText = groupParticipantNamesText,
-                    onToolInvocation = { incrementCurrentTurnToolInvocationCount(chatId) },
+                    onToolInvocation = { incrementCurrentTurnToolInvocationCount(receipt) },
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     memorySpaceIdOverride = memorySpaceIdOverride,
@@ -2828,6 +2793,7 @@ class MessageProcessingDelegate(
 
             val sharedResponseStream = responseStream
             chatRuntime.responseStream = sharedResponseStream
+            receipt.publishStream(sharedResponseStream)
 
             val aiMessage =
                 ChatMessage(
@@ -2917,7 +2883,7 @@ class MessageProcessingDelegate(
                 }
 
             val completedAt = System.currentTimeMillis()
-            onVariantReady(
+            val finalVariant =
                 aiMessage.withTurnMetrics(
                     inputTokens = turnInputTokens,
                     outputTokens = turnOutputTokens,
@@ -2930,9 +2896,16 @@ class MessageProcessingDelegate(
                     contentStream = null,
                     completedAt = completedAt,
                 )
-            )
+            onVariantReady(finalVariant)
+            receipt.publishFinalAssistantMessage(finalVariant)
+            try {
+                onTurnStatisticsReady(chatId, service, null, chatRuntime.currentTurnOptions)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e(TAG, "Failed to persist regenerated turn statistics", error)
+            }
             terminalState = EnhancedInputProcessingState.Completed
-            shouldResetInputStateToIdle = true
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
                 terminalState =
@@ -2943,36 +2916,18 @@ class MessageProcessingDelegate(
                     ).terminalState
             } else {
                 AppLogger.e(TAG, "单条重新生成失败", e)
-                setChatInputProcessingState(
-                    chatId,
-                    EnhancedInputProcessingState.Error(
-                        context.getString(R.string.chat_regenerate_single_failed, e.message ?: "")
-                    ),
+                terminalState = EnhancedInputProcessingState.Error(
+                    context.getString(R.string.chat_regenerate_single_failed, e.message ?: "")
                 )
             }
             exceptionToPropagate = e
         } finally {
-            if (chatRuntime.activeTurnId == turnId) {
-                clearCurrentTurnToolInvocationCount(chatId)
-                if (chatRuntime.sendJob === currentJob) {
-                    chatRuntime.sendJob = null
-                }
-                chatRuntime.stateCollectionJob?.cancel()
-                chatRuntime.stateCollectionJob = null
-                chatRuntime.responseStream = null
-                chatRuntime.activeStreamingTurn = null
-                if (!chatRuntime.cancellationInProgress) {
-                    chatRuntime.isLoading.value = false
-                    updateGlobalLoadingState()
-                }
-                terminalState?.let { state ->
-                    setChatInputProcessingState(chatId, state)
-                }
-                if (shouldResetInputStateToIdle) {
-                    serviceForTerminalCleanup?.setInputProcessingState(EnhancedInputProcessingState.Idle)
-                    setChatInputProcessingState(chatId, EnhancedInputProcessingState.Idle)
-                }
-            }
+            cleanupRuntimeAfterSend(
+                chatId, chatRuntime, turnId, terminalState,
+                resetServiceToIdle = serviceForTerminalCleanup.takeIf {
+                    terminalState is EnhancedInputProcessingState.Completed
+                },
+            )
         }
         exceptionToPropagate?.let { throw it }
     }
@@ -3019,26 +2974,6 @@ class MessageProcessingDelegate(
             source = decision.source,
             terminalState = errorState,
         )
-    }
-
-    private suspend fun notifyTurnComplete(
-        chatId: String?,
-        activeChatId: String?,
-        service: EnhancedAIService,
-        calculateNextWindowSize: (suspend () -> Int?)? = null,
-        turnOptions: ChatTurnOptions = ChatTurnOptions()
-    ) {
-        if (!chatId.isNullOrBlank()) {
-            _turnCompleteCounterByChatId.update { current ->
-                current + (chatId to ((current[chatId] ?: 0L) + 1L))
-            }
-        }
-        val nextWindowSize = calculateNextWindowSize?.invoke()
-        AppLogger.d(
-            TAG,
-            "回合完成: chatId=$activeChatId, nextWindow=$nextWindowSize, service=${service.javaClass.simpleName}"
-        )
-        onTurnStatisticsReady(activeChatId, service, nextWindowSize, turnOptions)
     }
 
     private suspend fun finalizeMessageAndNotify(
@@ -3111,8 +3046,15 @@ class MessageProcessingDelegate(
         chatRuntime: ChatRuntime,
         turnId: Long,
         finalState: EnhancedInputProcessingState,
+        fromCancellation: Boolean = false,
+        publishTerminalState: Boolean = true,
+        resetServiceToIdle: EnhancedAIService? = null,
+    ): Boolean = admissionCoordinator.releaseIfMatches(
+        chatId, turnId, finalState, fromCancellation = fromCancellation,
     ) {
-        if (chatRuntime.activeTurnId != turnId) return
+        // 回执完成后等待者可立即发下一轮，所有旧回合的写操作必须先完成。
+        chatRuntime.sendJob = null
+        chatRuntime.streamCollectionJob?.cancel()
         chatRuntime.streamCollectionJob = null
         chatRuntime.stateCollectionJob?.cancel()
         chatRuntime.stateCollectionJob = null
@@ -3122,14 +3064,14 @@ class MessageProcessingDelegate(
         chatRuntime.requestSentAt = 0L
         chatRuntime.requestStartElapsed = 0L
         chatRuntime.firstResponseElapsed = null
-
-        if (!chatRuntime.cancellationInProgress) {
-            chatRuntime.activeReceipt = null
-            chatRuntime.isLoading.value = false
-            updateGlobalLoadingState()
-            admissionCoordinator.releaseIfMatches(chatId, turnId, finalState)
-        }
         clearCurrentTurnToolInvocationCount(chatId)
+        chatRuntime.isLoading.value = false
+        updateGlobalLoadingState()
+        if (publishTerminalState) setChatInputProcessingState(chatId, finalState)
+        if (resetServiceToIdle != null) {
+            resetServiceToIdle.setInputProcessingState(EnhancedInputProcessingState.Idle)
+            setChatInputProcessingState(chatId, EnhancedInputProcessingState.Idle)
+        }
     }
 
     /**

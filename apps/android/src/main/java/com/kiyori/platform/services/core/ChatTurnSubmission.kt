@@ -5,7 +5,6 @@ import com.ai.assistance.operit.data.model.InputProcessingState
 import com.kiyori.platform.util.stream.SharedStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 
 /**
@@ -68,55 +67,97 @@ sealed class ChatTurnSubmissionResult {
  *   rejected caller can never read or cancel another caller's turn.
  */
 internal class ChatTurnAdmissionCoordinator {
-    private data class Slot(
-        val lock: Any = Any(),
-        val sequence: AtomicLong = AtomicLong(0L),
-        @Volatile var activeReceipt: ChatTurnSubmissionReceipt? = null
-    )
+    private enum class Phase { RUNNING, CANCELLING, RELEASING }
+
+    private class Slot {
+        var sequence = 0L
+        var phase = Phase.RUNNING
+        var activeReceipt: ChatTurnSubmissionReceipt? = null
+    }
 
     private val slots = ConcurrentHashMap<String, Slot>()
 
     private fun slotFor(chatId: String): Slot = slots.computeIfAbsent(chatId) { Slot() }
 
-    fun tryAdmit(chatId: String): ChatTurnSubmissionResult {
+    /** 在同一临界区绑定 Job。取消不能在已受理但还没有 Job 的窗口中提前释放回合。 */
+    fun tryAdmit(
+        chatId: String,
+        bindRuntime: (ChatTurnSubmissionReceipt) -> Unit = {},
+    ): ChatTurnSubmissionResult {
         val slot = slotFor(chatId)
-        synchronized(slot.lock) {
+        synchronized(slot) {
             val current = slot.activeReceipt
             if (current != null) {
                 return ChatTurnSubmissionResult.Busy(chatId, current.turnId)
             }
-            val turnId = slot.sequence.incrementAndGet()
             val receipt = ChatTurnSubmissionReceipt(
                 submissionId = UUID.randomUUID().toString(),
                 chatId = chatId,
-                turnId = turnId
+                turnId = ++slot.sequence
             )
+            slot.phase = Phase.RUNNING
             slot.activeReceipt = receipt
+            try {
+                bindRuntime(receipt)
+            } catch (error: Throwable) {
+                slot.activeReceipt = null
+                throw error
+            }
             return ChatTurnSubmissionResult.Accepted(receipt)
         }
     }
 
-    fun nextTurnSequence(chatId: String): Long = slotFor(chatId).sequence.incrementAndGet()
+    /** 一旦取消接管，发送 Job 的 finally 不能先于 join 和部分消息持久化解除准入。 */
+    fun beginCancellation(chatId: String, expectedTurnId: Long?): ChatTurnSubmissionReceipt? {
+        val slot = slotFor(chatId)
+        synchronized(slot) {
+            val receipt = slot.activeReceipt ?: return null
+            if (slot.phase != Phase.RUNNING ||
+                (expectedTurnId != null && expectedTurnId != receipt.turnId)
+            ) return null
+            slot.phase = Phase.CANCELLING
+            return receipt
+        }
+    }
 
     fun releaseIfMatches(
         chatId: String,
         turnId: Long,
         finalState: InputProcessingState,
-        finalMessage: ChatMessage? = null
+        finalMessage: ChatMessage? = null,
+        fromCancellation: Boolean = false,
+        beforeRelease: () -> Unit = {},
     ): Boolean {
         val slot = slotFor(chatId)
-        val released = synchronized(slot.lock) {
-            val current = slot.activeReceipt
-            if (current != null && current.turnId == turnId) {
-                slot.activeReceipt = null
-                current
-            } else {
-                null
-            }
+        val released = synchronized(slot) {
+            val current = slot.activeReceipt ?: return false
+            val expectedPhase = if (fromCancellation) Phase.CANCELLING else Phase.RUNNING
+            if (current.turnId != turnId || slot.phase != expectedPhase) return false
+            slot.phase = Phase.RELEASING
+            current
         }
-        released?.completeTerminal(finalState, finalMessage)
-        return released != null
+        // 清理可触发观察者，不能持锁回调。此时旧回执仍在槽中，下一轮不能提前复用运行态。
+        try {
+            beforeRelease()
+        } finally {
+            synchronized(slot) { slot.activeReceipt = null }
+            released.completeTerminal(finalState, finalMessage)
+        }
+        return true
     }
 
-    fun activeReceipt(chatId: String): ChatTurnSubmissionReceipt? = slotFor(chatId).activeReceipt
+    /** 只允许当前代际同步发布状态，防止旧收集器在取消后更新新回合。 */
+    fun publishIfRunning(receipt: ChatTurnSubmissionReceipt, publish: () -> Unit): Boolean {
+        val slot = slots[receipt.chatId] ?: return false
+        synchronized(slot) {
+            if (slot.activeReceipt !== receipt || slot.phase != Phase.RUNNING) return false
+            publish()
+            return true
+        }
+    }
+
+    fun activeReceipt(chatId: String): ChatTurnSubmissionReceipt? {
+        val slot = slots[chatId] ?: return null
+        return synchronized(slot) { slot.activeReceipt }
+    }
 }

@@ -74,7 +74,7 @@ enum class SubagentRunStatus(val wire: String) {
 
     companion object {
         fun parse(raw: String?): SubagentRunStatus = when (raw?.trim()?.lowercase()) {
-            "running" -> RUNNING
+            "running", "queued" -> RUNNING
             "awaiting_approval" -> AWAITING_APPROVAL
             "completed", "done", "succeeded" -> COMPLETED
             "failed", "error" -> FAILED
@@ -82,6 +82,74 @@ enum class SubagentRunStatus(val wire: String) {
             else -> IDLE
         }
     }
+}
+
+/**
+ * 协调器内存态实时执行阶段（零 Room 迁移扩展排队/取消中细粒度语义）。
+ */
+enum class SubagentLivePhase(val wire: String) {
+    IDLE("idle"),
+    QUEUED("queued"),
+    RUNNING("running"),
+    AWAITING_APPROVAL("awaiting_approval"),
+    CANCELLING("cancelling");
+
+    val isBusy: Boolean
+        get() = this != IDLE
+}
+
+/**
+ * 结构化繁忙原因码，供父智能体与内联工具卡精准决策（等待、审批或避让人工交互）。
+ */
+enum class SubagentBusyReason(val wire: String) {
+    QUEUED("queued"),
+    RUNNING("running"),
+    AWAITING_APPROVAL("awaiting_approval"),
+    USER_INTERACTING("user_interacting");
+}
+
+/**
+ * `message_subagent` 遇到目标仍在执行时的处理策略。
+ */
+enum class SubagentOnBusyPolicy(val wire: String) {
+    REJECT("reject"),
+    WAIT("wait"),
+    INTERRUPT_AND_SEND("interrupt_and_send");
+
+    companion object {
+        fun parse(raw: String?): SubagentOnBusyPolicy = when (raw?.trim()?.lowercase()) {
+            null, "", "reject" -> REJECT
+            "wait" -> WAIT
+            "interrupt_and_send" -> INTERRUPT_AND_SEND
+            else -> throw IllegalArgumentException("on_busy must be reject, wait or interrupt_and_send")
+        }
+    }
+}
+
+/**
+ * 子智能体显式有限状态机（Explicit FSM）：
+ * - `ONE_SHOT` 进入终态（`COMPLETED` / `FAILED` / `CANCELLED`）后严格锁定，禁止直接重入 `RUNNING`；
+ * - `CONTINUABLE` 允许在任意终态后再次进入 `RUNNING` 进行多轮续聊。
+ */
+object SubagentStateMachine {
+    fun canTransition(
+        from: SubagentRunStatus,
+        to: SubagentRunStatus,
+        mode: SubagentMode,
+    ): Boolean {
+        return when (from) {
+            SubagentRunStatus.IDLE -> to == SubagentRunStatus.RUNNING || to == SubagentRunStatus.CANCELLED
+            SubagentRunStatus.RUNNING -> to == SubagentRunStatus.AWAITING_APPROVAL || to.isTerminal
+            SubagentRunStatus.AWAITING_APPROVAL -> to == SubagentRunStatus.RUNNING || to.isTerminal
+            SubagentRunStatus.COMPLETED,
+            SubagentRunStatus.FAILED,
+            SubagentRunStatus.CANCELLED -> mode == SubagentMode.CONTINUABLE && to == SubagentRunStatus.RUNNING
+        }
+    }
+
+    // 审批结束后恢复 RUNNING 仍属原回合，不能借此重置计时或占用另一个执行槽位。
+    fun canStartTurn(session: SubagentSessionEntity): Boolean =
+        !session.runStatus.isActive && canTransition(session.runStatus, SubagentRunStatus.RUNNING, session.subagentMode)
 }
 
 /**
@@ -336,11 +404,13 @@ interface SubagentSessionDao {
             pendingApprovalTool = :pendingApprovalTool,
             updatedAt = :updatedAt
         WHERE childChatId = :childChatId
+          AND activeTurnStartedAt = :startedAt
           AND status IN (:runningStatus, :awaitingStatus)
         """
     )
     suspend fun updateApprovalState(
         childChatId: String,
+        startedAt: Long,
         status: String,
         pendingApprovalTool: String?,
         updatedAt: Long,
@@ -355,11 +425,13 @@ interface SubagentSessionDao {
             pendingApprovalTool = NULL,
             updatedAt = :updatedAt
         WHERE childChatId = :childChatId
+          AND activeTurnStartedAt = :startedAt
           AND status = :awaitingStatus
         """
     )
     suspend fun clearAwaitingApprovalState(
         childChatId: String,
+        startedAt: Long,
         runningStatus: String = SubagentRunStatus.RUNNING.wire,
         awaitingStatus: String = SubagentRunStatus.AWAITING_APPROVAL.wire,
         updatedAt: Long,
@@ -569,6 +641,21 @@ class SubagentRepository(
         collectDescendantSubagentIds(ancestorChatId, records)
     }
 
+    suspend fun getTotalUsageForChat(childChatId: String): Pair<Long, Long> = withContext(Dispatchers.IO) {
+        val chat = chatDao.getChatById(childChatId) ?: return@withContext 0L to 0L
+        val inputTokens = if (chat.providerTotalInputTokens > 0L) {
+            chat.providerTotalInputTokens
+        } else {
+            chat.inputTokens.toLong().coerceAtLeast(0L)
+        }
+        val outputTokens = if (chat.providerOutputTokens > 0L) {
+            chat.providerOutputTokens
+        } else {
+            chat.outputTokens.toLong().coerceAtLeast(0L)
+        }
+        inputTokens to outputTokens
+    }
+
     suspend fun registerSubagent(entity: SubagentSessionEntity) = withContext(Dispatchers.IO) {
         dao.upsert(
             entity.copy(
@@ -584,24 +671,35 @@ class SubagentRepository(
         childChatId: String,
         startedAt: Long = System.currentTimeMillis(),
     ): Int = withContext(Dispatchers.IO) {
-        dao.markTurnStarted(
-            childChatId = childChatId,
-            status = SubagentRunStatus.RUNNING.wire,
-            activeTurnStartedAt = startedAt,
-            updatedAt = startedAt,
-        )
+        database.withTransaction {
+            val existing = dao.getByChildChatId(childChatId) ?: return@withTransaction 0
+            if (!SubagentStateMachine.canStartTurn(existing)) {
+                return@withTransaction 0
+            }
+            dao.markTurnStarted(
+                childChatId = childChatId,
+                status = SubagentRunStatus.RUNNING.wire,
+                activeTurnStartedAt = startedAt,
+                updatedAt = startedAt,
+            )
+        }
     }
 
     suspend fun markTurnFinished(
         childChatId: String,
         status: SubagentRunStatus,
+        startedAt: Long,
         summary: String? = null,
         error: String? = null,
         finishedAt: Long = System.currentTimeMillis(),
-    ) = withContext(Dispatchers.IO) {
+    ): Boolean = withContext(Dispatchers.IO) {
+        require(status.isTerminal)
         database.withTransaction {
-            val current = dao.getByChildChatId(childChatId) ?: return@withTransaction
-            val delta = current.activeTurnStartedAt?.let { (finishedAt - it).coerceAtLeast(0L) } ?: 0L
+            val current = dao.getByChildChatId(childChatId) ?: return@withTransaction false
+            if (current.activeTurnStartedAt != startedAt ||
+                !SubagentStateMachine.canTransition(current.runStatus, status, current.subagentMode)
+            ) return@withTransaction false
+            val delta = (finishedAt - startedAt).coerceAtLeast(0L)
             dao.markTurnFinished(
                 childChatId = childChatId,
                 status = status.wire,
@@ -610,17 +708,19 @@ class SubagentRepository(
                     ?: current.lastTurnSummary,
                 lastError = error?.trim()?.take(SUBAGENT_ERROR_LIMIT)?.takeIf { it.isNotEmpty() },
                 updatedAt = finishedAt,
-            )
+            ) == 1
         }
     }
 
     suspend fun markAwaitingApproval(
         childChatId: String,
+        startedAt: Long,
         toolDescription: String,
         now: Long = System.currentTimeMillis(),
     ): Int = withContext(Dispatchers.IO) {
         dao.updateApprovalState(
             childChatId = childChatId,
+            startedAt = startedAt,
             status = SubagentRunStatus.AWAITING_APPROVAL.wire,
             pendingApprovalTool = toolDescription.trim().take(160),
             updatedAt = now,
@@ -629,19 +729,10 @@ class SubagentRepository(
 
     suspend fun clearAwaitingApproval(
         childChatId: String,
-        resumeRunning: Boolean = true,
+        startedAt: Long,
         now: Long = System.currentTimeMillis(),
     ): Int = withContext(Dispatchers.IO) {
-        if (resumeRunning) {
-            dao.clearAwaitingApprovalState(childChatId = childChatId, updatedAt = now)
-        } else {
-            dao.updateApprovalState(
-                childChatId = childChatId,
-                status = SubagentRunStatus.IDLE.wire,
-                pendingApprovalTool = null,
-                updatedAt = now,
-            )
-        }
+        dao.clearAwaitingApprovalState(childChatId = childChatId, startedAt = startedAt, updatedAt = now)
     }
 
     suspend fun upgradeToContinuable(

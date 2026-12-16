@@ -128,6 +128,7 @@ internal object SubagentToolSchemas {
             ToolParameterSchema("name", "string", "Optional short alias", required = false),
             ToolParameterSchema("model_id", "string", "Optional allowed model route key from list_subagent_models", required = false),
             ToolParameterSchema("read_only", "boolean", "Optional true to restrict this subagent to read-only tools", required = false),
+            ToolParameterSchema("context_brief", "string", "Optional concise handoff summary of findings from the current unclosed turn that are not yet in persisted history", required = false),
         ),
     )
 
@@ -142,6 +143,7 @@ internal object SubagentToolSchemas {
             ToolParameterSchema("name", "string", "可选简短别名", required = false),
             ToolParameterSchema("model_id", "string", "可选，白名单模型路由键", required = false),
             ToolParameterSchema("read_only", "boolean", "可选，传 true 限制为只读工具", required = false),
+            ToolParameterSchema("context_brief", "string", "可选，补充传递本轮尚未闭合工具回合中刚获取的关键事实交接摘要", required = false),
         ),
     )
 
@@ -152,6 +154,7 @@ internal object SubagentToolSchemas {
             ToolParameterSchema("subagent_id", "string", "Target subagent_id returned by spawn_subagent or fork_subagent", required = true),
             ToolParameterSchema("prompt", "string", "Follow-up message or refinement instructions", required = true),
             ToolParameterSchema("wait", "boolean", "true (default) waits for the subagent turn to finish; false runs in background", required = false),
+            ToolParameterSchema("on_busy", "string", "If busy, reject (default), wait up to 120s, or interrupt_and_send (interrupt the current turn, then send only if idle within 1.5s).", required = false),
         ),
     )
 
@@ -162,12 +165,13 @@ internal object SubagentToolSchemas {
             ToolParameterSchema("subagent_id", "string", "目标子智能体 ID（由 spawn_subagent 或 fork_subagent 返回）", required = true),
             ToolParameterSchema("prompt", "string", "要发送给该子智能体的后续消息或补充指令", required = true),
             ToolParameterSchema("wait", "boolean", "true（默认）等待该轮完成并返回结果；false 后台异步执行", required = false),
+            ToolParameterSchema("on_busy", "string", "可选，繁忙时 reject（默认拒绝）、wait（最多等待 120 秒）或 interrupt_and_send（要求中断，1.5 秒内空闲才续发）。", required = false),
         ),
     )
 
     private fun checkToolEn() = ToolPrompt(
         name = SubagentToolNames.CHECK,
-        description = "Inspect live status, elapsed time, token usage, and latest output summary of one or all subagents spawned from this conversation. Optionally wait up to wait_timeout_sec seconds for active subagents to finish.",
+        description = "Inspect live status, queue/run phase, elapsed time, token usage, and latest output summary of one or all subagents spawned from this conversation. Optionally wait up to wait_timeout_sec seconds for active subagents to finish.",
         parametersStructured = listOf(
             ToolParameterSchema("subagent_id", "string", "Optional specific subagent_id; omit to inspect all direct subagents", required = false),
             ToolParameterSchema("wait_timeout_sec", "integer", "Optional seconds (0..120) to wait for running target subagents to finish before returning", required = false),
@@ -176,7 +180,7 @@ internal object SubagentToolSchemas {
 
     private fun checkToolCn() = ToolPrompt(
         name = SubagentToolNames.CHECK,
-        description = "查看单个或全部直属子智能体的实时状态、已耗时、Token 消耗与最新输出摘要；可传 wait_timeout_sec（0..120 秒）协作等待后台子智能体完成。",
+        description = "查看单个或全部直属子智能体的实时状态、排队/执行阶段、已耗时、Token 消耗与最新输出摘要；可传 wait_timeout_sec（0..120 秒）协作等待后台子智能体完成。",
         parametersStructured = listOf(
             ToolParameterSchema("subagent_id", "string", "可选，指定某个 subagent_id；留空则返回当前对话全部直属子智能体", required = false),
             ToolParameterSchema("wait_timeout_sec", "integer", "可选，最多等待多少秒（0..120）以收割正在运行的后台子智能体结果", required = false),

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subagent_status_approval">Por aprobar</string>
+    <string name="subagent_status_cancelling">Deteniendo</string>
+    <string name="subagent_status_running">En curso</string>
+    <string name="subagent_status_queued">En cola</string>
+    <string name="subagent_status_failed">Error</string>
+    <string name="subagent_status_cancelled">Detenido</string>
+    <string name="subagent_status_completed">Completado</string>
+    <string name="subagent_status_ready">Listo</string>
+    <string name="subagent_ready_description">Modo de subagentes listo</string>
+    <string name="subagent_count">Subagentes %1$d</string>
+    <string name="subagent_concurrency_limit">Límite simultáneo %1$d</string>
+    <string name="subagent_continuable">Continuable</string>
+    <string name="subagent_one_shot">Un solo turno</string>
+    <string name="subagent_fork">Bifurcación</string>
+    <string name="subagent_read_only">Solo lectura</string>
+    <string name="subagent_children">Subordinados %1$d</string>
+    <string name="subagent_stop">Detener subagente</string>
+    <string name="subagent_fork_title">Subagente bifurcado</string>
+    <string name="subagent_message_title">Mensaje de seguimiento</string>
+    <string name="subagent_task_title">Tarea de subagente</string>
+    <string name="subagent_busy_queued">No se envió. El turno anterior estaba en cola.</string>
+    <string name="subagent_busy_approval">No se envió. El turno anterior esperaba aprobación.</string>
+    <string name="subagent_busy_user">No se envió. El usuario estaba activo en este chat.</string>
+    <string name="subagent_busy_running">No se envió. El turno anterior seguía en curso.</string>
+    <string name="subagent_message">Seguimiento</string>
+    <string name="subagent_spawn">Delegar</string>
+    <string name="subagent_open">Abrir chat del subagente</string>
+</resources>

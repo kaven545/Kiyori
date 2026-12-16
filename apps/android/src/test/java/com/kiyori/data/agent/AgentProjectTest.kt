@@ -5,13 +5,14 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import com.ai.assistance.operit.data.db.AppDatabase
-import com.ai.assistance.operit.data.model.ChatEntity
 import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.ChatEntity
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.kiyori.runtime.tools.builtin.standard.ConversationPlanTools
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,7 +30,7 @@ import org.robolectric.annotation.Config
  * 验证 Room v31 新领域模型：
  * - 项目绑定 1..N 个文件夹绝对路径、编辑、删除（保留对话 vs 删除未锁定对话、绝不删磁盘文件）
  * - 每个对话至多绑定 1 个 Goal（Codex Goal）
- * - 每个对话 0..N 个 AI 规划任务（Antigravity Steps），支持替换保留稳定 ID、追加、单项状态更新
+ * - 每个对话 0..N 个 AI 规划任务（Antigravity Steps），支持替换保留稳定 ID、追加、单项状态更新与显式目标终态锁定
  * - 系统提示词上下文构建与 Room 30 -> 31 迁移保留历史项目与路径回填
  */
 @RunWith(RobolectricTestRunner::class)
@@ -69,6 +70,38 @@ class AgentProjectTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun subagentTurnOwnershipSurvivesApprovalInterruptAndImmediateFollowUp() = fixture { db, _ ->
+        val repo = SubagentRepository(db)
+        val id = "chat-b"
+        repo.registerSubagent(
+            SubagentSessionEntity(
+                childChatId = id, parentChatId = "chat-a", rootChatId = "chat-a", depth = 1,
+                mode = SubagentMode.CONTINUABLE.wire, spawnType = SubagentSpawnType.FRESH.wire,
+                taskLabel = "review", status = SubagentRunStatus.IDLE.wire,
+                createdAt = 1L, updatedAt = 1L,
+            )
+        )
+        assertEquals(1, repo.markTurnStarted(id, 10L))
+        assertEquals(0, repo.markTurnStarted(id, 11L))
+        assertEquals(1, repo.markAwaitingApproval(id, 10L, "tool", 12L))
+        assertEquals(0, repo.markTurnStarted(id, 13L))
+        assertTrue(repo.markTurnFinished(id, SubagentRunStatus.CANCELLED, 10L, finishedAt = 20L))
+        assertEquals(1, repo.markTurnStarted(id, 21L))
+        assertEquals(1, repo.markAwaitingApproval(id, 21L, "other", 22L))
+        assertEquals(0, repo.clearAwaitingApproval(id, 10L))
+        assertFalse(repo.markTurnFinished(id, SubagentRunStatus.FAILED, 10L))
+        assertEquals(SubagentRunStatus.AWAITING_APPROVAL, repo.getSubagent(id)?.runStatus)
+        assertEquals(1, repo.clearAwaitingApproval(id, 21L))
+        assertTrue(repo.markTurnFinished(id, SubagentRunStatus.COMPLETED, 21L, finishedAt = 30L))
+        assertFalse(repo.markTurnFinished(id, SubagentRunStatus.CANCELLED, 21L))
+        val settled = requireNotNull(repo.getSubagent(id))
+        assertEquals(SubagentRunStatus.COMPLETED, settled.runStatus)
+        assertEquals(19L, settled.settledDurationMs)
+        repo.registerSubagent(settled.copy(mode = SubagentMode.ONE_SHOT.wire))
+        assertEquals(0, repo.markTurnStarted(id, 40L))
     }
 
     @Test
@@ -206,6 +239,81 @@ class AgentProjectTest {
     }
 
     @Test
+    fun explicitCompletedGoalStatusIsPreservedEvenWithBlockedTasks() = fixture { _, repo ->
+        repo.setGoal("chat-b", "完成专项核验", "", GoalStatus.ACTIVE, PlanAuthor.AI)
+        val tasks = repo.replaceTasks(
+            chatId = "chat-b",
+            drafts = listOf(
+                ChatTaskDraft("步骤 1", ChatTaskStatus.DONE),
+                ChatTaskDraft("步骤 2（外部依赖阻塞）", ChatTaskStatus.BLOCKED, "待上游接口"),
+                ChatTaskDraft("步骤 3", ChatTaskStatus.IN_PROGRESS),
+            ),
+            author = PlanAuthor.AI,
+        )
+
+        // 单次原子更新：同时把步骤 3 标为 DONE，并显式将 goal_status 设为 completed
+        val updated = repo.applyPlanUpdate(
+            chatId = "chat-b",
+            explicitGoalStatus = GoalStatus.COMPLETED,
+            taskMutation = PlanTaskMutation.UpdateStatus(
+                index = 3,
+                title = "",
+                status = ChatTaskStatus.DONE,
+                note = "已完成",
+            ),
+            author = PlanAuthor.AI,
+        )
+        assertEquals(GoalStatus.COMPLETED, updated.goal?.goalStatus)
+        assertEquals(2, updated.resolvedTasks)
+        assertEquals(1, updated.blockedCount)
+
+        // 后续更新阻塞项备注（未新增 PENDING/IN_PROGRESS），也不得把已达成目标打回 ACTIVE
+        val afterBlockedNote = repo.updateTask(tasks[1].taskId, note = "记录阻塞结论")
+        assertNotNull(afterBlockedNote)
+        assertEquals(GoalStatus.COMPLETED, repo.getPlan("chat-b").goal?.goalStatus)
+
+        // 只有重新打开为 PENDING/IN_PROGRESS 时才自动恢复 ACTIVE
+        repo.updateTask(tasks[1].taskId, status = ChatTaskStatus.IN_PROGRESS)
+        assertEquals(GoalStatus.ACTIVE, repo.getPlan("chat-b").goal?.goalStatus)
+    }
+
+    @Test
+    fun manageConversationPlanTool_commitsExplicitCompletedGoalWithBlockedTaskAtomically() = fixture { _, repo ->
+        repo.setGoal("chat-b", "端到端核验", "", GoalStatus.ACTIVE, PlanAuthor.AI)
+        repo.replaceTasks(
+            chatId = "chat-b",
+            drafts = listOf(
+                ChatTaskDraft("步骤 1", ChatTaskStatus.DONE),
+                ChatTaskDraft("步骤 2（受限项）", ChatTaskStatus.BLOCKED, "待权限"),
+                ChatTaskDraft("步骤 3", ChatTaskStatus.IN_PROGRESS),
+            ),
+            author = PlanAuthor.AI,
+        )
+
+        val result = ConversationPlanTools.executeForChat(
+            repo = repo,
+            chatId = "chat-b",
+            tool = AITool(
+                name = ConversationPlanTools.TOOL_NAME,
+                parameters = listOf(
+                    ToolParameter("mode", "update_status"),
+                    ToolParameter("index", "3"),
+                    ToolParameter("status", "done"),
+                    ToolParameter("note", "验证完成"),
+                    ToolParameter("goal_status", "completed"),
+                ),
+            ),
+        )
+
+        assertTrue(result.success)
+        val payload = JSONObject(result.result.toString())
+        assertEquals("completed", payload.getJSONObject("goal").getString("status"))
+        assertEquals(2, payload.getInt("resolvedCount"))
+        assertEquals(1, payload.getInt("blockedCount"))
+        assertEquals(3, payload.getInt("totalCount"))
+    }
+
+    @Test
     fun conversationPlanToolsParsesStructuredJsonAndPlainTextLists() {
         val jsonDrafts = ConversationPlanTools.parseTaskDrafts(
             """[{"title":"Step 1","status":"done","note":"ok"},{"title":"Step 2","status":"in_progress"}]"""
@@ -217,6 +325,98 @@ class AgentProjectTest {
 
         val textDrafts = ConversationPlanTools.parseTaskDrafts("- First\n* Second\nThird")
         assertEquals(listOf("First", "Second", "Third"), textDrafts.map { it.title })
+    }
+
+    private suspend fun runPlanTool(repo: ConversationWorkspaceRepository, vararg params: Pair<String, String>) =
+        ConversationPlanTools.executeForChat(
+            repo,
+            "chat-b",
+            AITool(
+                name = ConversationPlanTools.TOOL_NAME,
+                parameters = params.map { (key, value) -> ToolParameter(key, value) },
+            ),
+        )
+
+    @Test
+    fun invalidTaskOrParametersLeaveTheEntirePlanUntouched() = fixture { _, repo ->
+        repo.setGoal("chat-b", "原始目标")
+        repo.addTask("chat-b", "原始任务", status = ChatTaskStatus.DONE)
+        val initial = repo.getPlan("chat-b")
+        val invalidInputs = listOf(
+            listOf("mode" to "update_status", "index" to "2", "status" to "done"),
+            listOf("mode" to "update_status", "index" to "1", "status" to "typo"),
+            listOf("mode" to "update_status", "index" to "1"),
+            listOf("mode" to "typo", "tasks" to "[]"),
+            listOf("goal_status" to "typo", "clear_tasks" to "true"),
+            listOf("tasks" to """["A",{"status":"done"}]"""),
+            listOf("tasks" to """["A"] trailing"""),
+            listOf("mode" to "append", "tasks" to List(MAX_TASKS_PER_CHAT) { "step" }.joinToString("\n")),
+            listOf("tasks" to """[{"title":"A","status":"typo"}]"""),
+        )
+        for (params in invalidInputs) {
+            val result = runPlanTool(repo, "goal" to "不可提交", *params.toTypedArray())
+            assertFalse("Invalid input accepted: $params", result.success)
+            assertEquals(initial, repo.getPlan("chat-b"))
+        }
+    }
+
+    @Test
+    fun replacementReusesEachMatchingIdOnlyOnceAndAmbiguousUpdatesFail() = fixture { _, repo ->
+        val first = repo.addTask("chat-b", "同名任务", author = PlanAuthor.USER)
+        val duplicates = listOf(ChatTaskDraft("同名任务"), ChatTaskDraft("同名任务", ChatTaskStatus.DONE))
+        val tasks = repo.replaceTasks("chat-b", duplicates)
+        assertEquals(2, tasks.map { it.taskId }.distinct().size)
+        assertEquals(first.taskId, tasks.first().taskId)
+        assertEquals(first.createdAt, tasks.first().createdAt)
+        assertEquals(PlanAuthor.USER, tasks.first().author)
+        val repeated = repo.applyPlanUpdate("chat-b", taskMutation = PlanTaskMutation.Replace(duplicates))
+        assertEquals(tasks.map { it.taskId }, repeated.tasks.map { it.taskId })
+        val ambiguous = runPlanTool(repo, "mode" to "update_status", "title" to "同名任务", "status" to "done")
+        assertFalse(ambiguous.success)
+        assertEquals(repeated, repo.getPlan("chat-b"))
+    }
+
+    @Test
+    fun metadataAndHistoricalOpenTasksDoNotUndoExplicitStatus() = fixture { _, repo ->
+        val initial = runPlanTool(
+            repo,
+            "goal" to "复盘",
+            "goal_status" to "finished",
+            "tasks" to """["保留项",{"title":"已处理","status":"complete"}]""",
+        )
+        assertTrue(initial.success)
+        val saved = repo.getPlan("chat-b")
+        assertTrue(saved.isCompleted)
+        val note = runPlanTool(repo, "mode" to "update_status", "title" to "已处理", "note" to "补充证据")
+        assertTrue(note.success)
+        val edited = repo.observePlan("chat-b").first()
+        assertTrue(edited.isCompleted)
+        assertEquals(ChatTaskStatus.DONE, edited.tasks.last().taskStatus)
+        assertEquals("补充证据", edited.tasks.last().note)
+        repo.deleteTask(saved.tasks.last().taskId)
+        assertTrue(repo.getPlan("chat-b").isCompleted)
+        repo.appendTasks("chat-b", listOf(ChatTaskDraft("重新开工")))
+        assertEquals(GoalStatus.ACTIVE, repo.getPlan("chat-b").goal?.goalStatus)
+    }
+
+    @Test
+    fun goalStatusOverridesFinishedTaskDisplayUntilGoalIsCleared() = fixture { _, repo ->
+        val initial = runPlanTool(
+            repo,
+            "goal" to "等待复核",
+            "goal_status" to "hold",
+            "tasks" to """[{"title":"记录","status":"done"}]""",
+        )
+        assertTrue(initial.success)
+        val paused = repo.getPlan("chat-b")
+        assertTrue(paused.allTasksFinished)
+        assertEquals(GoalStatus.PAUSED, paused.goal?.goalStatus)
+        assertFalse(paused.isCompleted)
+        repo.updateGoalStatus("chat-b", GoalStatus.ACTIVE)
+        repo.updateTask(paused.tasks.single().taskId, note = "仍需复核")
+        assertFalse(repo.getPlan("chat-b").isCompleted)
+        repo.clearGoal("chat-b")
+        assertTrue(repo.getPlan("chat-b").isCompleted)
     }
 
     @Test

@@ -1,34 +1,89 @@
 package com.kiyori.runtime.extensions.plugins.subagent
 
-import com.ai.assistance.operit.data.model.ChatEntity
-import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
+import com.ai.assistance.operit.data.model.ChatEntity
+import com.ai.assistance.operit.data.model.ChatHistory
+import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.data.agent.SubagentBusyReason
+import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
+import com.kiyori.data.agent.SubagentModelRoute
 import com.kiyori.data.agent.SubagentModelSelectionResult
 import com.kiyori.data.agent.SubagentModelSelectionState
-import com.kiyori.data.agent.SubagentModelRoute
+import com.kiyori.data.agent.SubagentOnBusyPolicy
 import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.data.agent.SubagentSessionEntity
 import com.kiyori.data.agent.SubagentSpawnType
+import com.kiyori.data.agent.SubagentStateMachine
 import com.kiyori.data.agent.applySubagentModelRouteSelection
 import com.kiyori.data.agent.applySubagentModelToggle
 import com.kiyori.data.agent.buildSubagentLineageTree
 import com.kiyori.data.agent.collectDescendantSubagentIds
-import com.ai.assistance.operit.data.model.ChatHistory
 import com.kiyori.data.repository.selectChatHistoriesForExport
+import com.kiyori.platform.services.core.ChatTurnSubmissionReceipt
+import com.kiyori.platform.services.core.ChatTurnSubmissionResult
 import com.kiyori.runtime.api.chat.enhance.ConversationInputProjection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubagentCoreTest {
+
+    @Test
+    fun cancelledSubmissionRetainsOnlyItsOwnLateReceipt() = runBlocking {
+        val pending = CompletableDeferred<ChatTurnSubmissionResult>()
+        val owned = ChatTurnSubmissionReceipt("sent", "child", 4L)
+        var captured: ChatTurnSubmissionReceipt? = null
+        val submitting = launch(start = CoroutineStart.UNDISPATCHED) {
+            awaitSubagentReceipt({ pending }) { captured = it }
+        }
+        submitting.cancel()
+        assertFalse(pending.isCancelled)
+        pending.complete(ChatTurnSubmissionResult.Accepted(owned))
+        submitting.join()
+        assertTrue(submitting.isCancelled)
+        assertTrue(owned === captured)
+    }
+
+    @Test
+    fun concurrentUserTurnIsNeitherClaimedNorRetried() = runBlocking {
+        var attempts = 0
+        val failure = runCatching {
+            awaitSubagentReceipt({
+                attempts++
+                CompletableDeferred(ChatTurnSubmissionResult.Busy("child", 42L))
+            }) { error("Must not claim the user's receipt") }
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun cancellationAfterPromotionReturnsThePermitToTheNextWaiter() = runBlocking {
+        val gate = DynamicConcurrencyGate()
+        gate.acquire { 1 }
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { gate.acquire { 1 } }
+        val next = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.acquire { 1 }
+            gate.release()
+        }
+        gate.release()
+        first.cancel()
+        kotlinx.coroutines.withTimeout(2_000) {
+            first.join()
+            next.join()
+        }
+        assertEquals(0, gate.currentActiveCount())
+    }
 
     @Test
     fun buildLineageTree_buildsNestedHierarchyAndGuardsCycles() {
@@ -240,14 +295,16 @@ class SubagentCoreTest {
             validRouteKeys = valid,
             enableAfterSelect = false,
         )
-        assertEquals(SubagentModelSelectionResult.REJECTED_UNAVAILABLE,
+        assertEquals(
+            SubagentModelSelectionResult.REJECTED_UNAVAILABLE,
             applySubagentModelRouteSelection(
                 state = withA,
                 route = invalidRoute,
                 selected = true,
                 validRouteKeys = valid,
                 enableAfterSelect = false,
-            ).second)
+            ).second
+        )
         assertEquals(withA, withStale)
 
         // 失效路由可以被清理，但清理后仍必须保留至少一个可用模型。
@@ -319,5 +376,44 @@ class SubagentCoreTest {
                 status = SubagentRunStatus.COMPLETED.wire,
             ).isReadOnlyLocked
         )
+    }
+
+    @Test
+    fun subagentStateMachine_enforcesContinuableFollowUpsAndOneShotTerminalLock() {
+        // IDLE -> RUNNING -> AWAITING_APPROVAL -> RUNNING -> COMPLETED
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.IDLE, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.RUNNING, SubagentRunStatus.AWAITING_APPROVAL, SubagentMode.ONE_SHOT))
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.AWAITING_APPROVAL, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.RUNNING, SubagentRunStatus.COMPLETED, SubagentMode.ONE_SHOT))
+
+        // ONE_SHOT 终态不可直接重入 RUNNING
+        assertFalse(SubagentStateMachine.canTransition(SubagentRunStatus.COMPLETED, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
+        assertFalse(SubagentStateMachine.canTransition(SubagentRunStatus.FAILED, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
+        assertFalse(SubagentStateMachine.canTransition(SubagentRunStatus.CANCELLED, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
+
+        // CONTINUABLE 任意终态均可再次进入 RUNNING 续聊
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.COMPLETED, SubagentRunStatus.RUNNING, SubagentMode.CONTINUABLE))
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.FAILED, SubagentRunStatus.RUNNING, SubagentMode.CONTINUABLE))
+        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.CANCELLED, SubagentRunStatus.RUNNING, SubagentMode.CONTINUABLE))
+
+        // 解析协议值校验
+        assertEquals(SubagentOnBusyPolicy.REJECT, SubagentOnBusyPolicy.parse(null))
+        assertEquals(SubagentOnBusyPolicy.WAIT, SubagentOnBusyPolicy.parse("wait"))
+        assertEquals(SubagentOnBusyPolicy.INTERRUPT_AND_SEND, SubagentOnBusyPolicy.parse("interrupt_and_send"))
+        assertTrue(SubagentLivePhase.QUEUED.isBusy)
+        assertFalse(SubagentLivePhase.IDLE.isBusy)
+        assertEquals("user_interacting", SubagentBusyReason.USER_INTERACTING.wire)
+        assertEquals(SubagentRunStatus.RUNNING, SubagentRunStatus.parse("queued"))
+        assertTrue(runCatching { SubagentOnBusyPolicy.parse("interrupt") }.isFailure)
+
+        val prompts = SubagentToolSchemas.buildToolPrompts(
+            useEnglish = true,
+            canSpawnChildren = true,
+            includeModelListing = true,
+        )
+        val forkParams = prompts.first { it.name == SubagentToolNames.FORK }.parametersStructured.orEmpty()
+        val msgParams = prompts.first { it.name == SubagentToolNames.MESSAGE }.parametersStructured.orEmpty()
+        assertTrue(forkParams.any { it.name == "context_brief" && !it.required })
+        assertTrue(msgParams.any { it.name == "on_busy" && !it.required })
     }
 }

@@ -1,8 +1,10 @@
 package com.kiyori.platform.services.core
 
 import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
+import com.ai.assistance.operit.data.model.toProviderUsageAggregate
 import com.kiyori.platform.util.AppLogger
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -269,6 +271,17 @@ class TokenStatisticsDelegate(
                 AppLogger.e(TAG, "获取累计token计数时出错: ${e.message}", e)
             }
         }
+    }
+
+    /** 后台续发没有前台选中事件。仅首次补入已落库基数，迟到快照不能冲掉本进程刚累计的用量。 */
+    @Synchronized
+    internal fun restoreBackgroundStatisticsIfAbsent(chat: ChatHistory) {
+        val key = chatKey(chat.id)
+        if (cumulativeInputTokensByChatKey.containsKey(key)) return
+        setTokenCounts(
+            chat.id, chat.inputTokens.toLong(), chat.outputTokens.toLong(),
+            chat.currentWindowSize.toLong(), chat.toProviderUsageAggregate(),
+        )
     }
 
     /** 设置累计token计数 */

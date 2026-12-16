@@ -124,6 +124,10 @@ import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.platform.storage.WorkspaceEnvironmentKind
+import com.kiyori.ui.chat.SubagentUiStatus
+import com.kiyori.ui.chat.subagentActivitySummary
+import com.kiyori.ui.chat.subagentStatusCounts
+import com.kiyori.ui.chat.subagentUiStatus
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
@@ -179,13 +183,14 @@ internal fun ConversationWorkbench(
     var confirmClearPlan by remember(chatId) { mutableStateOf(false) }
     var confirmUnbindWorkspace by remember(chatId) { mutableStateOf<Pair<String, String?>?>(null) }
 
-    val snapshot by remember(chatId, repository) {
+    val observedSnapshot by remember(chatId, repository) {
         if (chatId.isNullOrBlank() || repository == null) flowOf(null)
         else repository.observeWorkspaceSnapshot(chatId).catch {
             KiyoriLogger.e("ConversationWorkbench", "Failed to observe workspace snapshot", it)
             actionError = resources.getString(R.string.workbench_load_failed)
         }
     }.collectAsState(initial = null)
+    val snapshot = observedSnapshot?.takeIf { it.chatId == chatId }
     val planModeEnabled by remember(chatId, repository) {
         if (chatId.isNullOrBlank() || repository == null) flowOf(false)
         else repository.observePlanModeEnabled(chatId).catch { emit(false) }
@@ -330,7 +335,6 @@ internal fun ConversationWorkbench(
             // 卡片 5：任务目标（Goal）—— 空态自动折叠为单行轻卡，有目标时点击正文即可编辑
             GoalCard(
                 goal = snapshot?.plan?.goal,
-                allTasksFinished = snapshot?.plan?.allTasksFinished == true,
                 hasTasks = (snapshot?.plan?.totalTasks ?: 0) > 0,
                 editable = !chatId.isNullOrBlank() && repository != null,
                 busy = busy,
@@ -1090,10 +1094,15 @@ private fun WorkbenchSubagentCard(
     val apiPreferences = remember(context) {
         com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context.applicationContext)
     }
-    val lineage by remember(chatId, coordinator) {
+    val observedLineage by remember(chatId, coordinator) {
         coordinator.repository.observeLineageForChat(chatId)
     }.collectAsState(initial = null)
+    val lineage = observedLineage?.takeIf { it.currentChatId == chatId }
     val allApprovals by coordinator.pendingApprovals.collectAsState()
+    val livePhases by coordinator.livePhaseByChatId.collectAsState()
+    val counts = remember(lineage?.allNodes, livePhases) {
+        subagentStatusCounts(lineage?.allNodes.orEmpty(), livePhases)
+    }
     val pendingForTree = remember(allApprovals, lineage?.rootChatId) {
         val rootId = lineage?.rootChatId ?: return@remember emptyList()
         allApprovals.filter { it.rootChatId == rootId }
@@ -1125,7 +1134,9 @@ private fun WorkbenchSubagentCard(
                     imageVector = Icons.Outlined.AccountTree,
                     tone = when {
                         pendingForTree.isNotEmpty() -> KiyoriSemanticTone.ORANGE
-                        (lineage?.runningCount ?: 0) > 0 -> KiyoriSemanticTone.CYAN
+                        SubagentUiStatus.AWAITING_APPROVAL in counts || SubagentUiStatus.CANCELLING in counts -> KiyoriSemanticTone.ORANGE
+                        SubagentUiStatus.RUNNING in counts -> KiyoriSemanticTone.CYAN
+                        SubagentUiStatus.QUEUED in counts -> KiyoriSemanticTone.PURPLE
                         enabled -> KiyoriSemanticTone.PURPLE
                         else -> KiyoriSemanticTone.BLUE
                     },
@@ -1142,13 +1153,17 @@ private fun WorkbenchSubagentCard(
                     )
                     Text(
                         text = when {
-                            totalCount > 0 -> "共 $totalCount 个子智能体 · ${lineage?.runningCount ?: 0} 运行中 · 深度≤$maxDepth / 并发≤$maxConcurrent"
+                            totalCount > 0 -> listOf(
+                                stringResource(R.string.subagent_count, totalCount),
+                                subagentActivitySummary(counts, pendingForTree.size),
+                                "深度≤$maxDepth / 并发≤$maxConcurrent",
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
                             enabled -> "已开启 · 深度≤$maxDepth · 并发≤$maxConcurrent"
                             else -> "允许 AI 并行派发独立子智能体协同拆解复杂任务"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1183,14 +1198,8 @@ private fun WorkbenchSubagentCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                val badgeTone = when (node.status) {
-                                    com.kiyori.data.agent.SubagentRunStatus.RUNNING -> KiyoriSemanticTone.CYAN
-                                    com.kiyori.data.agent.SubagentRunStatus.AWAITING_APPROVAL -> KiyoriSemanticTone.ORANGE
-                                    com.kiyori.data.agent.SubagentRunStatus.COMPLETED -> KiyoriSemanticTone.GREEN
-                                    com.kiyori.data.agent.SubagentRunStatus.FAILED -> KiyoriSemanticTone.RED
-                                    else -> KiyoriSemanticTone.BLUE
-                                }
-                                val badgeColors = badgeTone.resolveColors()
+                                val status = subagentUiStatus(node.status, livePhases[node.childChatId])
+                                val badgeColors = status.tone.resolveColors()
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
@@ -1206,16 +1215,9 @@ private fun WorkbenchSubagentCard(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = if (isCurrent) "当前" else when (node.status) {
-                                        com.kiyori.data.agent.SubagentRunStatus.RUNNING -> "运行中"
-                                        com.kiyori.data.agent.SubagentRunStatus.AWAITING_APPROVAL -> "待审批"
-                                        com.kiyori.data.agent.SubagentRunStatus.COMPLETED -> "已完成"
-                                        com.kiyori.data.agent.SubagentRunStatus.FAILED -> "失败"
-                                        com.kiyori.data.agent.SubagentRunStatus.CANCELLED -> "已中止"
-                                        com.kiyori.data.agent.SubagentRunStatus.IDLE -> "就绪"
-                                    },
+                                    text = if (isCurrent) "当前 · ${stringResource(status.label)}" else stringResource(status.label),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = badgeColors.icon,
+                                    color = badgeColors.content,
                                 )
                             }
                         }
@@ -1257,6 +1259,7 @@ private fun WorkbenchSubagentCard(
         com.kiyori.feature.chat.components.SubagentLineageDrawer(
             snapshot = currentSnapshot,
             pendingApprovals = pendingForTree,
+            livePhases = livePhases,
             onDismiss = { showLineageDrawer = false },
             onSelectChat = { targetId ->
                 showLineageDrawer = false
@@ -1378,7 +1381,6 @@ private fun WorkbenchProjectFolderRow(
 @Composable
 private fun GoalCard(
     goal: ChatGoal?,
-    allTasksFinished: Boolean = false,
     hasTasks: Boolean = false,
     editable: Boolean,
     busy: Boolean,
@@ -1505,7 +1507,7 @@ private fun GoalCard(
                     )
                 }
             }
-            if (editable && (goal.goalStatus == GoalStatus.COMPLETED || allTasksFinished)) {
+            if (editable && goal.goalStatus == GoalStatus.COMPLETED) {
                 val green = KiyoriSemanticTone.GREEN.resolveColors()
                 Surface(
                     shape = KiyoriUiShapes.control,

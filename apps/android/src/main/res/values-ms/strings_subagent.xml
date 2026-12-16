@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subagent_status_approval">Perlu kelulusan</string>
+    <string name="subagent_status_cancelling">Menghentikan</string>
+    <string name="subagent_status_running">Berjalan</string>
+    <string name="subagent_status_queued">Dalam giliran</string>
+    <string name="subagent_status_failed">Gagal</string>
+    <string name="subagent_status_cancelled">Dihentikan</string>
+    <string name="subagent_status_completed">Selesai</string>
+    <string name="subagent_status_ready">Sedia</string>
+    <string name="subagent_ready_description">Mod subejen sedia</string>
+    <string name="subagent_count">Subejen %1$d</string>
+    <string name="subagent_concurrency_limit">Had serentak %1$d</string>
+    <string name="subagent_continuable">Boleh disambung</string>
+    <string name="subagent_one_shot">Sekali sahaja</string>
+    <string name="subagent_fork">Cabang</string>
+    <string name="subagent_read_only">Baca sahaja</string>
+    <string name="subagent_children">Anak %1$d</string>
+    <string name="subagent_stop">Hentikan subejen</string>
+    <string name="subagent_fork_title">Subejen cabang</string>
+    <string name="subagent_message_title">Mesej susulan</string>
+    <string name="subagent_task_title">Tugas subejen</string>
+    <string name="subagent_busy_queued">Tidak dihantar. Giliran sebelumnya masih dalam barisan.</string>
+    <string name="subagent_busy_approval">Tidak dihantar. Giliran sebelumnya menunggu kelulusan.</string>
+    <string name="subagent_busy_user">Tidak dihantar. Pengguna aktif dalam sembang ini.</string>
+    <string name="subagent_busy_running">Tidak dihantar. Giliran sebelumnya masih berjalan.</string>
+    <string name="subagent_message">Susulan</string>
+    <string name="subagent_spawn">Wakilkan</string>
+    <string name="subagent_open">Buka sembang subejen</string>
+</resources>

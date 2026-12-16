@@ -6,6 +6,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.agent.SubagentMode
+import com.kiyori.data.agent.SubagentOnBusyPolicy
 import com.kiyori.data.agent.SubagentSpawnType
 import com.kiyori.runtime.tools.ArtifactStorageAccess
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,7 @@ internal object SubagentTools {
         val agentName = tool.param("name")
         val modelId = tool.param("model_id")
         val readOnly = tool.boolParam("read_only", default = false)
+        val contextBrief = if (spawnType == SubagentSpawnType.FORK) tool.param("context_brief") else null
 
         return runSafe(tool) {
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
@@ -42,6 +44,7 @@ internal object SubagentTools {
                 agentName = agentName,
                 requestedModelId = modelId,
                 readOnlyTools = readOnly,
+                contextBrief = contextBrief,
             )
             ToolResult(
                 toolName = tool.name,
@@ -67,6 +70,7 @@ internal object SubagentTools {
                 subagentId = subagentId,
                 prompt = prompt,
                 wait = wait,
+                onBusy = SubagentOnBusyPolicy.parse(tool.param("on_busy")),
             )
             ToolResult(
                 toolName = tool.name,
@@ -117,10 +121,13 @@ internal object SubagentTools {
     }
 
     suspend fun executeListModels(context: Context, tool: AITool): ToolResult {
+        val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
         return runSafe(tool) {
             val enabled = ApiPreferences.getInstance(context.applicationContext).isSubagentModelSelectionEnabled()
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
-            val options = if (enabled) coordinator.listAllowedModelOptions().filter { it.available } else emptyList()
+            coordinator.requireModeEnabled(callerChatId)
+            check(enabled) { "Subagent model selection is disabled." }
+            val options = coordinator.listAllowedModelOptions().filter { it.available }
             val arr = JSONArray()
             options.forEach { opt ->
                 arr.put(
@@ -150,10 +157,10 @@ internal object SubagentTools {
     private fun missingChatError(tool: AITool): ToolResult =
         errorResult(tool, "No active conversation context for ${tool.name}.")
 
-    private fun errorResult(tool: AITool, message: String): ToolResult = ToolResult(
+    private fun errorResult(tool: AITool, message: String, structuredPayload: String = ""): ToolResult = ToolResult(
         toolName = tool.name,
         success = false,
-        result = StringResultData(""),
+        result = StringResultData(structuredPayload),
         error = message,
     )
 
@@ -162,6 +169,18 @@ internal object SubagentTools {
             block()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (busy: SubagentBusyException) {
+            val payload = JSONObject().apply {
+                put("subagent_id", busy.subagentId)
+                put("status", busy.currentStatus)
+                put("busy_reason", busy.busyReason.wire)
+                put("error", busy.message ?: "Subagent is currently running")
+            }.toString()
+            errorResult(
+                tool = tool,
+                message = busy.message ?: "Subagent ${busy.subagentId} is currently running; wait or interrupt it before sending another message.",
+                structuredPayload = payload,
+            )
         } catch (error: IllegalArgumentException) {
             errorResult(tool, error.message ?: "Invalid parameters")
         } catch (error: IllegalStateException) {

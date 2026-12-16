@@ -7,10 +7,16 @@ import com.ai.assistance.operit.data.model.toProviderUsageAggregate
 import com.ai.assistance.operit.data.model.withProviderUsageAggregate
 import com.kiyori.platform.util.stream.emptyStream
 import com.kiyori.runtime.api.chat.AssistantTurnFailureKind
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageProcessingDelegateTest {
@@ -237,5 +243,153 @@ class MessageProcessingDelegateTest {
                 aggregate + message.toProviderUsageAggregate()
             },
         )
+    }
+
+    @Test
+    fun cancellationOwnsReleaseUntilPartialMessageIsSavedAndCannotCancelNextTurn() {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        val chatId = "continuable"
+        val first = (coordinator.tryAdmit(chatId) as ChatTurnSubmissionResult.Accepted).receipt
+        var modelState = "idle"
+        assertTrue(coordinator.publishIfRunning(first) { modelState = "running" })
+        assertEquals(first, coordinator.beginCancellation(chatId, first.turnId))
+        assertFalse(coordinator.publishIfRunning(first) { modelState = "stale" })
+        assertNull(coordinator.beginCancellation(chatId, first.turnId))
+        assertFalse(coordinator.releaseIfMatches(chatId, first.turnId, InputProcessingState.Completed) {
+            error("发送 Job 不应清理取消流程仍在使用的运行态")
+        })
+        assertFalse(first.terminalStateDeferred.isCompleted)
+        assertEquals(ChatTurnSubmissionResult.Busy(chatId, first.turnId), coordinator.tryAdmit(chatId))
+        assertTrue(coordinator.releaseIfMatches(chatId, first.turnId, InputProcessingState.Idle, fromCancellation = true))
+        assertTrue(first.terminalStateDeferred.isCompleted)
+        assertNull(coordinator.activeReceipt(chatId))
+
+        val next = (coordinator.tryAdmit(chatId) as ChatTurnSubmissionResult.Accepted).receipt
+        assertTrue(next.turnId > first.turnId)
+        assertTrue(coordinator.publishIfRunning(next) { modelState = "new" })
+        assertFalse(coordinator.publishIfRunning(first) { modelState = "stale" })
+        assertEquals("new", modelState)
+        assertNull(coordinator.beginCancellation(chatId, first.turnId))
+        assertFalse(coordinator.releaseIfMatches(chatId, first.turnId, InputProcessingState.Idle))
+        assertEquals(next, coordinator.activeReceipt(chatId))
+    }
+
+    @Test
+    fun regenerationAndSendContendForOneSlotUntilRuntimeCleanupFinishes() {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        val chatId = "regenerate"
+        val regeneration = coordinator.tryAdmit(chatId) as ChatTurnSubmissionResult.Accepted
+        val turnId = regeneration.receipt.turnId
+        val busy = ChatTurnSubmissionResult.Busy(chatId, turnId)
+        assertEquals(busy, coordinator.tryAdmit(chatId) { error("不能绑定冲突的 Job") })
+        assertTrue(coordinator.releaseIfMatches(chatId, turnId, InputProcessingState.Completed) {
+            assertNull(coordinator.beginCancellation(chatId, turnId))
+            assertEquals(busy, coordinator.tryAdmit(chatId))
+            assertFalse(regeneration.receipt.terminalStateDeferred.isCompleted)
+        })
+        assertNull(coordinator.activeReceipt(chatId))
+        assertTrue(coordinator.tryAdmit(chatId) is ChatTurnSubmissionResult.Accepted)
+    }
+
+    @Test
+    fun statisticsPrecedeReceiptAndContinuationCanBeAdmittedOnNotification() = runBlocking {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        val chatId = "usage-order"
+        val receipt = (coordinator.tryAdmit(chatId) as ChatTurnSubmissionResult.Accepted).receipt
+        val write = CompletableDeferred<Unit>()
+        var persistedTokens = 0L
+        var cleaned = false
+        var notified = false
+        val finalizer = async(start = CoroutineStart.UNDISPATCHED) {
+            MessageProcessingDelegate.finalizeTurnStatisticsBeforeRelease(
+                shouldNotifyTurnComplete = true,
+                deferTurnCompleteToAsyncJob = false,
+                persistStatistics = {
+                    write.await()
+                    persistedTokens = 12_345L
+                },
+                onStatisticsError = { throw it },
+                releaseRuntime = {
+                    coordinator.releaseIfMatches(chatId, receipt.turnId, InputProcessingState.Completed) {
+                        assertEquals(12_345L, persistedTokens)
+                        cleaned = true
+                    }
+                },
+                notifyTurnComplete = {
+                    assertTrue(cleaned)
+                    assertTrue(receipt.terminalStateDeferred.isCompleted)
+                    assertTrue(coordinator.tryAdmit(chatId) is ChatTurnSubmissionResult.Accepted)
+                    notified = true
+                },
+            )
+        }
+
+        assertFalse(notified)
+        assertFalse(cleaned)
+        assertFalse(receipt.terminalStateDeferred.isCompleted)
+        assertEquals(receipt, coordinator.activeReceipt(chatId))
+        write.complete(Unit)
+        finalizer.await()
+        assertEquals(InputProcessingState.Completed, receipt.terminalStateDeferred.await())
+        assertTrue(notified)
+    }
+
+    @Test
+    fun deferredOrFailedTurnsReleaseWithoutAnnouncingCompletion() = runBlocking {
+        for (deferred in listOf(true, false)) {
+            var released = false
+            MessageProcessingDelegate.finalizeTurnStatisticsBeforeRelease(
+                shouldNotifyTurnComplete = deferred,
+                deferTurnCompleteToAsyncJob = deferred,
+                persistStatistics = { error("不能二次落账") },
+                onStatisticsError = { throw it },
+                releaseRuntime = {
+                    released = true
+                    true
+                },
+                notifyTurnComplete = { error("不能唤醒等待成功回合的调用方") },
+            )
+            assertTrue(released)
+        }
+    }
+
+    @Test
+    fun statisticsFailureOrCancellationStillReleasesReceipt() = runBlocking {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        val chatId = "statistics-error"
+        for (error in listOf(IllegalStateException("db error"), CancellationException("cancelled"))) {
+            val receipt = (coordinator.tryAdmit(chatId) as ChatTurnSubmissionResult.Accepted).receipt
+            var logged: Exception? = null
+            var propagated: CancellationException? = null
+            var notified = false
+            try {
+                MessageProcessingDelegate.finalizeTurnStatisticsBeforeRelease(
+                    shouldNotifyTurnComplete = true,
+                    deferTurnCompleteToAsyncJob = false,
+                    persistStatistics = { throw error },
+                    onStatisticsError = { logged = it },
+                    releaseRuntime = {
+                        coordinator.releaseIfMatches(chatId, receipt.turnId, InputProcessingState.Completed)
+                    },
+                    notifyTurnComplete = {
+                        assertNull(coordinator.activeReceipt(chatId))
+                        notified = true
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                propagated = cancelled
+            }
+            if (error is CancellationException) {
+                assertEquals(error, propagated)
+                assertNull(logged)
+                assertFalse(notified)
+            } else {
+                assertEquals(error, logged)
+                assertNull(propagated)
+                assertTrue(notified)
+            }
+            assertTrue(receipt.terminalStateDeferred.isCompleted)
+            assertNull(coordinator.activeReceipt(chatId))
+        }
     }
 }
