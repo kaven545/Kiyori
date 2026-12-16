@@ -228,3 +228,7 @@ apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatist
 apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt	com.kiyori.design.theme.resolveColors
 apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt	com.kiyori.design.theme.resolveColors
+apps/android/src/main/java/com/kiyori/feature/chat/components/SubagentUiComponents.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/chat/components/SubagentUiComponents.kt	com.kiyori.design.theme.resolveColors
+apps/android/src/main/java/com/kiyori/feature/chat/components/SubagentSettingsSheet.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/chat/components/SubagentSettingsSheet.kt	com.kiyori.design.theme.resolveColors

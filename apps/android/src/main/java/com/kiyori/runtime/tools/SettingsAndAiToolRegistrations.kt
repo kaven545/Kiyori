@@ -18,6 +18,77 @@ internal fun ToolRegistrationContext.registerSettingsAndAiTools() {
             }
     )
 
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.SPAWN,
+            descriptionGenerator = { tool ->
+                val task = tool.parameters.find { it.name == "task" }?.value?.trim().orEmpty()
+                if (task.isNotEmpty()) "Spawn subagent: $task" else "Spawn subagent"
+            },
+            executor = { tool ->
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentTools.executeSpawn(
+                    context,
+                    tool,
+                    com.kiyori.data.agent.SubagentSpawnType.FRESH,
+                )
+            }
+    )
+
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.FORK,
+            descriptionGenerator = { tool ->
+                val task = tool.parameters.find { it.name == "task" }?.value?.trim().orEmpty()
+                if (task.isNotEmpty()) "Fork subagent: $task" else "Fork subagent"
+            },
+            executor = { tool ->
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentTools.executeSpawn(
+                    context,
+                    tool,
+                    com.kiyori.data.agent.SubagentSpawnType.FORK,
+                )
+            }
+    )
+
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.MESSAGE,
+            descriptionGenerator = { tool ->
+                val target = tool.parameters.find { it.name == "subagent_id" }?.value?.trim().orEmpty()
+                if (target.isNotEmpty()) "Message subagent $target" else "Message subagent"
+            },
+            executor = { tool ->
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentTools.executeMessage(context, tool)
+            }
+    )
+
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.CHECK,
+            descriptionGenerator = { tool ->
+                val target = tool.parameters.find { it.name == "subagent_id" }?.value?.trim().orEmpty()
+                if (target.isNotEmpty()) "Check subagent $target" else "Check subagents"
+            },
+            executor = { tool ->
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentTools.executeCheck(context, tool)
+            }
+    )
+
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.INTERRUPT,
+            descriptionGenerator = { tool ->
+                val target = tool.parameters.find { it.name == "subagent_id" }?.value?.trim().orEmpty()
+                if (target.isNotEmpty()) "Interrupt subagent $target" else "Interrupt subagent"
+            },
+            executor = { tool ->
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentTools.executeInterrupt(context, tool)
+            }
+    )
+
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.LIST_MODELS,
+            descriptionGenerator = { _ -> "List allowed subagent models" },
+            executor = { tool ->
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentTools.executeListModels(context, tool)
+            }
+    )
+
     handler.registerTool(
             name = "read_environment_variable",
             descriptionGenerator = { tool ->

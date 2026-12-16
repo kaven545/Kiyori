@@ -237,9 +237,10 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
 
     LaunchedEffect(Unit) {
         chatHistoryManager.chatHistoriesFlow.collect { histories ->
-            totalChatCount = histories.size
-            chatHistories = histories
-            selectedExportChatIds = selectedExportChatIds.intersect(histories.map { it.id }.toSet())
+            val primaryHistories = histories.filterNot { it.isSubagent }
+            totalChatCount = primaryHistories.size
+            chatHistories = primaryHistories
+            selectedExportChatIds = selectedExportChatIds.intersect(primaryHistories.map { it.id }.toSet())
         }
     }
 

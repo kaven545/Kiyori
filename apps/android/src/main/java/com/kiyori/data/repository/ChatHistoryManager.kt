@@ -127,10 +127,13 @@ internal fun selectChatHistoriesForExport(
     chatHistories: List<ChatHistory>,
     selectedChatIds: Set<String>?,
 ): List<ChatHistory> {
+    // 通用聊天归档面向用户可见的主对话；完整子智能体谱系由原始数据库备份承载。
+    // 不允许把子会话平铺成主对话导出，也不让它们出现在导出选择列表里。
+    val exportable = chatHistories.filterNot { it.isSubagent }
     return if (selectedChatIds == null) {
-        chatHistories
+        exportable
     } else {
-        chatHistories.filter { it.id in selectedChatIds }
+        exportable.filter { it.id in selectedChatIds }
     }
 }
 
@@ -202,6 +205,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
         @Volatile
         private var INSTANCE: ChatHistoryManager? = null
+
+        @Volatile
+        var onBeforeCascadeDeleteSubagents: (suspend (parentChatId: String, descendantIds: List<String>) -> Unit)? = null
+
 
         fun getInstance(context: Context): ChatHistoryManager {
             return INSTANCE
@@ -817,7 +824,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
             pinned = this.pinned,
             archived = this.archived,
             archivedAt = this.archivedAt,
-            planModeEnabled = this.planModeEnabled
+            planModeEnabled = this.planModeEnabled,
+            subagentModeEnabled = this.subagentModeEnabled,
+            isSubagent = this.isSubagent
         )
     }
 
@@ -1258,7 +1267,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
     suspend fun getChatGroupMembers(target: ChatGroupTarget): List<ChatGroupMember> =
         chatDao.getAllChatsDirectly()
-            .filter { target.matches(it.group, it.characterCardName, it.characterGroupId) }
+            .filter { !it.isSubagent && target.matches(it.group, it.characterCardName, it.characterGroupId) }
             .map { ChatGroupMember(it.id, it.locked) }
 
     suspend fun renameChatGroup(target: ChatGroupTarget, newName: String) {
@@ -1282,39 +1291,76 @@ class ChatHistoryManager private constructor(private val context: Context) {
         deleteChats: Boolean,
     ): Set<String> = withContext(Dispatchers.IO) {
         globalMutex.withLock {
-            val payloadHashes = mutableSetOf<String>()
-            val deletedIds = database.withTransaction {
-                val members = chatDao.getAllChatsDirectly()
-                    .filter { target.matches(it.group, it.characterCardName, it.characterGroupId) }
-                requireUnchangedChatGroup(expected, members.map { ChatGroupMember(it.id, it.locked) })
-                buildSet {
-                    members.forEach { chat ->
-                        if (deleteChats && !chat.locked) {
-                            payloadHashes += conversationAuditRepository.getPayloadHashesForChat(chat.id)
-                            chatDao.deleteChat(chat.id)
-                            add(chat.id)
-                        } else {
-                            chatDao.updateChatOrderAndGroup(chat.id, chat.displayOrder, null)
+            com.kiyori.data.agent.subagentTreeMutationMutex.withLock {
+                val sessionDao = database.subagentSessionDao()
+                val initialMembers = chatDao.getAllChatsDirectly()
+                    .filter { !it.isSubagent && target.matches(it.group, it.characterCardName, it.characterGroupId) }
+                requireUnchangedChatGroup(expected, initialMembers.map { ChatGroupMember(it.id, it.locked) })
+                if (deleteChats) {
+                    for (chat in initialMembers) {
+                        if (chat.locked) continue
+                        val rootId = sessionDao.getByChildChatId(chat.id)?.rootChatId ?: chat.id
+                        val descendants = com.kiyori.data.agent.collectDescendantSubagentIds(
+                            chat.id,
+                            sessionDao.getByRootChatId(rootId),
+                        )
+                        if (descendants.isEmpty()) continue
+                        val hasLockedDescendant = descendants.any { chatDao.getChatById(it)?.locked == true }
+                        if (!hasLockedDescendant) {
+                            onBeforeCascadeDeleteSubagents?.invoke(chat.id, descendants)
                         }
                     }
                 }
-            }
-            if (deletedIds.isNotEmpty()) {
-                try {
-                    conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
-                    context.currentChatIdDataStore.edit { preferences ->
-                        if (preferences[PreferencesKeys.CURRENT_CHAT_ID] in deletedIds) {
-                            preferences.remove(PreferencesKeys.CURRENT_CHAT_ID)
+                val payloadHashes = mutableSetOf<String>()
+                val deletedIds = database.withTransaction {
+                    val members = chatDao.getAllChatsDirectly()
+                        .filter { !it.isSubagent && target.matches(it.group, it.characterCardName, it.characterGroupId) }
+                    requireUnchangedChatGroup(expected, members.map { ChatGroupMember(it.id, it.locked) })
+                    buildSet {
+                        members.forEach { chat ->
+                            val rootId = sessionDao.getByChildChatId(chat.id)?.rootChatId ?: chat.id
+                            val descendants = if (deleteChats && !chat.locked) {
+                                com.kiyori.data.agent.collectDescendantSubagentIds(
+                                    chat.id,
+                                    sessionDao.getByRootChatId(rootId),
+                                )
+                            } else {
+                                emptyList()
+                            }
+                            val hasLockedDescendant = descendants.any { chatDao.getChatById(it)?.locked == true }
+                            if (deleteChats && !chat.locked && !hasLockedDescendant) {
+                                for (descId in descendants.asReversed()) {
+                                    val child = chatDao.getChatById(descId) ?: continue
+                                    payloadHashes += conversationAuditRepository.getPayloadHashesForChat(descId)
+                                    chatDao.deleteChat(descId)
+                                    add(descId)
+                                }
+                                payloadHashes += conversationAuditRepository.getPayloadHashesForChat(chat.id)
+                                chatDao.deleteChat(chat.id)
+                                add(chat.id)
+                            } else {
+                                chatDao.updateChatOrderAndGroup(chat.id, chat.displayOrder, null)
+                            }
                         }
                     }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    if (failure is CancellationException) throw failure
-                    throw ChatGroupCleanupException(deletedIds, failure.javaClass.simpleName)
                 }
+                if (deletedIds.isNotEmpty()) {
+                    try {
+                        conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
+                        context.currentChatIdDataStore.edit { preferences ->
+                            if (preferences[PreferencesKeys.CURRENT_CHAT_ID] in deletedIds) {
+                                preferences.remove(PreferencesKeys.CURRENT_CHAT_ID)
+                            }
+                        }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        if (failure is CancellationException) throw failure
+                        throw ChatGroupCleanupException(deletedIds, failure.javaClass.simpleName)
+                    }
+                }
+                deletedIds
             }
-            deletedIds
         }
     }
 
@@ -1355,25 +1401,69 @@ class ChatHistoryManager private constructor(private val context: Context) {
     suspend fun deleteGroup(groupName: String, deleteChats: Boolean, characterCardName: String?) {
         globalMutex.withLock {
             try {
-                if (characterCardName != null) {
-                    // 只删除指定角色卡下的分组（使用 SQL 批量操作）
-                    if (deleteChats) {
-                        chatDao.deleteChatsInGroupForCharacter(groupName, characterCardName)
-                        conversationAuditRepository.cleanupUnreferencedPayloads()
-                        // 保留被锁定的聊天：仅清除锁定聊天的分组
-                        chatDao.removeGroupFromLockedChatsForCharacter(groupName, characterCardName)
-                    } else {
+                if (!deleteChats) {
+                    if (characterCardName != null) {
                         chatDao.removeGroupFromChatsForCharacter(groupName, characterCardName)
-                    }
-                } else {
-                    // 删除所有同名分组
-                    if (deleteChats) {
-                        chatDao.deleteChatsInGroup(groupName)
-                        conversationAuditRepository.cleanupUnreferencedPayloads()
-                        // 保留被锁定的聊天：仅清除锁定聊天的分组
-                        chatDao.removeGroupFromLockedChats(groupName)
                     } else {
                         chatDao.removeGroupFromChats(groupName)
+                    }
+                    return@withLock
+                }
+                com.kiyori.data.agent.subagentTreeMutationMutex.withLock {
+                    val sessionDao = database.subagentSessionDao()
+                    fun matches(chat: ChatEntity): Boolean =
+                        !chat.isSubagent &&
+                            chat.group == groupName &&
+                            (characterCardName == null || chat.characterCardName == characterCardName)
+
+                    val members = chatDao.getAllChatsDirectly().filter(::matches)
+                    for (chat in members) {
+                        if (chat.locked) continue
+                        val rootId = sessionDao.getByChildChatId(chat.id)?.rootChatId ?: chat.id
+                        val descendants = com.kiyori.data.agent.collectDescendantSubagentIds(
+                            chat.id,
+                            sessionDao.getByRootChatId(rootId),
+                        )
+                        if (descendants.isNotEmpty() && descendants.none { chatDao.getChatById(it)?.locked == true }) {
+                            onBeforeCascadeDeleteSubagents?.invoke(chat.id, descendants)
+                        }
+                    }
+                    val payloadHashes = mutableSetOf<String>()
+                    val deletedIds = mutableSetOf<String>()
+                    database.withTransaction {
+                        for (chat in chatDao.getAllChatsDirectly().filter(::matches)) {
+                            val rootId = sessionDao.getByChildChatId(chat.id)?.rootChatId ?: chat.id
+                            val descendants = if (!chat.locked) {
+                                com.kiyori.data.agent.collectDescendantSubagentIds(
+                                    chat.id,
+                                    sessionDao.getByRootChatId(rootId),
+                                )
+                            } else {
+                                emptyList()
+                            }
+                            val hasLockedDescendant = descendants.any { chatDao.getChatById(it)?.locked == true }
+                            if (!chat.locked && !hasLockedDescendant) {
+                                for (descId in descendants.asReversed()) {
+                                    if (chatDao.getChatById(descId) == null) continue
+                                    payloadHashes += conversationAuditRepository.getPayloadHashesForChat(descId)
+                                    chatDao.deleteChat(descId)
+                                    deletedIds += descId
+                                }
+                                payloadHashes += conversationAuditRepository.getPayloadHashesForChat(chat.id)
+                                chatDao.deleteChat(chat.id)
+                                deletedIds += chat.id
+                            } else {
+                                chatDao.updateChatOrderAndGroup(chat.id, chat.displayOrder, null)
+                            }
+                        }
+                    }
+                    if (deletedIds.isNotEmpty()) {
+                        conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
+                        context.currentChatIdDataStore.edit { preferences ->
+                            if (preferences[PreferencesKeys.CURRENT_CHAT_ID] in deletedIds) {
+                                preferences.remove(PreferencesKeys.CURRENT_CHAT_ID)
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -2616,31 +2706,178 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
-    // 删除聊天历史
+    // 删除聊天历史：任何后代被锁定时整棵树拒绝删除；否则先取消在途执行，再由深到浅原子删除。
     suspend fun deleteChatHistory(chatId: String): Boolean = withContext(Dispatchers.IO) {
-        chatMutex(chatId).withLock {
-            var payloadHashes: List<String> = emptyList()
-            completeChatDeletion(
-                delete = {
-                    database.withTransaction {
-                        // 锁定检查与候选引用快照必须和删除原子提交，不能漏掉并发写入的引用。
-                        val chat = chatDao.getChatById(chatId)
-                        if (chat == null || chat.locked) return@withTransaction false
-                        payloadHashes = conversationAuditRepository.getPayloadHashesForChat(chatId)
-                        chatDao.deleteChat(chatId)
-                        true
-                    }
-                },
-                afterDelete = {
-                    conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
-                    context.currentChatIdDataStore.edit { preferences ->
-                        // 在同一次DataStore edit中比较，避免旧读取清掉新聊天选择。
-                        if (preferences[PreferencesKeys.CURRENT_CHAT_ID] == chatId) {
-                            preferences.remove(PreferencesKeys.CURRENT_CHAT_ID)
-                        }
+        com.kiyori.data.agent.subagentTreeMutationMutex.withLock {
+            chatMutex(chatId).withLock {
+                val sessionDao = database.subagentSessionDao()
+                val self = sessionDao.getByChildChatId(chatId)
+                val rootId = self?.rootChatId ?: chatId
+                val descendantIds = com.kiyori.data.agent.collectDescendantSubagentIds(
+                    chatId,
+                    sessionDao.getByRootChatId(rootId),
+                )
+                val preflightIds = listOf(chatId) + descendantIds
+                var locked = false
+                for (id in preflightIds) {
+                    val row = chatDao.getChatById(id)
+                    if (row == null && id == chatId) return@withLock false
+                    if (row?.locked == true) {
+                        locked = true
+                        break
                     }
                 }
+                if (locked) return@withLock false
+                if (descendantIds.isNotEmpty()) {
+                    onBeforeCascadeDeleteSubagents?.invoke(chatId, descendantIds)
+                }
+                var payloadHashes: List<String> = emptyList()
+                val deletedIds = mutableListOf<String>()
+                completeChatDeletion(
+                    delete = {
+                        database.withTransaction {
+                            // 锁定检查、后代快照与删除必须同一事务提交，不能留下无根隐藏会话。
+                            val chat = chatDao.getChatById(chatId)
+                            if (chat == null || chat.locked) return@withTransaction false
+                            val latestSelf = sessionDao.getByChildChatId(chatId)
+                            val latestRootId = latestSelf?.rootChatId ?: chatId
+                            val freshDescendants = com.kiyori.data.agent.collectDescendantSubagentIds(
+                                chatId,
+                                sessionDao.getByRootChatId(latestRootId),
+                            )
+                            for (id in listOf(chatId) + freshDescendants) {
+                                if (chatDao.getChatById(id)?.locked == true) return@withTransaction false
+                            }
+                            val hashes = mutableListOf<String>()
+                            for (descId in freshDescendants.asReversed()) {
+                                val child = chatDao.getChatById(descId) ?: continue
+                                hashes += conversationAuditRepository.getPayloadHashesForChat(descId)
+                                chatDao.deleteChat(descId)
+                                deletedIds += descId
+                            }
+                            hashes += conversationAuditRepository.getPayloadHashesForChat(chatId)
+                            chatDao.deleteChat(chatId)
+                            deletedIds += chatId
+                            payloadHashes = hashes.distinct()
+                            true
+                        }
+                    },
+                    afterDelete = {
+                        conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
+                        val deletedSet = deletedIds.toSet()
+                        context.currentChatIdDataStore.edit { preferences ->
+                            if (preferences[PreferencesKeys.CURRENT_CHAT_ID] in deletedSet) {
+                                preferences.remove(PreferencesKeys.CURRENT_CHAT_ID)
+                            }
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    /**
+     * 原子创建子智能体托管对话与谱系记录，不切换当前前台活跃对话。
+     */
+    suspend fun createSubagentChat(
+        parentChatId: String,
+        rootChatId: String,
+        depth: Int,
+        taskLabel: String,
+        agentName: String? = null,
+        mode: com.kiyori.data.agent.SubagentMode = com.kiyori.data.agent.SubagentMode.ONE_SHOT,
+        spawnType: com.kiyori.data.agent.SubagentSpawnType = com.kiyori.data.agent.SubagentSpawnType.FRESH,
+        readOnlyTools: Boolean = false,
+        assignedModelConfigId: String? = null,
+        assignedModelIndex: Int? = null,
+        assignedModelLabel: String? = null,
+        forkMessages: List<ChatMessage> = emptyList(),
+        forkFromMessageTimestamp: Long? = null,
+    ): com.kiyori.data.agent.SubagentSessionEntity = withContext(Dispatchers.IO) {
+        com.kiyori.data.agent.subagentTreeMutationMutex.withLock {
+            chatMutex(parentChatId).withLock {
+                database.withTransaction {
+        val parentChat = chatDao.getChatById(parentChatId)
+            ?: throw IllegalArgumentException("Parent chat not found: $parentChatId")
+        if (rootChatId != parentChatId && chatDao.getChatById(rootChatId) == null) {
+            throw IllegalArgumentException("Root chat not found: $rootChatId")
+        }
+        val now = System.currentTimeMillis()
+        val childChatId = java.util.UUID.randomUUID().toString()
+        val cleanTaskLabel = taskLabel.trim().take(com.kiyori.data.agent.SUBAGENT_TASK_LABEL_LIMIT)
+            .ifBlank { "子智能体任务" }
+        val childChat = ChatEntity(
+            id = childChatId,
+            title = cleanTaskLabel,
+            createdAt = now,
+            updatedAt = now,
+            displayOrder = -now,
+            workspace = parentChat.workspace,
+            workspaceEnv = parentChat.workspaceEnv,
+            characterCardName = parentChat.characterCardName,
+            characterGroupId = parentChat.characterGroupId,
+            planModeEnabled = false,
+            subagentModeEnabled = parentChat.subagentModeEnabled,
+            isSubagent = true,
+        )
+        val sessionEntity = com.kiyori.data.agent.SubagentSessionEntity(
+            childChatId = childChatId,
+            parentChatId = parentChatId,
+            rootChatId = rootChatId,
+            depth = depth,
+            mode = mode.wire,
+            spawnType = spawnType.wire,
+            taskLabel = cleanTaskLabel,
+            agentName = agentName?.trim()?.take(com.kiyori.data.agent.SUBAGENT_NAME_LIMIT)?.takeIf { it.isNotEmpty() },
+            status = com.kiyori.data.agent.SubagentRunStatus.IDLE.wire,
+            readOnlyTools = readOnlyTools,
+            assignedModelConfigId = assignedModelConfigId,
+            assignedModelIndex = assignedModelIndex,
+            assignedModelLabel = assignedModelLabel,
+            forkFromMessageTimestamp = forkFromMessageTimestamp,
+            createdAt = now,
+            updatedAt = now,
+        )
+        conversationAuditRepository.mutateAndAppendEvent(
+            ConversationAuditEventRequest(
+                chatId = childChatId,
+                category = "SESSION",
+                eventType = if (spawnType == com.kiyori.data.agent.SubagentSpawnType.FORK) {
+                    "SUBAGENT_FORKED"
+                } else {
+                    "SUBAGENT_CREATED"
+                },
+                actor = "KIYORI",
+                summary = "子智能体已创建：$cleanTaskLabel (parent=$parentChatId, depth=$depth)",
+                occurredAt = now,
             )
+        ) {
+            chatDao.insertChat(childChat)
+            database.subagentSessionDao().upsert(sessionEntity)
+            if (forkMessages.isNotEmpty()) {
+                val baseTs = now - forkMessages.size.toLong()
+                forkMessages.forEachIndexed { index, msg ->
+                    val ts = (msg.timestamp.takeIf { it > 0L } ?: (baseTs + index))
+                    messageDao.insertMessage(
+                        MessageEntity.fromChatMessage(
+                            chatId = childChatId,
+                            // Fork 是自包含的扁平历史快照：归一化变体元数据，避免引用未复制的父变体行。
+                            message = msg.copy(
+                                timestamp = ts,
+                                contentStream = null,
+                                selectedVariantIndex = 0,
+                                variantCount = 1,
+                                isVariantPreview = false,
+                            ),
+                            orderIndex = index,
+                        )
+                    )
+                }
+            }
+        }
+        sessionEntity
+                }
+            }
         }
     }
 
@@ -2679,6 +2916,15 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     .getLastPlanModeEnabled()
             }.getOrDefault(false)
 
+        val inheritedSubagentMode = sourcePlanChatId
+            ?.takeIf { it.isNotBlank() }
+            ?.let { chatDao.getChatById(it)?.subagentModeEnabled }
+            ?: runCatching {
+                com.ai.assistance.operit.data.preferences.ApiPreferences
+                    .getInstance(context.applicationContext)
+                    .getLastSubagentModeEnabled()
+            }.getOrDefault(false)
+
         // 项目下新建对话自动派生项目主目录为当前活动目录与运行环境，消除二次选择。
         val initialProjectPrimaryFolder = projectId?.let { pid ->
             database.agentProjectDao().getFolders(pid).firstOrNull()?.path
@@ -2699,6 +2945,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 characterCardName = characterCardName, // 使用传入的角色卡名称，如果为null则不绑定
                 characterGroupId = characterGroupId, // 绑定群组角色卡ID（可选）
                 planModeEnabled = inheritedPlanMode,
+                subagentModeEnabled = inheritedSubagentMode,
             )
 
         val chatEntity = ChatEntity.fromChatHistory(newHistory)
@@ -2990,11 +3237,13 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         group = parentChat.group,
                         workspace = parentChat.workspace,
                         workspaceEnv = parentChat.workspaceEnv,
-                        parentChatId = parentChatId,
+                        parentChatId = parentChatId.takeUnless { parentChat.isSubagent },
                         characterCardName = parentChat.characterCardName,
                         characterGroupId = parentChat.characterGroupId,
                         locked = false,
                         pinned = false,
+                        planModeEnabled = parentChat.planModeEnabled,
+                        subagentModeEnabled = parentChat.subagentModeEnabled,
                     )
 
                 chatDao.insertChat(branchEntity)
@@ -3182,7 +3431,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         characterCardName = entity.characterCardName,
                         characterGroupId = entity.characterGroupId,
                         locked = entity.locked,
-                        pinned = entity.pinned
+                        pinned = entity.pinned,
+                        planModeEnabled = entity.planModeEnabled,
+                        subagentModeEnabled = entity.subagentModeEnabled,
+                        isSubagent = entity.isSubagent,
                     )
                 }
             } catch (e: Exception) {
@@ -3238,7 +3490,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     characterCardName = entity.characterCardName,
                     characterGroupId = entity.characterGroupId,
                     locked = entity.locked,
-                    pinned = entity.pinned
+                    pinned = entity.pinned,
+                    planModeEnabled = entity.planModeEnabled,
+                    subagentModeEnabled = entity.subagentModeEnabled,
+                    isSubagent = entity.isSubagent,
                 )
             }
         }
@@ -4144,29 +4399,54 @@ class ChatHistoryManager private constructor(private val context: Context) {
         return withContext(Dispatchers.IO) {
             try {
                 val currentChatId = currentChatIdFlow.first()
-                val currentChat = currentChatId?.let { chatDao.getChatById(it) }
-
-                val deletedCount = if (sourceCharacterCardName == null) {
-                    chatDao.deleteUnlockedUnboundChats()
-                } else {
-                    chatDao.deleteUnlockedChatsByCharacterCardName(sourceCharacterCardName)
-                }
-                if (deletedCount > 0) {
-                    conversationAuditRepository.cleanupUnreferencedPayloads()
-                }
-
-                val currentChatShouldBeCleared =
-                    currentChat != null &&
-                        !currentChat.locked &&
-                        (
-                            if (sourceCharacterCardName == null) {
-                                currentChat.characterCardName == null && currentChat.characterGroupId == null
-                            } else {
-                                currentChat.characterCardName == sourceCharacterCardName
-                            }
+                val deletedIds = mutableSetOf<String>()
+                com.kiyori.data.agent.subagentTreeMutationMutex.withLock {
+                    val sessionDao = database.subagentSessionDao()
+                    fun matches(chat: ChatEntity): Boolean {
+                        if (chat.isSubagent || chat.locked) return false
+                        return if (sourceCharacterCardName == null) {
+                            chat.characterCardName == null && chat.characterGroupId == null
+                        } else {
+                            chat.characterCardName == sourceCharacterCardName
+                        }
+                    }
+                    val candidates = chatDao.getAllChatsDirectly().filter(::matches)
+                    for (chat in candidates) {
+                        val rootId = sessionDao.getByChildChatId(chat.id)?.rootChatId ?: chat.id
+                        val descendants = com.kiyori.data.agent.collectDescendantSubagentIds(
+                            chat.id,
+                            sessionDao.getByRootChatId(rootId),
                         )
+                        if (descendants.isNotEmpty() && descendants.none { chatDao.getChatById(it)?.locked == true }) {
+                            onBeforeCascadeDeleteSubagents?.invoke(chat.id, descendants)
+                        }
+                    }
+                    val payloadHashes = mutableSetOf<String>()
+                    database.withTransaction {
+                        for (chat in chatDao.getAllChatsDirectly().filter(::matches)) {
+                            val rootId = sessionDao.getByChildChatId(chat.id)?.rootChatId ?: chat.id
+                            val descendants = com.kiyori.data.agent.collectDescendantSubagentIds(
+                                chat.id,
+                                sessionDao.getByRootChatId(rootId),
+                            )
+                            if (descendants.any { chatDao.getChatById(it)?.locked == true }) continue
+                            for (descId in descendants.asReversed()) {
+                                if (chatDao.getChatById(descId) == null) continue
+                                payloadHashes += conversationAuditRepository.getPayloadHashesForChat(descId)
+                                chatDao.deleteChat(descId)
+                                deletedIds += descId
+                            }
+                            payloadHashes += conversationAuditRepository.getPayloadHashesForChat(chat.id)
+                            chatDao.deleteChat(chat.id)
+                            deletedIds += chat.id
+                        }
+                    }
+                    if (deletedIds.isNotEmpty()) {
+                        conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
+                    }
+                }
 
-                if (currentChatShouldBeCleared) {
+                if (currentChatId != null && currentChatId in deletedIds) {
                     context.currentChatIdDataStore.edit { preferences ->
                         preferences.remove(PreferencesKeys.CURRENT_CHAT_ID)
                     }
@@ -4174,9 +4454,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
                 AppLogger.d(
                     TAG,
-                    "删除缺失角色卡残留对话: ${sourceCharacterCardName ?: "未绑定"}, 删除 $deletedCount 条"
+                    "删除缺失角色卡残留对话: ${sourceCharacterCardName ?: "未绑定"}, 删除 ${deletedIds.size} 条"
                 )
-                deletedCount
+                deletedIds.size
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 AppLogger.e(TAG, "删除缺失角色卡残留对话失败: ${sourceCharacterCardName ?: "未绑定"}", e)

@@ -11208,6 +11208,46 @@
       "count": 1,
       "reviewed": "2026-12-11",
       "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/part/CustomXmlRenderer.kt",
+      "import": "com.kiyori.feature.chat.components.SubagentToolResultCard",
+      "count": 1,
+      "reviewed": "2026-12-16",
+      "reason": "子智能体委派工具结果卡片复用同领域共享 Compose 组件，只消费回调与仓库投影。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationWorkbench.kt",
+      "import": "com.kiyori.feature.chat.components.SubagentLineageDrawer",
+      "count": 1,
+      "reviewed": "2026-12-16",
+      "reason": "对话详情工作台挂载同领域共享的子智能体谱系抽屉。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationWorkbench.kt",
+      "import": "com.kiyori.feature.chat.components.SubagentSettingsDrawer",
+      "count": 1,
+      "reviewed": "2026-12-16",
+      "reason": "对话详情工作台复用同领域子智能体设置抽屉，设置仍归 ApiPreferences。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/screens/AIChatScreen.kt",
+      "import": "com.kiyori.feature.chat.components.SubagentReadOnlyBottomBar",
+      "count": 1,
+      "reviewed": "2026-12-16",
+      "reason": "AI 对话页在一次性子智能体终态挂载共享只读底板。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt",
+      "import": "com.kiyori.feature.chat.components.SubagentSettingsDrawer",
+      "count": 1,
+      "reviewed": "2026-12-16",
+      "reason": "上下文与总结设置页复用子智能体设置抽屉，不新增第二份配置状态。"
     }
   ]
 }

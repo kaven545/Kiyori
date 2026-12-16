@@ -39,7 +39,9 @@ data class ChatEntity(
         val pinned: Boolean = false,
         @androidx.room.ColumnInfo(defaultValue = "0") val archived: Boolean = false,
         val archivedAt: Long? = null,
-        @androidx.room.ColumnInfo(defaultValue = "0") val planModeEnabled: Boolean = false
+        @androidx.room.ColumnInfo(defaultValue = "0") val planModeEnabled: Boolean = false,
+        @androidx.room.ColumnInfo(defaultValue = "0") val subagentModeEnabled: Boolean = false,
+        @androidx.room.ColumnInfo(defaultValue = "0") val isSubagent: Boolean = false
 ) {
     /** 转换为ChatHistory对象（供UI层使用） */
     fun toChatHistory(messages: List<ChatMessage>): ChatHistory {
@@ -83,7 +85,9 @@ data class ChatEntity(
                 pinned = pinned,
                 archived = archived,
                 archivedAt = archivedAt,
-                planModeEnabled = planModeEnabled
+                planModeEnabled = planModeEnabled,
+                subagentModeEnabled = subagentModeEnabled,
+                isSubagent = isSubagent
         )
     }
 
@@ -135,7 +139,9 @@ data class ChatEntity(
                     pinned = chatHistory.pinned,
                     archived = chatHistory.archived,
                     archivedAt = chatHistory.archivedAt,
-                    planModeEnabled = chatHistory.planModeEnabled
+                    planModeEnabled = chatHistory.planModeEnabled,
+                    subagentModeEnabled = chatHistory.subagentModeEnabled,
+                    isSubagent = chatHistory.isSubagent
             )
         }
     }

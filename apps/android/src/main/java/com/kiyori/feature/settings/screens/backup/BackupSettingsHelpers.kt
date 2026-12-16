@@ -106,7 +106,7 @@ internal suspend fun exportModelConfigsToBackupFile(modelConfigManager: ModelCon
 internal suspend fun deleteAllChatHistories(context: Context): DeleteAllChatsResult =
     withContext(Dispatchers.IO) {
         val chatHistoryManager = ChatHistoryManager.getInstance(context)
-        val chatHistories = chatHistoryManager.chatHistoriesFlow.first()
+        val chatHistories = chatHistoryManager.chatHistoriesFlow.first().filterNot { it.isSubagent }
         var deletedCount = 0
         var skippedLockedCount = 0
 

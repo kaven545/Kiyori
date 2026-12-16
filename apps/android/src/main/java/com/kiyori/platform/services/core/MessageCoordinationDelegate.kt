@@ -404,7 +404,8 @@ class MessageCoordinationDelegate(
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
-        turnOptions: ChatTurnOptions = ChatTurnOptions()
+        turnOptions: ChatTurnOptions = ChatTurnOptions(),
+        allowBackgroundSummary: Boolean = false,
     ): kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult> {
         val deferred = kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>()
         if (chatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
@@ -427,6 +428,7 @@ class MessageCoordinationDelegate(
                         chatModelConfigIdOverride = chatModelConfigIdOverride,
                         chatModelIndexOverride = chatModelIndexOverride,
                         turnOptions = turnOptions,
+                        allowBackgroundSummary = allowBackgroundSummary,
                         submissionDeferred = deferred
                     )
                 }
@@ -444,6 +446,7 @@ class MessageCoordinationDelegate(
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     turnOptions = turnOptions,
+                    allowBackgroundSummary = allowBackgroundSummary,
                     submissionDeferred = deferred
                 )
             }
@@ -722,6 +725,7 @@ class MessageCoordinationDelegate(
         memorySpaceIdOverride: String? = null,
         suppressUserMessageInHistory: Boolean = false,
         forceDisableSummary: Boolean = false,
+        allowBackgroundSummary: Boolean = false,
         enableGroupOrchestration: Boolean = true,
         isGroupOrchestrationTurn: Boolean = false,
         groupParticipantNamesText: String? = null,
@@ -974,7 +978,7 @@ class MessageCoordinationDelegate(
                 replyToMessage = replyForSend,
                 isAutoContinuation = isAutoContinuation,
                 enableSummary = !forceDisableSummary &&
-                    !isBackgroundSend && chatContextSettings.enableSummary,
+                    (!isBackgroundSend || allowBackgroundSummary) && chatContextSettings.enableSummary,
                 chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                 chatModelIndexOverride = resolvedChatModelIndexOverride,
                 memorySpaceIdOverride = resolvedMemorySpaceIdOverride,

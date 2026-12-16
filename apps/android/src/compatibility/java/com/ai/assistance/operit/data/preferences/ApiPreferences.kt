@@ -182,6 +182,13 @@ class ApiPreferences private constructor(private val context: Context) {
         // Key for remembering last conversation's Plan Mode state
         val LAST_PLAN_MODE_ENABLED = booleanPreferencesKey("last_plan_mode_enabled")
 
+        // Keys for Subagent Mode engine settings & inheritance
+        val LAST_SUBAGENT_MODE_ENABLED = booleanPreferencesKey("last_subagent_mode_enabled")
+        val SUBAGENT_MAX_DEPTH = intPreferencesKey("subagent_max_depth")
+        val SUBAGENT_MAX_CONCURRENT = intPreferencesKey("subagent_max_concurrent")
+        val SUBAGENT_MODEL_SELECTION_ENABLED = booleanPreferencesKey("subagent_model_selection_enabled")
+        val SUBAGENT_ALLOWED_MODELS_JSON = stringPreferencesKey("subagent_allowed_models_json")
+
         // Key for per-tool prompt visibility
         val TOOL_PROMPT_VISIBILITY_JSON = stringPreferencesKey("tool_prompt_visibility_json")
 
@@ -234,6 +241,14 @@ class ApiPreferences private constructor(private val context: Context) {
         // Default value for Tools Enable/Disable
         const val DEFAULT_ENABLE_TOOLS = true
         const val DEFAULT_LAST_PLAN_MODE_ENABLED = false
+        const val DEFAULT_LAST_SUBAGENT_MODE_ENABLED = false
+        const val MIN_SUBAGENT_MAX_DEPTH = 1
+        const val MAX_SUBAGENT_MAX_DEPTH = 4
+        const val DEFAULT_SUBAGENT_MAX_DEPTH = 2
+        const val MIN_SUBAGENT_MAX_CONCURRENT = 1
+        const val MAX_SUBAGENT_MAX_CONCURRENT = 6
+        const val DEFAULT_SUBAGENT_MAX_CONCURRENT = 3
+        const val DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED = false
 
         // Default value for Disable Stream Output (default false, meaning stream is enabled by default)
         const val DEFAULT_DISABLE_STREAM_OUTPUT = false
@@ -1308,6 +1323,145 @@ class ApiPreferences private constructor(private val context: Context) {
         context.apiDataStore.edit { preferences ->
             preferences[LAST_PLAN_MODE_ENABLED] = enabled
         }
+    }
+
+    val subagentMaxDepthFlow: Flow<Int> = context.apiDataStore.data.map { preferences ->
+        (preferences[SUBAGENT_MAX_DEPTH] ?: DEFAULT_SUBAGENT_MAX_DEPTH)
+            .coerceIn(MIN_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_DEPTH)
+    }
+
+    val subagentMaxConcurrentFlow: Flow<Int> = context.apiDataStore.data.map { preferences ->
+        (preferences[SUBAGENT_MAX_CONCURRENT] ?: DEFAULT_SUBAGENT_MAX_CONCURRENT)
+            .coerceIn(MIN_SUBAGENT_MAX_CONCURRENT, MAX_SUBAGENT_MAX_CONCURRENT)
+    }
+
+    val subagentModelSelectionEnabledFlow: Flow<Boolean> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_MODEL_SELECTION_ENABLED] ?: DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED
+    }
+
+    val subagentAllowedModelsJsonFlow: Flow<String> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_ALLOWED_MODELS_JSON] ?: "[]"
+    }
+
+    suspend fun getLastSubagentModeEnabled(): Boolean {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[LAST_SUBAGENT_MODE_ENABLED] ?: DEFAULT_LAST_SUBAGENT_MODE_ENABLED
+    }
+
+    suspend fun saveLastSubagentModeEnabled(enabled: Boolean) {
+        context.apiDataStore.edit { preferences ->
+            preferences[LAST_SUBAGENT_MODE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun getSubagentMaxDepth(): Int {
+        val preferences = context.apiDataStore.data.first()
+        return (preferences[SUBAGENT_MAX_DEPTH] ?: DEFAULT_SUBAGENT_MAX_DEPTH)
+            .coerceIn(MIN_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_DEPTH)
+    }
+
+    suspend fun saveSubagentMaxDepth(depth: Int) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_MAX_DEPTH] = depth.coerceIn(MIN_SUBAGENT_MAX_DEPTH, MAX_SUBAGENT_MAX_DEPTH)
+        }
+    }
+
+    suspend fun getSubagentMaxConcurrent(): Int {
+        val preferences = context.apiDataStore.data.first()
+        return (preferences[SUBAGENT_MAX_CONCURRENT] ?: DEFAULT_SUBAGENT_MAX_CONCURRENT)
+            .coerceIn(MIN_SUBAGENT_MAX_CONCURRENT, MAX_SUBAGENT_MAX_CONCURRENT)
+    }
+
+    suspend fun saveSubagentMaxConcurrent(maxConcurrent: Int) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_MAX_CONCURRENT] =
+                maxConcurrent.coerceIn(MIN_SUBAGENT_MAX_CONCURRENT, MAX_SUBAGENT_MAX_CONCURRENT)
+        }
+    }
+
+    suspend fun isSubagentModelSelectionEnabled(): Boolean {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_MODEL_SELECTION_ENABLED] ?: DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED
+    }
+
+    suspend fun getSubagentAllowedModelsJson(): String {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_ALLOWED_MODELS_JSON] ?: "[]"
+    }
+
+    suspend fun saveSubagentModelSelection(enabled: Boolean, allowedModelsJson: String? = null) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_MODEL_SELECTION_ENABLED] = enabled
+            if (allowedModelsJson != null) {
+                preferences[SUBAGENT_ALLOWED_MODELS_JSON] = allowedModelsJson
+            }
+        }
+    }
+
+    suspend fun saveSubagentAllowedModelsJson(allowedModelsJson: String) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_ALLOWED_MODELS_JSON] = allowedModelsJson
+        }
+    }
+
+    suspend fun setSubagentModelSelectionEnabled(
+        enabled: Boolean,
+        validRouteKeys: Set<String>,
+    ): com.kiyori.data.agent.SubagentModelSelectionResult {
+        var result = com.kiyori.data.agent.SubagentModelSelectionResult.UNCHANGED
+        context.apiDataStore.edit { preferences ->
+            val state = com.kiyori.data.agent.SubagentModelSelectionState(
+                enabled = preferences[SUBAGENT_MODEL_SELECTION_ENABLED]
+                    ?: DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED,
+                routes = com.kiyori.data.agent.SubagentModelRoute.parseList(
+                    preferences[SUBAGENT_ALLOWED_MODELS_JSON]
+                ),
+            )
+            val (next, outcome) = com.kiyori.data.agent.applySubagentModelToggle(
+                state = state,
+                enabled = enabled,
+                validRouteKeys = validRouteKeys,
+            )
+            result = outcome
+            if (next != state) {
+                preferences[SUBAGENT_MODEL_SELECTION_ENABLED] = next.enabled
+                preferences[SUBAGENT_ALLOWED_MODELS_JSON] =
+                    com.kiyori.data.agent.SubagentModelRoute.serializeList(next.routes)
+            }
+        }
+        return result
+    }
+
+    suspend fun setSubagentModelRouteSelected(
+        route: com.kiyori.data.agent.SubagentModelRoute,
+        selected: Boolean,
+        validRouteKeys: Set<String>,
+        enableAfterSelect: Boolean,
+    ): com.kiyori.data.agent.SubagentModelSelectionResult {
+        var result = com.kiyori.data.agent.SubagentModelSelectionResult.UNCHANGED
+        context.apiDataStore.edit { preferences ->
+            val state = com.kiyori.data.agent.SubagentModelSelectionState(
+                enabled = preferences[SUBAGENT_MODEL_SELECTION_ENABLED]
+                    ?: DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED,
+                routes = com.kiyori.data.agent.SubagentModelRoute.parseList(
+                    preferences[SUBAGENT_ALLOWED_MODELS_JSON]
+                ),
+            )
+            val (next, outcome) = com.kiyori.data.agent.applySubagentModelRouteSelection(
+                state = state,
+                route = route,
+                selected = selected,
+                validRouteKeys = validRouteKeys,
+                enableAfterSelect = enableAfterSelect,
+            )
+            result = outcome
+            if (next != state) {
+                preferences[SUBAGENT_MODEL_SELECTION_ENABLED] = next.enabled
+                preferences[SUBAGENT_ALLOWED_MODELS_JSON] =
+                    com.kiyori.data.agent.SubagentModelRoute.serializeList(next.routes)
+            }
+        }
+        return result
     }
 
     suspend fun resetHistoryRetentionSettings() {

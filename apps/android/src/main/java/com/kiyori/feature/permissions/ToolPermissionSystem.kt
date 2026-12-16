@@ -65,11 +65,17 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         // Default permission setting
         private val DEFAULT_MASTER_SWITCH = PermissionLevel.ASK.name
 
-        // 仅读写当前对话自身计划元数据的内置工具：未显式覆盖时默认放行，仍遵守显式 ASK/FORBID 规则。
+        // 仅读写当前对话自身计划与子智能体编排元数据的内置工具：未显式覆盖时默认放行，仍遵守显式 ASK/FORBID 规则。
         private val DEFAULT_ALLOW_INTERNAL_TOOLS = setOf(
             "manage_conversation_plan",
+            "spawn_subagent",
+            "fork_subagent",
+            "message_subagent",
+            "check_subagent",
+            "interrupt_subagent",
+            "list_subagent_models",
         )
-        
+
         @Volatile
         private var INSTANCE: ToolPermissionSystem? = null
         
@@ -232,7 +238,30 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         
         return when (permissionLevel) {
             PermissionLevel.ALLOW -> true
-            PermissionLevel.ASK -> requestPermission(tool)
+            PermissionLevel.ASK -> {
+                val bgDecision = com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
+                    .backgroundApprovalHandler
+                    ?.invoke(tool, getOperationDescription(tool))
+                if (bgDecision != null) {
+                    return when (bgDecision) {
+                        com.kiyori.runtime.extensions.plugins.subagent.SubagentApprovalDecision.ALLOW -> true
+                        com.kiyori.runtime.extensions.plugins.subagent.SubagentApprovalDecision.ALWAYS_ALLOW -> {
+                            withContext(NonCancellable) {
+                                try {
+                                    saveToolPermission(tool.name, PermissionLevel.ALLOW)
+                                } catch (error: kotlinx.coroutines.CancellationException) {
+                                    AppLogger.w(TAG, "保存工具永久授权被取消: ${tool.name}", error)
+                                } catch (error: Exception) {
+                                    AppLogger.e(TAG, "保存工具永久授权失败: ${tool.name}", error)
+                                }
+                            }
+                            true
+                        }
+                        com.kiyori.runtime.extensions.plugins.subagent.SubagentApprovalDecision.DENY -> false
+                    }
+                }
+                requestPermission(tool)
+            }
             PermissionLevel.FORBID -> false
         }
     }

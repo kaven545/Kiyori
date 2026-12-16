@@ -577,7 +577,7 @@ class StandardChatManagerTool(private val context: Context) {
 
             val targetIndex = index ?: 0
             val chatHistoryManager = ChatHistoryManager.getInstance(appContext)
-            val chatHistories = chatHistoryManager.chatHistoriesFlow.first()
+            val chatHistories = chatHistoryManager.chatHistoriesFlow.first().filterNot { it.isSubagent }
             val currentChatId = chatHistoryManager.currentChatIdFlow.first()
             val messageCounts = chatHistoryManager.getMessageCountsByChatId()
 
@@ -700,7 +700,7 @@ class StandardChatManagerTool(private val context: Context) {
             }
 
             val chatHistoryManager = ChatHistoryManager.getInstance(appContext)
-            val chat = chatHistoryManager.chatHistoriesFlow.first().find { it.id == chatId }
+            val chat = chatHistoryManager.chatHistoriesFlow.first().find { it.id == chatId && !it.isSubagent }
             if (chat == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -1190,7 +1190,7 @@ class StandardChatManagerTool(private val context: Context) {
     suspend fun listChats(tool: AITool): ToolResult {
         return try {
             val chatHistoryManager = ChatHistoryManager.getInstance(appContext)
-            val chatHistories = chatHistoryManager.chatHistoriesFlow.first()
+            val chatHistories = chatHistoryManager.chatHistoriesFlow.first().filterNot { it.isSubagent }
             val currentChatId = chatHistoryManager.currentChatIdFlow.first()
             val messageCounts = chatHistoryManager.getMessageCountsByChatId()
 

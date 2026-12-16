@@ -478,6 +478,10 @@ object ToolExecutionManager {
                 sourceName.isBlank() || roleCardToolAccess.isExternalSourceAllowed(sourceName)
             }
 
+            // 子智能体编排工具随模式开关独立门禁，不在角色卡自定义工具清单中重复维护；
+            // 子会话实际执行的其它工具仍完整经过角色卡、权限与只读约束。
+            toolName in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.ALL -> true
+
             else -> roleCardToolAccess.isBuiltinToolAllowed(toolName)
         }
     }
@@ -832,6 +836,35 @@ object ToolExecutionManager {
                 resolvedTarget.tool
             }
 
+        val callerChatId = currentToolRuntimeContext()?.callerChatId
+        if (!callerChatId.isNullOrBlank() &&
+            permissionTool.name !in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.READ_ONLY_ALLOWED_TOOLS
+        ) {
+            val readOnlyBlocked = runCatching {
+                val ctx = com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.currentAppContext()
+                    ?: error("Subagent runtime context unavailable for read-only policy check")
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(ctx)
+                    .isReadOnlyRestricted(callerChatId)
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                // 只读约束是安全边界；无法读取持久化策略时拒绝而不是放行。
+                true
+            }
+            if (readOnlyBlocked) {
+                val reason = "This subagent is restricted to read-only tools; '${permissionTool.name}' is not permitted."
+                observed(permissionTool, false, reason)
+                return Pair(
+                    false,
+                    ToolResult(
+                        toolName = resolvedTarget.displayName,
+                        success = false,
+                        result = StringResultData(""),
+                        error = reason,
+                    ),
+                )
+            }
+        }
+
         if (toolExposureMode == ToolExposureMode.CLI &&
             (invocation.tool.name == CliToolModeSupport.SEARCH_TOOL_NAME ||
                 invocation.tool.name == CliToolModeSupport.PROXY_TOOL_NAME)
@@ -1088,7 +1121,11 @@ object ToolExecutionManager {
             val interceptionTool = resolveToolTarget(invocation.tool).tool
             when (val interception = toolHandler.checkToolInterception(interceptionTool)) {
                 AIToolHookDecision.Allow -> {
-                    val (hasPermission, errorResult) = checkToolPermission(toolHandler, invocation, toolExposureMode)
+                    // 权限检查也属于该次工具调用：必须在 callerChatId 上下文中运行，
+                    // 这样只读门禁与后台审批路由读取的是本回合真实对话，而不是空的 ThreadLocal。
+                    val (hasPermission, errorResult) = withToolRuntimeContext(toolRuntimeContext) {
+                        checkToolPermission(toolHandler, invocation, toolExposureMode)
+                    }
                     recordAuthorization(index, hasPermission)
                     if (hasPermission) {
                         permittedInvocations.add(IndexedValue(index, invocation))
@@ -1168,10 +1205,11 @@ object ToolExecutionManager {
         }
 
 
-        // 4. 按模型调用顺序分波次：连续只读工具并行，遇到有副作用的串行工具先等待前序波次完成，
-        // 避免 read_file(A)+edit_file(A) 同批竞争，同时保持同一批串行工具的顺序。
+        // 4. 按模型调用顺序分波次：连续只读工具或子智能体编排工具并行（子智能体并发度由协调器动态闸门限流），
+        // 遇到有副作用的串行工具先等待前序波次完成，避免 read_file(A)+edit_file(A) 同批竞争，同时保持同一批串行工具顺序。
         val executionWaves = planToolExecutionWaves(injectedInvocations) { indexed ->
-            indexed.value.tool.name in parallelReadTools
+            val name = indexed.value.tool.name
+            name in parallelReadTools || name in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.PARALLEL_ORCHESTRATION
         }
 
         // 5. 逐波次执行；每波结束（含并行 awaitAll）后才会启动后续调用。
@@ -1182,9 +1220,37 @@ object ToolExecutionManager {
                 val result = executeAdmitted(index, invocation)
                 publication.complete(index, result)
             } else if (wave.parallel.isNotEmpty()) {
-                runReadWave(wave.parallel) { (index, invocation) ->
-                    val result = executeAdmitted(index, invocation)
-                    publication.complete(index, result)
+                val hasSubagentCalls = wave.parallel.any {
+                    it.value.tool.name in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.PARALLEL_ORCHESTRATION
+                }
+                if (hasSubagentCalls) {
+                    coroutineScope {
+                        val orchestrationCalls = wave.parallel.filter {
+                            it.value.tool.name in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.PARALLEL_ORCHESTRATION
+                        }
+                        val readCalls = wave.parallel.filter {
+                            it.value.tool.name !in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.PARALLEL_ORCHESTRATION
+                        }
+                        val orchestrationJobs = orchestrationCalls.map { (index, invocation) ->
+                            async {
+                                val result = executeAdmitted(index, invocation)
+                                publication.complete(index, result)
+                            }
+                        }
+                        // 混合波次中的本地只读工具仍受限最多 4 路，不被编排调用放开资源预算。
+                        if (readCalls.isNotEmpty()) {
+                            runReadWave(readCalls) { (index, invocation) ->
+                                val result = executeAdmitted(index, invocation)
+                                publication.complete(index, result)
+                            }
+                        }
+                        orchestrationJobs.awaitAll()
+                    }
+                } else {
+                    runReadWave(wave.parallel) { (index, invocation) ->
+                        val result = executeAdmitted(index, invocation)
+                        publication.complete(index, result)
+                    }
                 }
             }
         }

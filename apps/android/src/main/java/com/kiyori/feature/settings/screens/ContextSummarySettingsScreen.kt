@@ -3,6 +3,7 @@
 package com.kiyori.feature.settings.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
@@ -355,6 +357,8 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
 
                 Spacer(modifier = Modifier.size(12.dp))
                 ChatRequestLimitSection(apiPreferences, componentBackgroundColor, snackbarHostState)
+                Spacer(modifier = Modifier.size(12.dp))
+                SubagentEngineSettingsEntrySection(apiPreferences, componentBackgroundColor)
                 Spacer(modifier = Modifier.size(12.dp))
                 RenderHistoryRetentionSection(
                     componentBackgroundColor = componentBackgroundColor,
@@ -971,6 +975,59 @@ private fun ChatRequestLimitSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SubagentEngineSettingsEntrySection(
+    preferences: ApiPreferences,
+    backgroundColor: Color,
+) {
+    val maxDepth by preferences.subagentMaxDepthFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_DEPTH,
+    )
+    val maxConcurrent by preferences.subagentMaxConcurrentFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_CONCURRENT,
+    )
+    val modelSelectionEnabled by preferences.subagentModelSelectionEnabledFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED,
+    )
+    var drawerOpen by remember { mutableStateOf(false) }
+
+    SectionTitle("子智能体引擎", Icons.Default.AccountTree)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.small)
+            .background(backgroundColor)
+            .clickable { drawerOpen = true }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "委派深度、并发上限与模型白名单",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = "最大深度 $maxDepth 层 · 最大并发 $maxConcurrent 个 · ${if (modelSelectionEnabled) "允许白名单选模" else "继承父对话模型"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = "配置",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+
+    if (drawerOpen) {
+        com.kiyori.feature.chat.components.SubagentSettingsDrawer(
+            onDismiss = { drawerOpen = false },
+        )
     }
 }
 

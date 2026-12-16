@@ -190,6 +190,7 @@ fun ConversationAuditExportSnapshot.toOperitArchivedChat(
             characterGroupId = chat.characterGroupId,
             locked = chat.locked,
             pinned = chat.pinned,
+            subagentModeEnabled = chat.subagentModeEnabled,
         )
     return OperitArchivedChat.fromChatHistory(
         history = history,

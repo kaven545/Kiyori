@@ -484,6 +484,25 @@ object RoomDatabaseRestoreManager {
             if (identityHash.isNullOrBlank()) {
                 throw IllegalArgumentException("Backup database has missing or blank Room identity_hash")
             }
+            if (version >= 33) {
+                // 同版本 identity_match 不会触发 Room 重建表结构，必须显式触碰新增列/表与谱系外键。
+                if ("subagent_sessions" !in tables) {
+                    throw IllegalArgumentException("Backup database is missing subagent_sessions")
+                }
+                db.rawQuery(
+                    "SELECT subagentModeEnabled, isSubagent FROM chats LIMIT 0",
+                    null,
+                ).use { }
+                db.rawQuery(
+                    "SELECT childChatId, parentChatId, rootChatId, depth, mode, spawnType, taskLabel, status, readOnlyTools, settledDurationMs, activeTurnStartedAt, createdAt, updatedAt FROM subagent_sessions LIMIT 0",
+                    null,
+                ).use { }
+                db.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        throw IllegalArgumentException("Backup database failed foreign_key_check")
+                    }
+                }
+            }
         }
 
         // 第二层：在独立临时副本上用真实 Room + ALL_MIGRATIONS 打开并验证迁移链与编译期 schema 身份匹配，

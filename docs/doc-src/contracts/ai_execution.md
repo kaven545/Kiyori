@@ -564,10 +564,26 @@ AI 对话模型由五个正交实体组成，统一由 `ConversationWorkspaceRep
 - 原生只读计划模式（`NativePlanModePlugin`，持久化于 `chats.planModeEnabled`）取代旧独立 `extensions/plan_mode` 插件：不强制绑定工作区，开启后同时在 `PromptHookRegistry` 与 `ToolExecutionManager` 双重拦截写入/命令执行/设置修改等副作用工具，并原生渲染 `<planask>` 与 `<plantodo>` 交互卡片；用户点击「批准并开始实施」时原子性将计划同步到本对话的 Goal + Tasks 并关闭只读门禁。
 - 聊天页顶栏下方挂载 `ChatPlanProgressCapsule`，按需展示归档提示条、计划模式只读胶囊及目标/任务实时进度条；顶栏最右侧图标严格绑定当前对话，以「工作台 / 变更 / 消息 / 审计」四页签承载项目、工作区、目标、任务、双引擎文件变更审阅（Git 分支/工作树/提交/拉取/推送或工作区快照 Diff + 内置 `CodeEditor` 人工编辑 + 单文件撤销）、消息修订与单行横向筛选的高可视审计诊断。
 
+### 子智能体模式
+
+子智能体是拥有独立消息流、工具账本、统计与工作区的**一等托管对话**，由 `SubagentRuntimeCoordinator`（位于 `com.kiyori.runtime.extensions.plugins.subagent`）统一调度；数据归 `SubagentRepository`（`com.kiyori.data.agent`）所有。模式按对话持久化在 `chats.subagentModeEnabled`，新对话优先继承来源对话或上次开关；`chats.isSubagent` 仅表示该对话是否由父对话托管，**不占用** `chats.parentChatId`（该列仍专属于人工对话分支）。
+
+- **谱系与隔离**：正交表 `subagent_sessions` 记录 `parentChatId`、`rootChatId`、`depth`、模式（`ONE_SHOT` / `CONTINUABLE`）、派生方式（`FRESH` / `FORK`）、模型路由、只读标志、运行状态、累计耗时与审批工具。子对话默认不出现在左抽屉、项目对话列表、删除/归档后的替代选择、WebChat 列表或聊天管理工具中；用户只能经谱系抽屉、工作台、面包屑或工具卡片进入。普通 JSON/Markdown/HTML/TXT 聊天归档只导出主对话（保留 `subagentModeEnabled`），不把子会话拍平为独立主对话；完整子智能体谱系随原始数据库备份恢复。
+- **模型与限制**：`ApiPreferences` 持有 `SUBAGENT_MAX_DEPTH`（1..4，默认 2）、`SUBAGENT_MAX_CONCURRENT`（1..6，默认 3）、`SUBAGENT_MODEL_SELECTION_ENABLED` 与 `SUBAGENT_ALLOWED_MODELS_JSON`。开启模型选择时白名单必须至少保留一个当前可用模型；取消最后一个可用模型被拒绝。实际状态机在 DataStore `edit` 中基于最新值执行，快速连点不会丢选择或留下“已启用但无可用模型”。每次派发与续聊重新校验持久化路由，关闭选模或移出白名单后回落到继承父对话模型。达到最大深度的会话不再暴露或执行派发工具。
+- **工具契约**：原生与 XML 协议共用 `spawn_subagent`、`fork_subagent`、`message_subagent`、`check_subagent`、`interrupt_subagent`、`list_subagent_models`；`list_subagent_models` 仅在开启模型选择时暴露。`spawn` / `fork` 在协议层和执行层双重校验深度、模式开关与白名单；`message_subagent` 仅允许向调用者的**直属**可续聊子智能体发送；`check_subagent` / `interrupt_subagent` 可管理同一谱系树。模式关闭后，即使模型输出隐藏的历史工具调用也会在执行入口被拒绝。编排工具属于内部元数据操作，未显式覆盖时默认放行，仍服从显式 `ASK` / `FORBID` 规则。
+- **只读约束**：`read_only=true` 由父对话向下继承并持久化；协议层只暴露真实只读/查询白名单（不含 `message_subagent`、`interrupt_subagent` 与写入/命令工具），执行层在每次权限检查前按 Room 记录判定，不依赖仅本次进程有效的缓存，缺失策略时拒绝。只读子智能体派生的子任务自动继承只读，不能借由同根其它分支的可写会话实现代理写入。
+- **并发与嵌套**：同一批连续编排调用与本地只读工具分资源执行：本地只读仍最多 4 路并发，子智能体回合由动态并发闸门限流；合计受 `SUBAGENT_MAX_CONCURRENT` 约束，超出可取消地排队。调整上限会立即唤醒等待者。同步 `wait=true` 或带等待的 `check_subagent` 会临时归还父回合许可，子任务结束且全部并发等待闭合后再重新取得，因此 `maxConcurrent=1` 的多级同步委派不会自锁。`wait=false` 立即返回 `subagent_id`，由协调器后台监控收据终态。
+- **受理与取消**：每次派发在首次挂起前登记唯一执行槽位（可取消 Job、收据与并发许可状态），排队中的 `interrupt_subagent`、全部中止和父对话删除都能真正取消；同一子智能体重叠续聊直接拒绝，不再把 Busy 写成失败覆盖在途回合。`submitUserMessage` 因全局摘要压缩等短暂占用返回 `Busy(activeTurnId=0)` 时在槽位内可取消重试；同一会话已有真实回合则明确失败。所有终态更新由唯一执行槽位或外部回合监控器结算，迟到审批清理只在状态仍为 `AWAITING_APPROVAL` 时恢复 `RUNNING`。应用启动即回收滞留的 `RUNNING` / `AWAITING_APPROVAL` 为 `CANCELLED` 并累计已发生耗时。
+- **后台审批**：权限层只通过运行时窄桥 `SubagentPermissionBridge` 查询后台决策，不反向导入 feature。非当前可见的托管子智能体触发 `ASK` 时，挂起为 `AWAITING_APPROVAL` 并由谱系抽屉置顶展示；`ALLOW` 仅本次放行，`ALWAYS_ALLOW` 经二次确认后写入原权限所有者，`DENY` 拒绝。当前正在查看的子对话仍走原前台权限流程；上游取消或中断会释放等待，不占用前台 Overlay 互斥锁。等待超时为拒绝，不静默放行。
+- **Fork 与历史**：`fork_subagent` 取最新摘要之后、当前未闭合工具回合之前的可重放父历史；不可重放 AI 行剥离，选中变体取当前正文并在子会话归一化为单版本，避免引用不存在的父变体行。
+- **提示词与缓存**：模式开启时，稳定的编排指南只由 `NativeSubagentPlugin` 追加到系统提示；动态 `<subagent_roster_state>` 仅在模式开启、未到最大深度且存在活跃或可续聊直属子智能体时追加到当前用户轮尾部，不写入历史；工具循环中的实时状态通过 `check_subagent` 获取。关闭模式后零系统提示、零工具声明、零动态花名册。
+- **用户直视与只读底板**：可续聊子对话可直接输入；协调器的外部回合监控器观察核心 `inputProcessingStateByChatId`，将用户发起或重新生成的回合同步投影到同一会话状态/耗时/摘要，并纳入后台审批与中断。一次性子智能体终态为只读：输入栏替换为状态说明与“转为可续聊/返回上级”，发送、编辑重发、重新生成与消息修订在 ViewModel 统一拒绝；只有显式升级为 `CONTINUABLE` 后恢复。系统返回键在子对话中作为最低优先级兜底返回直接父对话，不抢占多选、编辑、角色面板与抽屉。
+- **级联与一致性**：创建子对话与删除父对话共用谱系写锁及事务；任何后代被锁定时整棵子树拒绝删除，且不会提前取消子任务。分组删除、项目批量删除、缺失角色卡清理与全量清理同样由深到浅删除后代并取消在途执行；清理审计 payload 与当前选择时包含全部被删后代 ID。`MIGRATION_32_33` 为 `chats` 追加两列并创建 `subagent_sessions` 及外键/索引；同版本备份预检额外校验新列、新表与 `PRAGMA foreign_key_check`。
+
 ### 数据库迁移与恢复边界
 
-Room 注解与 `RoomDatabaseRestoreManager` 共享 `AppDatabase.CURRENT_SCHEMA_VERSION`（当前为 32）。
-`MIGRATION_30_31` 清理已废弃的 `agent_tasks` 与 `agent_project_materials` 表，重建 `agent_projects` 与带 `ON DELETE CASCADE` 外键的 `agent_project_chats`，并新增 `agent_project_folders`、`chat_goals`、`chat_tasks`；`MIGRATION_31_32` 在 `chats` 表新增 `archived`、`archivedAt` 与 `planModeEnabled`。
+Room 注解与 `RoomDatabaseRestoreManager` 共享 `AppDatabase.CURRENT_SCHEMA_VERSION`（当前为 33）。
+`MIGRATION_30_31` 清理已废弃的 `agent_tasks` 与 `agent_project_materials` 表，重建 `agent_projects` 与带 `ON DELETE CASCADE` 外键的 `agent_project_chats`，并新增 `agent_project_folders`、`chat_goals`、`chat_tasks`；`MIGRATION_31_32` 在 `chats` 表新增 `archived`、`archivedAt` 与 `planModeEnabled`；`MIGRATION_32_33` 新增 `chats.subagentModeEnabled`、`chats.isSubagent` 与 `subagent_sessions`（`childChatId` 外键 `ON DELETE CASCADE`，以及父/根/状态/时间索引）。
 备份恢复继续在隔离副本执行完整迁移与 `PRAGMA foreign_key_check`，降级须使用升级前兼容备份。
 
 ## 工作区规则引用

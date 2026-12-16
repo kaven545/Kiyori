@@ -1,0 +1,706 @@
+package com.kiyori.data.agent
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.withTransaction
+import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.ChatEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+const val SUBAGENT_TASK_LABEL_LIMIT = 120
+const val SUBAGENT_NAME_LIMIT = 48
+const val SUBAGENT_SUMMARY_LIMIT = 600
+const val SUBAGENT_ERROR_LIMIT = 400
+const val SUBAGENT_TREE_HARD_DEPTH_CAP = 8
+
+/** 所有托管子对话创建、继承删除与批量清理共享的谱系写锁。 */
+internal val subagentTreeMutationMutex = Mutex()
+
+enum class SubagentMode(val wire: String) {
+    ONE_SHOT("one_shot"),
+    CONTINUABLE("continuable");
+
+    companion object {
+        fun parse(raw: String?): SubagentMode = when (raw?.trim()?.lowercase()) {
+            "continuable", "resumable", "persistent" -> CONTINUABLE
+            else -> ONE_SHOT
+        }
+    }
+}
+
+enum class SubagentSpawnType(val wire: String) {
+    FRESH("fresh"),
+    FORK("fork");
+
+    companion object {
+        fun parse(raw: String?): SubagentSpawnType = when (raw?.trim()?.lowercase()) {
+            "fork", "forked" -> FORK
+            else -> FRESH
+        }
+    }
+}
+
+enum class SubagentRunStatus(val wire: String) {
+    IDLE("idle"),
+    RUNNING("running"),
+    AWAITING_APPROVAL("awaiting_approval"),
+    COMPLETED("completed"),
+    FAILED("failed"),
+    CANCELLED("cancelled");
+
+    val isActive: Boolean
+        get() = this == RUNNING || this == AWAITING_APPROVAL
+
+    val isTerminal: Boolean
+        get() = this == COMPLETED || this == FAILED || this == CANCELLED
+
+    companion object {
+        fun parse(raw: String?): SubagentRunStatus = when (raw?.trim()?.lowercase()) {
+            "running" -> RUNNING
+            "awaiting_approval" -> AWAITING_APPROVAL
+            "completed", "done", "succeeded" -> COMPLETED
+            "failed", "error" -> FAILED
+            "cancelled", "canceled", "interrupted" -> CANCELLED
+            else -> IDLE
+        }
+    }
+}
+
+/**
+ * 子智能体可选模型路由（对应 ModelConfigManager 中的配置 ID + 模型列表索引）。
+ */
+data class SubagentModelRoute(
+    val configId: String,
+    val modelIndex: Int = 0,
+) {
+    val routeKey: String
+        get() = "$configId:$modelIndex"
+
+    companion object {
+        fun parseList(rawJson: String?): List<SubagentModelRoute> {
+            val trimmed = rawJson?.trim().orEmpty()
+            if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptyList()
+            return runCatching {
+                val array = JSONArray(trimmed)
+                val seen = LinkedHashSet<String>()
+                val routes = mutableListOf<SubagentModelRoute>()
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val configId = obj.optString("configId").trim()
+                    if (configId.isEmpty()) continue
+                    val modelIndex = obj.optInt("modelIndex", 0).coerceAtLeast(0)
+                    val route = SubagentModelRoute(configId = configId, modelIndex = modelIndex)
+                    if (seen.add(route.routeKey)) {
+                        routes += route
+                    }
+                }
+                routes
+            }.getOrDefault(emptyList())
+        }
+
+        fun serializeList(routes: List<SubagentModelRoute>): String {
+            val array = JSONArray()
+            val seen = LinkedHashSet<String>()
+            routes.forEach { route ->
+                val cleanConfigId = route.configId.trim()
+                if (cleanConfigId.isNotEmpty()) {
+                    val normalized = SubagentModelRoute(cleanConfigId, route.modelIndex.coerceAtLeast(0))
+                    if (seen.add(normalized.routeKey)) {
+                        array.put(
+                            JSONObject().apply {
+                                put("configId", normalized.configId)
+                                put("modelIndex", normalized.modelIndex)
+                            }
+                        )
+                    }
+                }
+            }
+            return array.toString()
+        }
+    }
+}
+
+enum class SubagentModelSelectionResult {
+    APPLIED,
+    UNCHANGED,
+    REJECTED_LAST_AVAILABLE,
+    REJECTED_NO_AVAILABLE,
+    REJECTED_UNAVAILABLE,
+}
+
+data class SubagentModelSelectionState(
+    val enabled: Boolean = false,
+    val routes: List<SubagentModelRoute> = emptyList(),
+)
+
+/**
+ * 模型白名单的纯状态机：唯一合法性条件是“开启时至少保留一个当前可用模型”。
+ * ApiPreferences 在 DataStore edit 内基于最新持久值调用本函数，快速连点不会互相覆盖。
+ */
+internal fun applySubagentModelToggle(
+    state: SubagentModelSelectionState,
+    enabled: Boolean,
+    validRouteKeys: Set<String>,
+): Pair<SubagentModelSelectionState, SubagentModelSelectionResult> {
+    if (!enabled) {
+        return if (state.enabled) {
+            state.copy(enabled = false) to SubagentModelSelectionResult.APPLIED
+        } else {
+            state to SubagentModelSelectionResult.UNCHANGED
+        }
+    }
+    if (state.routes.none { it.routeKey in validRouteKeys }) {
+        return state to SubagentModelSelectionResult.REJECTED_NO_AVAILABLE
+    }
+    return if (state.enabled) {
+        state to SubagentModelSelectionResult.UNCHANGED
+    } else {
+        state.copy(enabled = true) to SubagentModelSelectionResult.APPLIED
+    }
+}
+
+internal fun applySubagentModelRouteSelection(
+    state: SubagentModelSelectionState,
+    route: SubagentModelRoute,
+    selected: Boolean,
+    validRouteKeys: Set<String>,
+    enableAfterSelect: Boolean,
+): Pair<SubagentModelSelectionState, SubagentModelSelectionResult> {
+    val isSelected = state.routes.any { it.routeKey == route.routeKey }
+    if (selected == isSelected) {
+        if (selected && enableAfterSelect && !state.enabled && route.routeKey in validRouteKeys) {
+            return applySubagentModelToggle(state, true, validRouteKeys)
+        }
+        return state to SubagentModelSelectionResult.UNCHANGED
+    }
+    if (selected) {
+        if (route.routeKey !in validRouteKeys) {
+            return state to SubagentModelSelectionResult.REJECTED_UNAVAILABLE
+        }
+        val updated = state.routes + route
+        val next = if (enableAfterSelect) state.copy(enabled = true, routes = updated) else state.copy(routes = updated)
+        return next to SubagentModelSelectionResult.APPLIED
+    }
+    val remaining = state.routes.filterNot { it.routeKey == route.routeKey }
+    if (state.enabled && remaining.none { it.routeKey in validRouteKeys }) {
+        return state to SubagentModelSelectionResult.REJECTED_LAST_AVAILABLE
+    }
+    return state.copy(routes = remaining) to SubagentModelSelectionResult.APPLIED
+}
+
+/**
+ * 子智能体会话元数据（Room v33 正交表，与 ChatEntity.parentChatId 对话分支互不冲突）。
+ * - `childChatId` 指向 `chats(id)` 并启用 `ON DELETE CASCADE`。
+ * - `teamId` / `teamRole` 预留给未来智能体团队扩展，一期恒为 null。
+ */
+@Entity(
+    tableName = "subagent_sessions",
+    foreignKeys = [
+        ForeignKey(
+            entity = ChatEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["childChatId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["parentChatId"]),
+        Index(value = ["rootChatId"]),
+        Index(value = ["rootChatId", "createdAt"]),
+        Index(value = ["status"]),
+    ],
+)
+data class SubagentSessionEntity(
+    @PrimaryKey val childChatId: String,
+    val parentChatId: String,
+    val rootChatId: String,
+    val depth: Int,
+    val mode: String,
+    val spawnType: String,
+    val taskLabel: String,
+    val agentName: String? = null,
+    val status: String = SubagentRunStatus.IDLE.wire,
+    @ColumnInfo(defaultValue = "0") val readOnlyTools: Boolean = false,
+    val assignedModelConfigId: String? = null,
+    val assignedModelIndex: Int? = null,
+    val assignedModelLabel: String? = null,
+    val forkFromMessageTimestamp: Long? = null,
+    @ColumnInfo(defaultValue = "0") val settledDurationMs: Long = 0L,
+    val activeTurnStartedAt: Long? = null,
+    val lastTurnSummary: String? = null,
+    val lastError: String? = null,
+    val pendingApprovalTool: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val teamId: String? = null,
+    val teamRole: String? = null,
+) {
+    val subagentMode: SubagentMode
+        get() = SubagentMode.parse(mode)
+
+    val subagentSpawnType: SubagentSpawnType
+        get() = SubagentSpawnType.parse(spawnType)
+
+    val runStatus: SubagentRunStatus
+        get() = SubagentRunStatus.parse(status)
+
+    val isReadOnlyLocked: Boolean
+        get() = subagentMode == SubagentMode.ONE_SHOT && runStatus.isTerminal
+}
+
+@Dao
+interface SubagentSessionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: SubagentSessionEntity)
+
+    @Query("SELECT * FROM subagent_sessions WHERE childChatId = :childChatId LIMIT 1")
+    suspend fun getByChildChatId(childChatId: String): SubagentSessionEntity?
+
+    @Query("SELECT * FROM subagent_sessions WHERE childChatId = :childChatId LIMIT 1")
+    fun observeByChildChatId(childChatId: String): Flow<SubagentSessionEntity?>
+
+    @Query("SELECT * FROM subagent_sessions WHERE parentChatId = :parentChatId ORDER BY createdAt ASC")
+    suspend fun getByParentChatId(parentChatId: String): List<SubagentSessionEntity>
+
+    @Query("SELECT * FROM subagent_sessions WHERE rootChatId = :rootChatId ORDER BY createdAt ASC")
+    suspend fun getByRootChatId(rootChatId: String): List<SubagentSessionEntity>
+
+    @Query("SELECT * FROM subagent_sessions WHERE rootChatId = :rootChatId ORDER BY createdAt ASC")
+    fun observeByRootChatId(rootChatId: String): Flow<List<SubagentSessionEntity>>
+
+    @Query("SELECT * FROM subagent_sessions ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<SubagentSessionEntity>>
+
+    @Query(
+        """
+        UPDATE subagent_sessions
+        SET status = :status,
+            activeTurnStartedAt = :activeTurnStartedAt,
+            pendingApprovalTool = NULL,
+            lastError = NULL,
+            updatedAt = :updatedAt
+        WHERE childChatId = :childChatId
+        """
+    )
+    suspend fun markTurnStarted(
+        childChatId: String,
+        status: String,
+        activeTurnStartedAt: Long,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        """
+        UPDATE subagent_sessions
+        SET status = :status,
+            settledDurationMs = :settledDurationMs,
+            activeTurnStartedAt = NULL,
+            pendingApprovalTool = NULL,
+            lastTurnSummary = :lastTurnSummary,
+            lastError = :lastError,
+            updatedAt = :updatedAt
+        WHERE childChatId = :childChatId
+        """
+    )
+    suspend fun markTurnFinished(
+        childChatId: String,
+        status: String,
+        settledDurationMs: Long,
+        lastTurnSummary: String?,
+        lastError: String?,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        """
+        UPDATE subagent_sessions
+        SET status = :status,
+            pendingApprovalTool = :pendingApprovalTool,
+            updatedAt = :updatedAt
+        WHERE childChatId = :childChatId
+          AND status IN (:runningStatus, :awaitingStatus)
+        """
+    )
+    suspend fun updateApprovalState(
+        childChatId: String,
+        status: String,
+        pendingApprovalTool: String?,
+        updatedAt: Long,
+        runningStatus: String = SubagentRunStatus.RUNNING.wire,
+        awaitingStatus: String = SubagentRunStatus.AWAITING_APPROVAL.wire,
+    ): Int
+
+    @Query(
+        """
+        UPDATE subagent_sessions
+        SET status = :runningStatus,
+            pendingApprovalTool = NULL,
+            updatedAt = :updatedAt
+        WHERE childChatId = :childChatId
+          AND status = :awaitingStatus
+        """
+    )
+    suspend fun clearAwaitingApprovalState(
+        childChatId: String,
+        runningStatus: String = SubagentRunStatus.RUNNING.wire,
+        awaitingStatus: String = SubagentRunStatus.AWAITING_APPROVAL.wire,
+        updatedAt: Long,
+    ): Int
+
+    @Query("UPDATE subagent_sessions SET mode = :mode, updatedAt = :updatedAt WHERE childChatId = :childChatId")
+    suspend fun updateMode(childChatId: String, mode: String, updatedAt: Long): Int
+
+    @Query(
+        """
+        UPDATE subagent_sessions
+        SET status = :cancelledStatus,
+            settledDurationMs = settledDurationMs +
+                CASE
+                    WHEN activeTurnStartedAt IS NOT NULL AND :now > activeTurnStartedAt
+                    THEN :now - activeTurnStartedAt
+                    ELSE 0
+                END,
+            activeTurnStartedAt = NULL,
+            pendingApprovalTool = NULL,
+            lastError = COALESCE(lastError, :reason),
+            updatedAt = :now
+        WHERE status IN (:runningStatus, :awaitingStatus)
+        """
+    )
+    suspend fun reconcileStaleRunningStates(
+        cancelledStatus: String = SubagentRunStatus.CANCELLED.wire,
+        runningStatus: String = SubagentRunStatus.RUNNING.wire,
+        awaitingStatus: String = SubagentRunStatus.AWAITING_APPROVAL.wire,
+        reason: String,
+        now: Long,
+    ): Int
+
+    @Query("DELETE FROM subagent_sessions WHERE childChatId = :childChatId")
+    suspend fun deleteByChildChatId(childChatId: String): Int
+}
+
+data class SubagentLineageNode(
+    val entity: SubagentSessionEntity,
+    val chatTitle: String,
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val children: List<SubagentLineageNode> = emptyList(),
+) {
+    val childChatId: String get() = entity.childChatId
+    val parentChatId: String get() = entity.parentChatId
+    val rootChatId: String get() = entity.rootChatId
+    val depth: Int get() = entity.depth
+    val mode: SubagentMode get() = entity.subagentMode
+    val spawnType: SubagentSpawnType get() = entity.subagentSpawnType
+    val status: SubagentRunStatus get() = entity.runStatus
+    val isRunning: Boolean get() = status == SubagentRunStatus.RUNNING
+    val isAwaitingApproval: Boolean get() = status == SubagentRunStatus.AWAITING_APPROVAL
+    val isActive: Boolean get() = status.isActive
+    val totalTokens: Long get() = (inputTokens + outputTokens).coerceAtLeast(0L)
+
+    fun flattened(): List<SubagentLineageNode> {
+        val result = mutableListOf<SubagentLineageNode>()
+        fun walk(node: SubagentLineageNode) {
+            result += node
+            node.children.forEach(::walk)
+        }
+        walk(this)
+        return result
+    }
+}
+
+data class SubagentLineageSnapshot(
+    val rootChatId: String,
+    val rootTitle: String,
+    val currentChatId: String,
+    val currentRecord: SubagentSessionEntity?,
+    val parentChatId: String?,
+    val parentTitle: String?,
+    val nodes: List<SubagentLineageNode>,
+    val subagentModeEnabled: Boolean,
+    /** 当前打开对话自身的模式开关；子对话不再被根对话的 OR 状态覆盖。 */
+    val currentChatModeEnabled: Boolean = subagentModeEnabled,
+) {
+    val allNodes: List<SubagentLineageNode> by lazy {
+        nodes.flatMap { it.flattened() }
+    }
+    val totalCount: Int get() = allNodes.size
+    val directChildCount: Int get() = nodes.size
+    val runningCount: Int get() = allNodes.count { it.isRunning }
+    val awaitingApprovalCount: Int get() = allNodes.count { it.isAwaitingApproval }
+    val activeCount: Int get() = allNodes.count { it.isActive }
+    val failedCount: Int get() = allNodes.count { it.status == SubagentRunStatus.FAILED }
+    val completedCount: Int get() = allNodes.count { it.status == SubagentRunStatus.COMPLETED }
+    val cancelledCount: Int get() = allNodes.count { it.status == SubagentRunStatus.CANCELLED }
+    val totalTokens: Long get() = allNodes.sumOf { it.totalTokens }
+    val isViewingSubagent: Boolean get() = currentRecord != null
+    val isCurrentReadOnly: Boolean get() = currentRecord?.isReadOnlyLocked == true
+    val shouldShowHeaderEntry: Boolean
+        get() = subagentModeEnabled || totalCount > 0 || isViewingSubagent
+}
+
+/**
+ * 纯函数：按父子关系递归构建谱系树，带环检测与最大深度防线。
+ */
+internal fun buildSubagentLineageTree(
+    rootChatId: String,
+    records: List<SubagentSessionEntity>,
+    chatsById: Map<String, ChatEntity>,
+    maxDepthCap: Int = SUBAGENT_TREE_HARD_DEPTH_CAP,
+): List<SubagentLineageNode> {
+    if (records.isEmpty()) return emptyList()
+    val childrenByParent = records
+        .sortedBy { it.createdAt }
+        .groupBy { it.parentChatId }
+    val visited = mutableSetOf(rootChatId)
+
+    fun buildLevel(parentId: String, level: Int): List<SubagentLineageNode> {
+        if (level > maxDepthCap) return emptyList()
+        val direct = childrenByParent[parentId].orEmpty()
+        if (direct.isEmpty()) return emptyList()
+        val result = mutableListOf<SubagentLineageNode>()
+        for (entity in direct) {
+            if (!visited.add(entity.childChatId)) continue
+            val chat = chatsById[entity.childChatId]
+            val inputTokens = chat?.let {
+                if (it.providerTotalInputTokens > 0L) it.providerTotalInputTokens else it.inputTokens.toLong()
+            } ?: 0L
+            val outputTokens = chat?.let {
+                if (it.providerOutputTokens > 0L) it.providerOutputTokens else it.outputTokens.toLong()
+            } ?: 0L
+            result += SubagentLineageNode(
+                entity = entity,
+                chatTitle = chat?.title?.takeIf { it.isNotBlank() } ?: entity.taskLabel,
+                inputTokens = inputTokens,
+                outputTokens = outputTokens,
+                children = buildLevel(entity.childChatId, level + 1),
+            )
+        }
+        return result
+    }
+
+    return buildLevel(rootChatId, 1)
+}
+
+/**
+ * 收集某父对话下的所有后代子智能体 ID（BFS 广度优先，带防环保护，顺序由深到浅适合级联删除）。
+ */
+internal fun collectDescendantSubagentIds(
+    ancestorChatId: String,
+    records: List<SubagentSessionEntity>,
+): List<String> {
+    val byParent = records.groupBy { it.parentChatId }
+    val visited = LinkedHashSet<String>()
+    val queue = ArrayDeque<String>()
+    queue.add(ancestorChatId)
+    val ordered = mutableListOf<String>()
+    while (queue.isNotEmpty()) {
+        val current = queue.removeFirst()
+        for (child in byParent[current].orEmpty()) {
+            if (visited.add(child.childChatId)) {
+                ordered += child.childChatId
+                queue.addLast(child.childChatId)
+            }
+        }
+    }
+    return ordered
+}
+
+/**
+ * 子智能体唯一持久化状态所有者。
+ */
+class SubagentRepository(
+    private val database: AppDatabase,
+) {
+    private val dao: SubagentSessionDao = database.subagentSessionDao()
+    private val chatDao = database.chatDao()
+
+    suspend fun isSubagentModeEnabled(chatId: String): Boolean = withContext(Dispatchers.IO) {
+        chatDao.isChatSubagentModeEnabled(chatId) == true
+    }
+
+    fun observeSubagentModeEnabled(chatId: String): Flow<Boolean> =
+        chatDao.observeChatSubagentModeEnabled(chatId).map { it == true }.flowOn(Dispatchers.IO)
+
+    suspend fun setSubagentModeEnabled(chatId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        chatDao.updateChatSubagentMode(chatId, enabled)
+    }
+
+    suspend fun getSubagent(childChatId: String): SubagentSessionEntity? = withContext(Dispatchers.IO) {
+        dao.getByChildChatId(childChatId)
+    }
+
+    fun observeSubagent(childChatId: String): Flow<SubagentSessionEntity?> =
+        dao.observeByChildChatId(childChatId).flowOn(Dispatchers.IO)
+
+    suspend fun getDirectChildren(parentChatId: String): List<SubagentSessionEntity> = withContext(Dispatchers.IO) {
+        dao.getByParentChatId(parentChatId)
+    }
+
+    suspend fun getByRootChatId(rootChatId: String): List<SubagentSessionEntity> = withContext(Dispatchers.IO) {
+        dao.getByRootChatId(rootChatId)
+    }
+
+    suspend fun resolveRootChatId(chatId: String): String = withContext(Dispatchers.IO) {
+        dao.getByChildChatId(chatId)?.rootChatId ?: chatId
+    }
+
+    suspend fun getDescendantChatIds(ancestorChatId: String): List<String> = withContext(Dispatchers.IO) {
+        val rootId = dao.getByChildChatId(ancestorChatId)?.rootChatId ?: ancestorChatId
+        val records = dao.getByRootChatId(rootId)
+        collectDescendantSubagentIds(ancestorChatId, records)
+    }
+
+    suspend fun registerSubagent(entity: SubagentSessionEntity) = withContext(Dispatchers.IO) {
+        dao.upsert(
+            entity.copy(
+                taskLabel = entity.taskLabel.trim().take(SUBAGENT_TASK_LABEL_LIMIT).ifBlank { "子智能体任务" },
+                agentName = entity.agentName?.trim()?.take(SUBAGENT_NAME_LIMIT)?.takeIf { it.isNotEmpty() },
+                lastTurnSummary = entity.lastTurnSummary?.trim()?.take(SUBAGENT_SUMMARY_LIMIT),
+                lastError = entity.lastError?.trim()?.take(SUBAGENT_ERROR_LIMIT),
+            )
+        )
+    }
+
+    suspend fun markTurnStarted(
+        childChatId: String,
+        startedAt: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        dao.markTurnStarted(
+            childChatId = childChatId,
+            status = SubagentRunStatus.RUNNING.wire,
+            activeTurnStartedAt = startedAt,
+            updatedAt = startedAt,
+        )
+    }
+
+    suspend fun markTurnFinished(
+        childChatId: String,
+        status: SubagentRunStatus,
+        summary: String? = null,
+        error: String? = null,
+        finishedAt: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val current = dao.getByChildChatId(childChatId) ?: return@withTransaction
+            val delta = current.activeTurnStartedAt?.let { (finishedAt - it).coerceAtLeast(0L) } ?: 0L
+            dao.markTurnFinished(
+                childChatId = childChatId,
+                status = status.wire,
+                settledDurationMs = (current.settledDurationMs + delta).coerceAtLeast(0L),
+                lastTurnSummary = summary?.trim()?.take(SUBAGENT_SUMMARY_LIMIT)?.takeIf { it.isNotEmpty() }
+                    ?: current.lastTurnSummary,
+                lastError = error?.trim()?.take(SUBAGENT_ERROR_LIMIT)?.takeIf { it.isNotEmpty() },
+                updatedAt = finishedAt,
+            )
+        }
+    }
+
+    suspend fun markAwaitingApproval(
+        childChatId: String,
+        toolDescription: String,
+        now: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        dao.updateApprovalState(
+            childChatId = childChatId,
+            status = SubagentRunStatus.AWAITING_APPROVAL.wire,
+            pendingApprovalTool = toolDescription.trim().take(160),
+            updatedAt = now,
+        )
+    }
+
+    suspend fun clearAwaitingApproval(
+        childChatId: String,
+        resumeRunning: Boolean = true,
+        now: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        if (resumeRunning) {
+            dao.clearAwaitingApprovalState(childChatId = childChatId, updatedAt = now)
+        } else {
+            dao.updateApprovalState(
+                childChatId = childChatId,
+                status = SubagentRunStatus.IDLE.wire,
+                pendingApprovalTool = null,
+                updatedAt = now,
+            )
+        }
+    }
+
+    suspend fun upgradeToContinuable(
+        childChatId: String,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean = withContext(Dispatchers.IO) {
+        dao.updateMode(
+            childChatId = childChatId,
+            mode = SubagentMode.CONTINUABLE.wire,
+            updatedAt = now,
+        ) > 0
+    }
+
+    suspend fun reconcileStaleRunningStates(
+        reason: String = "应用已重启，后台子智能体已停止",
+        now: Long = System.currentTimeMillis(),
+    ): Int = withContext(Dispatchers.IO) {
+        dao.reconcileStaleRunningStates(reason = reason, now = now)
+    }
+
+    /**
+     * 观察任意对话（根对话或子智能体对话）所属完整谱系树的实时快照。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeLineageForChat(chatId: String?): Flow<SubagentLineageSnapshot?> {
+        if (chatId.isNullOrBlank()) return flowOf(null)
+        return dao.observeByChildChatId(chatId).flatMapLatest { selfRecord ->
+            val rootId = selfRecord?.rootChatId ?: chatId
+            combine(
+                dao.observeByRootChatId(rootId),
+                chatDao.getAllChats(),
+            ) { records, allChats ->
+                val chatsById = allChats.associateBy { it.id }
+                val rootChat = chatsById[rootId]
+                val currentChat = chatsById[chatId]
+                val parentId = selfRecord?.parentChatId
+                val parentRecord = parentId?.let { pid -> records.firstOrNull { it.childChatId == pid } }
+                val parentTitle = when {
+                    parentId == null -> null
+                    parentRecord != null -> parentRecord.taskLabel
+                    else -> chatsById[parentId]?.title?.takeIf { it.isNotBlank() } ?: "主对话"
+                }
+                val tree = buildSubagentLineageTree(
+                    rootChatId = rootId,
+                    records = records,
+                    chatsById = chatsById,
+                )
+                SubagentLineageSnapshot(
+                    rootChatId = rootId,
+                    rootTitle = rootChat?.title?.takeIf { it.isNotBlank() } ?: "主对话",
+                    currentChatId = chatId,
+                    currentRecord = selfRecord,
+                    parentChatId = parentId,
+                    parentTitle = parentTitle,
+                    nodes = tree,
+                    subagentModeEnabled = currentChat?.subagentModeEnabled == true,
+                    currentChatModeEnabled = currentChat?.subagentModeEnabled == true,
+                )
+            }
+        }.flowOn(Dispatchers.IO)
+    }
+}

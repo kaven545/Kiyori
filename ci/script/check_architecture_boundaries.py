@@ -539,9 +539,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 150
+M05A2_PRODUCTION_CONSUMER_COUNT = 152
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 230
+M05A2_CONSUMER_IMPORT_COUNT = 234
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -735,7 +735,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 60
+M05B_KIYORI_CONSUMER_COUNT = 62
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -9349,6 +9349,8 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationWorkbench.kt",
                     "apps/android/src/main/java/com/kiyori/feature/chat/details/WorkspaceChangesEngine.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/planmode/NativePlanModePlugin.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/subagent/NativeSubagentPlugin.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/subagent/SubagentRuntimeCoordinator.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/floating/ToolPkgFloatingWindowController.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTools.kt",
                     "apps/android/src/main/java/com/kiyori/data/backup/DataMaintenanceCoordinator.kt",

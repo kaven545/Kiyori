@@ -215,6 +215,7 @@ fun ConversationDetailsScreen(
     onOpenWorkspace: (() -> Unit)? = null,
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
+    onSelectSubagentChat: ((String) -> Unit)? = null,
     codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)? = null,
     diffEditorSlot: (@Composable (fileName: String, diffCode: String, diffRowsEncoded: List<String>, modifier: Modifier) -> Unit)? = null,
 ) = key(chatId ?: audit?.chatId) {
@@ -447,6 +448,7 @@ fun ConversationDetailsScreen(
                                     onOpenWorkspace = onOpenWorkspace,
                                     onUnbindWorkspace = onUnbindWorkspace,
                                     onSwitchWorkspace = onSwitchWorkspace,
+                                    onSelectSubagentChat = onSelectSubagentChat,
                                 )
                             ConversationDetailsTab.CHANGES ->
                                 ConversationChangesTab(

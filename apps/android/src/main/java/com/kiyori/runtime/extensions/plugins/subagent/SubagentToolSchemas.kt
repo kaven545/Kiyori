@@ -1,0 +1,213 @@
+package com.kiyori.runtime.extensions.plugins.subagent
+
+import com.ai.assistance.operit.data.model.ToolParameterSchema
+import com.ai.assistance.operit.data.model.ToolPrompt
+
+object SubagentToolNames {
+    const val SPAWN = "spawn_subagent"
+    const val FORK = "fork_subagent"
+    const val MESSAGE = "message_subagent"
+    const val CHECK = "check_subagent"
+    const val INTERRUPT = "interrupt_subagent"
+    const val LIST_MODELS = "list_subagent_models"
+
+    val ALL: Set<String> = setOf(SPAWN, FORK, MESSAGE, CHECK, INTERRUPT, LIST_MODELS)
+
+    /** 可在同批次内受全局信号量控制并发派发的子智能体编排工具 */
+    val PARALLEL_ORCHESTRATION: Set<String> = setOf(SPAWN, FORK, MESSAGE, CHECK, LIST_MODELS)
+
+    /** 仅允许在 read_only=true 子智能体中暴露与执行的只读/查询工具集合 */
+    val READ_ONLY_ALLOWED_TOOLS: Set<String> = setOf(
+        "get_artifact_paths",
+        "list_files",
+        "read_file",
+        "read_file_part",
+        "read_file_full",
+        "file_exists",
+        "find_files",
+        "file_info",
+        "grep_code",
+        "calculate",
+        "ffmpeg_info",
+        "visit_web",
+        "fetch_webpage",
+        "query_memory",
+        "get_memory_by_title",
+        "manage_conversation_plan",
+        SPAWN,
+        FORK,
+        CHECK,
+        LIST_MODELS,
+    )
+}
+
+internal object SubagentToolSchemas {
+    fun buildToolPrompts(
+        useEnglish: Boolean,
+        canSpawnChildren: Boolean,
+        includeModelListing: Boolean,
+    ): List<ToolPrompt> {
+        val list = mutableListOf<ToolPrompt>()
+        if (canSpawnChildren) {
+            list += if (useEnglish) spawnToolEn() else spawnToolCn()
+            list += if (useEnglish) forkToolEn() else forkToolCn()
+        }
+        list += if (useEnglish) messageToolEn() else messageToolCn()
+        list += if (useEnglish) checkToolEn() else checkToolCn()
+        list += if (useEnglish) interruptToolEn() else interruptToolCn()
+        if (includeModelListing && canSpawnChildren) {
+            list += if (useEnglish) listModelsToolEn() else listModelsToolCn()
+        }
+        return list
+    }
+
+    fun toPromptHookItems(
+        tools: List<ToolPrompt>,
+        useEnglish: Boolean,
+    ): List<Map<String, Any?>> {
+        val categoryName = if (useEnglish) "Subagent Orchestration Tools" else "子智能体编排工具"
+        return tools.map { tool ->
+            mapOf(
+                "categoryName" to categoryName,
+                "categoryHeader" to "",
+                "categoryFooter" to "",
+                "name" to tool.name,
+                "description" to tool.description,
+                "parameters" to tool.parameters,
+                "details" to tool.details,
+                "notes" to tool.notes,
+                "parametersStructured" to tool.parametersStructured.orEmpty().map { p ->
+                    mapOf(
+                        "name" to p.name,
+                        "type" to p.type,
+                        "description" to p.description,
+                        "required" to p.required,
+                        "default" to p.default,
+                    )
+                },
+            )
+        }
+    }
+
+    private fun spawnToolEn() = ToolPrompt(
+        name = SubagentToolNames.SPAWN,
+        description = "Launch an independent subagent conversation with a fresh context to research, analyze, or execute a scoped subtask. Multiple spawn_subagent calls in the same turn execute in parallel (bounded by concurrency settings).",
+        parametersStructured = listOf(
+            ToolParameterSchema("task", "string", "Short, clear task title shown in the subagent lineage UI (<= 120 chars)", required = true),
+            ToolParameterSchema("prompt", "string", "Complete self-contained instructions, target paths/context, and expected deliverable for the subagent", required = true),
+            ToolParameterSchema("mode", "string", "Lifecycle mode: one_shot (default, read-only after completion) or continuable (supports follow-up via message_subagent and direct user chat)", required = false),
+            ToolParameterSchema("wait", "boolean", "true (default) waits for completion and returns full summary; false dispatches in background and returns subagent_id immediately", required = false),
+            ToolParameterSchema("name", "string", "Optional short stable alias (e.g. researcher, ui-auditor)", required = false),
+            ToolParameterSchema("model_id", "string", "Optional allowed route key from list_subagent_models (only when model selection is enabled)", required = false),
+            ToolParameterSchema("read_only", "boolean", "Optional true to restrict this subagent strictly to read-only inspection/search tools", required = false),
+        ),
+    )
+
+    private fun spawnToolCn() = ToolPrompt(
+        name = SubagentToolNames.SPAWN,
+        description = "派发一个拥有全新独立上下文的子智能体对话，负责专项调研、多角度分析或独立子任务。同一回合内发出的多个 spawn_subagent 调用会自动并发执行（受并发上限约束）。",
+        parametersStructured = listOf(
+            ToolParameterSchema("task", "string", "简短清晰的任务标题，用于谱系树与子对话顶栏展示（不超过 120 字）", required = true),
+            ToolParameterSchema("prompt", "string", "完整、自包含的执行指令、相关路径/背景与期望产出格式", required = true),
+            ToolParameterSchema("mode", "string", "生命周期模式：one_shot（默认，完成后只读）或 continuable（可续聊，支持 message_subagent 追问与用户直接对话）", required = false),
+            ToolParameterSchema("wait", "boolean", "true（默认）同步等待完成并返回结果摘要；false 异步后台派发并立即返回 subagent_id", required = false),
+            ToolParameterSchema("name", "string", "可选简短别名（如 researcher、code-reviewer）", required = false),
+            ToolParameterSchema("model_id", "string", "可选，从 list_subagent_models 返回的白名单模型路由键（仅在开启子智能体模型选择时生效）", required = false),
+            ToolParameterSchema("read_only", "boolean", "可选，传 true 将该子智能体严格限制为只读/检索工具", required = false),
+        ),
+    )
+
+    private fun forkToolEn() = ToolPrompt(
+        name = SubagentToolNames.FORK,
+        description = "Fork a subagent from a replay-safe snapshot of the current conversation's completed history so it inherits existing discussion context before pursuing a dedicated branch of work.",
+        parametersStructured = listOf(
+            ToolParameterSchema("task", "string", "Short task title for the forked subagent", required = true),
+            ToolParameterSchema("prompt", "string", "Focused task instructions appended onto the forked context", required = true),
+            ToolParameterSchema("mode", "string", "one_shot (default) or continuable", required = false),
+            ToolParameterSchema("wait", "boolean", "true (default) waits for completion; false runs in background", required = false),
+            ToolParameterSchema("name", "string", "Optional short alias", required = false),
+            ToolParameterSchema("model_id", "string", "Optional allowed model route key from list_subagent_models", required = false),
+            ToolParameterSchema("read_only", "boolean", "Optional true to restrict this subagent to read-only tools", required = false),
+        ),
+    )
+
+    private fun forkToolCn() = ToolPrompt(
+        name = SubagentToolNames.FORK,
+        description = "基于当前对话已完成的安全闭合历史快照分叉出一个子智能体，使其继承已有讨论背景后再专注执行独立支线任务。",
+        parametersStructured = listOf(
+            ToolParameterSchema("task", "string", "简短的任务标题", required = true),
+            ToolParameterSchema("prompt", "string", "在继承历史背景后追加给该子智能体的明确任务指令", required = true),
+            ToolParameterSchema("mode", "string", "one_shot（默认）或 continuable（可续聊）", required = false),
+            ToolParameterSchema("wait", "boolean", "true（默认）同步等待完成；false 异步后台运行", required = false),
+            ToolParameterSchema("name", "string", "可选简短别名", required = false),
+            ToolParameterSchema("model_id", "string", "可选，白名单模型路由键", required = false),
+            ToolParameterSchema("read_only", "boolean", "可选，传 true 限制为只读工具", required = false),
+        ),
+    )
+
+    private fun messageToolEn() = ToolPrompt(
+        name = SubagentToolNames.MESSAGE,
+        description = "Send a follow-up instruction to a direct continuable child subagent spawned by this conversation.",
+        parametersStructured = listOf(
+            ToolParameterSchema("subagent_id", "string", "Target subagent_id returned by spawn_subagent or fork_subagent", required = true),
+            ToolParameterSchema("prompt", "string", "Follow-up message or refinement instructions", required = true),
+            ToolParameterSchema("wait", "boolean", "true (default) waits for the subagent turn to finish; false runs in background", required = false),
+        ),
+    )
+
+    private fun messageToolCn() = ToolPrompt(
+        name = SubagentToolNames.MESSAGE,
+        description = "向当前对话直属的一个可续聊（continuable）子智能体发送后续指令或补充要求。",
+        parametersStructured = listOf(
+            ToolParameterSchema("subagent_id", "string", "目标子智能体 ID（由 spawn_subagent 或 fork_subagent 返回）", required = true),
+            ToolParameterSchema("prompt", "string", "要发送给该子智能体的后续消息或补充指令", required = true),
+            ToolParameterSchema("wait", "boolean", "true（默认）等待该轮完成并返回结果；false 后台异步执行", required = false),
+        ),
+    )
+
+    private fun checkToolEn() = ToolPrompt(
+        name = SubagentToolNames.CHECK,
+        description = "Inspect live status, elapsed time, token usage, and latest output summary of one or all subagents spawned from this conversation. Optionally wait up to wait_timeout_sec seconds for active subagents to finish.",
+        parametersStructured = listOf(
+            ToolParameterSchema("subagent_id", "string", "Optional specific subagent_id; omit to inspect all direct subagents", required = false),
+            ToolParameterSchema("wait_timeout_sec", "integer", "Optional seconds (0..120) to wait for running target subagents to finish before returning", required = false),
+        ),
+    )
+
+    private fun checkToolCn() = ToolPrompt(
+        name = SubagentToolNames.CHECK,
+        description = "查看单个或全部直属子智能体的实时状态、已耗时、Token 消耗与最新输出摘要；可传 wait_timeout_sec（0..120 秒）协作等待后台子智能体完成。",
+        parametersStructured = listOf(
+            ToolParameterSchema("subagent_id", "string", "可选，指定某个 subagent_id；留空则返回当前对话全部直属子智能体", required = false),
+            ToolParameterSchema("wait_timeout_sec", "integer", "可选，最多等待多少秒（0..120）以收割正在运行的后台子智能体结果", required = false),
+        ),
+    )
+
+    private fun interruptToolEn() = ToolPrompt(
+        name = SubagentToolNames.INTERRUPT,
+        description = "Interrupt and stop a currently running subagent in this conversation tree.",
+        parametersStructured = listOf(
+            ToolParameterSchema("subagent_id", "string", "Target subagent_id to stop", required = true),
+        ),
+    )
+
+    private fun interruptToolCn() = ToolPrompt(
+        name = SubagentToolNames.INTERRUPT,
+        description = "安全中断并停止当前对话树下正在运行的指定子智能体。",
+        parametersStructured = listOf(
+            ToolParameterSchema("subagent_id", "string", "要中断的目标 subagent_id", required = true),
+        ),
+    )
+
+    private fun listModelsToolEn() = ToolPrompt(
+        name = SubagentToolNames.LIST_MODELS,
+        description = "List the user-approved model routes available for subagent routing via model_id.",
+        parametersStructured = emptyList(),
+    )
+
+    private fun listModelsToolCn() = ToolPrompt(
+        name = SubagentToolNames.LIST_MODELS,
+        description = "查询用户在设置中允许子智能体选用的模型白名单及对应 model_id。",
+        parametersStructured = emptyList(),
+    )
+}

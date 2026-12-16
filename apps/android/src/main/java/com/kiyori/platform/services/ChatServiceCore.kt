@@ -331,7 +331,8 @@ class ChatServiceCore(
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
         turnOptions: ChatTurnOptions = ChatTurnOptions(),
-        preferActiveRoleCard: Boolean = false
+        preferActiveRoleCard: Boolean = false,
+        allowBackgroundSummary: Boolean = false,
     ): kotlinx.coroutines.CompletableDeferred<com.kiyori.platform.services.core.ChatTurnSubmissionResult> {
         return messageCoordinationDelegate.submitUserMessage(
             promptFunctionType = promptFunctionType,
@@ -343,7 +344,8 @@ class ChatServiceCore(
             proxySenderNameOverride = proxySenderNameOverride,
             chatModelConfigIdOverride = chatModelConfigIdOverride,
             chatModelIndexOverride = chatModelIndexOverride,
-            turnOptions = turnOptions
+            turnOptions = turnOptions,
+            allowBackgroundSummary = allowBackgroundSummary,
         )
     }
 

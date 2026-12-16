@@ -40,5 +40,7 @@ data class ChatHistory(
     val pinned: Boolean = false,
     val archived: Boolean = false,
     val archivedAt: Long? = null,
-    val planModeEnabled: Boolean = false
+    val planModeEnabled: Boolean = false,
+    val subagentModeEnabled: Boolean = false,
+    val isSubagent: Boolean = false
 )

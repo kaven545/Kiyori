@@ -169,6 +169,11 @@ fun ChatScreenHeader(
                 onCharacterClick = onCharacterSwitcherClick
         )
 
+        SubagentHeaderCapsule(
+            chatId = currentChatId,
+            onSelectChat = actualViewModel::switchChat,
+        )
+
         ChatStatisticsButton(
             chatId = currentChatId,
             currentTokens = currentWindowSize,

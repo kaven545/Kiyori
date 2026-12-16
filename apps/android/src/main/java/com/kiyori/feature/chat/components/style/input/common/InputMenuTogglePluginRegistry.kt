@@ -78,8 +78,46 @@ object InputMenuTogglePluginRegistry {
         com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.setOnStateChangedListener {
             notifyChanged()
         }
+        com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.setOnStateChangedListener {
+            notifyChanged()
+        }
         val nativePlanToggle = buildNativePlanModeToggle(params)
-        return listOf(nativePlanToggle) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+        val nativeSubagentToggle = buildNativeSubagentToggle(params)
+        return listOf(nativePlanToggle, nativeSubagentToggle) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+    }
+
+    private fun buildNativeSubagentToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {
+        val plugin = com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin
+        plugin.attachContext(params.context)
+        val chatId = params.chatId?.takeIf { it.isNotBlank() }
+        val english = params.context.resources.configuration.locales[0].language
+            .lowercase(java.util.Locale.ROOT)
+            .startsWith("en")
+        val checked = chatId != null && plugin.isSubagentModeEnabledSync(params.context, chatId)
+        return InputMenuToggleDefinition(
+            id = plugin.TOGGLE_ID,
+            title = if (english) "Subagent Mode" else "子智能体模式",
+            description = when {
+                chatId == null ->
+                    if (english) "Select or create a chat to enable Subagent Mode."
+                    else "请先选择或创建对话以开启子智能体模式。"
+                checked ->
+                    if (english) "Active: AI can spawn parallel subagents, fork context, and coordinate subtasks."
+                    else "已开启：AI 可并行派发子智能体、分叉上下文并协同拆解复杂任务。"
+                else ->
+                    if (english) "Allow AI to delegate complex subtasks to isolated parallel subagents."
+                    else "开启后允许 AI 将复杂任务拆分为多个独立子智能体并行研究与执行。"
+            },
+            icon = "account_tree",
+            isChecked = checked,
+            isEnabled = chatId != null,
+            slot = InputMenuToggleSlots.GENERAL,
+            onToggle = {
+                if (chatId != null) {
+                    plugin.toggleSubagentModeAsync(params.context, chatId)
+                }
+            },
+        )
     }
 
     private fun buildNativePlanModeToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {

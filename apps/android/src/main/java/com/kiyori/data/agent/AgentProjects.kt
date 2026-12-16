@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal const val PROJECT_TITLE_LIMIT = 80
@@ -415,17 +416,45 @@ class AgentProjectRepository(private val database: AppDatabase) {
      * 返回随项目一起删除的对话 ID 列表（仅当 deleteChats == true 时删除未锁定的关联对话）。
      */
     suspend fun deleteProject(projectId: String, deleteChats: Boolean = false): List<String> = withContext(Dispatchers.IO) {
-        database.withTransaction {
-            val chatsToDelete = if (deleteChats) {
-                dao.getProjectChats(projectId).filterNot { it.locked }.map { it.id }
-            } else {
-                emptyList()
+        subagentTreeMutationMutex.withLock {
+            val sessionDao = database.subagentSessionDao()
+            if (deleteChats) {
+                for (member in dao.getProjectChats(projectId)) {
+                    val chat = database.chatDao().getChatById(member.id) ?: continue
+                    if (chat.locked || chat.isSubagent) continue
+                    val descendants = collectDescendantSubagentIds(
+                        chat.id,
+                        sessionDao.getByRootChatId(chat.id),
+                    )
+                    if (descendants.isNotEmpty() && descendants.none { database.chatDao().getChatById(it)?.locked == true }) {
+                        com.kiyori.data.repository.ChatHistoryManager.onBeforeCascadeDeleteSubagents
+                            ?.invoke(chat.id, descendants)
+                    }
+                }
             }
-            for (chatId in chatsToDelete) {
-                database.chatDao().deleteChat(chatId)
+            database.withTransaction {
+                val deletedIds = mutableListOf<String>()
+                if (deleteChats) {
+                    for (member in dao.getProjectChats(projectId)) {
+                        val chat = database.chatDao().getChatById(member.id) ?: continue
+                        if (chat.locked || chat.isSubagent) continue
+                        val descendants = collectDescendantSubagentIds(
+                            chat.id,
+                            sessionDao.getByRootChatId(chat.id),
+                        )
+                        if (descendants.any { database.chatDao().getChatById(it)?.locked == true }) continue
+                        for (descId in descendants.asReversed()) {
+                            if (database.chatDao().getChatById(descId) == null) continue
+                            database.chatDao().deleteChat(descId)
+                            deletedIds += descId
+                        }
+                        database.chatDao().deleteChat(chat.id)
+                        deletedIds += chat.id
+                    }
+                }
+                dao.deleteProjectById(projectId)
+                deletedIds
             }
-            dao.deleteProjectById(projectId)
-            chatsToDelete
         }
     }
 

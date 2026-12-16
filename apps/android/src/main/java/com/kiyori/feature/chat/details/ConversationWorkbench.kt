@@ -1,6 +1,7 @@
 package com.kiyori.feature.chat.details
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -156,6 +158,7 @@ internal fun ConversationWorkbench(
     onOpenWorkspace: (() -> Unit)?,
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)?,
     onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
+    onSelectSubagentChat: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -307,6 +310,19 @@ internal fun ConversationWorkbench(
                                 .setPlanModeEnabled(context, chatId, next)
                         }
                     },
+                )
+
+                // 卡片 4b：子智能体模式（单行开关 + 实时谱系摘要 + 完整抽屉/引擎设置入口）
+                WorkbenchSubagentCard(
+                    chatId = chatId,
+                    busy = busy,
+                    onToggle = { next ->
+                        runMutation {
+                            com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin
+                                .setSubagentModeEnabled(context, chatId, next)
+                        }
+                    },
+                    onSelectChat = onSelectSubagentChat,
                 )
             }
         },
@@ -1057,6 +1073,206 @@ private fun PlanModeCard(
                 enabled = !busy,
             )
         }
+    }
+}
+
+@Composable
+private fun WorkbenchSubagentCard(
+    chatId: String,
+    busy: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onSelectChat: ((String) -> Unit)?,
+) {
+    val context = LocalContext.current
+    val coordinator = remember(context) {
+        com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context)
+    }
+    val apiPreferences = remember(context) {
+        com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context.applicationContext)
+    }
+    val lineage by remember(chatId, coordinator) {
+        coordinator.repository.observeLineageForChat(chatId)
+    }.collectAsState(initial = null)
+    val allApprovals by coordinator.pendingApprovals.collectAsState()
+    val pendingForTree = remember(allApprovals, lineage?.rootChatId) {
+        val rootId = lineage?.rootChatId ?: return@remember emptyList()
+        allApprovals.filter { it.rootChatId == rootId }
+    }
+    val maxDepth by apiPreferences.subagentMaxDepthFlow.collectAsState(
+        initial = com.ai.assistance.operit.data.preferences.ApiPreferences.DEFAULT_SUBAGENT_MAX_DEPTH,
+    )
+    val maxConcurrent by apiPreferences.subagentMaxConcurrentFlow.collectAsState(
+        initial = com.ai.assistance.operit.data.preferences.ApiPreferences.DEFAULT_SUBAGENT_MAX_CONCURRENT,
+    )
+
+    var showLineageDrawer by remember(chatId) { mutableStateOf(false) }
+    var showSettingsDrawer by remember(chatId) { mutableStateOf(false) }
+
+    val enabled = lineage?.currentChatModeEnabled == true
+    val totalCount = lineage?.totalCount ?: 0
+
+    WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KiyoriUiShapes.small)
+                    .clickable(enabled = !busy) { onToggle(!enabled) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Outlined.AccountTree,
+                    tone = when {
+                        pendingForTree.isNotEmpty() -> KiyoriSemanticTone.ORANGE
+                        (lineage?.runningCount ?: 0) > 0 -> KiyoriSemanticTone.CYAN
+                        enabled -> KiyoriSemanticTone.PURPLE
+                        else -> KiyoriSemanticTone.BLUE
+                    },
+                    contentDescription = null,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "子智能体模式",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = when {
+                            totalCount > 0 -> "共 $totalCount 个子智能体 · ${lineage?.runningCount ?: 0} 运行中 · 深度≤$maxDepth / 并发≤$maxConcurrent"
+                            enabled -> "已开启 · 深度≤$maxDepth · 并发≤$maxConcurrent"
+                            else -> "允许 AI 并行派发独立子智能体协同拆解复杂任务"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    enabled = !busy,
+                )
+            }
+
+            if (enabled || totalCount > 0) {
+                val previewNodes = remember(lineage?.allNodes) {
+                    lineage?.allNodes.orEmpty().takeLast(3).asReversed()
+                }
+                if (previewNodes.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        previewNodes.forEach { node ->
+                            val isCurrent = node.childChatId == chatId
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(KiyoriUiShapes.small)
+                                    .then(
+                                        if (!isCurrent && onSelectChat != null) {
+                                            Modifier.clickable { onSelectChat(node.childChatId) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .padding(vertical = 4.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val badgeTone = when (node.status) {
+                                    com.kiyori.data.agent.SubagentRunStatus.RUNNING -> KiyoriSemanticTone.CYAN
+                                    com.kiyori.data.agent.SubagentRunStatus.AWAITING_APPROVAL -> KiyoriSemanticTone.ORANGE
+                                    com.kiyori.data.agent.SubagentRunStatus.COMPLETED -> KiyoriSemanticTone.GREEN
+                                    com.kiyori.data.agent.SubagentRunStatus.FAILED -> KiyoriSemanticTone.RED
+                                    else -> KiyoriSemanticTone.BLUE
+                                }
+                                val badgeColors = badgeTone.resolveColors()
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(badgeColors.icon),
+                                )
+                                Text(
+                                    text = node.entity.taskLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (isCurrent) "当前" else when (node.status) {
+                                        com.kiyori.data.agent.SubagentRunStatus.RUNNING -> "运行中"
+                                        com.kiyori.data.agent.SubagentRunStatus.AWAITING_APPROVAL -> "待审批"
+                                        com.kiyori.data.agent.SubagentRunStatus.COMPLETED -> "已完成"
+                                        com.kiyori.data.agent.SubagentRunStatus.FAILED -> "失败"
+                                        com.kiyori.data.agent.SubagentRunStatus.CANCELLED -> "已中止"
+                                        com.kiyori.data.agent.SubagentRunStatus.IDLE -> "就绪"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeColors.icon,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { showLineageDrawer = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = if (totalCount > 0) "查看完整谱系（$totalCount）" else "打开子智能体面板",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    TextButton(
+                        onClick = { showSettingsDrawer = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "引擎设置",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val currentSnapshot = lineage
+    if (showLineageDrawer && currentSnapshot != null) {
+        com.kiyori.feature.chat.components.SubagentLineageDrawer(
+            snapshot = currentSnapshot,
+            pendingApprovals = pendingForTree,
+            onDismiss = { showLineageDrawer = false },
+            onSelectChat = { targetId ->
+                showLineageDrawer = false
+                onSelectChat?.invoke(targetId)
+            },
+            onOpenSettings = {
+                showLineageDrawer = false
+                showSettingsDrawer = true
+            },
+        )
+    }
+
+    if (showSettingsDrawer) {
+        com.kiyori.feature.chat.components.SubagentSettingsDrawer(
+            onDismiss = { showSettingsDrawer = false },
+        )
     }
 }
 

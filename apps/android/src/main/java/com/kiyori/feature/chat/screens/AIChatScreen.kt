@@ -614,25 +614,26 @@ private fun AIChatScreenContent(
         activeCharacterGroup,
         historyDisplayMode
     ) {
+        val primaryChatHistories = chatHistories.filterNot { it.isSubagent }
         when (historyDisplayMode) {
             ChatHistoryDisplayMode.CURRENT_CHARACTER_ONLY -> {
                 when (activePrompt) {
                     is ActivePrompt.CharacterGroup -> {
                         val group = activeCharacterGroup ?: return@remember emptyList()
-                        chatHistories.filter { history ->
+                        primaryChatHistories.filter { history ->
                             ChatGroupScope.Group(group.id).matchesBinding(history.characterCardName, history.characterGroupId)
                         }
                     }
                     is ActivePrompt.CharacterCard -> {
                         val activeCard = activeCharacterCard ?: return@remember emptyList()
-                        chatHistories.filter { history ->
+                        primaryChatHistories.filter { history ->
                             ChatGroupScope.Card(activeCard.name, activeCard.isDefault)
                                 .matchesBinding(history.characterCardName, history.characterGroupId)
                         }
                     }
                 }
             }
-            else -> chatHistories
+            else -> primaryChatHistories
         }
     }
     LaunchedEffect(autoSwitchCharacterCard) {
@@ -1188,6 +1189,27 @@ private fun AIChatScreenContent(
                                     },
                                 )
                     ) {
+                        val currentSubagentRepo = remember(context) {
+                            com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context).repository
+                        }
+                        val activeSubagentLineage by remember(currentChatId, currentSubagentRepo) {
+                            currentSubagentRepo.observeLineageForChat(currentChatId)
+                        }.collectAsState(initial = null)
+                        val activeSubagentParentId = activeSubagentLineage?.parentChatId
+
+                        // 子对话返回父对话只作为最低优先级兜底：先让消息选择、编辑、
+                        // 多选、角色面板及各类抽屉处理自己的返回，再由这里回父对话。
+                        BackHandler(
+                            enabled = aiHostSystemBackEnabled &&
+                                !showChatHistorySelector &&
+                                !showConversationDetails &&
+                                !showAiComputer &&
+                                !showCharacterSelector &&
+                                !activeSubagentParentId.isNullOrBlank(),
+                        ) {
+                            activeSubagentParentId?.let(actualViewModel::switchChat)
+                        }
+
                         CompositionLocalProvider(
                             LocalLiquidGlassBackdrop provides backgroundLiquidBackdrop,
                             LocalWaterGlassState provides bubbleWaterGlassState,
@@ -1586,6 +1608,10 @@ private fun AIChatScreenContent(
                         detailsChatId != null && actualViewModel.addConversationAuditAnnotation(detailsChatId, text)
                     },
                     onClose = { actualViewModel.closeActiveChatPanel() },
+                    onSelectSubagentChat = { targetChatId ->
+                        actualViewModel.closeActiveChatPanel()
+                        actualViewModel.switchChat(targetChatId)
+                    },
                     chatTitle = currentChatView?.title,
                     chatCreatedAtMillis = currentChatView?.createdAt
                         ?.atZone(java.time.ZoneId.systemDefault())
@@ -2190,6 +2216,11 @@ private fun ChatInputBottomBar(
 
     LaunchedEffect(isQueueBlocked, pendingQueueMessages.size, currentChatId) {
         val queueChatId = currentChatId ?: return@LaunchedEffect
+        val queueSubagent = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+            .getInstance(context)
+            .repository
+            .getSubagent(queueChatId)
+        if (queueSubagent?.isReadOnlyLocked == true) return@LaunchedEffect
         if (actualViewModel.consumePendingQueueAutoDequeueSignal(queueChatId, isQueueBlocked)) {
             delay(250)
             val nextMessage = pendingQueueMessages.firstOrNull()
@@ -2312,6 +2343,27 @@ private fun ChatInputBottomBar(
                 )
             )
         }
+    }
+
+    val subagentRepoForInput = remember(context) {
+        com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context).repository
+    }
+    val subagentLineageForInput by remember(currentChatId, subagentRepoForInput) {
+        subagentRepoForInput.observeLineageForChat(currentChatId)
+    }.collectAsState(initial = null)
+    val readOnlyParentId = subagentLineageForInput?.parentChatId
+    if (subagentLineageForInput?.isCurrentReadOnly == true &&
+        !currentChatId.isNullOrBlank() &&
+        !readOnlyParentId.isNullOrBlank()
+    ) {
+        com.kiyori.feature.chat.components.SubagentReadOnlyBottomBar(
+            childChatId = currentChatId,
+            parentChatId = readOnlyParentId,
+            parentTitle = subagentLineageForInput?.parentTitle ?: "上级对话",
+            status = subagentLineageForInput?.currentRecord?.runStatus,
+            onReturnToParent = { actualViewModel.switchChat(readOnlyParentId) },
+        )
+        return
     }
 
     if (inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT) {

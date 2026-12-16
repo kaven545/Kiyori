@@ -300,6 +300,7 @@ class KiyoriApplication :
         // Initialize AIMessageManager
         AIMessageManager.initialize(this)
         PluginRegistry.initializeBuiltins()
+        com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.attachContext(applicationContext)
         AppLifecycleHookPluginRegistry.dispatchAsync(
             event = AppLifecycleEvent.APPLICATION_CREATE,
             params =

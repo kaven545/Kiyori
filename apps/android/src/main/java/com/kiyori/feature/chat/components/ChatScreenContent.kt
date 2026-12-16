@@ -420,6 +420,10 @@ fun ChatScreenContent(
                         chatHeaderPipIconColor = chatHeaderPipIconColor,
                         onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
                     )
+                    SubagentBreadcrumbBar(
+                        chatId = currentChatId,
+                        onNavigateToChat = actualViewModel::switchChat,
+                    )
                     val activeChatArchived = chatHistories.firstOrNull { it.id == currentChatId }?.archived == true
                     ChatPlanProgressCapsule(
                         chatId = currentChatId,
@@ -444,6 +448,10 @@ fun ChatScreenContent(
                     chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
                     chatHeaderPipIconColor = chatHeaderPipIconColor,
                     onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
+                )
+                SubagentBreadcrumbBar(
+                    chatId = currentChatId,
+                    onNavigateToChat = actualViewModel::switchChat,
                 )
                 val activeChatArchived = chatHistories.firstOrNull { it.id == currentChatId }?.archived == true
                 ChatPlanProgressCapsule(

@@ -50,6 +50,7 @@ data class OperitArchivedChat(
     val characterGroupId: String? = null,
     val locked: Boolean = false,
     val pinned: Boolean = false,
+    val subagentModeEnabled: Boolean = false,
     val conversationAudit: OperitArchivedConversationAudit? = null,
 ) {
     fun toChatHistory(): ChatHistory {
@@ -83,6 +84,7 @@ data class OperitArchivedChat(
             characterGroupId = characterGroupId,
             locked = locked,
             pinned = pinned,
+            subagentModeEnabled = subagentModeEnabled,
         )
     }
 
@@ -124,6 +126,7 @@ data class OperitArchivedChat(
                 characterGroupId = history.characterGroupId,
                 locked = history.locked,
                 pinned = history.pinned,
+                subagentModeEnabled = history.subagentModeEnabled,
                 conversationAudit = conversationAudit,
             )
         }

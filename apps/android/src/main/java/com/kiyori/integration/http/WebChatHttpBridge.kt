@@ -416,7 +416,7 @@ class WebChatHttpBridge(
 
     private fun handleListChats(): NanoHTTPD.Response {
         val chats = runBlocking {
-            val histories = chatHistoryManager.chatHistoriesFlow.first()
+            val histories = chatHistoryManager.chatHistoriesFlow.first().filterNot { it.isSubagent }
             val characterGroupNamesById = resolveCharacterGroupNames(histories)
             val bindingAvatarUrlByChatId = resolveBindingAvatarUrls(histories)
 
@@ -2602,7 +2602,7 @@ class WebChatHttpBridge(
     }
 
     private suspend fun currentChatMeta(chatId: String): ChatHistory? {
-        return chatHistoryManager.chatHistoriesFlow.first().firstOrNull { it.id == chatId }
+        return chatHistoryManager.chatHistoriesFlow.first().firstOrNull { it.id == chatId && !it.isSubagent }
     }
 
     private suspend fun switchAppChatContext(

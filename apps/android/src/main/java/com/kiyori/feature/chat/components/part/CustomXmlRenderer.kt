@@ -58,6 +58,7 @@ import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.common.markdown.XmlContentRenderer
 import com.kiyori.ui.common.markdown.XmlRenderPluginRegistry
 import com.kiyori.ui.common.rememberLocal
+import org.json.JSONObject
 
 /** 支持多种 XML 标签的自定义渲染器 包含高效的前缀检测，直接解析标签类型 */
 private const val TOOL_PARAM_TOKEN_THRESHOLD = 50
@@ -988,6 +989,18 @@ class CustomXmlRenderer(
                 }
             }
 
+        val hasStructuredSubagentResult = remember(toolName, renderState.resultContent, renderState.isSuccess) {
+            if (!renderState.isSuccess) return@remember false
+            if (toolName != com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.SPAWN &&
+                toolName != com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.FORK &&
+                toolName != com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.MESSAGE
+            ) return@remember false
+            runCatching {
+                val payload = JSONObject(renderState.resultContent.trim())
+                payload.optString("subagent_id").isNotBlank()
+            }.getOrDefault(false)
+        }
+
         // 检查结果是否为 file-diff
         if (webSearchParseResult is OpenAIHostedWebSearchEvidenceParseResult.Parsed) {
             OpenAIWebSearchToolResultDisplay(
@@ -999,6 +1012,19 @@ class CustomXmlRenderer(
             DeepSeekWebSearchToolResultDisplay(
                 evidence = deepSeekSearchParseResult.evidence,
                 renderInstanceKey = renderInstanceKey,
+                modifier = modifier,
+            )
+        } else if (hasStructuredSubagentResult) {
+            com.kiyori.feature.chat.components.SubagentToolResultCard(
+                toolName = toolName,
+                resultContent = renderState.resultContent,
+                isSuccess = renderState.isSuccess,
+                onOpenSubagentChat = { targetChatId ->
+                    com.kiyori.runtime.api.chat.ChatRuntimeHolder
+                        .getInstance(context)
+                        .getCore(com.kiyori.runtime.api.chat.ChatRuntimeSlot.MAIN)
+                        .switchChat(targetChatId)
+                },
                 modifier = modifier,
             )
         } else if ((toolName == "apply_file" || toolName == "create_file" || toolName == "edit_file") &&

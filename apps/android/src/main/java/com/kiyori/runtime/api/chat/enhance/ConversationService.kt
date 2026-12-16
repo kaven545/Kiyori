@@ -856,7 +856,17 @@ class ConversationService(
             AppLogger.w(TAG, "读取当前对话计划上下文失败，本轮跳过计划注入: chatId=$chatId", e)
             ""
         }
-        return ConversationInputProjection.withPlan(history, plan)
+        val withPlan = ConversationInputProjection.withPlan(history, plan)
+        val roster = try {
+            com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context)
+                .buildDynamicRosterPrompt(chatId, resolvedUseEnglish)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "读取当前对话子智能体花名册失败，本轮跳过注入: chatId=$chatId", e)
+            ""
+        }
+        return ConversationInputProjection.withSubagentRoster(withPlan, roster)
     }
 
     /**

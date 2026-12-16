@@ -35,6 +35,8 @@ import com.kiyori.data.agent.AgentProjectFolder
 import com.kiyori.data.agent.ChatGoal
 import com.kiyori.data.agent.ChatTask
 import com.kiyori.data.agent.ConversationPlanDao
+import com.kiyori.data.agent.SubagentSessionDao
+import com.kiyori.data.agent.SubagentSessionEntity
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -58,6 +60,7 @@ import com.kiyori.data.agent.ConversationPlanDao
         AgentProjectChat::class,
         ChatGoal::class,
         ChatTask::class,
+        SubagentSessionEntity::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -84,6 +87,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun agentProjectDao(): AgentProjectDao
     abstract fun conversationPlanDao(): ConversationPlanDao
+    abstract fun subagentSessionDao(): SubagentSessionDao
 
     companion object {
         @Volatile
@@ -845,6 +849,46 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chats` ADD COLUMN `subagentModeEnabled` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `chats` ADD COLUMN `isSubagent` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `subagent_sessions` (
+                        `childChatId` TEXT NOT NULL,
+                        `parentChatId` TEXT NOT NULL,
+                        `rootChatId` TEXT NOT NULL,
+                        `depth` INTEGER NOT NULL,
+                        `mode` TEXT NOT NULL,
+                        `spawnType` TEXT NOT NULL,
+                        `taskLabel` TEXT NOT NULL,
+                        `agentName` TEXT,
+                        `status` TEXT NOT NULL,
+                        `readOnlyTools` INTEGER NOT NULL DEFAULT 0,
+                        `assignedModelConfigId` TEXT,
+                        `assignedModelIndex` INTEGER,
+                        `assignedModelLabel` TEXT,
+                        `forkFromMessageTimestamp` INTEGER,
+                        `settledDurationMs` INTEGER NOT NULL DEFAULT 0,
+                        `activeTurnStartedAt` INTEGER,
+                        `lastTurnSummary` TEXT,
+                        `lastError` TEXT,
+                        `pendingApprovalTool` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `teamId` TEXT,
+                        `teamRole` TEXT,
+                        PRIMARY KEY(`childChatId`),
+                        FOREIGN KEY(`childChatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_subagent_sessions_parentChatId` ON `subagent_sessions` (`parentChatId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_subagent_sessions_rootChatId` ON `subagent_sessions` (`rootChatId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_subagent_sessions_rootChatId_createdAt` ON `subagent_sessions` (`rootChatId`, `createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_subagent_sessions_status` ON `subagent_sessions` (`status`)")
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -1012,7 +1056,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 32
+        const val CURRENT_SCHEMA_VERSION: Int = 33
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -1045,7 +1089,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_28_29,
             MIGRATION_29_30,
             MIGRATION_30_31,
-            MIGRATION_31_32
+            MIGRATION_31_32,
+            MIGRATION_32_33
         )
 
         /**

@@ -457,9 +457,10 @@ internal fun KiyoriDataSettingsPage(
     val chatHistoryManager =
         remember(context) { ChatHistoryManager.getInstance(context.applicationContext) }
     val chatHistories by chatHistoryManager.chatHistoriesFlow.collectAsState(initial = emptyList())
+    val visibleChatCount = chatHistories.count { !it.isSubagent }
     val chatSummary =
-        if (chatHistories.isNotEmpty()) {
-            stringResource(R.string.kiyori_data_settings_chat_count, chatHistories.size)
+        if (visibleChatCount > 0) {
+            stringResource(R.string.kiyori_data_settings_chat_count, visibleChatCount)
         } else {
             null
         }

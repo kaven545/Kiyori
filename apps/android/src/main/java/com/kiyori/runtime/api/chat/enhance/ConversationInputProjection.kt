@@ -9,6 +9,8 @@ import com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities
 internal object ConversationInputProjection {
     private const val PLAN_STATE_OPEN = "<conversation_plan_state>"
     private const val PLAN_STATE_CLOSE = "</conversation_plan_state>"
+    private const val SUBAGENT_ROSTER_OPEN = "<subagent_roster_state>"
+    private const val SUBAGENT_ROSTER_CLOSE = "</subagent_roster_state>"
 
     fun withPlan(history: List<PromptTurn>, plan: String): List<PromptTurn> {
         val current = history.lastOrNull() ?: return history
@@ -18,6 +20,15 @@ internal object ConversationInputProjection {
         // 仅在当前轮去重与插件改写结束后追加，历史和持久化消息保持原样。
         return history.dropLast(1) + current.copy(
             content = current.content + "\n\n$PLAN_STATE_OPEN\n$plan\n$PLAN_STATE_CLOSE"
+        )
+    }
+
+    fun withSubagentRoster(history: List<PromptTurn>, roster: String): List<PromptTurn> {
+        val current = history.lastOrNull() ?: return history
+        if (current.kind != PromptTurnKind.USER || roster.isBlank()) return history
+        if (current.content.contains(SUBAGENT_ROSTER_OPEN)) return history
+        return history.dropLast(1) + current.copy(
+            content = current.content + "\n\n$SUBAGENT_ROSTER_OPEN\n$roster\n$SUBAGENT_ROSTER_CLOSE"
         )
     }
 

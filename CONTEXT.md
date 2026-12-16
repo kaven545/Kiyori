@@ -57,7 +57,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 性能监控 | `toolbox.runtime_performance` 进入同 APK 非导出工作台；`PerformanceMonitor` 持有设备/应用/图层的唯一采样与私有记录，前台服务只持有用户记录租约及悬浮窗，Root/Shizuku 委托原权限 owner；原主进程诊断保留 | [性能监控](docs/doc-src/contracts/performance_monitor.md) |
 | 网页打包 | `toolbox.html_packager` 进入同 APK `:webtoapp`；WebToApp 持有项目、预览、签名和 Android 导出，AI 工作区通过非导出构建服务共用同一打包器，Windows 保留既有 owner；独立 shell 模板不包含 Kiyori 宿主 | [网页打包](docs/doc-src/contracts/webtoapp_packaging.md) |
 | 独立番剧 | `AnimeRepository` 持有规则、追番、历史与下载关联；来源解析、播放和下载委托原浏览器/播放器/下载 owner，同步凭据独立加密且不进入备份 | [番剧](docs/doc-src/contracts/kazumi_anime.md) |
-| AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份；普通对话由 `ConversationTurnBudget` 按发送时冻结的请求上限预留末次回答；`ToolResultPublication` 在原始账本提交后发布有界结果 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
+| AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份；普通对话由 `ConversationTurnBudget` 按发送时冻结的请求上限预留末次回答；`ToolResultPublication` 在原始账本提交后发布有界结果；`SubagentRuntimeCoordinator` 调度一等子智能体会话，`SubagentRepository` 唯一持有 `subagent_sessions` 谱系与状态 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md#子智能体模式) |
 | 对话项目与计划 | `ConversationWorkspaceRepository`（`AgentProjectRepository`）持有项目多文件夹绝对路径绑定、对话归属、每对话唯一目标与 AI 经 `manage_conversation_plan` 维护的任务清单；工作区仍归 `ChatEntity` | [对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
@@ -83,7 +83,7 @@ AI 对话历史抽屉提供「最近 / 项目 / 归档」三分类切换：`最�
 原生只读计划模式（`NativePlanModePlugin`）取代旧独立 `extensions/plan_mode` 插件，不强制依赖工作区，开启后同时在提示词与 `ToolExecutionManager` 实施只读工具门禁，原生渲染 `<planask>` / `<plantodo>` 卡片并在批准实施时原子性写入本对话 Goal + Tasks。
 顶栏最右侧图标只绑定当前对话，以四页签「工作台 / 变更 / 消息 / 审计」统一承载当前对话的项目、工作区、目标、任务、双引擎文件变更审阅（Git 分支/工作树/提交/拉取/推送或工作区快照 Diff + 内置 `CodeEditor` 人工编辑 + 单文件撤销）、消息修订与单行横向筛选的高可视审计诊断；旧的独立项目中心、资料对照与手工审批流已移除。
 
-Room 32 在 Room 31（`agent_project_folders`、`chat_goals`、`chat_tasks`）基础上通过 `MIGRATION_31_32` 新增 `chats.archived`、`chats.archivedAt`、`chats.planModeEnabled`；恢复旧备份先验证迁移副本，降级须使用升级前兼容备份。详见[对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划)。
+Room 33 通过 `MIGRATION_32_33` 新增 `chats.subagentModeEnabled`、`chats.isSubagent` 与正交表 `subagent_sessions`（不占用分支列 `chats.parentChatId`）；子智能体模式按对话开关，顶栏统计左侧胶囊与谱系抽屉承载实时状态/审批/跳转，工作台与输入菜单可切换，独立多次元数据随原始数据库备份而非主聊天文本归档保存。恢复旧备份先验证迁移副本，降级须使用升级前兼容备份。详见[子智能体模式](docs/doc-src/contracts/ai_execution.md#子智能体模式)。
 
 ## 高频不变量
 

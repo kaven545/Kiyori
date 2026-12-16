@@ -1277,6 +1277,7 @@ class ChatHistoryDelegate(
     ): ChatHistory? {
         return _chatHistories.value
             .asSequence()
+            .filterNot { history -> history.isSubagent }
             .filter { history -> history.id != deletingChatId }
             .filter { history -> history.id !in excludedIds }
             .filter { history -> matchesDeletionReplacementTarget(history, target) }

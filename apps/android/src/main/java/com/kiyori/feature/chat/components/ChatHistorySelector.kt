@@ -1277,8 +1277,9 @@ internal fun ChatHistorySelector(
         }
     }
 
-    val activeHistories = remember(chatHistories) { chatHistories.filter { !it.archived } }
-    val archivedHistories = remember(chatHistories) { chatHistories.filter { it.archived } }
+    // 托管子智能体不在左抽屉「最近 / 项目 / 归档」常规列表展示，由顶栏谱系抽屉与工作台统一承载。
+    val activeHistories = remember(chatHistories) { chatHistories.filter { !it.isSubagent && !it.archived } }
+    val archivedHistories = remember(chatHistories) { chatHistories.filter { !it.isSubagent && it.archived } }
 
     val filteredHistories = remember(activeHistories, searchQuery, matchedChatIdsByContent) {
         val trimmedQuery = searchQuery.trim()
