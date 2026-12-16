@@ -129,6 +129,166 @@ object SubagentToolCatalog {
 
 }
 
+/**
+ * 可重放、纯函数的子智能体派发权限与工作区前置决策结果。
+ * 统一服务于派发前校验、同步/异步返回 JSON、审计日志与 UI 展示。
+ */
+data class SubagentDispatchDecision(
+    val requestedProfile: SubagentPermissionProfile,
+    val requestedProfileSource: String,
+    val effectiveProfile: SubagentPermissionProfile,
+    val restrictionReasons: List<String>,
+    val workspaceCheck: String,
+    val mergedAllowedTools: List<String>,
+    val mergedDeniedTools: List<String>,
+    val rejection: SubagentGuardrailTrip? = null,
+)
+
+object SubagentDispatchPolicyResolver {
+    const val SOURCE_EXPLICIT = "explicit"
+    const val SOURCE_DEFAULT = "default_preference"
+
+    const val REASON_LEGACY_READ_ONLY = "legacy_read_only"
+    const val REASON_PARENT_PLAN_MODE = "parent_plan_mode"
+    const val REASON_PARENT_SESSION_CEILING = "parent_session_ceiling"
+    const val REASON_GLOBAL_TOOLS_DISABLED = "global_tools_disabled"
+    const val REASON_EMPTY_ALLOWED_INTERSECTION = "empty_allowed_intersection"
+
+    const val WORKSPACE_NOT_REQUIRED = "not_required"
+    const val WORKSPACE_SKIPPED_AFTER_RESTRICTION = "skipped_after_restriction"
+    const val WORKSPACE_MISSING = "missing"
+    const val WORKSPACE_BOUND = "bound"
+
+    const val STOP_MISSING_WORKSPACE = "missing_workspace"
+    const val STOP_REQUIRED_CAPABILITY_UNAVAILABLE = "required_capability_unavailable"
+
+    fun resolve(
+        requestedPermissionProfile: SubagentPermissionProfile?,
+        defaultPermissionProfile: SubagentPermissionProfile,
+        legacyReadOnly: Boolean,
+        parentPlanModeEnabled: Boolean,
+        parentSessionProfile: SubagentPermissionProfile?,
+        toolsGloballyEnabled: Boolean,
+        parentWorkspace: String?,
+        requestedAllowedTools: List<String>? = null,
+        parentAllowedTools: Set<String> = emptySet(),
+        requestedDeniedTools: List<String>? = null,
+        parentDeniedTools: Set<String> = emptySet(),
+        allowDelegation: Boolean = false,
+        requireRequestedProfile: Boolean = false,
+        requiredTools: List<String> = emptyList(),
+        availableTools: Set<String> = emptySet(),
+    ): SubagentDispatchDecision {
+        val requested = requestedPermissionProfile ?: defaultPermissionProfile
+        val source = if (requestedPermissionProfile != null) SOURCE_EXPLICIT else SOURCE_DEFAULT
+        var effective = requested
+        val reasons = mutableListOf<String>()
+
+        if (legacyReadOnly) {
+            val next = effective.intersect(SubagentPermissionProfile.READ_ONLY)
+            if (next != effective || requested.rank > SubagentPermissionProfile.READ_ONLY.rank) {
+                reasons += REASON_LEGACY_READ_ONLY
+            }
+            effective = next
+        }
+        if (parentPlanModeEnabled) {
+            val next = effective.intersect(SubagentPermissionProfile.READ_ONLY)
+            if (next != effective || requested.rank > SubagentPermissionProfile.READ_ONLY.rank) {
+                reasons += REASON_PARENT_PLAN_MODE
+            }
+            effective = next
+        }
+        if (parentSessionProfile != null) {
+            val next = effective.intersect(parentSessionProfile)
+            if (next != effective || requested.rank > parentSessionProfile.rank) {
+                reasons += REASON_PARENT_SESSION_CEILING
+            }
+            effective = next
+        }
+        if (!toolsGloballyEnabled) {
+            if (effective != SubagentPermissionProfile.NO_TOOLS || requested != SubagentPermissionProfile.NO_TOOLS) {
+                reasons += REASON_GLOBAL_TOOLS_DISABLED
+            }
+            effective = SubagentPermissionProfile.NO_TOOLS
+        }
+
+        val reqAllowed = requestedAllowedTools?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        val mergedAllowed = buildList {
+            when {
+                parentAllowedTools.isNotEmpty() && reqAllowed.isNotEmpty() -> {
+                    addAll(reqAllowed.filter { it in parentAllowedTools }.distinct())
+                    if (isEmpty()) {
+                        effective = SubagentPermissionProfile.NO_TOOLS
+                        reasons += REASON_EMPTY_ALLOWED_INTERSECTION
+                    }
+                }
+                parentAllowedTools.isNotEmpty() -> addAll(parentAllowedTools)
+                reqAllowed.isNotEmpty() -> addAll(reqAllowed.distinct())
+            }
+        }
+        val mergedDenied = (parentDeniedTools + requestedDeniedTools.orEmpty().map { it.trim() })
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        val distinctReasons = reasons.distinct()
+        val workspaceBound = !parentWorkspace.isNullOrBlank()
+        val workspaceCheck = when {
+            effective == SubagentPermissionProfile.WORKSPACE_WRITE ->
+                if (workspaceBound) WORKSPACE_BOUND else WORKSPACE_MISSING
+            requested == SubagentPermissionProfile.WORKSPACE_WRITE && effective != requested ->
+                WORKSPACE_SKIPPED_AFTER_RESTRICTION
+            else -> WORKSPACE_NOT_REQUIRED
+        }
+
+        val cleanRequiredTools = requiredTools.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val missingRequiredTools = cleanRequiredTools.filter { toolName ->
+            toolName !in availableTools || toolName in mergedDenied ||
+                (mergedAllowed.isNotEmpty() && toolName !in mergedAllowed) ||
+                !SubagentToolCatalog.isAllowedByProfile(toolName, effective, allowDelegation)
+        }
+
+        val rejection = when {
+            requireRequestedProfile && effective.rank < requested.rank -> {
+                val reasonSuffix = if (distinctReasons.isNotEmpty()) {
+                    " (restricted by: ${distinctReasons.joinToString(", ")})"
+                } else ""
+                SubagentGuardrailTrip(
+                    stopReason = STOP_REQUIRED_CAPABILITY_UNAVAILABLE,
+                    message = "required_capability_unavailable: Requested profile '${requested.wire}' was restricted to '${effective.wire}'$reasonSuffix.",
+                    missingCapability = listOf("profile:${requested.wire}") + missingRequiredTools,
+                )
+            }
+            missingRequiredTools.isNotEmpty() -> {
+                val reasonSuffix = if (distinctReasons.isNotEmpty()) {
+                    " under policy restrictions (${distinctReasons.joinToString(", ")})"
+                } else ""
+                SubagentGuardrailTrip(
+                    stopReason = STOP_REQUIRED_CAPABILITY_UNAVAILABLE,
+                    message = "required_capability_unavailable: Unable to provide required tool(s) ${missingRequiredTools.joinToString(", ")}$reasonSuffix.",
+                    missingCapability = missingRequiredTools,
+                )
+            }
+            workspaceCheck == WORKSPACE_MISSING -> SubagentGuardrailTrip(
+                stopReason = STOP_MISSING_WORKSPACE,
+                message = "missing_workspace: workspace_write requires a bound workspace directory on the parent conversation. Bind a workspace first or use read_only / no_tools.",
+                missingCapability = listOf("bound_workspace"),
+            )
+            else -> null
+        }
+
+        return SubagentDispatchDecision(
+            requestedProfile = requested,
+            requestedProfileSource = source,
+            effectiveProfile = effective,
+            restrictionReasons = distinctReasons,
+            workspaceCheck = workspaceCheck,
+            mergedAllowedTools = mergedAllowed,
+            mergedDeniedTools = mergedDenied,
+            rejection = rejection,
+        )
+    }
+}
+
 /** 只在与实际文件工具一致的路径和环境上做判断，禁止用宿主机的当前目录解释相对路径。 */
 object WorkspacePathSandboxGuard {
     private val environmentKeys = setOf("environment", "source_environment", "dest_environment")
@@ -245,8 +405,8 @@ class SubagentTurnGuardrailState(
     private val lock = Any()
     private var approvalCount = 0
     private var consecutiveAnyFailure = 0
-    private var lastCall: AITool? = null
-    private var consecutiveSameSignature = 0
+    private var lastSuccessCall: AITool? = null
+    private var consecutiveSameSuccessSignature = 0
     private var sawPermissionOrMissingError: String? = null
     private var postDenialWorkaroundAttempts = 0
 
@@ -263,6 +423,11 @@ class SubagentTurnGuardrailState(
             pausedAccumulatedMs.addAndGet((nowMs - p).coerceAtLeast(0L))
             pausedAtMs = null
         }
+    }
+
+    fun approvalWaitMs(nowMs: Long = clock()): Long = synchronized(lock) {
+        val currentPause = pausedAtMs?.let { (nowMs - it).coerceAtLeast(0L) } ?: 0L
+        (pausedAccumulatedMs.get() + currentPause).coerceAtLeast(0L)
     }
 
     fun activeElapsedMs(nowMs: Long = clock()): Long = synchronized(lock) {
@@ -315,27 +480,32 @@ class SubagentTurnGuardrailState(
                 return triggerTripLocked(SubagentGuardrailTrip(boundary, "$boundary: $toolName", listOf(toolName)))
             }
             if (!policy.loopBreakerEnabled) return null
-            // 比较完整参数，避免同一文件的长文本仅前缀相同就触发熔断。
-            if (tool == lastCall) {
-                consecutiveSameSignature++
-            } else {
-                lastCall = tool
-                consecutiveSameSignature = 1
-            }
 
             if (success) {
                 consecutiveAnyFailure = 0
-                if (consecutiveSameSignature >= 3) {
+                sawPermissionOrMissingError = null
+                postDenialWorkaroundAttempts = 0
+                // 严格统计连续相同的“成功”调用，避免 成功→失败→成功 的混合序列误判为三次相同成功调用。
+                if (tool == lastSuccessCall) {
+                    consecutiveSameSuccessSignature++
+                } else {
+                    lastSuccessCall = tool
+                    consecutiveSameSuccessSignature = 1
+                }
+                if (consecutiveSameSuccessSignature >= 3) {
                     return triggerTripLocked(
                         SubagentGuardrailTrip(
                             stopReason = "circuit_breaker_repeated_call",
-                            message = "Detected repeated identical tool call '$toolName' ($consecutiveSameSignature times).",
+                            message = "Detected repeated identical tool call '$toolName' ($consecutiveSameSuccessSignature times).",
                         )
                     )
                 }
                 return null
             }
 
+            // 任何失败均重置连续相同成功调用计数，由连续失败/权限对抗规则独立接管。
+            lastSuccessCall = null
+            consecutiveSameSuccessSignature = 0
             consecutiveAnyFailure++
             val isPermissionOrMissing = err.contains("not permitted", ignoreCase = true) ||
                 err.contains("sandbox_violation", ignoreCase = true) ||

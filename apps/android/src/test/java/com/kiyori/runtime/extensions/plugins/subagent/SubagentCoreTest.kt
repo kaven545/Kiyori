@@ -576,4 +576,116 @@ class SubagentCoreTest {
         assertNotNull(trip)
         assertEquals("circuit_breaker_repeated_error", trip!!.stopReason)
     }
+
+    @Test
+    fun dispatchPolicyResolver_matrixCoversPlanModeLegacyReadOnlyWorkspaceAndCapabilities() {
+        val write = SubagentPermissionProfile.WORKSPACE_WRITE
+        val read = SubagentPermissionProfile.READ_ONLY
+        fun resolve(
+            profile: SubagentPermissionProfile? = write,
+            plan: Boolean = false,
+            legacy: Boolean = false,
+            ceiling: SubagentPermissionProfile = SubagentPermissionProfile.FULL,
+            enabled: Boolean = true,
+            workspace: String? = "/sdcard/project",
+            strict: Boolean = false,
+            required: List<String> = emptyList(),
+            allowed: List<String>? = null,
+        ) = SubagentDispatchPolicyResolver.resolve(
+            requestedPermissionProfile = profile,
+            defaultPermissionProfile = read,
+            legacyReadOnly = legacy,
+            parentPlanModeEnabled = plan,
+            parentSessionProfile = ceiling,
+            toolsGloballyEnabled = enabled,
+            parentWorkspace = workspace,
+            parentAllowedTools = setOf("read_file", "list_files", "create_file"),
+            requestedAllowedTools = allowed,
+            parentDeniedTools = setOf("list_files"),
+            requireRequestedProfile = strict,
+            requiredTools = required,
+            availableTools = setOf("read_file", "list_files", "create_file"),
+        )
+        val bound = resolve(required = listOf("create_file"))
+        assertEquals(write, bound.requestedProfile)
+        assertEquals(write, bound.effectiveProfile)
+        assertTrue(bound.restrictionReasons.isEmpty())
+        assertEquals("bound", bound.workspaceCheck)
+        assertNull(bound.rejection)
+
+        val plan = resolve(plan = true, workspace = null)
+        assertEquals(write, plan.requestedProfile)
+        assertEquals(read, plan.effectiveProfile)
+        assertEquals(listOf("parent_plan_mode"), plan.restrictionReasons)
+        assertEquals("skipped_after_restriction", plan.workspaceCheck)
+        assertNull(plan.rejection)
+        val strict = resolve(plan = true, strict = true, required = listOf("create_file"))
+        assertEquals("required_capability_unavailable", strict.rejection?.stopReason)
+        assertEquals(listOf("profile:workspace_write", "create_file"), strict.rejection?.missingCapability)
+
+        val legacy = resolve(legacy = true)
+        assertEquals(read, legacy.effectiveProfile)
+        assertEquals(listOf("legacy_read_only"), legacy.restrictionReasons)
+        val missing = resolve(workspace = "")
+        assertEquals("missing", missing.workspaceCheck)
+        assertEquals("missing_workspace", missing.rejection?.stopReason)
+        val restricted = resolve(profile = null, required = listOf("create_file", "list_files", "read_file"))
+        assertEquals("default_preference", restricted.requestedProfileSource)
+        assertEquals("required_capability_unavailable", restricted.rejection?.stopReason)
+        assertEquals(listOf("create_file", "list_files"), restricted.rejection?.missingCapability)
+        val disabled = resolve(enabled = false)
+        assertEquals(SubagentPermissionProfile.NO_TOOLS, disabled.effectiveProfile)
+        assertEquals(listOf("global_tools_disabled"), disabled.restrictionReasons)
+        val nested = resolve(ceiling = read)
+        assertEquals(read, nested.effectiveProfile)
+        assertEquals(listOf("parent_session_ceiling"), nested.restrictionReasons)
+        val disjoint = resolve(allowed = listOf("file_exists"))
+        assertEquals(SubagentPermissionProfile.NO_TOOLS, disjoint.effectiveProfile)
+        assertEquals(listOf("empty_allowed_intersection"), disjoint.restrictionReasons)
+    }
+
+    @Test
+    fun guardrailState_mixedSuccessFailureSuccessDoesNotTripRepeatedCall() {
+        var now = 1_000L
+        val state = SubagentTurnGuardrailState(
+            policy = SubagentBudgetPolicy(
+                maxStepsPerTurn = 12,
+                maxTotalTokensPerTurn = 120_000L,
+                maxWallClockMsPerTurn = 120_000L,
+                loopBreakerEnabled = true,
+            ),
+            startedAtMs = now,
+            clock = { now },
+        )
+        val readTool = AITool("read_file", listOf(ToolParameter("path", "a.txt")))
+        assertNull(state.recordToolOutcome(readTool, success = true, errorText = null))
+        assertNull(state.recordToolOutcome(readTool, success = false, errorText = "transient"))
+        assertNull(state.recordToolOutcome(readTool, success = true, errorText = null))
+        // Now 2 more consecutive identical successes should trip repeated_call (total 3 consecutive successes).
+        assertNull(state.recordToolOutcome(readTool, success = true, errorText = null))
+        val trip = state.recordToolOutcome(readTool, success = true, errorText = null)
+        assertNotNull(trip)
+        assertEquals("circuit_breaker_repeated_call", trip!!.stopReason)
+
+        // Approval pause wait accounting
+        state.onPauseForApproval(2_000L)
+        now = 7_500L
+        assertEquals(5_500L, state.approvalWaitMs(now))
+        state.onResumeFromApproval(7_500L)
+        assertEquals(5_500L, state.approvalWaitMs(9_000L))
+    }
+
+    @Test
+    fun linuxIdentityPromptIncludesBoundPathOnlyForWorkspaceWriters() {
+        fun prompt(profile: SubagentPermissionProfile, english: Boolean) =
+            NativeSubagentPlugin.buildSubagentIdentityPrompt(
+                "task", profile, false, english, "/home/project", "linux",
+            )
+        for (english in listOf(false, true)) {
+            val write = prompt(SubagentPermissionProfile.WORKSPACE_WRITE, english)
+            assertTrue(write.contains("environment=\"linux\""))
+            assertTrue(write.contains("/home/project"))
+            assertTrue(!prompt(SubagentPermissionProfile.READ_ONLY, english).contains("/home/project"))
+        }
+    }
 }

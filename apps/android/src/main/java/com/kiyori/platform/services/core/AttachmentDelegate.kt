@@ -11,10 +11,12 @@ import com.ai.assistance.operit.core.tools.FileContentData
 import com.ai.assistance.operit.core.tools.FileExistsData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.AttachmentInfo
+import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.util.OCRUtils
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
@@ -185,6 +187,66 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         private const val OCR_INLINE_INSTRUCTION = "Do not read the file, answer the user\'s question directly based on the attachment content and the user\'s question."
         private const val PACKAGE_ATTACHMENT_PREFIX = "package_attach:"
         private const val WORKSPACE_MENTION_ATTACHMENT_PREFIX = "workspace_mention:"
+        const val CONVERSATION_REF_ATTACHMENT_PREFIX = "conversation_ref:"
+        const val CONVERSATION_REF_MIME_TYPE = "application/vnd.kiyori.conversation+text"
+        private const val MAX_CONVERSATION_REF_CHARS = 16_000
+
+        /** 以最终序列化长度计费。只缓存预算内的最近消息，避免为长会话复制整份正文。 */
+        internal fun buildConversationReferenceContent(
+            chatId: String,
+            title: String,
+            messages: List<ChatMessage>,
+            maxChars: Int = MAX_CONVERSATION_REF_CHARS,
+        ): String? {
+            val safeId = AttachmentMarkupCodec.escapeAttribute(chatId)
+            val safeTitle = AttachmentMarkupCodec.escapeAttribute(
+                title.ifBlank { chatId }.take(256).trimEnd { it.isHighSurrogate() }
+            )
+            val prefix = "<referenced_conversation id=\"$safeId\" title=\"$safeTitle\" message_count=\""
+            val suffix = "\n</referenced_conversation>"
+            val entries = ArrayDeque<String>()
+            var count = 0
+            var used = 0
+            var full = false
+            for (msg in messages.asReversed()) {
+                val role = when (msg.sender.trim().lowercase(Locale.ROOT)) {
+                    "user" -> "User"
+                    "ai", "assistant" -> "Assistant"
+                    else -> continue
+                }
+                val body = ChatUtils.removeThinkingContent(msg.content)
+                if (body.isBlank()) continue
+                count++
+                if (full) continue
+                // 不允许引用中的伪标签结束外层引用或附件。
+                val escaped = body.takeLast(maxChars.coerceAtLeast(0)).replace("<", "&lt;")
+                val entry = "[$role]\n$escaped"
+                if (entries.isNotEmpty() && used + 2 + entry.length > maxChars) {
+                    full = true
+                    continue
+                }
+                if (entries.isNotEmpty()) used += 2
+                entries.addFirst(entry)
+                used += entry.length
+            }
+            if (entries.isEmpty()) return null
+            val header = "$prefix$count\">\n"
+            val budget = maxChars - header.length - suffix.length
+            while (true) {
+                val omitted = count - entries.size
+                val notice = if (omitted > 0) "[... $omitted earlier messages omitted ...]\n\n" else ""
+                val remaining = budget - notice.length
+                if (used <= remaining) return header + notice + entries.joinToString("\n\n") + suffix
+                if (entries.size == 1) {
+                    val latest = entries.first()
+                    val label = latest.substringBefore('\n') + "\n…"
+                    if (remaining <= label.length) return null
+                    val tail = latest.takeLast(remaining - label.length).trimStart { it.isLowSurrogate() }
+                    return header + notice + label + tail + suffix
+                }
+                used -= entries.removeFirst().length + 2
+            }
+        }
     }
 
     // State for attachments
@@ -631,6 +693,37 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
 
     private fun workspaceMentionAttachmentPath(relativePath: String): String {
         return "$WORKSPACE_MENTION_ATTACHMENT_PREFIX$relativePath"
+    }
+
+    /**
+     * Attaches a referenced conversation (from drag-and-drop or action sheet) as a structured
+     * context chip so the AI can read its cleaned transcript when the user sends a message.
+     */
+    suspend fun attachConversationReference(
+        chatId: String,
+        title: String,
+        messages: List<ChatMessage>,
+        stillValid: () -> Boolean,
+    ): Boolean {
+        val cleanTitle = title.trim().ifBlank { chatId }
+        val formatted = withContext(Dispatchers.Default) {
+            buildConversationReferenceContent(chatId, cleanTitle, messages)
+        }
+        if (!stillValid()) return false
+        if (formatted == null) {
+            _toastEvent.emit(context.getString(R.string.chat_reference_empty))
+            return false
+        }
+        val attachment = AttachmentInfo(
+            filePath = "$CONVERSATION_REF_ATTACHMENT_PREFIX$chatId",
+            fileName = cleanTitle,
+            mimeType = CONVERSATION_REF_MIME_TYPE,
+            fileSize = formatted.toByteArray(Charsets.UTF_8).size.toLong(),
+            content = formatted,
+        )
+        replaceAttachmentByPath(attachment)
+        _toastEvent.emit(context.getString(R.string.chat_reference_added, cleanTitle))
+        return true
     }
 
     private fun normalizeWorkspaceRelativePath(relativePath: String): String {

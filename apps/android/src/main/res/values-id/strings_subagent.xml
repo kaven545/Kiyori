@@ -67,4 +67,18 @@
     <string name="subagent_policy">Izin</string>
     <string name="subagent_approval">Aturan persetujuan</string>
     <string name="subagent_permission_title">Izin subagen</string>
+    <string name="subagent_stop_capability_unavailable">Kemampuan dibatasi</string>
+    <string name="subagent_permission_restricted">Dibatasi: %1$s → %2$s</string>
+    <string name="subagent_permission_restricted_with_reason">Dibatasi: %1$s → %2$s (%3$s)</string>
+    <string name="subagent_restrict_parent_plan_mode">Induk dalam Mode Rencana</string>
+    <string name="subagent_restrict_legacy_read_only">Opsi hanya-baca lama</string>
+    <string name="subagent_restrict_parent_ceiling">Batas izin induk</string>
+    <string name="subagent_restrict_global_disabled">Alat dinonaktifkan global</string>
+    <string name="subagent_restrict_empty_intersection">Tidak ada alat yang diizinkan</string>
+    <string name="chat_reference_action">Referensikan ke obrolan ini</string>
+    <string name="chat_reference_drop_hint">Lepas di sini untuk mereferensikan obrolan</string>
+    <string name="chat_reference_drop_release">Lepas untuk melampirkan ke input</string>
+    <string name="chat_reference_drag_hint">Seret ke kanan ke kotak input</string>
+    <string name="chat_reference_added">Obrolan "%1$s" direferensikan</string>
+    <string name="chat_reference_empty">Belum ada pesan untuk direferensikan</string>
 </resources>

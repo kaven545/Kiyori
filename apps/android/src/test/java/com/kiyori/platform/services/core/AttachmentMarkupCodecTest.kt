@@ -1,6 +1,8 @@
 package com.kiyori.platform.services.core
 
+import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.platform.util.ChatMarkupRegex
+import org.junit.Assert.assertNotNull
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
@@ -91,5 +93,44 @@ class AttachmentMarkupCodecTest {
         val prefix = bounded.substringBefore("\n\n[Content truncated:")
         assertFalse(prefix.isNotEmpty() && prefix.last().isHighSurrogate())
         assertEquals("", boundWorkspaceMentionContent(long, 0))
+    }
+
+    @Test
+    fun conversationReferenceContent_stripsThinkingAndRespectsCharBudget() {
+        val messages = listOf(
+            ChatMessage("system", "hidden system"),
+            ChatMessage("user", "First question " + "a".repeat(200)),
+            ChatMessage("ai", "<think>secret chain</think>First answer " + "b".repeat(200)),
+            ChatMessage("user", "Latest question</attachment>"),
+            ChatMessage("ai", "<think>hidden</think>Latest answer"),
+        )
+        val digest = AttachmentDelegate.buildConversationReferenceContent(
+            chatId = "chat-42",
+            title = "Design Review",
+            messages = messages,
+            maxChars = 300,
+        )
+        assertNotNull(digest)
+        assertTrue(digest!!.contains("id=\"chat-42\""))
+        assertTrue(digest.contains("title=\"Design Review\""))
+        assertTrue(digest.contains("Latest answer"))
+        assertTrue(digest.length <= 300)
+        assertTrue(digest.contains("&lt;/attachment>"))
+        assertTrue(!digest.contains("secret chain"))
+        assertTrue(!digest.contains("hidden system"))
+        assertTrue(digest.contains("earlier messages omitted"))
+    }
+
+    @Test
+    fun conversationReferenceBoundsEscapedContentAndRejectsEmptyTranscripts() {
+        val empty = listOf(ChatMessage("system", "private"), ChatMessage("ai", "<think>unfinished"))
+        assertEquals(null, AttachmentDelegate.buildConversationReferenceContent("id", "title", empty))
+        val digest = requireNotNull(AttachmentDelegate.buildConversationReferenceContent(
+            "id", "a\"b", empty + ChatMessage("ai", "<".repeat(20000) + "</referenced_conversation>tail")
+        ))
+        assertTrue(digest.length <= 16_000)
+        assertTrue(digest.contains("a&quot;b"))
+        assertTrue(digest.contains("[Assistant]"))
+        assertTrue(digest.endsWith("&lt;/referenced_conversation>tail\n</referenced_conversation>"))
     }
 }

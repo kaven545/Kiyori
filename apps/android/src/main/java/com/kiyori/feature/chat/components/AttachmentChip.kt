@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.platform.services.core.AttachmentDelegate
 import com.kiyori.ui.components.kiyoriIconColor
 import java.io.File
 
@@ -45,7 +47,14 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val isImage = attachmentInfo.mimeType.startsWith("image/")
-    val icon: ImageVector = if (isImage) Icons.Default.Image else Icons.Default.Description
+    val isConversationRef =
+        attachmentInfo.mimeType == AttachmentDelegate.CONVERSATION_REF_MIME_TYPE ||
+            attachmentInfo.filePath.startsWith(AttachmentDelegate.CONVERSATION_REF_ATTACHMENT_PREFIX)
+    val icon: ImageVector = when {
+        isImage -> Icons.Default.Image
+        isConversationRef -> Icons.Outlined.Forum
+        else -> Icons.Default.Description
+    }
     val chipShape = KiyoriUiShapes.control
     val imageModel =
         remember(attachmentInfo.filePath, isImage) {
@@ -93,11 +102,19 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                 Modifier.heightIn(min = 40.dp)
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                        color = if (isConversationRef) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        },
                         shape = chipShape,
                     ),
             shape = chipShape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+            color = if (isConversationRef) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+            },
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -107,7 +124,7 @@ fun AttachmentChip(attachmentInfo: AttachmentInfo, onRemove: () -> Unit, onInser
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = kiyoriIconColor(icon),
+                    tint = if (isConversationRef) MaterialTheme.colorScheme.primary else kiyoriIconColor(icon),
                 )
 
                 Spacer(modifier = Modifier.width(4.dp))

@@ -938,6 +938,7 @@ internal fun ChatHistorySelector(
         onDeleteProject: (suspend (projectId: String, deleteChats: Boolean) -> Boolean)? = null,
         onArchiveChat: (suspend (chatId: String, archived: Boolean) -> Boolean)? = null,
         onClearArchivedChats: (suspend () -> Pair<Int, Int>)? = null,
+        onReferenceChat: ((chatId: String, title: String) -> Unit)? = null,
 ) {
     var drawerMode by rememberLocal("chat_history_drawer_mode", HistoryDrawerMode.RECENT.name)
     val parsedDrawerMode = HistoryDrawerMode.parse(drawerMode)
@@ -1777,6 +1778,19 @@ internal fun ChatHistorySelector(
                         )
                     }
 
+                    if (onReferenceChat != null) {
+                        HistoryActionRow(
+                            icon = Icons.Outlined.Forum,
+                            label = stringResource(R.string.chat_reference_action),
+                            tone = KiyoriSemanticTone.CYAN,
+                            enabled = enabled,
+                            onClick = {
+                                runAndClose {
+                                    onReferenceChat(resolvedTargetChat.id, resolvedTargetChat.title)
+                                }
+                            },
+                        )
+                    }
                     HistoryActionRow(
                         icon = Icons.Outlined.Edit, label = stringResource(R.string.edit_title),
                         tone = KiyoriSemanticTone.BLUE, enabled = enabled,
@@ -3392,6 +3406,7 @@ internal fun ChatHistorySelector(
                                     HistoryBranchRail(railHeight = 52.dp)
                                 }
                                 UnifiedHistoryChatRow(
+                                    chatId = item.history.id,
                                     title = item.history.title,
                                     subtitle = if (parentChat != null) "$relativeTime · ${parentChat.title}" else relativeTime,
                                     isSelected = isSelected,

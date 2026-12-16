@@ -7,6 +7,7 @@ import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentRepository
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.runtime.chat.hooks.PromptHookContext
 import com.kiyori.runtime.chat.hooks.PromptHookMutation
 import com.kiyori.runtime.chat.hooks.PromptHookRegistry
@@ -180,11 +181,13 @@ object NativeSubagentPlugin : OperitPlugin {
             if (context.stage != "after_compose_system_prompt" || !usesChatPrompt(context)) return null
             val chatId = context.chatId?.takeIf { it.isNotBlank() } ?: return null
             val ctx = appContext ?: return null
-            val selfRecord = runCatching {
+            val (selfRecord, selfChat) = runCatching {
                 runBlocking(Dispatchers.IO) {
-                    SubagentRepository(AppDatabase.getDatabase(ctx)).getEffectiveSession(chatId)
+                    val repo = SubagentRepository(AppDatabase.getDatabase(ctx))
+                    val session = repo.getEffectiveSession(chatId)
+                    session to session?.let { repo.getChat(chatId) }
                 }
-            }.getOrNull()
+            }.getOrNull() ?: (null to null)
             val modeEnabled = isSubagentModeEnabledSync(ctx, chatId)
             if (!modeEnabled && selfRecord == null) return null
 
@@ -206,6 +209,8 @@ object NativeSubagentPlugin : OperitPlugin {
                     profile = selfRecord.effectivePermissionProfile,
                     canSpawnMore = canSpawnMore && selfRecord.effectivePermissionProfile != SubagentPermissionProfile.NO_TOOLS,
                     useEnglish = useEnglish,
+                    workspacePath = selfChat?.workspace,
+                    workspaceEnv = selfChat?.workspaceEnv,
                 )
             }
             if (canSpawnMore && selfRecord?.effectivePermissionProfile != SubagentPermissionProfile.NO_TOOLS) {
@@ -336,12 +341,15 @@ object NativeSubagentPlugin : OperitPlugin {
         }
     }
 
-    private fun buildSubagentIdentityPrompt(
+    internal fun buildSubagentIdentityPrompt(
         taskLabel: String,
         profile: SubagentPermissionProfile,
         canSpawnMore: Boolean,
         useEnglish: Boolean,
+        workspacePath: String? = null,
+        workspaceEnv: String? = null,
     ): String {
+        val isLinuxWorkspace = WorkspaceEnvironment.isLinux(workspaceEnv) && !workspacePath.isNullOrBlank()
         return if (useEnglish) {
             buildString {
                 appendLine("[Subagent Execution Role]")
@@ -352,8 +360,12 @@ object NativeSubagentPlugin : OperitPlugin {
                         appendLine("PERMISSION PROFILE (no_tools): Pure-reasoning mode — tools are disabled; solve and verify purely by reasoning.")
                     SubagentPermissionProfile.READ_ONLY ->
                         appendLine("PERMISSION PROFILE (read_only): You are restricted to read-only inspection and analysis tools; do not attempt to modify files or execute destructive commands.")
-                    SubagentPermissionProfile.WORKSPACE_WRITE ->
+                    SubagentPermissionProfile.WORKSPACE_WRITE -> {
                         appendLine("PERMISSION PROFILE (workspace_write): Use absolute paths to edit files in the bound workspace. Shell commands and device automation are unavailable.")
+                        if (isLinuxWorkspace) {
+                            appendLine("BOUND LINUX WORKSPACE: Pass environment=\"linux\" explicitly on file tools and keep all absolute paths inside \"$workspacePath\".")
+                        }
+                    }
                     SubagentPermissionProfile.FULL ->
                         appendLine("PERMISSION PROFILE (full): You inherit the parent conversation's enabled tools subject to user approval policy.")
                 }
@@ -372,8 +384,12 @@ object NativeSubagentPlugin : OperitPlugin {
                         appendLine("权限档位（纯推理 / no_tools）：当前任务已禁用工具调用，请直接基于推理完成分析与回答。")
                     SubagentPermissionProfile.READ_ONLY ->
                         appendLine("权限档位（只读探索 / read_only）：你仅可使用读取、检索与分析类工具，请勿尝试修改文件或执行副作用命令。")
-                    SubagentPermissionProfile.WORKSPACE_WRITE ->
+                    SubagentPermissionProfile.WORKSPACE_WRITE -> {
                         appendLine("权限档位（工作区协作 / workspace_write）：请用绝对路径读取、编辑与创建绑定工作区内的文件（如 create_file / edit_file），严禁越出工作区或执行系统提权操作。")
+                        if (isLinuxWorkspace) {
+                            appendLine("Linux 工作区环境约束：调用文件工具时必须显式传入 environment=\"linux\"，且所有绝对路径均须位于「$workspacePath」目录内。")
+                        }
+                    }
                     SubagentPermissionProfile.FULL ->
                         appendLine("权限档位（继承完全权限 / full）：继承主对话当前启用的工具能力，并受用户审批策略约束。")
                 }

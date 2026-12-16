@@ -1192,6 +1192,10 @@ fun ChatHistorySelectorPanel(
                 onDeleteProject = actualViewModel::deleteProject,
                 onArchiveChat = actualViewModel::archiveChatAwait,
                 onClearArchivedChats = actualViewModel::clearArchivedChatsAwait,
+                onReferenceChat = { chatId, title ->
+                    actualViewModel.attachConversationReference(chatId, title)
+                    actualViewModel.showChatHistorySelector(false)
+                },
         )
     }
 }

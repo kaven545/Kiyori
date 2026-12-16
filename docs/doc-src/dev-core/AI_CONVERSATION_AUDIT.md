@@ -127,6 +127,12 @@ OpenAI Responses 的可恢复事件在进入 UI 前镜像到审计链。其他 P
 `EnhancedAIService` 和消息收集边界记录，因此最终语义请求和可见文本不依赖某一个 Provider
 实现。ToolPkg AI Provider 也经过同一个公共入口。
 
+子智能体委派在父对话写入 `SUBAGENT_SPAWNED` 或 `SUBAGENT_FORKED`。工作区或必需能力校验拒绝时，
+`SUBAGENT_DISPATCH_REJECTED` 记录请求和生效权限、限制原因、工作区检查、停止原因及缺失能力。
+`SUBAGENT_SETTLED` 按回合记录已有回执 ID、状态、耗时、活跃和审批等待时间、步骤数及用量。
+`input_tokens`、`output_tokens` 表示会话累计，带 `turn_` 前缀的是本轮用量。
+历史事件缺失的现场开关值不可从当前设置推断。字段语义见[子智能体模式](../contracts/ai_execution.md#子智能体模式)。
+
 流式正文不会逐字符创建事件。主消息层按时间窗口聚合增量，同时最终 AI 投影保存完整可见正文。
 
 ## 编辑、variant、删除与分支

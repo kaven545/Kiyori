@@ -6,6 +6,7 @@ import com.kiyori.data.agent.SubagentBusyReason
 import com.kiyori.data.agent.SubagentLineageNode
 import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
+import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.data.agent.SubagentSessionEntity
 import com.kiyori.data.agent.SubagentSpawnType
@@ -134,6 +135,41 @@ class SubagentUiTest {
             SubagentUiStatus.AWAITING_APPROVAL,
             subagentUiStatus(SubagentRunStatus.AWAITING_APPROVAL, null),
         )
+    }
+
+    @Test
+    fun requiredCapabilityUnavailableAndRestrictionReasonsParseIntoCardData() {
+        val tool = SubagentToolNames.SPAWN
+        val json = JSONObject()
+            .put("status", "failed")
+            .put("error", "Requested permission profile workspace_write was restricted to read_only.")
+            .put("stop_reason", "required_capability_unavailable")
+            .put("requested_permission_profile", "workspace_write")
+            .put("effective_permission_profile", "read_only")
+            .put("permission_profile", "read_only")
+            .put("workspace_check", "not_required")
+            .put("restriction_reasons", org.json.JSONArray().put("parent_plan_mode"))
+            .put("missing_capability", org.json.JSONArray().put("create_file"))
+            .put("turn_usage", JSONObject().put("input_tokens", 120).put("output_tokens", 30).put("total_tokens", 150))
+            .put("active_ms", 4200L)
+            .put("approval_wait_ms", 1800L)
+        val result = ToolExecutionManager.aggregateTerminalToolResult(
+            tool,
+            listOf(ToolResult(tool, false, StringResultData(json.toString()), "Requested permission profile workspace_write was restricted to read_only.")),
+        )
+        val xml = ConversationMarkupManager.formatToolResultForMessage(result, tool, "call-2")
+        val content = requireNotNull(ChatMarkupRegex.contentTag.find(xml)).groupValues[1]
+        val card = requireNotNull(parseSubagentToolCard(tool, content, false))
+        assertEquals("", card.subagentId)
+        assertEquals("required_capability_unavailable", card.stopReason)
+        assertEquals(SubagentPermissionProfile.WORKSPACE_WRITE, card.requestedPermissionProfile)
+        assertEquals(SubagentPermissionProfile.READ_ONLY, card.permissionProfile)
+        assertEquals(listOf("parent_plan_mode"), card.restrictionReasons)
+        assertEquals("not_required", card.workspaceCheck)
+        assertEquals("create_file", card.missingCapability)
+        assertEquals(150L, card.totalTokens)
+        assertEquals(4200L, card.activeMs)
+        assertEquals(1800L, card.approvalWaitMs)
     }
 
     private fun node(id: String, status: SubagentRunStatus = SubagentRunStatus.RUNNING) =

@@ -67,4 +67,18 @@
     <string name="subagent_policy">Permissions</string>
     <string name="subagent_approval">Approval rules</string>
     <string name="subagent_permission_title">Subagent permissions</string>
+    <string name="subagent_stop_capability_unavailable">Capability restricted</string>
+    <string name="subagent_permission_restricted">Restricted: %1$s → %2$s</string>
+    <string name="subagent_permission_restricted_with_reason">Restricted: %1$s → %2$s (%3$s)</string>
+    <string name="subagent_restrict_parent_plan_mode">Parent in Plan Mode</string>
+    <string name="subagent_restrict_legacy_read_only">Legacy read-only flag</string>
+    <string name="subagent_restrict_parent_ceiling">Parent permission cap</string>
+    <string name="subagent_restrict_global_disabled">Tools disabled globally</string>
+    <string name="subagent_restrict_empty_intersection">No allowed tools left</string>
+    <string name="chat_reference_action">Reference in current chat</string>
+    <string name="chat_reference_drop_hint">Drop here to reference chat</string>
+    <string name="chat_reference_drop_release">Release to attach to input</string>
+    <string name="chat_reference_drag_hint">Drag right into input box</string>
+    <string name="chat_reference_added">Referenced chat "%1$s"</string>
+    <string name="chat_reference_empty">No messages to reference in this chat</string>
 </resources>

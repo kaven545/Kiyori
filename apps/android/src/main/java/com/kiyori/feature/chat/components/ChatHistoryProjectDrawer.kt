@@ -335,6 +335,7 @@ private fun ModeSegment(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun UnifiedHistoryChatRow(
+    chatId: String = "",
     title: String,
     subtitle: String,
     isSelected: Boolean,
@@ -456,6 +457,24 @@ internal fun UnifiedHistoryChatRow(
                     )
                 }
 
+                val dragToRefController = LocalConversationDragController.current
+                val rowInteractionModifier = if (dragToRefController != null && chatId.isNotBlank()) {
+                    Modifier
+                        .clickable(enabled = enabled, onClick = onClick)
+                        .conversationDragToReference(
+                            chatId = chatId,
+                            title = title,
+                            enabled = enabled && !isDragging,
+                            onLongClickFallback = onLongClick,
+                        )
+                } else {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                }
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -464,11 +483,7 @@ internal fun UnifiedHistoryChatRow(
                             selected = isSelected
                             role = Role.Button
                         }
-                        .combinedClickable(
-                            enabled = enabled,
-                            onClick = onClick,
-                            onLongClick = onLongClick,
-                        )
+                        .then(rowInteractionModifier)
                         .heightIn(min = 48.dp)
                         .padding(start = 2.dp, top = 7.dp, bottom = 7.dp, end = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -1192,6 +1207,7 @@ internal fun ChatHistoryProjectsPane(
                                     ),
                                 ) { isDragging ->
                                     UnifiedHistoryChatRow(
+                                        chatId = member.id,
                                         title = member.title,
                                         subtitle = relativeTime,
                                         isSelected = isSelected,
@@ -2681,6 +2697,7 @@ internal fun ChatHistoryArchivedPane(
                             ),
                         ) { isDragging ->
                             UnifiedHistoryChatRow(
+                                chatId = chat.id,
                                 title = chat.title,
                                 subtitle = subtitle,
                                 isSelected = isSelected,

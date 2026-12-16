@@ -46,6 +46,8 @@ internal object SubagentTools {
         val allowDelegation = tool.boolParam("allow_delegation", default = false)
         val maxSteps = tool.param("max_steps")?.toIntOrNull()
         val maxTokens = tool.param("max_tokens")?.toLongOrNull()
+        val requireRequestedProfile = tool.boolParam("require_requested_profile", default = false)
+        val requiredTools = tool.stringListParam("required_tools").orEmpty()
         val contextBrief = if (spawnType == SubagentSpawnType.FORK) tool.param("context_brief") else null
 
         return runSafe(tool) {
@@ -67,6 +69,8 @@ internal object SubagentTools {
                 allowDelegation = allowDelegation,
                 requestedMaxSteps = maxSteps,
                 requestedMaxTokens = maxTokens,
+                requireRequestedProfile = requireRequestedProfile,
+                requiredTools = requiredTools,
                 contextBrief = contextBrief,
             )
             ToolResult(

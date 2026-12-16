@@ -67,4 +67,18 @@
     <string name="subagent_policy">Kebenaran</string>
     <string name="subagent_approval">Peraturan kelulusan</string>
     <string name="subagent_permission_title">Kebenaran subejen</string>
+    <string name="subagent_stop_capability_unavailable">Keupayaan terhad</string>
+    <string name="subagent_permission_restricted">Terhad: %1$s → %2$s</string>
+    <string name="subagent_permission_restricted_with_reason">Terhad: %1$s → %2$s (%3$s)</string>
+    <string name="subagent_restrict_parent_plan_mode">Induk dalam Mod Pelan</string>
+    <string name="subagent_restrict_legacy_read_only">Pilihan baca sahaja lama</string>
+    <string name="subagent_restrict_parent_ceiling">Had kebenaran induk</string>
+    <string name="subagent_restrict_global_disabled">Alat dimatikan secara global</string>
+    <string name="subagent_restrict_empty_intersection">Tiada alat dibenarkan</string>
+    <string name="chat_reference_action">Rujuk dalam sembang ini</string>
+    <string name="chat_reference_drop_hint">Lepaskan di sini untuk merujuk sembang</string>
+    <string name="chat_reference_drop_release">Lepaskan untuk lampirkan pada input</string>
+    <string name="chat_reference_drag_hint">Seret ke kanan ke kotak input</string>
+    <string name="chat_reference_added">Sembang "%1$s" dirujuk</string>
+    <string name="chat_reference_empty">Tiada mesej untuk dirujuk dalam sembang ini</string>
 </resources>

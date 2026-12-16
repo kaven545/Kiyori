@@ -1299,6 +1299,7 @@ internal fun SubagentToolResultCard(
                 }
                 val stopLabel = when (data.stopReason) {
                     "missing_workspace" -> stringResource(R.string.subagent_stop_missing_workspace)
+                    "required_capability_unavailable" -> stringResource(R.string.subagent_stop_capability_unavailable)
                     "sandbox_violation" -> stringResource(R.string.subagent_stop_sandbox_violation)
                     "max_steps" -> stringResource(R.string.subagent_stop_step_limit)
                     "max_tokens" -> stringResource(R.string.subagent_stop_token_budget)
@@ -1320,6 +1321,62 @@ internal fun SubagentToolResultCard(
                         tint = colors.icon,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+            }
+            // 派发时的权限决定不会因用户稍后修改子会话权限而改变。
+            val effectivePermForBanner = data.permissionProfile
+            val requestedPerm = data.requestedPermissionProfile
+            if (requestedPerm != null && effectivePermForBanner != null && requestedPerm.rank > effectivePermForBanner.rank) {
+                val amber = KiyoriSemanticTone.ORANGE.resolveColors()
+                val reasonLabels = data.restrictionReasons.map { reasonCode ->
+                    when (reasonCode) {
+                        "parent_plan_mode" -> stringResource(R.string.subagent_restrict_parent_plan_mode)
+                        "legacy_read_only" -> stringResource(R.string.subagent_restrict_legacy_read_only)
+                        "parent_session_ceiling" -> stringResource(R.string.subagent_restrict_parent_ceiling)
+                        "global_tools_disabled" -> stringResource(R.string.subagent_restrict_global_disabled)
+                        "empty_allowed_intersection" -> stringResource(R.string.subagent_restrict_empty_intersection)
+                        else -> reasonCode
+                    }
+                }.joinToString(" · ")
+                val bannerText = if (reasonLabels.isNotBlank()) {
+                    stringResource(
+                        R.string.subagent_permission_restricted_with_reason,
+                        subagentPermissionLabel(requestedPerm),
+                        subagentPermissionLabel(effectivePermForBanner),
+                        reasonLabels,
+                    )
+                } else {
+                    stringResource(
+                        R.string.subagent_permission_restricted,
+                        subagentPermissionLabel(requestedPerm),
+                        subagentPermissionLabel(effectivePermForBanner),
+                    )
+                }
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = amber.container.copy(alpha = 0.55f),
+                    border = BorderStroke(0.75.dp, amber.icon.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = amber.icon,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = bannerText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = amber.content,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (!summary.isNullOrBlank()) {

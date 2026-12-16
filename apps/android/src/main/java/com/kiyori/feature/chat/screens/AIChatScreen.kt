@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -38,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -1356,14 +1359,28 @@ private fun AIChatScreenContent(
                         }
                     }
 
+                    val conversationDragController = rememberConversationDragController { payload ->
+                        actualViewModel.attachConversationReference(payload.chatId, payload.title)
+                        actualViewModel.showChatHistorySelector(false)
+                    }
+                    LaunchedEffect(showChatHistorySelector, currentChatId) {
+                        conversationDragController.cancelDrag()
+                    }
+                    val drawerDragProgress by animateFloatAsState(
+                        targetValue = if (conversationDragController.isDragging) 1f else 0f,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "drawerDragOutProgress",
+                    )
+
                     Box(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomCenter)
+                                .graphicsLayer { translationY = -inputBarTranslationYPx }
                                 .onGloballyPositioned {
                                     bottomBarHeightPx = it.size.height
+                                    conversationDragController.updateDropZoneBounds(it.boundsInRoot())
                                 }
-                                .graphicsLayer { translationY = -inputBarTranslationYPx }
                     ) {
                         CompositionLocalProvider(
                             LocalLiquidGlassBackdrop provides inputLiquidBackdrop,
@@ -1413,6 +1430,10 @@ private fun AIChatScreenContent(
                                 onRequestAutoScrollToBottom = requestAutoScrollToBottom,
                         )
                         }
+                        ConversationDropZoneOverlay(
+                            controller = conversationDragController,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
                     }
 
                     CharacterSelectorPanel(
@@ -1439,6 +1460,7 @@ private fun AIChatScreenContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .graphicsLayer { alpha = 1f - drawerDragProgress }
                                 .background(
                                     MaterialTheme.colorScheme.scrim
                                         .copy(alpha = KiyoriSurfaceTokens.modalScrimAlpha)
@@ -1484,27 +1506,43 @@ private fun AIChatScreenContent(
                                 }
                         ) {
                             val chatHistorySearchQuery by actualViewModel.chatHistorySearchQuery.collectAsState()
-                            ChatHistorySelectorPanel(
-                                    actualViewModel = actualViewModel,
-                                    chatHistories = displayedChatHistories,
-                                    currentChatId = currentChatId ?: "",
-                                    showChatHistorySelector = showChatHistorySelector,
-                                    historyListState = historyListState,
-                                    onChatScreenGestureConsumed = onChatScreenGestureConsumedChange,
-                                    searchQuery = chatHistorySearchQuery,
-                                    onSearchQueryChange = actualViewModel::onChatHistorySearchQueryChange,
-                                    activePrompt = activePrompt,
-                                    historyDisplayMode = historyDisplayMode,
-                                    onDisplayModeChange = { historyDisplayMode = it },
-                                    autoSwitchCharacterCard = autoSwitchCharacterCard,
-                                    onAutoSwitchCharacterCardChange = { autoSwitchCharacterCard = it },
-                                    autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
-                                    onAutoSwitchChatOnCharacterSelectChange = {
-                                        autoSwitchChatOnCharacterSelect = it
-                                    },
-                            )
+                            CompositionLocalProvider(
+                                LocalConversationDragController provides conversationDragController,
+                            ) {
+                                Box(
+                                    modifier = Modifier.graphicsLayer {
+                                        translationX = -size.width * drawerDragProgress
+                                        alpha = 1f - drawerDragProgress * 0.85f
+                                    }
+                                ) {
+                                    ChatHistorySelectorPanel(
+                                            actualViewModel = actualViewModel,
+                                            chatHistories = displayedChatHistories,
+                                            currentChatId = currentChatId ?: "",
+                                            showChatHistorySelector = showChatHistorySelector,
+                                            historyListState = historyListState,
+                                            onChatScreenGestureConsumed = onChatScreenGestureConsumedChange,
+                                            searchQuery = chatHistorySearchQuery,
+                                            onSearchQueryChange = actualViewModel::onChatHistorySearchQueryChange,
+                                            activePrompt = activePrompt,
+                                            historyDisplayMode = historyDisplayMode,
+                                            onDisplayModeChange = { historyDisplayMode = it },
+                                            autoSwitchCharacterCard = autoSwitchCharacterCard,
+                                            onAutoSwitchCharacterCardChange = { autoSwitchCharacterCard = it },
+                                            autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
+                                            onAutoSwitchChatOnCharacterSelectChange = {
+                                                autoSwitchChatOnCharacterSelect = it
+                                            },
+                                    )
+                                }
+                            }
                         }
                     }
+
+                    ConversationDragGhostOverlay(
+                        controller = conversationDragController,
+                        modifier = Modifier.matchParentSize(),
+                    )
                 }
             }
 

@@ -2,7 +2,12 @@ package com.kiyori.feature.chat.components
 
 import android.app.Application
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
@@ -43,6 +48,63 @@ import org.robolectric.annotation.GraphicsMode
 class ChatHistoryProjectDrawerTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun referenceRowDistinguishesTapMenuAndDragWithoutSwiping() {
+        val events = mutableListOf<String>()
+        val controller = ConversationDragController(1f) { events += it.chatId }
+        controller.updateDropZoneBounds(Rect(0f, 500f, 360f, 640f))
+        compose.setContent {
+            KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
+                CompositionLocalProvider(LocalConversationDragController provides controller) {
+                    UnifiedHistoryChatRow(
+                        chatId = "ref", title = "历史对话", subtitle = "今天", isSelected = false,
+                        isDragging = false, isStreaming = false, pinned = false, locked = false,
+                        rowDescription = "历史对话", onClick = { events += "tap" },
+                        onLongClick = { events += "menu" }, onEditSwipe = { events += "edit" },
+                        onDeleteSwipe = { events += "delete" }, onMoreClick = {},
+                    )
+                }
+            }
+        }
+        val row = compose.onNodeWithText("历史对话")
+        row.performTouchInput { click() }
+        compose.waitForIdle()
+        row.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(700L)
+        row.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf("tap", "menu"), events)
+        row.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(700L)
+        row.performTouchInput {
+            moveBy(Offset(50f, 0f))
+            moveBy(Offset(50f, 0f))
+            moveBy(Offset(0f, 420f))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("tap", "menu", "ref"), events)
+        assertNull(controller.activePayload)
+    }
+
+    @Test
+    fun referenceDropZoneUsesDensityAndCancellationNeverAttaches() {
+        val drops = mutableListOf<String>()
+        val controller = ConversationDragController(3f) { drops += it.chatId }
+        val payload = DraggedConversationPayload("source", "Title")
+        controller.updateDropZoneBounds(Rect(0f, 1200f, 1080f, 1500f))
+        controller.startDrag(payload, Offset(100f, 839f))
+        assertTrue(!controller.isOverDropZone)
+        assertTrue(controller.updatePosition(Offset(100f, 840f)))
+        controller.cancelDrag()
+        assertTrue(!controller.finishDrag())
+        assertTrue(drops.isEmpty())
+        controller.startDrag(payload, Offset(100f, 1000f))
+        controller.updatePosition(Offset(100f, 500f))
+        assertTrue(!controller.finishDrag())
+        assertTrue(drops.isEmpty())
+    }
 
     @Test
     fun modeSwitcherCreateProjectWithMultipleFoldersAndManageProjectChats() {

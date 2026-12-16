@@ -55,7 +55,10 @@ class SubagentCoordinatorTest {
     private val requests = Channel<ChatTurnSubmissionReceipt>(Channel.UNLIMITED)
     private val cancelled = Channel<Long>(Channel.UNLIMITED)
 
-    private fun fixture(test: suspend CoroutineScope.(SubagentRuntimeCoordinator) -> Unit) = runBlocking {
+    private fun fixture(
+        clock: () -> Long = { System.nanoTime() / 1_000_000L },
+        test: suspend CoroutineScope.(SubagentRuntimeCoordinator) -> Unit,
+    ) = runBlocking {
         val context: Application = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val owner = SupervisorJob()
@@ -93,7 +96,7 @@ class SubagentCoordinatorTest {
                 }
             }
             val coordinator = SubagentRuntimeCoordinator(
-                context, CoroutineScope(owner + Dispatchers.IO), lazyOf(repository), { core },
+                context, CoroutineScope(owner + Dispatchers.IO), lazyOf(repository), { core }, clock,
             )
             withTimeout(15_000) { test(coordinator) }
         } finally {
@@ -116,6 +119,31 @@ class SubagentCoordinatorTest {
             .orEmpty().startsWith("sandbox_violation:"))
         assertTrue(coordinator.evaluateToolAccess("a", "spawn_subagent") != null)
         assertTrue(coordinator.evaluateToolAccess("a", "execute_shell") != null)
+    }
+
+    @Test
+    fun strictDispatchRejectsUnavailableCapabilitiesBeforeCreatingAnyChild() = fixture { coordinator ->
+        val initialIds = coordinator.repository.getDirectChildren("root").map { it.childChatId }.toSet()
+        for (type in SubagentSpawnType.entries) {
+            val result = coordinator.spawnOrFork(
+                "root", "task", "task", SubagentMode.CONTINUABLE, type, wait = false,
+                requestedPermissionProfile = SubagentPermissionProfile.FULL,
+                requiredTools = listOf("calculate", "unknown_tool"),
+            )
+            assertEquals("required_capability_unavailable", result.getString("stop_reason"))
+            assertEquals("calculate", result.getJSONArray("missing_capability").getString(0))
+            assertEquals(0, result.getInt("consumed_steps"))
+            val legacy = coordinator.spawnOrFork(
+                "root", "task", "task", SubagentMode.CONTINUABLE, type, wait = true,
+                requestedPermissionProfile = SubagentPermissionProfile.WORKSPACE_WRITE,
+                readOnlyTools = true, requireRequestedProfile = true,
+            )
+            assertEquals("required_capability_unavailable", legacy.getString("stop_reason"))
+            assertEquals("legacy_read_only", legacy.getJSONArray("restriction_reasons").getString(0))
+            assertEquals("skipped_after_restriction", legacy.getString("workspace_check"))
+        }
+        assertEquals(initialIds, coordinator.repository.getDirectChildren("root").map { it.childChatId }.toSet())
+        assertTrue(requests.tryReceive().isFailure)
     }
 
     @Test
@@ -285,7 +313,13 @@ class SubagentCoordinatorTest {
         val queued = async { coordinator.messageSubagent("root", "b", "task", wait = true) }
         coordinator.livePhaseByChatId.first { it["b"] == SubagentLivePhase.QUEUED }
         assertTrue(coordinator.interruptSubagent("root", "b").getBoolean("interrupted"))
-        assertEquals("cancelled", queued.await().getString("status"))
+        val outcome = queued.await()
+        assertEquals("cancelled", outcome.getString("status"))
+        assertEquals(0L, outcome.getLong("active_ms"))
+        assertEquals(0L, outcome.getJSONObject("turn_usage").getLong("input_tokens"))
+        assertEquals(73L, outcome.getJSONObject("session_usage").getLong("input_tokens"))
+        assertEquals("cancelled", coordinator.checkSubagent("root", "b")
+            .getJSONArray("recent_turns").getJSONObject(0).getString("status"))
         assertFalse(active.terminalStateDeferred.isCompleted)
         assertTrue(cancelled.tryReceive().isFailure)
         assertTrue(requests.tryReceive().isFailure)
@@ -330,5 +364,86 @@ class SubagentCoordinatorTest {
         assertEquals("cancelled", wait.await().getString("status"))
         requests.receive().finish()
         assertEquals("completed", replacement.await().getString("status"))
+    }
+
+    @Test
+    fun approvalPauseExcludesWaitFromActiveTimeoutAndTracksApprovalWaitMs() {
+        val fakeNow = java.util.concurrent.atomic.AtomicLong(10_000L)
+        fixture(clock = fakeNow::get) { coordinator ->
+            val turn = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+            val receipt = requests.receive()
+            val resume = requireNotNull(coordinator.pauseForForegroundApproval("a"))
+            // Advance past default 120s timeout while awaiting user approval.
+            fakeNow.addAndGet(150_000L)
+            assertEquals(null, coordinator.recordSubagentModelStep("a", 8, 2))
+            resume()
+            fakeNow.addAndGet(5_000L)
+            assertEquals(null, coordinator.recordSubagentModelStep("a", 6, 4))
+            receipt.finish()
+            val outcome = turn.await()
+            assertEquals("completed", outcome.getString("status"))
+            assertEquals(150_000L, outcome.getLong("approval_wait_ms"))
+            assertEquals(5_000L, outcome.getLong("active_ms"))
+            assertEquals(14L, outcome.getJSONObject("turn_usage").getLong("input_tokens"))
+            assertEquals(73L, outcome.getJSONObject("session_usage").getLong("input_tokens"))
+        }
+    }
+
+    @Test
+    fun interruptDuringApprovalWaitCancelsTurnAndAllowsRecoveryTurnOnSameChild() = fixture { coordinator ->
+        val firstTurn = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+        val firstReceipt = requests.receive()
+        val approval = async {
+            coordinator.requestBackgroundApproval("a", fileTool("create_file"), "create file")
+        }
+        coordinator.livePhaseByChatId.first { it["a"] == SubagentLivePhase.AWAITING_APPROVAL }
+
+        val stopResult = coordinator.interruptSubagent("root", "a")
+        assertTrue(stopResult.getBoolean("interrupted"))
+        assertEquals(firstReceipt.turnId, cancelled.receive())
+        assertEquals("cancelled", firstTurn.await().getString("status"))
+        assertEquals(SubagentApprovalDecision.DENY, approval.await())
+        assertTrue(coordinator.pendingApprovals.value.isEmpty())
+
+        // Recovery turn on the exact same child should succeed cleanly.
+        val recoveryTurn = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+        requests.receive().finish()
+        assertEquals("completed", recoveryTurn.await().getString("status"))
+    }
+
+    @Test
+    fun checkSubagentPreservesRecentTurnHistoryAfterFollowUpRecovery() = fixture { coordinator ->
+        val failedTurn = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+        val r1 = requests.receive()
+        r1.completeTerminal(InputProcessingState.Error("tool_error"))
+        assertEquals("failed", failedTurn.await().getString("status"))
+
+        val okTurn = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+        requests.receive().finish()
+        assertEquals("completed", okTurn.await().getString("status"))
+
+        val snapshot = coordinator.checkSubagent("root", "a")
+        assertEquals("completed", snapshot.getString("status"))
+        assertTrue(snapshot.has("turn_usage"))
+        assertTrue(snapshot.has("session_usage"))
+        val recentTurns = snapshot.getJSONArray("recent_turns")
+        assertEquals(2, recentTurns.length())
+        assertEquals("failed", recentTurns.getJSONObject(0).getString("status"))
+        assertEquals("completed", recentTurns.getJSONObject(1).getString("status"))
+        assertEquals(2L, snapshot.getLong("turn_id"))
+        assertTrue(snapshot.has("turn_duration_ms"))
+        repeat(7) {
+            val next = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+            val receipt = requests.receive()
+            val running = coordinator.checkSubagent("root", "a")
+            assertFalse(running.has("turn_usage"))
+            assertFalse(running.has("turn_id"))
+            receipt.finish()
+            next.await()
+        }
+        val history = coordinator.checkSubagent("root", "a").getJSONArray("recent_turns")
+        assertEquals(8, history.length())
+        assertEquals(2L, history.getJSONObject(0).getLong("turn_id"))
+        assertEquals(9L, history.getJSONObject(7).getLong("turn_id"))
     }
 }

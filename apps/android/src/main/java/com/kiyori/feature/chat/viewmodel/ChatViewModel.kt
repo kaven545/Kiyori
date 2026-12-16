@@ -1985,6 +1985,34 @@ class ChatViewModel(
         }
     }
 
+    /** Attaches another conversation's cleaned transcript as a structured reference chip. */
+    fun attachConversationReference(chatId: String, fallbackTitle: String? = null) {
+        if (chatId.isBlank()) return
+        val targetChatId = currentChatId.value
+        viewModelScope.launch {
+            try {
+                val manager = com.kiyori.data.repository.ChatHistoryManager.getInstance(context)
+                val messages = manager.loadChatMessages(chatId)
+                val resolvedTitle = chatHistoryDelegate.chatHistories.value
+                    .firstOrNull { it.id == chatId }
+                    ?.title
+                    ?.takeIf { it.isNotBlank() }
+                    ?: fallbackTitle?.takeIf { it.isNotBlank() }
+                    ?: chatId
+                attachmentDelegate.attachConversationReference(chatId, resolvedTitle, messages) {
+                    currentChatId.value == targetChatId
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "引用对话失败", e)
+                uiStateDelegate.showToast(
+                    context.getString(R.string.chat_attachment_processing_failed, e.message ?: "")
+                )
+            }
+        }
+    }
+
     /** Removes an attachment by its file path */
     fun removeAttachment(filePath: String) {
         attachmentDelegate.removeAttachment(filePath)

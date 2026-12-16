@@ -67,4 +67,18 @@
     <string name="subagent_policy">Permissões</string>
     <string name="subagent_approval">Regras de aprovação</string>
     <string name="subagent_permission_title">Permissões do subagente</string>
+    <string name="subagent_stop_capability_unavailable">Capacidade restrita</string>
+    <string name="subagent_permission_restricted">Restringido: %1$s → %2$s</string>
+    <string name="subagent_permission_restricted_with_reason">Restringido: %1$s → %2$s (%3$s)</string>
+    <string name="subagent_restrict_parent_plan_mode">Conversa principal em modo Plano</string>
+    <string name="subagent_restrict_legacy_read_only">Parâmetro legado somente leitura</string>
+    <string name="subagent_restrict_parent_ceiling">Limite da conversa principal</string>
+    <string name="subagent_restrict_global_disabled">Ferramentas desativadas</string>
+    <string name="subagent_restrict_empty_intersection">Nenhuma ferramenta permitida</string>
+    <string name="chat_reference_action">Referenciar nesta conversa</string>
+    <string name="chat_reference_drop_hint">Solte aqui para referenciar a conversa</string>
+    <string name="chat_reference_drop_release">Solte para anexar à caixa de entrada</string>
+    <string name="chat_reference_drag_hint">Arraste para a direita até a caixa de entrada</string>
+    <string name="chat_reference_added">Conversa referenciada: "%1$s"</string>
+    <string name="chat_reference_empty">Esta conversa não tem mensagens para referenciar</string>
 </resources>

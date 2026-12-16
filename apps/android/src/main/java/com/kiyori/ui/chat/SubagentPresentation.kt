@@ -79,10 +79,15 @@ internal data class SubagentToolCardData(
     val summary: String?,
     val busyReason: SubagentBusyReason?,
     val permissionProfile: SubagentPermissionProfile? = null,
+    val requestedPermissionProfile: SubagentPermissionProfile? = null,
+    val restrictionReasons: List<String> = emptyList(),
+    val workspaceCheck: String? = null,
     val stopReason: String? = null,
     val missingCapability: String? = null,
     val consumedSteps: Int = 0,
     val totalTokens: Long = 0L,
+    val activeMs: Long = 0L,
+    val approvalWaitMs: Long = 0L,
 )
 
 /**
@@ -114,12 +119,15 @@ internal fun parseSubagentToolCard(
         return null
     }
     val stop = (payload.opt("stop_reason") as? String)?.takeIf { it in setOf(
-        "missing_workspace", "sandbox_violation", "max_steps", "max_tokens", "timeout",
+        "missing_workspace", "required_capability_unavailable", "sandbox_violation",
+        "max_steps", "max_tokens", "timeout",
         "circuit_breaker_repeated_call", "circuit_breaker_permission_denied", "circuit_breaker_repeated_error",
     ) }
-    // 缺工作区在创建前返回，没有子会话可跳转。
+    // 缺工作区或必需能力不可用在创建前返回，没有子会话可跳转。
     val id = (payload.opt("subagent_id") as? String)?.takeIf { it.isNotBlank() }
-        ?: if (!isSuccess && stop == "missing_workspace" && toolName != SubagentToolNames.MESSAGE) "" else return null
+        ?: if (!isSuccess && (stop == "missing_workspace" || stop == "required_capability_unavailable") &&
+            toolName != SubagentToolNames.MESSAGE
+        ) "" else return null
     val reason = if (isSuccess) null else {
         val error = (payload.opt("error") as? String)?.takeIf { it.isNotBlank() } ?: return null
         val prefix = detail.removeSuffix(json).trimEnd()
@@ -133,10 +141,20 @@ internal fun parseSubagentToolCard(
             else -> return null
         }
     }
-    val usage = payload.optJSONObject("usage") ?: payload
+    val turnUsage = payload.optJSONObject("turn_usage")
+    val usage = turnUsage ?: payload.optJSONObject("usage") ?: payload
     val inputTok = usage.optLong("input_tokens", 0L).coerceAtLeast(0L)
     val outputTok = usage.optLong("output_tokens", 0L).coerceAtLeast(0L)
-    val totalTok = payload.optLong("total_tokens", inputTok + outputTok).coerceAtLeast(0L)
+    val totalTok = (if (turnUsage != null) {
+        turnUsage.optLong("total_tokens", inputTok + outputTok)
+    } else {
+        payload.optLong("total_tokens", inputTok + outputTok)
+    }).coerceAtLeast(0L)
+    val restrictions = payload.optJSONArray("restriction_reasons")?.let { values ->
+        (0 until values.length()).mapNotNull { (values.opt(it) as? String)?.takeIf(String::isNotBlank) }
+    }.orEmpty()
+    val effectiveProfileRaw = (payload.opt("effective_permission_profile") as? String)?.takeIf { it.isNotBlank() }
+        ?: (payload.opt("permission_profile") as? String)?.takeIf { it.isNotBlank() }
     return SubagentToolCardData(
         subagentId = id,
         task = (payload.opt("task") as? String)?.takeIf { it.isNotBlank() },
@@ -146,14 +164,19 @@ internal fun parseSubagentToolCard(
         summary = (payload.opt("summary") as? String)?.takeIf { it.isNotBlank() }
             ?: (payload.opt("error") as? String)?.takeIf { it.isNotBlank() },
         busyReason = reason,
-        permissionProfile = (payload.opt("permission_profile") as? String)
+        permissionProfile = effectiveProfileRaw?.let { SubagentPermissionProfile.parse(it) },
+        requestedPermissionProfile = (payload.opt("requested_permission_profile") as? String)
             ?.takeIf { it.isNotBlank() }
             ?.let { SubagentPermissionProfile.parse(it) },
+        restrictionReasons = restrictions,
+        workspaceCheck = (payload.opt("workspace_check") as? String)?.takeIf { it.isNotBlank() },
         stopReason = stop,
         missingCapability = payload.optJSONArray("missing_capability")?.let { values ->
             (0 until values.length()).mapNotNull { values.opt(it) as? String }.joinToString(", ").ifBlank { null }
         } ?: (payload.opt("missing_capability") as? String)?.takeIf { it.isNotBlank() },
         consumedSteps = payload.optInt("consumed_steps", 0).coerceAtLeast(0),
         totalTokens = totalTok,
+        activeMs = payload.optLong("active_ms", 0L).coerceAtLeast(0L),
+        approvalWaitMs = payload.optLong("approval_wait_ms", 0L).coerceAtLeast(0L),
     )
 }

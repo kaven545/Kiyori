@@ -67,4 +67,18 @@
     <string name="subagent_policy">권한</string>
     <string name="subagent_approval">승인 규칙</string>
     <string name="subagent_permission_title">하위 에이전트 권한</string>
+    <string name="subagent_stop_capability_unavailable">필수 권한 제한됨</string>
+    <string name="subagent_permission_restricted">권한 제한: %1$s → %2$s</string>
+    <string name="subagent_permission_restricted_with_reason">권한 제한: %1$s → %2$s (%3$s)</string>
+    <string name="subagent_restrict_parent_plan_mode">상위 대화가 계획 모드임</string>
+    <string name="subagent_restrict_legacy_read_only">기존 읽기 전용 옵션</string>
+    <string name="subagent_restrict_parent_ceiling">상위 대화 권한 한도</string>
+    <string name="subagent_restrict_global_disabled">전역 도구 비활성화</string>
+    <string name="subagent_restrict_empty_intersection">허용된 도구 없음</string>
+    <string name="chat_reference_action">현재 대화에 참조</string>
+    <string name="chat_reference_drop_hint">여기에 놓아 대화 참조</string>
+    <string name="chat_reference_drop_release">놓아서 입력창에 첨부</string>
+    <string name="chat_reference_drag_hint">오른쪽으로 끌어 입력창에 넣기</string>
+    <string name="chat_reference_added">대화 "%1$s" 참조됨</string>
+    <string name="chat_reference_empty">참조할 메시지가 없습니다</string>
 </resources>

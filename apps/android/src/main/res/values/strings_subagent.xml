@@ -67,4 +67,18 @@
     <string name="subagent_policy">工具权限</string>
     <string name="subagent_approval">审批规则</string>
     <string name="subagent_permission_title">子智能体权限</string>
+    <string name="subagent_stop_capability_unavailable">必需能力受限</string>
+    <string name="subagent_permission_restricted">权限已收紧：请求 %1$s → 实际 %2$s</string>
+    <string name="subagent_permission_restricted_with_reason">权限已收紧：%1$s → %2$s（%3$s）</string>
+    <string name="subagent_restrict_parent_plan_mode">主对话处于规划模式</string>
+    <string name="subagent_restrict_legacy_read_only">启用了只读兼容参数</string>
+    <string name="subagent_restrict_parent_ceiling">受限于主对话权限上限</string>
+    <string name="subagent_restrict_global_disabled">全局工具已关闭</string>
+    <string name="subagent_restrict_empty_intersection">可用工具交集为空</string>
+    <string name="chat_reference_action">引用到当前对话</string>
+    <string name="chat_reference_drop_hint">拖到此处引用对话内容</string>
+    <string name="chat_reference_drop_release">松手添加到输入框</string>
+    <string name="chat_reference_drag_hint">继续向右拖入底部输入框</string>
+    <string name="chat_reference_added">已引用对话「%1$s」</string>
+    <string name="chat_reference_empty">该对话暂无可引用的消息</string>
 </resources>
