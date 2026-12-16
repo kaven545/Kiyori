@@ -11,43 +11,43 @@ class ConversationAuditPayloadLifecycleContractTest {
             "apps/android/src/main/java/com/kiyori/data/audit/ConversationAuditRepository.kt",
         ).readText()
 
-        assertTrue(source.contains("private val payloadLifecycleMutex = Mutex()"))
+        assertTrue(source.contains("private val payloadLifecycleLock = SuspendReadWriteLock()"))
         assertTrue(
             source
                 .substringAfter("suspend fun appendEvent(")
                 .substringBefore("    /**")
-                .contains("payloadLifecycleMutex.withLock"),
+                .contains("payloadLifecycleLock.withReadLock"),
         )
         assertTrue(
             source
                 .substringAfter("suspend fun <T> mutateAndAppendEvent(")
                 .substringBefore("    /**")
-                .contains("payloadLifecycleMutex.withLock"),
+                .contains("payloadLifecycleLock.withReadLock"),
         )
         assertTrue(
             source
                 .substringAfter("suspend fun reviseMessage(")
                 .substringBefore("    suspend fun appendThrowable(")
-                .contains("payloadLifecycleMutex.withLock"),
+                .contains("payloadLifecycleLock.withReadLock"),
         )
         assertTrue(
             source
                 .substringAfter("suspend fun importPortableAudit(")
                 .substringBefore("    private fun validatePortableAudit(")
-                .contains("payloadLifecycleMutex.withLock"),
+                .contains("payloadLifecycleLock.withReadLock"),
         )
         assertTrue(
             source
                 .substringAfter("suspend fun reconstructLegacyAuditIfNeeded(")
                 .substringBefore("    suspend fun getTotalStoredPayloadBytes")
-                .contains("payloadLifecycleMutex.withLock"),
+                .contains("payloadLifecycleLock.withReadLock"),
         )
-        assertTrue(
-            source
-                .substringAfter("suspend fun cleanupUnreferencedPayloads()")
-                .substringBefore("    private suspend fun ensureAuditInsideTransaction")
-                .contains("payloadLifecycleMutex.withLock"),
-        )
+        val cleanup = source.substringAfter("suspend fun cleanupUnreferencedPayloads()")
+        assertTrue(cleanup.substringBefore("suspend fun cleanupUnreferencedPayloads(payloadHashes")
+            .contains("payloadLifecycleLock.withWriteLock"))
+        assertTrue(cleanup.substringAfter("suspend fun cleanupUnreferencedPayloads(payloadHashes")
+            .substringBefore("private suspend fun deleteUnreferencedPayloads")
+            .contains("payloadLifecycleLock.withWriteLock"))
         assertTrue(source.contains("check(dao.deletePayloadMetadata(payload.payloadSha256) == 1)"))
     }
 

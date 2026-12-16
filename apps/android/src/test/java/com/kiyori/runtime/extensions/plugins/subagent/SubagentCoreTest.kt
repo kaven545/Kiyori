@@ -2,9 +2,15 @@ package com.kiyori.runtime.extensions.plugins.subagent
 
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
+import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ChatEntity
+import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.data.agent.ConversationTurnStepEntity
+import com.kiyori.data.agent.SubagentApprovalMode
+import com.kiyori.data.agent.SubagentPermissionProfile
+import com.kiyori.data.agent.groupConversationTurnSteps
 import com.kiyori.data.agent.SubagentBusyReason
 import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
@@ -33,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -326,9 +334,16 @@ class SubagentCoreTest {
     @Test
     fun readOnlyToolAllowlist_doesNotGrantMessageOrInterruptControl() {
         assertTrue("read_file" in SubagentToolNames.READ_ONLY_ALLOWED_TOOLS)
+        assertFalse("manage_conversation_plan" in SubagentToolNames.READ_ONLY_ALLOWED_TOOLS)
+        assertTrue("manage_conversation_plan" in SubagentToolNames.WORKSPACE_WRITE_ALLOWED_TOOLS)
         assertFalse(SubagentToolNames.MESSAGE in SubagentToolNames.READ_ONLY_ALLOWED_TOOLS)
         assertFalse(SubagentToolNames.INTERRUPT in SubagentToolNames.READ_ONLY_ALLOWED_TOOLS)
-        assertTrue(SubagentToolNames.SPAWN in SubagentToolNames.READ_ONLY_ALLOWED_TOOLS)
+        assertFalse(SubagentToolNames.SPAWN in SubagentToolNames.READ_ONLY_ALLOWED_TOOLS)
+        for (name in SubagentToolNames.ALL) {
+            assertFalse(SubagentToolCatalog.isAllowedByProfile(name, SubagentPermissionProfile.FULL, false))
+            assertEquals(name !in setOf(SubagentToolNames.MESSAGE, SubagentToolNames.INTERRUPT),
+                SubagentToolCatalog.isAllowedByProfile(name, SubagentPermissionProfile.READ_ONLY, true))
+        }
     }
 
     @Test
@@ -355,7 +370,7 @@ class SubagentCoreTest {
     }
 
     @Test
-    fun subagentEntity_readOnlyLockedOnlyForTerminalOneShot() {
+    fun subagentEntity_allModesKeepInputAvailable() {
         val oneShotRunning = SubagentSessionEntity(
             childChatId = "c1",
             parentChatId = "p",
@@ -368,33 +383,66 @@ class SubagentCoreTest {
             createdAt = 1L,
             updatedAt = 1L,
         )
-        assertFalse(oneShotRunning.isReadOnlyLocked)
-        assertTrue(oneShotRunning.copy(status = SubagentRunStatus.COMPLETED.wire).isReadOnlyLocked)
-        assertFalse(
-            oneShotRunning.copy(
-                mode = SubagentMode.CONTINUABLE.wire,
-                status = SubagentRunStatus.COMPLETED.wire,
-            ).isReadOnlyLocked
-        )
+        for (mode in SubagentMode.entries) for (status in SubagentRunStatus.entries) {
+            assertFalse(oneShotRunning.copy(mode = mode.wire, status = status.wire).isReadOnlyLocked)
+        }
     }
 
     @Test
-    fun subagentStateMachine_enforcesContinuableFollowUpsAndOneShotTerminalLock() {
+    fun childPolicyCanOnlyNarrowCapabilitiesAndTightenApproval() {
+        val profiles = listOf(SubagentPermissionProfile.NO_TOOLS, SubagentPermissionProfile.READ_ONLY,
+            SubagentPermissionProfile.WORKSPACE_WRITE, SubagentPermissionProfile.FULL)
+        val approvals = listOf(SubagentApprovalMode.INHERIT, SubagentApprovalMode.ASK_WRITES_ONLY,
+            SubagentApprovalMode.AUTO_ALLOW)
+        for (i in profiles.indices) for (j in profiles.indices) {
+            assertEquals(profiles[minOf(i, j)], profiles[i].intersect(profiles[j]))
+        }
+        for (i in approvals.indices) for (j in approvals.indices) {
+            assertEquals(approvals[minOf(i, j)], approvals[i].restrictWith(approvals[j]))
+        }
+    }
+
+    @Test
+    fun turnSteps_orderByTriggerAndStepAndWeightCacheHitsByContext() {
+        val first = ConversationTurnStepEntity(
+            chatId = "a", turnIndex = 1, stepIndex = 1, triggerMessageTimestamp = 10,
+            startedAt = 11, completedAt = 12, stepType = ConversationTurnStepEntity.STEP_TYPE_TOOL_CALL,
+            contextTokens = 100, cachedInputTokens = 50, toolCount = 3, failedToolCount = 2,
+        )
+        val second = first.copy(stepIndex = 2, contextTokens = 300, cachedInputTokens = 250, failedToolCount = 1)
+        val event = first.copy(stepIndex = 3, stepType = ConversationTurnStepEntity.STEP_TYPE_COMPACTION,
+            contextTokens = 0, cachedInputTokens = 0, toolCount = 0, failedToolCount = 0)
+        val next = event.copy(turnIndex = 2, triggerMessageTimestamp = 20, stepIndex = 1,
+            stepType = ConversationTurnStepEntity.STEP_TYPE_ANSWER, contextTokens = 80)
+        val steps = listOf(next, event, second, first)
+        val groups = groupConversationTurnSteps(steps)
+        assertEquals(listOf(1, 2), groups.map { it.turnNumber })
+        assertEquals(listOf(first, second, event), groups.first().steps.map { it.entity })
+        assertEquals(listOf(null, 200L, null, -220L), groups.flatMap { it.steps }.map { it.contextDeltaTokens })
+        assertEquals(0.5, groups.first().steps.first().cacheHitRate)
+        assertEquals(null, groups.first().steps.last().cacheHitRate)
+        assertEquals(0.75, groups.first().cacheHitRate)
+        assertEquals(300L, groups.first().latestContextTokens)
+        assertEquals(400L, groups.first().cumulativeContextTokens)
+        assertEquals(listOf(3, 0), groups.map { it.failedToolCount })
+        assertEquals(listOf(first, second, next),
+            groupConversationTurnSteps(steps, includeEventSteps = false).flatMap { it.steps }.map { it.entity })
+    }
+
+    @Test
+    fun subagentStateMachine_allowsTerminalFollowUpsInBothModes() {
         // IDLE -> RUNNING -> AWAITING_APPROVAL -> RUNNING -> COMPLETED
         assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.IDLE, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
         assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.RUNNING, SubagentRunStatus.AWAITING_APPROVAL, SubagentMode.ONE_SHOT))
         assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.AWAITING_APPROVAL, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
         assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.RUNNING, SubagentRunStatus.COMPLETED, SubagentMode.ONE_SHOT))
 
-        // ONE_SHOT 终态不可直接重入 RUNNING
-        assertFalse(SubagentStateMachine.canTransition(SubagentRunStatus.COMPLETED, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
-        assertFalse(SubagentStateMachine.canTransition(SubagentRunStatus.FAILED, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
-        assertFalse(SubagentStateMachine.canTransition(SubagentRunStatus.CANCELLED, SubagentRunStatus.RUNNING, SubagentMode.ONE_SHOT))
-
-        // CONTINUABLE 任意终态均可再次进入 RUNNING 续聊
-        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.COMPLETED, SubagentRunStatus.RUNNING, SubagentMode.CONTINUABLE))
-        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.FAILED, SubagentRunStatus.RUNNING, SubagentMode.CONTINUABLE))
-        assertTrue(SubagentStateMachine.canTransition(SubagentRunStatus.CANCELLED, SubagentRunStatus.RUNNING, SubagentMode.CONTINUABLE))
+        for (mode in SubagentMode.entries) {
+            for (status in SubagentRunStatus.entries.filter { it.isTerminal }) {
+                assertTrue(SubagentStateMachine.canTransition(status, SubagentRunStatus.RUNNING, mode))
+                assertFalse(SubagentStateMachine.canTransition(status, SubagentRunStatus.AWAITING_APPROVAL, mode))
+            }
+        }
 
         // 解析协议值校验
         assertEquals(SubagentOnBusyPolicy.REJECT, SubagentOnBusyPolicy.parse(null))
@@ -415,5 +463,117 @@ class SubagentCoreTest {
         val msgParams = prompts.first { it.name == SubagentToolNames.MESSAGE }.parametersStructured.orEmpty()
         assertTrue(forkParams.any { it.name == "context_brief" && !it.required })
         assertTrue(msgParams.any { it.name == "on_busy" && !it.required })
+    }
+
+    @Test
+    fun subagentToolCatalog_alignsCreateFileAndBlocksShellInWorkspaceWrite() {
+        assertTrue(SubagentToolCatalog.isAllowedByProfile("create_file", SubagentPermissionProfile.WORKSPACE_WRITE, allowDelegation = false))
+        assertTrue(SubagentToolCatalog.isAllowedByProfile("edit_file", SubagentPermissionProfile.WORKSPACE_WRITE, allowDelegation = false))
+        assertTrue(SubagentToolCatalog.isAllowedByProfile("grep_context", SubagentPermissionProfile.READ_ONLY, allowDelegation = false))
+        assertFalse(SubagentToolCatalog.isAllowedByProfile("execute_shell", SubagentPermissionProfile.WORKSPACE_WRITE, allowDelegation = false))
+        assertFalse(SubagentToolCatalog.isAllowedByProfile("spawn_subagent", SubagentPermissionProfile.WORKSPACE_WRITE, allowDelegation = false))
+        assertTrue(SubagentToolCatalog.isAllowedByProfile("spawn_subagent", SubagentPermissionProfile.WORKSPACE_WRITE, allowDelegation = true))
+        assertFalse(SubagentToolCatalog.isAllowedByProfile("create_file", SubagentPermissionProfile.READ_ONLY, allowDelegation = false))
+        assertFalse(SubagentToolCatalog.isAllowedByProfile("read_file", SubagentPermissionProfile.NO_TOOLS, allowDelegation = false))
+        assertTrue(SubagentToolCatalog.isAllowedByProfile("execute_shell", SubagentPermissionProfile.FULL, allowDelegation = false))
+    }
+
+    @Test
+    fun workspacePathSandboxGuard_enforcesBoundWorkspaceAndBlocksTraversal() {
+        val workspace = "/storage/emulated/0/Download/Kiyori/workspace/subagent-test"
+        val createInside = AITool(
+            name = "create_file",
+            parameters = listOf(ToolParameter("path", "/sdcard/Download/Kiyori/workspace/subagent-test/notes/a.txt")),
+        )
+        assertNull(WorkspacePathSandboxGuard.validateToolPaths(SubagentPermissionProfile.WORKSPACE_WRITE, workspace, createInside))
+
+        val missingWorkspace = WorkspacePathSandboxGuard.validateToolPaths(SubagentPermissionProfile.WORKSPACE_WRITE, "", createInside)
+        assertNotNull(missingWorkspace)
+        assertTrue(missingWorkspace!!.startsWith("missing_workspace:"))
+
+        val traversalOutside = AITool(
+            name = "create_file",
+            parameters = listOf(ToolParameter("path", "$workspace/../../secret.txt")),
+        )
+        val traversalErr = WorkspacePathSandboxGuard.validateToolPaths(SubagentPermissionProfile.WORKSPACE_WRITE, workspace, traversalOutside)
+        assertNotNull(traversalErr)
+        assertTrue(traversalErr!!.startsWith("sandbox_violation:"))
+
+        val fullProfileBypass = WorkspacePathSandboxGuard.validateToolPaths(SubagentPermissionProfile.FULL, "", traversalOutside)
+        assertNull(fullProfileBypass)
+    }
+
+    @Test
+    fun timeoutsDoNotInventStepsAndOverlappingApprovalsPauseOnlyOnce() {
+        var time = 0L
+        val state = SubagentTurnGuardrailState(SubagentBudgetPolicy(), clock = { time })
+        state.onPauseForApproval()
+        state.onPauseForApproval()
+        time = 130_000
+        state.onResumeFromApproval()
+        assertNull(state.checkTimeout())
+        time = 150_000
+        state.onResumeFromApproval()
+        time += 120_000
+        assertEquals("timeout", state.checkTimeout()?.stopReason)
+        assertEquals(0, state.stepsExecuted.get())
+    }
+
+    @Test
+    fun defaultBudgetAndDistinctFailuresStopAtBoundary() {
+        val steps = SubagentTurnGuardrailState(SubagentBudgetPolicy())
+        repeat(11) { assertNull(steps.recordModelStep(0, 0)) }
+        assertEquals("max_steps", steps.recordModelStep(0, 0)?.stopReason)
+        val tokens = SubagentTurnGuardrailState(SubagentBudgetPolicy())
+        assertEquals("max_tokens", tokens.recordModelStep(119_999, 1)?.stopReason)
+        val errors = SubagentTurnGuardrailState(SubagentBudgetPolicy())
+        assertNull(errors.recordToolOutcome(AITool("read_file"), false, "missing"))
+        assertEquals("circuit_breaker_repeated_error",
+            errors.recordToolOutcome(AITool("edit_file"), false, "missing")?.stopReason)
+    }
+
+    @Test
+    fun sandboxChecksEveryPathAndEnvironment() {
+        fun denied(vararg params: Pair<String, String>) = WorkspacePathSandboxGuard.validateToolPaths(
+            SubagentPermissionProfile.WORKSPACE_WRITE, "/sdcard/project",
+            AITool("copy_file", params.map { ToolParameter(it.first, it.second) }),
+        )?.startsWith("sandbox_violation:") == true
+        assertTrue(denied("source" to "/sdcard/project/a", "destination" to "/sdcard/project2/b"))
+        assertTrue(denied("sources" to """["/sdcard/project/a","/other"]""", "destination" to "/sdcard/project/b"))
+        assertTrue(denied("source" to "/sdcard/project/a", "dest_environment" to "linux"))
+        assertTrue(denied("path" to "../secret"))
+        assertTrue(denied())
+    }
+
+    @Test
+    fun subagentGuardrailState_tripsOnBudgetAndLoopBreakerWhilePausingForApproval() {
+        val state = SubagentTurnGuardrailState(
+            policy = SubagentBudgetPolicy(
+                maxStepsPerTurn = 3,
+                maxTotalTokensPerTurn = 1_000L,
+                maxWallClockMsPerTurn = 500L,
+                loopBreakerEnabled = true,
+            ),
+            startedAtMs = 10_000L,
+            clock = { 15_200L },
+        )
+        state.onPauseForApproval(10_100L)
+        state.onResumeFromApproval(15_100L)
+        assertEquals(200L, state.activeElapsedMs(15_200L))
+
+        assertNull(state.recordModelStep(300L, 100L))
+        assertNull(state.recordModelStep(300L, 100L))
+        val stepTrip = state.recordModelStep(100L, 50L)
+        assertNotNull(stepTrip)
+        assertEquals("max_steps", stepTrip!!.stopReason)
+
+        val breakerState = SubagentTurnGuardrailState(
+            policy = SubagentBudgetPolicy(maxStepsPerTurn = 12, maxTotalTokensPerTurn = 120_000L, maxWallClockMsPerTurn = 120_000L),
+        )
+        val failTool = AITool("edit_file", listOf(ToolParameter("path", "missing.txt")))
+        assertNull(breakerState.recordToolOutcome(failTool, success = false, errorText = "File does not exist"))
+        val trip = breakerState.recordToolOutcome(failTool, success = false, errorText = "File does not exist")
+        assertNotNull(trip)
+        assertEquals("circuit_breaker_repeated_error", trip!!.stopReason)
     }
 }

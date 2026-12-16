@@ -21,13 +21,131 @@ import com.kiyori.platform.util.ChatUtils
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * 协程安全读写锁（写者优先、支持取消）：
+ * - 允许多个不同会话并发执行审计 payload 落盘与事务提交（共享读锁），彻底消除多子智能体互相卡死；
+ * - 仅在孤儿 payload 回收（含失败回滚）时获取排他写锁，防止清理误删在途文件。
+ */
+private class SuspendReadWriteLock {
+    private val stateMutex = Mutex()
+    private var activeReaders = 0
+    private var writerActive = false
+    private val waitingWriters = ArrayDeque<CompletableDeferred<Unit>>()
+    private val waitingReaders = ArrayDeque<CompletableDeferred<Unit>>()
+
+    suspend fun <T> withReadLock(block: suspend () -> T): T {
+        val waiter: CompletableDeferred<Unit>? = stateMutex.withLock {
+            if (!writerActive && waitingWriters.isEmpty()) {
+                activeReaders++
+                null
+            } else {
+                CompletableDeferred<Unit>().also { waitingReaders.addLast(it) }
+            }
+        }
+        if (waiter != null) {
+            try {
+                waiter.await()
+            } catch (cancelled: Throwable) {
+                withContext(NonCancellable) {
+                    stateMutex.withLock {
+                        if (!waitingReaders.removeAll { it === waiter } && waiter.isCompleted && !waiter.isCancelled) {
+                            activeReaders = (activeReaders - 1).coerceAtLeast(0)
+                            promoteNextLocked()
+                        }
+                    }
+                }
+                throw cancelled
+            }
+        }
+        return try {
+            block()
+        } finally {
+            withContext(NonCancellable) {
+                stateMutex.withLock {
+                    activeReaders = (activeReaders - 1).coerceAtLeast(0)
+                    promoteNextLocked()
+                }
+            }
+        }
+    }
+
+    suspend fun <T> withWriteLock(block: suspend () -> T): T {
+        val waiter: CompletableDeferred<Unit>? = stateMutex.withLock {
+            if (!writerActive && activeReaders == 0) {
+                writerActive = true
+                null
+            } else {
+                CompletableDeferred<Unit>().also { waitingWriters.addLast(it) }
+            }
+        }
+        if (waiter != null) {
+            try {
+                waiter.await()
+            } catch (cancelled: Throwable) {
+                withContext(NonCancellable) {
+                    stateMutex.withLock {
+                        if (waitingWriters.remove(waiter)) {
+                            // 最后一位写者取消后，排队的读者可以与存量读者并行。
+                            promoteNextLocked()
+                        } else if (waiter.isCompleted && !waiter.isCancelled) {
+                            writerActive = false
+                            promoteNextLocked()
+                        }
+                    }
+                }
+                throw cancelled
+            }
+        }
+        return try {
+            block()
+        } finally {
+            withContext(NonCancellable) {
+                stateMutex.withLock {
+                    writerActive = false
+                    promoteNextLocked()
+                }
+            }
+        }
+    }
+
+    private fun promoteNextLocked() {
+        if (writerActive) return
+        while (waitingWriters.isNotEmpty()) {
+            val nextWriter = waitingWriters.first()
+            if (!nextWriter.isActive) {
+                waitingWriters.removeFirst()
+                continue
+            }
+            if (activeReaders == 0) {
+                waitingWriters.removeFirst()
+                writerActive = true
+                if (!nextWriter.complete(Unit)) {
+                    writerActive = false
+                    continue
+                }
+            }
+            return
+        }
+        while (waitingReaders.isNotEmpty()) {
+            val nextReader = waitingReaders.removeFirst()
+            if (!nextReader.isActive) continue
+            activeReaders++
+            if (!nextReader.complete(Unit)) {
+                activeReaders = (activeReaders - 1).coerceAtLeast(0)
+            }
+        }
+    }
+}
 
 /**
  * 对话审计事件、payload、完整性链和封印的唯一写入 owner。
@@ -42,12 +160,12 @@ class ConversationAuditRepository private constructor(
     private val dao = database.conversationAuditDao()
     private val chatMutexes = ConcurrentHashMap<String, Mutex>()
     /**
-     * Serializes payload file writes, Room reference commits, failure cleanup, and collection.
-     * Without one lifecycle lock, cleanup can delete a file between its atomic write and the
-     * transaction that records its reference, or a second cleanup can observe already-deleted
-     * metadata and turn an idempotent operation into a fatal exception.
+     * Coordinates concurrent audit payload writes (shared read lock) against unreferenced payload
+     * garbage collection (exclusive write lock). Different chat sessions can write encrypted
+     * payloads and commit Room transactions concurrently without blocking each other, while GC
+     * never deletes an in-flight payload between file write and DB commit.
      */
-    private val payloadLifecycleMutex = Mutex()
+    private val payloadLifecycleLock = SuspendReadWriteLock()
 
     suspend fun ensureAudit(
         chatId: String,
@@ -75,7 +193,7 @@ class ConversationAuditRepository private constructor(
     }
 
     suspend fun appendEvent(request: ConversationAuditEventRequest): ConversationAuditEventEntity {
-        return payloadLifecycleMutex.withLock {
+        return payloadLifecycleLock.withReadLock {
             chatMutex(request.chatId).withLock {
                 appendEventLocked(request)
             }
@@ -122,7 +240,7 @@ class ConversationAuditRepository private constructor(
         request: ConversationAuditEventRequest,
         mutation: suspend () -> T,
     ): ConversationAuditMutationResult<T> {
-        return payloadLifecycleMutex.withLock {
+        return payloadLifecycleLock.withReadLock {
             val storedPayloads = storePayloads(request)
             chatMutex(request.chatId).withLock {
                 database.withTransaction {
@@ -143,7 +261,7 @@ class ConversationAuditRepository private constructor(
     suspend fun reviseMessage(
         request: ConversationMessageRevisionRequest,
     ): ConversationMessageRevisionResult =
-        payloadLifecycleMutex.withLock {
+        payloadLifecycleLock.withReadLock {
             chatMutex(request.chatId).withLock {
             val baseMessage =
                 requireNotNull(
@@ -359,7 +477,7 @@ class ConversationAuditRepository private constructor(
         parentEventId: String? = null,
     ): ConversationAuditEventEntity = withContext(Dispatchers.IO) {
         require(text.isNotBlank()) { "Conversation audit annotation must not be blank" }
-        payloadLifecycleMutex.withLock {
+        payloadLifecycleLock.withReadLock {
             chatMutex(chatId).withLock {
                 val audit = requireNotNull(dao.getAudit(chatId)) { "Conversation audit does not exist" }
                 val request = ConversationAuditEventRequest(
@@ -791,7 +909,8 @@ class ConversationAuditRepository private constructor(
         archive: OperitArchivedConversationAudit,
     ): ConversationAuditImportResult {
         val validated = validatePortableAudit(chatId, archive)
-        return payloadLifecycleMutex.withLock {
+        return withPayloadRollback { candidates ->
+            payloadLifecycleLock.withReadLock {
             val importedPayloads = mutableListOf<ConversationAuditPayloadEntity>()
             val continuationRequest =
                 ConversationAuditEventRequest(
@@ -1028,14 +1147,10 @@ class ConversationAuditRepository private constructor(
                     localSeal = localSeal,
                 )
             } catch (error: Exception) {
-                (importedPayloads + continuationPayloads.map { stored -> stored.entity })
-                    .distinctBy { payload -> payload.payloadSha256 }
-                    .forEach { payload ->
-                    if (dao.getPayload(payload.payloadSha256) == null) {
-                        payloadStore.delete(payload)
-                    }
-                }
+                candidates += importedPayloads
+                candidates += continuationPayloads.map { it.entity }
                 throw error
+            }
             }
         }
     }
@@ -1411,8 +1526,14 @@ class ConversationAuditRepository private constructor(
         )
     }
 
-    suspend fun reconstructLegacyAuditIfNeeded(chatId: String): ConversationAuditEntity =
-        payloadLifecycleMutex.withLock {
+    suspend fun reconstructLegacyAuditIfNeeded(chatId: String): ConversationAuditEntity {
+        // 零锁快速通道：已有完整审计记录的现代对话与子智能体无需争抢写锁，直接返回。
+        val fastExisting = dao.getAudit(chatId)
+        if (fastExisting != null && fastExisting.eventCount > 0L) {
+            return fastExisting
+        }
+        return withPayloadRollback { candidates ->
+            payloadLifecycleLock.withReadLock {
             chatMutex(chatId).withLock chatLock@{
             val chat = requireNotNull(database.chatDao().getChatById(chatId)) {
                 "Chat does not exist: $chatId"
@@ -1547,21 +1668,46 @@ class ConversationAuditRepository private constructor(
                     sealInsideTransaction(chatId, reason = "LEGACY_RECONSTRUCTED")
                 }
             } catch (error: Exception) {
-                storedRequests
-                    .flatMap { (_, storedPayloads) ->
-                        storedPayloads.map { stored -> stored.entity }
-                    }
-                    .distinctBy { payload -> payload.payloadSha256 }
-                    .forEach { payload ->
-                        if (dao.getPayload(payload.payloadSha256) == null) {
-                            payloadStore.delete(payload)
-                        }
-                    }
+                storedRequests.forEach { (_, stored) -> candidates += stored.map { it.entity } }
                 throw error
             }
-            return@withLock requireNotNull(dao.getAudit(chatId))
+            requireNotNull(dao.getAudit(chatId))
+            }
             }
         }
+    }
+
+    // 同一哈希可被其它会话复用。先退出读锁和会话锁，再独占复查，避免锁升级自锁或误删在途文件。
+    private suspend fun <T> withPayloadRollback(
+        block: suspend (MutableList<ConversationAuditPayloadEntity>) -> T,
+    ): T {
+        val candidates = mutableListOf<ConversationAuditPayloadEntity>()
+        try {
+            return block(candidates)
+        } catch (error: Exception) {
+            if (candidates.isNotEmpty()) withContext(NonCancellable) {
+                try {
+                    payloadLifecycleLock.withWriteLock {
+                        candidates.distinctBy { it.payloadSha256 }.forEach { payload ->
+                            if (dao.getPayload(payload.payloadSha256) == null) payloadStore.delete(payload)
+                        }
+                    }
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
+            throw error
+        }
+    }
+
+    suspend fun getRecentEventsForChats(
+        chatIds: List<String>,
+        limit: Int = 200,
+    ): List<ConversationAuditEventEntity> = withContext(Dispatchers.IO) {
+        val clean = chatIds.distinct().filter { it.isNotBlank() }
+        if (clean.isEmpty()) return@withContext emptyList()
+        dao.getRecentEventsForChats(clean, limit.coerceIn(1, 500))
+    }
 
     suspend fun getTotalStoredPayloadBytes(): Long = dao.getTotalStoredPayloadBytes()
 
@@ -1578,7 +1724,7 @@ class ConversationAuditRepository private constructor(
 
     suspend fun cleanupUnreferencedPayloads(): Int =
         withContext(Dispatchers.IO) {
-            payloadLifecycleMutex.withLock {
+            payloadLifecycleLock.withWriteLock {
                 deleteUnreferencedPayloads(dao.getUnreferencedPayloads())
             }
         }
@@ -1589,7 +1735,7 @@ class ConversationAuditRepository private constructor(
     suspend fun cleanupUnreferencedPayloads(payloadHashes: Collection<String>): Int =
         withContext(Dispatchers.IO) {
             // 查询、文件删除和元数据提交必须共用写入方的锁；哈希也可能被其他聊天复用。
-            payloadLifecycleMutex.withLock {
+            payloadLifecycleLock.withWriteLock {
                 var deletedCount = 0
                 payloadHashes.distinct().chunked(AUDIT_PAYLOAD_CLEANUP_BATCH_SIZE).forEach { batch ->
                     deletedCount += deleteUnreferencedPayloads(dao.getUnreferencedPayloadsAmong(batch))

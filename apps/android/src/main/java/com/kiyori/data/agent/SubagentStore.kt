@@ -126,16 +126,65 @@ enum class SubagentOnBusyPolicy(val wire: String) {
     }
 }
 
+enum class SubagentPermissionProfile(val wire: String, val rank: Int) {
+    NO_TOOLS("no_tools", 0),
+    READ_ONLY("read_only", 1),
+    WORKSPACE_WRITE("workspace_write", 2),
+    FULL("full", 3);
+
+    /** 单调递减交集：子智能体权限绝不超过父智能体或策略上限。 */
+    fun intersect(other: SubagentPermissionProfile): SubagentPermissionProfile =
+        if (this.rank <= other.rank) this else other
+
+    val isReadOnlyOrLower: Boolean
+        get() = rank <= READ_ONLY.rank
+
+    companion object {
+        fun parse(
+            raw: String?,
+            fallback: SubagentPermissionProfile = WORKSPACE_WRITE,
+        ): SubagentPermissionProfile = when (raw?.trim()?.lowercase()) {
+            "no_tools", "none", "pure", "reasoning", "disabled" -> NO_TOOLS
+            "read_only", "readonly", "read-only", "inspect" -> READ_ONLY
+            "workspace_write", "workspace", "write", "scoped", "standard" -> WORKSPACE_WRITE
+            "full", "inherit", "all", "unrestricted" -> FULL
+            else -> fallback
+        }
+    }
+}
+
+enum class SubagentApprovalMode(val wire: String, val strictnessRank: Int) {
+    INHERIT("inherit", 2),
+    ASK_WRITES_ONLY("ask_writes_only", 1),
+    AUTO_ALLOW("auto_allow", 0);
+
+    /** 审批策略只能趋严，子智能体不可自行降级为更宽松的免审批模式。 */
+    fun restrictWith(parent: SubagentApprovalMode): SubagentApprovalMode =
+        if (this.strictnessRank >= parent.strictnessRank) this else parent
+
+    companion object {
+        fun parse(
+            raw: String?,
+            fallback: SubagentApprovalMode = INHERIT,
+        ): SubagentApprovalMode = when (raw?.trim()?.lowercase()) {
+            "ask_writes_only", "writes_only", "ask_writes" -> ASK_WRITES_ONLY
+            "auto_allow", "auto", "allow" -> AUTO_ALLOW
+            "inherit", "follow_parent", "default" -> INHERIT
+            else -> fallback
+        }
+    }
+}
+
 /**
  * 子智能体显式有限状态机（Explicit FSM）：
- * - `ONE_SHOT` 进入终态（`COMPLETED` / `FAILED` / `CANCELLED`）后严格锁定，禁止直接重入 `RUNNING`；
- * - `CONTINUABLE` 允许在任意终态后再次进入 `RUNNING` 进行多轮续聊。
+ * - 默认所有子智能体在终态后均支持无缝续聊（用户直接发送或主智能体 `message_subagent`）；
+ * - 若原记录标记为 `ONE_SHOT`，再次进入 `RUNNING` 时会自动升级为 `CONTINUABLE`，不再锁死底部输入框。
  */
 object SubagentStateMachine {
     fun canTransition(
         from: SubagentRunStatus,
         to: SubagentRunStatus,
-        mode: SubagentMode,
+        @Suppress("UNUSED_PARAMETER") mode: SubagentMode,
     ): Boolean {
         return when (from) {
             SubagentRunStatus.IDLE -> to == SubagentRunStatus.RUNNING || to == SubagentRunStatus.CANCELLED
@@ -143,7 +192,7 @@ object SubagentStateMachine {
             SubagentRunStatus.AWAITING_APPROVAL -> to == SubagentRunStatus.RUNNING || to.isTerminal
             SubagentRunStatus.COMPLETED,
             SubagentRunStatus.FAILED,
-            SubagentRunStatus.CANCELLED -> mode == SubagentMode.CONTINUABLE && to == SubagentRunStatus.RUNNING
+            SubagentRunStatus.CANCELLED -> to == SubagentRunStatus.RUNNING
         }
     }
 
@@ -307,6 +356,12 @@ data class SubagentSessionEntity(
     val agentName: String? = null,
     val status: String = SubagentRunStatus.IDLE.wire,
     @ColumnInfo(defaultValue = "0") val readOnlyTools: Boolean = false,
+    @ColumnInfo(defaultValue = "'workspace_write'")
+    val permissionProfile: String = SubagentPermissionProfile.WORKSPACE_WRITE.wire,
+    @ColumnInfo(defaultValue = "'inherit'")
+    val approvalMode: String = SubagentApprovalMode.INHERIT.wire,
+    val allowedToolsJson: String? = null,
+    val deniedToolsJson: String? = null,
     val assignedModelConfigId: String? = null,
     val assignedModelIndex: Int? = null,
     val assignedModelLabel: String? = null,
@@ -330,8 +385,44 @@ data class SubagentSessionEntity(
     val runStatus: SubagentRunStatus
         get() = SubagentRunStatus.parse(status)
 
+    val effectivePermissionProfile: SubagentPermissionProfile
+        get() {
+            val parsed = SubagentPermissionProfile.parse(permissionProfile)
+            return if (readOnlyTools) parsed.intersect(SubagentPermissionProfile.READ_ONLY) else parsed
+        }
+
+    val effectiveApprovalMode: SubagentApprovalMode
+        get() = SubagentApprovalMode.parse(approvalMode)
+
+    val parsedAllowedTools: Set<String>
+        get() = parseToolNameListJson(allowedToolsJson)
+
+    val parsedDeniedTools: Set<String>
+        get() = parseToolNameListJson(deniedToolsJson)
+
+    /** 默认始终支持直接续聊，不再锁定底部输入框。 */
     val isReadOnlyLocked: Boolean
-        get() = subagentMode == SubagentMode.ONE_SHOT && runStatus.isTerminal
+        get() = false
+}
+
+internal fun parseToolNameListJson(rawJson: String?): Set<String> {
+    val trimmed = rawJson?.trim().orEmpty()
+    if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptySet()
+    return runCatching {
+        val arr = JSONArray(trimmed)
+        buildSet {
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i).trim()
+                if (item.isNotEmpty()) add(item)
+            }
+        }
+    }.getOrDefault(emptySet())
+}
+
+internal fun serializeToolNameListJson(names: Collection<String>?): String? {
+    val clean = names?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct().orEmpty()
+    if (clean.isEmpty()) return null
+    return JSONArray().apply { clean.forEach { put(it) } }.toString()
 }
 
 @Dao
@@ -443,6 +534,28 @@ interface SubagentSessionDao {
     @Query(
         """
         UPDATE subagent_sessions
+        SET readOnlyTools = :readOnlyTools,
+            permissionProfile = :permissionProfile,
+            approvalMode = :approvalMode,
+            allowedToolsJson = :allowedToolsJson,
+            deniedToolsJson = :deniedToolsJson,
+            updatedAt = :updatedAt
+        WHERE childChatId = :childChatId
+        """
+    )
+    suspend fun updatePermissionPolicy(
+        childChatId: String,
+        readOnlyTools: Boolean,
+        permissionProfile: String,
+        approvalMode: String,
+        allowedToolsJson: String?,
+        deniedToolsJson: String?,
+        updatedAt: Long,
+    ): Int
+
+    @Query(
+        """
+        UPDATE subagent_sessions
         SET status = :cancelledStatus,
             settledDurationMs = settledDurationMs +
                 CASE
@@ -474,6 +587,7 @@ data class SubagentLineageNode(
     val chatTitle: String,
     val inputTokens: Long = 0L,
     val outputTokens: Long = 0L,
+    val currentWindowSize: Long = 0L,
     val children: List<SubagentLineageNode> = emptyList(),
 ) {
     val childChatId: String get() = entity.childChatId
@@ -510,6 +624,9 @@ data class SubagentLineageSnapshot(
     val subagentModeEnabled: Boolean,
     /** 当前打开对话自身的模式开关；子对话不再被根对话的 OR 状态覆盖。 */
     val currentChatModeEnabled: Boolean = subagentModeEnabled,
+    val rootInputTokens: Long = 0L,
+    val rootOutputTokens: Long = 0L,
+    val rootWindowSize: Long = 0L,
 ) {
     val allNodes: List<SubagentLineageNode> by lazy {
         nodes.flatMap { it.flattened() }
@@ -524,7 +641,6 @@ data class SubagentLineageSnapshot(
     val cancelledCount: Int get() = allNodes.count { it.status == SubagentRunStatus.CANCELLED }
     val totalTokens: Long get() = allNodes.sumOf { it.totalTokens }
     val isViewingSubagent: Boolean get() = currentRecord != null
-    val isCurrentReadOnly: Boolean get() = currentRecord?.isReadOnlyLocked == true
     val shouldShowHeaderEntry: Boolean
         get() = subagentModeEnabled || totalCount > 0 || isViewingSubagent
 }
@@ -558,11 +674,13 @@ internal fun buildSubagentLineageTree(
             val outputTokens = chat?.let {
                 if (it.providerOutputTokens > 0L) it.providerOutputTokens else it.outputTokens.toLong()
             } ?: 0L
+            val windowSize = chat?.currentWindowSize?.toLong()?.coerceAtLeast(0L) ?: 0L
             result += SubagentLineageNode(
                 entity = entity,
                 chatTitle = chat?.title?.takeIf { it.isNotBlank() } ?: entity.taskLabel,
                 inputTokens = inputTokens,
                 outputTokens = outputTokens,
+                currentWindowSize = windowSize,
                 children = buildLevel(entity.childChatId, level + 1),
             )
         }
@@ -620,6 +738,43 @@ class SubagentRepository(
         dao.getByChildChatId(childChatId)
     }
 
+    internal suspend fun getChat(chatId: String) = chatDao.getChatById(chatId)
+
+    /** 发出工具声明和实际授权时都重新取谱系，避免父级收紧后沿用旧策略。 */
+    internal suspend fun getEffectiveSession(chatId: String): SubagentSessionEntity? = withContext(Dispatchers.IO) {
+        val self = dao.getByChildChatId(chatId)
+        if (self == null) {
+            check(chatDao.isChatSubagent(chatId) != true) { "Missing subagent permission policy" }
+            return@withContext null
+        }
+        if (self.parentChatId == self.rootChatId) return@withContext self
+
+        var current: SubagentSessionEntity = self
+        var profile = self.effectivePermissionProfile
+        var approval = self.effectiveApprovalMode
+        var allowed = self.parsedAllowedTools
+        val denied = self.parsedDeniedTools.toMutableSet()
+        val visited = mutableSetOf(chatId)
+        while (current.parentChatId != self.rootChatId) {
+            check(visited.add(current.parentChatId)) { "Cyclic subagent lineage" }
+            current = checkNotNull(dao.getByChildChatId(current.parentChatId)) { "Missing parent policy" }
+            check(current.rootChatId == self.rootChatId) { "Invalid subagent root" }
+            profile = profile.intersect(current.effectivePermissionProfile)
+            approval = approval.restrictWith(current.effectiveApprovalMode)
+            denied += current.parsedDeniedTools
+            val parentAllowed = current.parsedAllowedTools
+            if (parentAllowed.isNotEmpty()) {
+                allowed = if (allowed.isEmpty()) parentAllowed else allowed.intersect(parentAllowed)
+                // 空白名单在存储层表示不限制，交集为空必须显式禁用工具。
+                if (allowed.isEmpty()) profile = SubagentPermissionProfile.NO_TOOLS
+            }
+        }
+        self.copy(
+            permissionProfile = profile.wire, approvalMode = approval.wire,
+            allowedToolsJson = serializeToolNameListJson(allowed), deniedToolsJson = serializeToolNameListJson(denied),
+        )
+    }
+
     fun observeSubagent(childChatId: String): Flow<SubagentSessionEntity?> =
         dao.observeByChildChatId(childChatId).flowOn(Dispatchers.IO)
 
@@ -670,20 +825,26 @@ class SubagentRepository(
     suspend fun markTurnStarted(
         childChatId: String,
         startedAt: Long = System.currentTimeMillis(),
-    ): Int = withContext(Dispatchers.IO) {
-        database.withTransaction {
-            val existing = dao.getByChildChatId(childChatId) ?: return@withTransaction 0
-            if (!SubagentStateMachine.canStartTurn(existing)) {
-                return@withTransaction 0
+    ): Int = if (claimTurn(childChatId, startedAt) != null) 1 else 0
+
+    /** 返回准入前的同事务快照，只有取得回合的调用方能据此记录升级事件。 */
+    internal suspend fun claimTurn(childChatId: String, startedAt: Long): SubagentSessionEntity? =
+        withContext(Dispatchers.IO) {
+            database.withTransaction {
+                val existing = dao.getByChildChatId(childChatId) ?: return@withTransaction null
+                if (!SubagentStateMachine.canStartTurn(existing)) return@withTransaction null
+                if (existing.runStatus.isTerminal && existing.subagentMode == SubagentMode.ONE_SHOT) {
+                    check(dao.updateMode(childChatId, SubagentMode.CONTINUABLE.wire, startedAt) == 1)
+                }
+                check(dao.markTurnStarted(
+                    childChatId = childChatId,
+                    status = SubagentRunStatus.RUNNING.wire,
+                    activeTurnStartedAt = startedAt,
+                    updatedAt = startedAt,
+                ) == 1)
+                existing
             }
-            dao.markTurnStarted(
-                childChatId = childChatId,
-                status = SubagentRunStatus.RUNNING.wire,
-                activeTurnStartedAt = startedAt,
-                updatedAt = startedAt,
-            )
         }
-    }
 
     suspend fun markTurnFinished(
         childChatId: String,
@@ -735,13 +896,34 @@ class SubagentRepository(
         dao.clearAwaitingApprovalState(childChatId = childChatId, startedAt = startedAt, updatedAt = now)
     }
 
-    suspend fun upgradeToContinuable(
+    suspend fun updatePermissionPolicy(
         childChatId: String,
+        permissionProfile: SubagentPermissionProfile,
+        approvalMode: SubagentApprovalMode? = null,
+        allowedTools: Collection<String>? = null,
+        deniedTools: Collection<String>? = null,
+        preserveCustomToolLists: Boolean = true,
         now: Long = System.currentTimeMillis(),
     ): Boolean = withContext(Dispatchers.IO) {
-        dao.updateMode(
+        val current = dao.getByChildChatId(childChatId) ?: return@withContext false
+        val effectiveApproval = approvalMode ?: current.effectiveApprovalMode
+        val allowedJson = if (preserveCustomToolLists && allowedTools == null) {
+            current.allowedToolsJson
+        } else {
+            serializeToolNameListJson(allowedTools)
+        }
+        val deniedJson = if (preserveCustomToolLists && deniedTools == null) {
+            current.deniedToolsJson
+        } else {
+            serializeToolNameListJson(deniedTools)
+        }
+        dao.updatePermissionPolicy(
             childChatId = childChatId,
-            mode = SubagentMode.CONTINUABLE.wire,
+            readOnlyTools = permissionProfile.isReadOnlyOrLower,
+            permissionProfile = permissionProfile.wire,
+            approvalMode = effectiveApproval.wire,
+            allowedToolsJson = allowedJson,
+            deniedToolsJson = deniedJson,
             updatedAt = now,
         ) > 0
     }
@@ -780,6 +962,13 @@ class SubagentRepository(
                     records = records,
                     chatsById = chatsById,
                 )
+                val rootInputTokens = rootChat?.let {
+                    if (it.providerTotalInputTokens > 0L) it.providerTotalInputTokens else it.inputTokens.toLong()
+                } ?: 0L
+                val rootOutputTokens = rootChat?.let {
+                    if (it.providerOutputTokens > 0L) it.providerOutputTokens else it.outputTokens.toLong()
+                } ?: 0L
+                val rootWindowSize = rootChat?.currentWindowSize?.toLong()?.coerceAtLeast(0L) ?: 0L
                 SubagentLineageSnapshot(
                     rootChatId = rootId,
                     rootTitle = rootChat?.title?.takeIf { it.isNotBlank() } ?: "主对话",
@@ -790,6 +979,9 @@ class SubagentRepository(
                     nodes = tree,
                     subagentModeEnabled = currentChat?.subagentModeEnabled == true,
                     currentChatModeEnabled = currentChat?.subagentModeEnabled == true,
+                    rootInputTokens = rootInputTokens,
+                    rootOutputTokens = rootOutputTokens,
+                    rootWindowSize = rootWindowSize,
                 )
             }
         }.flowOn(Dispatchers.IO)

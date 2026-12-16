@@ -73,6 +73,22 @@ class AgentProjectTest {
     }
 
     @Test
+    fun messageDeletionPrunesOnlyTheMatchingLedgerRows() = fixture { db, _ ->
+        val steps = db.conversationTurnStepDao()
+        for (chat in listOf("chat-a", "chat-b")) for (time in 1L..4L) {
+            steps.upsert(ConversationTurnStepEntity(chatId = chat, turnIndex = time.toInt(), stepIndex = 1,
+                triggerMessageTimestamp = time, startedAt = time, completedAt = time))
+        }
+        db.messageDao().deleteMessageByTimestamp("chat-a", 2L)
+        assertEquals(listOf(1L, 3L, 4L), steps.getStepsForChat("chat-a").map { it.triggerMessageTimestamp })
+        db.messageDao().deleteMessagesFrom("chat-a", 3L)
+        assertEquals(1, steps.countStepsForChat("chat-a"))
+        db.messageDao().deleteAllMessagesForChat("chat-a")
+        assertEquals(0, steps.countStepsForChat("chat-a"))
+        assertEquals(4, steps.countStepsForChat("chat-b"))
+    }
+
+    @Test
     fun subagentTurnOwnershipSurvivesApprovalInterruptAndImmediateFollowUp() = fixture { db, _ ->
         val repo = SubagentRepository(db)
         val id = "chat-b"
@@ -101,7 +117,9 @@ class AgentProjectTest {
         assertEquals(SubagentRunStatus.COMPLETED, settled.runStatus)
         assertEquals(19L, settled.settledDurationMs)
         repo.registerSubagent(settled.copy(mode = SubagentMode.ONE_SHOT.wire))
-        assertEquals(0, repo.markTurnStarted(id, 40L))
+        assertEquals(1, repo.markTurnStarted(id, 40L))
+        assertEquals(SubagentMode.CONTINUABLE, repo.getSubagent(id)?.subagentMode)
+        assertEquals(0, repo.markTurnStarted(id, 41L))
     }
 
     @Test
@@ -417,6 +435,52 @@ class AgentProjectTest {
         assertFalse(repo.getPlan("chat-b").isCompleted)
         repo.clearGoal("chat-b")
         assertTrue(repo.getPlan("chat-b").isCompleted)
+    }
+
+    @Test
+    fun migration33To34BackfillsPermissionsAndCascadesStepDeletion() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val config = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+            .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(34) {
+                override fun onConfigure(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.setForeignKeyConstraintsEnabled(true)
+                }
+
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE chats (id TEXT NOT NULL PRIMARY KEY)")
+                    AppDatabase.MIGRATION_32_33.migrate(db)
+                    for (flag in 0..1) {
+                        db.execSQL("INSERT INTO chats (id, isSubagent) VALUES ('c$flag', 1)")
+                        db.execSQL(
+                            """INSERT INTO subagent_sessions
+                                (childChatId, parentChatId, rootChatId, depth, mode, spawnType, taskLabel,
+                                 status, readOnlyTools, createdAt, updatedAt)
+                                VALUES ('c$flag','p','p',1,'one_shot','fresh','task','completed',$flag,1,1)"""
+                        )
+                    }
+                    AppDatabase.ALL_MIGRATIONS.single { it.startVersion == 33 && it.endVersion == 34 }.migrate(db)
+                }
+
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                    error("Expected an empty in-memory database")
+            }).build()
+        androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+            val db = helper.writableDatabase
+            db.query("SELECT permissionProfile, approvalMode, allowedToolsJson, deniedToolsJson FROM subagent_sessions ORDER BY childChatId").use { cursor ->
+                for (profile in listOf("workspace_write", "read_only")) {
+                    assertTrue(cursor.moveToNext())
+                    assertEquals(profile, cursor.getString(0))
+                    assertEquals("inherit", cursor.getString(1))
+                    assertTrue(cursor.isNull(2) && cursor.isNull(3))
+                }
+            }
+            db.execSQL("""INSERT INTO conversation_turn_steps
+                (stepId, chatId, turnIndex, stepIndex, triggerMessageTimestamp, stepType, startedAt, completedAt)
+                VALUES ('step', 'c1', 1, 1, 10, 'ANSWER', 11, 12)""")
+            db.execSQL("DELETE FROM chats WHERE id = 'c1'")
+            db.query("SELECT * FROM conversation_turn_steps").use { assertFalse(it.moveToFirst()) }
+            db.query("PRAGMA foreign_key_check").use { assertFalse(it.moveToFirst()) }
+        }
     }
 
     @Test

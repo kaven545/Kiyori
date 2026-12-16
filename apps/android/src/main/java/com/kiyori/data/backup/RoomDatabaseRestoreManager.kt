@@ -503,6 +503,19 @@ object RoomDatabaseRestoreManager {
                     }
                 }
             }
+            if (version >= 34) {
+                if ("conversation_turn_steps" !in tables) {
+                    throw IllegalArgumentException("Backup database is missing conversation_turn_steps")
+                }
+                db.rawQuery(
+                    "SELECT permissionProfile, approvalMode, allowedToolsJson, deniedToolsJson FROM subagent_sessions LIMIT 0",
+                    null,
+                ).use { }
+                db.rawQuery(
+                    "SELECT stepId, chatId, turnIndex, stepIndex, triggerMessageTimestamp, stepType, startedAt, completedAt, contextTokens, outputTokens, modelDurationMs, toolDurationMs, totalDurationMs FROM conversation_turn_steps LIMIT 0",
+                    null,
+                ).use { }
+            }
         }
 
         // 第二层：在独立临时副本上用真实 Room + ALL_MIGRATIONS 打开并验证迁移链与编译期 schema 身份匹配，

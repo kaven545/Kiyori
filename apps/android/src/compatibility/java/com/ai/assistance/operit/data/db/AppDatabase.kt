@@ -35,6 +35,8 @@ import com.kiyori.data.agent.AgentProjectFolder
 import com.kiyori.data.agent.ChatGoal
 import com.kiyori.data.agent.ChatTask
 import com.kiyori.data.agent.ConversationPlanDao
+import com.kiyori.data.agent.ConversationTurnStepDao
+import com.kiyori.data.agent.ConversationTurnStepEntity
 import com.kiyori.data.agent.SubagentSessionDao
 import com.kiyori.data.agent.SubagentSessionEntity
 
@@ -61,6 +63,7 @@ import com.kiyori.data.agent.SubagentSessionEntity
         ChatGoal::class,
         ChatTask::class,
         SubagentSessionEntity::class,
+        ConversationTurnStepEntity::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -88,6 +91,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun agentProjectDao(): AgentProjectDao
     abstract fun conversationPlanDao(): ConversationPlanDao
     abstract fun subagentSessionDao(): SubagentSessionDao
+    abstract fun conversationTurnStepDao(): ConversationTurnStepDao
 
     companion object {
         @Volatile
@@ -889,6 +893,62 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `subagent_sessions` ADD COLUMN `permissionProfile` TEXT NOT NULL DEFAULT 'workspace_write'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `subagent_sessions` ADD COLUMN `approvalMode` TEXT NOT NULL DEFAULT 'inherit'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `subagent_sessions` ADD COLUMN `allowedToolsJson` TEXT"
+                )
+                db.execSQL(
+                    "ALTER TABLE `subagent_sessions` ADD COLUMN `deniedToolsJson` TEXT"
+                )
+                db.execSQL(
+                    "UPDATE `subagent_sessions` SET `permissionProfile` = 'read_only' WHERE `readOnlyTools` = 1"
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `conversation_turn_steps` (
+                        `stepId` TEXT NOT NULL,
+                        `chatId` TEXT NOT NULL,
+                        `turnIndex` INTEGER NOT NULL,
+                        `stepIndex` INTEGER NOT NULL,
+                        `triggerMessageTimestamp` INTEGER NOT NULL,
+                        `triggerPreview` TEXT,
+                        `stepType` TEXT NOT NULL,
+                        `startedAt` INTEGER NOT NULL,
+                        `completedAt` INTEGER NOT NULL,
+                        `contextTokens` INTEGER NOT NULL DEFAULT 0,
+                        `outputTokens` INTEGER NOT NULL DEFAULT 0,
+                        `cachedInputTokens` INTEGER NOT NULL DEFAULT 0,
+                        `reasoningTokens` INTEGER NOT NULL DEFAULT 0,
+                        `firstTokenLatencyMs` INTEGER,
+                        `modelDurationMs` INTEGER NOT NULL DEFAULT 0,
+                        `toolDurationMs` INTEGER NOT NULL DEFAULT 0,
+                        `totalDurationMs` INTEGER NOT NULL DEFAULT 0,
+                        `outputSpeedTokPerSec` REAL,
+                        `toolCount` INTEGER NOT NULL DEFAULT 0,
+                        `failedToolCount` INTEGER NOT NULL DEFAULT 0,
+                        `toolsSummaryJson` TEXT,
+                        `answerPreview` TEXT,
+                        `providerModel` TEXT,
+                        `errorMessage` TEXT,
+                        PRIMARY KEY(`stepId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_conversation_turn_steps_chatId_triggerMessageTimestamp_stepIndex` ON `conversation_turn_steps` (`chatId`, `triggerMessageTimestamp`, `stepIndex`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_conversation_turn_steps_chatId_startedAt` ON `conversation_turn_steps` (`chatId`, `startedAt`)"
+                )
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -1056,7 +1116,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 33
+        const val CURRENT_SCHEMA_VERSION: Int = 34
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -1090,7 +1150,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_29_30,
             MIGRATION_30_31,
             MIGRATION_31_32,
-            MIGRATION_32_33
+            MIGRATION_32_33,
+            MIGRATION_33_34
         )
 
         /**
@@ -1123,7 +1184,9 @@ abstract class AppDatabase : RoomDatabase() {
                 db.query("SELECT chatId, projectId FROM agent_project_chats LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT chatId, title, details, status, updatedBy, createdAt, updatedAt FROM chat_goals LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT taskId, chatId, title, note, status, sortOrder, createdBy, createdAt, updatedAt FROM chat_tasks LIMIT 0").use { it.moveToFirst() }
-                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks")) {
+                db.query("SELECT childChatId, permissionProfile, approvalMode, allowedToolsJson, deniedToolsJson FROM subagent_sessions LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT stepId, chatId, turnIndex, stepIndex, triggerMessageTimestamp, stepType, startedAt, completedAt FROM conversation_turn_steps LIMIT 0").use { it.moveToFirst() }
+                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps")) {
                     db.query("PRAGMA foreign_key_check($table)").use { cursor ->
                         require(!cursor.moveToFirst()) { "Backup contains an invalid reference in $table" }
                     }

@@ -51,6 +51,28 @@ class SubagentUiTest {
     }
 
     @Test
+    fun structuredStopsSurviveToolAggregationAndMarkup() {
+        for (stop in listOf("missing_workspace", "sandbox_violation", "max_steps", "max_tokens", "timeout")) {
+            val tool = SubagentToolNames.SPAWN
+            val json = JSONObject().put("status", "failed").put("error", "stopped")
+                .put("stop_reason", stop).put("consumed_steps", 3)
+                .put("permission_profile", "workspace_write")
+                .put("missing_capability", org.json.JSONArray().put("create_file"))
+                .put("usage", JSONObject().put("input_tokens", 17).put("output_tokens", 3))
+            if (stop != "missing_workspace") json.put("subagent_id", "child")
+            val result = ToolExecutionManager.aggregateTerminalToolResult(tool,
+                listOf(ToolResult(tool, false, StringResultData(json.toString()), "stopped")))
+            val xml = ConversationMarkupManager.formatToolResultForMessage(result, tool, "call-1")
+            val content = requireNotNull(ChatMarkupRegex.contentTag.find(xml)).groupValues[1]
+            val card = requireNotNull(parseSubagentToolCard(tool, content, false))
+            assertEquals(stop, card.stopReason)
+            assertEquals(20L, card.totalTokens)
+            assertEquals(3, card.consumedSteps)
+            assertEquals("create_file", card.missingCapability)
+        }
+    }
+
+    @Test
     fun normalResultsRemainLimitedToSpawnForkAndMessage() {
         val json = """{"subagent_id":"child","mode":"continuable","status":"completed","summary":"ok"}"""
         for (tool in listOf(SubagentToolNames.SPAWN, SubagentToolNames.FORK, SubagentToolNames.MESSAGE)) {

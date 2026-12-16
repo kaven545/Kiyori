@@ -230,9 +230,29 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE chatId = :chatId")
     suspend fun deleteAllMessageRowsForChat(chatId: String)
 
+    @Query(
+        """
+        DELETE FROM conversation_turn_steps
+        WHERE chatId = :chatId AND triggerMessageTimestamp = :messageTimestamp
+        """
+    )
+    suspend fun deleteStepsForMessage(chatId: String, messageTimestamp: Long)
+
+    @Query(
+        """
+        DELETE FROM conversation_turn_steps
+        WHERE chatId = :chatId AND triggerMessageTimestamp >= :fromTimestamp
+        """
+    )
+    suspend fun deleteStepsFromTimestamp(chatId: String, fromTimestamp: Long)
+
+    @Query("DELETE FROM conversation_turn_steps WHERE chatId = :chatId")
+    suspend fun deleteStepsForChat(chatId: String)
+
     /** 删除消息前先删除对应 provider execution；其事件、message state 与工具账本由外键级联清理。 */
     @Transaction
     suspend fun deleteAllMessagesForChat(chatId: String) {
+        deleteStepsForChat(chatId)
         deleteProviderExecutionsForChat(chatId)
         deleteAllMessageRowsForChat(chatId)
     }
@@ -248,6 +268,7 @@ interface MessageDao {
     /** 删除指定聊天中从某个时间戳开始的消息及其 provider-private 状态。 */
     @Transaction
     suspend fun deleteMessagesFrom(chatId: String, timestamp: Long) {
+        deleteStepsFromTimestamp(chatId, timestamp)
         deleteProviderExecutionsFrom(chatId, timestamp)
         deleteMessageRowsFrom(chatId, timestamp)
     }
@@ -262,6 +283,7 @@ interface MessageDao {
 
     @Transaction
     suspend fun deleteMessageByTimestamp(chatId: String, timestamp: Long) {
+        deleteStepsForMessage(chatId, timestamp)
         deleteProviderExecutionsByTimestamp(chatId, timestamp)
         deleteMessageRowByTimestamp(chatId, timestamp)
     }

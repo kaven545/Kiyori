@@ -1131,7 +1131,7 @@ private fun WorkbenchSubagentCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 KiyoriSemanticIconBadge(
-                    imageVector = Icons.Outlined.AccountTree,
+                    imageVector = com.kiyori.design.theme.KiyoriSubagentIcons.SubagentSquad,
                     tone = when {
                         pendingForTree.isNotEmpty() -> KiyoriSemanticTone.ORANGE
                         SubagentUiStatus.AWAITING_APPROVAL in counts || SubagentUiStatus.CANCELLING in counts -> KiyoriSemanticTone.ORANGE

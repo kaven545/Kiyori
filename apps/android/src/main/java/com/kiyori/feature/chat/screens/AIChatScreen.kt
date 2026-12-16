@@ -897,6 +897,9 @@ private fun AIChatScreenContent(
     val conversationAuditStateChatId by actualViewModel.conversationAuditStateChatId.collectAsState()
     val conversationAuditLoadError by actualViewModel.conversationAuditLoadError.collectAsState()
     val isLoadingConversationAudit by actualViewModel.isLoadingConversationAudit.collectAsState()
+    val isLoadingConversationMessages by actualViewModel.isLoadingConversationMessages.collectAsState()
+    val conversationMessagesLoadError by actualViewModel.conversationMessagesLoadError.collectAsState()
+    val detailsMaxWindowSizeInK by actualViewModel.maxWindowSizeInK.collectAsState()
     val conversationAuditEvents by
         actualViewModel.currentConversationAuditEvents.collectAsState()
     val conversationAuditMessages by
@@ -1591,6 +1594,9 @@ private fun AIChatScreenContent(
                     isLoadingOlderEvents = hasCurrentAuditState && isLoadingOlderConversationAuditEvents,
                     isLoading = !hasCurrentAuditState || isLoadingConversationAudit,
                     loadError = if (hasCurrentAuditState) conversationAuditLoadError else null,
+                    isLoadingMessages = !hasCurrentAuditState || isLoadingConversationMessages,
+                    messagesLoadError = if (hasCurrentAuditState) conversationMessagesLoadError else null,
+                    maxContextTokens = detailsMaxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L,
                     onRetryLoading = actualViewModel::retryConversationAuditLoading,
                     isGenerating = isLoading,
                     onEditMessage = { original, content ->
@@ -2216,11 +2222,6 @@ private fun ChatInputBottomBar(
 
     LaunchedEffect(isQueueBlocked, pendingQueueMessages.size, currentChatId) {
         val queueChatId = currentChatId ?: return@LaunchedEffect
-        val queueSubagent = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
-            .getInstance(context)
-            .repository
-            .getSubagent(queueChatId)
-        if (queueSubagent?.isReadOnlyLocked == true) return@LaunchedEffect
         if (actualViewModel.consumePendingQueueAutoDequeueSignal(queueChatId, isQueueBlocked)) {
             delay(250)
             val nextMessage = pendingQueueMessages.firstOrNull()
@@ -2343,27 +2344,6 @@ private fun ChatInputBottomBar(
                 )
             )
         }
-    }
-
-    val subagentRepoForInput = remember(context) {
-        com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context).repository
-    }
-    val subagentLineageForInput by remember(currentChatId, subagentRepoForInput) {
-        subagentRepoForInput.observeLineageForChat(currentChatId)
-    }.collectAsState(initial = null)
-    val readOnlyParentId = subagentLineageForInput?.parentChatId
-    if (subagentLineageForInput?.isCurrentReadOnly == true &&
-        !currentChatId.isNullOrBlank() &&
-        !readOnlyParentId.isNullOrBlank()
-    ) {
-        com.kiyori.feature.chat.components.SubagentReadOnlyBottomBar(
-            childChatId = currentChatId,
-            parentChatId = readOnlyParentId,
-            parentTitle = subagentLineageForInput?.parentTitle ?: "上级对话",
-            status = subagentLineageForInput?.currentRecord?.runStatus,
-            onReturnToParent = { actualViewModel.switchChat(readOnlyParentId) },
-        )
-        return
     }
 
     if (inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT) {

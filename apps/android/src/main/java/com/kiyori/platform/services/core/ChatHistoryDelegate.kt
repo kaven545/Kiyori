@@ -82,7 +82,10 @@ class ChatHistoryDelegate(
     private val characterCardManager = CharacterCardManager.getInstance(context) // 新增
     private val activePromptManager = ActivePromptManager.getInstance(context)
     private val isInitialized = AtomicBoolean(false)
-    private val historyUpdateMutex = Mutex()
+    // 按 chatId 分片的历史写锁，防止后台多子智能体流式落盘阻塞前台当前会话切换与渲染。
+    private val historyUpdateMutexes = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private fun historyUpdateMutex(chatId: String): Mutex =
+        historyUpdateMutexes.computeIfAbsent(chatId) { Mutex() }
     private val selectionMutex = Mutex()
     private var beforeDestructiveHistoryMutation: (suspend (String) -> Unit)? = null
     private var afterDestructiveHistoryMutation: (suspend (String) -> Unit)? = null
@@ -129,7 +132,7 @@ class ChatHistoryDelegate(
         mutation: suspend () -> T,
     ): T {
         prepareChatForDestructiveMutation(chatId)
-        val result = historyUpdateMutex.withLock { mutation() }
+        val result = historyUpdateMutex(chatId).withLock { mutation() }
         finishDestructiveHistoryMutation(chatId)
         return result
     }
@@ -369,7 +372,7 @@ class ChatHistoryDelegate(
         mutation: suspend () -> Boolean
     ) {
         prepareChatForDestructiveMutation(chatId)
-        val didMutate = historyUpdateMutex.withLock { mutation() }
+        val didMutate = historyUpdateMutex(chatId).withLock { mutation() }
         if (didMutate) {
             finishDestructiveHistoryMutation(chatId)
         }
@@ -384,7 +387,7 @@ class ChatHistoryDelegate(
         if (_currentChatId.value != chatIdSnapshot) return false
         prepareChatForDestructiveMutation(chatIdSnapshot)
         val didMutate =
-            historyUpdateMutex.withLock {
+            historyUpdateMutex(chatIdSnapshot).withLock {
                 val currentChatId = _currentChatId.value
                 if (currentChatId != chatIdSnapshot) {
                     AppLogger.w(
@@ -417,7 +420,7 @@ class ChatHistoryDelegate(
         chatId: String,
     ): AssistantReplayHistoryRepairReport {
         val report =
-            historyUpdateMutex.withLock {
+            historyUpdateMutex(chatId).withLock {
                 chatHistoryManager.repairAssistantReplayHistory(chatId)
             }
         if (report.repairedMessageCount > 0 && chatId == _currentChatId.value) {
@@ -696,7 +699,7 @@ class ChatHistoryDelegate(
             ChatWindowLoadOperation.REFRESH -> {
                 try {
                     withWindowRequest(request) {
-                        historyUpdateMutex.withLock { reloadCurrentChatDisplayHistory(expected.chatId, request) }
+                        historyUpdateMutex(expected.chatId).withLock { reloadCurrentChatDisplayHistory(expected.chatId, request) }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -854,7 +857,7 @@ class ChatHistoryDelegate(
      * @param chatId 聊天ID
      */
     suspend fun reloadChatMessagesSmart(chatId: String) {
-        historyUpdateMutex.withLock {
+        historyUpdateMutex(chatId).withLock {
             try {
                 val reloadedMessages = reloadCurrentChatDisplayHistory(chatId)
                 AppLogger.d(TAG, "智能重新加载聊天 $chatId 完成: ${reloadedMessages.size} 条消息")
@@ -869,11 +872,15 @@ class ChatHistoryDelegate(
     private suspend fun syncOpeningStatementIfNoUserMessage(chatId: String) {
         AppLogger.d(TAG, "开始同步开场白，聊天ID: $chatId")
 
-        historyUpdateMutex.withLock {
+        historyUpdateMutex(chatId).withLock {
             if (_currentChatId.value != chatId) return@withLock
             // 首次读取未完成时，空窗口并不意味着数据库没有开场白；交给读取完成后的同步。
             if (isLoadingDisplayWindow.value || chatWindowLoadFailure.value != null) return@withLock
             val chatMeta = _chatHistories.value.firstOrNull { it.id == chatId }
+            if (chatMeta?.isSubagent == true || (chatMeta == null && chatHistoryManager.isSubagentChat(chatId))) {
+                AppLogger.d(TAG, "聊天 $chatId 为托管子智能体会话，跳过开场白同步")
+                return@withLock
+            }
             if (!chatMeta?.characterGroupId.isNullOrBlank()) {
                 AppLogger.d(TAG, "聊天 $chatId 绑定群组角色卡，跳过开场白同步")
                 return@withLock
@@ -1125,8 +1132,17 @@ class ChatHistoryDelegate(
                 val usage = getProviderUsageAggregate()
                 val persistedOrigin = if (syncToGlobal) chatHistoryManager.readPersistedCurrentChatId() else null
                 if (!chatHistoryManager.chatExists(chatId)) return@withLock false
-                if (origin != null) {
-                    saveCurrentChat(inputTokens, outputTokens, windowSize, usage, chatIdOverride = origin)
+                if (origin != null && origin != chatId) {
+                    // 后台异步落盘旧对话统计，不让并发写锁阻塞前台切换或形成导航卡死。
+                    coroutineScope.launch {
+                        runCatching {
+                            saveCurrentChat(inputTokens, outputTokens, windowSize, usage, chatIdOverride = origin)
+                        }.onFailure { err ->
+                            if (err !is CancellationException) {
+                                AppLogger.w(TAG, "Async save stats on switch failed for $origin", err)
+                            }
+                        }
+                    }
                 }
                 if (!stillRequested() || _currentChatId.value != origin) return@withLock false
                 if (syncToGlobal) {
@@ -1422,7 +1438,7 @@ class ChatHistoryDelegate(
 
         // User history mutations cancel generation first. A model revision is part of generation,
         // so only serialize storage/display changes here; invoking those hooks would cancel itself.
-        historyUpdateMutex.withLock {
+        historyUpdateMutex(chatId).withLock {
             timestamps.distinct().forEach { timestamp ->
                 chatHistoryManager.deleteMessage(chatId, timestamp)
             }
@@ -1436,7 +1452,7 @@ class ChatHistoryDelegate(
         coroutineScope.launch {
             val chatId = _currentChatId.value ?: return@launch
             val shouldReloadCurrentChat =
-                historyUpdateMutex.withLock {
+                historyUpdateMutex(chatId).withLock {
                     chatHistoryManager.setMessageFavorite(chatId, timestamp, isFavorite)
                     chatId == _currentChatId.value
                 }
@@ -1515,7 +1531,7 @@ class ChatHistoryDelegate(
             runCommittedDestructiveHistoryMutation(chatId) { mutation() }
         } else {
             // 单条重新生成提交自己的新变体时仍处于该回合内，触发破坏性钩子会取消正在收尾的回合。
-            historyUpdateMutex.withLock { mutation() }
+            historyUpdateMutex(chatId).withLock { mutation() }
         }
         return selectedVariantIndex
     }
@@ -1764,9 +1780,8 @@ class ChatHistoryDelegate(
     } ?: false
 
     suspend fun addMessageToChat(message: ChatMessage, chatIdOverride: String? = null) {
-        historyUpdateMutex.withLock {
-            val targetChatId = chatIdOverride ?: _currentChatId.value ?: return@withLock
-
+        val targetChatId = chatIdOverride ?: _currentChatId.value ?: return
+        historyUpdateMutex(targetChatId).withLock {
             val isCurrentChat = (targetChatId == _currentChatId.value)
 
             if (message.isVariantPreview) {

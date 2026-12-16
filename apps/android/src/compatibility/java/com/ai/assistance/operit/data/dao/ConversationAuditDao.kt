@@ -113,6 +113,19 @@ interface ConversationAuditDao {
     @Query(
         """
         SELECT * FROM conversation_audit_events
+        WHERE chatId IN (:chatIds)
+        ORDER BY occurredAt DESC, sequenceNumber DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRecentEventsForChats(
+        chatIds: List<String>,
+        limit: Int,
+    ): List<ConversationAuditEventEntity>
+
+    @Query(
+        """
+        SELECT * FROM conversation_audit_events
         WHERE chatId = :chatId
         ORDER BY sequenceNumber ASC
         """

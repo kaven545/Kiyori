@@ -2698,6 +2698,12 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    suspend fun isSubagentChat(chatId: String): Boolean {
+        return kotlinx.coroutines.withContext(Dispatchers.IO) {
+            chatDao.getChatById(chatId)?.isSubagent == true
+        }
+    }
+
     suspend fun canDeleteChatHistory(chatId: String): Boolean {
         return withContext(Dispatchers.IO) {
             // 读取失败和取消不是“聊天已锁定”；交给调用方保留真实失败状态。
@@ -2778,6 +2784,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
     /**
      * 原子创建子智能体托管对话与谱系记录，不切换当前前台活跃对话。
+     *
+     * 锁序铁律：不得在外层先开 `database.withTransaction` 再调用 `conversationAuditRepository`，
+     * 否则会与并发子智能体的 `payloadLifecycleLock -> database.withTransaction` 形成确定性 AB-BA 死锁。
+     * 此处仅在 `mutateAndAppendEvent` 内部开启唯一 Room 事务并批量插入 Fork 消息。
      */
     suspend fun createSubagentChat(
         parentChatId: String,
@@ -2785,80 +2795,80 @@ class ChatHistoryManager private constructor(private val context: Context) {
         depth: Int,
         taskLabel: String,
         agentName: String? = null,
-        mode: com.kiyori.data.agent.SubagentMode = com.kiyori.data.agent.SubagentMode.ONE_SHOT,
+        mode: com.kiyori.data.agent.SubagentMode = com.kiyori.data.agent.SubagentMode.CONTINUABLE,
         spawnType: com.kiyori.data.agent.SubagentSpawnType = com.kiyori.data.agent.SubagentSpawnType.FRESH,
         readOnlyTools: Boolean = false,
+        permissionProfile: com.kiyori.data.agent.SubagentPermissionProfile =
+            if (readOnlyTools) com.kiyori.data.agent.SubagentPermissionProfile.READ_ONLY
+            else com.kiyori.data.agent.SubagentPermissionProfile.WORKSPACE_WRITE,
+        approvalMode: com.kiyori.data.agent.SubagentApprovalMode =
+            com.kiyori.data.agent.SubagentApprovalMode.INHERIT,
+        allowedToolsJson: String? = null,
+        deniedToolsJson: String? = null,
         assignedModelConfigId: String? = null,
         assignedModelIndex: Int? = null,
         assignedModelLabel: String? = null,
+        allowDelegation: Boolean = false,
         forkMessages: List<ChatMessage> = emptyList(),
         forkFromMessageTimestamp: Long? = null,
+        sourceEventId: String? = null,
     ): com.kiyori.data.agent.SubagentSessionEntity = withContext(Dispatchers.IO) {
         com.kiyori.data.agent.subagentTreeMutationMutex.withLock {
             chatMutex(parentChatId).withLock {
-                database.withTransaction {
-        val parentChat = chatDao.getChatById(parentChatId)
-            ?: throw IllegalArgumentException("Parent chat not found: $parentChatId")
-        if (rootChatId != parentChatId && chatDao.getChatById(rootChatId) == null) {
-            throw IllegalArgumentException("Root chat not found: $rootChatId")
-        }
-        val now = System.currentTimeMillis()
-        val childChatId = java.util.UUID.randomUUID().toString()
-        val cleanTaskLabel = taskLabel.trim().take(com.kiyori.data.agent.SUBAGENT_TASK_LABEL_LIMIT)
-            .ifBlank { "子智能体任务" }
-        val childChat = ChatEntity(
-            id = childChatId,
-            title = cleanTaskLabel,
-            createdAt = now,
-            updatedAt = now,
-            displayOrder = -now,
-            workspace = parentChat.workspace,
-            workspaceEnv = parentChat.workspaceEnv,
-            characterCardName = parentChat.characterCardName,
-            characterGroupId = parentChat.characterGroupId,
-            planModeEnabled = false,
-            subagentModeEnabled = parentChat.subagentModeEnabled,
-            isSubagent = true,
-        )
-        val sessionEntity = com.kiyori.data.agent.SubagentSessionEntity(
-            childChatId = childChatId,
-            parentChatId = parentChatId,
-            rootChatId = rootChatId,
-            depth = depth,
-            mode = mode.wire,
-            spawnType = spawnType.wire,
-            taskLabel = cleanTaskLabel,
-            agentName = agentName?.trim()?.take(com.kiyori.data.agent.SUBAGENT_NAME_LIMIT)?.takeIf { it.isNotEmpty() },
-            status = com.kiyori.data.agent.SubagentRunStatus.IDLE.wire,
-            readOnlyTools = readOnlyTools,
-            assignedModelConfigId = assignedModelConfigId,
-            assignedModelIndex = assignedModelIndex,
-            assignedModelLabel = assignedModelLabel,
-            forkFromMessageTimestamp = forkFromMessageTimestamp,
-            createdAt = now,
-            updatedAt = now,
-        )
-        conversationAuditRepository.mutateAndAppendEvent(
-            ConversationAuditEventRequest(
-                chatId = childChatId,
-                category = "SESSION",
-                eventType = if (spawnType == com.kiyori.data.agent.SubagentSpawnType.FORK) {
-                    "SUBAGENT_FORKED"
+                val parentChat = chatDao.getChatById(parentChatId)
+                    ?: throw IllegalArgumentException("Parent chat not found: $parentChatId")
+                if (rootChatId != parentChatId && chatDao.getChatById(rootChatId) == null) {
+                    throw IllegalArgumentException("Root chat not found: $rootChatId")
+                }
+                val now = System.currentTimeMillis()
+                val childChatId = java.util.UUID.randomUUID().toString()
+                val cleanTaskLabel = taskLabel.trim().take(com.kiyori.data.agent.SUBAGENT_TASK_LABEL_LIMIT)
+                    .ifBlank { "子智能体任务" }
+                val effectiveProfile = if (readOnlyTools) {
+                    permissionProfile.intersect(com.kiyori.data.agent.SubagentPermissionProfile.READ_ONLY)
                 } else {
-                    "SUBAGENT_CREATED"
-                },
-                actor = "KIYORI",
-                summary = "子智能体已创建：$cleanTaskLabel (parent=$parentChatId, depth=$depth)",
-                occurredAt = now,
-            )
-        ) {
-            chatDao.insertChat(childChat)
-            database.subagentSessionDao().upsert(sessionEntity)
-            if (forkMessages.isNotEmpty()) {
-                val baseTs = now - forkMessages.size.toLong()
-                forkMessages.forEachIndexed { index, msg ->
-                    val ts = (msg.timestamp.takeIf { it > 0L } ?: (baseTs + index))
-                    messageDao.insertMessage(
+                    permissionProfile
+                }
+                val childChat = ChatEntity(
+                    id = childChatId,
+                    title = cleanTaskLabel,
+                    createdAt = now,
+                    updatedAt = now,
+                    displayOrder = -now,
+                    workspace = parentChat.workspace,
+                    workspaceEnv = parentChat.workspaceEnv,
+                    characterCardName = parentChat.characterCardName,
+                    characterGroupId = parentChat.characterGroupId,
+                    planModeEnabled = false,
+                    subagentModeEnabled = allowDelegation,
+                    isSubagent = true,
+                )
+                val sessionEntity = com.kiyori.data.agent.SubagentSessionEntity(
+                    childChatId = childChatId,
+                    parentChatId = parentChatId,
+                    rootChatId = rootChatId,
+                    depth = depth,
+                    mode = mode.wire,
+                    spawnType = spawnType.wire,
+                    taskLabel = cleanTaskLabel,
+                    agentName = agentName?.trim()?.take(com.kiyori.data.agent.SUBAGENT_NAME_LIMIT)?.takeIf { it.isNotEmpty() },
+                    status = com.kiyori.data.agent.SubagentRunStatus.IDLE.wire,
+                    readOnlyTools = effectiveProfile.isReadOnlyOrLower,
+                    permissionProfile = effectiveProfile.wire,
+                    approvalMode = approvalMode.wire,
+                    allowedToolsJson = allowedToolsJson,
+                    deniedToolsJson = deniedToolsJson,
+                    assignedModelConfigId = assignedModelConfigId,
+                    assignedModelIndex = assignedModelIndex,
+                    assignedModelLabel = assignedModelLabel,
+                    forkFromMessageTimestamp = forkFromMessageTimestamp,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                val forkEntities = if (forkMessages.isNotEmpty()) {
+                    val baseTs = now - forkMessages.size.toLong()
+                    forkMessages.mapIndexed { index, msg ->
+                        val ts = (msg.timestamp.takeIf { it > 0L } ?: (baseTs + index))
                         MessageEntity.fromChatMessage(
                             chatId = childChatId,
                             // Fork 是自包含的扁平历史快照：归一化变体元数据，避免引用未复制的父变体行。
@@ -2871,12 +2881,33 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             ),
                             orderIndex = index,
                         )
+                    }
+                } else {
+                    emptyList()
+                }
+                conversationAuditRepository.mutateAndAppendEvent(
+                    ConversationAuditEventRequest(
+                        chatId = childChatId,
+                        category = "SESSION",
+                        eventType = if (spawnType == com.kiyori.data.agent.SubagentSpawnType.FORK) {
+                            "SUBAGENT_FORKED"
+                        } else {
+                            "SUBAGENT_CREATED"
+                        },
+                        actor = "KIYORI",
+                        summary = "子智能体已创建：$cleanTaskLabel (parent=$parentChatId, depth=$depth, profile=${effectiveProfile.wire})",
+                        sourceChatId = parentChatId,
+                        sourceEventId = sourceEventId,
+                        occurredAt = now,
                     )
+                ) {
+                    chatDao.insertChat(childChat)
+                    database.subagentSessionDao().upsert(sessionEntity)
+                    if (forkEntities.isNotEmpty()) {
+                        messageDao.insertMessages(forkEntities)
+                    }
                 }
-            }
-        }
-        sessionEntity
-                }
+                sessionEntity
             }
         }
     }

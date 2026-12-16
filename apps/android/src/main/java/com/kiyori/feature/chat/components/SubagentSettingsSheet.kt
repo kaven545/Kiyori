@@ -19,10 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,10 +50,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.agent.SubagentApprovalMode
 import com.kiyori.data.agent.SubagentModelRoute
 import com.kiyori.data.agent.SubagentModelSelectionResult
+import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSubagentIcons
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
@@ -115,6 +120,32 @@ fun SubagentSettingsContent(
     val maxConcurrent by apiPreferences.subagentMaxConcurrentFlow.collectAsState(
         initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_CONCURRENT,
     )
+    val defaultPermissionWire by apiPreferences.subagentDefaultPermissionProfileFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_PERMISSION_PROFILE,
+    )
+    val defaultApprovalWire by apiPreferences.subagentDefaultApprovalModeFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_APPROVAL_MODE,
+    )
+    val allowNestedDelegation by apiPreferences.subagentAllowNestedDelegationFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_ALLOW_NESTED_DELEGATION,
+    )
+    val askWritesOnlyReadExempt by apiPreferences.subagentAskWritesOnlyReadExemptFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT,
+    )
+    val maxStepsPerTurn by apiPreferences.subagentMaxStepsPerTurnFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_STEPS,
+    )
+    val maxTokensPerTurn by apiPreferences.subagentMaxTokensPerTurnFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_TOKENS,
+    )
+    val timeoutSecondsPerTurn by apiPreferences.subagentTimeoutSecondsPerTurnFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_TIMEOUT_SECONDS,
+    )
+    val loopBreakerEnabled by apiPreferences.subagentLoopBreakerEnabledFlow.collectAsState(
+        initial = ApiPreferences.DEFAULT_SUBAGENT_LOOP_BREAKER_ENABLED,
+    )
+    val defaultProfile = remember(defaultPermissionWire) { SubagentPermissionProfile.parse(defaultPermissionWire) }
+    val defaultApproval = remember(defaultApprovalWire) { SubagentApprovalMode.parse(defaultApprovalWire) }
     val modelSelectionEnabled by apiPreferences.subagentModelSelectionEnabledFlow.collectAsState(
         initial = ApiPreferences.DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED,
     )
@@ -243,6 +274,316 @@ fun SubagentSettingsContent(
                 }
             }
 
+            item(key = "permission_defaults") {
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = surfaces.card,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "权限与审批默认策略",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            text = "当主智能体委派时未显式指定权限，将采用下方默认档位；任何子智能体始终受主对话「工具与授权」总开关约束。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "默认工具能力档位",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                SubagentPermissionProfile.entries.forEach { profile ->
+                                    val label = subagentPermissionLabel(profile)
+                                    val selected = defaultProfile == profile
+                                    Surface(
+                                        onClick = {
+                                            scope.launch { apiPreferences.saveSubagentDefaultPermissionProfile(profile.wire) }
+                                        },
+                                        shape = KiyoriUiShapes.control,
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else 0.75.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = when (defaultProfile) {
+                                    SubagentPermissionProfile.NO_TOOLS -> "纯推理：禁止一切工具调用，适合数学、文稿和纯逻辑分析。"
+                                    SubagentPermissionProfile.READ_ONLY -> "只读探索：仅放行读文件、搜代码、查网页等只读查询工具。"
+                                    SubagentPermissionProfile.WORKSPACE_WRITE -> stringResource(R.string.subagent_workspace_hint)
+                                    SubagentPermissionProfile.FULL -> "完全权限：继承主对话已启用的全部工具与扩展能力（含终端与自动化）。"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "后台工具审批策略",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            val approvalOptions = listOf(
+                                SubagentApprovalMode.INHERIT to stringResource(R.string.subagent_approval_inherit),
+                                SubagentApprovalMode.ASK_WRITES_ONLY to stringResource(R.string.subagent_approval_ask_writes_only),
+                                SubagentApprovalMode.AUTO_ALLOW to stringResource(R.string.subagent_approval_auto_allow),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                approvalOptions.forEach { (mode, label) ->
+                                    val selected = defaultApproval == mode
+                                    Surface(
+                                        onClick = {
+                                            scope.launch { apiPreferences.saveSubagentDefaultApprovalMode(mode.wire) }
+                                        },
+                                        shape = KiyoriUiShapes.control,
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.dp else 0.75.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = when (defaultApproval) {
+                                    SubagentApprovalMode.INHERIT -> "跟随主对话「工具与授权」规则；需要询问时挂入顶栏/编队待审批队列。"
+                                    SubagentApprovalMode.ASK_WRITES_ONLY -> "写入与敏感操作仍需审批；开启下方开关后，可在全局「询问」下免审只读检索。"
+                                    SubagentApprovalMode.AUTO_ALLOW -> stringResource(R.string.subagent_auto_hint)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(KiyoriUiShapes.control)
+                                    .toggleable(
+                                        value = askWritesOnlyReadExempt,
+                                        role = Role.Switch,
+                                        onValueChange = { next ->
+                                            scope.launch { apiPreferences.saveSubagentAskWritesOnlyReadExempt(next) }
+                                        },
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.subagent_exempt),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.subagent_exempt_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = askWritesOnlyReadExempt,
+                                    onCheckedChange = null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "guardrail_settings") {
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = surfaces.card,
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.subagent_limits),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(KiyoriUiShapes.control)
+                                .toggleable(
+                                    value = allowNestedDelegation,
+                                    role = Role.Switch,
+                                    onValueChange = { next ->
+                                        scope.launch { apiPreferences.saveSubagentAllowNestedDelegation(next) }
+                                    },
+                                )
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.subagent_delegate),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.subagent_delegate_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = allowNestedDelegation,
+                                onCheckedChange = null,
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(KiyoriUiShapes.control)
+                                .toggleable(
+                                    value = loopBreakerEnabled,
+                                    role = Role.Switch,
+                                    onValueChange = { next ->
+                                        scope.launch { apiPreferences.saveSubagentLoopBreakerEnabled(next) }
+                                    },
+                                )
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.subagent_breaker),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = stringResource(R.string.subagent_breaker_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = loopBreakerEnabled,
+                                onCheckedChange = null,
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        SegmentedIntSelector(
+                            title = stringResource(R.string.subagent_step_limit),
+                            subtitle = stringResource(R.string.subagent_step_hint),
+                            options = listOf(8, 12, 18, 24),
+                            selected = maxStepsPerTurn,
+                            suffix = "",
+                            onSelect = { steps ->
+                                scope.launch { apiPreferences.saveSubagentMaxStepsPerTurn(steps) }
+                            },
+                        )
+
+                        SegmentedIntSelector(
+                            title = stringResource(R.string.subagent_token_limit),
+                            subtitle = stringResource(R.string.subagent_token_hint),
+                            options = listOf(60, 120, 200, 300),
+                            selected = (maxTokensPerTurn / 1000).coerceAtLeast(10),
+                            suffix = "K",
+                            onSelect = { kTokens ->
+                                scope.launch { apiPreferences.saveSubagentMaxTokensPerTurn(kTokens * 1000) }
+                            },
+                        )
+
+                        SegmentedIntSelector(
+                            title = stringResource(R.string.subagent_timeout_limit),
+                            subtitle = stringResource(R.string.subagent_timeout_hint),
+                            options = listOf(60, 120, 180, 300),
+                            selected = timeoutSecondsPerTurn,
+                            suffix = stringResource(R.string.subagent_seconds),
+                            onSelect = { sec ->
+                                scope.launch { apiPreferences.saveSubagentTimeoutSecondsPerTurn(sec) }
+                            },
+                        )
+                    }
+                }
+            }
+
             item(key = "model_selection_header") {
                 Surface(
                     shape = KiyoriUiShapes.card,
@@ -263,7 +604,7 @@ fun SubagentSettingsContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.AccountTree,
+                                imageVector = KiyoriSubagentIcons.SubagentSquad,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),

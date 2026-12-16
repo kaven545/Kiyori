@@ -16,29 +16,16 @@ object SubagentToolNames {
     /** 可在同批次内受全局信号量控制并发派发的子智能体编排工具 */
     val PARALLEL_ORCHESTRATION: Set<String> = setOf(SPAWN, FORK, MESSAGE, CHECK, LIST_MODELS)
 
-    /** 仅允许在 read_only=true 子智能体中暴露与执行的只读/查询工具集合 */
-    val READ_ONLY_ALLOWED_TOOLS: Set<String> = setOf(
-        "get_artifact_paths",
-        "list_files",
-        "read_file",
-        "read_file_part",
-        "read_file_full",
-        "file_exists",
-        "find_files",
-        "file_info",
-        "grep_code",
-        "calculate",
-        "ffmpeg_info",
-        "visit_web",
-        "fetch_webpage",
-        "query_memory",
-        "get_memory_by_title",
-        "manage_conversation_plan",
-        SPAWN,
-        FORK,
-        CHECK,
-        LIST_MODELS,
-    )
+    /** 仅允许在 read_only 子智能体中暴露与执行的只读/查询工具集合（由 SubagentToolCatalog 统一推导） */
+    val READ_ONLY_ALLOWED_TOOLS: Set<String>
+        get() = SubagentToolCatalog.READ_ONLY_BASE_TOOLS
+
+    /** 在 workspace_write 档位中，在只读工具之外额外放行的工作区协作写入工具集合（不含 execute_shell） */
+    val WORKSPACE_WRITE_EXTRA_TOOLS: Set<String>
+        get() = SubagentToolCatalog.WORKSPACE_MUTATION_TOOLS
+
+    val WORKSPACE_WRITE_ALLOWED_TOOLS: Set<String>
+        get() = SubagentToolCatalog.WORKSPACE_WRITE_BASE_TOOLS
 }
 
 internal object SubagentToolSchemas {
@@ -95,11 +82,18 @@ internal object SubagentToolSchemas {
         parametersStructured = listOf(
             ToolParameterSchema("task", "string", "Short, clear task title shown in the subagent lineage UI (<= 120 chars)", required = true),
             ToolParameterSchema("prompt", "string", "Complete self-contained instructions, target paths/context, and expected deliverable for the subagent", required = true),
-            ToolParameterSchema("mode", "string", "Lifecycle mode: one_shot (default, read-only after completion) or continuable (supports follow-up via message_subagent and direct user chat)", required = false),
+            ToolParameterSchema("mode", "string", "Lifecycle hint: continuable (default, supports direct user chat and message_subagent follow-ups) or one_shot", required = false),
             ToolParameterSchema("wait", "boolean", "true (default) waits for completion and returns full summary; false dispatches in background and returns subagent_id immediately", required = false),
             ToolParameterSchema("name", "string", "Optional short stable alias (e.g. researcher, ui-auditor)", required = false),
             ToolParameterSchema("model_id", "string", "Optional allowed route key from list_subagent_models (only when model selection is enabled)", required = false),
-            ToolParameterSchema("read_only", "boolean", "Optional true to restrict this subagent strictly to read-only inspection/search tools", required = false),
+            ToolParameterSchema("permission_profile", "string", "Capability ceiling (monotonically bounded by parent): no_tools | read_only | workspace_write (requires bound workspace, includes create_file/edit_file) | full", required = false),
+            ToolParameterSchema("approval_mode", "string", "Optional approval policy: inherit | ask_writes_only | auto_allow (bounded by parent & global ASK/FORBID rules)", required = false),
+            ToolParameterSchema("allow_delegation", "boolean", "Optional (default false): allow this subagent to spawn child subagents when nested delegation is enabled", required = false),
+            ToolParameterSchema("max_steps", "integer", "Optional max model/tool steps for this turn (clamped by global limit)", required = false),
+            ToolParameterSchema("max_tokens", "integer", "Optional total token budget for this turn (clamped by global limit)", required = false),
+            ToolParameterSchema("allowed_tools", "string", "Optional comma-separated or JSON array allowlist to further narrow tools within the profile", required = false),
+            ToolParameterSchema("denied_tools", "string", "Optional comma-separated or JSON array denylist to block specific tools", required = false),
+            ToolParameterSchema("read_only", "boolean", "Legacy shorthand: true maps to permission_profile=\"read_only\"", required = false),
         ),
     )
 
@@ -109,11 +103,18 @@ internal object SubagentToolSchemas {
         parametersStructured = listOf(
             ToolParameterSchema("task", "string", "简短清晰的任务标题，用于谱系树与子对话顶栏展示（不超过 120 字）", required = true),
             ToolParameterSchema("prompt", "string", "完整、自包含的执行指令、相关路径/背景与期望产出格式", required = true),
-            ToolParameterSchema("mode", "string", "生命周期模式：one_shot（默认，完成后只读）或 continuable（可续聊，支持 message_subagent 追问与用户直接对话）", required = false),
+            ToolParameterSchema("mode", "string", "生命周期提示：continuable（默认，支持用户与父对话持续追问）或 one_shot", required = false),
             ToolParameterSchema("wait", "boolean", "true（默认）同步等待完成并返回结果摘要；false 异步后台派发并立即返回 subagent_id", required = false),
             ToolParameterSchema("name", "string", "可选简短别名（如 researcher、code-reviewer）", required = false),
             ToolParameterSchema("model_id", "string", "可选，从 list_subagent_models 返回的白名单模型路由键（仅在开启子智能体模型选择时生效）", required = false),
-            ToolParameterSchema("read_only", "boolean", "可选，传 true 将该子智能体严格限制为只读/检索工具", required = false),
+            ToolParameterSchema("permission_profile", "string", "工具权限档位（遵循最小权限原则，不超过父对话上限）：no_tools（纯推理）| read_only（只读探索）| workspace_write（需已绑定工作区，含 create_file/edit_file 等工作区读写）| full（继承完全权限）", required = false),
+            ToolParameterSchema("approval_mode", "string", "可选审批策略：inherit（跟随主对话）| ask_writes_only（只读免审，写入询问，受全局设置约束）| auto_allow（仅收紧或继承父级，无法突破全局 ASK/FORBID）", required = false),
+            ToolParameterSchema("allow_delegation", "boolean", "可选（默认 false）：是否允许该子智能体继续派生下级子智能体（需全局允许嵌套且未达深度上限）", required = false),
+            ToolParameterSchema("max_steps", "integer", "可选，限制本回合最大推理/工具步数（不超过全局上限）", required = false),
+            ToolParameterSchema("max_tokens", "integer", "可选，限制本回合总 Token 预算（不超过全局上限）", required = false),
+            ToolParameterSchema("allowed_tools", "string", "可选工具白名单（逗号分隔或 JSON 数组），在档位内进一步收窄工具", required = false),
+            ToolParameterSchema("denied_tools", "string", "可选工具黑名单（逗号分隔或 JSON 数组），禁用指定工具", required = false),
+            ToolParameterSchema("read_only", "boolean", "兼容简写：传 true 等价于 permission_profile=\"read_only\"", required = false),
         ),
     )
 
@@ -123,11 +124,18 @@ internal object SubagentToolSchemas {
         parametersStructured = listOf(
             ToolParameterSchema("task", "string", "Short task title for the forked subagent", required = true),
             ToolParameterSchema("prompt", "string", "Focused task instructions appended onto the forked context", required = true),
-            ToolParameterSchema("mode", "string", "one_shot (default) or continuable", required = false),
+            ToolParameterSchema("mode", "string", "continuable (default) or one_shot", required = false),
             ToolParameterSchema("wait", "boolean", "true (default) waits for completion; false runs in background", required = false),
             ToolParameterSchema("name", "string", "Optional short alias", required = false),
             ToolParameterSchema("model_id", "string", "Optional allowed model route key from list_subagent_models", required = false),
-            ToolParameterSchema("read_only", "boolean", "Optional true to restrict this subagent to read-only tools", required = false),
+            ToolParameterSchema("permission_profile", "string", "Optional capability profile: no_tools | read_only | workspace_write | full", required = false),
+            ToolParameterSchema("approval_mode", "string", "Optional approval policy: inherit | ask_writes_only | auto_allow (cannot bypass global ASK/FORBID)", required = false),
+            ToolParameterSchema("allow_delegation", "boolean", "Optional (default false): allow spawning child subagents when nested delegation is enabled", required = false),
+            ToolParameterSchema("max_steps", "integer", "Optional max steps per turn", required = false),
+            ToolParameterSchema("max_tokens", "integer", "Optional token budget per turn", required = false),
+            ToolParameterSchema("allowed_tools", "string", "Optional comma-separated or JSON array tool allowlist", required = false),
+            ToolParameterSchema("denied_tools", "string", "Optional comma-separated or JSON array tool denylist", required = false),
+            ToolParameterSchema("read_only", "boolean", "Legacy shorthand: true maps to permission_profile=\"read_only\"", required = false),
             ToolParameterSchema("context_brief", "string", "Optional concise handoff summary of findings from the current unclosed turn that are not yet in persisted history", required = false),
         ),
     )
@@ -138,18 +146,25 @@ internal object SubagentToolSchemas {
         parametersStructured = listOf(
             ToolParameterSchema("task", "string", "简短的任务标题", required = true),
             ToolParameterSchema("prompt", "string", "在继承历史背景后追加给该子智能体的明确任务指令", required = true),
-            ToolParameterSchema("mode", "string", "one_shot（默认）或 continuable（可续聊）", required = false),
+            ToolParameterSchema("mode", "string", "continuable（默认，可续聊）或 one_shot", required = false),
             ToolParameterSchema("wait", "boolean", "true（默认）同步等待完成；false 异步后台运行", required = false),
             ToolParameterSchema("name", "string", "可选简短别名", required = false),
             ToolParameterSchema("model_id", "string", "可选，白名单模型路由键", required = false),
-            ToolParameterSchema("read_only", "boolean", "可选，传 true 限制为只读工具", required = false),
+            ToolParameterSchema("permission_profile", "string", "可选工具权限档位：no_tools | read_only | workspace_write | full", required = false),
+            ToolParameterSchema("approval_mode", "string", "可选审批策略：inherit | ask_writes_only | auto_allow（受父级与全局 ASK/FORBID 约束）", required = false),
+            ToolParameterSchema("allow_delegation", "boolean", "可选（默认 false）：是否允许继续派生下级子智能体", required = false),
+            ToolParameterSchema("max_steps", "integer", "可选，本回合最大步数上限", required = false),
+            ToolParameterSchema("max_tokens", "integer", "可选，本回合总 Token 预算上限", required = false),
+            ToolParameterSchema("allowed_tools", "string", "可选工具白名单（逗号分隔或 JSON 数组）", required = false),
+            ToolParameterSchema("denied_tools", "string", "可选工具黑名单（逗号分隔或 JSON 数组）", required = false),
+            ToolParameterSchema("read_only", "boolean", "兼容简写：传 true 限制为只读工具", required = false),
             ToolParameterSchema("context_brief", "string", "可选，补充传递本轮尚未闭合工具回合中刚获取的关键事实交接摘要", required = false),
         ),
     )
 
     private fun messageToolEn() = ToolPrompt(
         name = SubagentToolNames.MESSAGE,
-        description = "Send a follow-up instruction to a direct continuable child subagent spawned by this conversation.",
+        description = "Send a follow-up instruction to a direct child, including a completed one_shot subagent.",
         parametersStructured = listOf(
             ToolParameterSchema("subagent_id", "string", "Target subagent_id returned by spawn_subagent or fork_subagent", required = true),
             ToolParameterSchema("prompt", "string", "Follow-up message or refinement instructions", required = true),
@@ -160,7 +175,7 @@ internal object SubagentToolSchemas {
 
     private fun messageToolCn() = ToolPrompt(
         name = SubagentToolNames.MESSAGE,
-        description = "向当前对话直属的一个可续聊（continuable）子智能体发送后续指令或补充要求。",
+        description = "向当前对话直属子智能体发送后续指令，已结束的 one_shot 也可续聊。",
         parametersStructured = listOf(
             ToolParameterSchema("subagent_id", "string", "目标子智能体 ID（由 spawn_subagent 或 fork_subagent 返回）", required = true),
             ToolParameterSchema("prompt", "string", "要发送给该子智能体的后续消息或补充指令", required = true),

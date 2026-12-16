@@ -34,14 +34,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
@@ -81,15 +80,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.agent.SubagentApprovalMode
 import com.kiyori.data.agent.SubagentBusyReason
 import com.kiyori.data.agent.SubagentLineageNode
 import com.kiyori.data.agent.SubagentLineageSnapshot
 import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
+import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.data.agent.SubagentSpawnType
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriSubagentIcons
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -178,7 +180,7 @@ fun SubagentHeaderCapsule(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Outlined.AccountTree,
+                    imageVector = KiyoriSubagentIcons.SubagentSquad,
                     contentDescription = null,
                     tint = colors.icon,
                     modifier = Modifier.size(18.dp),
@@ -211,7 +213,7 @@ fun SubagentHeaderCapsule(
                             SubagentUiStatus.AWAITING_APPROVAL -> Icons.Outlined.NotificationsActive
                             SubagentUiStatus.CANCELLING -> Icons.Outlined.StopCircle
                             SubagentUiStatus.QUEUED -> Icons.Outlined.Schedule
-                            else -> Icons.Outlined.AccountTree
+                            else -> KiyoriSubagentIcons.SubagentSquad
                         },
                         contentDescription = null,
                         tint = colors.icon,
@@ -454,7 +456,7 @@ fun SubagentLineageDrawer(
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.AccountTree,
+                                                    imageVector = KiyoriSubagentIcons.SubagentSquad,
                                                     contentDescription = null,
                                                     tint = purple.icon,
                                                     modifier = Modifier.size(22.dp),
@@ -584,7 +586,7 @@ fun SubagentLineageDrawer(
             },
             dismissButton = {
                 TextButton(onClick = { confirmStopAll = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )
@@ -611,7 +613,7 @@ fun SubagentLineageDrawer(
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { confirmAlwaysAllow = null }) { Text("取消") }
+                    TextButton(onClick = { confirmAlwaysAllow = null }) { Text(stringResource(R.string.cancel)) }
                     TextButton(
                         onClick = {
                             coordinator.resolveBackgroundApproval(
@@ -783,9 +785,8 @@ private fun SubagentLineageRow(
         node.entity.activeTurnStartedAt?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L
     } else 0L
     val metaParts = buildList {
-        add(stringResource(if (node.mode == SubagentMode.CONTINUABLE) R.string.subagent_continuable else R.string.subagent_one_shot))
+        add(subagentPermissionLabel(node.entity.effectivePermissionProfile))
         if (node.spawnType == SubagentSpawnType.FORK) add(stringResource(R.string.subagent_fork))
-        if (node.entity.readOnlyTools) add(stringResource(R.string.subagent_read_only))
         if (elapsedMs > 0L) add(formatDurationCompact(elapsedMs))
         node.entity.assignedModelLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
         if (node.totalTokens > 0L) add(formatCompactTokens(node.totalTokens))
@@ -962,13 +963,13 @@ fun SubagentBreadcrumbBar(
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = lineage?.parentTitle?.take(14) ?: "上级对话",
+                                text = lineage?.parentTitle?.take(12) ?: "上级对话",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 112.dp),
+                                modifier = Modifier.widthIn(max = 92.dp),
                             )
                         }
                     }
@@ -982,113 +983,187 @@ fun SubagentBreadcrumbBar(
                         modifier = Modifier.weight(1f),
                     )
 
-                    MiniTagBadge(
-                        text = if (record.subagentMode == SubagentMode.CONTINUABLE) "可续聊" else "一次性",
-                        container = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                        content = cyan.icon,
-                    )
+                    val scope = rememberCoroutineScope()
+                    val coordinator = remember(context) { SubagentRuntimeCoordinator.getInstance(context) }
+                    var showPermissionDialog by remember(record.childChatId) { mutableStateOf(false) }
+                    val profile = record.effectivePermissionProfile
+                    val permColors = subagentPermissionTone(profile).resolveColors()
+                    Surface(
+                        onClick = { showPermissionDialog = true },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Security,
+                                contentDescription = "调整子智能体权限",
+                                tint = permColors.icon,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = subagentPermissionLabel(profile),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = permColors.icon,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    if (showPermissionDialog) {
+                        SubagentPermissionDialog(
+                            childChatId = record.childChatId,
+                            taskLabel = record.taskLabel,
+                            currentProfile = profile,
+                            currentApproval = record.effectiveApprovalMode,
+                            onDismiss = { showPermissionDialog = false },
+                            onSave = { nextProfile, nextApproval ->
+                                showPermissionDialog = false
+                                scope.launch {
+                                    coordinator.updateSubagentPermission(
+                                        childChatId = record.childChatId,
+                                        permissionProfile = nextProfile,
+                                        approvalMode = nextApproval,
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+internal fun subagentPermissionLabel(profile: SubagentPermissionProfile): String =
+    stringResource(when (profile) {
+        SubagentPermissionProfile.NO_TOOLS -> R.string.subagent_perm_no_tools
+        SubagentPermissionProfile.READ_ONLY -> R.string.subagent_perm_read_only
+        SubagentPermissionProfile.WORKSPACE_WRITE -> R.string.subagent_perm_workspace_write
+        SubagentPermissionProfile.FULL -> R.string.subagent_perm_full
+    })
+
+internal fun subagentPermissionTone(profile: SubagentPermissionProfile): KiyoriSemanticTone = when (profile) {
+    SubagentPermissionProfile.NO_TOOLS -> KiyoriSemanticTone.PURPLE
+    SubagentPermissionProfile.READ_ONLY -> KiyoriSemanticTone.BLUE
+    SubagentPermissionProfile.WORKSPACE_WRITE -> KiyoriSemanticTone.GREEN
+    SubagentPermissionProfile.FULL -> KiyoriSemanticTone.ORANGE
+}
+
 /**
- * 一次性（ONE_SHOT）终态子智能体底部只读栏：防止误发破坏一次性语义，同时支持一键「转为可续聊」或「返回上级」。
+ * 单子智能体权限与审批策略微调弹窗（可从面包屑权限盾牌或编队卡片直接打开）。
  */
 @Composable
-fun SubagentReadOnlyBottomBar(
+internal fun SubagentPermissionDialog(
     childChatId: String,
-    parentChatId: String,
-    parentTitle: String,
-    onReturnToParent: () -> Unit,
-    status: SubagentRunStatus? = null,
-    modifier: Modifier = Modifier,
+    taskLabel: String,
+    currentProfile: SubagentPermissionProfile,
+    currentApproval: SubagentApprovalMode,
+    onDismiss: () -> Unit,
+    onSave: (SubagentPermissionProfile, SubagentApprovalMode) -> Unit,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val repository = remember(context) { SubagentRuntimeCoordinator.getInstance(context).repository }
-    val surfaces = kiyoriSurfaceColors()
+    var selectedProfile by remember(childChatId, currentProfile) { mutableStateOf(currentProfile) }
+    var selectedApproval by remember(childChatId, currentApproval) { mutableStateOf(currentApproval) }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = KiyoriUiShapes.card,
-        color = surfaces.card,
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        tonalElevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AccountTree,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(17.dp),
-                )
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.subagent_permission_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = when (status) {
-                        SubagentRunStatus.CANCELLED -> "一次性子智能体已中止 · 只读查看"
-                        SubagentRunStatus.FAILED -> "一次性子智能体执行失败 · 只读查看"
-                        else -> "一次性子智能体已完成 · 只读查看"
-                    },
+                    text = taskLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onReturnToParent,
-                    modifier = Modifier.weight(1f).height(36.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "返回「${parentTitle.take(8)}」",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.subagent_policy), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    SubagentPermissionProfile.entries.chunked(2).forEach { rowProfiles ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowProfiles.forEach { profile ->
+                                val label = subagentPermissionLabel(profile)
+                                val active = selectedProfile == profile
+                                Surface(
+                                    onClick = { selectedProfile = profile },
+                                    shape = KiyoriUiShapes.control,
+                                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        if (active) 1.dp else 0.75.dp,
+                                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                FilledTonalButton(
-                    onClick = {
-                        scope.launch { repository.upgradeToContinuable(childChatId) }
-                    },
-                    modifier = Modifier.weight(1f).height(36.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.LockOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.subagent_approval), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    val approvalOptions = listOf(
+                        SubagentApprovalMode.INHERIT to stringResource(R.string.subagent_approval_inherit),
+                        SubagentApprovalMode.ASK_WRITES_ONLY to stringResource(R.string.subagent_approval_ask_writes_only),
+                        SubagentApprovalMode.AUTO_ALLOW to stringResource(R.string.subagent_approval_auto_allow),
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "转为可续聊",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        approvalOptions.forEach { (mode, label) ->
+                            val active = selectedApproval == mode
+                            Surface(
+                                onClick = { selectedApproval = mode },
+                                shape = KiyoriUiShapes.control,
+                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    if (active) 1.dp else 0.75.dp,
+                                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                ),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (selectedApproval == SubagentApprovalMode.AUTO_ALLOW) {
+                        Text(
+                            text = stringResource(R.string.subagent_auto_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(selectedProfile, selectedApproval) }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -1105,7 +1180,7 @@ private fun SubagentStatusIcon(status: SubagentUiStatus, tint: Color) {
             SubagentUiStatus.FAILED -> Icons.Outlined.ErrorOutline
             SubagentUiStatus.CANCELLED -> Icons.Outlined.Cancel
             SubagentUiStatus.QUEUED -> Icons.Outlined.Schedule
-            else -> Icons.Outlined.AccountTree
+            else -> KiyoriSubagentIcons.SubagentSquad
         },
         contentDescription = null,
         tint = tint,
@@ -1127,7 +1202,7 @@ internal fun SubagentToolResultCard(
     val observed by remember(subagentId, coordinator) {
         coordinator.repository.observeSubagent(subagentId)
     }.collectAsState(initial = null)
-    val liveEntity = observed?.takeIf { it.childChatId == subagentId }
+    val liveEntity = observed?.takeIf { it.childChatId == subagentId && data.stopReason == null }
     val livePhase by remember(subagentId, coordinator) {
         coordinator.livePhaseByChatId.map { it[subagentId] }.distinctUntilChanged()
     }.collectAsState(initial = coordinator.getLivePhase(subagentId))
@@ -1197,22 +1272,45 @@ internal fun SubagentToolResultCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val effectivePerm = liveEntity?.effectivePermissionProfile ?: data.permissionProfile
                     val meta = buildList {
                         add(stringResource(when (toolName) {
                             SubagentToolNames.FORK -> R.string.subagent_fork
                             SubagentToolNames.MESSAGE -> R.string.subagent_message
                             else -> R.string.subagent_spawn
                         }))
+                        if (effectivePerm != null) {
+                            add(subagentPermissionLabel(effectivePerm))
+                        }
                         if (mode != null) {
                             add(stringResource(if (mode == SubagentMode.CONTINUABLE) R.string.subagent_continuable else R.string.subagent_one_shot))
                         }
+                        if (data.consumedSteps > 0) add(stringResource(R.string.subagent_steps, data.consumedSteps))
+                        if (data.totalTokens > 0L) add(formatCompactTokens(data.totalTokens))
                         if (durationMs > 0L) add(formatDurationCompact(durationMs))
                     }.joinToString(" · ")
                     Text(
                         text = meta,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+                val stopLabel = when (data.stopReason) {
+                    "missing_workspace" -> stringResource(R.string.subagent_stop_missing_workspace)
+                    "sandbox_violation" -> stringResource(R.string.subagent_stop_sandbox_violation)
+                    "max_steps" -> stringResource(R.string.subagent_stop_step_limit)
+                    "max_tokens" -> stringResource(R.string.subagent_stop_token_budget)
+                    "timeout" -> stringResource(R.string.subagent_stop_timeout)
+                    "circuit_breaker_repeated_call",
+                    "circuit_breaker_permission_denied",
+                    "circuit_breaker_repeated_error" -> stringResource(R.string.subagent_stop_loop_breaker)
+                    else -> null
+                }
+                if (stopLabel != null) {
+                    val red = KiyoriSemanticTone.RED.resolveColors()
+                    MiniTagBadge(stopLabel, red.container, red.content)
                 }
                 MiniTagBadge(stringResource(status.label), colors.container, colors.content)
                 if (liveEntity != null) {

@@ -5,8 +5,10 @@ import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.agent.SubagentApprovalMode
 import com.kiyori.data.agent.SubagentMode
 import com.kiyori.data.agent.SubagentOnBusyPolicy
+import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentSpawnType
 import com.kiyori.runtime.tools.ArtifactStorageAccess
 import kotlinx.coroutines.CancellationException
@@ -25,11 +27,25 @@ internal object SubagentTools {
         if (task.isBlank() || prompt.isBlank()) {
             return errorResult(tool, "Both 'task' and 'prompt' parameters are required.")
         }
-        val mode = SubagentMode.parse(tool.param("mode"))
+        val rawMode = tool.param("mode")
+        val mode = if (rawMode.isNullOrBlank()) SubagentMode.CONTINUABLE else SubagentMode.parse(rawMode)
         val wait = tool.boolParam("wait", default = true)
         val agentName = tool.param("name")
         val modelId = tool.param("model_id")
         val readOnly = tool.boolParam("read_only", default = false)
+        val rawProfile = tool.param("permission_profile")
+        val requestedProfile = rawProfile?.takeIf { it.isNotBlank() }?.let {
+            SubagentPermissionProfile.parse(it)
+        }
+        val rawApproval = tool.param("approval_mode")
+        val requestedApproval = rawApproval?.takeIf { it.isNotBlank() }?.let {
+            SubagentApprovalMode.parse(it)
+        }
+        val allowedTools = tool.stringListParam("allowed_tools")
+        val deniedTools = tool.stringListParam("denied_tools")
+        val allowDelegation = tool.boolParam("allow_delegation", default = false)
+        val maxSteps = tool.param("max_steps")?.toIntOrNull()
+        val maxTokens = tool.param("max_tokens")?.toLongOrNull()
         val contextBrief = if (spawnType == SubagentSpawnType.FORK) tool.param("context_brief") else null
 
         return runSafe(tool) {
@@ -44,6 +60,13 @@ internal object SubagentTools {
                 agentName = agentName,
                 requestedModelId = modelId,
                 readOnlyTools = readOnly,
+                requestedPermissionProfile = requestedProfile,
+                requestedApprovalMode = requestedApproval,
+                allowedTools = allowedTools,
+                deniedTools = deniedTools,
+                allowDelegation = allowDelegation,
+                requestedMaxSteps = maxSteps,
+                requestedMaxTokens = maxTokens,
                 contextBrief = contextBrief,
             )
             ToolResult(
@@ -200,5 +223,26 @@ internal object SubagentTools {
             "false", "0", "no" -> false
             else -> default
         }
+    }
+
+    private fun AITool.stringListParam(name: String): List<String>? {
+        val raw = param(name)?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.startsWith("[")) {
+            val parsed = runCatching {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optString(i).trim()
+                        if (item.isNotEmpty()) add(item)
+                    }
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return raw.split(",", ";", "\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .takeIf { it.isNotEmpty() }
     }
 }

@@ -73,6 +73,9 @@ projection；23→24 增加 `providerCacheMetricPromptTokens`，并把无法恢�
 ### 业务投影与审计
 
 聊天 DAO 和审计仓储必须持有同一个 `AppDatabase` 实例，才能共享 Room 事务上下文。
+创建子对话时先获取谱系与聊天业务锁，随后由审计仓储按 payload 生命周期共享读锁、会话锁、Room 事务的顺序提交。调用方不得先占用 Room 事务再等待审计锁。
+不同会话可同时准备写入，Room 仍调度数据库事务。已有非空审计的历史重建可直接返回。
+回收和导入或重建失败后的文件清理在退出读锁后独占复查引用，避免误删同哈希的在途文件。
 `AppDatabase.getDatabase` 与 `ChatHistoryManager.getInstance` 在单例初始化锁内再次检查
 已发布实例，确保并发首次访问不会创建第二个数据库或聊天仓储 owner。只检查锁外的
 `@Volatile` 引用不足以满足该约束；不同 Room 实例对同一文件的嵌套写入可能触发 `SQLITE_BUSY`。
@@ -320,7 +323,7 @@ revision、projection 和 seal 基础上，增加聊天、消息与 variant 的 
 引用后才会删除。
 
 单条和历史选择器分组删除在删除事务中记录事件与 revision 的候选 payload 哈希，删除后在
-`payloadLifecycleMutex` 内重新检查全局引用，只回收本次涉及且已无引用的文件。设置页逐条
+`payloadLifecycleLock` 排他写锁内重新检查全局引用，只回收本次涉及且已无引用的文件。设置页逐条
 批量删除复用同一路径，不再每条扫描其他聊天的全部 payload。共享哈希在最后一个引用消失
 前始终保留；候选快照与级联删除处于同一 Room 事务，避免并发写入产生遗漏。
 

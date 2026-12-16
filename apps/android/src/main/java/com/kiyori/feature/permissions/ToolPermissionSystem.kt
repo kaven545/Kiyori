@@ -239,6 +239,12 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         return when (permissionLevel) {
             PermissionLevel.ALLOW -> true
             PermissionLevel.ASK -> {
+                val overrideDecision = com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
+                    .approvalOverrideHandler
+                    ?.invoke(tool)
+                if (overrideDecision != null) {
+                    return overrideDecision
+                }
                 val bgDecision = com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
                     .backgroundApprovalHandler
                     ?.invoke(tool, getOperationDescription(tool))
@@ -260,7 +266,13 @@ class ToolPermissionSystem private constructor(private val context: Context) {
                         com.kiyori.runtime.extensions.plugins.subagent.SubagentApprovalDecision.DENY -> false
                     }
                 }
-                requestPermission(tool)
+                val resume = com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
+                    .foregroundApprovalPause?.invoke()
+                try {
+                    requestPermission(tool)
+                } finally {
+                    resume?.invoke()
+                }
             }
             PermissionLevel.FORBID -> false
         }

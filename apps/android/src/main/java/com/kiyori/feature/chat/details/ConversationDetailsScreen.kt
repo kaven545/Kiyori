@@ -76,6 +76,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -109,7 +110,10 @@ import com.ai.assistance.operit.data.model.ConversationAuditEntity
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
 import com.kiyori.data.audit.ConversationAuditExportFormat
 import com.kiyori.data.audit.ConversationAuditLoadedPayload
+import com.kiyori.data.audit.ConversationAuditSearchMatch
 import com.kiyori.data.audit.ConversationAuditSearchPage
+import com.kiyori.data.audit.ConversationAuditSearchQuery
+import com.kiyori.data.audit.searchFields
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
@@ -139,7 +143,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private enum class ConversationDetailsTab {
-    WORKBENCH, CHANGES, CONVERSATION, AUDIT,
+    WORKBENCH, CHANGES, SQUAD, CONVERSATION, AUDIT,
 }
 
 private enum class AuditCategoryFilter {
@@ -202,6 +206,9 @@ fun ConversationDetailsScreen(
     loadError: String?,
     onRetryLoading: () -> Unit,
     modifier: Modifier = Modifier,
+    isLoadingMessages: Boolean = isLoading,
+    messagesLoadError: String? = loadError,
+    maxContextTokens: Long = 0L,
     systemBackEnabled: Boolean = true,
     chatId: String? = null,
     workspaceRepository: com.kiyori.data.agent.ConversationWorkspaceRepository? = null,
@@ -271,7 +278,9 @@ fun ConversationDetailsScreen(
     }
 
     var latestMessage by rememberSaveable { mutableStateOf(false) }
-    val auditWritable = audit != null && !isLoading && loadError == null
+    val resolvedChatId = chatId ?: audit?.chatId
+    var auditScopeKey by rememberSaveable(resolvedChatId) { mutableStateOf(resolvedChatId.orEmpty()) }
+    val auditWritable = auditScopeKey == resolvedChatId && audit != null && !isLoading && loadError == null
 
     val hasExportableMessages = remember(messages) {
         messages.any { it.sender == "user" || it.sender == "ai" }
@@ -372,13 +381,84 @@ fun ConversationDetailsScreen(
         }
     }
 
+    val appContext = LocalContext.current
+    val squadCoordinator = remember(appContext) {
+        runCatching {
+            com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(appContext)
+        }.getOrNull()
+    }
+    val squadLineage by remember(resolvedChatId, squadCoordinator) {
+        squadCoordinator?.repository?.observeLineageForChat(resolvedChatId)
+            ?: kotlinx.coroutines.flow.flowOf(null)
+    }.collectAsState(initial = null)
+    val activeSquadSnapshot = squadLineage?.takeIf { it.currentChatId == resolvedChatId }
+    val allPendingSquadApprovals by remember(squadCoordinator) {
+        squadCoordinator?.pendingApprovals ?: kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+    }.collectAsState()
+    val hasSquadAttention = remember(activeSquadSnapshot, allPendingSquadApprovals) {
+        val snap = activeSquadSnapshot ?: return@remember false
+        snap.activeCount > 0 || allPendingSquadApprovals.any { it.rootChatId == snap.rootChatId }
+    }
+    val squadMemberScopes = remember(activeSquadSnapshot) {
+        val snap = activeSquadSnapshot ?: return@remember emptyList<Pair<String, String>>()
+        if (snap.totalCount == 0) return@remember emptyList<Pair<String, String>>()
+        buildList {
+            add(snap.rootChatId to "主控 · ${snap.rootTitle.take(10)}")
+            snap.allNodes.forEachIndexed { idx, node ->
+                val label = node.entity.agentName?.takeIf { it.isNotBlank() } ?: node.entity.taskLabel
+                add(node.childChatId to "${buildSquadMemberBadge(false, node.entity.agentName, node.entity.taskLabel, idx)} · ${label.take(10)}")
+            }
+        }
+    }
+    // 「消息 / 审计」跨成员视角（仅在存在子智能体编队时展示，默认指向当前对话）
+    var messageScopeChatId by rememberSaveable(resolvedChatId) { mutableStateOf(resolvedChatId ?: "") }
+    LaunchedEffect(resolvedChatId) {
+        messageScopeChatId = resolvedChatId.orEmpty()
+        auditScopeKey = resolvedChatId.orEmpty()
+    }
+    var scopedExternalMessages by remember(resolvedChatId, messageScopeChatId) { mutableStateOf<List<ChatMessage>?>(null) }
+    var scopedExternalMessagesLoading by remember(resolvedChatId, messageScopeChatId) { mutableStateOf(false) }
+    LaunchedEffect(resolvedChatId, messageScopeChatId, selected) {
+        if (selected != ConversationDetailsTab.CONVERSATION || messageScopeChatId.isBlank() || messageScopeChatId == resolvedChatId) {
+            scopedExternalMessages = null
+            scopedExternalMessagesLoading = false
+            return@LaunchedEffect
+        }
+        scopedExternalMessagesLoading = true
+        scopedExternalMessages = runCatching {
+            withContext(Dispatchers.IO) { ChatHistoryManager.getInstance(appContext).loadChatMessages(messageScopeChatId) }
+        }.getOrDefault(emptyList())
+        scopedExternalMessagesLoading = false
+    }
+    var scopedExternalEvents by remember(resolvedChatId, auditScopeKey) { mutableStateOf<List<ConversationAuditEventEntity>?>(null) }
+    var scopedExternalEventsLoading by remember(resolvedChatId, auditScopeKey) { mutableStateOf(false) }
+    LaunchedEffect(resolvedChatId, auditScopeKey, selected, squadMemberScopes) {
+        if (selected != ConversationDetailsTab.AUDIT || auditScopeKey.isBlank() || auditScopeKey == resolvedChatId) {
+            scopedExternalEvents = null
+            scopedExternalEventsLoading = false
+            return@LaunchedEffect
+        }
+        scopedExternalEventsLoading = true
+        scopedExternalEvents = runCatching {
+            val auditRepo = com.kiyori.data.audit.ConversationAuditRepository.from(appContext)
+            if (auditScopeKey == "__ALL_SQUAD__") {
+                val ids = squadMemberScopes.map { it.first }
+                auditRepo.getRecentEventsForChats(ids, limit = 250).sortedBy { it.occurredAt }
+            } else {
+                auditRepo.getEventPage(auditScopeKey, beforeSequenceExclusive = null, limit = 160)
+                    .sortedBy { it.sequenceNumber }
+            }
+        }.getOrDefault(emptyList())
+        scopedExternalEventsLoading = false
+    }
+
     KiyoriSettingsTheme {
         val surfaces = kiyoriSurfaceColors()
         Surface(modifier = modifier.fillMaxSize(), color = surfaces.groupedPage) {
             Column(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
-                // 顶部绝对纯净四等分固定导航栏：仅保留「工作台 / 变更 / 消息 / 审计」四项，切换页签零跳动
+                // 顶部五等分固定导航栏：「工作台 / 变更 / 编队 / 消息 / 审计」
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     Column(
                         modifier =
@@ -392,8 +472,11 @@ fun ConversationDetailsScreen(
                             options = tabs,
                             selected = selected,
                             label = { tabLabel(it) },
-                            badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
-                            compact = false,
+                            badge = { tab ->
+                                (tab == ConversationDetailsTab.AUDIT && hasAuditWarning) ||
+                                    (tab == ConversationDetailsTab.SQUAD && hasSquadAttention)
+                            },
+                            compact = true,
                             showDivider = true,
                         ) { selectedKey = it.name }
                     }
@@ -408,13 +491,30 @@ fun ConversationDetailsScreen(
                             .widthIn(max = 1080.dp)
                             .fillMaxWidth(),
                 ) {
-                    val usesAudit = selected == ConversationDetailsTab.AUDIT || selected == ConversationDetailsTab.CONVERSATION
-                    val unavailable = usesAudit && (isLoading || loadError != null)
+                    // 「消息」与「审计」双轨独立加载状态，彻底避免审计加载阻塞消息页签。
+                    val viewingExternalMessages = selected == ConversationDetailsTab.CONVERSATION &&
+                        messageScopeChatId.isNotBlank() && messageScopeChatId != resolvedChatId
+                    val viewingExternalAudit = selected == ConversationDetailsTab.AUDIT &&
+                        auditScopeKey.isNotBlank() && auditScopeKey != resolvedChatId
+                    val currentTabLoading = when (selected) {
+                        ConversationDetailsTab.CONVERSATION -> if (viewingExternalMessages) scopedExternalMessagesLoading else isLoadingMessages
+                        ConversationDetailsTab.AUDIT -> if (viewingExternalAudit) scopedExternalEventsLoading else isLoading
+                        else -> false
+                    }
+                    val currentTabError = when (selected) {
+                        ConversationDetailsTab.CONVERSATION -> if (viewingExternalMessages) null else messagesLoadError
+                        ConversationDetailsTab.AUDIT -> if (viewingExternalAudit) null else loadError
+                        else -> null
+                    }
+                    val usesTrack = selected == ConversationDetailsTab.AUDIT || selected == ConversationDetailsTab.CONVERSATION
+                    val unavailable = usesTrack && (currentTabLoading || currentTabError != null)
+                    val activeMessagesList = if (viewingExternalMessages) scopedExternalMessages.orEmpty() else messages
+                    val activeEventsList = if (viewingExternalAudit) scopedExternalEvents.orEmpty() else events
                     val noSnapshot =
-                        if (selected == ConversationDetailsTab.AUDIT) events.isEmpty()
-                        else messages.none { it.sender == "user" || it.sender == "ai" }
-                    if (usesAudit && isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (usesAudit && loadError != null && !isLoading) {
+                        if (selected == ConversationDetailsTab.AUDIT) activeEventsList.isEmpty()
+                        else activeMessagesList.none { it.sender == "user" || it.sender == "ai" }
+                    if (usesTrack && currentTabLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (usesTrack && currentTabError != null && !currentTabLoading) {
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -422,18 +522,62 @@ fun ConversationDetailsScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(16.dp),
                         ) {
-                            WorkspaceProblem(loadError, R.string.conversation_audit_retry_payload, onRetryLoading)
+                            WorkspaceProblem(currentTabError, R.string.conversation_audit_retry_payload, onRetryLoading)
+                        }
+                    }
+                    // 编队成员视角切换条（仅在当前对话存在子智能体谱系时显示）
+                    if (squadMemberScopes.isNotEmpty() && selected == ConversationDetailsTab.CONVERSATION) {
+                        Surface(color = MaterialTheme.colorScheme.surface) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                WorkspaceHorizontalFilters(
+                                    options = squadMemberScopes.map { it.first },
+                                    selected = messageScopeChatId.ifBlank { resolvedChatId.orEmpty() },
+                                    label = { id -> squadMemberScopes.firstOrNull { it.first == id }?.second ?: "当前" },
+                                    modifier = Modifier.weight(1f),
+                                    select = { messageScopeChatId = it },
+                                )
+                                if (viewingExternalMessages && onSelectSubagentChat != null) {
+                                    TextButton(
+                                        onClick = { onSelectSubagentChat(messageScopeChatId) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    ) {
+                                        Text("进入对话", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (squadMemberScopes.isNotEmpty() && selected == ConversationDetailsTab.AUDIT) {
+                        val auditScopeOptions = remember(squadMemberScopes) {
+                            listOf("__ALL_SQUAD__" to "全编队时间线") + squadMemberScopes
+                        }
+                        Surface(color = MaterialTheme.colorScheme.surface) {
+                            WorkspaceHorizontalFilters(
+                                options = auditScopeOptions.map { it.first },
+                                selected = auditScopeKey.ifBlank { resolvedChatId.orEmpty() },
+                                label = { key -> auditScopeOptions.firstOrNull { it.first == key }?.second ?: "当前" },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                select = { auditScopeKey = it },
+                            )
                         }
                     }
                     // 加载失败不等于空对话。已有快照仍可浏览，重载完成前不能基于过期消息写修订。
                     if (unavailable && noSnapshot) return@Column
-                    val stateKey = if (selected == ConversationDetailsTab.AUDIT && raw) "RAW" else selected.name
+                    val stateKey = when (selected) {
+                        ConversationDetailsTab.AUDIT -> "audit:$auditScopeKey:$raw"
+                        ConversationDetailsTab.CONVERSATION -> "messages:$messageScopeChatId"
+                        else -> selected.name
+                    }
                     val childBack = systemBackEnabled && !showAnnotationDialog && !showExportDialog && !showMessageExportDialog && !auditInfo
                     tabState.SaveableStateProvider(stateKey) {
                         when (selected) {
                             ConversationDetailsTab.WORKBENCH ->
                                 ConversationWorkbench(
-                                    chatId = chatId ?: audit?.chatId,
+                                    chatId = resolvedChatId,
                                     repository = workspaceRepository,
                                     messages = messages,
                                     model = providerModel,
@@ -452,7 +596,7 @@ fun ConversationDetailsScreen(
                                 )
                             ConversationDetailsTab.CHANGES ->
                                 ConversationChangesTab(
-                                    chatId = chatId ?: audit?.chatId,
+                                    chatId = resolvedChatId,
                                     repository = workspaceRepository,
                                     auditEvents = events,
                                     onOpenWorkspace = onOpenWorkspace,
@@ -460,26 +604,34 @@ fun ConversationDetailsScreen(
                                     codeEditorSlot = codeEditorSlot,
                                     diffEditorSlot = diffEditorSlot,
                                 )
+                            ConversationDetailsTab.SQUAD ->
+                                ConversationSquadTab(
+                                    chatId = resolvedChatId,
+                                    maxContextTokens = maxContextTokens,
+                                    onSelectSubagentChat = onSelectSubagentChat,
+                                    onLoadPayloads = onLoadPayloads,
+                                    modifier = Modifier.weight(1f),
+                                )
                             ConversationDetailsTab.CONVERSATION ->
                                 AuditConversation(
-                                    messages = messages,
-                                    isGenerating = isGenerating || unavailable,
+                                    messages = activeMessagesList,
+                                    isGenerating = isGenerating || unavailable || viewingExternalMessages,
                                     onEditMessage = onEditMessage,
                                     systemBackEnabled = childBack,
                                     showLatest = latestMessage,
                                     latestShown = { latestMessage = false },
                                     showSearchBar = messageSearchVisible,
                                     onToggleSearch = { messageSearchVisible = !messageSearchVisible },
-                                    canExport = hasExportableMessages,
+                                    canExport = !viewingExternalMessages && hasExportableMessages,
                                     onOpenExport = { showMessageExportDialog = true },
                                     modifier = Modifier.weight(1f),
                                 )
                             ConversationDetailsTab.AUDIT ->
                                 if (raw) {
                                     AuditRaw(
-                                        events = events,
-                                        hasOlderEvents = hasOlderEvents,
-                                        isLoadingOlderEvents = isLoadingOlderEvents,
+                                        events = activeEventsList,
+                                        hasOlderEvents = !viewingExternalAudit && hasOlderEvents,
+                                        isLoadingOlderEvents = !viewingExternalAudit && isLoadingOlderEvents,
                                         onLoadOlderEvents = onLoadOlderEvents,
                                         showSearchBar = auditSearchVisible,
                                         onSwitchToTimeline = { raw = false },
@@ -489,12 +641,19 @@ fun ConversationDetailsScreen(
                                     )
                                 } else {
                                     AuditTimeline(
-                                        events = events,
-                                        hasOlderEvents = hasOlderEvents,
-                                        isLoadingOlderEvents = isLoadingOlderEvents,
+                                        events = activeEventsList,
+                                        hasOlderEvents = !viewingExternalAudit && hasOlderEvents,
+                                        isLoadingOlderEvents = !viewingExternalAudit && isLoadingOlderEvents,
                                         onLoadOlderEvents = onLoadOlderEvents,
                                         onLoadPayloads = onLoadPayloads,
-                                        onSearchEvents = onSearchEvents,
+                                        // 跨会话预览只搜索已加载事件，避免查询当前对话并混入无关结果。
+                                        onSearchEvents = if (!viewingExternalAudit) onSearchEvents else { query, _ ->
+                                            val search = ConversationAuditSearchQuery(query)
+                                            val hits = activeEventsList.mapNotNull { event ->
+                                                search.match(event.searchFields())?.let { ConversationAuditSearchMatch(event, it) }
+                                            }
+                                            ConversationAuditSearchPage(hits, activeEventsList.size, null)
+                                        },
                                         showSearchBar = auditSearchVisible,
                                         toolbarActions = auditToolbarActions,
                                         systemBackEnabled = childBack,
@@ -833,7 +992,11 @@ private fun AuditTimeline(
     val matches = remember(search.matches) { search.matches.associateBy { it.event.eventId } }
     val baseEvents =
         if (searching) {
-            remember(matches) { matches.values.map { it.event }.sortedBy { it.sequenceNumber } }
+            remember(matches) {
+                val hits = matches.values.map { it.event }
+                if (hits.any { it.chatId != hits.first().chatId }) hits.sortedBy { it.occurredAt }
+                else hits.sortedBy { it.sequenceNumber }
+            }
         } else {
             events
         }
@@ -1658,6 +1821,9 @@ private fun ExportMessagesDialog(
         messages.filter { it.sender == "user" || it.sender == "ai" }
     }
 
+    val exportFailed = stringResource(R.string.conversation_audit_export_failed_retry)
+    val copiedToClipboard = stringResource(R.string.copied_to_clipboard)
+
     fun exportToDownloads(format: ExportFormat) {
         val cid = chatId?.takeIf { it.isNotBlank() }
         if (isExporting || cid == null) return
@@ -1675,12 +1841,12 @@ private fun ExportMessagesDialog(
                     statusText = result.filePath
                     isError = false
                 } else {
-                    statusText = context.getString(R.string.conversation_audit_export_failed_retry)
+                    statusText = exportFailed
                     isError = true
                 }
             } catch (error: Exception) {
                 AppLogger.e("ConversationDetails", "Export chat messages failed", error)
-                statusText = error.message ?: context.getString(R.string.conversation_audit_export_failed_retry)
+                statusText = error.message ?: exportFailed
                 isError = true
             } finally {
                 isExporting = false
@@ -1755,7 +1921,7 @@ private fun ExportMessagesDialog(
                             }
                         }.trimEnd()
                         context.copyPlainTextToClipboard(chatTitle ?: "Conversation", markdown)
-                        statusText = context.getString(R.string.copied_to_clipboard)
+                        statusText = copiedToClipboard
                         isError = false
                     },
                 )
@@ -1980,6 +2146,7 @@ private fun tabLabel(tab: ConversationDetailsTab): String =
     when (tab) {
         ConversationDetailsTab.WORKBENCH -> stringResource(R.string.workbench_tab_label)
         ConversationDetailsTab.CHANGES -> stringResource(R.string.changes_tab_label)
+        ConversationDetailsTab.SQUAD -> stringResource(R.string.squad_tab_label)
         ConversationDetailsTab.CONVERSATION -> stringResource(R.string.settings_total_messages)
         ConversationDetailsTab.AUDIT -> stringResource(R.string.agent_audit)
     }

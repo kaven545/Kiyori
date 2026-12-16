@@ -8,6 +8,7 @@ import com.kiyori.data.agent.SubagentBusyReason
 import com.kiyori.data.agent.SubagentLineageNode
 import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
+import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.platform.util.ChatMarkupRegex
@@ -77,11 +78,16 @@ internal data class SubagentToolCardData(
     val durationMs: Long,
     val summary: String?,
     val busyReason: SubagentBusyReason?,
+    val permissionProfile: SubagentPermissionProfile? = null,
+    val stopReason: String? = null,
+    val missingCapability: String? = null,
+    val consumedSteps: Int = 0,
+    val totalTokens: Long = 0L,
 )
 
 /**
  * 聚合器在错误详情前追加 Step error，消息格式化器再包裹 error 标签。
- * 仅接受续发冲突的结构化末行，普通错误仍由通用渲染器完整显示。
+ * 仅接受续发冲突和已知停止原因的结构化末行，普通错误仍由通用渲染器完整显示。
  */
 internal fun parseSubagentToolCard(
     toolName: String,
@@ -95,7 +101,6 @@ internal fun parseSubagentToolCard(
     val detail = if (isSuccess) {
         body
     } else {
-        if (toolName != SubagentToolNames.MESSAGE) return null
         ChatMarkupRegex.errorTag.matchEntire(body)?.groupValues?.get(1)?.trim() ?: return null
     }
     val json = if (isSuccess) detail else detail.substringAfterLast('\n').trim()
@@ -108,15 +113,30 @@ internal fun parseSubagentToolCard(
     } catch (_: JSONException) {
         return null
     }
-    val id = (payload.opt("subagent_id") as? String)?.takeIf { it.isNotBlank() } ?: return null
+    val stop = (payload.opt("stop_reason") as? String)?.takeIf { it in setOf(
+        "missing_workspace", "sandbox_violation", "max_steps", "max_tokens", "timeout",
+        "circuit_breaker_repeated_call", "circuit_breaker_permission_denied", "circuit_breaker_repeated_error",
+    ) }
+    // 缺工作区在创建前返回，没有子会话可跳转。
+    val id = (payload.opt("subagent_id") as? String)?.takeIf { it.isNotBlank() }
+        ?: if (!isSuccess && stop == "missing_workspace" && toolName != SubagentToolNames.MESSAGE) "" else return null
     val reason = if (isSuccess) null else {
         val error = (payload.opt("error") as? String)?.takeIf { it.isNotBlank() } ?: return null
         val prefix = detail.removeSuffix(json).trimEnd()
         if (prefix.isNotEmpty() && prefix != error && prefix != "Step error: $error" &&
             prefix != "$error\n\nStep error: $error"
         ) return null
-        SubagentBusyReason.entries.firstOrNull { it.wire == payload.opt("busy_reason") } ?: return null
+        when {
+            stop != null && payload.optString("status") == SubagentRunStatus.FAILED.wire -> null
+            toolName == SubagentToolNames.MESSAGE ->
+                SubagentBusyReason.entries.firstOrNull { it.wire == payload.opt("busy_reason") } ?: return null
+            else -> return null
+        }
     }
+    val usage = payload.optJSONObject("usage") ?: payload
+    val inputTok = usage.optLong("input_tokens", 0L).coerceAtLeast(0L)
+    val outputTok = usage.optLong("output_tokens", 0L).coerceAtLeast(0L)
+    val totalTok = payload.optLong("total_tokens", inputTok + outputTok).coerceAtLeast(0L)
     return SubagentToolCardData(
         subagentId = id,
         task = (payload.opt("task") as? String)?.takeIf { it.isNotBlank() },
@@ -126,5 +146,14 @@ internal fun parseSubagentToolCard(
         summary = (payload.opt("summary") as? String)?.takeIf { it.isNotBlank() }
             ?: (payload.opt("error") as? String)?.takeIf { it.isNotBlank() },
         busyReason = reason,
+        permissionProfile = (payload.opt("permission_profile") as? String)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { SubagentPermissionProfile.parse(it) },
+        stopReason = stop,
+        missingCapability = payload.optJSONArray("missing_capability")?.let { values ->
+            (0 until values.length()).mapNotNull { values.opt(it) as? String }.joinToString(", ").ifBlank { null }
+        } ?: (payload.opt("missing_capability") as? String)?.takeIf { it.isNotBlank() },
+        consumedSteps = payload.optInt("consumed_steps", 0).coerceAtLeast(0),
+        totalTokens = totalTok,
     )
 }

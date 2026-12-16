@@ -7,15 +7,21 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.data.agent.SubagentApprovalMode
 import com.kiyori.data.agent.SubagentBusyReason
 import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
 import com.kiyori.data.agent.SubagentModelRoute
 import com.kiyori.data.agent.SubagentOnBusyPolicy
+import com.kiyori.data.agent.SubagentPermissionProfile
 import com.kiyori.data.agent.SubagentRepository
 import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.data.agent.SubagentSessionEntity
 import com.kiyori.data.agent.SubagentSpawnType
+import com.kiyori.data.agent.serializeToolNameListJson
+import com.kiyori.data.audit.ConversationAuditEventRequest
+import com.kiyori.data.audit.ConversationAuditPayloadInput
+import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.platform.logging.KiyoriLogger
@@ -45,6 +51,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -77,6 +84,17 @@ data class ResolvedSubagentModelOption(
     val modelName: String,
     val providerName: String,
     val available: Boolean,
+)
+
+data class SubagentEffectivePolicy(
+    val profile: SubagentPermissionProfile,
+    val approvalMode: SubagentApprovalMode,
+    val allowedTools: Set<String> = emptySet(),
+    val deniedTools: Set<String> = emptySet(),
+    val allowDelegation: Boolean = false,
+    val workspacePath: String? = null,
+    val workspaceEnv: String? = null,
+    val askWritesOnlyReadExempt: Boolean = false,
 )
 
 /**
@@ -233,6 +251,9 @@ class SubagentRuntimeCoordinator internal constructor(
         @Volatile
         var receipt: ChatTurnSubmissionReceipt? = null
 
+        @Volatile
+        var guardrail: SubagentTurnGuardrailState? = null
+
         val startedAt = System.currentTimeMillis()
     }
 
@@ -245,12 +266,22 @@ class SubagentRuntimeCoordinator internal constructor(
         val durationMs: Long = 0L,
         val inputTokens: Long = 0L,
         val outputTokens: Long = 0L,
+        val stopReason: String? = null,
+        val missingCapability: List<String> = emptyList(),
+        val stepsExecuted: Int = 0,
     )
 
     private val runningSlots = ConcurrentHashMap<String, ExecutionSlot>()
-    private val readOnlyFlagCache = ConcurrentHashMap<String, Boolean>()
+    private val localFiles by lazy {
+        com.kiyori.runtime.tools.builtin.standard.StandardFileSystemTools(appContext)
+    }
     private val externalMonitorStarted = AtomicBoolean(false)
-    private val externalTurns = ConcurrentHashMap<String, ChatTurnSubmissionReceipt>()
+    private class ExternalTurn(val receipt: ChatTurnSubmissionReceipt) {
+        @Volatile var guardrail: SubagentTurnGuardrailState? = null
+    }
+    private val externalTurns = ConcurrentHashMap<String, ExternalTurn>()
+
+    private fun guardFor(chatId: String) = runningSlots[chatId]?.guardrail ?: externalTurns[chatId]?.guardrail
     private val ownershipLock = Any()
 
     private val _livePhaseByChatId = MutableStateFlow<Map<String, SubagentLivePhase>>(emptyMap())
@@ -299,17 +330,211 @@ class SubagentRuntimeCoordinator internal constructor(
         }
     }
 
-    suspend fun isReadOnlyRestricted(chatId: String?): Boolean {
-        val cid = chatId?.takeIf { it.isNotBlank() } ?: return false
-        readOnlyFlagCache[cid]?.let { return it }
-        return refreshReadOnlyFlag(cid)
+    suspend fun getEffectivePolicy(chatId: String?): SubagentEffectivePolicy? {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return null
+        val session = repository.getEffectiveSession(cid) ?: return null
+        val chatEntity = checkNotNull(repository.getChat(cid))
+        val allowDelegation = chatEntity.subagentModeEnabled && apiPreferences.isSubagentAllowNestedDelegation() &&
+            session.depth < apiPreferences.getSubagentMaxDepth()
+        return SubagentEffectivePolicy(
+            profile = if (apiPreferences.enableToolsFlow.first()) session.effectivePermissionProfile
+                else SubagentPermissionProfile.NO_TOOLS,
+            approvalMode = session.effectiveApprovalMode,
+            allowedTools = session.parsedAllowedTools,
+            deniedTools = session.parsedDeniedTools,
+            allowDelegation = allowDelegation,
+            workspacePath = chatEntity.workspace,
+            workspaceEnv = chatEntity.workspaceEnv,
+            askWritesOnlyReadExempt = apiPreferences.isSubagentAskWritesOnlyReadExempt(),
+        )
     }
 
-    suspend fun refreshReadOnlyFlag(chatId: String): Boolean {
-        val flag = repository.getSubagent(chatId)?.readOnlyTools == true
-        readOnlyFlagCache[chatId] = flag
-        return flag
+    /**
+     * 评估托管子智能体是否有权执行目标工具（含能力档位 + 工作区路径沙箱）；
+     * 返回 null 表示放行，非空文本为结构化拒绝原因。
+     */
+    suspend fun evaluateToolAccess(chatId: String?, toolName: String): String? =
+        evaluateToolAccess(chatId, AITool(toolName, emptyList()))
+
+    suspend fun evaluateToolAccess(chatId: String?, tool: AITool): String? {
+        // 取消回执由服务异步处理，预算已经触发时不能再受理工具调用。
+        if (chatId != null) guardFor(chatId)?.trip?.let { return it.message }
+        val policy = getEffectivePolicy(chatId) ?: return null
+        return evaluateToolAccess(policy, tool)
     }
+
+    private fun evaluateToolAccess(policy: SubagentEffectivePolicy, tool: AITool): String? {
+        val name = tool.name.trim()
+        if (name in policy.deniedTools) {
+            return "Tool '$name' is explicitly denied for this subagent."
+        }
+        if (policy.allowedTools.isNotEmpty() && name !in policy.allowedTools) {
+            return "Tool '$name' is not in this subagent's allowed_tools list."
+        }
+        val profileAllowed = SubagentToolCatalog.isAllowedByProfile(
+            toolName = name,
+            profile = policy.profile,
+            allowDelegation = policy.allowDelegation,
+        )
+        if (!profileAllowed) {
+            return when {
+                name in SubagentToolCatalog.ORCHESTRATION_TOOLS && !policy.allowDelegation ->
+                    "Subagent delegation is disabled for this worker (allow_delegation=false); complete the task directly without spawning children."
+                policy.profile == SubagentPermissionProfile.NO_TOOLS ->
+                    "This subagent is running in pure-reasoning (no_tools) mode; tool '$name' is not permitted."
+                policy.profile == SubagentPermissionProfile.READ_ONLY ->
+                    "This subagent is restricted to read-only tools; '$name' is not permitted."
+                else ->
+                    "This subagent is limited to workspace_write tools; '$name' requires full permissions."
+            }
+        }
+        return WorkspacePathSandboxGuard.validateToolPaths(
+            profile = policy.profile,
+            workspacePath = policy.workspacePath,
+            workspaceEnv = policy.workspaceEnv,
+            resolveLinux = { localFiles.resolveManagedContentPath(it, "linux") },
+            tool = tool,
+        )
+    }
+
+    /**
+     * 评估子智能体的审批免审覆盖策略（仅在 ToolPermissionSystem 命中 ASK 时查询）。
+     * 严格遵守权限单调性：LLM 传入的 `auto_allow` 绝不可突破全局 `ASK` 或 `FORBID`。
+     */
+    suspend fun evaluateApprovalOverride(chatId: String?, tool: AITool): Boolean? {
+        val policy = getEffectivePolicy(chatId) ?: return null
+        if (evaluateToolAccess(policy, tool) != null) return false
+        return when (policy.approvalMode) {
+            SubagentApprovalMode.AUTO_ALLOW -> null
+            SubagentApprovalMode.ASK_WRITES_ONLY ->
+                if (policy.askWritesOnlyReadExempt &&
+                    tool.name.trim() in SubagentToolCatalog.READ_ONLY_LOCAL_TOOLS
+                ) {
+                    true
+                } else {
+                    null
+                }
+            SubagentApprovalMode.INHERIT -> null
+        }
+    }
+
+    /** 记录子智能体模型步骤消耗，触发步数/Token/超时上限时立即中止该子回合。 */
+    fun recordSubagentModelStep(chatId: String?, stepInputTokens: Long, stepOutputTokens: Long): SubagentGuardrailTrip? {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return null
+        val guardrail = guardFor(cid) ?: return null
+        val trip = guardrail.recordModelStep(stepInputTokens, stepOutputTokens) ?: return null
+        tripSubagentGuardrail(cid, guardrail, trip)
+        return trip
+    }
+
+    /** 记录子智能体工具执行结果，检测连续相同失败或权限对抗绕过。 */
+    fun recordSubagentToolOutcome(chatId: String?, tool: AITool, success: Boolean, errorText: String?): SubagentGuardrailTrip? {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return null
+        val guardrail = guardFor(cid) ?: return null
+        val trip = guardrail.recordToolOutcome(tool, success, errorText) ?: return null
+        tripSubagentGuardrail(cid, guardrail, trip)
+        return trip
+    }
+
+    private fun tripSubagentGuardrail(chatId: String, guard: SubagentTurnGuardrailState, trip: SubagentGuardrailTrip) {
+        // 只取消持有此预算的回合，迟到的监控回调不能影响新回执。
+        val slot = runningSlots[chatId]
+        if (slot != null && slot.guardrail === guard) {
+            slot.job.cancel(CancellationException("Guardrail tripped: ${trip.stopReason}"))
+        } else {
+            val external = externalTurns[chatId] ?: return
+            if (external.guardrail === guard) mainCore().cancelMessage(chatId, external.receipt.turnId)
+        }
+    }
+
+    private fun CoroutineScope.watchTurn(chatId: String, guard: SubagentTurnGuardrailState) = launch {
+        val timeout = guard.policy.maxWallClockMsPerTurn
+        if (timeout <= 0) return@launch
+        while (isActive) {
+            delay((timeout - guard.activeElapsedMs()).coerceIn(1L, 1000L))
+            val trip = guard.checkTimeout() ?: continue
+            tripSubagentGuardrail(chatId, guard, trip)
+            break
+        }
+    }
+
+    suspend fun updateSubagentPermission(
+        childChatId: String,
+        permissionProfile: SubagentPermissionProfile,
+        approvalMode: SubagentApprovalMode? = null,
+    ): Boolean {
+        val existing = repository.getSubagent(childChatId) ?: return false
+        val updated = repository.updatePermissionPolicy(
+            childChatId = childChatId,
+            permissionProfile = permissionProfile,
+            approvalMode = approvalMode,
+        )
+        if (updated) {
+            val resolvedApproval = approvalMode ?: existing.effectiveApprovalMode
+            appendOrchestrationAudit(
+                chatId = existing.rootChatId,
+                eventType = "SUBAGENT_PERMISSION_UPDATED",
+                actor = "USER",
+                summary = "已调整子智能体「${existing.taskLabel}」权限：${permissionProfile.wire} / ${resolvedApproval.wire}",
+                sourceChatId = childChatId,
+                payloadJson = JSONObject().apply {
+                    put("subagent_id", childChatId)
+                    put("task", existing.taskLabel)
+                    put("permission_profile", permissionProfile.wire)
+                    put("approval_mode", resolvedApproval.wire)
+                },
+            )
+        }
+        return updated
+    }
+
+    private suspend fun appendOrchestrationAudit(
+        chatId: String,
+        eventType: String,
+        actor: String,
+        summary: String,
+        sourceChatId: String? = null,
+        sourceEventId: String? = null,
+        terminalState: String? = null,
+        payloadJson: JSONObject? = null,
+        reportMarkdown: String? = null,
+    ): String? = runCatching {
+        val payloads = buildList {
+            if (payloadJson != null) {
+                add(
+                    ConversationAuditPayloadInput.text(
+                        label = "subagent_event",
+                        role = "metadata",
+                        value = payloadJson.toString(),
+                        mediaType = "application/json",
+                    )
+                )
+            }
+            if (!reportMarkdown.isNullOrBlank()) {
+                add(
+                    ConversationAuditPayloadInput.text(
+                        label = "report",
+                        role = "assistant",
+                        value = reportMarkdown.take(MAX_RETURN_OUTPUT_CHARS),
+                        mediaType = "text/markdown",
+                    )
+                )
+            }
+        }
+        ConversationAuditRepository.from(appContext).appendEvent(
+            ConversationAuditEventRequest(
+                chatId = chatId,
+                category = "SESSION",
+                eventType = eventType,
+                actor = actor,
+                summary = com.kiyori.data.audit.ConversationAuditRedactor.redactText(summary).value,
+                sourceChatId = sourceChatId,
+                sourceEventId = sourceEventId,
+                terminalState = terminalState,
+                payloads = payloads,
+            )
+        ).eventId
+    }.getOrNull()
 
     fun isManagedBackgroundSubagent(chatId: String?): Boolean {
         val cid = chatId?.takeIf { it.isNotBlank() } ?: return false
@@ -360,43 +585,47 @@ class SubagentRuntimeCoordinator internal constructor(
 
     // 状态流只提示有新回合。终态和正文必须来自同一份回执，避免快速续发时读到下一条消息。
     private fun monitorExternalTurn(core: ChatServiceCore, chatId: String) {
-        val receipt = synchronized(ownershipLock) {
+        val turn = synchronized(ownershipLock) {
             if (runningSlots.containsKey(chatId) || externalTurns.containsKey(chatId)) return
             val active = core.getActiveTurnReceipt(chatId) ?: return
-            externalTurns[chatId] = active
-            active
+            ExternalTurn(active).also { externalTurns[chatId] = it }
         }
+        val receipt = turn.receipt
         coordinatorScope.launch {
             val startedAt = System.currentTimeMillis()
             try {
-                if (repository.markTurnStarted(chatId, startedAt) != 1) {
+                val previous = repository.claimTurn(chatId, startedAt)
+                if (previous == null) {
                     // 普通对话也会发状态通知，同一回合只查一次谱系。
                     receipt.terminalStateDeferred.await()
                     return@launch
                 }
+                if (previous.runStatus.isTerminal && previous.subagentMode == SubagentMode.ONE_SHOT) {
+                    appendOrchestrationAudit(
+                        chatId = chatId, eventType = "SUBAGENT_PROMOTED_ON_USER_REPLY", actor = "USER",
+                        summary = "用户直接续聊，子智能体自动转为可续聊模式",
+                        sourceChatId = previous.parentChatId,
+                    )
+                }
                 updateLivePhase(chatId, SubagentLivePhase.RUNNING)
-                val terminal = receipt.terminalStateDeferred.await()
-                val message = receipt.finalAssistantMessageDeferred.await()
-                val status = when (terminal) {
-                    is InputProcessingState.Completed -> SubagentRunStatus.COMPLETED
-                    is InputProcessingState.Error -> SubagentRunStatus.FAILED
-                    else -> SubagentRunStatus.CANCELLED
+                val guard = SubagentTurnGuardrailState(turnBudget())
+                turn.guardrail = guard
+                val watchdog = watchTurn(chatId, guard)
+                val terminal = try {
+                    receipt.terminalStateDeferred.await()
+                } finally {
+                    watchdog.cancel()
                 }
                 cancelApprovalsForChat(chatId)
-                repository.markTurnFinished(
-                    childChatId = chatId,
-                    status = status,
-                    startedAt = startedAt,
-                    summary = buildConciseSummary(extractVisibleSubagentAnswer(message?.content.orEmpty())),
-                    error = (terminal as? InputProcessingState.Error)?.message,
-                )
+                settleTurnOutcome(chatId, terminal, receipt.finalAssistantMessageDeferred.await(), startedAt,
+                    guard.trip, guard.stepsExecuted.get())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 KiyoriLogger.e(TAG, "Failed to track external subagent turn", error)
             } finally {
                 synchronized(ownershipLock) {
-                    if (externalTurns.remove(chatId, receipt)) updateLivePhase(chatId, SubagentLivePhase.IDLE)
+                    if (externalTurns.remove(chatId, turn)) updateLivePhase(chatId, SubagentLivePhase.IDLE)
                 }
                 // 写入旧回合期间状态流可能已经通知了新回合。
                 if (core.getActiveTurnReceipt(chatId) !== receipt) monitorExternalTurn(core, chatId)
@@ -428,6 +657,8 @@ class SubagentRuntimeCoordinator internal constructor(
         val deferred = CompletableDeferred<SubagentApprovalDecision>()
         approvalEntries[requestId] = ApprovalEntry(pending, deferred)
         publishApprovals()
+        val guardrail = guardFor(childChatId)
+        guardrail?.onPauseForApproval()
         return try {
             if (repository.markAwaitingApproval(childChatId, startedAt, "${tool.name}: $operationDescription") != 1) {
                 return SubagentApprovalDecision.DENY
@@ -438,6 +669,7 @@ class SubagentRuntimeCoordinator internal constructor(
             } ?: SubagentApprovalDecision.DENY
         } finally {
             withContext(NonCancellable) {
+                guardrail?.onResumeFromApproval()
                 approvalEntries.remove(requestId)
                 deferred.complete(SubagentApprovalDecision.DENY)
                 publishApprovals()
@@ -458,6 +690,23 @@ class SubagentRuntimeCoordinator internal constructor(
         val entry = approvalEntries.remove(requestId) ?: return false
         publishApprovals()
         entry.decision.complete(result)
+        coordinatorScope.launch {
+            appendOrchestrationAudit(
+                chatId = entry.pending.rootChatId,
+                eventType = "SUBAGENT_APPROVAL_RESOLVED",
+                actor = "USER",
+                summary = "子智能体「${entry.pending.taskLabel}」工具审批：${entry.pending.tool.name} → ${result.name}",
+                sourceChatId = entry.pending.childChatId,
+                terminalState = if (result == SubagentApprovalDecision.DENY) "REJECTED" else "COMPLETED",
+                payloadJson = JSONObject().apply {
+                    put("subagent_id", entry.pending.childChatId)
+                    put("task", entry.pending.taskLabel)
+                    put("tool", entry.pending.tool.name)
+                    put("operation", entry.pending.operationDescription)
+                    put("decision", result.name.lowercase())
+                },
+            )
+        }
         return true
     }
 
@@ -561,6 +810,13 @@ class SubagentRuntimeCoordinator internal constructor(
         agentName: String? = null,
         requestedModelId: String? = null,
         readOnlyTools: Boolean = false,
+        requestedPermissionProfile: SubagentPermissionProfile? = null,
+        requestedApprovalMode: SubagentApprovalMode? = null,
+        allowedTools: List<String>? = null,
+        deniedTools: List<String>? = null,
+        allowDelegation: Boolean = false,
+        requestedMaxSteps: Int? = null,
+        requestedMaxTokens: Long? = null,
         contextBrief: String? = null,
     ): JSONObject {
         val cleanTask = taskLabel.trim()
@@ -569,7 +825,12 @@ class SubagentRuntimeCoordinator internal constructor(
         require(cleanPrompt.isNotEmpty()) { "prompt is required" }
         requireModeEnabled(parentChatId)
 
-        val parentRecord = repository.getSubagent(parentChatId)
+        val parentRecord = repository.getEffectiveSession(parentChatId)
+        if (parentRecord != null) {
+            val name = if (spawnType == SubagentSpawnType.FORK) SubagentToolNames.FORK else SubagentToolNames.SPAWN
+            val denial = evaluateToolAccess(parentChatId, name)
+            check(denial == null) { denial.orEmpty() }
+        }
         val parentDepth = parentRecord?.depth ?: 0
         val nextDepth = parentDepth + 1
         val maxDepth = apiPreferences.getSubagentMaxDepth()
@@ -579,7 +840,65 @@ class SubagentRuntimeCoordinator internal constructor(
             )
         }
         val rootChatId = parentRecord?.rootChatId ?: parentChatId
-        val effectiveReadOnly = readOnlyTools || (parentRecord?.readOnlyTools == true)
+        val parentChatEntity = checkNotNull(repository.getChat(parentChatId))
+        val toolsEnabled = apiPreferences.enableToolsFlow.first()
+        val defaultProfile = SubagentPermissionProfile.parse(
+            runCatching { apiPreferences.getSubagentDefaultPermissionProfile() }.getOrNull()
+        )
+        val defaultApproval = SubagentApprovalMode.parse(
+            runCatching { apiPreferences.getSubagentDefaultApprovalMode() }.getOrNull()
+        )
+        var effectiveProfile = requestedPermissionProfile ?: defaultProfile
+        if (readOnlyTools) {
+            effectiveProfile = effectiveProfile.intersect(SubagentPermissionProfile.READ_ONLY)
+        }
+        // 计划模式下派发的子智能体权限上限自动钳位至 read_only
+        if (parentChatEntity.planModeEnabled == true) {
+            effectiveProfile = effectiveProfile.intersect(SubagentPermissionProfile.READ_ONLY)
+        }
+        if (parentRecord != null) {
+            effectiveProfile = effectiveProfile.intersect(parentRecord.effectivePermissionProfile)
+        }
+        if (!toolsEnabled) {
+            effectiveProfile = SubagentPermissionProfile.NO_TOOLS
+        }
+        // 1A：未绑定工作区时派发 workspace_write 子智能体直接拒绝，防止越界写外部存储
+        if (effectiveProfile == SubagentPermissionProfile.WORKSPACE_WRITE &&
+            parentChatEntity.workspace.isNullOrBlank()
+        ) {
+            return JSONObject().apply {
+                put("status", SubagentRunStatus.FAILED.wire)
+                put("task", cleanTask)
+                put("permission_profile", effectiveProfile.wire)
+                put("consumed_steps", 0)
+                put("stop_reason", "missing_workspace")
+                put("missing_capability", JSONArray(listOf("bound_workspace")))
+                put("error", "missing_workspace: workspace_write requires a bound workspace directory on the parent conversation. Bind a workspace first or use read_only / no_tools.")
+            }
+        }
+        var effectiveApproval = requestedApprovalMode ?: defaultApproval
+        if (parentRecord != null) {
+            effectiveApproval = effectiveApproval.restrictWith(parentRecord.effectiveApprovalMode)
+        }
+        val budgetPolicy = turnBudget(requestedMaxSteps, requestedMaxTokens)
+        val mergedAllowed = buildList {
+            val parentAllowed = parentRecord?.parsedAllowedTools.orEmpty()
+            val reqAllowed = allowedTools?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            when {
+                parentAllowed.isNotEmpty() && reqAllowed.isNotEmpty() -> {
+                    addAll(reqAllowed.filter { it in parentAllowed })
+                    // 不能把没有共同工具的白名单序列化为不受限制的 null。
+                    if (isEmpty()) effectiveProfile = SubagentPermissionProfile.NO_TOOLS
+                }
+                parentAllowed.isNotEmpty() -> addAll(parentAllowed)
+                reqAllowed.isNotEmpty() -> addAll(reqAllowed)
+            }
+        }
+        val mergedDenied = (parentRecord?.parsedDeniedTools.orEmpty() + deniedTools.orEmpty().map { it.trim() })
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val allowedJson = serializeToolNameListJson(mergedAllowed)
+        val deniedJson = serializeToolNameListJson(mergedDenied)
 
         val (assignedConfigId, assignedModelIndex, assignedModelLabel) = resolveAssignedModel(requestedModelId)
 
@@ -590,6 +909,24 @@ class SubagentRuntimeCoordinator internal constructor(
             ForkedHistorySnapshot(emptyList(), null)
         }
 
+        val spawnEventId = appendOrchestrationAudit(
+            chatId = parentChatId,
+            eventType = if (spawnType == SubagentSpawnType.FORK) "SUBAGENT_FORKED" else "SUBAGENT_SPAWNED",
+            actor = "ASSISTANT",
+            summary = "委派子智能体：$cleanTask (${effectiveProfile.wire})",
+            payloadJson = JSONObject().apply {
+                put("task", cleanTask)
+                agentName?.let { put("name", it) }
+                put("mode", mode.wire)
+                put("spawn_type", spawnType.wire)
+                put("permission_profile", effectiveProfile.wire)
+                put("approval_mode", effectiveApproval.wire)
+                put("wait", wait)
+                assignedModelLabel?.let { put("model", it) }
+            },
+            reportMarkdown = cleanPrompt,
+        )
+
         val session = chatHistoryManager.createSubagentChat(
             parentChatId = parentChatId,
             rootChatId = rootChatId,
@@ -598,14 +935,24 @@ class SubagentRuntimeCoordinator internal constructor(
             agentName = agentName,
             mode = mode,
             spawnType = spawnType,
-            readOnlyTools = effectiveReadOnly,
+            readOnlyTools = effectiveProfile.isReadOnlyOrLower,
+            permissionProfile = effectiveProfile,
+            approvalMode = effectiveApproval,
+            allowedToolsJson = allowedJson,
+            deniedToolsJson = deniedJson,
             assignedModelConfigId = assignedConfigId ?: parentRecord?.assignedModelConfigId,
             assignedModelIndex = assignedModelIndex ?: parentRecord?.assignedModelIndex,
             assignedModelLabel = assignedModelLabel ?: parentRecord?.assignedModelLabel,
+            allowDelegation = allowDelegation && apiPreferences.isSubagentAllowNestedDelegation() &&
+                nextDepth < maxDepth && effectiveProfile != SubagentPermissionProfile.NO_TOOLS,
             forkMessages = forkSnapshot.messages,
             forkFromMessageTimestamp = forkSnapshot.forkFromMessageTimestamp,
+            sourceEventId = spawnEventId,
         )
-        readOnlyFlagCache[session.childChatId] = effectiveReadOnly
+        KiyoriLogger.i(
+            TAG,
+            "[root=${rootChatId.take(8)} child=${session.childChatId.take(8)}] spawned task='$cleanTask' profile=${effectiveProfile.wire} approval=${effectiveApproval.wire} wait=$wait",
+        )
 
         val effectivePrompt = if (spawnType == SubagentSpawnType.FORK && !contextBrief.isNullOrBlank()) {
             "[Parent Context Brief]\n${contextBrief.trim()}\n\n[Task Instruction]\n$cleanPrompt"
@@ -615,10 +962,10 @@ class SubagentRuntimeCoordinator internal constructor(
 
         return if (wait) {
             withNestedWaitPermitYield(parentChatId) {
-                dispatchTurnForSubagent(session = session, prompt = effectivePrompt, wait = true)
+                dispatchTurnForSubagent(session = session, prompt = effectivePrompt, wait = true, budgetPolicy = budgetPolicy)
             }
         } else {
-            dispatchTurnForSubagent(session = session, prompt = effectivePrompt, wait = false)
+            dispatchTurnForSubagent(session = session, prompt = effectivePrompt, wait = false, budgetPolicy = budgetPolicy)
         }
     }
 
@@ -636,9 +983,7 @@ class SubagentRuntimeCoordinator internal constructor(
             val session = repository.getSubagent(subagentId)
                 ?: throw IllegalArgumentException("Subagent not found: $subagentId")
             require(session.parentChatId == callerChatId) { "Subagent is not a direct child of this conversation." }
-            check(session.subagentMode == SubagentMode.CONTINUABLE) {
-                "Subagent $subagentId is one_shot and cannot receive follow-up messages."
-            }
+            // 只有成功取得回合时才由 markTurnStarted 原子升级，拒绝繁忙请求不能改变模式。
             return session
         }
         var session = validatedSession()
@@ -663,6 +1008,19 @@ class SubagentRuntimeCoordinator internal constructor(
             session = validatedSession()
             inspectBusyReason(subagentId, core)?.let { throw busy(session, it) }
         }
+        appendOrchestrationAudit(
+            chatId = callerChatId,
+            eventType = "SUBAGENT_MESSAGED",
+            actor = "ASSISTANT",
+            summary = "向子智能体「${session.taskLabel}」发送续聊指令",
+            sourceChatId = subagentId,
+            payloadJson = JSONObject().apply {
+                put("subagent_id", subagentId)
+                put("task", session.taskLabel)
+                put("wait", wait)
+            },
+            reportMarkdown = cleanPrompt,
+        )
         return if (wait) {
             withNestedWaitPermitYield(callerChatId) {
                 dispatchTurnForSubagent(session, cleanPrompt, wait = true)
@@ -682,14 +1040,35 @@ class SubagentRuntimeCoordinator internal constructor(
             "Subagent ${session.childChatId} is busy (${reason.wire}). Wait for it to settle before sending.",
         )
 
+    private suspend fun turnBudget(steps: Int? = null, tokens: Long? = null): SubagentBudgetPolicy {
+        val maxSteps = apiPreferences.getSubagentMaxStepsPerTurn()
+        val maxTokens = apiPreferences.getSubagentMaxTokensPerTurn().toLong()
+        return SubagentBudgetPolicy(
+            maxStepsPerTurn = steps?.coerceIn(1, maxSteps) ?: maxSteps,
+            maxTotalTokensPerTurn = if (tokens != null && tokens > 0) {
+                if (maxTokens > 0) minOf(tokens, maxTokens) else tokens
+            } else maxTokens,
+            maxWallClockMsPerTurn = apiPreferences.getSubagentTimeoutSecondsPerTurn() * 1000L,
+            loopBreakerEnabled = apiPreferences.isSubagentLoopBreakerEnabled(),
+        )
+    }
+
+    internal fun pauseForForegroundApproval(chatId: String): (() -> Unit)? {
+        val guardrail = guardFor(chatId) ?: return null
+        guardrail.onPauseForApproval()
+        return { guardrail.onResumeFromApproval() }
+    }
+
     private suspend fun dispatchTurnForSubagent(
         session: SubagentSessionEntity,
         prompt: String,
         wait: Boolean,
+        budgetPolicy: SubagentBudgetPolicy? = null,
     ): JSONObject {
         val childChatId = session.childChatId
         val core = mainCore()
         val slot = ExecutionSlot()
+        val budget = budgetPolicy ?: turnBudget()
         // 进入 try 后才允许外部看见 Job。LAZY Job 在 start 之前被取消时不会进入 finally。
         val job = coordinatorScope.launch(start = CoroutineStart.UNDISPATCHED) {
             slot.job = coroutineContext.job
@@ -723,31 +1102,40 @@ class SubagentRuntimeCoordinator internal constructor(
                 }
                 currentCoroutineContext().ensureActive()
                 updateLivePhase(childChatId, SubagentLivePhase.RUNNING)
-                val (configId, modelIndex) = resolveDispatchModelOverride(session)
-                val receipt = awaitSubagentReceipt(
-                    submit = {
-                        requireModeEnabled(session.parentChatId)
-                        core.submitUserMessage(
-                            promptFunctionType = PromptFunctionType.CHAT,
-                            chatIdOverride = childChatId,
-                            messageTextOverride = prompt,
-                            chatModelConfigIdOverride = configId,
-                            chatModelIndexOverride = modelIndex,
-                            allowBackgroundSummary = true,
-                        )
-                    },
-                    onAccepted = { slot.receipt = it },
-                )
-                receipt.terminalStateDeferred.await()
+                // 取得许可后才起算。监控随本次提交退出，不能在失败或取消后中断同一对话的新回合。
+                val guardrail = SubagentTurnGuardrailState(budget)
+                slot.guardrail = guardrail
+                val watchdog = watchTurn(childChatId, guardrail)
+                try {
+                    val (configId, modelIndex) = resolveDispatchModelOverride(session)
+                    val receipt = awaitSubagentReceipt(
+                        submit = {
+                            requireModeEnabled(session.parentChatId)
+                            core.submitUserMessage(
+                                promptFunctionType = PromptFunctionType.CHAT,
+                                chatIdOverride = childChatId,
+                                messageTextOverride = prompt,
+                                chatModelConfigIdOverride = configId,
+                                chatModelIndexOverride = modelIndex,
+                                allowBackgroundSummary = true,
+                            )
+                        },
+                        onAccepted = { slot.receipt = it },
+                    )
+                    receipt.terminalStateDeferred.await()
+                } finally {
+                    watchdog.cancel()
+                }
             } catch (error: Throwable) {
                 failure = error
                 if (error !is CancellationException) KiyoriLogger.e(TAG, "Subagent execution failed", error)
                 if (error !is Exception) throw error
             } finally {
                 withContext(NonCancellable) {
+                    val activeGuardrail = slot.guardrail
                     try {
                         if (slot.registered.isCompleted) {
-                            outcome = finishDispatch(core, childChatId, slot, failure)
+                            outcome = finishDispatch(core, childChatId, slot, failure, activeGuardrail)
                         }
                     } catch (error: Exception) {
                         failure = error
@@ -780,6 +1168,8 @@ class SubagentRuntimeCoordinator internal constructor(
             session.agentName?.let { put("name", it) }
             put("mode", session.mode)
             put("spawn_type", session.spawnType)
+            put("permission_profile", session.effectivePermissionProfile.wire)
+            put("approval_mode", session.effectiveApprovalMode.wire)
             put("status", SubagentRunStatus.RUNNING.wire)
             put("live_phase", phase.wire)
             put("background", true)
@@ -792,8 +1182,11 @@ class SubagentRuntimeCoordinator internal constructor(
         childChatId: String,
         slot: ExecutionSlot,
         failure: Throwable?,
+        guardrail: SubagentTurnGuardrailState? = null,
     ): SubagentTurnOutcome {
         cancelApprovalsForChat(childChatId)
+        val trip = guardrail?.trip
+        val stepsExecuted = guardrail?.stepsExecuted?.get() ?: 0
         val receipt = slot.receipt
         if (receipt != null) {
             if (!receipt.terminalStateDeferred.isCompleted) {
@@ -802,17 +1195,21 @@ class SubagentRuntimeCoordinator internal constructor(
             return settleTurnOutcome(
                 childChatId, receipt.terminalStateDeferred.await(),
                 receipt.finalAssistantMessageDeferred.await(), slot.startedAt,
+                trip = trip, stepsExecuted = stepsExecuted,
             )
         }
-        val cancelled = failure is CancellationException
+        val cancelled = failure is CancellationException && trip == null
         val status = if (cancelled) SubagentRunStatus.CANCELLED else SubagentRunStatus.FAILED
-        val error = if (cancelled) "Interrupted" else failure?.message?.take(300) ?: "Subagent submission failed"
+        val error = trip?.message ?: if (cancelled) "Interrupted" else failure?.message?.take(300) ?: "Subagent submission failed"
         repository.markTurnFinished(childChatId, status, slot.startedAt, error = error)
         val (input, output) = repository.getTotalUsageForChat(childChatId)
         return SubagentTurnOutcome(
             childChatId, status, summary = error, output = "", error = error,
             durationMs = (System.currentTimeMillis() - slot.startedAt).coerceAtLeast(0L),
             inputTokens = input, outputTokens = output,
+            stopReason = trip?.stopReason,
+            missingCapability = trip?.missingCapability.orEmpty(),
+            stepsExecuted = stepsExecuted,
         )
     }
 
@@ -904,16 +1301,19 @@ class SubagentRuntimeCoordinator internal constructor(
         terminalState: InputProcessingState,
         finalMessage: ChatMessage?,
         startedAt: Long,
+        trip: SubagentGuardrailTrip? = null,
+        stepsExecuted: Int = 0,
     ): SubagentTurnOutcome {
         val now = System.currentTimeMillis()
         val elapsed = (now - startedAt).coerceAtLeast(0L)
         val rawOutput = finalMessage?.content.orEmpty()
         val visibleOutput = extractVisibleSubagentAnswer(rawOutput)
         val summary = buildConciseSummary(visibleOutput)
-        val (status, errorText) = when (terminalState) {
-            is InputProcessingState.Completed -> SubagentRunStatus.COMPLETED to null
-            is InputProcessingState.Error -> SubagentRunStatus.FAILED to terminalState.message
-            is InputProcessingState.Idle -> SubagentRunStatus.CANCELLED to "Stopped before completion"
+        val (status, errorText) = when {
+            trip != null -> SubagentRunStatus.FAILED to trip.message
+            terminalState is InputProcessingState.Completed -> SubagentRunStatus.COMPLETED to null
+            terminalState is InputProcessingState.Error -> SubagentRunStatus.FAILED to terminalState.message
+            terminalState is InputProcessingState.Idle -> SubagentRunStatus.CANCELLED to "Stopped before completion"
             else -> SubagentRunStatus.FAILED to "Unexpected non-terminal receipt state"
         }
 
@@ -927,6 +1327,41 @@ class SubagentRuntimeCoordinator internal constructor(
         )
         check(settled) { "Subagent turn no longer owns this session." }
         val (inputTokens, outputTokens) = resolveChatTokenUsage(childChatId, finalMessage)
+        val record = repository.getSubagent(childChatId)
+        if (record != null) {
+            appendOrchestrationAudit(
+                chatId = record.parentChatId,
+                eventType = "SUBAGENT_SETTLED",
+                actor = "SUBAGENT",
+                summary = "子智能体「${record.taskLabel}」${when (status) {
+                    SubagentRunStatus.COMPLETED -> "已完成回报"
+                    SubagentRunStatus.FAILED -> "执行失败"
+                    else -> "已中止"
+                }}",
+                sourceChatId = childChatId,
+                terminalState = status.wire.uppercase(),
+                payloadJson = JSONObject().apply {
+                    put("subagent_id", childChatId)
+                    put("task", record.taskLabel)
+                    put("status", status.wire)
+                    put("duration_ms", elapsed)
+                    put("consumed_steps", stepsExecuted)
+                    trip?.let {
+                        put("stop_reason", it.stopReason)
+                        put("missing_capability", JSONArray(it.missingCapability))
+                    }
+                    put("input_tokens", inputTokens)
+                    put("output_tokens", outputTokens)
+                    if (summary.isNotBlank()) put("summary", summary)
+                    errorText?.let { put("error", it) }
+                },
+                reportMarkdown = visibleOutput.ifBlank { errorText },
+            )
+            KiyoriLogger.i(
+                TAG,
+                "[root=${record.rootChatId.take(8)} child=${childChatId.take(8)}] settled status=${status.wire} durationMs=$elapsed tokens=${inputTokens + outputTokens}",
+            )
+        }
 
         return SubagentTurnOutcome(
             childChatId = childChatId,
@@ -937,6 +1372,9 @@ class SubagentRuntimeCoordinator internal constructor(
             durationMs = elapsed,
             inputTokens = inputTokens,
             outputTokens = outputTokens,
+            stopReason = trip?.stopReason,
+            missingCapability = trip?.missingCapability.orEmpty(),
+            stepsExecuted = stepsExecuted,
         )
     }
 
@@ -1040,11 +1478,26 @@ class SubagentRuntimeCoordinator internal constructor(
                 if (slot != null) slot.job.join()
                 if (external != null) {
                     external.terminalStateDeferred.await()
-                    while (externalTurns[subagentId] === external) delay(25L)
+                    while (externalTurns[subagentId]?.receipt === external) delay(25L)
                 }
             }
         }
         val latest = repository.getSubagent(subagentId) ?: record
+        if (interrupted) {
+            appendOrchestrationAudit(
+                chatId = latest.parentChatId,
+                eventType = "SUBAGENT_INTERRUPTED",
+                actor = if (callerChatId == null) "USER" else "ASSISTANT",
+                summary = "已中止子智能体「${latest.taskLabel}」",
+                sourceChatId = subagentId,
+                terminalState = "CANCELLED",
+                payloadJson = JSONObject().apply {
+                    put("subagent_id", subagentId)
+                    put("task", latest.taskLabel)
+                    put("status", latest.status)
+                },
+            )
+        }
         return JSONObject().apply {
             put("subagent_id", subagentId)
             put("interrupted", interrupted)
@@ -1100,6 +1553,7 @@ class SubagentRuntimeCoordinator internal constructor(
             false
         }
         if (!modeEnabled) return ""
+        if (getEffectivePolicy(chatId)?.allowDelegation == false) return ""
         val self = try {
             repository.getSubagent(chatId)
         } catch (cancelled: CancellationException) {
@@ -1121,8 +1575,6 @@ class SubagentRuntimeCoordinator internal constructor(
             throw cancelled
         } catch (_: Exception) {
             emptyList()
-        }.filter { child ->
-            child.runStatus.isActive || child.subagentMode == SubagentMode.CONTINUABLE
         }
         if (children.isEmpty()) return ""
         val sb = StringBuilder()
@@ -1164,6 +1616,8 @@ class SubagentRuntimeCoordinator internal constructor(
             put("task", entity.taskLabel)
             put("mode", entity.mode)
             put("spawn_type", entity.spawnType)
+            put("permission_profile", entity.effectivePermissionProfile.wire)
+            put("approval_mode", entity.effectiveApprovalMode.wire)
             put("status", entity.status)
             if (livePhase != SubagentLivePhase.IDLE) {
                 put("live_phase", livePhase.wire)
@@ -1202,6 +1656,8 @@ class SubagentRuntimeCoordinator internal constructor(
         put("task", session.taskLabel)
         put("mode", session.mode)
         put("spawn_type", session.spawnType)
+        put("permission_profile", session.effectivePermissionProfile.wire)
+        put("approval_mode", session.effectiveApprovalMode.wire)
         put("status", outcome.status.wire)
         put("duration_ms", outcome.durationMs)
         session.assignedModelLabel?.let { put("model", it) }
@@ -1215,6 +1671,12 @@ class SubagentRuntimeCoordinator internal constructor(
         if (outcome.summary.isNotBlank()) put("summary", outcome.summary)
         if (outcome.output.isNotBlank()) put("output", outcome.output.take(MAX_RETURN_OUTPUT_CHARS))
         outcome.error?.let { put("error", it) }
+        outcome.stopReason?.let { put("stop_reason", it) }
+        if (outcome.missingCapability.isNotEmpty()) {
+            put("missing_capability", JSONArray(outcome.missingCapability))
+        }
+        put("consumed_steps", outcome.stepsExecuted)
+        put("total_tokens", outcome.inputTokens + outcome.outputTokens)
     }
 
     companion object {

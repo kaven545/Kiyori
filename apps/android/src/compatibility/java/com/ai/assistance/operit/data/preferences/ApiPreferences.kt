@@ -188,6 +188,14 @@ class ApiPreferences private constructor(private val context: Context) {
         val SUBAGENT_MAX_CONCURRENT = intPreferencesKey("subagent_max_concurrent")
         val SUBAGENT_MODEL_SELECTION_ENABLED = booleanPreferencesKey("subagent_model_selection_enabled")
         val SUBAGENT_ALLOWED_MODELS_JSON = stringPreferencesKey("subagent_allowed_models_json")
+        val SUBAGENT_DEFAULT_PERMISSION_PROFILE = stringPreferencesKey("subagent_default_permission_profile")
+        val SUBAGENT_DEFAULT_APPROVAL_MODE = stringPreferencesKey("subagent_default_approval_mode")
+        val SUBAGENT_ALLOW_NESTED_DELEGATION = booleanPreferencesKey("subagent_allow_nested_delegation")
+        val SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT = booleanPreferencesKey("subagent_ask_writes_only_read_exempt")
+        val SUBAGENT_MAX_STEPS_PER_TURN = intPreferencesKey("subagent_max_steps_per_turn")
+        val SUBAGENT_MAX_TOKENS_PER_TURN = intPreferencesKey("subagent_max_tokens_per_turn")
+        val SUBAGENT_TIMEOUT_SECONDS_PER_TURN = intPreferencesKey("subagent_timeout_seconds_per_turn")
+        val SUBAGENT_LOOP_BREAKER_ENABLED = booleanPreferencesKey("subagent_loop_breaker_enabled")
 
         // Key for per-tool prompt visibility
         val TOOL_PROMPT_VISIBILITY_JSON = stringPreferencesKey("tool_prompt_visibility_json")
@@ -249,6 +257,18 @@ class ApiPreferences private constructor(private val context: Context) {
         const val MAX_SUBAGENT_MAX_CONCURRENT = 6
         const val DEFAULT_SUBAGENT_MAX_CONCURRENT = 3
         const val DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED = false
+        const val DEFAULT_SUBAGENT_PERMISSION_PROFILE = "workspace_write"
+        const val DEFAULT_SUBAGENT_APPROVAL_MODE = "inherit"
+        const val DEFAULT_SUBAGENT_ALLOW_NESTED_DELEGATION = false
+        const val DEFAULT_SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT = false
+        const val MIN_SUBAGENT_MAX_STEPS = 4
+        const val MAX_SUBAGENT_MAX_STEPS = 30
+        const val DEFAULT_SUBAGENT_MAX_STEPS = 12
+        const val DEFAULT_SUBAGENT_MAX_TOKENS = 120_000
+        const val MIN_SUBAGENT_TIMEOUT_SECONDS = 30
+        const val MAX_SUBAGENT_TIMEOUT_SECONDS = 600
+        const val DEFAULT_SUBAGENT_TIMEOUT_SECONDS = 120
+        const val DEFAULT_SUBAGENT_LOOP_BREAKER_ENABLED = true
 
         // Default value for Disable Stream Output (default false, meaning stream is enabled by default)
         const val DEFAULT_DISABLE_STREAM_OUTPUT = false
@@ -1341,6 +1361,133 @@ class ApiPreferences private constructor(private val context: Context) {
 
     val subagentAllowedModelsJsonFlow: Flow<String> = context.apiDataStore.data.map { preferences ->
         preferences[SUBAGENT_ALLOWED_MODELS_JSON] ?: "[]"
+    }
+
+    val subagentDefaultPermissionProfileFlow: Flow<String> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_DEFAULT_PERMISSION_PROFILE] ?: DEFAULT_SUBAGENT_PERMISSION_PROFILE
+    }
+
+    val subagentDefaultApprovalModeFlow: Flow<String> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_DEFAULT_APPROVAL_MODE] ?: DEFAULT_SUBAGENT_APPROVAL_MODE
+    }
+
+    suspend fun getSubagentDefaultPermissionProfile(): String {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_DEFAULT_PERMISSION_PROFILE] ?: DEFAULT_SUBAGENT_PERMISSION_PROFILE
+    }
+
+    suspend fun saveSubagentDefaultPermissionProfile(profileWire: String) {
+        val normalized = com.kiyori.data.agent.SubagentPermissionProfile.parse(profileWire).wire
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_DEFAULT_PERMISSION_PROFILE] = normalized
+        }
+    }
+
+    suspend fun getSubagentDefaultApprovalMode(): String {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_DEFAULT_APPROVAL_MODE] ?: DEFAULT_SUBAGENT_APPROVAL_MODE
+    }
+
+    suspend fun saveSubagentDefaultApprovalMode(approvalWire: String) {
+        val normalized = com.kiyori.data.agent.SubagentApprovalMode.parse(approvalWire).wire
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_DEFAULT_APPROVAL_MODE] = normalized
+        }
+    }
+
+    val subagentAllowNestedDelegationFlow: Flow<Boolean> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_ALLOW_NESTED_DELEGATION] ?: DEFAULT_SUBAGENT_ALLOW_NESTED_DELEGATION
+    }
+
+    suspend fun isSubagentAllowNestedDelegation(): Boolean {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_ALLOW_NESTED_DELEGATION] ?: DEFAULT_SUBAGENT_ALLOW_NESTED_DELEGATION
+    }
+
+    suspend fun saveSubagentAllowNestedDelegation(enabled: Boolean) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_ALLOW_NESTED_DELEGATION] = enabled
+        }
+    }
+
+    val subagentAskWritesOnlyReadExemptFlow: Flow<Boolean> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT] ?: DEFAULT_SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT
+    }
+
+    suspend fun isSubagentAskWritesOnlyReadExempt(): Boolean {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT] ?: DEFAULT_SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT
+    }
+
+    suspend fun saveSubagentAskWritesOnlyReadExempt(enabled: Boolean) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT] = enabled
+        }
+    }
+
+    val subagentMaxStepsPerTurnFlow: Flow<Int> = context.apiDataStore.data.map { preferences ->
+        (preferences[SUBAGENT_MAX_STEPS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_STEPS)
+            .coerceIn(MIN_SUBAGENT_MAX_STEPS, MAX_SUBAGENT_MAX_STEPS)
+    }
+
+    suspend fun getSubagentMaxStepsPerTurn(): Int {
+        val preferences = context.apiDataStore.data.first()
+        return (preferences[SUBAGENT_MAX_STEPS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_STEPS)
+            .coerceIn(MIN_SUBAGENT_MAX_STEPS, MAX_SUBAGENT_MAX_STEPS)
+    }
+
+    suspend fun saveSubagentMaxStepsPerTurn(steps: Int) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_MAX_STEPS_PER_TURN] = steps.coerceIn(MIN_SUBAGENT_MAX_STEPS, MAX_SUBAGENT_MAX_STEPS)
+        }
+    }
+
+    val subagentMaxTokensPerTurnFlow: Flow<Int> = context.apiDataStore.data.map { preferences ->
+        (preferences[SUBAGENT_MAX_TOKENS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_TOKENS).coerceAtLeast(0)
+    }
+
+    suspend fun getSubagentMaxTokensPerTurn(): Int {
+        val preferences = context.apiDataStore.data.first()
+        return (preferences[SUBAGENT_MAX_TOKENS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_TOKENS).coerceAtLeast(0)
+    }
+
+    suspend fun saveSubagentMaxTokensPerTurn(tokens: Int) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_MAX_TOKENS_PER_TURN] = tokens.coerceAtLeast(0)
+        }
+    }
+
+    val subagentTimeoutSecondsPerTurnFlow: Flow<Int> = context.apiDataStore.data.map { preferences ->
+        (preferences[SUBAGENT_TIMEOUT_SECONDS_PER_TURN] ?: DEFAULT_SUBAGENT_TIMEOUT_SECONDS)
+            .coerceIn(MIN_SUBAGENT_TIMEOUT_SECONDS, MAX_SUBAGENT_TIMEOUT_SECONDS)
+    }
+
+    suspend fun getSubagentTimeoutSecondsPerTurn(): Int {
+        val preferences = context.apiDataStore.data.first()
+        return (preferences[SUBAGENT_TIMEOUT_SECONDS_PER_TURN] ?: DEFAULT_SUBAGENT_TIMEOUT_SECONDS)
+            .coerceIn(MIN_SUBAGENT_TIMEOUT_SECONDS, MAX_SUBAGENT_TIMEOUT_SECONDS)
+    }
+
+    suspend fun saveSubagentTimeoutSecondsPerTurn(seconds: Int) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_TIMEOUT_SECONDS_PER_TURN] =
+                seconds.coerceIn(MIN_SUBAGENT_TIMEOUT_SECONDS, MAX_SUBAGENT_TIMEOUT_SECONDS)
+        }
+    }
+
+    val subagentLoopBreakerEnabledFlow: Flow<Boolean> = context.apiDataStore.data.map { preferences ->
+        preferences[SUBAGENT_LOOP_BREAKER_ENABLED] ?: DEFAULT_SUBAGENT_LOOP_BREAKER_ENABLED
+    }
+
+    suspend fun isSubagentLoopBreakerEnabled(): Boolean {
+        val preferences = context.apiDataStore.data.first()
+        return preferences[SUBAGENT_LOOP_BREAKER_ENABLED] ?: DEFAULT_SUBAGENT_LOOP_BREAKER_ENABLED
+    }
+
+    suspend fun saveSubagentLoopBreakerEnabled(enabled: Boolean) {
+        context.apiDataStore.edit { preferences ->
+            preferences[SUBAGENT_LOOP_BREAKER_ENABLED] = enabled
+        }
     }
 
     suspend fun getLastSubagentModeEnabled(): Boolean {

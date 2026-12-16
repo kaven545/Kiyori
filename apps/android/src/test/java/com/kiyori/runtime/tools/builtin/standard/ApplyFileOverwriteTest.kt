@@ -7,6 +7,8 @@ import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
+import com.kiyori.data.agent.SubagentPermissionProfile
+import com.kiyori.runtime.extensions.plugins.subagent.WorkspacePathSandboxGuard
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -37,6 +39,22 @@ class ApplyFileOverwriteTest {
 
     private fun tool(type: String, content: String) = AITool("apply_file", listOf(
         ToolParameter("path", "/file.txt"), ToolParameter("type", type), ToolParameter("new", content)))
+
+    @Test fun workspaceCreateFileWritesOnceAndOutOfBoundsNeverReachesWriter() = runBlocking {
+        val files = Files().apply { exists = false }
+        suspend fun attempt(path: String): String? {
+            val request = AITool("create_file", listOf(ToolParameter("path", path), ToolParameter("new", "hello")))
+            val denial = WorkspacePathSandboxGuard.validateToolPaths(
+                SubagentPermissionProfile.WORKSPACE_WRITE, "/sdcard/project", request,
+            )
+            if (denial == null) assertTrue(files.createFile(request).success)
+            return denial
+        }
+        assertNull(attempt("/storage/emulated/0/project/note.txt"))
+        assertEquals("hello", files.content)
+        assertTrue(attempt("/sdcard/project/../outside.txt").orEmpty().startsWith("sandbox_violation:"))
+        assertEquals(1, files.writes)
+    }
 
     @Test fun overwriteExistingAndEmptyContentNeverRequireDelete() = runBlocking {
         val files = Files()

@@ -6,6 +6,30 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-12-16 子智能体 Phase 1–3 收尾
+
+- 从主仓 `e0c1b2723`、终端 `64b0c5b` 和已存在的修改起步。检查工具权限、工作区路径、委派、预算停止、账本清理与编队交互。终端独立交付，父仓固定 gitlink，回滚按相反顺序反向提交。
+- 先执行 `:app:testDebugUnitTest` 子智能体与相关回归，验证 Room、审批、T4 分支与卡片，再串行构建并核验 Debug 实包。按本轮要求跳过 Lint，不改版本、不发布。设备与真实服务单列证据。
+
+- 2026-12-17 修正设置常量、工具目录和测试时钟，统一真实目标、环境及多路径判定。按回执约束监控，续聊读取当前预算，工具结果按序触发熔断。补齐消息删除事务与结构化失败卡片解析。
+- 首轮编译发现 3 个无效常量。第二轮 91 项中，新增的消息删除与失败卡片断言各失败一次。主代码与测试编译期间有交叉修改，需用固定输入重验。
+
+- 2026-12-17 固定输入后 `:app:compileDebugKotlin` 与 `:app:testDebugUnitTest` 通过。主应用 22 类 151 项，含上述两项、子智能体、工具代理与调度、生成速度、用量、文件写入、审计、Room、详情、计划模式、滚动手柄和浏览器。终端以 `KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04` 执行 `:terminal:testDebugUnitTest --rerun :terminal:assembleDebug`，23 类 101 项通过。两端均无失败或跳过。终端 `main` 已推送 `0150ad6`。
+- 八组 `strings_subagent.xml` 各 67 个键，唯一性、非空与占位符一致。内存 SQLite 校验通过完整迁移的备份探测语句，缺少任一新增权限列或步骤表时均拒绝。Robolectric 覆盖消息按条、截断和清空的跨对话隔离，T4 覆盖未绑定拒绝、执行型成员默认不委派、工作区内 `create_file` 单次写入和越界拦截（真实工具逻辑、替身写入器），以及预算和熔断分支。
+- 串行执行 `:app:assembleDebug --no-daemon --console=plain`，经 `check_android_mode.py` 与 `audit_android.py` 核验 native 单启动入口、`com.kiyori / 0.1.0 / 1 / arm64-v8a`、V2 证书及 90 个原生库的 16 KiB 对齐。APK 575112273 字节，SHA-256 为 `0766dfbc015890de59ce87fd38215e9096aab50285d39d333928e5354f6977cc`。
+- 本轮未运行 Lint。ADB 未发现已连接设备，未安装或启动应用。真机 T4、整库覆盖升级、真实模型与审批交互、小屏大字及多语言视觉验收为 `verification_pending`。
+
+## 2026-12-16 编队与步骤账本验证
+
+- 从 `main` / `e0c1b2723` 和工作区既有 27 个文件起步，保留原修改，回滚仅反向应用本轮增量。起始范围为子智能体、审计并发、Room 34 和详情统计，不安装、不变更产品版本。
+- 先更新终态续聊与审计锁断言，覆盖权限上限、轮次汇总及并发写入，再排查编译和 Lint，串行构建并核验 Debug APK。设备升级、真实服务与交互保留 `verification_pending`。
+- 修正权限缓存和白名单空交集、失败回滚误删共享文件、忙碌拒绝提前升级、跨成员搜索与写入口。沿用详情页的 `WorkspaceTabs`、可横滑筛选和更多菜单，覆盖小屏大字与消息独立加载。首轮 47 项有 6 项失败，包括 2 项权限回归及 4 项过期的详情页交互断言。修正后第二轮 49 项通过。
+- 首轮 `:app:lintDebug` 报 20 个错误。新增编队时间格式改为观察当前配置，详情导出沿用旧版的 3 处资源读取也改为 Compose 可观察资源。经用户确认，扩展到其余 16 处。浏览器显式判断 API 34，计划卡片观察语言变化，应用与终端滚动条仅在读取尺寸的内层使用约束，补齐模型设置翻译。终端以独立 `main` / `64b0c5b` 为基线，仅改本地滚动条，父仓库保持原 gitlink。
+- 2026-12-16 扩展回归通过。执行 `:terminal:testDebugUnitTest :app:testDebugUnitTest`，主应用选取子智能体包、`SubagentUiTest`、`ConversationDetailsTest`、`AgentProjectTest`、`ConversationAuditPayloadLifecycleContractTest`、`NativePlanModeAndChangesTest`、`KiyoriScrollHandleTest`、`BrowserSurfaceCapturePolicyTest` 和 `BrowserScreenshotPolicyTest`。主应用 75 项，终端 101 项（`KIYORI_PTY_WSL_DISTRO=Ubuntu-26.04`），无失败或跳过。正式准备检查通过，8 组语言的 9 个相关资源键均唯一且非空。
+- 验收重点为不同父级权限交集、单会话序号完整、迁移回填、原生续聊和步骤统计。Room 测试在 Robolectric 上执行，覆盖 12 个子会话、4 路并发追加、已有审计快速检查和回收。未覆盖真实密钥签名重建与整库设备升级。
+- 2026-12-16 再次执行 `:app:lintDebug` 通过，0 个错误、3950 条警告、83 条提示。沿用原基线。随后串行执行 `:terminal:assembleDebug` 与 `:app:assembleDebug --no-daemon --console=plain` 通过。终端本地修改参与此次构建。
+- 实包经 `check_android_mode.py` 和 `audit_android.py` 核验。首次审计因系统 Java 版本不符停止，按构建选中的 JDK 27.0.1.0.2+1 和[独立证书记录](../android_focus/index.md)复核通过。native `com.kiyori`、`0.1.0 / 1`、`arm64-v8a`、V2 签名、90 个原生库和 16 KiB 对齐均通过。APK 570808401 字节，SHA-256 为 `56fe6c330eb29d41066049d7ab85cbaba051f6df332f34872faf2d22a2336657`。
+
 ## 2026-12-16 子智能体续聊与对话计划
 
 - 基线与范围：从干净的 `main` / `b91a645aa` 审阅 v2 补丁，核对清单、原件与应用后的文件摘要。沿用 Room v33、原模型及权限路径，不涉及版本、设备数据或子模块。回滚以本轮独立提交的反向提交为界。

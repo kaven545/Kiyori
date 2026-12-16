@@ -794,10 +794,12 @@ object ToolExecutionManager {
     suspend fun checkToolPermission(
         toolHandler: AIToolHandler,
         invocation: ToolInvocation,
-        toolExposureMode: ToolExposureMode = ToolExposureMode.FULL
+        toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
+        policyContext: Context? = com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.currentAppContext(),
     ): Pair<Boolean, ToolResult?> = checkInvocationPermission(
         invocation,
         toolExposureMode,
+        policyContext = policyContext,
         checker = { toolHandler.getToolPermissionSystem().checkToolPermission(it) },
         observed = { tool, granted, reason ->
             toolHandler.notifyToolPermissionChecked(tool, granted = granted, reason = reason)
@@ -809,6 +811,7 @@ object ToolExecutionManager {
         invocation: ToolInvocation,
         toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
         checker: suspend (AITool) -> Boolean,
+        policyContext: Context? = com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.currentAppContext(),
         observed: (AITool, Boolean, String?) -> Unit = { _, _, _ -> },
     ): Pair<Boolean, ToolResult?> {
         val resolvedTarget = resolveToolTarget(invocation.tool)
@@ -827,39 +830,34 @@ object ToolExecutionManager {
             )
             return Pair(false, errorResult)
         }
-        val permissionTool =
-            if (toolExposureMode == ToolExposureMode.CLI &&
-                invocation.tool.name == CliToolModeSupport.PROXY_TOOL_NAME
-            ) {
-                invocation.tool
-            } else {
-                resolvedTarget.tool
-            }
+        val permissionTool = resolvedTarget.tool
 
         val callerChatId = currentToolRuntimeContext()?.callerChatId
-        if (!callerChatId.isNullOrBlank() &&
-            permissionTool.name !in com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames.READ_ONLY_ALLOWED_TOOLS
-        ) {
-            val readOnlyBlocked = runCatching {
-                val ctx = com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.currentAppContext()
-                    ?: error("Subagent runtime context unavailable for read-only policy check")
-                com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(ctx)
-                    .isReadOnlyRestricted(callerChatId)
+        if (!callerChatId.isNullOrBlank()) {
+            val policyDenial = runCatching {
+                val ctx = checkNotNull(policyContext) { "Subagent policy context unavailable" }
+                val coordinator = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(ctx)
+                if (toolExposureMode == ToolExposureMode.CLI &&
+                    invocation.tool.name == CliToolModeSupport.SEARCH_TOOL_NAME
+                ) {
+                    coordinator.evaluateToolAccess(callerChatId, invocation.tool)
+                } else {
+                    coordinator.evaluateToolAccess(callerChatId, permissionTool)
+                }
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
-                // 只读约束是安全边界；无法读取持久化策略时拒绝而不是放行。
-                true
+                // 纯推理和显式拒绝也可能禁止读取，策略查询失败时不能豁免只读工具。
+                "Unable to verify subagent permission policy for '${permissionTool.name}'."
             }
-            if (readOnlyBlocked) {
-                val reason = "This subagent is restricted to read-only tools; '${permissionTool.name}' is not permitted."
-                observed(permissionTool, false, reason)
+            if (!policyDenial.isNullOrBlank()) {
+                observed(permissionTool, false, policyDenial)
                 return Pair(
                     false,
                     ToolResult(
                         toolName = resolvedTarget.displayName,
                         success = false,
                         result = StringResultData(""),
-                        error = reason,
+                        error = policyDenial,
                     ),
                 )
             }
@@ -922,6 +920,7 @@ object ToolExecutionManager {
         callerCardId: String? = null,
         mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
         subtaskExecution: SubtaskExecutionState? = null,
+        onPublished: ((AITool, ToolResult) -> Unit)? = null,
     ): List<ToolResult> = coroutineScope {
         // 只读审查连代理解析、包激活与扩展拦截都不能进入。
         if (subtaskExecution?.reviewOnly == true) {
@@ -1015,6 +1014,7 @@ object ToolExecutionManager {
                 invocation,
                 collector,
             )
+            onPublished?.invoke(resolveToolTarget(invocation.tool).tool, published)
         }
 
         // 在权限弹窗前登记稳定身份。已完成结果仍经过原权限/暴露检查，避免权限撤销后泄露结果。
@@ -1124,7 +1124,7 @@ object ToolExecutionManager {
                     // 权限检查也属于该次工具调用：必须在 callerChatId 上下文中运行，
                     // 这样只读门禁与后台审批路由读取的是本回合真实对话，而不是空的 ThreadLocal。
                     val (hasPermission, errorResult) = withToolRuntimeContext(toolRuntimeContext) {
-                        checkToolPermission(toolHandler, invocation, toolExposureMode)
+                        checkToolPermission(toolHandler, invocation, toolExposureMode, context)
                     }
                     recordAuthorization(index, hasPermission)
                     if (hasPermission) {

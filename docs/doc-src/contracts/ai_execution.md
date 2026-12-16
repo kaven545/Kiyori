@@ -565,32 +565,40 @@ AI 对话模型由五个正交实体组成，统一由 `ConversationWorkspaceRep
 - 同次请求的 `goal_status` 优先。没有显式状态时，活动目标的全部任务完成或跳过后自动完成。只有新增待办、进行中任务或将任务切换到这些状态才重开已完成目标。修改备注、保留历史阻塞项不会重开目标。暂停目标保持暂停。顶栏及工作台按目标状态展示，任务进度和 `blockedCount` 仍按任务自身计算。
 - 原生计划模式由 `NativePlanModePlugin` 接入，开关保存在 `chats.planModeEnabled`。需求明确时 AI 可直接维护计划并执行，有实质歧义时通过 `<planask>` 澄清。用户采纳 `<plantodo>` 方案时，先把目标与步骤写入当前对话，再请求开始实施，保留计划模式偏好。工具仍由既有权限系统逐项授权。
 - 聊天页顶栏下方的 `ChatPlanProgressCapsule` 按需显示归档提示，仅在当前对话存在目标或任务时展示计划进度。切换对话时，进度条和工作台只接受目标对话的快照，清空操作绑定到该快照的对话 ID。
-- 顶栏最右侧图标打开当前对话的「工作台 / 变更 / 消息 / 审计」四页签，支持管理项目、工作区、目标与任务，审阅 Git 或工作区快照差异，通过内置 `CodeEditor` 编辑或撤销单个文件，以及查看消息修订和筛选审计记录。
+- 顶栏最右侧图标打开当前对话的「工作台 / 变更 / 编队 / 消息 / 审计」五页签，支持管理项目、工作区、目标与任务，审阅 Git 或工作区快照差异，通过内置 `CodeEditor` 编辑或撤销单个文件，以及查看消息修订和筛选审计记录。
 
 ### 子智能体模式
 
 子智能体是拥有独立消息流、工具账本、统计与工作区的**一等托管对话**，由 `SubagentRuntimeCoordinator`（位于 `com.kiyori.runtime.extensions.plugins.subagent`）统一调度；数据归 `SubagentRepository`（`com.kiyori.data.agent`）所有。模式按对话持久化在 `chats.subagentModeEnabled`，新对话优先继承来源对话或上次开关；`chats.isSubagent` 仅表示该对话是否由父对话托管，**不占用** `chats.parentChatId`（该列仍专属于人工对话分支）。
 
-- **谱系与隔离**：正交表 `subagent_sessions` 记录 `parentChatId`、`rootChatId`、`depth`、模式（`ONE_SHOT` / `CONTINUABLE`）、派生方式（`FRESH` / `FORK`）、模型路由、只读标志、运行状态、累计耗时与审批工具。子对话默认不出现在左抽屉、项目对话列表、删除/归档后的替代选择、WebChat 列表或聊天管理工具中；用户只能经谱系抽屉、工作台、面包屑或工具卡片进入。普通 JSON/Markdown/HTML/TXT 聊天归档只导出主对话（保留 `subagentModeEnabled`），不把子会话拍平为独立主对话；完整子智能体谱系随原始数据库备份恢复。
+- **谱系与隔离**：正交表 `subagent_sessions` 记录 `parentChatId`、`rootChatId`、`depth`、模式（`ONE_SHOT` / `CONTINUABLE`）、派生方式（`FRESH` / `FORK`）、模型路由、只读标志、运行状态、累计耗时与审批工具。子对话默认不出现在左抽屉、项目对话列表、删除/归档后的替代选择、WebChat 列表或聊天管理工具中；用户可经编队、谱系抽屉、工作台、面包屑或工具卡片进入。普通 JSON/Markdown/HTML/TXT 聊天归档只导出主对话（保留 `subagentModeEnabled`），不把子会话拍平为独立主对话；完整子智能体谱系随原始数据库备份恢复。
 - **模型与限制**：`ApiPreferences` 持有 `SUBAGENT_MAX_DEPTH`（1..4，默认 2）、`SUBAGENT_MAX_CONCURRENT`（1..6，默认 3）、`SUBAGENT_MODEL_SELECTION_ENABLED` 与 `SUBAGENT_ALLOWED_MODELS_JSON`。开启模型选择时白名单必须至少保留一个当前可用模型；取消最后一个可用模型被拒绝。实际状态机在 DataStore `edit` 中基于最新值执行，快速连点不会丢选择或留下“已启用但无可用模型”。每次派发与续聊重新校验持久化路由，关闭选模或移出白名单后回落到继承父对话模型。达到最大深度的会话不再暴露或执行派发工具。
 - **工具契约**：原生与 XML 协议共用 `spawn_subagent`、`fork_subagent`、`message_subagent`、`check_subagent`、`interrupt_subagent`、`list_subagent_models`。关闭模式时，历史工具调用也会在执行入口被拒绝。模型列表只在允许选模时提供。编排工具默认放行，显式 `ASK` / `FORBID` 规则仍生效。
-- **忙碌续聊**：`message_subagent` 只接受直属、可续聊子对话。`on_busy` 默认 `reject`，`wait` 最多等待上一回合 120 秒，`interrupt_and_send` 请求中断并最多等待 1.5 秒。后两者会重新校验会话和空闲状态。仍繁忙时不提交，失败结果的 `busy_reason` 区分 `queued`、`running`、`awaiting_approval` 和 `user_interacting`。独立参数 `wait` 只控制是否等待新回合。
+- **忙碌续聊**：`message_subagent` 只接受直属子对话，包含已经结束的 `ONE_SHOT`。`on_busy` 默认 `reject`，`wait` 最多等待上一回合 120 秒，`interrupt_and_send` 请求中断并最多等待 1.5 秒。后两者会重新校验会话和空闲状态。仍繁忙时不提交，失败结果的 `busy_reason` 区分 `queued`、`running`、`awaiting_approval` 和 `user_interacting`。独立参数 `wait` 只控制是否等待新回合。
 - **查询与中断**：`check_subagent`、`interrupt_subagent` 限于同一谱系。中断只针对调用时的执行槽位或指定回执，已结束的会话保留原终态并返回 `interrupted=false`。中断请求被受理不代表已停止，尚在退出的回合可继续查询。
-- **只读约束**：`read_only=true` 由父对话向下继承并持久化；协议层只暴露真实只读/查询白名单（不含 `message_subagent`、`interrupt_subagent` 与写入/命令工具），执行层在每次权限检查前按 Room 记录判定，不依赖仅本次进程有效的缓存，缺失策略时拒绝。只读子智能体派生的子任务自动继承只读，不能借由同根其它分支的可写会话实现代理写入。
+- **工具权限**。委派和 Fork 可传入 `permission_profile`，按能力从低到高为 `no_tools`、`read_only`、`workspace_write`、`full`。旧 `read_only=true` 仍将能力限制在只读以内。只读不允许修改计划、发送续聊或中断。计划模式派发时最多只读。工具声明和执行共用 `SubagentToolCatalog`，代理调用按解包后的目标与参数校验。全局关闭工具时所有档位均禁止调用。
+- **权限继承**。声明与执行均从 Room 读取谱系，按最窄能力、非空 `allowed_tools` 交集和 `denied_tools` 并集判定。两个白名单没有共同工具时全部拒绝。父级收紧影响后续调用。审批 `approval_mode` 从严到宽为 `inherit`、`ask_writes_only`、`auto_allow`，多级取较严者。`auto_allow` 仍遵循全局 `ASK` 和 `FORBID`。仅在用户开启本地只读豁免且有效审批为 `ask_writes_only` 时，本地只读工具可跳过 `ASK`。联网、写入与显式禁止不获豁免。
+- **工作区写入**。派发 `workspace_write` 前必须绑定工作区，缺失时直接返回 `missing_workspace`，不创建子对话。文件写入需提供绑定环境内的绝对路径。逐项检查来源、目标及多源列表，统一 Android 外部存储别名，本地 Linux 经原文件工具做挂载映射。拒绝上级跳转、修改根目录本身、跨环境和无法验证的远端或书签写入，返回 `sandbox_violation`。只读检索仍受原权限约束。终端、自动化、外部包和记忆写入需要 `full`。
+- **委派与预算**。普通执行成员默认不带编排工具。新建成员需同时满足全局允许嵌套、显式 `allow_delegation=true`、深度和能力限制。派发或续聊默认每回合 12 个模型步骤、120,000 个输入与输出 Token、120 秒活跃时间。委派参数 `max_steps`、`max_tokens` 仅收窄本次预算。排队和前后台审批等待不消耗活跃时间。一个模型响应结束时结算一步和用量，超时检查不增加步数。默认连续两次工具失败、三次相同调用或反复触及权限限制即停止。同步结果和结算审计按实际情况给出 `stop_reason`、`missing_capability` 和 `consumed_steps`。
 - **并发与嵌套**：同一批连续编排调用与本地只读工具分资源执行：本地只读仍最多 4 路并发，子智能体回合由动态并发闸门限流；合计受 `SUBAGENT_MAX_CONCURRENT` 约束，超出进入 `QUEUED` 实时阶段排队。调整上限会立即唤醒等待者。同步 `wait=true` 或带等待的 `check_subagent` 会临时归还父回合许可，子任务结束且全部并发等待闭合后再重新取得，因此 `maxConcurrent=1` 的多级同步委派不会自锁。`wait=false` 立即返回 `subagent_id`，由协调器后台监控收据终态。
 - **受理与取消**：调度器登记可取消的执行槽位，排队、等待受理或执行时均可中断。受理中断只处理本次提交返回的回执。全局摘要压缩等短暂占用返回 `Busy(activeTurnId=0)` 时可取消地重试，真实在途回合禁止重发。先释放并发许可和槽位，再通知同步等待方。Room 结算和审批校验本轮起点，迟到的旧结果不得改写新一轮；启动时回收遗留活动状态并累计已发生耗时。
 - **回合与用量**：普通发送和单条重新生成共用 `ChatTurnAdmissionCoordinator`。无活跃回执时 `getActiveTurnId` 返回 0。后台发送从目标对话读取工作区，首次续发时补入持久化统计基数，不覆盖进程内已有累计。成功回合在发布终态回执前写入累计用量，统计异常记录日志并释放槽位，群聊和自动续聊完成通知在释放后发出。用量允许为零，不根据状态推算计费。
-- **阶段展示**：`live_phase` 在内存中区分排队、运行、待审批、中止中。顶栏、谱系、工作台和工具卡共用 `ui/chat/SubagentPresentation.kt` 的阶段投影，持久终态优先。排队和审批计入耗时。新审批到达时抽屉滚到顶部。只有包含有效繁忙原因的续发失败进入专用提示，普通错误保留原文。
+- **阶段展示**：`live_phase` 在内存中区分排队、运行、待审批、中止中。顶栏、谱系、工作台和工具卡共用 `ui/chat/SubagentPresentation.kt` 的阶段投影，持久终态优先。排队和审批计入耗时。新审批到达时抽屉滚到顶部。续发冲突及已知结构化停止原因进入专用提示，普通错误保留原文。
 - **后台审批**：权限层只通过运行时窄桥 `SubagentPermissionBridge` 查询后台决策，不反向导入 feature。非当前可见的托管子智能体触发 `ASK` 时，挂起为 `AWAITING_APPROVAL` 并由谱系抽屉置顶展示；`ALLOW` 仅本次放行，`ALWAYS_ALLOW` 经二次确认后写入原权限所有者，`DENY` 拒绝。当前正在查看的子对话仍走原前台权限流程；上游取消或中断会释放等待，不占用前台 Overlay 互斥锁。等待超时为拒绝，不静默放行。
 - **Fork 与历史**：`fork_subagent` 取最新摘要之后、当前未闭合工具回合之前的可重放父历史；不可重放 AI 行剥离，选中变体取当前正文并在子会话归一化为单版本，避免引用不存在的父变体行；可选 `context_brief` 作为首条任务说明前的显式交接块注入。
-- **提示词与缓存**：模式开启时，稳定的编排指南只由 `NativeSubagentPlugin` 追加到系统提示；动态 `<subagent_roster_state>` 仅在模式开启、未到最大深度且存在活跃或可续聊直属子智能体时追加到当前用户轮尾部，不写入历史；工具循环中的实时状态通过 `check_subagent` 获取。关闭模式后零系统提示、零工具声明、零动态花名册。
-- **用户直视与只读底板**：可续聊子对话可直接输入；协调器的外部回合监控器通过 `inputProcessingStateByChatId` 发现活跃回合，再按所属回执的终态和最终消息更新会话状态、耗时与摘要，并纳入后台审批与中断。一次性子智能体终态为只读：输入栏替换为状态说明与“转为可续聊/返回上级”，发送、编辑重发、重新生成与消息修订在 ViewModel 统一拒绝；只有显式升级为 `CONTINUABLE` 后恢复。系统返回键在子对话中作为最低优先级兜底返回直接父对话，不抢占多选、编辑、角色面板与抽屉。
-- **级联与一致性**：创建子对话与删除父对话共用谱系写锁及事务；任何后代被锁定时整棵子树拒绝删除，且不会提前取消子任务。分组删除、项目批量删除、缺失角色卡清理与全量清理同样由深到浅删除后代并取消在途执行；清理审计 payload 与当前选择时包含全部被删后代 ID。`MIGRATION_32_33` 为 `chats` 追加两列并创建 `subagent_sessions` 及外键/索引；同版本备份预检额外校验新列、新表与 `PRAGMA foreign_key_check`。
+- **提示词与缓存**：模式开启时，稳定的编排指南只由 `NativeSubagentPlugin` 追加到系统提示；动态 `<subagent_roster_state>` 仅在模式开启、未到最大深度且存在活跃或可续聊直属子智能体时追加到当前用户轮尾部，不写入历史；工具循环中的实时状态通过 `check_subagent` 获取。关闭模式后不追加编排指南、编排工具和动态花名册，受托成员仍保留任务身份与能力缺口提示。
+- **直接续聊**。子对话保留原生输入栏。已完成、失败或取消的 `ONE_SHOT` 在下一回合准入事务中升级到 `CONTINUABLE`。协调器按外部回执登记用户回合，升级时追加 `SUBAGENT_PROMOTED_ON_USER_REPLY`。单独删除或修订消息、忙碌拒绝均不触发升级。系统返回键在子对话中优先关闭编辑等局部界面，再回到直接父对话。
+- **编队与成员视角**。编队页展示状态、谱系、审批、泳道与协作事件。事件列表按摘要与事件类型过滤，泳道默认显示 24 条，可展开已加载记录。消息和审计独立加载，当前对话保留编辑、备注与导出入口。成员预览只读，成员审计取最近 160 条，全编队时间线取最近 250 条，跨会话搜索限于已加载事件字段，按时间合并，不跨对话比较审计序号。
+- **级联与一致性**：创建子对话与删除父对话共用谱系写锁。创建时由 `mutateAndAppendEvent` 在一个 Room 事务内写入子对话、谱系、Fork 消息和创建事件；任何后代被锁定时整棵子树拒绝删除，且不会提前取消子任务。分组删除、项目批量删除、缺失角色卡清理与全量清理同样由深到浅删除后代并取消在途执行；清理审计 payload 与当前选择时包含全部被删后代 ID。`MIGRATION_32_33` 为 `chats` 追加两列并创建 `subagent_sessions` 及外键/索引；同版本备份预检额外校验新列、新表与 `PRAGMA foreign_key_check`。
 
 ### 数据库迁移与恢复边界
 
 Room 注解与 `RoomDatabaseRestoreManager` 共享 `AppDatabase.CURRENT_SCHEMA_VERSION`（当前为 33）。
 `MIGRATION_30_31` 清理已废弃的 `agent_tasks` 与 `agent_project_materials` 表，重建 `agent_projects` 与带 `ON DELETE CASCADE` 外键的 `agent_project_chats`，并新增 `agent_project_folders`、`chat_goals`、`chat_tasks`；`MIGRATION_31_32` 在 `chats` 表新增 `archived`、`archivedAt` 与 `planModeEnabled`；`MIGRATION_32_33` 新增 `chats.subagentModeEnabled`、`chats.isSubagent` 与 `subagent_sessions`（`childChatId` 外键 `ON DELETE CASCADE`，以及父/根/状态/时间索引）。
+
+`MIGRATION_33_34` 为 `subagent_sessions` 增加 `permissionProfile`、`approvalMode` 和工具黑白名单。旧只读行回填为 `read_only`，其余为 `workspace_write`，审批默认 `inherit`。新表 `conversation_turn_steps` 随对话级联删除，消息 DAO 在单条删除、按时间截断和清空事务中同步删除相应步骤。备份副本预检包含两表必要列和外键。
+
+统计按触发消息时间分轮，轮内按步骤号排序。上下文增量与上一条有正数上下文的步骤比较，可跨轮且可为负。轮次缓存命中率为缓存输入总量除以累计上下文，分母为零时不显示。失败数累计失败工具调用。模型与工具指标异步入库，错误摘要脱敏，工具记录不复制参数值。后台摘要和审校不改写主会话的速度与用量累计。没有步骤记录的历史对话继续显示汇总。
 备份恢复继续在隔离副本执行完整迁移与 `PRAGMA foreign_key_check`，降级须使用升级前兼容备份。
 
 ## 工作区规则引用

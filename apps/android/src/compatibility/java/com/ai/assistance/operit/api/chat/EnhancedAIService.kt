@@ -45,6 +45,7 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.kiyori.data.audit.ConversationAuditPromptHookBridge
 import com.kiyori.data.audit.ConversationAuditProviderRequestRecorder
+import com.kiyori.data.audit.ConversationAuditRedactor
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterCardToolAccessResolver
 import com.kiyori.data.preferences.ExternalHttpApiPreferences
@@ -72,6 +73,7 @@ import com.kiyori.platform.util.stream.withEventChannel
 import com.kiyori.runtime.api.chat.AssistantResponseCompletionPolicy
 import com.kiyori.runtime.api.chat.AssistantTurnDiagnostics
 import com.kiyori.runtime.api.chat.GenerationSpeedMonitor
+import com.kiyori.runtime.api.chat.GenerationSpeedTracker
 import com.kiyori.runtime.api.chat.ToolSubtreeTrace
 import com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities
 import com.kiyori.runtime.api.chat.llmprovider.ProviderReplayMetadataConsumer
@@ -535,6 +537,20 @@ class EnhancedAIService private constructor(
             get() = lease.modelParameters
     }
 
+    private data class PendingTurnStepDraft(
+        val stepIndex: Int,
+        val startedAt: Long,
+        val modelCompletedAt: Long,
+        val contextTokens: Long,
+        val outputTokens: Long,
+        val cachedInputTokens: Long,
+        val reasoningTokens: Long,
+        val firstTokenLatencyMs: Long?,
+        val modelDurationMs: Long,
+        val outputSpeedTokPerSec: Double?,
+        val providerModel: String?,
+    )
+
     private data class MessageExecutionContext(
         val executionId: Int,
         val streamBuffer: StringBuilder = StringBuilder(),
@@ -547,13 +563,126 @@ class EnhancedAIService private constructor(
         var modelExecutionSnapshot: ModelExecutionSnapshot? = null,
         val turnBudget: ConversationTurnBudget = ConversationTurnBudget(),
         val foregroundServiceHeld: AtomicBoolean = AtomicBoolean(false),
+        val triggerMessageTimestamp: Long = providerRequestContext?.messageTimestamp ?: System.currentTimeMillis(),
+        val triggerPreview: String? = null,
     ) {
         val emittedLength: AtomicInteger = AtomicInteger(0)
         private val nextProviderHopOrdinal = AtomicInteger(0)
+        val stepCounter: AtomicInteger = AtomicInteger(0)
+        @Volatile
+        var pendingStepDraft: PendingTurnStepDraft? = null
 
         fun nextProviderRequestContext(): ProviderRequestContext? {
             val baseContext = providerRequestContext ?: return null
             return baseContext.forHop(nextProviderHopOrdinal.getAndIncrement())
+        }
+    }
+
+    private fun capturePendingStepDraft(
+        chatId: String?,
+        execContext: MessageExecutionContext,
+        requestWallStartedAt: Long,
+        speedSnapshot: GenerationSpeed?,
+        usage: com.kiyori.runtime.api.chat.llmprovider.ProviderUsageSnapshot,
+        fallbackInputTokens: Int,
+        fallbackCachedInputTokens: Int,
+        fallbackOutputTokens: Int,
+    ) {
+        val now = System.currentTimeMillis()
+        val ctxTokens = if (usage.inputTokensReported && usage.totalInputTokens > 0L) {
+            usage.totalInputTokens
+        } else {
+            fallbackInputTokens.toLong().coerceAtLeast(0L)
+        }
+        val outTokens = if (usage.outputTokensReported && usage.outputTokens > 0L) {
+            usage.outputTokens
+        } else {
+            fallbackOutputTokens.toLong().coerceAtLeast(0L)
+        }
+        val cachedTokens = if (usage.cacheReadTokens > 0L) {
+            usage.cacheReadTokens
+        } else {
+            fallbackCachedInputTokens.toLong().coerceAtLeast(0L)
+        }
+        val reasoningTokens = if (usage.reasoningTokensReported) usage.reasoningTokens.coerceAtLeast(0L) else 0L
+        val modelDurationMs = speedSnapshot?.requestDurationMs?.coerceAtLeast(0L)
+            ?: (now - requestWallStartedAt).coerceAtLeast(0L)
+        execContext.pendingStepDraft = PendingTurnStepDraft(
+            stepIndex = execContext.stepCounter.incrementAndGet(),
+            startedAt = requestWallStartedAt,
+            modelCompletedAt = now,
+            contextTokens = ctxTokens,
+            outputTokens = outTokens,
+            cachedInputTokens = cachedTokens,
+            reasoningTokens = reasoningTokens,
+            firstTokenLatencyMs = speedSnapshot?.firstOutputLatencyMs,
+            modelDurationMs = modelDurationMs,
+            outputSpeedTokPerSec = speedSnapshot?.tokensPerSecond,
+            providerModel = usage.providerModel.takeIf { it.isNotBlank() },
+        )
+        if (!chatId.isNullOrBlank()) {
+            val stop = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+                .getInstance(this@EnhancedAIService.context)
+                .recordSubagentModelStep(chatId, ctxTokens, outTokens)
+            if (stop != null) {
+                persistPendingTurnStepAsync(chatId, execContext,
+                    com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ERROR, errorMessage = stop.stopReason)
+            }
+        }
+    }
+
+    private fun persistPendingTurnStepAsync(
+        chatId: String?,
+        execContext: MessageExecutionContext,
+        stepType: String,
+        toolDurationMs: Long = 0L,
+        tools: List<com.kiyori.data.agent.TurnStepToolRecord> = emptyList(),
+        answerPreview: String? = null,
+        errorMessage: String? = null,
+    ) {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return
+        val draft = execContext.pendingStepDraft ?: return
+        execContext.pendingStepDraft = null
+        val completedAt = System.currentTimeMillis()
+        val failedCount = tools.count { !it.success }
+        val totalDuration = maxOf(
+            (completedAt - draft.startedAt).coerceAtLeast(0L),
+            draft.modelDurationMs + toolDurationMs.coerceAtLeast(0L),
+        )
+        val entity = com.kiyori.data.agent.ConversationTurnStepEntity(
+            chatId = cid,
+            turnIndex = 0,
+            stepIndex = draft.stepIndex,
+            triggerMessageTimestamp = execContext.triggerMessageTimestamp,
+            triggerPreview = execContext.triggerPreview,
+            stepType = stepType,
+            startedAt = draft.startedAt,
+            completedAt = completedAt,
+            contextTokens = draft.contextTokens,
+            outputTokens = draft.outputTokens,
+            cachedInputTokens = draft.cachedInputTokens,
+            reasoningTokens = draft.reasoningTokens,
+            firstTokenLatencyMs = draft.firstTokenLatencyMs,
+            modelDurationMs = draft.modelDurationMs,
+            toolDurationMs = toolDurationMs.coerceAtLeast(0L),
+            totalDurationMs = totalDuration,
+            outputSpeedTokPerSec = draft.outputSpeedTokPerSec,
+            toolCount = tools.size,
+            failedToolCount = failedCount,
+            toolsSummaryJson = com.kiyori.data.agent.TurnStepToolRecord.serializeList(tools),
+            answerPreview = answerPreview?.let { ConversationAuditRedactor.redactText(it).value }?.trim()?.replace(Regex("\\s+"), " ")?.take(120)?.takeIf { it.isNotEmpty() },
+            providerModel = draft.providerModel,
+            errorMessage = errorMessage?.let { ConversationAuditRedactor.redactText(it).value.take(240) },
+        )
+        toolProcessingScope.launch(Dispatchers.IO) {
+            runCatching {
+                val db = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(this@EnhancedAIService.context)
+                com.kiyori.data.agent.ConversationTurnStepRepository(db).recordStep(entity)
+            }.onFailure { err ->
+                if (err !is CancellationException) {
+                    AppLogger.w(TAG, "Failed to persist conversation turn step for $cid", err)
+                }
+            }
         }
     }
 
@@ -678,6 +807,7 @@ class EnhancedAIService private constructor(
     private fun recordProviderUsageSnapshot(
         service: AIService,
         providerRequestContext: ProviderRequestContext?,
+        recordToTurnAggregate: Boolean = true,
     ): ProviderUsageSnapshot {
         val snapshot =
             (service as? ProviderUsageReporting)?.consumeLatestProviderUsageSnapshot()
@@ -688,8 +818,10 @@ class EnhancedAIService private constructor(
         val providerHopId =
             providerRequestContext?.localExecutionId
                 ?: "untracked-provider-hop-${nextUntrackedProviderHopId.incrementAndGet()}"
-        providerUsageAccumulator.record(providerHopId, snapshot)
-        _providerUsageAggregate.value = providerUsageAccumulator.aggregate()
+        if (recordToTurnAggregate) {
+            providerUsageAccumulator.record(providerHopId, snapshot)
+            _providerUsageAggregate.value = providerUsageAccumulator.aggregate()
+        }
         AppLogger.d(
             TAG,
             "Provider usage closed: hop=$providerHopId, source=${snapshot.source}, " +
@@ -1231,15 +1363,17 @@ class EnhancedAIService private constructor(
             }
 
         AppLogger.d(TAG, "sendMessage调用开始: 功能类型=$functionType, 提示词类型=$promptFunctionType")
-        generationSpeedMonitor.clear()
-        accumulatedInputTokenCount = 0
-        accumulatedOutputTokenCount = 0
-        accumulatedCachedInputTokenCount = 0
-        currentRequestInputTokenCount = 0
-        currentRequestOutputTokenCount = 0
-        currentRequestCachedInputTokenCount = 0
-        providerUsageAccumulator.clear()
-        _providerUsageAggregate.value = ProviderUsageAggregate()
+        if (!isSubTask) {
+            generationSpeedMonitor.clear()
+            accumulatedInputTokenCount = 0
+            accumulatedOutputTokenCount = 0
+            accumulatedCachedInputTokenCount = 0
+            currentRequestInputTokenCount = 0
+            currentRequestOutputTokenCount = 0
+            currentRequestCachedInputTokenCount = 0
+            providerUsageAccumulator.clear()
+            _providerUsageAggregate.value = ProviderUsageAggregate()
+        }
 
         val eventChannel = MutableSharedStream<TextStreamEvent>(replay = Int.MAX_VALUE)
         val wrappedStream = stream {
@@ -1263,6 +1397,7 @@ class EnhancedAIService private constructor(
                                     apiPreferences.chatRequestLimitFlow.first()
                                 } else MAX_PROVIDER_HOPS_PER_TURN
                         ),
+                    triggerPreview = ConversationAuditRedactor.redactText(message).value.trim().replace(Regex("\\s+"), " ").take(80).takeIf { it.isNotEmpty() },
                 )
             registerExecutionContext(execContext)
             // 每个工具轮的 Provider 坐标从零开始；对外流包含此前所有轮次与工具文本。
@@ -1347,11 +1482,13 @@ class EnhancedAIService private constructor(
                     val tAfterGetService = messageTimingNow()
                     AppLogger.d(TAG, "sendMessage本地耗时: getAIServiceForFunction=${tAfterGetService - tAfterModelParams}ms")
 
-                    // 清空之前的单次请求token计数
-                    _perRequestTokenCounts.value = null
-                    currentRequestInputTokenCount = 0
-                    currentRequestOutputTokenCount = 0
-                    currentRequestCachedInputTokenCount = 0
+                    if (!isSubTask) {
+                        // 清空之前的单次请求token计数
+                        _perRequestTokenCounts.value = null
+                        currentRequestInputTokenCount = 0
+                        currentRequestOutputTokenCount = 0
+                        currentRequestCachedInputTokenCount = 0
+                    }
 
                     // 获取工具列表（如果启用Tool Call）
                     val availableTools = if (reviewGate != null) emptyList() else getAvailableToolsForFunction(
@@ -1448,7 +1585,9 @@ class EnhancedAIService private constructor(
                     // 使用新的Stream API
                     AppLogger.d(TAG, "sendMessage请求前准备耗时: ${tAfterGetTools - startTime}ms, 流式输出: $stream")
                     val requestStartTime = messageTimingNow()
-                    val generationTracker = generationSpeedMonitor.start(stream, ::messageTimingNow)
+                    val requestWallStartTime = System.currentTimeMillis()
+                    val generationTracker = if (isSubTask) GenerationSpeedTracker(stream, ::messageTimingNow)
+                    else generationSpeedMonitor.start(stream, ::messageTimingNow)
                     val providerHopContext = execContext.nextProviderRequestContext()
                     ConversationAuditProviderRequestRecorder.record(
                         context = this@EnhancedAIService.context,
@@ -1471,7 +1610,8 @@ class EnhancedAIService private constructor(
                                     availableTools = availableTools,
                                     providerRequestContext = providerHopContext,
                                     enableRetry = reviewGate == null,
-                                    onTokensUpdated = { input, cachedInput, output ->
+                                    onTokensUpdated = update@{ input, cachedInput, output ->
+                                        if (isSubTask) return@update
                                         currentRequestInputTokenCount = input.coerceAtLeast(0)
                                         currentRequestOutputTokenCount = output.coerceAtLeast(0)
                                         currentRequestCachedInputTokenCount = cachedInput.coerceAtLeast(0)
@@ -1479,7 +1619,7 @@ class EnhancedAIService private constructor(
                                         if (isExecutionContextActive(execContext)) {
                                             generationSpeedMonitor.publish(generationTracker, generationTracker.onTokens(output))
                                             // 工具参数长流式生成期间暂无正文 chunk；收到输出 token 增长即切为接收状态，避免界面长时间停留在等待态。
-                                            if (output > 0 && !isSubTask && _inputProcessingState.value !is InputProcessingState.Receiving) {
+                                            if (output > 0 && _inputProcessingState.value !is InputProcessingState.Receiving) {
                                                 withContext(Dispatchers.Main) {
                                                     if (isExecutionContextActive(execContext) &&
                                                         _inputProcessingState.value !is InputProcessingState.Receiving
@@ -1514,7 +1654,7 @@ class EnhancedAIService private constructor(
                                 roundStartLength = roundStartLength,
                                 onRollback = { snapshot ->
                                     generationTracker.invalidate()
-                                    if (isExecutionContextActive(execContext)) generationSpeedMonitor.publish(generationTracker, null)
+                                    if (!isSubTask && isExecutionContextActive(execContext)) generationSpeedMonitor.publish(generationTracker, null)
                                     execContext.streamBuffer.clear()
                                     execContext.streamBuffer.append(snapshot)
                                     execContext.roundManager.updateContent(snapshot)
@@ -1525,7 +1665,7 @@ class EnhancedAIService private constructor(
                                     execContext.roundManager.updateContent(snapshot)
                                 },
                             ) { content ->
-                                if (isExecutionContextActive(execContext)) {
+                                if (!isSubTask && isExecutionContextActive(execContext)) {
                                     generationSpeedMonitor.publish(generationTracker, generationTracker.onContent(content))
                                 }
                                 // 第一次收到响应，更新状态
@@ -1569,10 +1709,26 @@ class EnhancedAIService private constructor(
                             generationTracker.stop()
                             // 成功、失败与取消都闭合同一 hop；缺失用量必须进入覆盖率，而不是缓存零。
                             withContext(NonCancellable) {
-                                val usage = recordProviderUsageSnapshot(serviceForFunction, providerHopContext)
-                                if (isExecutionContextActive(execContext)) {
-                                    generationSpeedMonitor.publish(generationTracker,
-                                        generationTracker.complete(usage, successful = generationCompleted))
+                                val usage = recordProviderUsageSnapshot(
+                                    serviceForFunction,
+                                    providerHopContext,
+                                    recordToTurnAggregate = !isSubTask,
+                                )
+                                val completedSpeed = generationTracker.complete(usage, successful = generationCompleted)
+                                if (!isSubTask && isExecutionContextActive(execContext)) {
+                                    generationSpeedMonitor.publish(generationTracker, completedSpeed)
+                                }
+                                if (!isSubTask && functionType == FunctionType.CHAT) {
+                                    capturePendingStepDraft(
+                                        chatId = chatId,
+                                        execContext = execContext,
+                                        requestWallStartedAt = requestWallStartTime,
+                                        speedSnapshot = completedSpeed,
+                                        usage = usage,
+                                        fallbackInputTokens = serviceForFunction.inputTokenCount,
+                                        fallbackCachedInputTokens = serviceForFunction.cachedInputTokenCount,
+                                        fallbackOutputTokens = serviceForFunction.outputTokenCount,
+                                    )
                                 }
                                 try {
                                     apiPreferences.updateProviderUsageAggregateForModel(serviceForFunction.providerModel, usage.toProviderUsageAggregate())
@@ -1588,13 +1744,15 @@ class EnhancedAIService private constructor(
                     val inputTokens = serviceForFunction.inputTokenCount
                     val cachedInputTokens = serviceForFunction.cachedInputTokenCount
                     val outputTokens = serviceForFunction.outputTokenCount
-                    accumulatedInputTokenCount = saturatedTokenSum(accumulatedInputTokenCount, inputTokens)
-                    accumulatedOutputTokenCount = saturatedTokenSum(accumulatedOutputTokenCount, outputTokens)
-                    accumulatedCachedInputTokenCount =
-                        saturatedTokenSum(accumulatedCachedInputTokenCount, cachedInputTokens)
-                    currentRequestInputTokenCount = 0
-                    currentRequestOutputTokenCount = 0
-                    currentRequestCachedInputTokenCount = 0
+                    if (!isSubTask) {
+                        accumulatedInputTokenCount = saturatedTokenSum(accumulatedInputTokenCount, inputTokens)
+                        accumulatedOutputTokenCount = saturatedTokenSum(accumulatedOutputTokenCount, outputTokens)
+                        accumulatedCachedInputTokenCount =
+                            saturatedTokenSum(accumulatedCachedInputTokenCount, cachedInputTokens)
+                        currentRequestInputTokenCount = 0
+                        currentRequestOutputTokenCount = 0
+                        currentRequestCachedInputTokenCount = 0
+                    }
                     apiPreferences.updateTokensForProviderModel(serviceForFunction.providerModel, inputTokens, outputTokens, cachedInputTokens)
                     
                     AppLogger.d(
@@ -1622,6 +1780,14 @@ class EnhancedAIService private constructor(
                 // 取消由 CancellationException 传播；远端 Socket closed 也是连接故障，
                 // 不能按错误文本吞掉，否则外层会把零内容失败当作正常完成。
                 hadFatalError = true
+                if (!isSubTask && functionType == FunctionType.CHAT) {
+                    persistPendingTurnStepAsync(
+                        chatId = chatId,
+                        execContext = execContext,
+                        stepType = com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ERROR,
+                        errorMessage = e.message ?: e::class.java.simpleName,
+                    )
+                }
                 logPropagatedMessageFailure(
                     boundaryName = "enhanced_send_message",
                     phase = "provider_stream",
@@ -2426,9 +2592,18 @@ class EnhancedAIService private constructor(
     ) {
         // Only the current revision-applied model round is the subtask's final answer. Display
         // content also contains earlier tool rounds and must not be exported as its summary.
+        val finalRoundAnswer = context.streamBuffer.toString().trim()
+        if (!isSubTask) {
+            persistPendingTurnStepAsync(
+                chatId = chatId,
+                execContext = context,
+                stepType = com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ANSWER,
+                answerPreview = finalRoundAnswer.ifBlank { content },
+            )
+        }
         context.subtaskExecution?.stop(
             SubtaskExecutionState.Reason.MODEL_FINISHED,
-            finalText = context.streamBuffer.toString().trim(),
+            finalText = finalRoundAnswer,
         )
         // Mark conversation as complete
         context.isConversationActive.set(false)
@@ -2536,19 +2711,47 @@ class EnhancedAIService private constructor(
                 chatModelIndexOverride
             )
             val config = modelSnapshot.config
-            val allToolResults = ToolExecutionManager.executeInvocations(
-                invocations = uniqueToolInvocations,
-                context = this@EnhancedAIService.context,
-                toolHandler = toolHandler,
-                packageManager = packageManager,
-                collector = collector,
-                toolExposureMode = ToolExposureMode.resolve(config.apiProviderType),
-                mediaInputs = ModelMediaInputCapabilities.resolve(config),
-                callerName = characterName,
-                callerChatId = chatId,
-                callerCardId = roleCardId,
-                subtaskExecution = context.subtaskExecution,
-            )
+            val toolExecStartedAt = System.currentTimeMillis()
+            val recordSteps = !isSubTask && functionType == FunctionType.CHAT
+            val toolRecords = mutableListOf<com.kiyori.data.agent.TurnStepToolRecord>()
+            val allToolResults = try {
+                ToolExecutionManager.executeInvocations(
+                    invocations = uniqueToolInvocations,
+                    context = this@EnhancedAIService.context,
+                    toolHandler = toolHandler,
+                    packageManager = packageManager,
+                    collector = collector,
+                    toolExposureMode = ToolExposureMode.resolve(config.apiProviderType),
+                    mediaInputs = ModelMediaInputCapabilities.resolve(config),
+                    callerName = characterName,
+                    callerChatId = chatId,
+                    callerCardId = roleCardId,
+                    subtaskExecution = context.subtaskExecution,
+                    onPublished = if (!recordSteps) null else { tool, result ->
+                        // 按实际结果顺序记录解包后的工具。中止时保留已发布部分，不把后续调用计作失败。
+                        toolRecords += com.kiyori.data.agent.TurnStepToolRecord(
+                            name = tool.name, success = result.success, durationMs = 0L,
+                            chars = result.result.toString().length,
+                        )
+                        val trip = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+                            .getInstance(this@EnhancedAIService.context)
+                            .recordSubagentToolOutcome(chatId, tool, result.success, result.error)
+                        if (trip != null) throw CancellationException(trip.stopReason)
+                    },
+                )
+            } finally {
+                if (recordSteps && toolRecords.isNotEmpty()) {
+                    val duration = (System.currentTimeMillis() - toolExecStartedAt).coerceAtLeast(0L)
+                    if (toolRecords.size == 1) toolRecords[0] = toolRecords[0].copy(durationMs = duration)
+                    persistPendingTurnStepAsync(
+                        chatId = chatId,
+                        execContext = context,
+                        stepType = com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_TOOL_CALL,
+                        toolDurationMs = duration,
+                        tools = toolRecords,
+                    )
+                }
+            }
 
             if (context.subtaskExecution?.isStopped() == true) {
                 context.isConversationActive.set(false)
@@ -2747,12 +2950,14 @@ class EnhancedAIService private constructor(
             }
         }
 
-        // 清空之前的单次请求token计数
-        _perRequestTokenCounts.value = null
-        generationSpeedMonitor.clear()
-        currentRequestInputTokenCount = 0
-        currentRequestOutputTokenCount = 0
-        currentRequestCachedInputTokenCount = 0
+        if (!isSubTask) {
+            // 清空之前的单次请求token计数
+            _perRequestTokenCounts.value = null
+            generationSpeedMonitor.clear()
+            currentRequestInputTokenCount = 0
+            currentRequestOutputTokenCount = 0
+            currentRequestCachedInputTokenCount = 0
+        }
         
         // 使用新的Stream API处理工具执行结果
         return withContext(Dispatchers.IO) {
@@ -2766,7 +2971,9 @@ class EnhancedAIService private constructor(
                 }
                 // 发送消息并获取响应流
                 val aiStartTime = messageTimingNow()
-                val generationTracker = generationSpeedMonitor.start(stream, ::messageTimingNow)
+                val aiWallStartTime = System.currentTimeMillis()
+                val generationTracker = if (isSubTask) GenerationSpeedTracker(stream, ::messageTimingNow)
+                else generationSpeedMonitor.start(stream, ::messageTimingNow)
                 val providerHopContext = context.nextProviderRequestContext()
                 ConversationAuditProviderRequestRecorder.record(
                     context = this@EnhancedAIService.context,
@@ -2789,7 +2996,8 @@ class EnhancedAIService private constructor(
                                 availableTools = availableTools,
                                 providerRequestContext = providerHopContext,
                                 enableRetry = true,
-                                onTokensUpdated = { input, cachedInput, output ->
+                                onTokensUpdated = update@{ input, cachedInput, output ->
+                                    if (isSubTask) return@update
                                     currentRequestInputTokenCount = input.coerceAtLeast(0)
                                     currentRequestOutputTokenCount = output.coerceAtLeast(0)
                                     currentRequestCachedInputTokenCount = cachedInput.coerceAtLeast(0)
@@ -2824,7 +3032,7 @@ class EnhancedAIService private constructor(
                             roundStartLength = roundStartLength,
                             onRollback = { snapshot ->
                                 generationTracker.invalidate()
-                                if (isExecutionContextActive(context)) generationSpeedMonitor.publish(generationTracker, null)
+                                if (!isSubTask && isExecutionContextActive(context)) generationSpeedMonitor.publish(generationTracker, null)
                                 context.streamBuffer.clear()
                                 context.streamBuffer.append(snapshot)
                                 context.roundManager.updateContent(snapshot)
@@ -2835,7 +3043,7 @@ class EnhancedAIService private constructor(
                                 context.roundManager.updateContent(snapshot)
                             },
                         ) { content ->
-                            if (isExecutionContextActive(context)) {
+                            if (!isSubTask && isExecutionContextActive(context)) {
                                 generationSpeedMonitor.publish(generationTracker, generationTracker.onContent(content))
                             }
                             if (isFirstChunk) {
@@ -2872,10 +3080,26 @@ class EnhancedAIService private constructor(
                         generationTracker.stop()
                         // 成功、失败与取消都闭合同一 hop；缺失用量必须进入覆盖率，而不是缓存零。
                         withContext(NonCancellable) {
-                            val usage = recordProviderUsageSnapshot(serviceForFunction, providerHopContext)
-                            if (isExecutionContextActive(context)) {
-                                generationSpeedMonitor.publish(generationTracker,
-                                    generationTracker.complete(usage, successful = generationCompleted))
+                            val usage = recordProviderUsageSnapshot(
+                                serviceForFunction,
+                                providerHopContext,
+                                recordToTurnAggregate = !isSubTask,
+                            )
+                            val completedSpeed = generationTracker.complete(usage, successful = generationCompleted)
+                            if (!isSubTask && isExecutionContextActive(context)) {
+                                generationSpeedMonitor.publish(generationTracker, completedSpeed)
+                            }
+                            if (!isSubTask && functionType == FunctionType.CHAT) {
+                                capturePendingStepDraft(
+                                    chatId = chatId,
+                                    execContext = context,
+                                    requestWallStartedAt = aiWallStartTime,
+                                    speedSnapshot = completedSpeed,
+                                    usage = usage,
+                                    fallbackInputTokens = serviceForFunction.inputTokenCount,
+                                    fallbackCachedInputTokens = serviceForFunction.cachedInputTokenCount,
+                                    fallbackOutputTokens = serviceForFunction.outputTokenCount,
+                                )
                             }
                             try {
                                 apiPreferences.updateProviderUsageAggregateForModel(serviceForFunction.providerModel, usage.toProviderUsageAggregate())
@@ -2891,13 +3115,15 @@ class EnhancedAIService private constructor(
                 val inputTokens = serviceForFunction.inputTokenCount
                 val cachedInputTokens = serviceForFunction.cachedInputTokenCount
                 val outputTokens = serviceForFunction.outputTokenCount
-                accumulatedInputTokenCount = saturatedTokenSum(accumulatedInputTokenCount, inputTokens)
-                accumulatedOutputTokenCount = saturatedTokenSum(accumulatedOutputTokenCount, outputTokens)
-                accumulatedCachedInputTokenCount =
-                    saturatedTokenSum(accumulatedCachedInputTokenCount, cachedInputTokens)
-                currentRequestInputTokenCount = 0
-                currentRequestOutputTokenCount = 0
-                currentRequestCachedInputTokenCount = 0
+                if (!isSubTask) {
+                    accumulatedInputTokenCount = saturatedTokenSum(accumulatedInputTokenCount, inputTokens)
+                    accumulatedOutputTokenCount = saturatedTokenSum(accumulatedOutputTokenCount, outputTokens)
+                    accumulatedCachedInputTokenCount =
+                        saturatedTokenSum(accumulatedCachedInputTokenCount, cachedInputTokens)
+                    currentRequestInputTokenCount = 0
+                    currentRequestOutputTokenCount = 0
+                    currentRequestCachedInputTokenCount = 0
+                }
                 apiPreferences.updateTokensForProviderModel(serviceForFunction.providerModel, inputTokens, outputTokens, cachedInputTokens)
                 
                 AppLogger.d(
@@ -2922,6 +3148,14 @@ class EnhancedAIService private constructor(
                 context.subtaskExecution?.let { state ->
                     state.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, e.message)
                     throw e
+                }
+                if (!isSubTask && functionType == FunctionType.CHAT) {
+                    persistPendingTurnStepAsync(
+                        chatId = chatId,
+                        execContext = context,
+                        stepType = com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ERROR,
+                        errorMessage = e.message ?: e::class.java.simpleName,
+                    )
                 }
                 logPropagatedMessageFailure(
                     boundaryName = "enhanced_tool_follow_up",

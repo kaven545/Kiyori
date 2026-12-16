@@ -201,10 +201,15 @@ class ChatViewModel(
     private val conversationAuditExporter = ConversationAuditExporter(context)
     private var conversationAuditPagingGeneration = 0L
     private var conversationAuditPagingJob: Job? = null
+    private var conversationDetailsMessagesJob: Job? = null
     private val _conversationAuditLoadError = MutableStateFlow<String?>(null)
     val conversationAuditLoadError = _conversationAuditLoadError.asStateFlow()
     private val _isLoadingConversationAudit = MutableStateFlow(false)
     val isLoadingConversationAudit = _isLoadingConversationAudit.asStateFlow()
+    private val _isLoadingConversationMessages = MutableStateFlow(false)
+    val isLoadingConversationMessages = _isLoadingConversationMessages.asStateFlow()
+    private val _conversationMessagesLoadError = MutableStateFlow<String?>(null)
+    val conversationMessagesLoadError = _conversationMessagesLoadError.asStateFlow()
     private var conversationDetailsOpenJob: Job? = null
     private var panelGeneration = 0L
     private val _conversationAuditStateChatId = MutableStateFlow<String?>(null)
@@ -1119,7 +1124,6 @@ class ChatViewModel(
     /** 从指定索引删除后续所有消息 */
     fun deleteMessagesFrom(index: Int) {
         viewModelScope.launch {
-            if (rejectSubagentReadOnlyMutation(currentChatId.value)) return@launch
             AppLogger.d(TAG, "准备从索引 $index 开始删除后续消息")
             chatHistoryDelegate.deleteMessagesFrom(index)
         }
@@ -1129,7 +1133,6 @@ class ChatViewModel(
     fun deleteMessagesByIdentity(chatId: String, timestamps: Set<Long>) {
         if (chatId.isBlank() || timestamps.isEmpty()) return
         viewModelScope.launch {
-            if (rejectSubagentReadOnlyMutation(chatId)) return@launch
             chatHistoryDelegate.deleteMessagesByTimestamps(chatId, timestamps.toList())
         }
     }
@@ -1250,7 +1253,6 @@ class ChatViewModel(
         val operationChatId = currentChatId.value ?: return
         viewModelScope.launch {
             try {
-                if (rejectSubagentReadOnlyMutation(operationChatId)) return@launch
                 if (isLoading.value) {
                     uiStateDelegate.showErrorMessage(
                         context.getString(R.string.chat_regenerate_busy)
@@ -1276,7 +1278,6 @@ class ChatViewModel(
 
     suspend fun reviseConversationAuditMessage(chatId: String, original: ChatMessage, content: String): Boolean {
         return try {
-            if (rejectSubagentReadOnlyMutation(chatId)) return false
             check(currentChatId.value == chatId) { context.getString(R.string.chat_draft_changed_before_send) }
             check(!isLoading.value) { context.getString(R.string.chat_regenerate_busy) }
             chatHistoryDelegate.reviseMessage(original.copy(content = content), chatId, original.content)
@@ -1302,7 +1303,6 @@ class ChatViewModel(
     fun regenerateSingleAiMessage(index: Int) {
         viewModelScope.launch {
             try {
-                if (rejectSubagentReadOnlyMutation(currentChatId.value)) return@launch
                 messageCoordinationDelegate.regenerateSingleAiMessage(index)
             } catch (e: CancellationException) {
                 AppLogger.d(TAG, "单条重新生成已取消")
@@ -1318,7 +1318,6 @@ class ChatViewModel(
     fun switchMessageVariant(index: Int, targetVariantIndex: Int) {
         viewModelScope.launch {
             try {
-                if (rejectSubagentReadOnlyMutation(currentChatId.value)) return@launch
                 val currentHistory = chatHistoryDelegate.chatHistory.value
                 val targetMessage = currentHistory.getOrNull(index)
                 if (targetMessage == null) {
@@ -1343,7 +1342,6 @@ class ChatViewModel(
     fun deleteCurrentMessageVariant(index: Int) {
         viewModelScope.launch {
             try {
-                if (rejectSubagentReadOnlyMutation(currentChatId.value)) return@launch
                 val currentHistory = chatHistoryDelegate.chatHistory.value
                 val targetMessage = currentHistory.getOrNull(index)
                 if (targetMessage == null) {
@@ -1436,7 +1434,6 @@ class ChatViewModel(
         workspaceRewindJob = viewModelScope.launch {
             var historyChanged = false
             try {
-                if (rejectSubagentReadOnlyMutation(operationChatId)) return@launch
                 // 获取当前聊天历史
                 check(currentChatId.value == operationChatId) { context.getString(R.string.chat_draft_changed_before_send) }
                 val currentHistory = operationHistory
@@ -1501,7 +1498,6 @@ class ChatViewModel(
         workspaceRewindJob = viewModelScope.launch {
             var historyChanged = false
             try {
-                if (rejectSubagentReadOnlyMutation(operationChatId)) return@launch
                 check(currentChatId.value == operationChatId) { context.getString(R.string.chat_draft_changed_before_send) }
                 val currentHistory = operationHistory
 
@@ -1661,9 +1657,7 @@ class ChatViewModel(
 
     fun sendUserMessage(promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT) {
         hideMentionSuggestionPanel()
-        val targetChatId = currentChatId.value
         viewModelScope.launch {
-            if (rejectSubagentReadOnlyMutation(targetChatId)) return@launch
             messageCoordinationDelegate.sendUserMessage(
                 promptFunctionType = promptFunctionType,
                 preferActiveRoleCard = true
@@ -1673,9 +1667,7 @@ class ChatViewModel(
 
     fun sendTextMessage(text: String, promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT) {
         hideMentionSuggestionPanel()
-        val targetChatId = currentChatId.value
         viewModelScope.launch {
-            if (rejectSubagentReadOnlyMutation(targetChatId)) return@launch
             messageCoordinationDelegate.sendUserMessage(
                 promptFunctionType = promptFunctionType,
                 preferActiveRoleCard = true,
@@ -1691,27 +1683,12 @@ class ChatViewModel(
     ) {
         hideMentionSuggestionPanel()
         viewModelScope.launch {
-            if (rejectSubagentReadOnlyMutation(chatId)) return@launch
             messageCoordinationDelegate.sendUserMessage(
                 promptFunctionType = promptFunctionType,
                 chatIdOverride = chatId,
                 messageTextOverride = text
             )
         }
-    }
-
-    /** 一次性子智能体终态只读：发送、编辑重发、重新生成都必须先升级为可续聊。 */
-    private suspend fun rejectSubagentReadOnlyMutation(chatId: String?): Boolean {
-        val cid = chatId?.takeIf { it.isNotBlank() } ?: return false
-        val record = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
-            .getInstance(context)
-            .repository
-            .getSubagent(cid) ?: return false
-        if (!record.isReadOnlyLocked) return false
-        uiStateDelegate.showErrorMessage(
-            "一次性子智能体已结束，当前为只读查看；如需继续请先在底部点击“转为可续聊”。"
-        )
-        return true
     }
 
     fun enqueuePendingQueueMessage(chatId: String, text: String, isQueueBlocked: Boolean) {
@@ -3318,11 +3295,13 @@ class ChatViewModel(
      */
     private fun startConversationAuditPaging() {
         conversationAuditPagingJob?.cancel()
+        conversationDetailsMessagesJob?.cancel()
         conversationAuditPagingJob = viewModelScope.launch {
             combine(chatHistoryDelegate.currentChatId, _panelMode) { chatId, panel ->
                 chatId.takeIf { panel == ChatPanelMode.DETAILS }
             }.distinctUntilChanged().collectLatest { chatId ->
                 conversationAuditPagingGeneration++
+                conversationDetailsMessagesJob?.cancel()
                 _currentConversationAuditEvents.value = emptyList()
                 _currentConversationAuditMessages.value = emptyList()
                 _hasOlderConversationAuditEvents.value = false
@@ -3330,12 +3309,39 @@ class ChatViewModel(
                 _currentConversationAuditStoredBytes.value = 0L
                 _conversationAuditStateChatId.value = chatId
                 _conversationAuditLoadError.value = null
+                _conversationMessagesLoadError.value = null
                 _isLoadingConversationAudit.value = chatId != null
+                _isLoadingConversationMessages.value = chatId != null
                 if (chatId == null) {
                     return@collectLatest
                 }
+                // 轨道 1：独立并发加载「消息」列表，彻底不被审计重建或审计写锁阻塞。
+                conversationDetailsMessagesJob = viewModelScope.launch {
+                    try {
+                        val messages = withContext(Dispatchers.IO) {
+                            chatHistoryDelegate.getChatHistory(chatId)
+                        }
+                        currentCoroutineContext().ensureActive()
+                        if (currentChatId.value == chatId && _panelMode.value == ChatPanelMode.DETAILS) {
+                            _currentConversationAuditMessages.value = messages
+                            _conversationMessagesLoadError.value = null
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        AppLogger.e(TAG, "加载对话消息快照失败", error)
+                        if (currentChatId.value == chatId) {
+                            _conversationMessagesLoadError.value =
+                                context.getString(R.string.conversation_audit_load_failed)
+                        }
+                    } finally {
+                        if (currentChatId.value == chatId) {
+                            _isLoadingConversationMessages.value = false
+                        }
+                    }
+                }
+                // 轨道 2：独立加载「审计」分页与增量事件流。
                 try {
-                    // 历史审计重建依然先于事件读取，但失败可以在详情内重试，不再挡住项目和任务入口。
                     withContext(Dispatchers.IO) { conversationAuditRepository.reconstructLegacyAuditIfNeeded(chatId) }
                     currentCoroutineContext().ensureActive()
                     val latestPage =
@@ -3347,12 +3353,6 @@ class ChatViewModel(
                     currentCoroutineContext().ensureActive()
                     _currentConversationAuditEvents.value =
                         latestPage.sortedBy { event -> event.sequenceNumber }
-                    if (_panelMode.value == ChatPanelMode.DETAILS) {
-                        val messages = chatHistoryDelegate.getChatHistory(chatId)
-                        currentCoroutineContext().ensureActive()
-                        if (currentChatId.value != chatId) return@collectLatest
-                        _currentConversationAuditMessages.value = messages
-                    }
                     _hasOlderConversationAuditEvents.value =
                         latestPage.minOfOrNull { event -> event.sequenceNumber }?.let { sequence ->
                             sequence > 1L
@@ -3388,7 +3388,9 @@ class ChatViewModel(
                                     _panelMode.value == ChatPanelMode.DETAILS &&
                                         appended.any(::auditEventChangesConversationProjection)
                                 ) {
-                                    val messages = chatHistoryDelegate.getChatHistory(chatId)
+                                    val messages = withContext(Dispatchers.IO) {
+                                        chatHistoryDelegate.getChatHistory(chatId)
+                                    }
                                     currentCoroutineContext().ensureActive()
                                     if (currentChatId.value != chatId) return@collect
                                     _currentConversationAuditMessages.value = messages

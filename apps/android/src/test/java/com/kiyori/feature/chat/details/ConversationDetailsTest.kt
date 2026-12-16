@@ -51,14 +51,15 @@ class ConversationDetailsTest {
     private var loading by mutableStateOf(false)
     private var generating by mutableStateOf(false)
 
-    private fun mount(scale: Float = 1f) {
+    private fun mount(scale: Float = 1f, messagesReady: Boolean = false) {
         compose.setContent {
             KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
                     ConversationDetailsScreen(
                         audit = ConversationAuditEntity(chat, 1, "COMPLETE", 11, 11, "b".repeat(64), 11, stamp, stamp),
                         events = if (loading) emptyList() else listOf(event.copy(chatId = chat)),
-                        messages = if (loading) emptyList() else history,
+                        messages = if (loading && !messagesReady) emptyList() else history,
+                        isLoadingMessages = loading && !messagesReady,
                         storedPayloadBytes = 80, hasOlderEvents = true, isLoadingOlderEvents = false, isGenerating = generating,
                         onEditMessage = { _, _ -> edits++; false },
                         onLoadPayloads = {
@@ -84,6 +85,18 @@ class ConversationDetailsTest {
         val file = File("build/outputs/agent-task-qa/$name.png")
         file.parentFile!!.mkdirs()
         file.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test fun messagesStayAvailableDuringAuditLoading() {
+        loading = true
+        mount(messagesReady = true)
+        compose.onNodeWithText("编队").assertIsDisplayed()
+        compose.onNodeWithText("消息").performClick()
+        compose.onNodeWithText("把访谈整理成三条要点。").assertIsDisplayed()
+        compose.onNodeWithText("审计").performClick()
+        compose.onNodeWithText(event.summary).assertDoesNotExist()
+        compose.runOnIdle { loading = false }
+        compose.onNodeWithText(event.summary).assertIsDisplayed()
     }
 
     @Test fun previewLocatesLatestAndMessageSearchOpensTheMatchingPageWithoutEditing() {
@@ -112,7 +125,7 @@ class ConversationDetailsTest {
         val box = layout.getBoundingBox(layout.layoutInput.text.text.indexOf("会议纪要"))
         val center = body.positionInRoot + box.center
         assertTrue(body.boundsInRoot.contains(center))
-        compose.onNodeWithText("用户").performClick()
+        compose.onNodeWithText("用户 (1)").performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("查看全部").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("查看全部").performScrollTo().performClick()
         compose.onNodeWithText("把访谈整理成三条要点。").assertIsDisplayed()
@@ -161,18 +174,21 @@ class ConversationDetailsTest {
         compose.onNodeWithText(event.summary).performClick()
         compose.waitForIdle()
         assertEquals(2, reads)
-        compose.onNodeWithContentDescription("切换原始记录").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("切换原始记录").performClick()
         compose.onNodeWithContentDescription("搜索审计事件").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("未加载的内容")
         compose.waitUntil(10_000) { compose.onAllNodesWithText("加载更早事件").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("加载更早事件").performClick()
         assertEquals(1, older)
         assertEquals(0, searches)
-        compose.onNodeWithContentDescription("切换时间线").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("切换时间线").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("日期")
         compose.waitUntil(10_000) { compose.onAllNodesWithText("第二份访谈的日期").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, searches)
-        compose.onNodeWithContentDescription("切换原始记录").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("切换原始记录").performClick()
         compose.onNodeWithText("未加载的内容").assertExists()
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("添加诊断备注").performClick()
@@ -219,12 +235,13 @@ class ConversationDetailsTest {
         compose.onNodeWithText("消息").assertIsDisplayed().performClick()
         compose.onNodeWithText("当前对话还没有可显示的消息").assertDoesNotExist()
         compose.runOnIdle { loading = false }
-        compose.onNodeWithText("AI").assertIsDisplayed()
+        compose.onNodeWithText("AI (2)").performScrollTo().assertIsDisplayed()
         capture("messages-large")
         compose.onNodeWithText("变更").assertIsDisplayed().performClick()
         compose.onNodeWithText("尚未绑定工作区").assertIsDisplayed()
         compose.onNodeWithText("审计").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("切换原始记录").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("切换原始记录").assertIsDisplayed().performClick()
         compose.onNodeWithText("加载更早事件").performScrollTo().assertIsEnabled()
         capture("audit-raw-large")
     }
@@ -295,6 +312,7 @@ class ConversationDetailsTest {
                         workspaceRepository = repo,
                         chatTitle = "工作台会话",
                         onOpenWorkspace = { openedWorkspace++ },
+                        onSwitchWorkspace = { _, _ -> fail("Browsing should not change the workspace") },
                     )
                 }
             }
@@ -302,8 +320,8 @@ class ConversationDetailsTest {
                 compose.onAllNodesWithText("完成三页签工作台").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("工作台").assertIsSelected()
-            compose.onNodeWithText("Linux").assertIsDisplayed()
-            compose.onNodeWithText("浏览文件").performClick()
+            compose.onNodeWithText("Linux 终端").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("浏览文件").performScrollTo().performClick()
             assertEquals(1, openedWorkspace)
             compose.onAllNodesWithText("Kiyori")[0].performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("/storage/emulated/0/Kiyori").performScrollTo().assertIsDisplayed()
