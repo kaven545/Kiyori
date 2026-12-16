@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -573,9 +574,7 @@ internal fun NativePlanAskCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val english = remember(context) {
-        context.resources.configuration.locales[0].language.lowercase(Locale.ROOT).startsWith("en")
-    }
+    val english = LocalConfiguration.current.locales[0].language.startsWith("en", ignoreCase = true)
     val fingerprint = remember(parsed.raw) { parsed.raw.trim().hashCode().toString() }
     val selections = remember(fingerprint) {
         mutableStateMapOf<String, String>().apply {
@@ -817,9 +816,7 @@ internal fun NativePlanTodoCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val english = remember(context) {
-        context.resources.configuration.locales[0].language.lowercase(Locale.ROOT).startsWith("en")
-    }
+    val english = LocalConfiguration.current.locales[0].language.startsWith("en", ignoreCase = true)
     val fingerprint = remember(parsed.body) { parsed.body.trim().hashCode().toString() }
     val extracted = remember(parsed.body, english) {
         extractPlanGoalAndTasks(

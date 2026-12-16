@@ -1997,6 +1997,10 @@
     <string name="chat_start_ai_computer_failed">Error al iniciar la computadora AI: %1$s</string>
     <string name="thinking_mode">Modo de pensamiento</string>
     <string name="thinking_mode_desc">Activa la capacidad de razonamiento declarada por el modelo actual. La compatibilidad depende del proveedor, el protocolo API y el modelo exacto. OpenAI Responses puede mostrar resúmenes proporcionados por el servidor, pero Kiyori no expone ni fabrica una cadena de pensamiento completa oculta.</string>
+    <string name="enable_responses_encrypted_reasoning">Continuidad del razonamiento cifrado de Responses</string>
+    <string name="enable_responses_encrypted_reasoning_desc">Activada de forma predeterminada para conservar el estado del razonamiento entre turnos en servicios compatibles con Responses. Desactívala si el intermediario rechaza encrypted_content.</string>
+    <string name="thinking_mode_required_badge">Obligatorio</string>
+    <string name="thinking_mode_not_supported">El modelo actual no admite el modo de razonamiento</string>
     <string name="details">Detalles</string>
     <string name="memory_delete_confirmation">¿Está seguro de eliminar los %1$d nodos de memoria seleccionados?</string>
     <string name="memory_delete_warning">Esta acción no se puede deshacer. Una vez eliminados, no se podrán recuperar estas memorias ni sus conexiones relacionadas.</string>

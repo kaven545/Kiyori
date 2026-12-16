@@ -126,10 +126,10 @@ internal fun KiyoriScrollStateHandle(
             }
         }
     }
-    BoxWithConstraints(modifier) {
-        if (!visible && thumbAlpha == 0f) return@BoxWithConstraints
+    Box(modifier) {
+        if (!visible && thumbAlpha == 0f) return@Box
         val max = scrollState.maxValue
-        if (max <= 0) return@BoxWithConstraints
+        if (max <= 0) return@Box
         KiyoriScrollHandle(
             fraction = { (scrollState.value.toFloat() / max.coerceAtLeast(1)).coerceIn(0f, 1f) },
             onSeek = { requests.trySend(it) },
@@ -180,14 +180,14 @@ private fun KiyoriScrollableListHandle(
             }
         }
     }
-    BoxWithConstraints(modifier) {
-        if (!visible && thumbAlpha == 0f) return@BoxWithConstraints
+    Box(modifier) {
+        if (!visible && thumbAlpha == 0f) return@Box
         val canBackward = scrollableState.canScrollBackward
         val canForward = scrollableState.canScrollForward
-        if (!canBackward && !canForward) return@BoxWithConstraints
-        val indicator = scrollableState.scrollIndicatorState ?: return@BoxWithConstraints
+        if (!canBackward && !canForward) return@Box
+        val indicator = scrollableState.scrollIndicatorState ?: return@Box
         if (indicator.contentSize <= 0 || indicator.viewportSize <= 0 || indicator.scrollOffset < 0) {
-            return@BoxWithConstraints
+            return@Box
         }
         val fraction = when {
             !canBackward -> 0f

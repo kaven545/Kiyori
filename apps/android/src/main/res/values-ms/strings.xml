@@ -1477,6 +1477,10 @@
     <string name="chat_start_ai_computer_failed">Gagal memulakan komputer AI: %1$s</string>
     <string name="thinking_mode">Mod berfikir</string>
     <string name="thinking_mode_desc">Dayakan keupayaan penaakulan yang diisytiharkan oleh model semasa. Sokongan bergantung pada pembekal, protokol API dan model tepat. OpenAI Responses boleh memaparkan ringkasan daripada pelayan, tetapi Kiyori tidak mendedahkan atau mereka-reka rantaian pemikiran penuh yang tersembunyi.</string>
+    <string name="enable_responses_encrypted_reasoning">Kesinambungan penaakulan tersulit Responses</string>
+    <string name="enable_responses_encrypted_reasoning_desc">Diaktifkan secara lalai untuk mengekalkan keadaan penaakulan antara giliran pada perkhidmatan yang serasi dengan Responses. Matikan jika pelayan perantara menolak encrypted_content.</string>
+    <string name="thinking_mode_required_badge">Wajib</string>
+    <string name="thinking_mode_not_supported">Model semasa tidak menyokong mod penaakulan</string>
     <string name="details">Butiran</string>
     <string name="memory_delete_confirmation">Adakah anda pasti mahu memadam %1$d nod ingatan yang dipilih?</string>
     <string name="memory_delete_warning">Tindakan ini tidak boleh dibatalkan, ingatan dan sambungan berkaitan tidak boleh dipulihkan selepas dipadam.</string>

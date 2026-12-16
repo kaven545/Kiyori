@@ -106,12 +106,13 @@ internal object BrowserSurfaceCapture {
                             if (window != null) {
                                 // Window 重载可按 surfaceInsets 修改传入的 Rect。保留窗口坐标用于回调校验。
                                 PixelCopy.request(window, Rect(source), bitmap, { complete(it) }, main)
-                            } else {
-                                check(Build.VERSION.SDK_INT >= 34)
+                            } else if (Build.VERSION.SDK_INT >= 34) {
                                 // 只读取本应用的透明锚点 Surface。请求失败必须显式传播，不能切换到其他窗口。
                                 val request = PixelCopy.Request.Builder.ofWindow(webView)
                                     .setSourceRect(Rect(source)).setDestinationBitmap(bitmap).build()
                                 PixelCopy.request(request, webView.context.mainExecutor) { complete(it.status) }
+                            } else {
+                                error("PixelCopy without a Window requires Android 14 or later")
                             }
                         } catch (error: Exception) {
                             bitmap.recycle()

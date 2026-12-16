@@ -1581,6 +1581,10 @@
     <string name="chat_start_ai_computer_failed">Gagal memulai komputer AI: %1$s</string>
     <string name="thinking_mode">Mode berpikir</string>
     <string name="thinking_mode_desc">Aktifkan kemampuan penalaran yang dinyatakan oleh model saat ini. Dukungan bergantung pada penyedia, protokol API, dan model yang tepat. OpenAI Responses dapat menampilkan ringkasan dari server, tetapi Kiyori tidak menampilkan atau membuat-buat rantai pemikiran lengkap yang tersembunyi.</string>
+    <string name="enable_responses_encrypted_reasoning">Kelanjutan penalaran terenkripsi Responses</string>
+    <string name="enable_responses_encrypted_reasoning_desc">Aktif secara default untuk mempertahankan status penalaran antargiliran pada layanan yang mendukung Responses. Nonaktifkan jika perantara menolak encrypted_content.</string>
+    <string name="thinking_mode_required_badge">Wajib</string>
+    <string name="thinking_mode_not_supported">Model saat ini tidak mendukung mode penalaran</string>
     <string name="details">Detail</string>
     <string name="memory_delete_confirmation">Yakin ingin menghapus %1$d node memori yang dipilih?</string>
     <string name="memory_delete_warning">Tindakan ini tidak dapat dibatalkan, setelah dihapus tidak dapat memulihkan memori ini dan koneksi terkaitnya.</string>

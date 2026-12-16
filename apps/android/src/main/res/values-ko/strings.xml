@@ -1598,6 +1598,10 @@
     <string name="chat_start_ai_computer_failed">AI 컴퓨터 시작 실패: %1$s</string>
     <string name="thinking_mode">사고 모드</string>
     <string name="thinking_mode_desc">현재 모델이 선언한 추론 기능을 활성화합니다. 지원 범위는 공급자, API 프로토콜, 정확한 모델에 따라 달라집니다. OpenAI Responses는 서버가 제공한 요약을 표시할 수 있지만 Kiyori는 숨겨진 전체 사고 과정을 노출하거나 만들어 내지 않습니다.</string>
+    <string name="enable_responses_encrypted_reasoning">Responses 암호화 추론 이어가기</string>
+    <string name="enable_responses_encrypted_reasoning_desc">Responses를 지원하는 서비스에서 여러 대화 턴에 걸쳐 추론 상태를 유지하도록 기본으로 켜져 있습니다. 중계 서버가 encrypted_content를 거부하면 끄세요.</string>
+    <string name="thinking_mode_required_badge">필수</string>
+    <string name="thinking_mode_not_supported">현재 모델은 추론 모드를 지원하지 않습니다</string>
     <string name="details">세부정보</string>
     <string name="memory_delete_confirmation">선택한 %1$d 메모리 노드를 삭제하시겠습니까?</string>
     <string name="memory_delete_warning">이 작업은 취소할 수 없습니다. 이러한 메모리와 관련 연결은 삭제 후에는 복구할 수 없습니다.</string>

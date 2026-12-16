@@ -8,4 +8,8 @@
     <string name="chat_request_limit_detail">Vale para todos os chats a partir do próximo turno. O padrão é %1$d. Inclui o retorno das ferramentas e a recuperação automática. A última solicitação fica reservada para a resposta. Um limite maior pode aumentar o custo.</string>
     <string name="enhanced_finalizing_turn">Resumindo resultados e tarefas pendentes…</string>
     <string name="enhanced_answer_required">O modelo não forneceu uma resposta final. As solicitações pararam sem executar novas ferramentas. Confira o progresso salvo antes de continuar.</string>
+    <string name="enable_responses_encrypted_reasoning">Continuidade do raciocínio encriptado de Responses</string>
+    <string name="enable_responses_encrypted_reasoning_desc">Ativada por predefinição para manter o estado do raciocínio entre turnos nos serviços compatíveis com Responses. Desative se o intermediário rejeitar encrypted_content.</string>
+    <string name="thinking_mode_required_badge">Obrigatório</string>
+    <string name="thinking_mode_not_supported">O modelo atual não suporta o modo de raciocínio</string>
 </resources>
