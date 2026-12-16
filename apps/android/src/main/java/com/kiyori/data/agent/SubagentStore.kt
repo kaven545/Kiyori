@@ -39,10 +39,13 @@ enum class SubagentMode(val wire: String) {
     CONTINUABLE("continuable");
 
     companion object {
-        fun parse(raw: String?): SubagentMode = when (raw?.trim()?.lowercase()) {
+        fun parseStrictOrNull(raw: String?): SubagentMode? = when (raw?.trim()?.lowercase()) {
             "continuable", "resumable", "persistent" -> CONTINUABLE
-            else -> ONE_SHOT
+            "one_shot", "oneshot", "one-shot" -> ONE_SHOT
+            else -> null
         }
+
+        fun parse(raw: String?): SubagentMode = parseStrictOrNull(raw) ?: ONE_SHOT
     }
 }
 
@@ -140,16 +143,18 @@ enum class SubagentPermissionProfile(val wire: String, val rank: Int) {
         get() = rank <= READ_ONLY.rank
 
     companion object {
-        fun parse(
-            raw: String?,
-            fallback: SubagentPermissionProfile = WORKSPACE_WRITE,
-        ): SubagentPermissionProfile = when (raw?.trim()?.lowercase()) {
+        fun parseStrictOrNull(raw: String?): SubagentPermissionProfile? = when (raw?.trim()?.lowercase()) {
             "no_tools", "none", "pure", "reasoning", "disabled" -> NO_TOOLS
             "read_only", "readonly", "read-only", "inspect" -> READ_ONLY
             "workspace_write", "workspace", "write", "scoped", "standard" -> WORKSPACE_WRITE
             "full", "inherit", "all", "unrestricted" -> FULL
-            else -> fallback
+            else -> null
         }
+
+        fun parse(
+            raw: String?,
+            fallback: SubagentPermissionProfile = READ_ONLY,
+        ): SubagentPermissionProfile = parseStrictOrNull(raw) ?: fallback
     }
 }
 
@@ -163,15 +168,17 @@ enum class SubagentApprovalMode(val wire: String, val strictnessRank: Int) {
         if (this.strictnessRank >= parent.strictnessRank) this else parent
 
     companion object {
-        fun parse(
-            raw: String?,
-            fallback: SubagentApprovalMode = INHERIT,
-        ): SubagentApprovalMode = when (raw?.trim()?.lowercase()) {
+        fun parseStrictOrNull(raw: String?): SubagentApprovalMode? = when (raw?.trim()?.lowercase()) {
             "ask_writes_only", "writes_only", "ask_writes" -> ASK_WRITES_ONLY
             "auto_allow", "auto", "allow" -> AUTO_ALLOW
             "inherit", "follow_parent", "default" -> INHERIT
-            else -> fallback
+            else -> null
         }
+
+        fun parse(
+            raw: String?,
+            fallback: SubagentApprovalMode = INHERIT,
+        ): SubagentApprovalMode = parseStrictOrNull(raw) ?: fallback
     }
 }
 
@@ -356,8 +363,9 @@ data class SubagentSessionEntity(
     val agentName: String? = null,
     val status: String = SubagentRunStatus.IDLE.wire,
     @ColumnInfo(defaultValue = "0") val readOnlyTools: Boolean = false,
+    // 保留 Room 34 的列定义以兼容已有数据库。新实体由应用显式写入只读默认值。
     @ColumnInfo(defaultValue = "'workspace_write'")
-    val permissionProfile: String = SubagentPermissionProfile.WORKSPACE_WRITE.wire,
+    val permissionProfile: String = SubagentPermissionProfile.READ_ONLY.wire,
     @ColumnInfo(defaultValue = "'inherit'")
     val approvalMode: String = SubagentApprovalMode.INHERIT.wire,
     val allowedToolsJson: String? = null,
@@ -866,7 +874,7 @@ class SubagentRepository(
                 status = status.wire,
                 settledDurationMs = (current.settledDurationMs + delta).coerceAtLeast(0L),
                 lastTurnSummary = summary?.trim()?.take(SUBAGENT_SUMMARY_LIMIT)?.takeIf { it.isNotEmpty() }
-                    ?: current.lastTurnSummary,
+                    ?: current.lastTurnSummary.takeIf { summary == null },
                 lastError = error?.trim()?.take(SUBAGENT_ERROR_LIMIT)?.takeIf { it.isNotEmpty() },
                 updatedAt = finishedAt,
             ) == 1

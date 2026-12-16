@@ -1,6 +1,9 @@
 package com.kiyori.runtime.extensions.plugins.subagent
 
 import android.app.Application
+import com.ai.assistance.operit.core.tools.StringResultData
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
+import org.json.JSONObject
 import androidx.room.Room
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.ChatEntity
@@ -17,6 +20,7 @@ import com.kiyori.data.agent.SubagentLivePhase
 import com.kiyori.data.agent.SubagentMode
 import com.kiyori.data.agent.SubagentOnBusyPolicy
 import com.kiyori.data.agent.SubagentRepository
+import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.data.agent.SubagentSessionEntity
 import com.kiyori.data.agent.SubagentSpawnType
 import com.kiyori.platform.services.ChatServiceCore
@@ -41,6 +45,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -79,6 +84,7 @@ class SubagentCoordinatorTest {
                         childChatId = id, parentChatId = "root", rootChatId = "root", depth = 1,
                         mode = SubagentMode.CONTINUABLE.wire, spawnType = SubagentSpawnType.FRESH.wire,
                         taskLabel = id, createdAt = 1, updatedAt = 1,
+                        permissionProfile = SubagentPermissionProfile.WORKSPACE_WRITE.wire,
                     )
                 )
                 var sequence = 0L
@@ -169,11 +175,11 @@ class SubagentCoordinatorTest {
     @Test
     fun followUpReadsConfiguredBudgetAndCancelsOnlyItsReceipt() = fixture { coordinator ->
         val prefs = ApiPreferences.getInstance(RuntimeEnvironment.getApplication())
-        prefs.saveSubagentMaxTokensPerTurn(100)
+        prefs.saveSubagentMaxTokensPerTurn(ApiPreferences.MIN_SUBAGENT_MAX_TOKENS)
         try {
             val result = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
             val receipt = requests.receive()
-            coordinator.recordSubagentModelStep("a", 80, 20)
+            coordinator.recordSubagentModelStep("a", ApiPreferences.MIN_SUBAGENT_MAX_TOKENS - 20L, 20)
             val outcome = result.await()
             assertEquals("failed", outcome.getString("status"))
             assertEquals("max_tokens", outcome.getString("stop_reason"))
@@ -302,7 +308,9 @@ class SubagentCoordinatorTest {
         repo.observeSubagent("a").first { it?.runStatus?.isTerminal == true }
         val followUp = async { coordinator.messageSubagent("root", "a", "task", true) }
         requests.receive().finish()
-        assertEquals("completed", followUp.await().getString("status"))
+        val followUpOutcome = followUp.await()
+        assertEquals("completed", followUpOutcome.getString("status"))
+        assertEquals(SubagentMode.CONTINUABLE.wire, followUpOutcome.getString("mode"))
         assertEquals(SubagentMode.CONTINUABLE, repo.getSubagent("a")?.subagentMode)
     }
 
@@ -312,6 +320,10 @@ class SubagentCoordinatorTest {
         val active = requests.receive()
         val queued = async { coordinator.messageSubagent("root", "b", "task", wait = true) }
         coordinator.livePhaseByChatId.first { it["b"] == SubagentLivePhase.QUEUED }
+        coordinator.repository.observeSubagent("b").first { it?.runStatus == SubagentRunStatus.RUNNING }
+        assertEquals(2, coordinator.checkSubagent("root", null, statusFilter = "active").getInt("count"))
+        assertEquals(1, coordinator.checkSubagent("root", null, statusFilter = "running").getInt("count"))
+        assertEquals(0L, coordinator.checkSubagent("root", "b").getLong("live_active_ms"))
         assertTrue(coordinator.interruptSubagent("root", "b").getBoolean("interrupted"))
         val outcome = queued.await()
         assertEquals("cancelled", outcome.getString("status"))
@@ -445,5 +457,141 @@ class SubagentCoordinatorTest {
         assertEquals(8, history.length())
         assertEquals(2L, history.getJSONObject(0).getLong("turn_id"))
         assertEquals(9L, history.getJSONObject(7).getLong("turn_id"))
+    }
+
+    @Test
+    fun checkSubagentSupportsStatusFilterAndResumableOnFailure() = fixture { coordinator ->
+        val failedTurn = async { coordinator.messageSubagent("root", "a", "task", wait = true) }
+        requests.receive().completeTerminal(InputProcessingState.Error("boom"))
+        val failedOutcome = failedTurn.await()
+        assertEquals("failed", failedOutcome.getString("status"))
+        assertTrue(failedOutcome.getBoolean("resumable"))
+
+        val okTurn = async { coordinator.messageSubagent("root", "b", "task", wait = true) }
+        requests.receive().finish()
+        assertEquals("completed", okTurn.await().getString("status"))
+
+        val onlyFailed = coordinator.checkSubagent("root", null, statusFilter = "failed", verbose = false)
+        assertEquals(1, onlyFailed.getInt("count"))
+        assertEquals(2, onlyFailed.getInt("total_count"))
+        val item = onlyFailed.getJSONArray("subagents").getJSONObject(0)
+        assertEquals("a", item.getString("subagent_id"))
+        assertTrue(item.getBoolean("resumable"))
+        assertFalse(item.has("recent_turns"))
+    }
+
+    @Test
+    fun followUpMessageHonorsRequestedMaxTokensOverride() = fixture { coordinator ->
+        val turn = async {
+            coordinator.messageSubagent("root", "a", "task", wait = true, requestedMaxTokens = 50L)
+        }
+        val receipt = requests.receive()
+        // 先在所属回执上固定部分产出，避免与协调器异步取消争抢终态。
+        receipt.publishFinalAssistantMessage(ChatMessage("ai", "partial answer text", timestamp = 3))
+        val trip = coordinator.recordSubagentModelStep("a", 40L, 20L, hasMoreToolSteps = false)
+        assertEquals("max_tokens", trip?.stopReason)
+        val outcome = turn.await()
+        assertEquals("failed", outcome.getString("status"))
+        assertEquals("max_tokens", outcome.getString("stop_reason"))
+        assertTrue(outcome.getBoolean("truncated"))
+        assertTrue(outcome.getBoolean("resumable"))
+        assertEquals("partial answer text", outcome.getString("partial_output"))
+    }
+
+    @Test
+    fun toolEntryRejectsInvalidFieldsBeforeDispatch() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        ToolExecutionManager.withToolRuntimeContext(ToolExecutionManager.ToolRuntimeContext(callerChatId = "root")) {
+            for ((key, value) in listOf(
+                "task" to " ", "prompt" to "", "mode" to "bad", "permission_profile" to " ",
+                "approval_mode" to "bad", "max_steps" to "2147483648", "max_tokens" to "0",
+                "max_steps" to " ", "max_tokens" to "1.2", "history_mode" to "last",
+                "allowed_tools" to "[123]", "require_requested_profile" to "maybe",
+            )) {
+                val args = mapOf("task" to "task", "prompt" to "prompt") + (key to value)
+                val result = SubagentTools.executeSpawn(context,
+                    AITool("fork_subagent", args.map { ToolParameter(it.key, it.value) }), SubagentSpawnType.FORK)
+                assertFalse(result.success)
+                val payload = JSONObject((result.result as StringResultData).value)
+                assertEquals("invalid_parameter", payload.getString("stop_reason"))
+                assertEquals(key, payload.getString("parameter"))
+            }
+        }
+    }
+
+    @Test
+    fun failedFollowUpCannotReusePreviousOutputOrOverride() = fixture { coordinator ->
+        val first = async { coordinator.messageSubagent("root", "a", "task", true, requestedMaxTokens = 50) }
+        requests.receive().completeTerminal(InputProcessingState.Error("cut"), ChatMessage("ai", "x".repeat(300)))
+        val result = first.await()
+        assertTrue(result.getBoolean("summary_truncated"))
+        assertEquals(300, result.getInt("summary_total_chars"))
+        val snapshot = coordinator.checkSubagent("root", "a")
+        assertEquals("x".repeat(300), snapshot.getString("partial_output"))
+        assertEquals(280, snapshot.getString("summary").length)
+        val second = async { coordinator.messageSubagent("root", "a", "task", true) }
+        val receipt = requests.receive()
+        assertEquals(null, coordinator.recordSubagentModelStep("a", 40, 20, hasMoreToolSteps = false))
+        val live = coordinator.checkSubagent("root", "a")
+        assertEquals(1, live.getInt("live_steps"))
+        assertFalse(live.has("summary"))
+        receipt.completeTerminal(InputProcessingState.Error("empty"))
+        assertFalse(second.await().has("partial_output"))
+        val latest = coordinator.checkSubagent("root", "a")
+        assertFalse(latest.has("summary"))
+        assertFalse(latest.has("partial_output"))
+    }
+
+    @Test
+    fun defaultSpawnWithoutWorkspaceKeepsCreationBudgetAfterOneTurnOverride() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val db = AppDatabase.getDatabase(context)
+        val root = "spawn-root"
+        db.chatDao().insertChat(ChatEntity(id = root, title = root, createdAt = 1, updatedAt = 1, subagentModeEnabled = true))
+        val owner = SupervisorJob()
+        var sequence = 0L
+        val core = Mockito.mock(ChatServiceCore::class.java) { call ->
+            if (call.method.name == "submitUserMessage") {
+                val id = call.getArgument<String>(2)
+                val receipt = ChatTurnSubmissionReceipt(id, id, ++sequence)
+                requests.trySend(receipt)
+                CompletableDeferred<ChatTurnSubmissionResult>(ChatTurnSubmissionResult.Accepted(receipt))
+            } else Mockito.RETURNS_DEFAULTS.answer(call)
+        }
+        try {
+            val coordinator = SubagentRuntimeCoordinator(
+                context, CoroutineScope(owner + Dispatchers.IO), lazyOf(SubagentRepository(db)), { core },
+            )
+            withTimeout(15_000) {
+                val spawn = async {
+                    coordinator.spawnOrFork(root, "t".repeat(121), "task", SubagentMode.ONE_SHOT,
+                        SubagentSpawnType.FRESH, wait = true, requestedMaxSteps = 1)
+                }
+                val receipt = requests.receive()
+                val child = receipt.chatId
+                assertEquals(null, coordinator.recordSubagentModelStep(child, 1, 2, hasMoreToolSteps = false))
+                receipt.finish()
+                val result = spawn.await()
+                assertEquals("read_only", result.getString("permission_profile"))
+                assertTrue(result.has("effective_tools"))
+                assertTrue(result.getBoolean("task_truncated"))
+                assertEquals(120, result.getString("task").length)
+                assertEquals("completed", result.getString("status"))
+
+                for (override in listOf(2, null)) {
+                    val next = async { coordinator.messageSubagent(root, child, "task", true, requestedMaxSteps = override) }
+                    val nextReceipt = requests.receive()
+                    assertEquals(null, coordinator.recordSubagentModelStep(child, 1, 2, hasMoreToolSteps = false))
+                    val trip = coordinator.checkSubagentStepBudgetBeforeNextStep(child)
+                    assertEquals(if (override == null) "max_steps" else null, trip?.stopReason)
+                    nextReceipt.finish()
+                    val outcome = next.await()
+                    assertEquals("continuable", outcome.getString("mode"))
+                    assertEquals(if (override == null) "failed" else "completed", outcome.getString("status"))
+                }
+            }
+        } finally {
+            owner.cancelAndJoin()
+        }
     }
 }

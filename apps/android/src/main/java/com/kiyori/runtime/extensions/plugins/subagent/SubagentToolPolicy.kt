@@ -141,6 +141,8 @@ data class SubagentDispatchDecision(
     val workspaceCheck: String,
     val mergedAllowedTools: List<String>,
     val mergedDeniedTools: List<String>,
+    val effectiveTools: List<String> = emptyList(),
+    val unknownTools: List<String> = emptyList(),
     val rejection: SubagentGuardrailTrip? = null,
 )
 
@@ -240,14 +242,31 @@ object SubagentDispatchPolicyResolver {
             else -> WORKSPACE_NOT_REQUIRED
         }
 
-        val cleanRequiredTools = requiredTools.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        val missingRequiredTools = cleanRequiredTools.filter { toolName ->
-            toolName !in availableTools || toolName in mergedDenied ||
-                (mergedAllowed.isNotEmpty() && toolName !in mergedAllowed) ||
-                !SubagentToolCatalog.isAllowedByProfile(toolName, effective, allowDelegation)
+        val unknownTools = reqAllowed.filterNot { it in availableTools }.distinct()
+        val effectiveTools = if (availableTools.isEmpty() || effective == SubagentPermissionProfile.NO_TOOLS) {
+            emptyList()
+        } else {
+            availableTools.filter { toolName ->
+                toolName !in mergedDenied &&
+                    (mergedAllowed.isEmpty() || toolName in mergedAllowed) &&
+                    SubagentToolCatalog.isAllowedByProfile(toolName, effective, allowDelegation)
+            }.sorted()
         }
 
+        val cleanRequiredTools = requiredTools.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val missingRequiredTools = cleanRequiredTools.filterNot { it in effectiveTools }
+
         val rejection = when {
+            unknownTools.isNotEmpty() -> SubagentGuardrailTrip(
+                stopReason = STOP_REQUIRED_CAPABILITY_UNAVAILABLE,
+                message = "required_capability_unavailable: Unknown tool(s) in allowed_tools: ${unknownTools.joinToString(", ")}.",
+                missingCapability = unknownTools,
+            )
+            reqAllowed.isNotEmpty() && effectiveTools.isEmpty() -> SubagentGuardrailTrip(
+                stopReason = STOP_REQUIRED_CAPABILITY_UNAVAILABLE,
+                message = "required_capability_unavailable: None of the requested allowed_tools (${reqAllowed.joinToString(", ")}) are permitted under effective profile '${effective.wire}'.",
+                missingCapability = reqAllowed.distinct(),
+            )
             requireRequestedProfile && effective.rank < requested.rank -> {
                 val reasonSuffix = if (distinctReasons.isNotEmpty()) {
                     " (restricted by: ${distinctReasons.joinToString(", ")})"
@@ -284,6 +303,8 @@ object SubagentDispatchPolicyResolver {
             workspaceCheck = workspaceCheck,
             mergedAllowedTools = mergedAllowed,
             mergedDeniedTools = mergedDenied,
+            effectiveTools = effectiveTools,
+            unknownTools = unknownTools,
             rejection = rejection,
         )
     }
@@ -441,13 +462,31 @@ class SubagentTurnGuardrailState(
         } else trip
     }
 
-    fun recordModelStep(stepInputTokens: Long, stepOutputTokens: Long): SubagentGuardrailTrip? = synchronized(lock) {
+    fun checkStepBudgetBeforeNextStep(): SubagentGuardrailTrip? = synchronized(lock) {
+        trip?.let { return it }
+        checkTimeout()?.let { return it }
+        if (policy.maxStepsPerTurn > 0 && stepsExecuted.get() >= policy.maxStepsPerTurn) {
+            return triggerTripLocked(
+                SubagentGuardrailTrip(
+                    stopReason = "max_steps",
+                    message = "Subagent reached max steps per turn (${policy.maxStepsPerTurn}).",
+                )
+            )
+        }
+        return null
+    }
+
+    fun recordModelStep(
+        stepInputTokens: Long,
+        stepOutputTokens: Long,
+        hasMoreToolSteps: Boolean = true,
+    ): SubagentGuardrailTrip? = synchronized(lock) {
         trip?.let { return it }
         val step = stepsExecuted.incrementAndGet()
         val totalTok = inputTokens.addAndGet(stepInputTokens.coerceAtLeast(0L)) +
             outputTokens.addAndGet(stepOutputTokens.coerceAtLeast(0L))
         checkTimeout()?.let { return it }
-        if (policy.maxStepsPerTurn > 0 && step >= policy.maxStepsPerTurn) {
+        if (policy.maxStepsPerTurn > 0 && (step > policy.maxStepsPerTurn || (hasMoreToolSteps && step >= policy.maxStepsPerTurn))) {
             return triggerTripLocked(
                 SubagentGuardrailTrip(
                     stopReason = "max_steps",

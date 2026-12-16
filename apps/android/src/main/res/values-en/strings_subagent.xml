@@ -81,4 +81,8 @@
     <string name="chat_reference_drag_hint">Drag right into input box</string>
     <string name="chat_reference_added">Referenced chat "%1$s"</string>
     <string name="chat_reference_empty">No messages to reference in this chat</string>
+    <string name="subagent_custom">Custom</string>
+    <string name="subagent_custom_apply">Apply</string>
+    <string name="subagent_custom_range_hint">Range %1$d–%2$d</string>
+    <string name="subagent_custom_range_error">Enter an integer between %1$d and %2$d</string>
 </resources>

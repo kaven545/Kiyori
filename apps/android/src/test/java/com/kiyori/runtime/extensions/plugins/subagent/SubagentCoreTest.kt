@@ -214,6 +214,11 @@ class SubagentCoreTest {
         assertEquals("variant question", snapshot.messages[snapshot.messages.size - 2].content)
         assertEquals("now fork please", snapshot.messages[snapshot.messages.size - 3].content)
         assertEquals(6L, snapshot.forkFromMessageTimestamp)
+        val summary = SubagentForkProjector.projectSafeForkSnapshot(messages, "summary")
+        assertEquals("condensed summary", summary.messages.single().content)
+        assertEquals(3L, summary.forkFromMessageTimestamp)
+        assertTrue(SubagentForkProjector.projectSafeForkSnapshot(messages.drop(3), "summary").messages.isEmpty())
+        assertTrue(SubagentForkProjector.projectSafeForkSnapshot(messages, "none").messages.isEmpty())
     }
 
     @Test
@@ -687,5 +692,108 @@ class SubagentCoreTest {
             assertTrue(write.contains("/home/project"))
             assertTrue(!prompt(SubagentPermissionProfile.READ_ONLY, english).contains("/home/project"))
         }
+    }
+
+    @Test
+    fun strictEnumParsersRejectUnknownValues() {
+        assertNull(SubagentPermissionProfile.parseStrictOrNull("invalid_profile"))
+        assertEquals(SubagentPermissionProfile.READ_ONLY, SubagentPermissionProfile.parseStrictOrNull("read_only"))
+        assertEquals(SubagentPermissionProfile.READ_ONLY, SubagentPermissionProfile.parse("invalid_profile"))
+        assertNull(SubagentMode.parseStrictOrNull("forever"))
+        assertEquals(SubagentMode.ONE_SHOT, SubagentMode.parseStrictOrNull("one_shot"))
+        assertNull(SubagentApprovalMode.parseStrictOrNull("yolo"))
+        assertEquals(SubagentApprovalMode.ASK_WRITES_ONLY, SubagentApprovalMode.parseStrictOrNull("ask_writes_only"))
+    }
+
+    @Test
+    fun dispatchPolicyResolverRejectsUnknownAllowedToolsAndReportsEffectiveTools() {
+        val available = setOf("read_file", "list_files", "create_file", "execute_shell")
+        fun resolve(profile: SubagentPermissionProfile, tools: Set<String>, allowed: List<String>?) =
+            SubagentDispatchPolicyResolver.resolve(
+                profile, SubagentPermissionProfile.READ_ONLY, false, false, null, true, null,
+                requestedAllowedTools = allowed, availableTools = tools,
+            )
+        val read = SubagentPermissionProfile.READ_ONLY
+        assertNotNull(resolve(read, emptySet(), listOf("read_file")).rejection)
+        assertNotNull(resolve(SubagentPermissionProfile.NO_TOOLS, available, listOf("read_file")).rejection)
+        assertEquals(listOf("list_files", "read_file"), resolve(read, available, null).effectiveTools)
+        val unknown = SubagentDispatchPolicyResolver.resolve(
+            requestedPermissionProfile = SubagentPermissionProfile.READ_ONLY,
+            defaultPermissionProfile = SubagentPermissionProfile.READ_ONLY,
+            legacyReadOnly = false,
+            parentPlanModeEnabled = false,
+            parentSessionProfile = null,
+            toolsGloballyEnabled = true,
+            parentWorkspace = "/workspace",
+            requestedAllowedTools = listOf("no_such_tool_xyz"),
+            availableTools = available,
+        )
+        assertEquals(listOf("no_such_tool_xyz"), unknown.unknownTools)
+        assertEquals(SubagentDispatchPolicyResolver.STOP_REQUIRED_CAPABILITY_UNAVAILABLE, unknown.rejection?.stopReason)
+
+        val narrowed = SubagentDispatchPolicyResolver.resolve(
+            requestedPermissionProfile = SubagentPermissionProfile.READ_ONLY,
+            defaultPermissionProfile = SubagentPermissionProfile.READ_ONLY,
+            legacyReadOnly = false,
+            parentPlanModeEnabled = false,
+            parentSessionProfile = null,
+            toolsGloballyEnabled = true,
+            parentWorkspace = null,
+            requestedAllowedTools = listOf("read_file"),
+            availableTools = available,
+        )
+        assertNull(narrowed.rejection)
+        assertEquals(listOf("read_file"), narrowed.effectiveTools)
+
+        val blockedByProfile = SubagentDispatchPolicyResolver.resolve(
+            requestedPermissionProfile = SubagentPermissionProfile.READ_ONLY,
+            defaultPermissionProfile = SubagentPermissionProfile.READ_ONLY,
+            legacyReadOnly = false,
+            parentPlanModeEnabled = false,
+            parentSessionProfile = null,
+            toolsGloballyEnabled = true,
+            parentWorkspace = null,
+            requestedAllowedTools = listOf("execute_shell"),
+            availableTools = available,
+        )
+        assertEquals(SubagentDispatchPolicyResolver.STOP_REQUIRED_CAPABILITY_UNAVAILABLE, blockedByProfile.rejection?.stopReason)
+        assertTrue(blockedByProfile.effectiveTools.isEmpty())
+    }
+
+    @Test
+    fun guardrailState_allowsSingleStepFinalAnswerWithMaxStepsOneButBlocksToolContinuation() {
+        val state = SubagentTurnGuardrailState(
+            policy = SubagentBudgetPolicy(
+                maxStepsPerTurn = 1,
+                maxTotalTokensPerTurn = 120_000L,
+                maxWallClockMsPerTurn = 120_000L,
+                loopBreakerEnabled = true,
+            ),
+        )
+        // Single-step final answer (no further tool calls) must succeed when maxStepsPerTurn == 1.
+        assertNull(state.recordModelStep(stepInputTokens = 100L, stepOutputTokens = 20L, hasMoreToolSteps = false))
+        assertEquals(1, state.stepsExecuted.get())
+        // Attempting to proceed into a tool call / next step after step 1 must trip max_steps.
+        val trip = state.checkStepBudgetBeforeNextStep()
+        assertNotNull(trip)
+        assertEquals("max_steps", trip!!.stopReason)
+    }
+
+    @Test
+    fun identityPromptIncludesStructuredMetadataAndNoToolsDirective() {
+        val prompt = NativeSubagentPlugin.buildSubagentIdentityPrompt(
+            taskLabel = "pure math",
+            profile = SubagentPermissionProfile.NO_TOOLS,
+            canSpawnMore = false,
+            useEnglish = true,
+            subagentId = "sub-123",
+            parentChatId = "root-1",
+            depth = 1,
+            modeWire = "continuable",
+        )
+        assertTrue(prompt.contains("subagent_id=sub-123"))
+        assertTrue(prompt.contains("parent_chat_id=root-1"))
+        assertTrue(prompt.contains("depth=1"))
+        assertTrue(prompt.contains("STRICT NO-TOOL RULE"))
     }
 }

@@ -2799,8 +2799,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
         spawnType: com.kiyori.data.agent.SubagentSpawnType = com.kiyori.data.agent.SubagentSpawnType.FRESH,
         readOnlyTools: Boolean = false,
         permissionProfile: com.kiyori.data.agent.SubagentPermissionProfile =
-            if (readOnlyTools) com.kiyori.data.agent.SubagentPermissionProfile.READ_ONLY
-            else com.kiyori.data.agent.SubagentPermissionProfile.WORKSPACE_WRITE,
+            com.kiyori.data.agent.SubagentPermissionProfile.READ_ONLY,
         approvalMode: com.kiyori.data.agent.SubagentApprovalMode =
             com.kiyori.data.agent.SubagentApprovalMode.INHERIT,
         allowedToolsJson: String? = null,

@@ -21,36 +21,36 @@ import org.json.JSONObject
 internal object SubagentTools {
 
     suspend fun executeSpawn(context: Context, tool: AITool, spawnType: SubagentSpawnType): ToolResult {
-        val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
-        val task = tool.param("task").orEmpty()
-        val prompt = tool.param("prompt").orEmpty()
-        if (task.isBlank() || prompt.isBlank()) {
-            return errorResult(tool, "Both 'task' and 'prompt' parameters are required.")
-        }
-        val rawMode = tool.param("mode")
-        val mode = if (rawMode.isNullOrBlank()) SubagentMode.CONTINUABLE else SubagentMode.parse(rawMode)
-        val wait = tool.boolParam("wait", default = true)
-        val agentName = tool.param("name")
-        val modelId = tool.param("model_id")
-        val readOnly = tool.boolParam("read_only", default = false)
-        val rawProfile = tool.param("permission_profile")
-        val requestedProfile = rawProfile?.takeIf { it.isNotBlank() }?.let {
-            SubagentPermissionProfile.parse(it)
-        }
-        val rawApproval = tool.param("approval_mode")
-        val requestedApproval = rawApproval?.takeIf { it.isNotBlank() }?.let {
-            SubagentApprovalMode.parse(it)
-        }
-        val allowedTools = tool.stringListParam("allowed_tools")
-        val deniedTools = tool.stringListParam("denied_tools")
-        val allowDelegation = tool.boolParam("allow_delegation", default = false)
-        val maxSteps = tool.param("max_steps")?.toIntOrNull()
-        val maxTokens = tool.param("max_tokens")?.toLongOrNull()
-        val requireRequestedProfile = tool.boolParam("require_requested_profile", default = false)
-        val requiredTools = tool.stringListParam("required_tools").orEmpty()
-        val contextBrief = if (spawnType == SubagentSpawnType.FORK) tool.param("context_brief") else null
-
         return runSafe(tool) {
+            val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
+            val task = tool.requiredText("task")
+            val prompt = tool.requiredText("prompt")
+            val mode = tool.param("mode")?.let {
+                SubagentMode.parseStrictOrNull(it) ?: invalid("mode", "Expected continuable or one_shot.")
+            } ?: SubagentMode.CONTINUABLE
+            val wait = tool.boolParam("wait", default = true)
+            val agentName = tool.param("name")
+            val modelId = tool.param("model_id")
+            val readOnly = tool.boolParam("read_only", default = false)
+            val requestedProfile = tool.param("permission_profile")?.let {
+                SubagentPermissionProfile.parseStrictOrNull(it)
+                    ?: invalid("permission_profile", "Expected no_tools, read_only, workspace_write or full.")
+            }
+            val requestedApproval = tool.param("approval_mode")?.let {
+                SubagentApprovalMode.parseStrictOrNull(it)
+                    ?: invalid("approval_mode", "Expected inherit, ask_writes_only or auto_allow.")
+            }
+            val allowedTools = tool.stringListParam("allowed_tools")
+            val deniedTools = tool.stringListParam("denied_tools")
+            val allowDelegation = tool.boolParam("allow_delegation", default = false)
+            val maxSteps = tool.positive("max_steps", Int.MAX_VALUE.toLong())?.toInt()
+            val maxTokens = tool.positive("max_tokens")
+            val requireRequestedProfile = tool.boolParam("require_requested_profile", default = false)
+            val requiredTools = tool.stringListParam("required_tools").orEmpty()
+            val contextBrief = if (spawnType == SubagentSpawnType.FORK) tool.param("context_brief") else null
+            val historyMode = if (spawnType == SubagentSpawnType.FORK) {
+                tool.choice("history_mode", "full", "summary", "none")
+            } else null
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
             val resultJson = coordinator.spawnOrFork(
                 parentChatId = callerChatId,
@@ -72,6 +72,7 @@ internal object SubagentTools {
                 requireRequestedProfile = requireRequestedProfile,
                 requiredTools = requiredTools,
                 contextBrief = contextBrief,
+                historyMode = historyMode,
             )
             ToolResult(
                 toolName = tool.name,
@@ -83,21 +84,23 @@ internal object SubagentTools {
     }
 
     suspend fun executeMessage(context: Context, tool: AITool): ToolResult {
-        val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
-        val subagentId = tool.param("subagent_id").orEmpty()
-        val prompt = tool.param("prompt").orEmpty()
-        if (subagentId.isBlank() || prompt.isBlank()) {
-            return errorResult(tool, "Both 'subagent_id' and 'prompt' parameters are required.")
-        }
-        val wait = tool.boolParam("wait", default = true)
         return runSafe(tool) {
+            val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
+            val subagentId = tool.requiredText("subagent_id")
+            val prompt = tool.requiredText("prompt")
+            val onBusy = SubagentOnBusyPolicy.parse(tool.choice("on_busy", "reject", "wait", "interrupt_and_send"))
+            val wait = tool.boolParam("wait", default = true)
+            val maxSteps = tool.positive("max_steps", Int.MAX_VALUE.toLong())?.toInt()
+            val maxTokens = tool.positive("max_tokens")
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
             val resultJson = coordinator.messageSubagent(
                 callerChatId = callerChatId,
                 subagentId = subagentId,
                 prompt = prompt,
                 wait = wait,
-                onBusy = SubagentOnBusyPolicy.parse(tool.param("on_busy")),
+                onBusy = onBusy,
+                requestedMaxSteps = maxSteps,
+                requestedMaxTokens = maxTokens,
             )
             ToolResult(
                 toolName = tool.name,
@@ -109,15 +112,22 @@ internal object SubagentTools {
     }
 
     suspend fun executeCheck(context: Context, tool: AITool): ToolResult {
-        val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
-        val subagentId = tool.param("subagent_id")?.takeIf { it.isNotBlank() }
-        val waitTimeoutSec = tool.param("wait_timeout_sec")?.toIntOrNull() ?: 0
         return runSafe(tool) {
+            val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
+            val subagentId = tool.param("subagent_id")?.takeIf { it.isNotBlank() }
+            val waitTimeoutSec = tool.param("wait_timeout_sec")?.let {
+                it.toIntOrNull()?.takeIf { value -> value in 0..120 }
+                    ?: invalid("wait_timeout_sec", "Expected an integer from 0 to 120.")
+            } ?: 0
+            val statusFilter = tool.choice("status", "all", "active", "running", "completed", "failed", "cancelled")
+            val verbose = tool.boolParam("verbose", default = subagentId != null)
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
             val resultJson = coordinator.checkSubagent(
                 callerChatId = callerChatId,
                 subagentId = subagentId,
                 waitTimeoutSec = waitTimeoutSec,
+                statusFilter = statusFilter,
+                verbose = verbose,
             )
             ToolResult(
                 toolName = tool.name,
@@ -128,12 +138,9 @@ internal object SubagentTools {
     }
 
     suspend fun executeInterrupt(context: Context, tool: AITool): ToolResult {
-        val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
-        val subagentId = tool.param("subagent_id").orEmpty()
-        if (subagentId.isBlank()) {
-            return errorResult(tool, "'subagent_id' parameter is required.")
-        }
         return runSafe(tool) {
+            val callerChatId = requireCallerChatId(tool) ?: return missingChatError(tool)
+            val subagentId = tool.requiredText("subagent_id")
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
             val resultJson = coordinator.interruptSubagent(
                 callerChatId = callerChatId,
@@ -208,6 +215,11 @@ internal object SubagentTools {
                 message = busy.message ?: "Subagent ${busy.subagentId} is currently running; wait or interrupt it before sending another message.",
                 structuredPayload = payload,
             )
+        } catch (error: InvalidParameter) {
+            val message = "Invalid parameter '${error.name}': ${error.message}"
+            val payload = JSONObject().put("status", "failed").put("stop_reason", "invalid_parameter")
+                .put("parameter", error.name).put("error", message)
+            errorResult(tool, message, payload.toString())
         } catch (error: IllegalArgumentException) {
             errorResult(tool, error.message ?: "Invalid parameters")
         } catch (error: IllegalStateException) {
@@ -215,6 +227,25 @@ internal object SubagentTools {
         } catch (error: Exception) {
             errorResult(tool, "Subagent tool failed: ${error.message ?: error.javaClass.simpleName}")
         }
+    }
+
+    private class InvalidParameter(val name: String, reason: String) : IllegalArgumentException(reason)
+
+    private fun invalid(name: String, reason: String): Nothing = throw InvalidParameter(name, reason)
+
+    private fun AITool.requiredText(name: String): String {
+        val value = param(name) ?: invalid(name, "Required parameter is missing.")
+        return value.ifBlank { invalid(name, "Must not be blank.") }
+    }
+
+    private fun AITool.choice(name: String, vararg values: String): String? {
+        val value = param(name)?.lowercase() ?: return null
+        return value.takeIf { it in values } ?: invalid(name, "Expected one of: ${values.joinToString()}.")
+    }
+
+    private fun AITool.positive(name: String, max: Long = Long.MAX_VALUE): Long? {
+        val raw = param(name) ?: return null
+        return raw.toLongOrNull()?.takeIf { it in 1..max } ?: invalid(name, "Expected a positive integer (>= 1).")
     }
 
     private fun AITool.param(name: String): String? =
@@ -225,23 +256,22 @@ internal object SubagentTools {
         return when (raw) {
             "true", "1", "yes" -> true
             "false", "0", "no" -> false
-            else -> default
+            else -> invalid(name, "Expected true or false.")
         }
     }
 
     private fun AITool.stringListParam(name: String): List<String>? {
         val raw = param(name)?.takeIf { it.isNotBlank() } ?: return null
         if (raw.startsWith("[")) {
-            val parsed = runCatching {
-                val arr = JSONArray(raw)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optString(i).trim()
-                        if (item.isNotEmpty()) add(item)
-                    }
-                }
-            }.getOrNull()
-            if (parsed != null) return parsed
+            val arr = try {
+                JSONArray(raw)
+            } catch (_: org.json.JSONException) {
+                invalid(name, "Expected a JSON array of tool names.")
+            }
+            return List(arr.length()) { i ->
+                (arr.opt(i) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: invalid(name, "Expected non-empty tool names.")
+            }.distinct()
         }
         return raw.split(",", ";", "\n")
             .map { it.trim() }

@@ -81,4 +81,8 @@
     <string name="chat_reference_drag_hint">Seret ke kanan ke kotak input</string>
     <string name="chat_reference_added">Obrolan "%1$s" direferensikan</string>
     <string name="chat_reference_empty">Belum ada pesan untuk direferensikan</string>
+    <string name="subagent_custom">Kustom</string>
+    <string name="subagent_custom_apply">Terapkan</string>
+    <string name="subagent_custom_range_hint">Rentang %1$d–%2$d</string>
+    <string name="subagent_custom_range_error">Masukkan bilangan bulat antara %1$d dan %2$d</string>
 </resources>

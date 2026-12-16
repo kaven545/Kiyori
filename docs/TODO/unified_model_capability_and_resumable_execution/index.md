@@ -6,6 +6,19 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-12-17 子智能体预算与自定义设置
+
+- 从 `main / e9851c299` 和交接的 19 个文件起步。核对工具参数与权限交集、Fork 历史、单步直答与工具续步、续聊预算和部分回答归属，验证五项自定义设置与八组资源。
+- 沿用 Room 34、现有偏好和调度器。重点防止空白名单扩大权限、跨回合返回旧内容和窄屏数值误读。版本与终端子模块不变，撤回使用本次提交的反向提交。
+- 先运行 `:app:compileDebugKotlin` 与 `:app:testDebugUnitTest` 定向回归、文档与正式准备检查，再串行运行 `:app:assembleDebug --no-daemon --console=plain` 核验实包。真机键盘、多语言大字与真实模型派发保留 `verification_pending`。
+
+### 回归结果
+
+- 子智能体新建默认只读，保留 Room 34 的列定义和已有权限设置。按回执交付中止与失败时保存的可见正文，移除按消息时间猜测归属的逻辑。Fork 摘要模式不复制最近原文。参数、预算、筛选与查询语义见[执行契约](../../doc-src/contracts/ai_execution.md#子智能体模式)，数值范围见[使用指南](../../user-guide/getting_started.md#使用子智能体模式)。
+- 扩展回归发现计划模式「补充说明」直接调用 Material 输入框，改用同一公共组件，保留原有三行限制。修正新增测试的 Robolectric 调用与状态枚举导入后，固定源码运行 `:app:compileDebugKotlin`、`:app:testDebugUnitTest`，9 类 106 项全部通过，无跳过。覆盖子智能体核心、调度、卡片、设置交互、对话详情、计划模式、消息收尾、第三轮审计和共用输入框契约。
+- Robolectric 以西班牙语 320 dp 窗口验证非法输入、上下界、应用按钮、键盘完成动作和切换预设。八组 `strings_subagent.xml` 中 4 个新键均唯一非空，范围提示与错误占位符匹配。未安装到设备，真实输入法、各语言大字布局与在线模型仍待验收。
+- 串行 Debug 构建及 `check_android_mode.py` 通过。首次审计误用了 Android 通用 Debug 证书，改用[Android 专项独立核验的项目证书](../android_focus/index.md)后 `audit_android.py` 通过，签名配置不变。实包为 `com.kiyori / 0.1.0 / 1 / arm64-v8a`，V2 单签名，90 个原生库和 ZIP 均通过 16 KiB 对齐检查。大小 570833337 字节，SHA-256 为 `d0176f0fd3e52defb0cd440c0c31e4be1af1071b7910ed842dd577c9df4aa977`。
+
 ## 2026-12-17 子智能体审计与历史对话引用
 
 - 从 `main` / `130d198b4` 和交接的 26 个文件起步。核对派发前拒绝、工具范围、熔断、审批暂停与恢复、单轮和会话统计，验证三类历史列表共用的引用入口与附件发送边界。

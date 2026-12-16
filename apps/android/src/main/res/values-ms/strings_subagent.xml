@@ -81,4 +81,8 @@
     <string name="chat_reference_drag_hint">Seret ke kanan ke kotak input</string>
     <string name="chat_reference_added">Sembang "%1$s" dirujuk</string>
     <string name="chat_reference_empty">Tiada mesej untuk dirujuk dalam sembang ini</string>
+    <string name="subagent_custom">Tersuai</string>
+    <string name="subagent_custom_apply">Guna</string>
+    <string name="subagent_custom_range_hint">Julat %1$d–%2$d</string>
+    <string name="subagent_custom_range_error">Masukkan integer antara %1$d dan %2$d</string>
 </resources>

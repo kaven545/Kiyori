@@ -251,22 +251,24 @@ class ApiPreferences private constructor(private val context: Context) {
         const val DEFAULT_LAST_PLAN_MODE_ENABLED = false
         const val DEFAULT_LAST_SUBAGENT_MODE_ENABLED = false
         const val MIN_SUBAGENT_MAX_DEPTH = 1
-        const val MAX_SUBAGENT_MAX_DEPTH = 4
+        const val MAX_SUBAGENT_MAX_DEPTH = 6
         const val DEFAULT_SUBAGENT_MAX_DEPTH = 2
         const val MIN_SUBAGENT_MAX_CONCURRENT = 1
-        const val MAX_SUBAGENT_MAX_CONCURRENT = 6
+        const val MAX_SUBAGENT_MAX_CONCURRENT = 12
         const val DEFAULT_SUBAGENT_MAX_CONCURRENT = 3
         const val DEFAULT_SUBAGENT_MODEL_SELECTION_ENABLED = false
-        const val DEFAULT_SUBAGENT_PERMISSION_PROFILE = "workspace_write"
+        const val DEFAULT_SUBAGENT_PERMISSION_PROFILE = "read_only"
         const val DEFAULT_SUBAGENT_APPROVAL_MODE = "inherit"
         const val DEFAULT_SUBAGENT_ALLOW_NESTED_DELEGATION = false
         const val DEFAULT_SUBAGENT_ASK_WRITES_ONLY_READ_EXEMPT = false
-        const val MIN_SUBAGENT_MAX_STEPS = 4
-        const val MAX_SUBAGENT_MAX_STEPS = 30
+        const val MIN_SUBAGENT_MAX_STEPS = 2
+        const val MAX_SUBAGENT_MAX_STEPS = 100
         const val DEFAULT_SUBAGENT_MAX_STEPS = 12
+        const val MIN_SUBAGENT_MAX_TOKENS = 10_000
+        const val MAX_SUBAGENT_MAX_TOKENS = 2_000_000
         const val DEFAULT_SUBAGENT_MAX_TOKENS = 120_000
-        const val MIN_SUBAGENT_TIMEOUT_SECONDS = 30
-        const val MAX_SUBAGENT_TIMEOUT_SECONDS = 600
+        const val MIN_SUBAGENT_TIMEOUT_SECONDS = 15
+        const val MAX_SUBAGENT_TIMEOUT_SECONDS = 1800
         const val DEFAULT_SUBAGENT_TIMEOUT_SECONDS = 120
         const val DEFAULT_SUBAGENT_LOOP_BREAKER_ENABLED = true
 
@@ -1442,18 +1444,21 @@ class ApiPreferences private constructor(private val context: Context) {
         }
     }
 
+    private fun sanitizeSubagentMaxTokens(raw: Int): Int =
+        if (raw <= 0) 0 else raw.coerceIn(MIN_SUBAGENT_MAX_TOKENS, MAX_SUBAGENT_MAX_TOKENS)
+
     val subagentMaxTokensPerTurnFlow: Flow<Int> = context.apiDataStore.data.map { preferences ->
-        (preferences[SUBAGENT_MAX_TOKENS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_TOKENS).coerceAtLeast(0)
+        sanitizeSubagentMaxTokens(preferences[SUBAGENT_MAX_TOKENS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_TOKENS)
     }
 
     suspend fun getSubagentMaxTokensPerTurn(): Int {
         val preferences = context.apiDataStore.data.first()
-        return (preferences[SUBAGENT_MAX_TOKENS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_TOKENS).coerceAtLeast(0)
+        return sanitizeSubagentMaxTokens(preferences[SUBAGENT_MAX_TOKENS_PER_TURN] ?: DEFAULT_SUBAGENT_MAX_TOKENS)
     }
 
     suspend fun saveSubagentMaxTokensPerTurn(tokens: Int) {
         context.apiDataStore.edit { preferences ->
-            preferences[SUBAGENT_MAX_TOKENS_PER_TURN] = tokens.coerceAtLeast(0)
+            preferences[SUBAGENT_MAX_TOKENS_PER_TURN] = sanitizeSubagentMaxTokens(tokens)
         }
     }
 

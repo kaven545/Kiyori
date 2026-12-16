@@ -81,4 +81,8 @@
     <string name="chat_reference_drag_hint">오른쪽으로 끌어 입력창에 넣기</string>
     <string name="chat_reference_added">대화 "%1$s" 참조됨</string>
     <string name="chat_reference_empty">참조할 메시지가 없습니다</string>
+    <string name="subagent_custom">직접 입력</string>
+    <string name="subagent_custom_apply">적용</string>
+    <string name="subagent_custom_range_hint">범위 %1$d~%2$d</string>
+    <string name="subagent_custom_range_error">%1$d에서 %2$d 사이의 정수를 입력하세요</string>
 </resources>

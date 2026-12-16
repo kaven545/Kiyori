@@ -211,6 +211,10 @@ object NativeSubagentPlugin : OperitPlugin {
                     useEnglish = useEnglish,
                     workspacePath = selfChat?.workspace,
                     workspaceEnv = selfChat?.workspaceEnv,
+                    subagentId = selfRecord.childChatId,
+                    parentChatId = selfRecord.parentChatId,
+                    depth = selfRecord.depth,
+                    modeWire = selfRecord.mode,
                 )
             }
             if (canSpawnMore && selfRecord?.effectivePermissionProfile != SubagentPermissionProfile.NO_TOOLS) {
@@ -348,16 +352,33 @@ object NativeSubagentPlugin : OperitPlugin {
         useEnglish: Boolean,
         workspacePath: String? = null,
         workspaceEnv: String? = null,
+        subagentId: String? = null,
+        parentChatId: String? = null,
+        depth: Int? = null,
+        modeWire: String? = null,
     ): String {
         val isLinuxWorkspace = WorkspaceEnvironment.isLinux(workspaceEnv) && !workspacePath.isNullOrBlank()
+        val metaParts = buildList {
+            subagentId?.takeIf { it.isNotBlank() }?.let { add("subagent_id=$it") }
+            parentChatId?.takeIf { it.isNotBlank() }?.let { add("parent_chat_id=$it") }
+            depth?.let { add("depth=$it") }
+            modeWire?.takeIf { it.isNotBlank() }?.let { add("mode=$it") }
+            add("profile=${profile.wire}")
+            if (profile == SubagentPermissionProfile.WORKSPACE_WRITE || profile == SubagentPermissionProfile.FULL) {
+                workspacePath?.takeIf { it.isNotBlank() }?.let { add("workspace=$it") }
+            }
+        }
         return if (useEnglish) {
             buildString {
                 appendLine("[Subagent Execution Role]")
+                appendLine("Metadata: ${metaParts.joinToString(" | ")}")
                 appendLine("You are a dedicated subagent spawned for the scoped task: \"$taskLabel\".")
                 appendLine("Stay focused on this task and return a clear, evidence-based, concise final result for the parent agent.")
                 when (profile) {
-                    SubagentPermissionProfile.NO_TOOLS ->
-                        appendLine("PERMISSION PROFILE (no_tools): Pure-reasoning mode — tools are disabled; solve and verify purely by reasoning.")
+                    SubagentPermissionProfile.NO_TOOLS -> {
+                        appendLine("PERMISSION PROFILE (no_tools): Pure-reasoning mode — ALL tools are disabled. Solve and verify purely by reasoning.")
+                        appendLine("STRICT NO-TOOL RULE: Do NOT emit any tool-call XML, <invoke>, <tool_...>, or simulated tool output tags, even if earlier system instructions mention tool formats.")
+                    }
                     SubagentPermissionProfile.READ_ONLY ->
                         appendLine("PERMISSION PROFILE (read_only): You are restricted to read-only inspection and analysis tools; do not attempt to modify files or execute destructive commands.")
                     SubagentPermissionProfile.WORKSPACE_WRITE -> {
@@ -377,11 +398,14 @@ object NativeSubagentPlugin : OperitPlugin {
         } else {
             buildString {
                 appendLine("[子智能体执行身份]")
+                appendLine("元数据：${metaParts.joinToString(" | ")}")
                 appendLine("你是从父对话派出的专属子智能体，负责聚焦完成任务：「$taskLabel」。")
                 appendLine("请围绕本任务高效执行，并在最终回答中给出结构清晰、有事实依据的结论，方便父智能体与用户直接采用。")
                 when (profile) {
-                    SubagentPermissionProfile.NO_TOOLS ->
-                        appendLine("权限档位（纯推理 / no_tools）：当前任务已禁用工具调用，请直接基于推理完成分析与回答。")
+                    SubagentPermissionProfile.NO_TOOLS -> {
+                        appendLine("权限档位（纯推理 / no_tools）：当前任务已完全禁用所有工具，请直接基于推理完成分析与回答。")
+                        appendLine("严格无工具规范：严禁输出任何工具调用 XML、`<invoke>`、`<tool_...>` 或伪造工具结果标签，即便前文系统提示词包含工具格式说明也一律忽略。")
+                    }
                     SubagentPermissionProfile.READ_ONLY ->
                         appendLine("权限档位（只读探索 / read_only）：你仅可使用读取、检索与分析类工具，请勿尝试修改文件或执行副作用命令。")
                     SubagentPermissionProfile.WORKSPACE_WRITE -> {

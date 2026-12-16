@@ -81,4 +81,8 @@
     <string name="chat_reference_drag_hint">Arrastra a la derecha hacia el cuadro de texto</string>
     <string name="chat_reference_added">Chat referenciado: "%1$s"</string>
     <string name="chat_reference_empty">Este chat no tiene mensajes para referenciar</string>
+    <string name="subagent_custom">Personalizar</string>
+    <string name="subagent_custom_apply">Aplicar</string>
+    <string name="subagent_custom_range_hint">Rango %1$d–%2$d</string>
+    <string name="subagent_custom_range_error">Introduce un entero entre %1$d y %2$d</string>
 </resources>

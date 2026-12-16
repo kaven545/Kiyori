@@ -81,4 +81,8 @@
     <string name="chat_reference_drag_hint">继续向右拖入底部输入框</string>
     <string name="chat_reference_added">已引用对话「%1$s」</string>
     <string name="chat_reference_empty">该对话暂无可引用的消息</string>
+    <string name="subagent_custom">自定义</string>
+    <string name="subagent_custom_apply">应用</string>
+    <string name="subagent_custom_range_hint">范围 %1$d ~ %2$d</string>
+    <string name="subagent_custom_range_error">请输入 %1$d ~ %2$d 之间的整数</string>
 </resources>

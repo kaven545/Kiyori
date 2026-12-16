@@ -16,7 +16,20 @@ internal data class ForkedHistorySnapshot(
  * 3. 对每条 AI 消息经 `AssistantReplayHistoryProjector.project` 规范化，丢弃不可重放的残缺条目。
  */
 internal object SubagentForkProjector {
-    fun projectSafeForkSnapshot(parentMessages: List<ChatMessage>): ForkedHistorySnapshot {
+    fun projectSafeForkSnapshot(
+        parentMessages: List<ChatMessage>,
+        historyMode: String = "full",
+    ): ForkedHistorySnapshot {
+        // 摘要模式只继承已有摘要。不存在摘要时绝不能改传最近的原始消息。
+        when (historyMode) {
+            "none" -> return ForkedHistorySnapshot(emptyList(), null)
+            "summary" -> {
+                val summary = parentMessages.lastOrNull { it.sender == "summary" }
+                return projectSafeForkSnapshot(listOfNotNull(summary))
+            }
+            "full" -> Unit
+            else -> throw IllegalArgumentException("Unknown history_mode: $historyMode")
+        }
         if (parentMessages.isEmpty()) {
             return ForkedHistorySnapshot(emptyList(), null)
         }

@@ -1,6 +1,10 @@
 package com.kiyori.feature.chat.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,20 +21,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import com.ai.assistance.operit.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -250,9 +263,10 @@ fun SubagentSettingsContent(
                         SegmentedIntSelector(
                             title = "最大委派深度",
                             subtitle = "限制子智能体继续向下派发子智能体的最大层数（默认 2 层）",
-                            options = (ApiPreferences.MIN_SUBAGENT_MAX_DEPTH..ApiPreferences.MAX_SUBAGENT_MAX_DEPTH).toList(),
+                            options = listOf(1, 2, 3, 4),
                             selected = maxDepth,
                             suffix = "层",
+                            customRange = ApiPreferences.MIN_SUBAGENT_MAX_DEPTH..ApiPreferences.MAX_SUBAGENT_MAX_DEPTH,
                             onSelect = { depth ->
                                 scope.launch { apiPreferences.saveSubagentMaxDepth(depth) }
                             },
@@ -263,9 +277,10 @@ fun SubagentSettingsContent(
                         SegmentedIntSelector(
                             title = "最大并发数",
                             subtitle = "同一时间允许并行运行的子智能体数量上限，超出自动排队（默认 3 个）",
-                            options = (ApiPreferences.MIN_SUBAGENT_MAX_CONCURRENT..ApiPreferences.MAX_SUBAGENT_MAX_CONCURRENT).toList(),
+                            options = listOf(1, 2, 3, 5),
                             selected = maxConcurrent,
                             suffix = "个",
+                            customRange = ApiPreferences.MIN_SUBAGENT_MAX_CONCURRENT..ApiPreferences.MAX_SUBAGENT_MAX_CONCURRENT,
                             onSelect = { limit ->
                                 scope.launch { apiPreferences.saveSubagentMaxConcurrent(limit) }
                             },
@@ -554,6 +569,7 @@ fun SubagentSettingsContent(
                             options = listOf(8, 12, 18, 24),
                             selected = maxStepsPerTurn,
                             suffix = "",
+                            customRange = ApiPreferences.MIN_SUBAGENT_MAX_STEPS..ApiPreferences.MAX_SUBAGENT_MAX_STEPS,
                             onSelect = { steps ->
                                 scope.launch { apiPreferences.saveSubagentMaxStepsPerTurn(steps) }
                             },
@@ -563,8 +579,9 @@ fun SubagentSettingsContent(
                             title = stringResource(R.string.subagent_token_limit),
                             subtitle = stringResource(R.string.subagent_token_hint),
                             options = listOf(60, 120, 200, 300),
-                            selected = (maxTokensPerTurn / 1000).coerceAtLeast(10),
+                            selected = maxTokensPerTurn / 1000,
                             suffix = "K",
+                            customRange = (ApiPreferences.MIN_SUBAGENT_MAX_TOKENS / 1000)..(ApiPreferences.MAX_SUBAGENT_MAX_TOKENS / 1000),
                             onSelect = { kTokens ->
                                 scope.launch { apiPreferences.saveSubagentMaxTokensPerTurn(kTokens * 1000) }
                             },
@@ -576,6 +593,7 @@ fun SubagentSettingsContent(
                             options = listOf(60, 120, 180, 300),
                             selected = timeoutSecondsPerTurn,
                             suffix = stringResource(R.string.subagent_seconds),
+                            customRange = ApiPreferences.MIN_SUBAGENT_TIMEOUT_SECONDS..ApiPreferences.MAX_SUBAGENT_TIMEOUT_SECONDS,
                             onSelect = { sec ->
                                 scope.launch { apiPreferences.saveSubagentTimeoutSecondsPerTurn(sec) }
                             },
@@ -803,14 +821,29 @@ fun SubagentSettingsContent(
 }
 
 @Composable
-private fun SegmentedIntSelector(
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal fun SegmentedIntSelector(
     title: String,
     subtitle: String,
     options: List<Int>,
     selected: Int,
     suffix: String,
+    customRange: IntRange,
     onSelect: (Int) -> Unit,
 ) {
+    val isCustomActive = selected !in options
+    val initialText = if (selected in customRange) selected.toString() else ""
+    var editorExpanded by rememberSaveable { mutableStateOf(false) }
+    var draftText by rememberSaveable(selected) { mutableStateOf(initialText) }
+    val parsedDraft = draftText.takeIf { it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it in customRange }
+    val showRangeError = draftText.isNotEmpty() && parsedDraft == null
+
+    fun applyDraft() {
+        val value = parsedDraft ?: return
+        onSelect(value)
+        editorExpanded = false
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
@@ -824,38 +857,145 @@ private fun SegmentedIntSelector(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(
+        // 宽度不足时整项换行，保留自定义数值、单位和不同语言的完整标签。
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            options.forEach { value ->
-                val isSelected = value == selected
+            (options + listOf<Int?>(null)).forEach { value ->
+                val custom = value == null
+                val highlighted = if (custom) isCustomActive || editorExpanded else value == selected && !editorExpanded
+                val label = when {
+                    value != null -> "$value$suffix"
+                    !isCustomActive -> stringResource(R.string.subagent_custom)
+                    selected == 0 -> "∞"
+                    else -> "$selected$suffix"
+                }
                 Surface(
-                    onClick = { onSelect(value) },
-                    modifier = Modifier.weight(1f).height(34.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+                    selected = highlighted,
+                    onClick = {
+                        if (value == null) {
+                            draftText = initialText
+                            editorExpanded = !editorExpanded
+                        } else {
+                            editorExpanded = false
+                            onSelect(value)
+                        }
                     },
-                    border = if (isSelected) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
-                    } else null,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    shape = KiyoriUiShapes.control,
+                    color = if (highlighted) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    contentColor = if (highlighted) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    border = if (highlighted) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (custom) Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = if (isCustomActive) stringResource(R.string.subagent_custom) else null,
+                            modifier = Modifier.size(16.dp),
+                        )
                         Text(
-                            text = "$value$suffix",
+                            text = label,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1,
+                            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = editorExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Surface(
+                shape = KiyoriUiShapes.control,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        KiyoriOutlinedTextField(
+                            value = draftText,
+                            onValueChange = { draftText = it },
+                            label = { Text(title) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            isError = showRangeError,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(
+                                        R.string.subagent_custom_range_hint,
+                                        customRange.first,
+                                        customRange.last,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            suffix = suffix.takeIf { it.isNotEmpty() }?.let { unit ->
+                                {
+                                    Text(
+                                        text = unit,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { applyDraft() }),
+                        )
+                        FilledTonalButton(
+                            onClick = { applyDraft() },
+                            enabled = parsedDraft != null,
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.subagent_custom_apply),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (showRangeError) {
+                            stringResource(
+                                R.string.subagent_custom_range_error,
+                                customRange.first,
+                                customRange.last,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.subagent_custom_range_hint,
+                                customRange.first,
+                                customRange.last,
+                            ) + if (suffix.isNotEmpty()) " ($suffix)" else ""
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (showRangeError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
                 }
             }
         }

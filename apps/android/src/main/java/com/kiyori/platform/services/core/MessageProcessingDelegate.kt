@@ -761,6 +761,7 @@ class MessageProcessingDelegate(
             )
         // detachStreamingAiMessage 使用同一 replay 投影；保留其实际返回值作为失败回合的唯一消息快照。
         state.aiMessage = persistedMessage
+        state.receipt.publishFinalAssistantMessage(persistedMessage)
         return persistedMessage
     }
 
@@ -796,7 +797,11 @@ class MessageProcessingDelegate(
                         chatRuntime.streamCollectionJob?.cancelAndJoin()
                     }
                     if (activeTurn != null) {
-                        detachStreamingAiMessage(chatId, activeTurn, snapshot)
+                        // 取消清理仍持有本轮槽位。把已经投影的正文交给同一回执，避免续聊后按时间猜测归属。
+                        val partial = detachStreamingAiMessage(chatId, activeTurn, snapshot)
+                        if (AssistantReplayHistoryProjector.isDurable(partial.content)) {
+                            receipt.publishFinalAssistantMessage(partial)
+                        }
                     }
                     if (keepPartialResponse && chatRuntime.currentTurnOptions.persistTurn) {
                         withContext(Dispatchers.IO) { saveCurrentChat(chatId) }

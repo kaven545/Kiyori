@@ -623,7 +623,7 @@ class EnhancedAIService private constructor(
         if (!chatId.isNullOrBlank()) {
             val stop = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
                 .getInstance(this@EnhancedAIService.context)
-                .recordSubagentModelStep(chatId, ctxTokens, outTokens)
+                .recordSubagentModelStep(chatId, ctxTokens, outTokens, hasMoreToolSteps = false)
             if (stop != null) {
                 persistPendingTurnStepAsync(chatId, execContext,
                     com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ERROR, errorMessage = stop.stopReason)
@@ -2689,6 +2689,21 @@ class EnhancedAIService private constructor(
         if (context.subtaskExecution?.isStopped() == true) {
             context.isConversationActive.set(false)
             return null
+        }
+
+        if (!isSubTask && functionType == FunctionType.CHAT && uniqueToolInvocations.isNotEmpty() && !chatId.isNullOrBlank()) {
+            val stepStop = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+                .getInstance(this@EnhancedAIService.context)
+                .checkSubagentStepBudgetBeforeNextStep(chatId)
+            if (stepStop != null) {
+                persistPendingTurnStepAsync(
+                    chatId = chatId,
+                    execContext = context,
+                    stepType = com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ERROR,
+                    errorMessage = stepStop.stopReason,
+                )
+                throw CancellationException("Guardrail tripped: ${stepStop.stopReason}")
+            }
         }
 
         uniqueToolInvocations.forEach { invocation ->

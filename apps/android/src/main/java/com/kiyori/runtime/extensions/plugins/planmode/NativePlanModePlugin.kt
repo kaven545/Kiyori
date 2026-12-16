@@ -38,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +77,7 @@ import com.kiyori.runtime.extensions.plugins.OperitPlugin
 import com.kiyori.ui.common.markdown.XmlRenderPlugin
 import com.kiyori.ui.common.markdown.XmlRenderPluginRegistry
 import com.kiyori.ui.common.markdown.XmlRenderResult
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -744,7 +744,7 @@ internal fun NativePlanAskCard(
             }
 
             if (!submitted) {
-                OutlinedTextField(
+                KiyoriOutlinedTextField(
                     value = customAnswer,
                     onValueChange = { customAnswer = it },
                     enabled = !submitting,
@@ -752,7 +752,6 @@ internal fun NativePlanAskCard(
                     singleLine = false,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
