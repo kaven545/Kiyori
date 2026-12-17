@@ -15,6 +15,8 @@ import com.kiyori.runtime.api.chat.enhance.ConversationMarkupManager
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames
 import com.kiyori.ui.chat.SubagentUiStatus
+import com.kiyori.ui.chat.formatCompactTokens
+import com.kiyori.ui.chat.formatDurationCompact
 import com.kiyori.ui.chat.parseSubagentToolCard
 import com.kiyori.ui.chat.subagentStatusCounts
 import com.kiyori.ui.chat.subagentUiStatus
@@ -24,6 +26,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SubagentUiTest {
+    @Test
+    fun sharedMetricsKeepDurationAndTokenUnitBoundaries() {
+        assertEquals("0s", formatDurationCompact(-1L))
+        assertEquals("59s", formatDurationCompact(59_999L))
+        assertEquals("1m00s", formatDurationCompact(60_000L))
+        assertEquals("1h01m", formatDurationCompact(3_660_000L))
+        assertEquals("999 tok", formatCompactTokens(999L))
+        assertEquals("1.0K tok", formatCompactTokens(1_000L))
+        assertEquals("1.0M tok", formatCompactTokens(1_000_000L))
+    }
+
     @Test
     fun busyMessageSurvivesAggregationAndErrorMarkup() {
         for (reason in SubagentBusyReason.entries) {

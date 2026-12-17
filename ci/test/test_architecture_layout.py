@@ -5,12 +5,36 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "script"))
-from check_architecture_boundaries import check_ownership, source_files  # noqa: E402
+from check_architecture_boundaries import check_ownership, declaration_owners, source_files  # noqa: E402
 
 
 class ArchitectureLayoutTest(unittest.TestCase):
+    def test_declaration_scan_reads_once_and_retains_all_owners(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = root / "First.kt"
+            second = root / "Second.kt"
+            first.write_text('fun render() = "class State"\n// fun missing()\n', encoding="utf-8")
+            second.write_text("class State\nfun render() = Unit\n", encoding="utf-8")
+            patterns = {
+                "render": r"\bfun\s+render\s*\(",
+                "State": r"\bclass\s+State\b",
+                "missing": r"\bfun\s+missing\s*\(",
+            }
+            with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as reads:
+                actual = declaration_owners(root, [first, second], patterns)
+            self.assertEqual(reads.call_count, 2)
+            self.assertEqual(actual, {
+                "render": ["First.kt", "Second.kt"], "State": ["Second.kt"], "missing": [],
+            })
+            first.write_text("fun missing() = Unit\n", encoding="utf-8")
+            self.assertEqual(declaration_owners(root, [first], patterns)["missing"], ["First.kt"])
+            with self.assertRaisesRegex(ValueError, "literal identifier"):
+                declaration_owners(root, [first], {"render": r"fun\s+(render|missing)"})
+
     def fixture(self, root: Path, imports: tuple[str, ...], frozen_count: int | None = None) -> Path:
         source = root / "apps/android/src/main/java/com/kiyori/app/Host.kt"
         source.parent.mkdir(parents=True)

@@ -70,13 +70,14 @@ import com.kiyori.feature.assistant.components.AvatarConfigSection
 import com.kiyori.feature.assistant.components.AvatarPreviewSection
 import com.kiyori.feature.assistant.components.VoiceAutoAttachGrid
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
-import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.speech.PersonalWakeEnrollment
 import com.kiyori.runtime.avatar.impl.factory.AvatarControllerFactoryImpl
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first

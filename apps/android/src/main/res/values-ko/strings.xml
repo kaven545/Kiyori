@@ -6043,6 +6043,15 @@
     <string name="kiyori_data_settings_chat_history_title">채팅 기록 관리</string>
     <string name="kiyori_data_settings_chat_history_desc">통계, 캐릭터 및 그룹 일괄 분류, 메모리 재구축 및 작업 공간 정리</string>
     <string name="kiyori_data_settings_chat_count">대화 %1$d개</string>
+    <string name="kiyori_ai_settings_listening">듣는 중 · %1$s</string>
+    <string name="kiyori_ai_settings_no_chat_model">기본 대화 모델이 설정되지 않았습니다</string>
+    <string name="kiyori_ai_settings_model_summary">모델 구성 %1$d개 · 도구 권한: %2$s</string>
+    <string name="kiyori_appearance_quick_theme">빠른 테마 전환</string>
+    <string name="kiyori_appearance_quick_theme_desc">라이트 모드와 다크 모드를 전환합니다. 강조 색상, 배경, 말풍선은 %1$s에서 변경할 수 있습니다.</string>
+    <string name="kiyori_data_settings_overview">로컬 데이터 및 백업</string>
+    <string name="kiyori_data_settings_overview_counts">대화 %1$d개 · 백업 파일 %2$d개</string>
+    <string name="kiyori_data_settings_overview_snapshot">%1$s · 최근 스냅샷: %2$s</string>
+    <string name="kiyori_data_settings_local_backups">로컬 백업 %1$d개</string>
     <string name="chat_request_limit">턴당 모델 요청 한도</string>
     <string name="chat_request_limit_detail">다음 턴부터 모든 채팅에 적용됩니다. 기본값은 %1$d회이며 도구 후속 요청과 자동 복구를 포함합니다. 마지막 요청은 답변용입니다. 한도를 늘리면 비용이 증가할 수 있습니다.</string>
     <string name="enhanced_finalizing_turn">결과와 남은 작업 정리 중…</string>

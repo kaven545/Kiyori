@@ -72,6 +72,7 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date

@@ -76,7 +76,6 @@ import com.ai.assistance.operit.data.model.TagType
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardBilingualData
 import com.kiyori.data.preferences.CharacterCardManager
@@ -97,6 +96,7 @@ import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.ui.components.settings.rememberPromptEditorState
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream

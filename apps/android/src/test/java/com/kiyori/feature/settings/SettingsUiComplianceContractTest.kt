@@ -58,7 +58,7 @@ class SettingsUiComplianceContractTest {
         assertEquals(2, Regex("(?<![\\w.])OutlinedTextField\\(").findAll(card).count())
         assertEquals(2, Regex("colors = kiyoriSettingsOutlinedTextFieldColors\\(\\)").findAll(card).count())
         assertEquals(2, Regex("shape = KiyoriUiShapes\\.field").findAll(card).count())
-        assertTrue(card.contains("import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors"))
+        assertTrue(card.contains("import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors"))
         assertTrue(card.contains("state = editor.textFieldState"))
         assertTrue(card.contains("state = draft.textFieldState"))
 

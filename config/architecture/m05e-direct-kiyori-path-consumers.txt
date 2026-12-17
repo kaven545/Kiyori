@@ -32,3 +32,4 @@ apps/android/src/main/java/com/kiyori/platform/storage/FileProviderShareGuard.kt
 apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebPackagerTools.kt
+apps/android/src/main/java/com/kiyori/platform/storage/ManagedWorkspaceRoots.kt

@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -90,18 +89,6 @@ internal data class KiyoriSettingsSelection(
     val currentValue: String,
     val options: List<KiyoriSettingsSelectionOption>,
 )
-
-@Composable
-internal fun kiyoriSettingsOutlinedTextFieldColors() =
-    OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = LocalKiyoriSettingsColors.current.pageBackground,
-        unfocusedContainerColor = LocalKiyoriSettingsColors.current.pageBackground,
-        focusedBorderColor = LocalKiyoriSettingsColors.current.accent,
-        unfocusedBorderColor = LocalKiyoriSettingsColors.current.divider,
-        focusedLabelColor = LocalKiyoriSettingsColors.current.accent,
-        unfocusedLabelColor = LocalKiyoriSettingsColors.current.secondaryText,
-        cursorColor = LocalKiyoriSettingsColors.current.accent,
-    )
 
 @Composable
 internal fun KiyoriSettingsGroupSection(

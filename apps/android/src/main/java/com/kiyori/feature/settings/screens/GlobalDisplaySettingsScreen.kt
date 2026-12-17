@@ -60,14 +60,14 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.platform.services.floating.StatusIndicatorStyle
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException

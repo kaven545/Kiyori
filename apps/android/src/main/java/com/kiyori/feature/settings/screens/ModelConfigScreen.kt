@@ -44,11 +44,11 @@ import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.DebouncedModelConfigAutoSaveEffect
+import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.feature.settings.components.ModelSettingsActionContentSpacing
@@ -75,6 +75,7 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -1115,7 +1116,7 @@ fun ModelConfigScreen(
 private fun CustomHeadersSettingsSection(
     config: ModelConfigData,
     configManager: ModelConfigManager,
-    saveCoordinator: com.kiyori.feature.settings.ModelConfigSaveCoordinator,
+    saveCoordinator: ModelConfigSaveCoordinator,
     showNotification: (String) -> Unit
 ) {
     val latestConfig by rememberUpdatedState(config)
@@ -1372,7 +1373,7 @@ private fun CustomHeadersSettingsSection(
 private fun ContextSummarySettingsSection(
     config: ModelConfigData,
     configManager: ModelConfigManager,
-    saveCoordinator: com.kiyori.feature.settings.ModelConfigSaveCoordinator,
+    saveCoordinator: ModelConfigSaveCoordinator,
     scope: CoroutineScope,
     showNotification: (String) -> Unit
 ) {

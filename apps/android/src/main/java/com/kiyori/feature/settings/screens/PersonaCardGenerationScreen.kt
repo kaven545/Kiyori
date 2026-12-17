@@ -34,7 +34,6 @@ import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardBilingualData
 import com.kiyori.data.preferences.CharacterCardManager
@@ -48,6 +47,7 @@ import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.*

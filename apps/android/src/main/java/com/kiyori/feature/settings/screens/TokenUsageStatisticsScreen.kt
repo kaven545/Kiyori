@@ -34,7 +34,6 @@ import com.ai.assistance.operit.data.dao.TopChatTokenUsageRow
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.BillingMode
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.collects.DefaultModelPricingCollect
 import com.kiyori.data.collects.PricingCurrency
 import com.kiyori.data.repository.ChatHistoryManager
@@ -48,6 +47,7 @@ import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

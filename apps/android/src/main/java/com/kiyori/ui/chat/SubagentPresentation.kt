@@ -13,6 +13,7 @@ import com.kiyori.data.agent.SubagentRunStatus
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames
+import java.util.Locale
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -179,4 +180,39 @@ internal fun parseSubagentToolCard(
         activeMs = payload.optLong("active_ms", 0L).coerceAtLeast(0L),
         approvalWaitMs = payload.optLong("approval_wait_ms", 0L).coerceAtLeast(0L),
     )
+}
+
+@Composable
+internal fun subagentPermissionLabel(profile: SubagentPermissionProfile): String =
+    stringResource(when (profile) {
+        SubagentPermissionProfile.NO_TOOLS -> R.string.subagent_perm_no_tools
+        SubagentPermissionProfile.READ_ONLY -> R.string.subagent_perm_read_only
+        SubagentPermissionProfile.WORKSPACE_WRITE -> R.string.subagent_perm_workspace_write
+        SubagentPermissionProfile.FULL -> R.string.subagent_perm_full
+    })
+
+internal fun subagentPermissionTone(profile: SubagentPermissionProfile): KiyoriSemanticTone = when (profile) {
+    SubagentPermissionProfile.NO_TOOLS -> KiyoriSemanticTone.PURPLE
+    SubagentPermissionProfile.READ_ONLY -> KiyoriSemanticTone.BLUE
+    SubagentPermissionProfile.WORKSPACE_WRITE -> KiyoriSemanticTone.GREEN
+    SubagentPermissionProfile.FULL -> KiyoriSemanticTone.ORANGE
+}
+
+internal fun formatDurationCompact(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return when {
+        mins >= 60L -> String.format(Locale.US, "%dh%02dm", mins / 60L, mins % 60L)
+        mins > 0L -> String.format(Locale.US, "%dm%02ds", mins, secs)
+        else -> "${secs}s"
+    }
+}
+
+internal fun formatCompactTokens(tokens: Long): String {
+    return when {
+        tokens >= 1_000_000L -> String.format(Locale.US, "%.1fM tok", tokens / 1_000_000.0)
+        tokens >= 1_000L -> String.format(Locale.US, "%.1fK tok", tokens / 1_000.0)
+        else -> "$tokens tok"
+    }
 }

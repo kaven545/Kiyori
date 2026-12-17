@@ -45,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
@@ -56,12 +55,13 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf

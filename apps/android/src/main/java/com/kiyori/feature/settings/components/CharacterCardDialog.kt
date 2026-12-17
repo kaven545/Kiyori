@@ -1,6 +1,7 @@
 package com.kiyori.feature.settings.components
 
 import com.kiyori.ui.components.settings.PromptEditorState
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.ui.components.settings.rememberPromptEditorState
 
 import android.net.Uri
@@ -54,7 +55,6 @@ import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.model.getValidModelIndex
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.skill.SkillRepository

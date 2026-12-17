@@ -58,9 +58,9 @@ import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt

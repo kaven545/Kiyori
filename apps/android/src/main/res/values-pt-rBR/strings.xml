@@ -6067,6 +6067,15 @@
     <string name="kiyori_data_settings_chat_history_title">Gerenciamento de histórico de conversas</string>
     <string name="kiyori_data_settings_chat_history_desc">Estatísticas, classificação em massa de personagens e grupos, reconstrução de memória e limpeza de áreas de trabalho</string>
     <string name="kiyori_data_settings_chat_count">%1$d conversas</string>
+    <string name="kiyori_ai_settings_listening">Ouvindo · %1$s</string>
+    <string name="kiyori_ai_settings_no_chat_model">Nenhum modelo de conversa padrão configurado</string>
+    <string name="kiyori_ai_settings_model_summary">Configurações de modelo: %1$d · Permissões de ferramentas: %2$s</string>
+    <string name="kiyori_appearance_quick_theme">Troca rápida de tema</string>
+    <string name="kiyori_appearance_quick_theme_desc">Alterne entre os modos claro e escuro. Abra %1$s para mudar as cores de destaque, os planos de fundo e os balões de conversa.</string>
+    <string name="kiyori_data_settings_overview">Dados locais e backups</string>
+    <string name="kiyori_data_settings_overview_counts">Conversas: %1$d · Arquivos de backup: %2$d</string>
+    <string name="kiyori_data_settings_overview_snapshot">%1$s · Último instantâneo: %2$s</string>
+    <string name="kiyori_data_settings_local_backups">Backups locais: %1$d</string>
     <string name="chat_request_limit">Solicitações ao modelo por turno</string>
     <string name="chat_request_limit_detail">Vale para todos os chats a partir do próximo turno. O padrão é %1$d. Inclui o retorno das ferramentas e a recuperação automática. A última solicitação fica reservada para a resposta. Um limite maior pode aumentar o custo.</string>
     <string name="enhanced_finalizing_turn">Resumindo resultados e tarefas pendentes…</string>

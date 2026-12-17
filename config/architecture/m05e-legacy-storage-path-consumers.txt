@@ -26,7 +26,6 @@ apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslScre
 apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt
 apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt
 apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceUtils.kt
-apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt
 apps/android/src/main/java/com/kiyori/platform/util/ImagePoolManager.kt
 apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt

@@ -43,7 +43,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
 import com.kiyori.runtime.avatar.common.control.AvatarController
@@ -56,6 +55,7 @@ import com.kiyori.runtime.avatar.common.state.AvatarMoodTypes
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch

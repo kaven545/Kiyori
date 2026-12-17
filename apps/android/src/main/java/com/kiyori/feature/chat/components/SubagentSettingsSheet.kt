@@ -37,6 +37,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.kiyori.ui.chat.subagentPermissionLabel
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch

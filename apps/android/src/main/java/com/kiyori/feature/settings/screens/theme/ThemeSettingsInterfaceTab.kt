@@ -29,8 +29,8 @@ import com.kiyori.feature.settings.components.ColorPickerDialog
 import com.kiyori.feature.settings.components.KiyoriSettingsColorChip
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import kotlinx.coroutines.launch
 
 @Composable

@@ -866,7 +866,6 @@ class KiyoriSettingsPagesTest {
             "ArtifactStorageSettingsScreen.kt",
             "ExternalHttpChatSettingsScreen.kt",
             "GitHubAccountScreen.kt",
-            "ConnectedAccountScreens.kt",
             "ThemeSettingsScreen.kt",
             "GlobalDisplaySettingsScreen.kt",
             "LayoutAdjustmentSettingsScreen.kt",
@@ -881,6 +880,10 @@ class KiyoriSettingsPagesTest {
                 ).readText().contains("KiyoriSettingsWorkspacePage("),
             )
         }
+        val connected = repositoryFile(
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/ConnectedAccountScreens.kt",
+        ).readText()
+        assertTrue(connected.contains("KiyoriSettingsWorkspacePage("))
     }
 
     @Test

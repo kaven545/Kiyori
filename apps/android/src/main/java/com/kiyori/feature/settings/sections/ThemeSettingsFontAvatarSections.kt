@@ -50,10 +50,10 @@ import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsRadioRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.feature.settings.screens.theme.GlobalFontLivePreviewCard
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

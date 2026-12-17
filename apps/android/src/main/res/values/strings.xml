@@ -6812,6 +6812,15 @@
     <string name="kiyori_data_settings_chat_history_title">聊天历史管理</string>
     <string name="kiyori_data_settings_chat_history_desc">统计、批量归类角色与分组、重建记忆与清理工作区</string>
     <string name="kiyori_data_settings_chat_count">%1$d 条对话</string>
+    <string name="kiyori_ai_settings_listening">监听中 · %1$s</string>
+    <string name="kiyori_ai_settings_no_chat_model">尚未配置默认对话模型</string>
+    <string name="kiyori_ai_settings_model_summary">模型配置 %1$d 套 · 工具授权：%2$s</string>
+    <string name="kiyori_appearance_quick_theme">快速切换主题</string>
+    <string name="kiyori_appearance_quick_theme_desc">切换浅色或深色外观。要调整强调色、背景和气泡样式，请打开「%1$s」。</string>
+    <string name="kiyori_data_settings_overview">本地数据与备份概览</string>
+    <string name="kiyori_data_settings_overview_counts">对话 %1$d 条 · 备份文件 %2$d 份</string>
+    <string name="kiyori_data_settings_overview_snapshot">%1$s · 最近快照 %2$s</string>
+    <string name="kiyori_data_settings_local_backups">%1$d 份本地备份</string>
     <string name="chat_request_limit">每轮模型请求上限</string>
     <string name="chat_request_limit_detail">所有对话从下一轮生效，默认 %1$d 次。工具调用后的追问和自动恢复均计入。最后一次留给回答，提高上限可能增加费用。</string>
     <string name="enhanced_finalizing_turn">正在整理结果与未完成事项…</string>

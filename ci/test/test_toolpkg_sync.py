@@ -111,9 +111,9 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
 
         self.assertIn('return `(cd ${directoryArgument} && ${command})`;', source)
-        self.assertIn('executeTerminalCommand(buildSubshellCommand(tempDirPath, `go build ${buildFlags} -o main main.go`))', source)
+        self.assertIn('executeSourceCommand(buildSubshellCommand(tempDirPath, `go build ${buildFlags} -o main main.go`), "go compile"', source)
         self.assertIn('executeSourceCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`), "rust compile"', source)
-        self.assertNotRegex(source, r'executeTerminalCommand\(`cd \$\{temp(?:DirPath|GoDir|RustDir)\}')
+        self.assertNotRegex(source, r'execute(?:Terminal|Source)Command\(`cd \$\{temp(?:DirPath|GoDir|RustDir)\}')
 
     def test_code_runner_python_environment_commands_use_stable_home(self) -> None:
         source = (REPO_ROOT / "extensions" / "code_runner.ts").read_text(encoding="utf-8")
@@ -150,10 +150,19 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertNotIn("Tools.Files.read(filePath)", source)
 
     def test_terminal_manager_passes_host_timezone_to_every_isolated_ubuntu_entry(self) -> None:
-        source = (REPO_ROOT / "libraries/terminal" / "src" / "main" / "java" / "com" / "ai" / "assistance" / "operit" / "terminal" / "TerminalManager.kt").read_text(encoding="utf-8")
+        terminal = REPO_ROOT / "libraries/terminal/src/main/java/com/ai/assistance/operit/terminal"
+        source = (terminal / "TerminalManager.kt").read_text(encoding="utf-8")
 
         self.assertIn("val hostTimeZone = TimeZone.getDefault().id", source)
-        self.assertGreaterEqual(source.count("TZ=$hostTimeZone"), 6)
+        self.assertRegex(source, r"renderLoginUbuntuBlock\([^)]*\bhostTimeZone\s*=\s*hostTimeZone,")
+        # 探测和实际登录分属两个脚本。每条清空环境的命令都必须单独传入宿主时区。
+        for file, minimum in (("TerminalManager.kt", 3), ("TerminalStartScript.kt", 2)):
+            script = (terminal / file).read_text(encoding="utf-8").replace("\\\n", " ")
+            entries = [line for line in script.splitlines() if "/usr/bin/env -i" in line]
+            self.assertGreaterEqual(len(entries), minimum, file)
+            for entry in entries:
+                environment = entry.split("/usr/bin/env -i", 1)[1].split(" /bin/bash", 1)[0]
+                self.assertEqual(environment.split().count("TZ=$hostTimeZone"), 1, file)
 
     def test_super_admin_uses_typed_timeouts_and_unique_background_sessions(self) -> None:
         source = (REPO_ROOT / "extensions" / "super_admin.ts").read_text(encoding="utf-8")

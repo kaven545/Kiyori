@@ -28,6 +28,9 @@ import com.ai.assistance.operit.ui.features.packages.market.ArtifactPublishClust
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.navigation.AppRouterGateway
+import com.kiyori.app.ai.shell.BangumiAccountScreen
+import com.kiyori.app.ai.shell.BilibiliAccountScreen
+import com.kiyori.app.ai.shell.DoubaoAccountScreen
 import com.kiyori.app.ai.shell.KiyoriAccountAccessPage
 import com.kiyori.app.ai.shell.KiyoriAccountCenterAction
 import com.kiyori.app.ai.shell.KiyoriAccountConnectionsSettingsPage
@@ -62,12 +65,9 @@ import com.kiyori.feature.extensions.screens.toArtifactPublishClusterContext
 import com.kiyori.feature.help.screens.HelpScreen
 import com.kiyori.feature.knowledge.screens.MemoryScreen
 import com.kiyori.feature.settings.screens.ArtifactStorageSettingsScreen
-import com.kiyori.feature.settings.screens.BangumiAccountScreen
-import com.kiyori.feature.settings.screens.BilibiliAccountScreen
 import com.kiyori.feature.settings.screens.ChatBackupSettingsScreen
 import com.kiyori.feature.settings.screens.ChatHistorySettingsScreen
 import com.kiyori.feature.settings.screens.ContextSummarySettingsScreen
-import com.kiyori.feature.settings.screens.DoubaoAccountScreen
 import com.kiyori.feature.settings.screens.ExternalHttpChatSettingsScreen
 import com.kiyori.feature.settings.screens.FunctionalConfigScreen
 import com.kiyori.feature.settings.screens.GitHubAccountScreen

@@ -6186,6 +6186,15 @@
     <string name="kiyori_data_settings_chat_history_title">Pengurusan Sejarah Sembang</string>
     <string name="kiyori_data_settings_chat_history_desc">Statistik, pengelasan beramai-ramai watak dan kumpulan, pembinaan semula memori dan pembersihan ruang kerja</string>
     <string name="kiyori_data_settings_chat_count">%1$d sembang</string>
+    <string name="kiyori_ai_settings_listening">Sedang mendengar · %1$s</string>
+    <string name="kiyori_ai_settings_no_chat_model">Model sembang lalai belum ditetapkan</string>
+    <string name="kiyori_ai_settings_model_summary">Konfigurasi model: %1$d · Kebenaran alat: %2$s</string>
+    <string name="kiyori_appearance_quick_theme">Tukar tema dengan cepat</string>
+    <string name="kiyori_appearance_quick_theme_desc">Beralih antara mod cerah dan gelap. Buka %1$s untuk menukar warna aksen, latar belakang dan gelembung sembang.</string>
+    <string name="kiyori_data_settings_overview">Data setempat dan sandaran</string>
+    <string name="kiyori_data_settings_overview_counts">Sembang: %1$d · Fail sandaran: %2$d</string>
+    <string name="kiyori_data_settings_overview_snapshot">%1$s · Syot kilat terkini: %2$s</string>
+    <string name="kiyori_data_settings_local_backups">Sandaran setempat: %1$d</string>
     <string name="chat_request_limit">Permintaan model setiap giliran</string>
     <string name="chat_request_limit_detail">Terpakai pada semua sembang mulai giliran seterusnya. Lalai %1$d. Susulan alat dan pemulihan automatik dikira. Permintaan terakhir untuk jawapan. Had lebih tinggi mungkin meningkatkan kos.</string>
     <string name="enhanced_finalizing_turn">Merumuskan hasil dan baki kerja…</string>

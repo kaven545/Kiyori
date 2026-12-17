@@ -167,7 +167,6 @@ import com.kiyori.feature.chat.components.style.input.common.ToolPromptManagerDi
 import com.kiyori.feature.chat.components.style.input.common.handleChatEnterKey
 import com.kiyori.feature.chat.components.style.input.common.rememberMentionVisualTransformation
 import com.kiyori.feature.chat.components.style.input.common.resolveThinkingTierOptions
-import com.kiyori.feature.chat.components.style.input.common.resolveUiModelCapabilityProfile
 import com.kiyori.feature.chat.components.style.input.common.thinkingQualityLabelRes
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.floating.FloatingMode
@@ -175,6 +174,7 @@ import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.api.chat.library.MemoryAutoSaveScheduler
 import com.kiyori.runtime.tools.ToolProgressBus
+import com.kiyori.ui.chat.resolveUiModelCapabilityProfile
 import com.kiyori.ui.common.animations.SimpleAnimatedVisibility
 import com.kiyori.ui.common.icons.MaterialIconNameResolver
 import com.kiyori.ui.components.KiyoriAlertDialog

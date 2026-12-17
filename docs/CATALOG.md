@@ -14,6 +14,9 @@
 | [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | 应用工坊（WebToApp）重构、IPC 契约、动效与激活码策略（2026-12-11） |
 | [2026-12-13-projects-drawer-and-conversation-inspector-redesign.md](../.agents/project-memory/2026-12-13-projects-drawer-and-conversation-inspector-redesign.md) | 2026-12-13 对话抽屉（最近/项目/归档）、原生计划模式与四页签对话工作台架构（Room v32） |
 | [2026-12-14-provider-adaptation-and-relay-contracts.md](../.agents/project-memory/2026-12-14-provider-adaptation-and-relay-contracts.md) | DeepSeek V4.1 / GPT-6.x 与兼容中转站协议适配准则 |
+| [2026-12-17-chat-ui-and-subagent-architecture-upgrades.md](../.agents/project-memory/2026-12-17-chat-ui-and-subagent-architecture-upgrades.md) | 2026-12-17 AI 对话交互精修与子智能体运行时架构升级 |
+| [2026-12-17-music-lx-bridge-netease-and-ai-tools.md](../.agents/project-memory/2026-12-17-music-lx-bridge-netease-and-ai-tools.md) | 2026-12-17 音乐模块重构：LX 2.0 ABI、网易云 EAPI/WEAPI 与 AI 工具升级 |
+| [2026-12-17-workspace-voice-settings-upgrades.md](../.agents/project-memory/2026-12-17-workspace-voice-settings-upgrades.md) | 2026-12-17 工作区导航修复、语音架构升级与设置页 2.0 优化 |
 
 ## .agents/rules
 

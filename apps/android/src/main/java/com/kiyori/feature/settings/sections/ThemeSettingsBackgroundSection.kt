@@ -60,9 +60,9 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import kotlin.math.roundToInt
 
 private fun calculateLuminance(color: Color): Float {

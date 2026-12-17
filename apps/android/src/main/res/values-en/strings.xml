@@ -6831,6 +6831,15 @@
     <string name="kiyori_data_settings_chat_history_title">Chat History Management</string>
     <string name="kiyori_data_settings_chat_history_desc">Statistics, bulk character and group assignment, memory rebuilds, and workspace cleanup</string>
     <string name="kiyori_data_settings_chat_count">%1$d chats</string>
+    <string name="kiyori_ai_settings_listening">Listening · %1$s</string>
+    <string name="kiyori_ai_settings_no_chat_model">No default chat model configured</string>
+    <string name="kiyori_ai_settings_model_summary">Model configurations: %1$d · Tool permissions: %2$s</string>
+    <string name="kiyori_appearance_quick_theme">Quick theme switch</string>
+    <string name="kiyori_appearance_quick_theme_desc">Switch between light and dark modes. Open %1$s to change accent colors, backgrounds, and chat bubbles.</string>
+    <string name="kiyori_data_settings_overview">Local data and backups</string>
+    <string name="kiyori_data_settings_overview_counts">Chats: %1$d · Backup files: %2$d</string>
+    <string name="kiyori_data_settings_overview_snapshot">%1$s · Latest snapshot: %2$s</string>
+    <string name="kiyori_data_settings_local_backups">Local backups: %1$d</string>
     <string name="chat_request_limit">Model requests per turn</string>
     <string name="chat_request_limit_detail">Applies to all chats from the next turn. Default %1$d. Tool follow-ups and automatic recovery count toward the limit. The last request is reserved for the answer. Higher limits may cost more.</string>
     <string name="enhanced_finalizing_turn">Summarizing results and remaining work…</string>

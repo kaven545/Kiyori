@@ -45,6 +45,7 @@ import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.ui.chat.resolveUiModelCapabilityProfile
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
@@ -425,7 +426,7 @@ fun ModelParametersSection(
                         config.apiEndpoint,
                     ) {
                         com.ai.assistance.operit.data.model.getModelList(config.modelName).any { model ->
-                            val profile = com.kiyori.feature.chat.components.style.input.common.resolveUiModelCapabilityProfile(
+                            val profile = resolveUiModelCapabilityProfile(
                                 providerType = config.apiProviderType,
                                 apiProtocol = config.apiProtocol,
                                 modelName = model,

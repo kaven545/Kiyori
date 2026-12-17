@@ -19,7 +19,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 
 private enum class InputGlassMaterial {
     NONE,

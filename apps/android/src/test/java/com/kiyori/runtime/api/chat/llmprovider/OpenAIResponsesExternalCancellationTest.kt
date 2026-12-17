@@ -11,7 +11,6 @@ import com.ai.assistance.operit.data.model.ProviderExecutionEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEventEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionStatus
 import com.ai.assistance.operit.data.model.ToolPrompt
-import com.kiyori.platform.util.AppLogger
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.TimeUnit
@@ -39,7 +38,8 @@ import org.mockito.kotlin.whenever
 class OpenAIResponsesExternalCancellationTest {
     @Test
     fun externallyCancelledResumableResponsesFinalizesRemoteAndLocalCancellation() = runBlocking {
-        Mockito.mockStatic(AppLogger::class.java).use {
+        // 只隔离 JVM 不提供的 Android 日志输出，保留实际日志门面与脱敏链。
+        Mockito.mockStatic(android.util.Log::class.java).use {
             MockWebServer().use { server ->
                 server.start()
                 val firstBody =

@@ -9,10 +9,42 @@ local_upstream_snapshot: f323d6c50fa661837fad06d4618462861779b562
 backup_scope: repository_only
 device_scope: excluded
 approved_at: 2026-07-31
-last_reviewed: 2026-11-04
+last_reviewed: 2026-12-17
 ---
 
 # Kiyori 项目架构与 Operit 命名重构
+
+## 2026-12-17 Android 架构边界修复
+
+以 `main@e41c2babd` 的 52 条诊断为起点。先分离设置与聊天、宿主与功能页间的反向依赖，
+再核对 Room 34、偏好、应用壳、主题、日志及路径的实际所有者，清理失效登记。
+同领域调用按源码路径、符号及出现次数逐项审查，保留跨层拒绝规则及负向夹具。
+不新增数据库迁移，不调整应用身份、版本、用户数据或终端 gitlink。回滚通过反向提交恢复本轮源码和契约。
+
+验收覆盖架构正反例、全仓架构检查、相关 JVM 回归、文档与正式准备检查、Debug 实包及候选克隆。
+真实设备交互、旧备份恢复和远端 CI 独立验收。
+
+### 实现与复查
+
+- 宿主接管第三方账号页，设置基础控件、模型能力和子智能体展示移到共享 UI。备份统计由数据层在 IO 线程完成，
+  总数、最近五项和最近快照时间来自同一次 Room 备份枚举。设置页七套语言资源核对参数序号与类型，对话数量排除子智能体。
+- 移除 35 条失效依赖，逐项登记 34 条同领域引用，其中 15 条来自文件筛选的显式模型导入。
+  保留原有包归属与禁止依赖规则。重新核对账号路由、首页手势、Room 33 到 34 的现有迁移、偏好所有者及消费者快照。
+- 16 组声明检查改为按文件批量匹配。检查器回归覆盖重复所有者、注释、字符串与文件更新。
+  SQLite 测试直接加载八张对话表并验证删除级联，终端测试分别检查探测和登录命令的时区，Go 与 Rust 编译继续隔离工作目录。
+
+### 2026-12-17 验证
+
+- `check_architecture_boundaries.py --repository . --require-main --timings` 全部 40 组通过，基线 52 条诊断清零。
+  `normalize_lint_baseline.py --check` 通过，仅表示路径规范检查通过。
+- 启用 `tools/android/activate.ps1 -HostTests` 后执行 `python -B -m unittest discover -s ci/test -p "test_*.py"`，
+  567 项通过。另两项使用 `KIYORI_OFFICE_TEST_WSL=Ubuntu-26.04` 单独验证原生会话、JNI 和参数传递，合计 569 项通过。
+- `:app:testDebugUnitTest` 定向运行 47 类、368 项，零失败、零跳过。覆盖设置与导航、模型与子智能体、
+  备份与迁移、文件筛选、语音回声、摘要压缩和外部取消等路径。
+- `check_formal_readiness.py --repository . --require-main` 与串行 `:app:assembleDebug` 通过。
+  `tools/android/audit_android.py` 使用独立证书锚点验证 V2 签名、唯一启动入口、90 个 ARM64 原生库及 16 KiB 对齐。
+  本次 Debug APK 的 SHA-256 为 `68a4ab6987a963d6731779c62edf51c601723d75f09d8b8ca01d023914ba2043`。
+- `verification_pending` 保留设备上的账号与设置交互、真实历史数据恢复、覆盖升级和远端 CI。
 
 ## 2026-11-04 依赖工具链、HONOR 生图与 UI 续轮
 
@@ -308,6 +340,7 @@ Node 与 JVM 源码合同测试已接入实际目录。修复机械替换误入 
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-17 Android 架构边界修复](#2026-12-17-android-架构边界修复)
 - [2026-11-04 依赖工具链、HONOR 生图与 UI 续轮](#2026-11-04-依赖工具链honor-生图与-ui-续轮)
 - [2026-11-03 全项目架构与质量优化](#2026-11-03-全项目架构与质量优化)
 - [2026-10-09 清理验收与实验归位续轮](#2026-10-09-清理验收与实验归位续轮)

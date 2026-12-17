@@ -1,5 +1,12 @@
 # 架构边界控制面
 
+2026-12-17 Android 设置与聊天边界修复。设置控件归 `ui/components/settings`，模型能力与子智能体
+展示归 `ui/chat`，跨页面备份统计归 `data/backup`，第三方账号路由归 `app/ai/shell`。
+同领域调用按文件、完整符号和次数登记，文件管理的智能筛选显式导入实际使用的模型。
+Room 34 与恢复检查沿用已合入的迁移，`api_settings` 由 `ApiPreferences` 唯一持有，
+语音后处理使用 `SttPostProcessPreferences`。壳层、主题、日志与路径快照跟随现行调用点。
+详见[架构专项](../../docs/TODO/kiyori_architecture_refactor/index.md)。
+
 2026-12-11 全仓维护：补记既有媒体工作台、题库、应用工坊与阅读宿主接线的精确依赖，
 清除已不存在的继承边，并为两个阅读宿主窗口登记单文件 owner。登记仍以源码路径、完整符号和
 次数为单位；没有增加包级通配许可。现有 Manifest 组件、持久化调用、主题与路径消费者同步

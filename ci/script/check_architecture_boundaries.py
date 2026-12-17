@@ -440,6 +440,11 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {'KiyoriBrowserTheme': ('apps/android/src/comp
                          'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
                          'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt'),
  'LocalKiyoriSettingsColors': ('apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountSection.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountCenterUi.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceSetup.kt',
+                               'apps/android/src/main/java/com/kiyori/integration/ai/KiyoriBangumiAccountSection.kt',
+                               'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsControls.kt',
                                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountSheets.kt',
                                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt',
                                'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt',
@@ -539,9 +544,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 153
-M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 235
+M05A2_PRODUCTION_CONSUMER_COUNT = 163
+M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 6
+M05A2_CONSUMER_IMPORT_COUNT = 252
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -938,6 +943,7 @@ M05E_DIRECT_PATH_CONSUMER_PATHS = ('apps/android/src/compatibility/java/com/ai/a
  'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriBackupPaths.kt',
  'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt',
  'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPublicStore.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/ManagedWorkspaceRoots.kt',
  'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgLegacyImportCoordinator.kt',
  'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgPrivateDataLayout.kt',
  'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgStorageService.kt',
@@ -954,6 +960,7 @@ M05E_DIRECT_PATH_CONSUMER_PATHS = ('apps/android/src/compatibility/java/com/ai/a
 M05E_DIRECT_BACKUP_CONSUMER_PATHS = ('apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
  'apps/android/src/main/java/com/kiyori/data/backup/LegacyBackupDirectories.kt',
  'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt',
+ 'apps/android/src/main/java/com/kiyori/data/backup/BackupDirectoryStats.kt',
  'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt',
  'apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt',
  'apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt',
@@ -972,7 +979,6 @@ M05E_LEGACY_OPERIT_CONSUMER_PATHS = (
     "apps/android/src/main/java/com/kiyori/data/repository/WorkflowRepository.kt",
     "apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt",
     "apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceUtils.kt",
-    "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt",
     "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt",
     "apps/android/src/main/java/com/kiyori/platform/services/core/AttachmentDelegate.kt",
     "apps/android/src/main/java/com/kiyori/platform/util/ImagePoolManager.kt",
@@ -2677,6 +2683,26 @@ def check_m03_application_move(
         )
 
 
+def declaration_owners(
+    root: Path,
+    source_paths: list[Path],
+    patterns: dict[str, str],
+) -> dict[str, list[str]]:
+    """按声明名收集所有者，键必须是正则要求的原样 Kotlin 标识符。"""
+    owners: dict[str, list[str]] = {symbol: [] for symbol in patterns}
+    for symbol, pattern in patterns.items():
+        if not symbol.isidentifier() or symbol not in pattern or "|" in pattern:
+            raise ValueError(f"declaration pattern must require the literal identifier {symbol!r}")
+    compiled = {symbol: re.compile(pattern) for symbol, pattern in patterns.items()}
+    for path in source_paths:
+        code = source_code_mask(path.read_text(encoding="utf-8"))
+        for symbol, pattern in compiled.items():
+            # 先用原样标识符过滤无关文件，声明的种类、接收者及边界仍由原正则判定。
+            if symbol in code and pattern.search(code):
+                owners[symbol].append(path.relative_to(root).as_posix())
+    return owners
+
+
 def check_m04_root_composition(root: Path, errors: list[str]) -> None:
     host_locals_path = root / M04_HOST_LOCALS_PATH
     if not host_locals_path.is_file():
@@ -2981,15 +3007,7 @@ def check_m04b_operit_navigation_policy(root: Path, errors: list[str]) -> None:
         if main_source_root.is_dir()
         else []
     )
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04B_OPERIT_NAVIGATION_POLICY_PATH]:
             errors.append(
                 "ARCH021 Operit navigation policy symbol must have one owner: "
@@ -3179,15 +3197,7 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
         "KiyoriShellState": r"\bdata\s+class\s+KiyoriShellState\b",
         "KiyoriShellStateSaver": r"\bval\s+KiyoriShellStateSaver\b",
     }
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04_SHELL_STATE_PATH]:
             errors.append(
                 "ARCH023 Shell state symbol must have one owner: "
@@ -3439,15 +3449,7 @@ def check_m04b_app_shell_owner(root: Path, errors: list[str]) -> None:
         if main_source_root.is_dir()
         else []
     )
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04B_APP_SHELL_PATH]:
             errors.append(
                 "ARCH024 App Shell symbol must have one owner: "
@@ -3551,15 +3553,7 @@ def check_m04b_ai_drawer_owner(root: Path, errors: list[str]) -> None:
         if main_source_root.is_dir()
         else []
     )
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04B_AI_DRAWER_PATH]:
             errors.append(
                 "ARCH025 AI Drawer symbol must have one owner: "
@@ -3668,15 +3662,7 @@ def check_m04b_primary_navigation_owner(root: Path, errors: list[str]) -> None:
         if main_source_root.is_dir()
         else []
     )
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04B_PRIMARY_NAVIGATION_PATH]:
             errors.append(
                 "ARCH026 primary navigation symbol must have one owner: "
@@ -3876,15 +3862,7 @@ def check_m04b_software_home_owner(root: Path, errors: list[str]) -> None:
         if main_source_root.is_dir()
         else []
     )
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04B_SOFTWARE_HOME_PATH]:
             errors.append(
                 "ARCH027 Software Home symbol must have one owner: "
@@ -4041,15 +4019,7 @@ def check_m04b_browser_search_owner(root: Path, errors: list[str]) -> None:
         if main_source_root.is_dir()
         else []
     )
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         if declaration_sites != [M04B_BROWSER_SEARCH_PATH]:
             errors.append(
                 "ARCH028 Browser Search symbol must have one owner: "
@@ -4249,15 +4219,7 @@ def check_m04c_navigation_integration(root: Path, errors: list[str]) -> None:
         "findOperitNavigationRoot": M04C_NAVIGATION_INTEGRATION_PATH,
         "toOperitExternalRouteEntry": M04C_NAVIGATION_INTEGRATION_PATH,
     }
-    for symbol, pattern in moved_symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, moved_symbol_patterns).items():
         expected_path = expected_symbol_paths[symbol]
         if declaration_sites != [expected_path]:
             errors.append(
@@ -4697,15 +4659,7 @@ def check_m04d_main_intent_decoder(root: Path, errors: list[str]) -> None:
             r"\bfun\s+resolveKiyoriDownloadTaskId\s*\("
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_INTENT_DECODER_PATH]:
             errors.append(
                 "ARCH031 intent decoder symbol must have one owner: "
@@ -4914,15 +4868,7 @@ def check_m04d_main_display_coordinator(root: Path, errors: list[str]) -> None:
             r"\bobject\s+KiyoriMainDisplayCoordinator\b"
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_DISPLAY_COORDINATOR_PATH]:
             errors.append(
                 "ARCH032 display coordinator symbol must have one owner: "
@@ -5110,15 +5056,7 @@ def check_m04d_main_shared_content_coordinator(
             r"\bclass\s+KiyoriMainSharedContentCoordinator\b"
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_SHARED_CONTENT_COORDINATOR_PATH]:
             errors.append(
                 "ARCH033 shared-content coordinator symbol must have one owner: "
@@ -5356,15 +5294,7 @@ def check_m04d_main_task_visibility_coordinator(
             r"\bobject\s+KiyoriMainTaskVisibilityCoordinator\b"
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_TASK_VISIBILITY_COORDINATOR_PATH]:
             errors.append(
                 "ARCH034 task-visibility coordinator symbol must have one owner: "
@@ -5552,15 +5482,7 @@ def check_m04d_main_orientation_coordinator(
             r"\bfun\s+KiyoriMainOrientationDialog\s*\("
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_ORIENTATION_COORDINATOR_PATH]:
             errors.append(
                 "ARCH035 orientation symbol must have one owner: "
@@ -6274,15 +6196,7 @@ def check_m04d_main_notification_permission_coordinator(
             r"\bclass\s+KiyoriMainNotificationPermissionCoordinator\b"
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_NOTIFICATION_PERMISSION_COORDINATOR_PATH]:
             errors.append(
                 "ARCH036 notification-permission symbol must have one owner: "
@@ -6532,15 +6446,7 @@ def check_m04d_main_startup_gate_coordinator(
             r"\bfun\s+KiyoriMainStartupGate\s*\("
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_STARTUP_GATE_COORDINATOR_PATH]:
             errors.append(
                 "ARCH037 startup-gate symbol must have one owner: "
@@ -6867,15 +6773,7 @@ def check_m04d_main_content_host(
             r"\bfun\s+KiyoriMainContentHost\s*\("
         ),
     }
-    for symbol, pattern in symbol_patterns.items():
-        declaration_sites = [
-            path.relative_to(root).as_posix()
-            for path in source_paths
-            if re.search(
-                pattern,
-                source_code_mask(path.read_text(encoding="utf-8")),
-            )
-        ]
+    for symbol, declaration_sites in declaration_owners(root, source_paths, symbol_patterns).items():
         if declaration_sites != [M04D_MAIN_CONTENT_HOST_PATH]:
             errors.append(
                 "ARCH038 content host symbol must have one owner: "

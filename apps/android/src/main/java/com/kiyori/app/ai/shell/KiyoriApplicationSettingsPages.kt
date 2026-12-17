@@ -71,6 +71,8 @@ import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.data.backup.BackupDirectoryStats
+import com.kiyori.data.backup.scanBackupDirectoryStats
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.WaifuPreferences
@@ -81,8 +83,6 @@ import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
-import com.kiyori.feature.settings.screens.backup.BackupDirectoryStats
-import com.kiyori.feature.settings.screens.backup.scanBackupDirectoryStats
 import com.kiyori.integration.ai.KiyoriBangumiAccountSummaryCard
 import com.kiyori.integration.ai.KiyoriGitHubAccountSummaryCard
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
@@ -410,7 +410,7 @@ internal fun KiyoriAiAssistantSettingsPage(
         }
     val voiceWakeSummary =
         when {
-            wakeListening && wakePhrase.isNotBlank() -> "监听 · $wakePhrase"
+            wakeListening && wakePhrase.isNotBlank() -> stringResource(R.string.kiyori_ai_settings_listening, wakePhrase)
             wakePhrase.isNotBlank() -> "「$wakePhrase」"
             else -> null
         }
@@ -449,7 +449,7 @@ internal fun KiyoriAiAssistantSettingsPage(
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = activeChatModelLabel ?: "尚未配置默认对话模型",
+                                text = activeChatModelLabel ?: stringResource(R.string.kiyori_ai_settings_no_chat_model),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.primaryText,
@@ -457,7 +457,7 @@ internal fun KiyoriAiAssistantSettingsPage(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "已配置 ${modelIds.size} 套模型 · 工具授权：$permissionValue",
+                                text = stringResource(R.string.kiyori_ai_settings_model_summary, modelIds.size, permissionValue),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.secondaryText,
                                 maxLines = 1,
@@ -470,19 +470,19 @@ internal fun KiyoriAiAssistantSettingsPage(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AiQuickOverviewChip(
-                            label = "模型 API",
+                            label = stringResource(R.string.kiyori_ai_settings_model_api),
                             tone = KiyoriSemanticTone.BLUE,
                             modifier = Modifier.weight(1f),
                             onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG) },
                         )
                         AiQuickOverviewChip(
-                            label = "角色与提示词",
+                            label = stringResource(R.string.kiyori_ai_settings_prompts_roles),
                             tone = KiyoriSemanticTone.PURPLE,
                             modifier = Modifier.weight(1f),
                             onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS) },
                         )
                         AiQuickOverviewChip(
-                            label = "语音唤醒",
+                            label = stringResource(R.string.kiyori_ai_settings_voice_wakeup),
                             tone = KiyoriSemanticTone.CYAN,
                             modifier = Modifier.weight(1f),
                             onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS) },
@@ -603,7 +603,6 @@ internal fun KiyoriAppearanceSettingsPage(
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
-        // 顶部可视化主题三段快切卡：无需进入二级页即可在跟随系统 / 浅色 / 深色间一键切换。
         item(key = "appearance_quick_theme_switcher") {
             val colors = LocalKiyoriSettingsColors.current
             val selectedQuick = when {
@@ -612,8 +611,11 @@ internal fun KiyoriAppearanceSettingsPage(
                 else -> 1
             }
             KiyoriSettingsGroupSection(
-                title = "主题模式快切",
-                description = "即时切换应用浅色与深色外观，更多强调色、背景与气泡样式请进入「外观与主题」。",
+                title = stringResource(R.string.kiyori_appearance_quick_theme),
+                description = stringResource(
+                    R.string.kiyori_appearance_quick_theme_desc,
+                    stringResource(R.string.kiyori_appearance_settings_theme_title),
+                ),
             ) {
                 Row(
                     modifier = Modifier
@@ -778,19 +780,10 @@ internal fun KiyoriDataSettingsPage(
     LaunchedEffect(context) {
         backupStats = runCatching { scanBackupDirectoryStats(context.applicationContext) }.getOrNull()
     }
-    val totalBackupFiles = backupStats?.let {
-        it.roomDbBackupFileCount +
-            it.chatBackupFileCount +
-            it.characterCardBackupFileCount +
-            it.memoryBackupFileCount +
-            it.modelConfigBackupFileCount
-    } ?: 0
+    val totalBackupFiles = backupStats?.totalFileCount ?: 0
     val latestBackupTimeLabel = remember(backupStats) {
-        val latest = backupStats?.recentRoomDbBackups?.maxOfOrNull { it.lastModified() }
-        if (latest != null && latest > 0L) {
+        backupStats?.latestRoomBackupTimeMillis?.let { latest ->
             SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(latest))
-        } else {
-            null
         }
     }
 
@@ -828,16 +821,22 @@ internal fun KiyoriDataSettingsPage(
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "本地数据与备份概览",
+                                text = stringResource(R.string.kiyori_data_settings_overview),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.primaryText,
                             )
+                            val counts = stringResource(
+                                R.string.kiyori_data_settings_overview_counts,
+                                visibleChatCount,
+                                totalBackupFiles,
+                            )
                             Text(
-                                text = buildString {
-                                    append("对话 $visibleChatCount 条 · 备份文件 $totalBackupFiles 份")
-                                    latestBackupTimeLabel?.let { append(" · 最近快照 $it") }
-                                },
+                                text = if (latestBackupTimeLabel == null) counts else stringResource(
+                                    R.string.kiyori_data_settings_overview_snapshot,
+                                    counts,
+                                    latestBackupTimeLabel,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.secondaryText,
                                 maxLines = 2,
@@ -850,7 +849,7 @@ internal fun KiyoriDataSettingsPage(
                         shape = KiyoriUiShapes.control,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("进入数据备份与还原中心")
+                        Text(stringResource(R.string.kiyori_data_settings_backup_title))
                     }
                 }
             }
@@ -863,7 +862,7 @@ internal fun KiyoriDataSettingsPage(
                 group.entries.forEachIndexed { index, entry ->
                     val value = when (entry.action) {
                         KiyoriDataSettingsAction.OPEN_BACKUP ->
-                            if (totalBackupFiles > 0) "$totalBackupFiles 份本地备份" else null
+                            if (totalBackupFiles > 0) stringResource(R.string.kiyori_data_settings_local_backups, totalBackupFiles) else null
                         KiyoriDataSettingsAction.OPEN_CHAT_HISTORY -> chatSummary
                     }
                     KiyoriSettingsRow(
@@ -965,7 +964,7 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "设备级本地加密存储：所有第三方账号令牌与 Cookie 均加密保存在本机，不上传云端且不包含在常规数据备份中。",
+                        text = stringResource(R.string.kiyori_account_connected_services_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
                     )

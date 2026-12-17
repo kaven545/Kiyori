@@ -8,12 +8,11 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-REPO_ROOT = ROOT
 DATA = ROOT / "apps/android/src/compatibility/java/com/ai/assistance/operit/data"
 
 
 def dao_query(method):
-    source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/data/dao/ConversationAuditDao.kt').read_text(encoding="utf-8")
+    source = (DATA / "dao/ConversationAuditDao.kt").read_text(encoding="utf-8")
     for match in re.finditer(
         r'@Query\(\s*"""(.*?)"""\s*\)\s*suspend fun (\w+)\(', source, re.S
     ):
@@ -28,12 +27,19 @@ class ConversationAuditDeletionTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("CREATE TABLE chats (id TEXT PRIMARY KEY)")
-        source = (REPO_ROOT / 'apps/android/src/compatibility/java/com/ai/assistance/operit/data/db/AppDatabase.kt').read_text(encoding="utf-8")
-        # 直接使用正式迁移中的七张审计表和全部索引，避免手写简化模型掩盖级联/索引问题。
+        source = (DATA / "db/AppDatabase.kt").read_text(encoding="utf-8")
+        # Room 34 增加了轮次步骤。逐一核对表名，避免仅核对数量时遗漏级联依赖。
         tables = re.findall(
             r'"""\s*(CREATE TABLE IF NOT EXISTS `conversation_.*?)"""', source, re.S
         )
-        self.assertEqual(7, len(tables))
+        self.assertCountEqual(
+            [sql.split("`")[1] for sql in tables],
+            [
+                "conversation_audits", "conversation_audit_events", "conversation_audit_payloads",
+                "conversation_audit_event_payloads", "conversation_message_revisions",
+                "conversation_message_projections", "conversation_audit_seals", "conversation_turn_steps",
+            ],
+        )
         for sql in tables:
             self.db.execute(sql)
         for sql in re.findall(r'"(CREATE (?:UNIQUE )?INDEX[^"\n]*`conversation_[^"\n]*)"', source):
@@ -81,6 +87,8 @@ class ConversationAuditDeletionTest(unittest.TestCase):
     def test_single_deletion_preserves_event_and_revision_references_from_other_chats(self):
         self.chat("deleted")
         self.chat("kept")
+        for chat_id in ("deleted", "kept"):
+            self.insert("conversation_turn_steps", stepId=chat_id, chatId=chat_id)
         for index, key in enumerate(("exclusive", "event-shared", "revision-shared")):
             self.payload(key)
             self.event_ref("deleted", key, index)
@@ -95,6 +103,7 @@ class ConversationAuditDeletionTest(unittest.TestCase):
             row[0] for row in self.db.execute(dao_query("getUnreferencedPayloads"))
         })
         self.assertEqual([], self.candidates("deleted"))
+        self.assertEqual([("kept",)], list(self.db.execute("SELECT stepId FROM conversation_turn_steps")))
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("DELETE FROM conversation_audit_payloads WHERE payloadSha256 = 'event-shared'")
         self.assertEqual([], list(self.db.execute("PRAGMA foreign_key_check")))

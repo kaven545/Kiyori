@@ -97,15 +97,31 @@ class KiyoriApplicationSettingsLocalizationTest {
         "kiyori_data_settings_chat_history_title",
         "kiyori_data_settings_chat_history_desc",
         "kiyori_data_settings_chat_count",
+        "kiyori_ai_settings_listening",
+        "kiyori_ai_settings_no_chat_model",
+        "kiyori_ai_settings_model_summary",
+        "kiyori_appearance_quick_theme",
+        "kiyori_appearance_quick_theme_desc",
+        "kiyori_data_settings_overview",
+        "kiyori_data_settings_overview_counts",
+        "kiyori_data_settings_overview_snapshot",
+        "kiyori_data_settings_local_backups",
     )
 
     @Test
     fun `appearance data and account copy is complete in all seven locales`() {
         val parsed = locales.associateWith { locale -> readStrings(locale) }
+        val placeholders = Regex("%\\d+\\$[sd]")
+        fun arguments(text: String) = placeholders.findAll(text).map { it.value }.sorted().toList()
         for ((locale, strings) in parsed) {
             for (key in expectedKeys) {
                 val value = strings[key]
                 assertTrue("$locale missing string resource $key", !value.isNullOrBlank())
+                assertEquals(
+                    "$locale changed format arguments for $key",
+                    arguments(parsed.getValue("values").getValue(key)),
+                    arguments(strings.getValue(key)),
+                )
             }
             val chatCount = strings.getValue("kiyori_data_settings_chat_count")
             assertEquals(
@@ -142,7 +158,8 @@ class KiyoriApplicationSettingsLocalizationTest {
         assertTrue(source.contains("stringResource(R.string.kiyori_appearance_settings_title)"))
         assertTrue(source.contains("stringResource(KIYORI_DATA_SETTINGS_PAGE_TITLE_RES)"))
         assertTrue(source.contains("stringResource(KIYORI_ACCOUNT_SETTINGS_PAGE_TITLE_RES)"))
-        assertTrue(source.contains("stringResource(R.string.kiyori_data_settings_chat_count, chatHistories.size)"))
+        assertTrue(source.contains("val visibleChatCount = chatHistories.count { !it.isSubagent }"))
+        assertTrue(source.contains("stringResource(R.string.kiyori_data_settings_chat_count, visibleChatCount)"))
     }
 
     @Test
@@ -288,6 +305,6 @@ class KiyoriApplicationSettingsLocalizationTest {
         const val ACCOUNT_CENTER_PAGES_SOURCE =
             "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountCenterPages.kt"
         const val CONNECTED_ACCOUNT_SCREENS_SOURCE =
-            "apps/android/src/main/java/com/kiyori/feature/settings/screens/ConnectedAccountScreens.kt"
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/ConnectedAccountScreens.kt"
     }
 }

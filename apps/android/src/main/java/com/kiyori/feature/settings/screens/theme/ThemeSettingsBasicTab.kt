@@ -39,13 +39,13 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.feature.settings.sections.SaveThemeSettingsAction
 import com.kiyori.feature.settings.sections.ThemeSettingsFontSection
 import com.kiyori.feature.settings.sections.ThemeSettingsThemeModeSection
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import kotlinx.coroutines.launch
 
 @Composable

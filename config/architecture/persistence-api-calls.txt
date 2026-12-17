@@ -45,11 +45,11 @@ apps/android/src/compatibility/java/com/ai/assistance/operit/data/preferences/Fu
 apps/android/src/compatibility/java/com/ai/assistance/operit/data/preferences/GitHubAuthPreferences.kt	preferencesDataStore	"github_auth_preferences"
 apps/android/src/main/java/com/kiyori/data/preferences/MemorySearchSettingsPreferences.kt	getSharedPreferences	"cloud_embedding_settings_$profileId"
 apps/android/src/main/java/com/kiyori/data/preferences/MemorySearchSettingsPreferences.kt	getSharedPreferences	"memory_search_settings_$profileId"
-apps/android/src/main/java/com/kiyori/data/preferences/ModelConfigManager.kt	preferencesDataStore	"api_settings"
 apps/android/src/main/java/com/kiyori/data/preferences/ModelConfigManager.kt	preferencesDataStore	"model_configs"
 apps/android/src/main/java/com/kiyori/data/preferences/PersonaCardChatHistoryManager.kt	preferencesDataStore	"persona_card_chat_history"
 apps/android/src/main/java/com/kiyori/data/preferences/PromptTagManager.kt	preferencesDataStore	"prompt_tags"
 apps/android/src/compatibility/java/com/ai/assistance/operit/data/preferences/SkillVisibilityPreferences.kt	getSharedPreferences	PREFS_NAME
+apps/android/src/main/java/com/kiyori/data/preferences/SttPostProcessPreferences.kt	preferencesDataStore	"stt_post_process_preferences"
 apps/android/src/compatibility/java/com/ai/assistance/operit/data/preferences/SpeechServicesPreferences.kt	preferencesDataStore	"speech_services_preferences"
 apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/OpenAIHostedWebSearchCompatibilityRepository.kt	getSharedPreferences	PREFERENCES_NAME
 apps/android/src/main/java/com/kiyori/data/preferences/ToolPkgHostEnvironmentRepository.kt	getSharedPreferences	PREFERENCES_NAME

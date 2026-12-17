@@ -59,7 +59,6 @@ import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SttPostProcessPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.runtime.api.speech.OfficialSttPresets
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
@@ -69,6 +68,7 @@ import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
 import kotlinx.coroutines.launch

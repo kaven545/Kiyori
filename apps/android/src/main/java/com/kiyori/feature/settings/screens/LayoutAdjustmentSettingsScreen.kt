@@ -58,12 +58,12 @@ import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
-import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.util.Locale
 import kotlin.math.roundToInt

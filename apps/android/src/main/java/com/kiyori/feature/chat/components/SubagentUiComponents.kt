@@ -103,14 +103,17 @@ import com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
 import com.kiyori.runtime.extensions.plugins.subagent.SubagentToolNames
 import com.kiyori.ui.chat.SubagentToolCardData
 import com.kiyori.ui.chat.SubagentUiStatus
+import com.kiyori.ui.chat.formatCompactTokens
+import com.kiyori.ui.chat.formatDurationCompact
 import com.kiyori.ui.chat.subagentActivitySummary
+import com.kiyori.ui.chat.subagentPermissionLabel
+import com.kiyori.ui.chat.subagentPermissionTone
 import com.kiyori.ui.chat.subagentStatusCounts
 import com.kiyori.ui.chat.subagentUiStatus
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -1050,22 +1053,6 @@ fun SubagentBreadcrumbBar(
     }
 }
 
-@Composable
-internal fun subagentPermissionLabel(profile: SubagentPermissionProfile): String =
-    stringResource(when (profile) {
-        SubagentPermissionProfile.NO_TOOLS -> R.string.subagent_perm_no_tools
-        SubagentPermissionProfile.READ_ONLY -> R.string.subagent_perm_read_only
-        SubagentPermissionProfile.WORKSPACE_WRITE -> R.string.subagent_perm_workspace_write
-        SubagentPermissionProfile.FULL -> R.string.subagent_perm_full
-    })
-
-internal fun subagentPermissionTone(profile: SubagentPermissionProfile): KiyoriSemanticTone = when (profile) {
-    SubagentPermissionProfile.NO_TOOLS -> KiyoriSemanticTone.PURPLE
-    SubagentPermissionProfile.READ_ONLY -> KiyoriSemanticTone.BLUE
-    SubagentPermissionProfile.WORKSPACE_WRITE -> KiyoriSemanticTone.GREEN
-    SubagentPermissionProfile.FULL -> KiyoriSemanticTone.ORANGE
-}
-
 /**
  * 单子智能体权限与审批策略微调弹窗（可从面包屑权限盾牌或编队卡片直接打开）。
  */
@@ -1436,24 +1423,5 @@ private fun MiniTagBadge(
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
         )
-    }
-}
-
-internal fun formatDurationCompact(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val mins = totalSec / 60L
-    val secs = totalSec % 60L
-    return when {
-        mins >= 60L -> String.format(Locale.US, "%dh%02dm", mins / 60L, mins % 60L)
-        mins > 0L -> String.format(Locale.US, "%dm%02ds", mins, secs)
-        else -> "${secs}s"
-    }
-}
-
-internal fun formatCompactTokens(tokens: Long): String {
-    return when {
-        tokens >= 1_000_000L -> String.format(Locale.US, "%.1fM tok", tokens / 1_000_000.0)
-        tokens >= 1_000L -> String.format(Locale.US, "%.1fK tok", tokens / 1_000.0)
-        else -> "$tokens tok"
     }
 }
