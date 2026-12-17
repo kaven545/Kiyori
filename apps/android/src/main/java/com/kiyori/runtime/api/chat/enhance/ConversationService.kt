@@ -41,6 +41,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext
 import com.kiyori.runtime.avatar.impl.factory.AvatarModelFactoryImpl
 import com.kiyori.runtime.chat.ConversationCompactionContract
 import com.kiyori.runtime.chat.ConversationCompactionUsage
+import com.kiyori.runtime.chat.ConversationSummaryTranscriptFormatter
 import com.kiyori.runtime.chat.GeneratedConversationSummaryContent
 import com.kiyori.runtime.chat.hooks.PromptHookContext
 import com.kiyori.runtime.chat.hooks.PromptHookRegistry
@@ -217,10 +218,7 @@ class ConversationService(
                 systemPrompt += "\n\n${customRules.trim()}"
             }
             val sanitizedMessages =
-                ChatUtils.stripProviderReplayMetadataTurns(
-                    messages = messages,
-                    retainedKinds = emptySet(),
-                )
+                ConversationSummaryTranscriptFormatter.sanitizeSummaryPromptTurns(messages)
 
             // 获取SUMMARY功能类型的AIService租约；必须归还，否则压缩服务实例永远无法回收。
             val activeSummaryLease = multiServiceManager.acquireServiceForFunction(FunctionType.SUMMARY)
@@ -282,15 +280,17 @@ class ConversationService(
             systemPrompt = beforeSendContext.systemPrompt ?: systemPrompt
             summaryPrompt = beforeSendContext.summaryPrompt ?: summaryPrompt
             preparedHistory =
-                if (beforeSendContext.preparedHistory != beforeSendBasePreparedHistory) {
-                    beforeSendContext.preparedHistory
-                } else {
-                    buildSummaryPreparedHistory(
-                        systemPrompt = systemPrompt,
-                        chatHistory = summaryHistory,
-                        summaryPrompt = summaryPrompt
-                    )
-                }
+                ConversationSummaryTranscriptFormatter.sanitizeSummaryPromptTurns(
+                    if (beforeSendContext.preparedHistory != beforeSendBasePreparedHistory) {
+                        beforeSendContext.preparedHistory
+                    } else {
+                        buildSummaryPreparedHistory(
+                            systemPrompt = systemPrompt,
+                            chatHistory = summaryHistory,
+                            summaryPrompt = summaryPrompt
+                        )
+                    }
+                )
 
             // 使用summaryService发送请求，收集完整响应
             val contentBuilder = StringBuilder()

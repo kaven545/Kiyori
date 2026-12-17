@@ -59,6 +59,21 @@ class DeepSeekWebSearchResponseParserTest {
     }
 
     @Test
+    fun `accepts valid http urls containing unescaped unicode or special query characters`() {
+        val rawUrl = "https://example.com/新闻/张家港?q=恒昌 基金|查询"
+        val root =
+            JSONObject().put(
+                "results",
+                JSONArray().put(item().put("url", rawUrl)),
+            )
+
+        val results = DeepSeekWebSearchResponseParser.parseResults(root)
+
+        assertEquals(1, results.size)
+        assertEquals(rawUrl, results[0].url)
+    }
+
+    @Test
     fun `rejects missing or malformed result schema with field names`() {
         val cases =
             listOf(
@@ -78,6 +93,10 @@ class DeepSeekWebSearchResponseParserTest {
                 "https_only" to JSONObject().put("results", JSONArray().put(item().put("url", "javascript:alert(1)"))),
                 "ftp_url" to JSONObject().put("results", JSONArray().put(item().put("url", "ftp://example.com/a"))),
                 "relative_url" to JSONObject().put("results", JSONArray().put(item().put("url", "/relative"))),
+                "missing_authority" to JSONObject().put("results", JSONArray().put(item().put("url", "https:example.com"))),
+                "empty_host" to JSONObject().put("results", JSONArray().put(item().put("url", "https:///path"))),
+                "embedded_newline" to JSONObject().put("results", JSONArray().put(item().put("url", "https://example.com/\npath"))),
+                "backslash" to JSONObject().put("results", JSONArray().put(item().put("url", "https://example.com\\path"))),
             )
         cases.forEach { (name, root) ->
             val error =

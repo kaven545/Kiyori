@@ -39,6 +39,7 @@ import com.kiyori.runtime.chat.ConversationCompactionContract
 import com.kiyori.runtime.chat.ConversationCompactionPlan
 import com.kiyori.runtime.chat.ConversationCompactionPlanResult
 import com.kiyori.runtime.chat.ConversationCompactionRouteIdentity
+import com.kiyori.runtime.chat.ConversationCompactionSnapshot
 import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.runtime.tools.ToolProgressBus
 import java.util.concurrent.ConcurrentHashMap
@@ -59,6 +60,27 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** 仅允许同一对话、同一路由的下一次手动重试跳过一次失败的摘要生成。 */
+internal class FailedCompactionRetry {
+    private val failures = ConcurrentHashMap<String, ConversationCompactionSnapshot>()
+
+    fun record(snapshot: ConversationCompactionSnapshot) {
+        failures[snapshot.chatId] = snapshot
+    }
+
+    fun consume(
+        snapshot: ConversationCompactionSnapshot,
+        manualSend: Boolean,
+        currentTokens: Long,
+        maxTokens: Int,
+    ): Boolean {
+        // 取出即失效，避免旧标记在切换路由、编辑历史或并发发送后再次生效。
+        val failed = failures.remove(snapshot.chatId) ?: return false
+        return manualSend && failed == snapshot && maxTokens > 0 &&
+            currentTokens > 0 && currentTokens * 100 < maxTokens * 92L
+    }
+}
 
 /**
  * 消息协调委托类
@@ -116,6 +138,7 @@ class MessageCoordinationDelegate(
     // 保存总结任务的 Job 引用，用于取消
     private var summaryJob: Job? = null
     private var sendTriggeredSummaryJob: Job? = null
+    private val failedCompactionRetry = FailedCompactionRetry()
     // 所有历史压缩（手动、发送触发、切片、限额触发）共享的统一互斥锁，
     // 避免并发压缩基于同一旧快照提交互相覆盖，或与新一轮发送交错。
     private val compactionMutex = Mutex()
@@ -971,7 +994,7 @@ class MessageCoordinationDelegate(
                 attachments = currentAttachments,
                 chatId = chatId,
                 messageTextOverride = effectiveMessageTextOverride,
-                consumeComposerDraft = shouldReadComposerState && messageTextOverride == null && !isAutoContinuation,
+                consumeComposerDraft = shouldReadComposerState,
                 persistedGroupInput = persistedGroupInput,
                 proxySenderNameOverride = proxySenderName,
                 workspacePath = workspacePath,
@@ -1017,7 +1040,8 @@ class MessageCoordinationDelegate(
         if (turnOptions.persistTurn && !forceDisableSummary &&
             !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
             val currentMessages = chatHistoryDelegate.getCurrentRuntimeChatHistorySnapshot()
-            val currentTokens = (tokenStatsDelegate.getLastCurrentWindowSize(chatId) + pendingInputTokens)
+            val windowTokens = tokenStatsDelegate.getLastCurrentWindowSize(chatId)
+            val currentTokens = (windowTokens + pendingInputTokens)
                 .coerceAtMost(Int.MAX_VALUE.toLong())
 
             val isShouldGenerateSummary = AIMessageManager.shouldGenerateSummary(
@@ -1041,9 +1065,28 @@ class MessageCoordinationDelegate(
                         preserveLatestTurn = true,
                     )
                 if (compactionPlan != null) {
+                    val manualSend = shouldReadComposerState && submissionDeferred == null &&
+                        !isGroupOrchestrationTurn && proxySenderName == null
+                    val skipFailedSummary = failedCompactionRetry.consume(
+                        snapshot = compactionPlan.snapshot,
+                        manualSend = manualSend,
+                        currentTokens = if (windowTokens > 0) currentTokens else 0L,
+                        maxTokens = maxTokensForSend,
+                    )
+                    if (skipFailedSummary) {
+                        AppLogger.w(
+                            TAG,
+                            "Bypassing repeated failed auto-compaction once for chatId=$chatId " +
+                                "(tokens=$currentTokens/$maxTokensForSend)"
+                        )
+                        dispatchMessage()
+                        return
+                    }
+
                     // 压缩生成不阻塞 UI；成功提交并重算窗口后才发送冻结的用户输入。
                     val started = launchAsyncSummaryForSend(
                         compactionPlan = compactionPlan,
+                        manualSend = manualSend,
                         roleCardId = roleCardId,
                         chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                         chatModelIndexOverride = resolvedChatModelIndexOverride,
@@ -2198,6 +2241,7 @@ class MessageCoordinationDelegate(
 
     private fun launchAsyncSummaryForSend(
         compactionPlan: ConversationCompactionPlan,
+        manualSend: Boolean,
         roleCardId: String?,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -2238,16 +2282,24 @@ class MessageCoordinationDelegate(
                 val isGroupChat = currentChat?.characterGroupId != null
 
                 val summaryCustomRules = readSummaryCustomRules(compactionPlan.snapshot.routeIdentity.configId)
-                val generatedSummary = AIMessageManager.summarizeMemoryWithUsage(
-                    enhancedAiService = service,
-                    messages = compactionPlan.sourceMessages,
-                    autoContinue = false,
-                    isGroupChat = isGroupChat,
-                    summaryCustomRules = summaryCustomRules,
-                    providerRequestContext = com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext.create(
-                        originalChatId, compactionPlan.snapshot.rangeEndTimestamp, 0,
-                    ),
-                ) ?: error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
+                // 规则读取、审计、过期提交和窗口重算失败都不能授权下次跳过压缩。
+                val generatedSummary = try {
+                    AIMessageManager.summarizeMemoryWithUsage(
+                        enhancedAiService = service,
+                        messages = compactionPlan.sourceMessages,
+                        autoContinue = false,
+                        isGroupChat = isGroupChat,
+                        summaryCustomRules = summaryCustomRules,
+                        providerRequestContext = com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext.create(
+                            originalChatId, compactionPlan.snapshot.rangeEndTimestamp, 0,
+                        ),
+                    ) ?: error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
+                } catch (failure: Exception) {
+                    if (manualSend && failure !is CancellationException) {
+                        failedCompactionRetry.record(compactionPlan.snapshot)
+                    }
+                    throw failure
+                }
                 chatHistoryDelegate.recordConversationCompactionGenerated(
                     snapshot = compactionPlan.snapshot,
                     summaryMessage = generatedSummary.message,

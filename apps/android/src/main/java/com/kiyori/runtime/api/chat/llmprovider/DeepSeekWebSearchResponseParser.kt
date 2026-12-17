@@ -1,10 +1,13 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
-import java.net.URI
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object DeepSeekWebSearchResponseParser {
+    // OkHttp 会补全缺失的斜杠并忽略换行，但对外返回原文，因此先校验原始地址。
+    private val httpOrigin = Regex("""^https?://[^/\\?#\s]""", RegexOption.IGNORE_CASE)
+
     fun parse(
         responseJson: JSONObject,
         request: DeepSeekWebSearchEffectiveRequest,
@@ -73,15 +76,10 @@ internal object DeepSeekWebSearchResponseParser {
     }
 
     private fun requireHttpUrl(item: JSONObject, key: String, field: String): String {
-        val value = requireString(item, key, field)
-        val uri =
-            try {
-                URI(value)
-            } catch (_: Exception) {
-                throw schemaFailure(field, "DeepSeek Search result field $key must be a valid HTTP(S) URL.")
-            }
-        val scheme = uri.scheme?.lowercase()
-        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrBlank()) {
+        val value = requireString(item, key, field).trim(' ')
+        if (!httpOrigin.containsMatchIn(value) || value.any { it.isISOControl() || it == '\\' } ||
+            value.toHttpUrlOrNull() == null
+        ) {
             throw schemaFailure(field, "DeepSeek Search result field $key must be a valid HTTP(S) URL.")
         }
         return value

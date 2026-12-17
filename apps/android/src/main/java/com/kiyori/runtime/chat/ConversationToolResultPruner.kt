@@ -58,6 +58,8 @@ data class ConversationToolResultPruningResult(
 
 object ConversationToolResultPruner {
     const val MAX_PAYLOAD_CHARS = 16_384
+    const val DEFAULT_TOTAL_SUMMARY_TOOL_RESULT_CHARS = 120_000
+    private const val MARKER_RESERVE = 128
     private const val HEAD_PAYLOAD_CHARS = 8_192
     private const val TAIL_PAYLOAD_CHARS = 4_096
 
@@ -67,25 +69,89 @@ object ConversationToolResultPruner {
         }
     }
 
-    fun pruneContent(content: String): ConversationToolResultPruningResult {
+    fun pruneContent(content: String): ConversationToolResultPruningResult =
+        pruneContent(content = content, maxPayloadChars = MAX_PAYLOAD_CHARS)
+
+    fun pruneContent(
+        content: String,
+        maxPayloadChars: Int,
+    ): ConversationToolResultPruningResult {
         if (content.isBlank()) {
             return ConversationToolResultPruningResult(
                 content = content,
                 report = ConversationToolResultPruningReport(),
             )
         }
+        val effectiveLimit = maxPayloadChars.coerceIn(0, MAX_PAYLOAD_CHARS)
 
         var report = ConversationToolResultPruningReport()
         val projected =
             ChatMarkupRegex.toolResultAnyPattern.replace(content) { match ->
-                val result = projectResultBlock(match.value)
+                val result = projectResultBlock(match.value, effectiveLimit)
                 report += result.report
                 result.content
             }
         return ConversationToolResultPruningResult(content = projected, report = report)
     }
 
-    private fun projectResultBlock(block: String): ConversationToolResultPruningResult {
+    /**
+     * Prunes a batch of messages under a shared total character budget for tool results.
+     *
+     * When a single turn accumulates dozens of parallel tool results (e.g. 40+ web searches),
+     * per-result capping alone can still exceed a summary model's context window. This method
+     * dynamically tightens the per-result cap while preserving deterministic head/tail excerpts
+     * and accurate aggregate pruning telemetry.
+     */
+    fun pruneMessagesWithBudget(
+        contents: List<String>,
+        maxTotalToolResultChars: Int = DEFAULT_TOTAL_SUMMARY_TOOL_RESULT_CHARS,
+    ): Pair<List<String>, ConversationToolResultPruningReport> {
+        if (contents.isEmpty()) {
+            return emptyList<String>() to ConversationToolResultPruningReport()
+        }
+
+        var resultBlockCount = 0
+        var estimatedCappedTotalChars = 0L
+        for (content in contents) {
+            if (content.isBlank()) continue
+            for (match in ChatMarkupRegex.toolResultAnyPattern.findAll(content)) {
+                val payloadLength = payloadIn(match.groupValues[2]).length
+                if (payloadLength == 0) continue
+                resultBlockCount += 1
+                estimatedCappedTotalChars += payloadLength.coerceAtMost(MAX_PAYLOAD_CHARS)
+            }
+        }
+
+        val perResultLimit =
+            if (
+                resultBlockCount == 0 ||
+                    estimatedCappedTotalChars <= maxTotalToolResultChars.toLong()
+            ) {
+                MAX_PAYLOAD_CHARS
+            } else {
+                // 总预算优先。固定的单条下限会让大量结果再次撑破摘要窗口。
+                maxTotalToolResultChars.coerceAtLeast(0) / resultBlockCount
+            }
+
+        var aggregateReport = ConversationToolResultPruningReport()
+        val projectedList =
+            contents.map { content ->
+                val result = pruneContent(content = content, maxPayloadChars = perResultLimit)
+                aggregateReport += result.report
+                result.content
+            }
+        return projectedList to aggregateReport
+    }
+
+    private fun payloadMatch(body: String) =
+        ChatMarkupRegex.contentTag.find(body) ?: ChatMarkupRegex.errorTag.find(body)
+
+    internal fun payloadIn(body: String): String = payloadMatch(body)?.groupValues?.get(1) ?: body
+
+    private fun projectResultBlock(
+        block: String,
+        maxPayloadChars: Int,
+    ): ConversationToolResultPruningResult {
         val openingEnd = block.indexOf('>')
         val closingStart = block.lastIndexOf("</")
         if (openingEnd < 0 || closingStart <= openingEnd) {
@@ -99,9 +165,7 @@ object ConversationToolResultPruner {
         }
 
         val body = block.substring(openingEnd + 1, closingStart)
-        val payloadMatch =
-            ChatMarkupRegex.contentTag.find(body)
-                ?: ChatMarkupRegex.errorTag.find(body)
+        val payloadMatch = payloadMatch(body)
         val payload =
             payloadMatch?.groupValues?.getOrNull(1)
                 ?: body
@@ -111,21 +175,14 @@ object ConversationToolResultPruner {
                 originalPayloadChars = payload.length.toLong(),
                 projectedPayloadChars = payload.length.toLong(),
             )
-        if (payload.length <= MAX_PAYLOAD_CHARS) {
+        if (payload.length <= maxPayloadChars) {
             return ConversationToolResultPruningResult(
                 content = block,
                 report = inspectedReport,
             )
         }
 
-        val digest = ConversationAuditHasher.sha256(payload)
-        val marker =
-            "[tool_result_pruned omitted_chars=${payload.length - HEAD_PAYLOAD_CHARS - TAIL_PAYLOAD_CHARS} " +
-                "sha256=$digest]"
-        val projectedPayload =
-            payload.take(HEAD_PAYLOAD_CHARS) +
-                marker +
-                payload.takeLast(TAIL_PAYLOAD_CHARS)
+        val projectedPayload = excerpt(payload, maxPayloadChars)
         val projectedBody =
             if (payloadMatch == null) {
                 projectedPayload
@@ -156,5 +213,27 @@ object ConversationToolResultPruner {
                     projectedPayloadChars = projectedPayload.length.toLong(),
                 ),
         )
+    }
+
+    private fun excerpt(payload: String, limit: Int): String {
+        if (limit == 0) return ""
+        val fullMarker = limit >= MARKER_RESERVE
+        val available =
+            when {
+                limit == MAX_PAYLOAD_CHARS -> HEAD_PAYLOAD_CHARS + TAIL_PAYLOAD_CHARS
+                fullMarker -> limit - MARKER_RESERVE
+                else -> limit - 1
+            }
+        var head = available * 2 / 3
+        var tail = available - head
+        if (head > 0 && payload[head - 1].isHighSurrogate()) head--
+        if (tail > 0 && payload[payload.length - tail].isLowSurrogate()) tail--
+        val omitted = payload.length - head - tail
+        val marker = if (fullMarker) {
+            "[tool_result_pruned omitted_chars=$omitted sha256=${ConversationAuditHasher.sha256(payload)}]"
+        } else {
+            "…"
+        }
+        return payload.take(head) + marker + payload.takeLast(tail)
     }
 }

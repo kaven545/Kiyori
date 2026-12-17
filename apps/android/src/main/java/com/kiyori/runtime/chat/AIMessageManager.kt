@@ -74,7 +74,8 @@ internal fun buildSummaryDialogueReview(
     var used = 0
     for (index in entries.indices.reversed()) {
         val (speaker, content) = entries[index]
-        val line = "- $speaker: $content\n"
+        // 回顾保留用户原话，其中的字面量工具标签不能使已生成的摘要被检查点拒绝。
+        val line = ConversationSummaryTranscriptFormatter.escapeResidualProtocolTags("- $speaker: $content\n")
         if (line.length <= lineBudget - used) {
             selected.addFirst(line)
             used += line.length
@@ -798,13 +799,6 @@ object AIMessageManager {
 
         val memoryTagRegex = Regex("<memory>.*?</memory>", RegexOption.DOT_MATCHES_ALL)
         val conversationReviewEntries = mutableListOf<Pair<String, String>>()
-        var pruningReport = ConversationToolResultPruningReport()
-
-        fun projectToolResultsForSummary(text: String): String {
-            val projected = ConversationToolResultPruner.pruneContent(text)
-            pruningReport += projected.report
-            return projected.content
-        }
 
         fun normalizeForReview(text: String): String {
             return text
@@ -948,8 +942,7 @@ object AIMessageManager {
         }
 
         fun condenseAssistantForReview(text: String): String? {
-            val cleaned = ChatUtils.removeThinkingContent(text)
-            val normalized = normalizeForReview(cleaned)
+            val normalized = normalizeForReview(text)
             if (normalized.isBlank()) return null
 
             data class Segment(
@@ -1088,80 +1081,38 @@ object AIMessageManager {
             return combined.takeIf { it.isNotBlank() }
         }
 
-        // 群聊模式：将消息打包成多角色格式
+        val cleanedMessages = messagesToSummarize.map { message ->
+            val text = if (message.sender == "user") {
+                message.content.replace(memoryTagRegex, "").trim()
+            } else {
+                message.content
+            }
+            stripMediaLinksForAssistant(ConversationSummaryTranscriptFormatter.stripHiddenContent(text))
+        }
+        val (prunedMessages, pruningReport) =
+            ConversationToolResultPruner.pruneMessagesWithBudget(cleanedMessages)
+
+        // 回顾沿用 XML 提取工具预览。摘要模型只接收纯文本，不能重放这些历史调用。
+        val transcript = messagesToSummarize.mapIndexed { index, message ->
+            val isUser = message.sender == "user"
+            val speaker = if (isUser) "user" else message.roleName.ifBlank { "AI" }
+            val projected = prunedMessages[index]
+            val preview = if (isUser) condenseUserForReview(projected) else condenseAssistantForReview(projected)
+            if (!preview.isNullOrBlank()) conversationReviewEntries.add(speaker to preview)
+
+            val content = ConversationSummaryTranscriptFormatter.formatMessageForSummary(projected)
+            if (isGroupChat) {
+                speaker to content
+            } else {
+                (if (isUser) "user" else "assistant") to "#${index + 1}: $content"
+            }
+        }
         val conversationToSummarize = if (isGroupChat) {
-            // 打包所有消息到一条用户消息
-            val packedContent = buildString {
-                messagesToSummarize.forEach { message ->
-                    // 清理消息内容：移除 memory 标签和 thinking 内容
-                    val cleanedContent = if (message.sender == "user") {
-                        stripMediaLinksForAssistant(
-                            message.content.replace(memoryTagRegex, "").trim()
-                        )
-                    } else {
-                        // AI 消息需要先移除 thinking 内容，再移除媒体链接
-                        val withoutThinking = ChatUtils.removeThinkingContent(message.content)
-                        stripMediaLinksForAssistant(withoutThinking)
-                    }
-
-                    val projectedContent = projectToolResultsForSummary(cleanedContent)
-                    if (projectedContent.isNotBlank()) {
-                        val displayContent = if (message.sender == "ai") {
-                            condenseAssistantForReview(projectedContent)
-                        } else {
-                            condenseUserForReview(projectedContent)
-                        }
-
-                        val speakerLabel = if (message.sender == "user") {
-                            "user"
-                        } else {
-                            message.roleName.takeIf { it.isNotBlank() } ?: "AI"
-                        }
-
-                        if (!displayContent.isNullOrBlank()) {
-                            conversationReviewEntries.add(speakerLabel to displayContent)
-                        }
-
-                        if (isNotEmpty()) append(" ")
-                        append("$speakerLabel: $projectedContent")
-                    }
-                }
-            }
-            listOf(Pair("user", packedContent))
+            val packed = transcript.filter { it.second.isNotBlank() }
+                .joinToString("\n\n") { (speaker, content) -> "$speaker: $content" }
+            listOf("user" to packed)
         } else {
-            // 非群聊模式：保持原有逻辑
-            messagesToSummarize.mapIndexed { index, message ->
-                val role = if (message.sender == "user") "user" else "assistant"
-                val cleanedContent = if (role == "user") {
-                    stripMediaLinksForAssistant(
-                        message.content.replace(memoryTagRegex, "").trim()
-                    )
-                } else {
-                    stripMediaLinksForAssistant(
-                        ChatUtils.removeThinkingContent(message.content)
-                    )
-                }
-                val projectedContent = projectToolResultsForSummary(cleanedContent)
-                if (projectedContent.isNotBlank()) {
-                    val displayContent =
-                        if (role == "assistant") {
-                            condenseAssistantForReview(projectedContent)
-                        } else {
-                            condenseUserForReview(projectedContent)
-                        }
-                    val speakerLabel =
-                        if (message.sender == "user") {
-                            "user"
-                        } else {
-                            val roleName = message.roleName.takeIf { it.isNotBlank() }
-                            if (roleName != null) roleName else "AI"
-                        }
-                    if (!displayContent.isNullOrBlank()) {
-                        conversationReviewEntries.add(speakerLabel to displayContent)
-                    }
-                }
-                Pair(role, "#${index + 1}: $projectedContent")
-            }
+            transcript
         }
 
         return try {

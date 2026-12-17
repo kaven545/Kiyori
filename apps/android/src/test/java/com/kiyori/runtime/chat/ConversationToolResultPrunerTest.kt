@@ -71,4 +71,50 @@ class ConversationToolResultPrunerTest {
             result.report.projectedPayloadChars < result.report.originalPayloadChars
         )
     }
+
+    @Test
+    fun pruneMessagesWithBudgetTightensPerResultLimitForManyLargeResults() {
+        val resultCount = 50
+        val singlePayload = "X".repeat(20_000)
+        val giantAssistantMessage =
+            buildString {
+                repeat(resultCount) { idx ->
+                    append(
+                        """<tool_result_R$idx name="search" status="success"><content>$singlePayload</content></tool_result_R$idx>"""
+                    )
+                }
+            }
+
+        val (prunedMessages, report) =
+            ConversationToolResultPruner.pruneMessagesWithBudget(
+                contents = listOf("user question", giantAssistantMessage),
+                maxTotalToolResultChars = 100_000,
+            )
+
+        assertEquals(2, prunedMessages.size)
+        assertEquals("user question", prunedMessages[0])
+        assertEquals(resultCount, report.inspectedResultCount)
+        assertEquals(resultCount, report.prunedResultCount)
+        assertEquals(resultCount * 20_000L, report.originalPayloadChars)
+        assertTrue(report.projectedPayloadChars <= 100_000L)
+        assertTrue(report.projectedPayloadChars < report.originalPayloadChars)
+        assertEquals(
+            report.originalPayloadChars - report.omittedPayloadChars,
+            report.projectedPayloadChars,
+        )
+    }
+
+    @Test
+    fun hardBudgetIncludesMarkersEvenWhenResultsOutnumberAvailableCharacters() {
+        val payload = "😀".repeat(600)
+        val messages = List(150) { "<tool_result><error>$payload</error></tool_result>" }
+        for (budget in listOf(120_000, 20_000, 1_000, 10, 0)) {
+            val (projected, report) = ConversationToolResultPruner.pruneMessagesWithBudget(messages, budget)
+            val excerpts = projected.map { it.substringAfter("<error>").substringBefore("</error>") }
+            assertEquals(150, report.prunedResultCount)
+            assertEquals(excerpts.sumOf { it.length.toLong() }, report.projectedPayloadChars)
+            assertTrue(report.projectedPayloadChars <= budget)
+            assertTrue(excerpts.all { it == it.encodeToByteArray().decodeToString() })
+        }
+    }
 }
