@@ -47,12 +47,13 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
     var showLink by remember { mutableStateOf(false) }
     var removeId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var testNotice by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
     val editable = workspace.canEdit && !working && !workspace.importing
     fun run(action: suspend () -> Unit) {
         if (working) return
-        working = true; error = null
+        working = true; error = null; testNotice = null
         scope.launch {
             try { action() }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -72,7 +73,7 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
                 for (uri in uris) {
                     try {
                         val content = withContext(Dispatchers.IO) {
-                            context.contentResolver.openInputStream(uri)?.use { it.readBytesBounded(256 * 1024).toString(Charsets.UTF_8) }
+                            context.contentResolver.openInputStream(uri)?.use { it.readBytesBounded(512 * 1024).toString(Charsets.UTF_8) }
                                 ?: throw MusicSourceException(MusicSourceFailure.INPUT)
                         }
                         workspace.importSource(content, replacementId); imported++
@@ -84,7 +85,7 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
             }
         }
     }
-    KiyoriSettingsGroupSection("音源管理", "可保存多个 LX 音源；首次导入自动启用，播放时使用当前音源") {
+    KiyoriSettingsGroupSection("音源管理", "完整支持 LX Music 2.0.0 标准（含 lx.utils 加密与会话复用）；可导入多个音源并测试连通性") {
         KiyoriSettingsRow("当前音源", "切换后用于下一次播放或下载地址解析", KiyoriSettingsRowKind.NAVIGATION,
             value = workspace.sourceName.ifBlank { "未启用" }, enabled = editable && workspace.sourceLibrary.items.isNotEmpty()) {
             selection = KiyoriSettingsSelection("切换音源", workspace.sourceName.ifBlank { "未启用" },
@@ -93,21 +94,43 @@ internal fun MusicSourceSettings(workspace: MusicWorkspace) {
                         onSelect = { run { workspace.selectSource(id) } })
                 })
         }
+        if (workspace.sourceEnabled) {
+            KiyoriSettingsDivider()
+            KiyoriSettingsRow("测试当前音源", "探测一条公开歌曲地址，验证音源与网络代理是否正常", KiyoriSettingsRowKind.NAVIGATION,
+                value = if (working) "测试中…" else "立即测试", enabled = editable) {
+                working = true; error = null; testNotice = null
+                scope.launch {
+                    try { testNotice = workspace.testActiveSource() }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = failure.message?.takeUnless { it.contains("http") || it.contains("key", ignoreCase = true) }
+                            ?: musicSourceImportError(failure)
+                    }
+                    finally { working = false }
+                }
+            }
+        }
         KiyoriSettingsDivider()
         KiyoriSettingsRow("在线导入", "保存 HTTPS 链接，之后可在音源详情中更新", KiyoriSettingsRowKind.NAVIGATION,
             enabled = editable) { replacementId = null; error = null; showLink = false; url = "" }
         KiyoriSettingsDivider()
-        KiyoriSettingsRow("本地导入", "可多选 LX 脚本，单个最大 256 KiB", KiyoriSettingsRowKind.NAVIGATION,
+        KiyoriSettingsRow("本地导入", "可多选 LX 脚本，单个最大 512 KiB", KiyoriSettingsRowKind.NAVIGATION,
             enabled = editable) { replacementId = null; picker.launch(arrayOf("*/*")) }
         workspace.sourceLibrary.items.forEach { item ->
             KiyoriSettingsDivider()
+            val caps = runCatching { JSONObject(item.capabilities) }.getOrNull()
+            val supportedPlatforms = MUSIC_PLATFORMS.entries.filter { (k, _) -> caps?.has(k) == true }.joinToString("/") { it.value }
             KiyoriSettingsRow(item.name,
-                listOfNotNull(item.version.takeIf(String::isNotBlank)?.let { "版本 $it" }, item.author.takeIf(String::isNotBlank),
-                    if (item.url.isBlank()) "本地脚本" else "在线脚本").joinToString(" · "),
+                listOfNotNull(
+                    item.version.takeIf(String::isNotBlank)?.let { "v$it" },
+                    supportedPlatforms.takeIf(String::isNotBlank),
+                    if (item.url.isBlank()) "本地" else "在线",
+                ).joinToString(" · "),
                 KiyoriSettingsRowKind.NAVIGATION, value = if (workspace.sourceLibrary.activeId == item.id) "使用中" else "",
                 enabled = editable) { error = null; showLink = false; detailId = item.id }
         }
         if (working || workspace.importing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 18.dp))
+        testNotice?.let { Text(it, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
         if (detailId == null && url == null) error?.let { SourceMessage(it) }
     }
     selection?.let { KiyoriSettingsSelectionSheet(it, onDismiss = { selection = null }, onSelect = { it.onSelect() }) }

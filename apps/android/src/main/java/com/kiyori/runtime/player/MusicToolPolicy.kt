@@ -38,21 +38,55 @@ internal class MusicToolReferences(
     private fun prune() { val time = now(); entries.entries.removeAll { time - it.value.created >= lifetimeNanos } }
 }
 
+/** 歌单/专辑/歌手目录条目的短期有界引用表，供 AI 展开详情列表。 */
+internal class MusicToolCatalogReferences(
+    private val capacity: Int = 256,
+    private val lifetimeNanos: Long = 30L * 60 * 1_000_000_000,
+    private val now: () -> Long = System::nanoTime,
+) {
+    private data class Entry(val item: MusicCatalogEntry, val created: Long)
+    private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
+    fun put(item: MusicCatalogEntry): String {
+        prune()
+        val existing = entries.entries.firstOrNull { it.value.item == item }?.key
+        if (existing != null) { entries[existing]; return existing }
+        val ref = UUID.randomUUID().toString()
+        entries[ref] = Entry(item, now())
+        while (entries.size > capacity) entries.remove(entries.keys.first())
+        return ref
+    }
+    fun get(ref: String): MusicCatalogEntry {
+        prune()
+        return entries[ref]?.item ?: throw MusicToolException("STALE_CATALOG_REF", "目录引用已失效，请重新搜索或浏览发现页获取 catalog_ref")
+    }
+    private fun prune() { val time = now(); entries.entries.removeAll { time - it.value.created >= lifetimeNanos } }
+}
+
+internal fun musicToolCatalogEntry(entry: MusicCatalogEntry, ref: String): JSONObject = JSONObject()
+    .put("catalog_ref", ref)
+    .put("platform", entry.source)
+    .put("type", entry.type.name.lowercase())
+    .put("id", entry.id)
+    .put("title", MusicCatalogApi.clean(entry.title))
+    .put("subtitle", MusicCatalogApi.clean(entry.subtitle))
+
 /** 分页绑定歌词快照，避免每页联网或跨页拼接两个版本；整体预算而非截断原文。 */
 internal class MusicToolLyrics(
     private val budget: Int = 2_097_152,
     private val now: () -> Long = System::nanoTime,
 ) {
-    data class Snapshot(val track: MusicTrack, val original: String, val translation: String, val created: Long)
+    data class Snapshot(val track: MusicTrack, val original: String, val translation: String, val romanized: String = "", val created: Long)
     private val snapshots = LinkedHashMap<String, Snapshot>()
-    fun put(track: MusicTrack, lyrics: Pair<String, String>): String {
-        musicToolCheck(lyrics.first.length.toLong() + lyrics.second.length <= budget, "LYRICS_TOO_LARGE", "歌词超过快照容量，未截断原文；请在音乐页面查看")
+    fun put(track: MusicTrack, lyrics: Pair<String, String>): String = put(track, MusicLyrics(lyrics.first, lyrics.second))
+    fun put(track: MusicTrack, lyrics: MusicLyrics): String {
+        val total = lyrics.original.length.toLong() + lyrics.translation.length + lyrics.romanized.length
+        musicToolCheck(total <= budget, "LYRICS_TOO_LARGE", "歌词超过快照容量，未截断原文；请在音乐页面查看")
         prune()
-        while (snapshots.size >= 8 || snapshots.values.sumOf { it.original.length + it.translation.length }.toLong() + lyrics.first.length + lyrics.second.length > budget) {
+        while (snapshots.size >= 8 || snapshots.values.sumOf { it.original.length + it.translation.length + it.romanized.length }.toLong() + total > budget) {
             snapshots.remove(snapshots.keys.first())
         }
         val ref = UUID.randomUUID().toString()
-        snapshots[ref] = Snapshot(track, lyrics.first, lyrics.second, now())
+        snapshots[ref] = Snapshot(track, lyrics.original, lyrics.translation, lyrics.romanized, now())
         return ref
     }
     fun get(ref: String): Snapshot {

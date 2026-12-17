@@ -78,9 +78,25 @@ test('zero, false, queue identity and unknown arguments survive strict native va
 
 test('queries default to empty options and invalid options fail before host call', async () => {
     const { api, calls } = load();
-    for (const name of ['capabilities', 'status', 'queue', 'library', 'lyrics']) await api[name]();
-    assert.deepEqual(calls.map(call => JSON.parse(call.params.request).action), ['capabilities', 'status', 'queue', 'library', 'lyrics']);
+    for (const name of ['capabilities', 'status', 'queue', 'library', 'lyrics', 'comments']) await api[name]();
+    assert.deepEqual(calls.map(call => JSON.parse(call.params.request).action), ['capabilities', 'status', 'queue', 'library', 'lyrics', 'comments']);
     await assert.rejects(api.play(null), /参数必须是对象/);
     await assert.rejects(api.search([]), /参数必须是对象/);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 6);
+});
+
+test('discover, manage_library, comments and extended controls forward exact payloads', async () => {
+    const { api, calls } = load();
+    await api.discover({ kind: 'charts', platform: 'wy', __operit_chat_id: 'secret' });
+    await api.manage_library({ command: 'create_playlist', name: '深夜编程' });
+    await api.comments({ track_ref: 'ref1', sort: 'hot', page: 1 });
+    await api.control({ command: 'speed', speed: 1.25 });
+    await api.control({ command: 'sleep_timer', minutes: 30 });
+    await api.control({ command: 'move', entry_id: 'e1', to_index: 0 });
+    assert.deepEqual(JSON.parse(calls[0].params.request), { kind: 'charts', platform: 'wy', action: 'discover' });
+    assert.deepEqual(JSON.parse(calls[1].params.request), { command: 'create_playlist', name: '深夜编程', action: 'manage_library' });
+    assert.deepEqual(JSON.parse(calls[2].params.request), { track_ref: 'ref1', sort: 'hot', page: 1, action: 'comments' });
+    assert.deepEqual(JSON.parse(calls[3].params.request), { command: 'speed', speed: 1.25, action: 'control' });
+    assert.deepEqual(JSON.parse(calls[4].params.request), { command: 'sleep_timer', minutes: 30, action: 'control' });
+    assert.deepEqual(JSON.parse(calls[5].params.request), { command: 'move', entry_id: 'e1', to_index: 0, action: 'control' });
 });

@@ -20,20 +20,44 @@ internal object MusicHttp {
         chain.proceed(chain.request())
     }.build() }
 
-    /** 脚本桥不自动跟随重定向，防止公共地址转入设备/LAN；保留真实状态码和响应头。 */
-    suspend fun sourceResponse(request: Request, limit: Int): MusicHttpResponse {
-        require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty())
-        // 若目标是字面 IP，先拦截非公网地址；域名在直连时由 sourceClient 的网络拦截器校验实际对端地址，
-        // 避免启用内置代理时本地 DNS 污染或解析受阻误杀代理请求。
-        parseLiteralInetAddress(request.url.host)?.let { literal ->
-            requirePublicMusicAddresses(listOf(literal))
+    /** 脚本桥按 follow_max 跟随公开 HTTPS 重定向，每跳校验公网地址且跨域剥离鉴权头；保留真实状态码和响应头。 */
+    suspend fun sourceResponse(request: Request, limit: Int, maxRedirects: Int = 0): MusicHttpResponse {
+        val allowedRedirects = maxRedirects.coerceIn(0, 5)
+        var current = request
+        repeat(allowedRedirects + 1) { hop ->
+            require(current.url.isHttps && current.url.username.isEmpty() && current.url.password.isEmpty())
+            // 若目标是字面 IP，先拦截非公网地址；域名在直连时由 sourceClient 的网络拦截器校验实际对端地址，
+            // 避免启用内置代理时本地 DNS 污染或解析受阻误杀代理请求。
+            parseLiteralInetAddress(current.url.host)?.let { literal ->
+                requirePublicMusicAddresses(listOf(literal))
+            }
+            execute(current, sourceClient).use { response ->
+                val isRedirect = response.code in setOf(301, 302, 303, 307, 308)
+                if (isRedirect && hop < allowedRedirects) {
+                    val location = response.header("Location") ?: error("音源重定向缺少目标地址")
+                    val target = current.url.resolve(location) ?: error("音源重定向地址无效")
+                    require(target.isHttps && target.username.isEmpty() && target.password.isEmpty()) { "音源只允许公开 HTTPS 重定向" }
+                    val originChanged = target.host != current.url.host || target.port != current.url.port || target.scheme != current.url.scheme
+                    current = current.newBuilder().url(target).apply {
+                        if (originChanged) {
+                            removeHeader("Authorization")
+                            removeHeader("X-API-Key")
+                            removeHeader("Cookie")
+                            removeHeader("Proxy-Authorization")
+                        }
+                        if (response.code == 303 || ((response.code == 301 || response.code == 302) && current.method == "POST")) {
+                            get().removeHeader("Content-Type")
+                        }
+                    }.build()
+                } else {
+                    require(!isRedirect) { "音源网络请求不允许重定向" }
+                    val body = response.body
+                    require(body.contentLength() <= limit)
+                    return MusicHttpResponse(response.code, response.headers, body.byteStream().readBytesBounded(limit))
+                }
+            }
         }
-        return execute(request, sourceClient).use { response ->
-            require(response.code !in setOf(301, 302, 303, 307, 308)) { "音源网络请求不允许重定向" }
-            val body = response.body
-            require(body.contentLength() <= limit)
-            MusicHttpResponse(response.code, response.headers, body.byteStream().readBytesBounded(limit))
-        }
+        error("音源重定向超过上限")
     }
 
     /** 无共享 Cookie；取消关闭 socket。跨域跳转不携带脚本密钥或鉴权 header。 */

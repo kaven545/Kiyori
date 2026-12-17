@@ -52,8 +52,10 @@ internal fun MusicPlayerSettingsDrawer(session: PlayerSession, workspace: MusicW
                     FilterChip(align == key, { workspace.setting("lyric.align", key) }, enabled = editable, label = { Text(title, style = MaterialTheme.typography.bodySmall) })
                 }
             }
-            MusicCompactToggle("封面旋转效果", workspace.flag("detail.spin"), editable) { workspace.setting("detail.spin", it) }
+            MusicCompactToggle("沉浸氛围背景", workspace.flag("detail.ambient", true), editable) { workspace.setting("detail.ambient", it) }
+            MusicCompactToggle("封面旋转（唱片模式）", workspace.flag("detail.spin"), editable) { workspace.setting("detail.spin", it) }
             MusicCompactToggle("显示歌词翻译", workspace.flag("lyric.translation"), editable) { workspace.setting("lyric.translation", it) }
+            MusicCompactToggle("显示歌词罗马音 / 音译", workspace.flag("lyric.romanized", false), editable) { workspace.setting("lyric.romanized", it) }
             MusicCompactToggle("歌词页保持屏幕常亮", workspace.flag("lyric.keepAwake"), editable) { workspace.setting("lyric.keepAwake", it) }
             MusicCompactSlider("歌词时间偏移", workspace.number("lyric.offset", 0.0).toFloat(), -10f..10f, { String.format(Locale.ROOT, "%.1f 秒", it) }, editable) { workspace.setting("lyric.offset", it.toDouble()) }
             TextButton(onClick = { desktop = true }, modifier = Modifier.fillMaxWidth()) { Text("桌面歌词 · 位置、字体、颜色与锁定", style = MaterialTheme.typography.bodyMedium) }

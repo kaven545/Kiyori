@@ -53,3 +53,25 @@ test('timer cancellation and capacity preserve bounded polling', () => {
   poll(); assert.equal(run('called'), false);
   assert.throws(() => run('for(let i=0;i<65;i++)setTimeout(()=>{},100000);'), /Timer limit/);
 });
+test('lx.utils buffer md5 randomBytes and currentScriptInfo follow LX 2.0 ABI', () => {
+  const { run } = runtime();
+  run(`__musicConfigure({name:'测试源',version:'4.0',author:'dev',description:'desc',homepage:'',rawScript:'//raw'});`);
+  assert.equal(run('lx.currentScriptInfo.name'), '测试源');
+  assert.equal(run('lx.currentScriptInfo.version'), '4.0');
+  assert.equal(run(`lx.utils.crypto.md5('hello')`), '5d41402abc4b2a76b9719d911017c592');
+  assert.equal(run(`lx.utils.buffer.bufToString(lx.utils.buffer.from('Kiyori音乐','utf8'),'utf8')`), 'Kiyori音乐');
+  assert.equal(run(`lx.utils.buffer.bufToString(lx.utils.buffer.from('68656c6c6f','hex'),'utf8')`), 'hello');
+  assert.equal(run(`lx.utils.buffer.bufToString(lx.utils.buffer.from('aGVsbG8=','base64'),'utf8')`), 'hello');
+  assert.equal(run(`lx.utils.crypto.randomBytes(16).length`), 16);
+});
+test('warm session resets result across consecutive actions and accepts url objects', async () => {
+  const { run, poll } = runtime();
+  run(`let count=0; lx.send('inited',{status:true,sources:{tx:{actions:['musicUrl'],qualitys:['320k']}}});
+    lx.on('request',async ({info})=>({url:'https://example.org/'+ (++count) +'/' + info.musicInfo.songmid + '.mp3'}));`);
+  run(`__musicAction({action:'musicUrl',source:'tx',info:{type:'320k',musicInfo:{songmid:'a'}}});`);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(poll().result.value, 'https://example.org/1/a.mp3');
+  run(`__musicAction({action:'musicUrl',source:'tx',info:{type:'320k',musicInfo:{songmid:'b'}}});`);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(poll().result.value, 'https://example.org/2/b.mp3');
+});

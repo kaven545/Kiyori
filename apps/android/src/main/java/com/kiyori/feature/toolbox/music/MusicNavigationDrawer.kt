@@ -95,9 +95,9 @@ internal fun MusicNavigationDrawer(
                     onClick = { onSelect("搜索") },
                 )
                 KiyoriDrawerNavigationRow(
-                    icon = Icons.Outlined.AudioFile, tone = KiyoriSemanticTone.GREEN, toneIsAuthoritative = true,
-                    label = "本地音乐", selected = workspace.tab == "本地音乐", enabled = isOpen,
-                    onClick = { onSelect("本地音乐") },
+                    icon = Icons.Outlined.Explore, tone = KiyoriSemanticTone.PURPLE,
+                    label = "发现广场", selected = workspace.tab == "发现", enabled = isOpen,
+                    onClick = { onSelect("发现") },
                 )
                 KiyoriDrawerNavigationRow(
                     icon = Icons.Outlined.Leaderboard, tone = KiyoriSemanticTone.ORANGE,
@@ -106,8 +106,13 @@ internal fun MusicNavigationDrawer(
                 )
                 KiyoriDrawerNavigationRow(
                     icon = Icons.AutoMirrored.Outlined.QueueMusic, tone = KiyoriSemanticTone.CYAN, toneIsAuthoritative = true,
-                    label = "歌单", selected = workspace.tab == "歌单", enabled = isOpen,
+                    label = "导入歌单", selected = workspace.tab == "歌单", enabled = isOpen,
                     onClick = { onSelect("歌单") },
+                )
+                KiyoriDrawerNavigationRow(
+                    icon = Icons.Outlined.AudioFile, tone = KiyoriSemanticTone.GREEN, toneIsAuthoritative = true,
+                    label = "本地音乐", selected = workspace.tab == "本地音乐", enabled = isOpen,
+                    onClick = { onSelect("本地音乐") },
                 )
                 Spacer(Modifier.height(16.dp))
             }

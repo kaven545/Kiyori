@@ -1,5 +1,12 @@
 # Kiyori 内置音乐播放器架构与移植方案
 
+## 音乐 2.0 协议、发现广场、沉浸播放与 AI 工具升级（2026-12-17）
+
+- **LX Music 2.0.0 完整 ABI 与持久化隔离会话**：`assets/music/lx_bridge.js` 与 `:music_script` 隔离进程 `MusicSourceService` 补齐标准 `lx.utils`（纯计算加密/编码/压缩原语：`buffer.{from,bufToString}`、`crypto.{md5,randomBytes,aesEncrypt,rsaEncrypt}`、`zlib.{inflate,deflate}`，严格白名单且零 IO/宿主权限）、`lx.currentScriptInfo` 及 LX 沙箱防篡改锁死（`__musicConfigure` / `__musicLockdown`）；单脚本上限提升至 512 KiB。`MusicSourceClient` 按脚本 SHA-256 指纹复用已初始化的常驻隔离会话，保留握手态（如 `/lx/init`）并减少切歌延迟；音源切换/更新/移除立即失效旧会话。`MusicHttp.sourceResponse` 支持遵循 `follow_max`（上限 5）的公开 HTTPS 重定向并每跳校验公网地址、跨域剥离鉴权头；`MusicWorkspace.resolve` 补齐 LX v1/v2 双规范 `musicInfo`（含 `id`/`songmid`/`hash`/`copyrightId`/`strMediaMid`/`interval`/`meta`），音源设置新增一键脱敏连通性测试。
+- **网易云协议修复与多平台发现/排行榜**：新增 `MusicNeteaseCrypto` 实现标准 EAPI（真路径 `interface.music.163.com/eapi/...` + 规范客户端 `header`/Cookie）与 WEAPI（双层 AES-CBC + 1024-bit RSA）。网易云歌曲搜索由已失效的 `/api/search/song/list/page` 切换至 EAPI `/api/cloudsearch/pc`；网易云歌单/榜单优先走 `eapi /api/v6/playlist/detail` + `weapi /api/v3/song/detail` 分页加载完整曲目。新增 `MusicDiscoveryApi` 提供网易云/QQ/酷狗/酷我四平台发现歌单广场、70+ 官方排行榜目录与榜单分页曲目、实时热搜榜与输入防抖搜索联想；歌单导入页支持识别四平台分享链接与纯 ID。
+- **默认搜索音源与 UI 美学升级**：`MusicWorkspace` 在原加密设置中新增 `search.defaultPlatform`（可选 `all/wy/tx/kg/kw/mg`），可在设置页与搜索框音源下拉菜单一键设置；搜索页新增快捷平台胶囊栏、实时联想与热搜榜；导航抽屉新增「发现广场」；歌曲页升级柔和氛围渐变背景、艺术圆角/旋转黑胶双封面样式、三轨羽化渐隐歌词（原文/翻译/罗马音 `lyric.romanized`）、睡眠定时实时倒计时胶囊与可点击音质快捷切换；播放队列抽屉新增定位当前、队列内筛选、存为自建歌单与清空确认。
+- **AI `music` 工具包 2.0**：`extensions/music.ts` 保持既有全部动作向后兼容，`capabilities` 暴露默认搜索音源、当前倍速、睡眠定时与曲库计数；`search` 省略 `platform` 时遵循用户默认搜索音源并支持 `all` 聚合及 `song/playlist/album/artist` 四类型；新增 `discover`（榜单/榜单曲目/发现歌单/热搜/展开有界 `catalog_ref`）、`comments`（公开热评/最新评论）与受控 `manage_library`（收藏/取消收藏、新建/重命名歌单、增删歌单曲目，不删除本地文件或歌单）；`lyrics` 新增 `romanized` 轨道；`control` 新增 `speed`、`sleep_timer`、`move` 命令。设备端出声、真实音源解析与全交互视觉仍需真机验收。
+
 ## 视频收听与字幕投影
 
 视频耳机入口复用 `PlayerSession` 和 `MusicSongPage`，不创建第二播放器或音乐曲库记录。

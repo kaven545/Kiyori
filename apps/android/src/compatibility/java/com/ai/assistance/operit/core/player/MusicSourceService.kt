@@ -3,10 +3,21 @@ package com.ai.assistance.operit.core.player
 import android.app.Service
 import android.content.Intent
 import android.os.*
+import android.util.Base64
 import com.ai.assistance.operit.core.tools.javascript.QuickJsNativeRuntime
 import com.kiyori.runtime.player.MusicSourceFailure
+import java.io.ByteArrayOutputStream
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.zip.Deflater
+import java.util.zip.Inflater
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -14,11 +25,115 @@ import org.json.JSONObject
 class MusicSourceService : Service() {
     private val worker = HandlerThread("MusicSource").apply { start() }
     private val watchdog = Executors.newSingleThreadScheduledExecutor()
+    private val random = SecureRandom()
     private var runtime: QuickJsNativeRuntime? = null
+
+    /** 纯计算加密/编码/压缩桥，仅服务 lx.utils；严禁暴露网络、文件、系统或宿主工具。 */
+    private val cryptoBridge = object : QuickJsNativeRuntime.HostBridge {
+        override fun onCall(method: String, argsJson: String?): String {
+            val args = JSONObject(argsJson ?: "{}")
+            return when (method) {
+                "md5" -> {
+                    val text = args.getString("text")
+                    require(text.length <= 1_048_576)
+                    MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                }
+                "randomBytes" -> {
+                    val size = args.getInt("size")
+                    require(size in 1..65_536)
+                    ByteArray(size).also(random::nextBytes).let { Base64.encodeToString(it, Base64.NO_WRAP) }
+                }
+                "aesEncrypt" -> {
+                    val data = decodeLimited(args.getString("dataB64"))
+                    val key = decodeLimited(args.getString("keyB64"), 64)
+                    val ivStr = args.optString("ivB64")
+                    val mode = args.getString("mode").lowercase()
+                    val transformation = when (mode) {
+                        "aes-128-cbc", "aes-256-cbc" -> "AES/CBC/PKCS5Padding"
+                        "aes-128-ecb", "aes-256-ecb" -> "AES/ECB/PKCS5Padding"
+                        "aes-128-ecb-nopadding", "aes-ecb-nopadding" -> "AES/ECB/NoPadding"
+                        "aes-128-cbc-nopadding", "aes-cbc-nopadding" -> "AES/CBC/NoPadding"
+                        else -> error("Unsupported AES mode")
+                    }
+                    val cipher = Cipher.getInstance(transformation)
+                    val keySpec = SecretKeySpec(key, "AES")
+                    if (transformation.contains("/CBC/")) {
+                        val iv = decodeLimited(ivStr, 32)
+                        cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(iv))
+                    } else {
+                        cipher.init(Cipher.ENCRYPT_MODE, keySpec)
+                    }
+                    Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+                }
+                "rsaEncrypt" -> {
+                    val data = decodeLimited(args.getString("dataB64"), 4096)
+                    val pem = args.getString("keyPem")
+                        .replace("-----BEGIN PUBLIC KEY-----", "")
+                        .replace("-----END PUBLIC KEY-----", "")
+                        .replace(Regex("\\s+"), "")
+                    val keyBytes = decodeLimited(pem, 4096)
+                    val pubKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(keyBytes))
+                    val cipher = Cipher.getInstance("RSA/ECB/NoPadding")
+                    cipher.init(Cipher.ENCRYPT_MODE, pubKey)
+                    Base64.encodeToString(cipher.doFinal(data), Base64.NO_WRAP)
+                }
+                "zlibInflate" -> {
+                    val input = decodeLimited(args.getString("dataB64"))
+                    val inflater = Inflater()
+                    try {
+                        inflater.setInput(input)
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        while (!inflater.finished()) {
+                            val count = inflater.inflate(buf)
+                            if (count == 0) {
+                                if (inflater.needsInput() || inflater.needsDictionary()) break
+                            } else {
+                                require(out.size() + count <= 2 * 1024 * 1024) { "Inflate limit exceeded" }
+                                out.write(buf, 0, count)
+                            }
+                        }
+                        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    } finally {
+                        inflater.end()
+                    }
+                }
+                "zlibDeflate" -> {
+                    val input = decodeLimited(args.getString("dataB64"))
+                    val deflater = Deflater()
+                    try {
+                        deflater.setInput(input)
+                        deflater.finish()
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        while (!deflater.finished()) {
+                            val count = deflater.deflate(buf)
+                            if (count <= 0) break
+                            require(out.size() + count <= 2 * 1024 * 1024) { "Deflate limit exceeded" }
+                            out.write(buf, 0, count)
+                        }
+                        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    } finally {
+                        deflater.end()
+                    }
+                }
+                else -> error("Host access denied")
+            }
+        }
+
+        private fun decodeLimited(b64: String, maxBytes: Int = 1_048_576): ByteArray {
+            require(b64.length <= maxBytes * 2)
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            require(bytes.size <= maxBytes)
+            return bytes
+        }
+    }
+
     private val messenger = Messenger(Handler(worker.looper) { message ->
         val reply = message.replyTo ?: return@Handler true
         // native 死循环也受期限约束；隔离进程退出令主进程收到连接断开，不能无限占线程。
-        val deadline = watchdog.schedule({ Process.killProcess(Process.myPid()) }, 3, TimeUnit.SECONDS)
+        val deadline = watchdog.schedule({ Process.killProcess(Process.myPid()) }, 5, TimeUnit.SECONDS)
         var failure = MusicSourceFailure.RUNTIME
         fun fail() = reply.send(Message.obtain(null, 11).apply {
             data = Bundle().apply { putString("failure", failure.name) }
@@ -27,13 +142,14 @@ class MusicSourceService : Service() {
             val data = message.data
             if (message.what == 1) {
                 runtime?.close()
-                runtime = QuickJsNativeRuntime.create(object : QuickJsNativeRuntime.HostBridge {
-                    override fun onCall(method: String, argsJson: String?): String? = error("Host access denied")
-                }, 32L * 1024 * 1024, 512L * 1024)
+                runtime = QuickJsNativeRuntime.create(cryptoBridge, 48L * 1024 * 1024, 1024L * 1024)
                 eval(assets.open("music/lx_bridge.js").bufferedReader().use { it.readText() })
                 failure = MusicSourceFailure.SCRIPT
                 val script = data.getString("script") ?: error("Missing source")
-                require(script.toByteArray().size <= 256 * 1024)
+                require(script.toByteArray(Charsets.UTF_8).size <= 512 * 1024)
+                val meta = parseScriptMeta(script)
+                eval("__musicConfigure(${meta})")
+                eval("__musicLockdown()")
                 eval(script)
             } else if (message.what == 2) {
                 failure = MusicSourceFailure.SCRIPT
@@ -44,10 +160,10 @@ class MusicSourceService : Service() {
                 JSONObject(action)
                 eval("__musicAction($action)")
             }
-            runtime!!.executePendingJobs(128)
+            runtime!!.executePendingJobs(256)
             failure = MusicSourceFailure.RESPONSE
             val state = eval("__musicPoll()")
-            require(state.length <= 256 * 1024)
+            require(state.length <= 512 * 1024)
             reply.send(Message.obtain(null, 10).apply { this.data = Bundle().apply { putString("state", state) } })
         } catch (_: Exception) {
             // 隔离脚本可能包含私有地址、Key 或服务端错误；只回传固定阶段文案。
@@ -59,12 +175,27 @@ class MusicSourceService : Service() {
         } finally { deadline.cancel(false) }
         true
     })
+
+    private fun parseScriptMeta(script: String): JSONObject {
+        fun field(key: String, limit: Int = 200) = Regex("(?m)^\\s*\\*?\\s*@$key[ \\t]+([^\\r\\n]+)")
+            .find(script)?.groupValues?.get(1)?.trim()?.take(limit).orEmpty()
+        return JSONObject()
+            .put("name", field("name"))
+            .put("description", field("description", 1000))
+            .put("version", field("version"))
+            .put("author", field("author"))
+            .put("homepage", field("homepage", 300))
+            .put("rawScript", script)
+    }
+
     private fun eval(script: String): String {
         val result = runtime!!.eval(script, "<music-source>")
         check(result.success) { "音乐脚本执行失败" }
         return if (result.valueJson == null) "" else JSONArray("[${result.valueJson}]").optString(0)
     }
+
     override fun onBind(intent: Intent): IBinder = messenger.binder
+
     override fun onDestroy() {
         // 仅在此服务实例销毁时释放，避免旧 onUnbind 清理新绑定初始化的 runtime。
         Handler(worker.looper).post { runtime?.close(); runtime = null }

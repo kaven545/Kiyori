@@ -21,6 +21,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private val sources = MusicSourceClient(context)
     private val ready = CompletableDeferred<Unit>()
     internal val toolReferences = MusicToolReferences()
+    internal val toolCatalogReferences = MusicToolCatalogReferences()
     internal val toolLyrics = MusicToolLyrics()
     private var document = JSONObject()
     private var localMatches = JSONObject()
@@ -48,8 +49,32 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     var notice by mutableStateOf<String?>(null); private set
     var tab by mutableStateOf("搜索")
     var query by mutableStateOf(""); private set
-    var platform by mutableStateOf("wy"); private set
+    var platform by mutableStateOf("all"); private set
+    private var platformManuallySelected = false
     var searchType by mutableStateOf(MusicSearchType.SONG); private set
+    var hotSearches by mutableStateOf(emptyList<String>()); private set
+    var hotSearchesLoading by mutableStateOf(false); private set
+    private var hotSearchPlatformLoaded = ""
+    private var hotSearchJob: Job? = null
+    var searchSuggestions by mutableStateOf(emptyList<String>()); private set
+    private var suggestionJob: Job? = null
+    var chartPlatform by mutableStateOf("wy"); private set
+    var chartCatalog by mutableStateOf(emptyList<MusicChartInfo>()); private set
+    var selectedChart by mutableStateOf<MusicChartInfo?>(null); private set
+    var chartsLoading by mutableStateOf(false); private set
+    var chartHasMore by mutableStateOf(false); private set
+    private var chartPage = 0
+    private var chartJob: Job? = null
+    var discoverPlatform by mutableStateOf("wy"); private set
+    var discoverCategory by mutableStateOf("全部"); private set
+    var discoverOrder by mutableStateOf("hot"); private set
+    var discoverPlaylists by mutableStateOf(emptyList<MusicDiscoveryPlaylist>()); private set
+    var discoverLoading by mutableStateOf(false); private set
+    var discoverHasMore by mutableStateOf(false); private set
+    var discoverError by mutableStateOf<String?>(null); private set
+    private var discoverPage = 0
+    private var discoverRevision = 0L
+    private var discoverJob: Job? = null
     var entries by mutableStateOf(emptyList<MusicCatalogEntry>()); private set
     var searched by mutableStateOf(false); private set
     var searchWarning by mutableStateOf<String?>(null); private set
@@ -98,9 +123,32 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             searches = document.optJSONArray("searches")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
             sourceLibrary = MusicSourceLibrary.read(document)
             writable = true
+            val preferred = defaultSearchPlatform()
+            if (!platformManuallySelected) platform = preferred
+            val discoveryDefault = preferred.takeIf { it in MUSIC_DISCOVERY_PLATFORMS } ?: "wy"
+            chartPlatform = discoveryDefault
+            discoverPlatform = discoveryDefault
         } catch (_: Exception) { error = "音乐资料无法读取，原文件已保留；请检查应用密钥或恢复数据" }
         finally { loaded = true; ready.complete(Unit) }
     } }
+
+    fun defaultSearchPlatform(): String =
+        text("search.defaultPlatform", "all").takeIf { it in MUSIC_SEARCH_SOURCES } ?: "all"
+
+    fun setDefaultSearchPlatform(value: String) {
+        if (value !in MUSIC_SEARCH_SOURCES) return
+        setting("search.defaultPlatform", value)
+        if (!searched && query.isBlank()) {
+            platform = if (value == "all" || value in searchType.sources()) value else "wy"
+        }
+    }
+
+    fun remainingSleepMillis(): Long = (sleepDeadline - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    fun availablePlayQualities(track: MusicTrack): List<MusicQuality> {
+        if (!sourceEnabled || track.localUri.isNotBlank()) return emptyList()
+        return musicDownloadQualities(sourceCapabilities, track.source, musicQualityBytes(JSONObject(track.info)))
+    }
 
     fun flag(key: String, default: Boolean = true) = settings.optBoolean(key, default)
     fun text(key: String, default: String) = settings.optString(key, default)
@@ -118,13 +166,31 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun dismissMessage() { error = null; notice = null }
 
     /** AI 查询使用调用方协程，不改页面关键词、列表或请求代际；历史仍遵循同一隐私偏好。 */
-    suspend fun searchForTool(source: String, term: String, page: Int): MusicCatalogPage {
+    suspend fun searchForTool(source: String, term: String, page: Int): MusicCatalogPage =
+        searchCatalogForTool(source, MusicSearchType.SONG, term, page)
+
+    suspend fun searchCatalogForTool(source: String, type: MusicSearchType, term: String, page: Int): MusicCatalogPage {
         awaitToolReady()
         if (page == 1 && canEdit && flag("search.history")) {
             searches = (listOf(term) + searches.filterNot { it == term }).take(30)
             persist()
         }
-        return withContext(Dispatchers.IO) { MusicCatalogSearch.search(source, MusicSearchType.SONG, term, page) }
+        return withContext(Dispatchers.IO) {
+            if (source == "all") {
+                val pages = type.sources().associateWith { page }
+                val batch = searchMusicBatch("all", type, pages, emptySet()) { id, p ->
+                    MusicCatalogSearch.search(id, type, term, p)
+                }
+                MusicCatalogPage(
+                    tracks = batch.tracks,
+                    entries = batch.entries,
+                    total = batch.tracks.size + batch.entries.size,
+                    hasMore = type.sources().any { it !in batch.exhausted },
+                )
+            } else {
+                MusicCatalogSearch.search(source, type, term, page)
+            }
+        }
     }
 
     suspend fun awaitToolReady() {
@@ -284,6 +350,38 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         // 编辑立即失效旧代际；清空不触发网络，也不能由先前响应恢复列表。
         resetSearch()
         closeCatalog()
+        loadSearchSuggestions(value)
+    }
+    private fun loadSearchSuggestions(value: String) {
+        suggestionJob?.cancel()
+        val term = value.trim()
+        if (term.isEmpty() || term.length > 80) {
+            searchSuggestions = emptyList()
+            return
+        }
+        val source = platform
+        suggestionJob = scope.launch {
+            delay(280)
+            val list = withContext(Dispatchers.IO) { MusicCatalogApi.searchSuggestions(source, term) }
+            if (query.trim() == term && !searched) searchSuggestions = list
+        }
+    }
+    fun loadHotSearches(force: Boolean = false) {
+        val target = platform
+        if (!force && hotSearchPlatformLoaded == target && hotSearches.isNotEmpty()) return
+        hotSearchJob?.cancel()
+        hotSearchesLoading = true
+        hotSearchJob = scope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) { MusicCatalogApi.hotSearch(target) }
+                if (platform == target) {
+                    hotSearches = list
+                    hotSearchPlatformLoaded = target
+                }
+            } finally {
+                if (platform == target) hotSearchesLoading = false
+            }
+        }
     }
     private fun resetSearch() {
         searchJob?.cancel(); searchRevision++; searching = false
@@ -293,6 +391,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     }
     fun search(more: Boolean = false) {
         if (more && (searching || !searchHasMore)) return
+        suggestionJob?.cancel(); searchSuggestions = emptyList()
         searchJob?.cancel(); val ticket = ++searchRevision
         val term = query.trim(); if (term.isEmpty()) { resetSearch(); return }
         if (term.length > 200) { searching = false; error = "搜索词最多 200 个字符"; return }
@@ -330,20 +429,140 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun retrySearch() = search(more = page > 0 && searchHasMore)
     fun selectPlatform(value: String) {
         if (value == platform || (value != "all" && value !in searchType.sources())) return
-        platform = value; resetSearch(); closeCatalog(); search()
+        platformManuallySelected = true
+        platform = value; resetSearch(); closeCatalog(); searchSuggestions = emptyList()
+        if (query.isNotBlank()) search() else loadHotSearches()
     }
     fun selectSearchType(value: MusicSearchType) {
         if (searchType == value) return
         searchType = value
-        if (platform != "all" && platform !in value.sources()) platform = "wy"
+        if (platform != "all" && platform !in value.sources()) {
+            val preferred = defaultSearchPlatform()
+            platform = if (preferred == "all" || preferred in value.sources()) preferred else "wy"
+        }
         resetSearch(); closeCatalog(); search()
     }
     fun selectTab(value: String) {
         if (tab == value) return
         resetSearch(); closeCatalog()
-        tab = value; notice = null
-        if (value == "搜索" && query.isNotBlank()) search()
-        if (value == "排行榜") loadChart("3778678")
+        tab = value; notice = null; error = null
+        if (value == "搜索") {
+            if (query.isNotBlank()) search() else loadHotSearches()
+        }
+        if (value == "发现" && discoverPlaylists.isEmpty()) loadDiscoverPlaylists(false)
+        if (value == "排行榜") loadChartsForPlatform(chartPlatform)
+    }
+
+    fun selectChartPlatform(source: String) {
+        if (source !in MUSIC_DISCOVERY_PLATFORMS) return
+        if (chartPlatform == source && chartCatalog.isNotEmpty()) return
+        chartPlatform = source
+        selectedChart = null
+        loadChartsForPlatform(source)
+    }
+
+    fun loadChartsForPlatform(source: String = chartPlatform, refresh: Boolean = false) {
+        chartJob?.cancel()
+        chartsLoading = true; error = null
+        val target = source.takeIf { it in MUSIC_DISCOVERY_PLATFORMS } ?: "wy"
+        chartPlatform = target
+        chartJob = scope.launch {
+            try {
+                val list = withContext(Dispatchers.IO) { MusicDiscoveryApi.charts(target, refresh) }
+                if (chartPlatform == target) {
+                    chartCatalog = list
+                    val pick = selectedChart?.takeIf { it.source == target } ?: list.firstOrNull()
+                    if (pick != null) openChart(pick)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (chartPlatform == target) error = "排行榜列表加载失败，请重试" }
+            finally { if (chartPlatform == target) chartsLoading = false }
+        }
+    }
+
+    fun openChart(chart: MusicChartInfo, more: Boolean = false) {
+        if (more && (searching || !chartHasMore)) return
+        searchJob?.cancel(); val ticket = ++searchRevision
+        val next = if (more && selectedChart?.key == chart.key) chartPage + 1 else 1
+        selectedChart = chart
+        if (next == 1) { results = emptyList(); total = 0; chartPage = 0; chartHasMore = false }
+        searching = true; error = null
+        searchJob = scope.launch {
+            try {
+                val data = withContext(Dispatchers.IO) { MusicDiscoveryApi.chartTracks(chart.source, chart.id, next, chart.period) }
+                ensureActive()
+                if (ticket == searchRevision) {
+                    val prev = if (next > 1) results else emptyList()
+                    results = (prev + data.tracks).distinctBy { it.key }
+                    total = data.total.coerceAtLeast(results.size)
+                    chartPage = next
+                    chartHasMore = data.hasMore && results.size > prev.size
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (ticket == searchRevision) error = "榜单歌曲加载失败，请重试" }
+            finally { if (ticket == searchRevision) searching = false }
+        }
+    }
+
+    fun selectDiscoverPlatform(source: String) {
+        if (source !in MUSIC_DISCOVERY_PLATFORMS || discoverPlatform == source) return
+        discoverPlatform = source
+        discoverCategory = "全部"
+        loadDiscoverPlaylists(false)
+    }
+
+    fun selectDiscoverCategory(category: String) {
+        if (discoverCategory == category) return
+        discoverCategory = category
+        loadDiscoverPlaylists(false)
+    }
+
+    fun selectDiscoverOrder(order: String) {
+        val nextOrder = if (order == "new") "new" else "hot"
+        if (discoverOrder == nextOrder) return
+        discoverOrder = nextOrder
+        loadDiscoverPlaylists(false)
+    }
+
+    fun loadDiscoverPlaylists(more: Boolean = false) {
+        if (more && (discoverLoading || !discoverHasMore)) return
+        discoverJob?.cancel()
+        val ticket = ++discoverRevision
+        val next = if (more) discoverPage + 1 else 1
+        val targetSource = discoverPlatform
+        val targetCategory = if (targetSource == "wy" && discoverCategory != "全部") discoverCategory else ""
+        val targetOrder = discoverOrder
+        if (!more) { discoverPlaylists = emptyList(); discoverPage = 0; discoverHasMore = false }
+        discoverLoading = true; discoverError = null
+        discoverJob = scope.launch {
+            try {
+                val pageData = withContext(Dispatchers.IO) {
+                    MusicDiscoveryApi.discoverPlaylists(targetSource, targetCategory, targetOrder, next)
+                }
+                ensureActive()
+                if (ticket == discoverRevision) {
+                    val prev = if (more) discoverPlaylists else emptyList()
+                    discoverPlaylists = (prev + pageData.items).distinctBy { it.key }
+                    discoverPage = next
+                    discoverHasMore = pageData.hasMore && discoverPlaylists.size > prev.size
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (ticket == discoverRevision) discoverError = "发现歌单加载失败，请检查网络后重试" }
+            finally { if (ticket == discoverRevision) discoverLoading = false }
+        }
+    }
+
+    fun searchSameTrackOnPlatform(track: MusicTrack, targetPlatform: String) {
+        val term = "${track.title} ${track.artist}".trim().take(200)
+        if (term.isBlank()) return
+        tab = "搜索"
+        searchType = MusicSearchType.SONG
+        platformManuallySelected = true
+        platform = targetPlatform.takeIf { it in MUSIC_SEARCH_SOURCES } ?: "all"
+        query = term
+        resetSearch()
+        closeCatalog()
+        search()
     }
 
     fun openCatalog(entry: MusicCatalogEntry) {
@@ -396,6 +615,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
                 // 先持久化再切换内存；下载、校验或保存失败均保留原音源。
                 commitMusicSourceChange(persist = { withContext(Dispatchers.IO) { store.write(snapshot) } }) {
                     sourceLibrary = next; sourceRevision++
+                    sources.invalidate()
                     previousLists = null; canUndoListImport = false
                 }
             }
@@ -404,7 +624,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     private suspend fun downloadedSource(url: String): Pair<String, String> {
         val parsed = try { url.trim().toHttpUrl() } catch (_: IllegalArgumentException) { throw MusicSourceException(MusicSourceFailure.INPUT) }
         if (!parsed.isHttps || parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) throw MusicSourceException(MusicSourceFailure.INPUT)
-        val content = try { withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 256 * 1024).toString(Charsets.UTF_8) } }
+        val content = try { withContext(Dispatchers.IO) { MusicHttp.bytes(Request.Builder().url(parsed).build(), 512 * 1024).toString(Charsets.UTF_8) } }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { throw MusicSourceException(MusicSourceFailure.DOWNLOAD) }
         return content to parsed.toString()
@@ -423,7 +643,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             throw MusicSourceException(MusicSourceFailure.DUPLICATE)
         }
         if (previous == null && sourceLibrary.items.size >= 20) throw MusicSourceException(MusicSourceFailure.LIMIT)
-        if (content.toByteArray(Charsets.UTF_8).size > 256 * 1024 || content.isBlank()) throw MusicSourceException(MusicSourceFailure.INPUT)
+        if (content.toByteArray(Charsets.UTF_8).size > 512 * 1024 || content.isBlank()) throw MusicSourceException(MusicSourceFailure.INPUT)
         val capabilities = sources.execute(content).optJSONObject("sources") ?: throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
         if (capabilities.keys().asSequence().none { it in MUSIC_PLATFORMS }) throw MusicSourceException(MusicSourceFailure.CAPABILITIES)
         val item = MusicSource.create(content, capabilities, url.ifBlank { previous?.url.orEmpty() }, previous)
@@ -444,6 +664,60 @@ internal class MusicWorkspace private constructor(private val context: Context) 
             activeId = sourceLibrary.activeId.takeUnless { it == id }.orEmpty())
     }
 
+    /** 补全 LX v1/v2 双规范 musicInfo 字段，确保旧曲库记录与新搜索结果都能被各类自定义脚本稳定解析。 */
+    private fun buildLxMusicInfo(track: MusicTrack): JSONObject {
+        val info = runCatching { JSONObject(track.info) }.getOrDefault(JSONObject())
+        val songmid = info.optString("songmid").ifBlank { track.id }
+        val interval = info.optString("interval").ifBlank {
+            if (track.duration > 0) "%02d:%02d".format(java.util.Locale.ROOT, track.duration.toInt() / 60, track.duration.toInt() % 60) else ""
+        }
+        info.put("id", track.id)
+            .put("songmid", songmid)
+            .put("name", track.title)
+            .put("singer", track.artist)
+            .put("albumName", track.album)
+            .put("source", track.source)
+            .put("interval", interval)
+            .put("img", track.cover)
+        if (track.source == "kg" && info.optString("hash").isBlank()) {
+            info.put("hash", track.id)
+        }
+        val meta = info.optJSONObject("meta") ?: JSONObject()
+        if (!meta.has("songId")) meta.put("songId", info.opt("songId") ?: songmid)
+        if (!meta.has("albumName")) meta.put("albumName", track.album)
+        if (!meta.has("picUrl")) meta.put("picUrl", track.cover)
+        if (track.source == "kg" && !meta.has("hash")) meta.put("hash", info.optString("hash", track.id))
+        info.optString("copyrightId").takeIf { it.isNotBlank() }?.let { if (!meta.has("copyrightId")) meta.put("copyrightId", it) }
+        info.optString("strMediaMid").takeIf { it.isNotBlank() }?.let { if (!meta.has("strMediaMid")) meta.put("strMediaMid", it) }
+        info.put("meta", meta)
+        return info
+    }
+
+    /** 使用当前启用音源探测一个受支持平台的公开歌曲，验证音源实际可解析，结果完全脱敏。 */
+    suspend fun testActiveSource(): String {
+        ready.await()
+        check(sourceEnabled && script.isNotEmpty()) { "请先导入并启用 LX 音源" }
+        val probes = listOf(
+            MusicTrack("0039MnYb0qxYhV", "tx", "晴天", "周杰伦", "叶惠美", duration = 269.0, info = """{"songmid":"0039MnYb0qxYhV"}"""),
+            MusicTrack("1901371647", "wy", "孤勇者", "陈奕迅", "孤勇者", duration = 256.0, info = """{"songmid":"1901371647"}"""),
+            MusicTrack("202070671", "kw", "孤勇者", "陈奕迅", "孤勇者", duration = 256.0, info = """{"songmid":"202070671"}"""),
+        )
+        val caps = sourceCapabilities
+        val target = probes.firstOrNull { p ->
+            val obj = caps.optJSONObject(p.source) ?: return@firstOrNull false
+            val acts = obj.optJSONArray("actions") ?: return@firstOrNull false
+            (0 until acts.length()).any { acts.optString(it) == "musicUrl" }
+        } ?: error("当前音源未声明支持的测试平台")
+        val qualities = caps.getJSONObject(target.source).optJSONArray("qualitys") ?: JSONArray()
+        val preferred = text("player.quality", "320k")
+        val quality = (0 until qualities.length()).map { qualities.optString(it) }
+            .let { list -> list.firstOrNull { it == preferred } ?: list.firstOrNull { it == "320k" } ?: list.firstOrNull { it == "128k" } ?: list.firstOrNull() }
+            ?: error("音源未声明可用音质")
+        val resolved = resolve(target, quality)
+        require(resolved.startsWith("http://") || resolved.startsWith("https://")) { "音源未返回有效播放地址" }
+        return "测试通过：已成功解析 ${MUSIC_PLATFORMS[target.source]} $quality 播放地址"
+    }
+
     suspend fun resolve(track: MusicTrack, requestedQuality: String? = null): String {
         ready.await()
         val quality = requestedQuality ?: text("player.quality", "320k")
@@ -455,10 +729,13 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         val qualitys = source.optJSONArray("qualitys") ?: JSONArray()
         check((0 until qualitys.length()).any { qualitys.optString(it) == quality }) { "音源不支持所选音质 $quality，请在设置中选择" }
         val ticket = sourceRevision
+        val musicInfo = buildLxMusicInfo(track)
         val result = sources.execute(script, JSONObject().put("action", "musicUrl").put("source", track.source)
-            .put("info", JSONObject().put("type", quality).put("musicInfo", JSONObject(track.info))))
+            .put("info", JSONObject().put("type", quality).put("musicInfo", musicInfo)))
         check(ticket == sourceRevision && sourceEnabled) { "音源已切换或禁用，请重新播放" }
-        val url = result.getString("value").toHttpUrl()
+        val rawValue = result.optString("value").trim()
+        require(rawValue.isNotEmpty()) { "音源未返回有效播放地址" }
+        val url = rawValue.toHttpUrl()
         require(url.username.isEmpty() && url.password.isEmpty())
         return url.toString()
     }
@@ -613,6 +890,11 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     suspend fun lyrics(track: MusicTrack): Pair<String, String> = if (track.localUri.isNotBlank())
         (withContext(Dispatchers.Main.immediate) { localDetails[track.localUri]?.lyrics?.takeIf { it.first.isNotBlank() } }
             ?: loadLocalDetails(track).lyrics) else withContext(Dispatchers.IO) { MusicCatalogApi.lyric(track) }
+
+    suspend fun lyricsFull(track: MusicTrack): MusicLyrics = if (track.localUri.isNotBlank()) {
+        val pair = lyrics(track)
+        MusicLyrics(pair.first, pair.second)
+    } else withContext(Dispatchers.IO) { MusicCatalogApi.downloadLyrics(track) }
 
     suspend fun download(track: MusicTrack, lyricOnly: Boolean = false, requestedQuality: String? = null) {
         ready.await()

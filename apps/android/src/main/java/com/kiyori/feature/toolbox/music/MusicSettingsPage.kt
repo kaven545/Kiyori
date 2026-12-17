@@ -133,8 +133,10 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
                 }
             } }
             item { KiyoriSettingsGroupSection("歌曲详情与歌词", "左右滑动切换封面和歌词；点击带时间的歌词可跳转播放") {
-                MusicSettingsToggle("封面旋转", "播放时旋转专辑封面", workspace, "detail.spin", icon = Icons.Outlined.Album, iconTone = KiyoriSemanticTone.PINK)
+                MusicSettingsToggle("沉浸氛围背景", "在歌曲详情页展示柔和的主题氛围光晕", workspace, "detail.ambient", true, icon = Icons.Outlined.AutoAwesome, iconTone = KiyoriSemanticTone.PURPLE)
+                MusicSettingsToggle("封面旋转（唱片模式）", "开启显示圆形旋转唱片；关闭展示圆角艺术大封面", workspace, "detail.spin", icon = Icons.Outlined.Album, iconTone = KiyoriSemanticTone.PINK)
                 MusicSettingsToggle("显示歌词翻译", "歌曲提供翻译时显示在原文下方", workspace, "lyric.translation", icon = Icons.Outlined.Translate, iconTone = KiyoriSemanticTone.BLUE)
+                MusicSettingsToggle("显示歌词罗马音 / 音译", "网易云等平台提供音译歌词时显示在原文下方", workspace, "lyric.romanized", false, icon = Icons.Outlined.GraphicEq, iconTone = KiyoriSemanticTone.PURPLE)
                 KiyoriSettingsRow("歌词对齐方式", "歌曲页与播放器设置使用同一偏好", KiyoriSettingsRowKind.NAVIGATION,
                     icon = Icons.AutoMirrored.Outlined.FormatAlignLeft, iconTone = KiyoriSemanticTone.CYAN,
                     value = when (workspace.text("lyric.align", if (workspace.flag("lyric.center")) "center" else "left")) { "right" -> "居右"; "center" -> "居中"; else -> "居左" }, enabled = editable) {
@@ -163,7 +165,18 @@ private fun MusicSettingsBody(workspace: MusicWorkspace, onBack: () -> Unit) {
                 MusicSettingsToggle("显示专辑名称", "在歌手旁显示专辑", workspace, "list.album", icon = Icons.Outlined.Album, iconTone = KiyoriSemanticTone.PURPLE)
                 MusicSettingsToggle("显示歌曲时长", "歌曲提供时长时显示", workspace, "list.duration", divider = false, icon = Icons.Outlined.Schedule, iconTone = KiyoriSemanticTone.GREEN)
             } }
-            item { KiyoriSettingsGroupSection("搜索与历史", "记录仅保存在本机；清除记录不删除文件或收藏") {
+            item { KiyoriSettingsGroupSection("搜索与历史", "设置默认搜索音源；记录仅保存在本机，清除不删除文件或收藏") {
+                KiyoriSettingsRow("默认搜索音源", "打开在线搜索与 AI 音乐搜索时默认使用的音乐平台", KiyoriSettingsRowKind.NAVIGATION,
+                    icon = Icons.Outlined.CloudQueue, iconTone = KiyoriSemanticTone.PURPLE,
+                    value = MUSIC_SEARCH_SOURCES[workspace.defaultSearchPlatform()] ?: "聚合搜索",
+                    enabled = editable) {
+                    choose(
+                        "默认搜索音源",
+                        workspace.defaultSearchPlatform(),
+                        MUSIC_SEARCH_SOURCES.toList(),
+                    ) { workspace.setDefaultSearchPlatform(it) }
+                }
+                KiyoriSettingsDivider()
                 MusicSettingsToggle("显示搜索历史", "开启后保存最近的搜索词", workspace, "search.history", icon = Icons.Outlined.Search, iconTone = KiyoriSemanticTone.BLUE)
                 KiyoriSettingsRow("清空搜索历史", "移除 ${workspace.searches.size} 条搜索记录", KiyoriSettingsRowKind.NAVIGATION,
                     icon = Icons.Outlined.DeleteOutline, iconTone = KiyoriSemanticTone.RED,

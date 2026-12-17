@@ -21,7 +21,7 @@ internal object MusicCatalogSearch {
         require(source in type.sources() && query.isNotBlank() && query.length <= 200 && page in 1..1000)
         if (type == MusicSearchType.SONG) {
             val result = MusicCatalogApi.search(source, query, page)
-            val size = if (source == "wy") 20 else 30
+            val size = 30
             return MusicCatalogPage(tracks = result.tracks, total = result.total,
                 hasMore = result.tracks.isNotEmpty() && page.toLong() * size < result.total)
         }
@@ -101,15 +101,17 @@ internal object MusicCatalogSearch {
         var more = false
         when (entry.source) {
             "wy" -> {
+                if (entry.type == MusicSearchType.PLAYLIST) {
+                    return MusicCatalogApi.wyPlaylistPage(entry.id, page, limit)
+                }
                 body = when (entry.type) {
-                    MusicSearchType.PLAYLIST -> get("https://music.163.com/api/playlist/detail?id=$id")
                     MusicSearchType.ALBUM -> MusicCatalogApi.eapi("/api/v1/album/$id", JSONObject())
                     MusicSearchType.ARTIST -> MusicCatalogApi.eapi("/api/v1/artist/songs", JSONObject().put("id", entry.id)
                         .put("private_cloud", "true").put("work_type", 1).put("order", "hot").put("offset", (page - 1) * limit).put("limit", limit))
                     else -> error("无效的目录类型")
                 }
                 check(body.optInt("code") == 200) { "网易音乐详情加载失败" }
-                raw = if (entry.type == MusicSearchType.PLAYLIST) body.getJSONObject("result").optJSONArray("tracks").objects() else body.optJSONArray("songs").objects()
+                raw = body.optJSONArray("songs").objects()
                 total = if (entry.type == MusicSearchType.ARTIST) body.optInt("total", raw.size) else raw.size
                 more = entry.type == MusicSearchType.ARTIST && body.optBoolean("more") && raw.isNotEmpty()
             }

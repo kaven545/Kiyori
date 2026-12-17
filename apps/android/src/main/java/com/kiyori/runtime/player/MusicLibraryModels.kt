@@ -53,3 +53,32 @@ internal fun musicPlaylistId(input: String): String? {
     if (!target.startsWith("/playlist?") && !target.startsWith("/m/playlist?")) return null
     return Regex("(?:[?&])id=([1-9]\\d{2,19})(?:&|$)").find(target)?.groupValues?.get(1)
 }
+
+/** 识别网易云、QQ 音乐、酷狗、酷我歌单链接或纯数字 ID（返回 platform to playlistId）。 */
+internal fun parseMusicPlaylistInput(input: String, preferredSource: String = "wy"): Pair<String, String>? {
+    val value = input.trim()
+    if (value.isEmpty()) return null
+    musicPlaylistId(value)?.let { id ->
+        val isPureDigits = value.matches(Regex("[1-9]\\d{2,19}"))
+        return (if (isPureDigits && preferredSource in setOf("wy", "tx", "kg", "kw")) preferredSource else "wy") to id
+    }
+    val link = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(value)?.value ?: return null
+    val uri = runCatching { java.net.URI(link) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase().orEmpty()
+    val pathAndQuery = (uri.rawPath.orEmpty()) + "?" + (uri.rawQuery.orEmpty()) + "#" + (uri.rawFragment.orEmpty())
+    return when {
+        host.endsWith("y.qq.com") -> {
+            val id = Regex("(?:playlist/|details/|id=|disstid=)([1-9]\\d{4,19})").find(pathAndQuery)?.groupValues?.get(1)
+            id?.let { "tx" to it }
+        }
+        host.endsWith("kuwo.cn") -> {
+            val id = Regex("(?:playlist_detail/|pid=|id=)([1-9]\\d{3,19})").find(pathAndQuery)?.groupValues?.get(1)
+            id?.let { "kw" to it }
+        }
+        host.endsWith("kugou.com") -> {
+            val id = Regex("(?:single/|special/|specialid=|id=)([1-9]\\d{3,19})").find(pathAndQuery)?.groupValues?.get(1)
+            id?.let { "kg" to it }
+        }
+        else -> null
+    }
+}
