@@ -10,8 +10,6 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +25,8 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ai.assistance.showerclient.ui.ShowerTextureView as CoreShowerTextureView
+import com.kiyori.data.preferences.DisplayPreferencesManager
+import com.kiyori.data.preferences.SmallWindowSizePreset
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
@@ -49,10 +49,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 独立虚拟屏悬浮小窗控制器（模块化 2.0 架构）：
+ * AI 控屏独立虚拟屏悬浮小窗控制器：
  * - 视图层拆分为 [VirtualDisplayPreviewHost]、[VirtualDisplayFloatingWindowChrome]、
- *   [VirtualDisplayDockedPill]、[AutomationControlBar] 与 [VirtualDisplayTouchMapper]；
- * - 全程直连 [PhoneAutomationCoordinator] 单一状态流，与聊天页卡片、平板双栏内嵌预览天然互斥且实时同步；
+ *   [VirtualDisplayDockedPill] 与 [VirtualDisplayTouchMapper]；
+ * - 全程直连 [PhoneAutomationCoordinator] 与 [VirtualDisplayRegistry] 单一状态流，与聊天页卡片、平板双栏内嵌预览天然互斥且实时同步；
  * - 收起或切换到平板内嵌预览时仅摘除预览 Surface（0% H.264 编码开销），绝不误杀底层虚拟屏；
  * - [hideAll] 统一交由 [PhoneAutomationCoordinator.shutdownAllForAppExit] 收口，确保宿主退出零残留。
  */
@@ -62,8 +62,8 @@ class VirtualDisplayOverlay private constructor(
 ) {
     companion object {
         private const val TAG = "VirtualDisplayOverlay"
-        private const val MIN_WIDTH_FRACTION = 0.42f
-        private const val DEFAULT_WIDTH_FRACTION = 0.56f
+        private const val MIN_WIDTH_FRACTION = 0.44f
+        private const val DEFAULT_WIDTH_FRACTION = 0.60f
         private const val EXPANDED_WIDTH_FRACTION = 0.80f
         private const val MAX_WIDTH_FRACTION = 0.86f
         private const val COLLAPSE_THRESHOLD_FRACTION = 0.36f
@@ -124,7 +124,13 @@ class VirtualDisplayOverlay private constructor(
     private var borderAccentVisible by mutableStateOf(false)
     private var isExpanded by mutableStateOf(false)
     private var isDocked by mutableStateOf(false)
-    private var windowWidthFraction by mutableFloatStateOf(DEFAULT_WIDTH_FRACTION)
+    private var windowWidthFraction by mutableFloatStateOf(
+        runCatching {
+            DisplayPreferencesManager.getInstance(context).getSmallWindowSizePreset().widthFraction
+        }.getOrDefault(DEFAULT_WIDTH_FRACTION),
+    )
+    private var userManuallyResized by mutableStateOf(false)
+    private var launcherKeyboardFocused by mutableStateOf(false)
     private var previewEpoch by mutableLongStateOf(1L)
     private var localFeedback by mutableStateOf<ActionFeedbackGeometry?>(null)
 
@@ -318,9 +324,10 @@ class VirtualDisplayOverlay private constructor(
             1.556f
         }
         val fraction = if (expanded) EXPANDED_WIDTH_FRACTION else windowWidthFraction.coerceIn(MIN_WIDTH_FRACTION, MAX_WIDTH_FRACTION)
-        val targetW = (screenW * fraction).roundToInt().coerceAtLeast((220 * density).roundToInt())
-        val chromeH = ((36 + 86 + if (supplementOpen) 84 else 0) * density).roundToInt()
-        val maxTotalH = (screenH * if (expanded) 0.80f else 0.56f).roundToInt()
+        val targetW = (screenW * fraction).roundToInt().coerceAtLeast((224 * density).roundToInt())
+        // 极薄 28dp 系统一体化顶条，彻底释放底栏占用的高度，92%+ 空间归还应用画面
+        val chromeH = (28 * density).roundToInt()
+        val maxTotalH = (screenH * if (expanded) 0.82f else 0.64f).roundToInt()
         val videoH = (targetW * aspect).roundToInt()
         val totalH = (videoH + chromeH).coerceAtMost(maxTotalH)
         return targetW to totalH
@@ -374,7 +381,10 @@ class VirtualDisplayOverlay private constructor(
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
                 val dark = isSystemInDarkTheme()
-                MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                MaterialTheme(colorScheme = kiyoriOverlayColorScheme(dark)) {
+                    val prefsManager = remember { DisplayPreferencesManager.getInstance(context) }
+                    val sizePreset by prefsManager.smallWindowSizePreset.collectAsState(initial = SmallWindowSizePreset.STANDARD)
+                    val auraGlowEnabled by prefsManager.enableSmallWindowAuraGlow.collectAsState(initial = true)
                     val sessions by PhoneAutomationCoordinator.sessions.collectAsState()
                     val managedDisplays by VirtualDisplayRegistry.displays.collectAsState()
                     val managedDisplay = remember(managedDisplays, agentId) {
@@ -385,20 +395,29 @@ class VirtualDisplayOverlay private constructor(
                     val snapshot = rid?.let { sessions[it] }
                         ?: PhoneAutomationCoordinator.findActiveRunForAgent(agentId)
 
+                    // 用户在设置中切换默认小窗尺寸预设时实时同步（未手动拉伸时生效）
+                    LaunchedEffect(sizePreset) {
+                        if (!userManuallyResized && !isExpanded) {
+                            windowWidthFraction = sizePreset.widthFraction
+                            updateWindowSizeAndFocusLocked(needsKeyboardInput = false)
+                        }
+                    }
+
                     // 平板双栏内嵌预览激活或被单焦点策略收起到顶栏管理器时，悬浮小窗主动隐身并停流
                     val hiddenByInline = snapshot?.previewState == PreviewState.INLINE
                     val hiddenByManagerDock = managedDisplay?.isDocked == true && managedDisplay.isFocusedFloating.not()
                     val currentDisplayId = displayId ?: managedDisplay?.displayId ?: snapshot?.displayId
                     val supplementOpen = snapshot?.supplementDraftOpen == true
+                    val needsIme = (supplementOpen || launcherKeyboardFocused) && !isDocked
                     val effectiveDocked = isDocked || snapshot?.previewState == PreviewState.DOCKED || hiddenByManagerDock
 
-                    LaunchedEffect(effectiveDocked, isExpanded, supplementOpen, hiddenByInline, hiddenByManagerDock) {
+                    LaunchedEffect(effectiveDocked, isExpanded, needsIme, hiddenByInline, hiddenByManagerDock) {
                         if (hiddenByInline || hiddenByManagerDock) {
                             detachPreviewSurfaceOnly()
                             overlayView?.visibility = android.view.View.GONE
                         } else {
                             overlayView?.visibility = android.view.View.VISIBLE
-                            updateWindowSizeAndFocusLocked(needsKeyboardInput = supplementOpen && !effectiveDocked)
+                            updateWindowSizeAndFocusLocked(needsKeyboardInput = needsIme)
                         }
                     }
 
@@ -411,9 +430,10 @@ class VirtualDisplayOverlay private constructor(
                             }
                         }
 
+                        val activePkg = currentAppPackageName ?: managedDisplay?.packageName ?: snapshot?.targetAppPackage
                         val appLabel = snapshot?.targetAppLabel?.takeIf { it.isNotBlank() }
                             ?: managedDisplay?.appLabel?.takeIf { it.isNotBlank() }
-                            ?: resolveAppLabel(currentAppPackageName ?: managedDisplay?.packageName ?: snapshot?.targetAppPackage)
+                            ?: resolveAppLabel(activePkg)
 
                         if (effectiveDocked) {
                             VirtualDisplayDockedPill(
@@ -430,26 +450,32 @@ class VirtualDisplayOverlay private constructor(
                         } else {
                             val videoSize = ShowerController.getVideoSize(agentId)
                             val dispW = videoSize?.first?.takeIf { it > 0 } ?: managedDisplay?.width ?: 720
-                            val dispH = videoSize?.second?.takeIf { it > 0 } ?: managedDisplay?.height ?: 1600
+                            val dispH = videoSize?.second?.takeIf { it > 0 } ?: managedDisplay?.height ?: 1120
                             val activeFeedback = snapshot?.activeFeedback ?: localFeedback
 
                             VirtualDisplayFloatingWindowChrome(
                                 snapshot = snapshot,
                                 appDisplayName = appLabel.ifBlank { "小窗 #$currentDisplayId" },
+                                currentPackageName = activePkg,
                                 displayId = currentDisplayId,
                                 isExpanded = isExpanded,
-                                showBorderAccent = borderAccentVisible || snapshot?.isActive == true,
+                                showAuraGlow = auraGlowEnabled && (borderAccentVisible || snapshot?.isActive == true),
                                 blockedTouchHintVisible = blockedHintVisible,
+                                autoDockRemainingSec = managedDisplay?.autoDockRemainingSec,
+                                autoDestroyPending = managedDisplay?.autoDestroyPending == true,
                                 standbyOutcomeSuccess = managedDisplay?.lastOutcomeSuccess,
                                 standbyOutcomeSummary = managedDisplay?.lastOutcomeSummary,
+                                onKeyboardFocusChanged = { focused -> launcherKeyboardFocused = focused },
                                 onDragDelta = { dx, dy -> moveWindowBy(dx, dy) },
                                 onResizeDelta = { deltaWidthPx, fromLeft ->
+                                    userManuallyResized = true
                                     resizeWindowBy(deltaWidthPx, fromLeft)
                                 },
                                 onResizeEnd = {
                                     if (windowWidthFraction < COLLAPSE_THRESHOLD_FRACTION) {
                                         isDocked = true
-                                        windowWidthFraction = DEFAULT_WIDTH_FRACTION
+                                        userManuallyResized = false
+                                        windowWidthFraction = sizePreset.widthFraction
                                         VirtualDisplayRegistry.dockDisplay(context, agentId)
                                         snapshot?.runId?.let { PhoneAutomationCoordinator.updatePreviewState(it, PreviewState.DOCKED) }
                                     }
@@ -462,7 +488,7 @@ class VirtualDisplayOverlay private constructor(
                                 },
                                 onToggleExpand = {
                                     isExpanded = !isExpanded
-                                    updateWindowSizeAndFocusLocked(needsKeyboardInput = supplementOpen)
+                                    updateWindowSizeAndFocusLocked(needsKeyboardInput = needsIme)
                                 },
                                 onMoveToMainConfirmed = {
                                     VirtualDisplayRegistry.moveDisplayToMainAndDestroy(context, agentId)
@@ -470,6 +496,19 @@ class VirtualDisplayOverlay private constructor(
                                 onStopAndClose = {
                                     VirtualDisplayRegistry.destroyDisplay(context, agentId)
                                     legacyOnExit?.invoke()
+                                },
+                                onCancelAutoFinish = {
+                                    VirtualDisplayRegistry.cancelAutoFinish(agentId)
+                                },
+                                onLaunchAppInThisWindow = { pkg, label, done ->
+                                    VirtualDisplayRegistry.launchAppInVirtualDisplay(
+                                        context = context,
+                                        packageName = pkg,
+                                        appLabel = label,
+                                        targetAgentId = agentId,
+                                    ) { _, _ ->
+                                        runOnMainThread { done() }
+                                    }
                                 },
                                 onPause = {
                                     val activeId = snapshot?.runId ?: boundRunId

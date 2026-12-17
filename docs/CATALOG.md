@@ -17,7 +17,7 @@
 | [2026-12-17-chat-ui-and-subagent-architecture-upgrades.md](../.agents/project-memory/2026-12-17-chat-ui-and-subagent-architecture-upgrades.md) | 2026-12-17 AI 对话交互精修与子智能体运行时架构升级 |
 | [2026-12-17-music-lx-bridge-netease-and-ai-tools.md](../.agents/project-memory/2026-12-17-music-lx-bridge-netease-and-ai-tools.md) | 2026-12-17 音乐模块重构：LX 2.0 ABI、网易云 EAPI/WEAPI 与 AI 工具升级 |
 | [2026-12-17-music-overlay-sheet-flicker-fix.md](../.agents/project-memory/2026-12-17-music-overlay-sheet-flicker-fix.md) | 2026-12-17 音乐底部抽屉回退闪烁根因与同窗口宿主模式 |
-| [2026-12-17-phone-automation-2-0-refactor.md](../.agents/project-memory/2026-12-17-phone-automation-2-0-refactor.md) | 手机自动化 2.0 架构重构与永久边界 |
+| [2026-12-17-phone-automation-2-0-refactor.md](../.agents/project-memory/2026-12-17-phone-automation-2-0-refactor.md) | AI 控屏（小窗接管 / 主屏接管）架构与偏好记录 |
 | [2026-12-17-search-packages-architecture-and-fixes.md](../.agents/project-memory/2026-12-17-search-packages-architecture-and-fixes.md) | 搜索脚本包统一架构、端点自动适配与实测排错记录（2026-12-17） |
 | [2026-12-17-workspace-voice-settings-upgrades.md](../.agents/project-memory/2026-12-17-workspace-voice-settings-upgrades.md) | 2026-12-17 工作区导航修复、语音架构升级与设置页 2.0 优化 |
 

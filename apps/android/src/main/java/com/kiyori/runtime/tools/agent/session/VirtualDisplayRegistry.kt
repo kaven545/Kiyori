@@ -6,12 +6,14 @@ import android.os.SystemClock
 import com.ai.assistance.shower.IShowerSessionV2
 import com.ai.assistance.showerclient.ShowerSessionV2Client
 import com.kiyori.data.preferences.DisplayPreferencesManager
+import com.kiyori.data.preferences.ScreenControlFinishBehavior
 import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
 import com.kiyori.runtime.tools.agent.PhoneAgentJobRegistry
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.ShowerServerManager
 import com.kiyori.runtime.tools.agent.computeFreeformVirtualDisplaySpec
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +44,8 @@ data class ManagedVirtualDisplay(
     val isDocked: Boolean = false,
     val lastOutcomeSuccess: Boolean? = null,
     val lastOutcomeSummary: String? = null,
+    val autoDockRemainingSec: Int? = null,
+    val autoDestroyPending: Boolean = false,
     val createdAtUptimeMs: Long = 0L,
     val lastActiveAtUptimeMs: Long = 0L,
 ) {
@@ -67,6 +71,7 @@ object VirtualDisplayRegistry {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
+    private val autoFinishJobs = ConcurrentHashMap<String, Job>()
     private val _displays = MutableStateFlow<List<ManagedVirtualDisplay>>(emptyList())
     val displays: StateFlow<List<ManagedVirtualDisplay>> = _displays.asStateFlow()
 
@@ -149,6 +154,7 @@ object VirtualDisplayRegistry {
         appLabel: String? = null,
     ) {
         val key = normalizeAgentId(agentId)
+        cancelAutoFinish(key)
         val now = safeUptimeMillis()
         _displays.update { list ->
             list.map { item ->
@@ -159,6 +165,8 @@ object VirtualDisplayRegistry {
                         appLabel = appLabel?.takeIf { it.isNotBlank() } ?: item.appLabel,
                         lastOutcomeSuccess = null,
                         lastOutcomeSummary = null,
+                        autoDockRemainingSec = null,
+                        autoDestroyPending = false,
                         lastActiveAtUptimeMs = now,
                     )
                 } else item
@@ -188,6 +196,91 @@ object VirtualDisplayRegistry {
         }
     }
 
+    /**
+     * 虚拟屏 AI 任务结束收口：写入结果摘要，并按用户偏好触发默认 3 秒自动收起 / 自动销毁 / 保持待命。
+     */
+    fun onVirtualTaskFinished(
+        context: Context,
+        agentId: String,
+        runId: String,
+        success: Boolean,
+        summary: String,
+    ) {
+        bindAppContext(context)
+        val key = normalizeAgentId(agentId)
+        markRunFinished(key, runId, success, summary)
+        val behavior = runCatching {
+            DisplayPreferencesManager.getInstance(context).getScreenControlFinishBehavior()
+        }.getOrDefault(ScreenControlFinishBehavior.AUTO_DOCK)
+        when (behavior) {
+            ScreenControlFinishBehavior.KEEP_OPEN -> cancelAutoFinish(key)
+            ScreenControlFinishBehavior.AUTO_DOCK -> {
+                val item = find(key) ?: return
+                if (!item.isDocked) {
+                    scheduleAutoFinishCountdown(context, key, seconds = 3, destroyOnZero = false)
+                }
+            }
+            ScreenControlFinishBehavior.AUTO_DESTROY -> {
+                scheduleAutoFinishCountdown(context, key, seconds = 2, destroyOnZero = true)
+            }
+        }
+    }
+
+    internal fun scheduleAutoFinishCountdown(
+        context: Context?,
+        agentId: String,
+        seconds: Int,
+        destroyOnZero: Boolean,
+        stepDelayMs: Long = 1_000L,
+    ) {
+        val key = normalizeAgentId(agentId)
+        autoFinishJobs.remove(key)?.cancel()
+        val total = seconds.coerceIn(1, 10)
+        val job = scope.launch {
+            for (rem in total downTo 1) {
+                val current = find(key)
+                if (current == null || current.isBusy || (!destroyOnZero && current.isDocked)) {
+                    clearCountdownState(key)
+                    return@launch
+                }
+                _displays.update { list ->
+                    list.map { item ->
+                        if (item.agentId == key) {
+                            item.copy(autoDockRemainingSec = rem, autoDestroyPending = destroyOnZero)
+                        } else item
+                    }
+                }
+                delay(stepDelayMs)
+            }
+            val latest = find(key)
+            clearCountdownState(key)
+            if (latest == null || latest.isBusy) return@launch
+            if (destroyOnZero) {
+                destroyDisplay(context ?: appContextRef, key)
+            } else if (!latest.isDocked) {
+                dockDisplay(context ?: appContextRef, key)
+            }
+        }
+        autoFinishJobs[key] = job
+    }
+
+    /** 取消当前小窗的自动收起/销毁倒计时（用户点击「保持」或直接触摸小窗时立即触发）。 */
+    fun cancelAutoFinish(agentId: String) {
+        val key = normalizeAgentId(agentId)
+        autoFinishJobs.remove(key)?.cancel()
+        clearCountdownState(key)
+    }
+
+    private fun clearCountdownState(key: String) {
+        _displays.update { list ->
+            list.map { item ->
+                if (item.agentId == key && (item.autoDockRemainingSec != null || item.autoDestroyPending)) {
+                    item.copy(autoDockRemainingSec = null, autoDestroyPending = false)
+                } else item
+            }
+        }
+    }
+
     fun updateAppInfo(agentId: String, packageName: String?, appLabel: String?) {
         val key = normalizeAgentId(agentId)
         val now = safeUptimeMillis()
@@ -206,6 +299,7 @@ object VirtualDisplayRegistry {
 
     fun touchActivity(agentId: String) {
         val key = normalizeAgentId(agentId)
+        cancelAutoFinish(key)
         val now = safeUptimeMillis()
         _displays.update { list ->
             list.map { item ->
@@ -258,11 +352,18 @@ object VirtualDisplayRegistry {
 
     fun dockDisplay(context: Context?, agentId: String) {
         val key = normalizeAgentId(agentId)
+        cancelAutoFinish(key)
         val now = safeUptimeMillis()
         _displays.update { list ->
             list.map { item ->
                 if (item.agentId == key) {
-                    item.copy(isFocusedFloating = false, isDocked = true, lastActiveAtUptimeMs = now)
+                    item.copy(
+                        isFocusedFloating = false,
+                        isDocked = true,
+                        autoDockRemainingSec = null,
+                        autoDestroyPending = false,
+                        lastActiveAtUptimeMs = now,
+                    )
                 } else item
             }
         }
@@ -273,6 +374,7 @@ object VirtualDisplayRegistry {
 
     fun removeEntry(agentId: String) {
         val key = normalizeAgentId(agentId)
+        autoFinishJobs.remove(key)?.cancel()
         _displays.update { list -> list.filterNot { it.agentId == key } }
     }
 
@@ -301,6 +403,8 @@ object VirtualDisplayRegistry {
      */
     fun destroyAllDisplays(context: Context? = null, onDone: (() -> Unit)? = null) {
         val snapshot = _displays.value
+        autoFinishJobs.values.forEach { it.cancel() }
+        autoFinishJobs.clear()
         _displays.value = emptyList()
         snapshot.forEach { item ->
             item.activeRunId?.let { rid ->
@@ -369,7 +473,139 @@ object VirtualDisplayRegistry {
     }
 
     /**
-     * 供用户从顶栏小窗管理器手动新建一个空白待命虚拟屏（便于自检权限或提前打开小窗）。
+     * 在新建或已有独立小窗中直接启动指定应用（彻底替代无意义的黑屏空白小窗）：
+     * - [targetAgentId] 非空且虚拟屏存活时，直接在该小窗内切换/拉起应用；
+     * - 否则自动分配槽位创建独立小窗并立即启动目标应用，完成后自动聚焦显示。
+     */
+    fun launchAppInVirtualDisplay(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        targetAgentId: String? = null,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        bindAppContext(context)
+        val pkg = packageName.trim()
+        val label = appLabel.trim().ifEmpty { pkg }
+        if (pkg.isEmpty()) {
+            onResult(false, "应用包名为空，无法启动")
+            return
+        }
+        scope.launch {
+            val normalizedTarget = targetAgentId?.trim()?.takeIf { it.isNotEmpty() }?.let(::normalizeAgentId)
+            val existingRecord = normalizedTarget?.let(::find)
+            val existingV2 = normalizedTarget?.let { ShowerController.getV2Client(it) }?.takeIf { it.isAlive() }
+
+            if (normalizedTarget != null && existingRecord != null && existingV2 != null) {
+                cancelAutoFinish(normalizedTarget)
+                val launched = existingV2.launchAppVerified(pkg, "resume", 4_500L)
+                val ok = launched != null && launched.optString("status") == "READY"
+                if (!ok) {
+                    val fallbackOk = runCatching { ShowerController.launchApp(normalizedTarget, pkg) }.getOrDefault(false)
+                    if (!fallbackOk) {
+                        val reason = launched?.optString("message").orEmpty().ifBlank { "无法在当前小窗中启动「$label」" }
+                        onResult(false, reason)
+                        return@launch
+                    }
+                }
+                runCatching { DisplayPreferencesManager.getInstance(context).recordSmallWindowRecentApp(pkg) }
+                updateAppInfo(normalizedTarget, pkg, label)
+                runCatching {
+                    VirtualDisplayOverlay.getInstance(context, normalizedTarget).updateCurrentAppPackageName(pkg)
+                }
+                focusFloatingDisplay(context, normalizedTarget)
+                onResult(true, "已在小窗 #${existingRecord.displayId} 中打开「$label」")
+                return@launch
+            }
+
+            // 创建新小窗并立即启动应用
+            val agentId = "app_${System.currentTimeMillis() % 100000}"
+            val slotOk = ensureSlotAvailable(agentId) { victim ->
+                releaseUnderlyingDisplay(victim.agentId)
+                runCatching { VirtualDisplayOverlay.hide(victim.agentId, cancelAutomation = false) }
+            }
+            if (!slotOk) {
+                onResult(false, "已有 $MAX_VIRTUAL_DISPLAYS 个小窗正在执行任务，请先停止或销毁其中一个。")
+                return@launch
+            }
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+            val (physW, physH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = wm.maximumWindowMetrics.bounds
+                b.width() to b.height()
+            } else {
+                val m = context.resources.displayMetrics
+                m.widthPixels to m.heightPixels
+            }
+            val spec = computeFreeformVirtualDisplaySpec(physW, physH, context.resources.displayMetrics.densityDpi)
+            val bitrate = runCatching {
+                DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
+            }.getOrDefault(3000)
+
+            val v2 = ShowerSessionV2Client()
+            val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "launcher:$agentId")
+            if (opened == null || !opened.ok || opened.displayId <= 0) {
+                onResult(
+                    false,
+                    opened?.message?.ifBlank { "创建小窗失败，请检查 Shizuku 或 Root 授权状态。" }
+                        ?: "无法连接小窗后台服务，请确认 Shizuku 或 Root 已授权。",
+                )
+                return@launch
+            }
+            ShowerController.registerV2Client(agentId, v2)
+            val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
+            registerOrUpdate(
+                ManagedVirtualDisplay(
+                    agentId = agentId,
+                    displayId = opened.displayId,
+                    sessionHandle = opened.sessionHandle,
+                    serverEpoch = opened.serverEpoch,
+                    width = opened.width,
+                    height = opened.height,
+                    supportsSemanticTree = hasTree,
+                    packageName = pkg,
+                    appLabel = label,
+                    isFocusedFloating = true,
+                    isDocked = false,
+                ),
+            )
+            runCatching {
+                VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(pkg)
+            }
+            focusFloatingDisplay(context, agentId)
+
+            val launchRes = v2.launchAppVerified(pkg, "resume", 4_500L)
+            val launchOk = launchRes != null && launchRes.optString("status") == "READY"
+            if (!launchOk) {
+                runCatching { ShowerController.launchApp(agentId, pkg) }
+            }
+            runCatching { DisplayPreferencesManager.getInstance(context).recordSmallWindowRecentApp(pkg) }
+            onResult(true, "已在小窗 #${opened.displayId} 中打开「$label」")
+        }
+    }
+
+    /**
+     * 一键重启底层小窗后台服务（清理异常僵尸会话并重新拉起 Shower 守护进程）。
+     */
+    fun restartShowerService(
+        context: Context,
+        onResult: (Boolean, String) -> Unit,
+    ) {
+        bindAppContext(context)
+        scope.launch {
+            destroyAllDisplays(context)
+            runCatching { ShowerServerManager.stopServer() }
+            delay(250L)
+            val ok = runCatching { ShowerServerManager.ensureServerStarted(context) }.getOrDefault(false)
+            if (ok) {
+                onResult(true, "小窗后台服务已重启就绪")
+            } else {
+                onResult(false, "重启失败，请确认 Shizuku 或 Root 权限已授权")
+            }
+        }
+    }
+
+    /**
+     * 供用户手动打开一个待命小窗（窗口内嵌应用启动面板，不会呈现纯黑空窗）。
      */
     fun openBlankVirtualDisplay(
         context: Context,
@@ -402,7 +638,7 @@ object VirtualDisplayRegistry {
             val v2 = ShowerSessionV2Client()
             val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "manual:$agentId")
             if (opened == null || !opened.ok || opened.displayId <= 0) {
-                onResult(false, opened?.message?.ifBlank { "创建虚拟屏失败，请检查 Shizuku 或 Root 授权状态。" } ?: "无法连接 Shower 虚拟屏服务。")
+                onResult(false, opened?.message?.ifBlank { "创建虚拟屏失败，请检查 Shizuku 或 Root 授权状态。" } ?: "无法连接小窗后台服务。")
                 return@launch
             }
             ShowerController.registerV2Client(agentId, v2)
@@ -416,7 +652,7 @@ object VirtualDisplayRegistry {
                     width = opened.width,
                     height = opened.height,
                     supportsSemanticTree = hasTree,
-                    appLabel = "空白小窗",
+                    appLabel = "选择应用",
                     isFocusedFloating = true,
                     isDocked = false,
                 ),
@@ -476,6 +712,8 @@ object VirtualDisplayRegistry {
     internal fun clearForTests() {
         reaperJob?.cancel()
         reaperJob = null
+        autoFinishJobs.values.forEach { it.cancel() }
+        autoFinishJobs.clear()
         _displays.value = emptyList()
     }
 }

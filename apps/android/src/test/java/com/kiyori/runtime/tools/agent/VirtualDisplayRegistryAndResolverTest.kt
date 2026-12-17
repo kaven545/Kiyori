@@ -1,8 +1,13 @@
 package com.kiyori.runtime.tools.agent
 
+import com.kiyori.data.preferences.ScreenControlFinishBehavior
+import com.kiyori.data.preferences.SmallWindowSizePreset
+import com.kiyori.runtime.tools.agent.session.LaunchableAppEntry
 import com.kiyori.runtime.tools.agent.session.ManagedVirtualDisplay
+import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import com.kiyori.runtime.tools.builtin.standard.StandardUITools
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -110,5 +115,80 @@ class VirtualDisplayRegistryAndResolverTest {
         assertEquals(0, honorFlagship.height % 16)
         assertTrue(honorFlagship.height.toDouble() / honorFlagship.width.toDouble() in 1.45..1.65)
         assertTrue(honorFlagship.dpi in 260..340)
+    }
+
+    @Test
+    fun `auto finish countdown docks idle display automatically and touch cancels countdown`() = runTest {
+        VirtualDisplayRegistry.registerOrUpdate(
+            ManagedVirtualDisplay("auto_dock_case", 31, "h31", 1L, 720, 1120, true, appLabel = "计算器", isFocusedFloating = true, isDocked = false),
+        )
+        VirtualDisplayRegistry.scheduleAutoFinishCountdown(
+            context = null,
+            agentId = "auto_dock_case",
+            seconds = 2,
+            destroyOnZero = false,
+            stepDelayMs = 30L,
+        )
+        // 等待真实 IO 协程完成 2 次 30ms tick
+        Thread.sleep(160L)
+        val docked = VirtualDisplayRegistry.find("auto_dock_case")
+        assertNotNull(docked)
+        assertTrue(docked!!.isDocked)
+        assertFalse(docked.isFocusedFloating)
+        assertNull(docked.autoDockRemainingSec)
+
+        // 再次开启倒计时并由用户触摸取消，应保持展开且清空倒计时
+        VirtualDisplayRegistry.registerOrUpdate(
+            ManagedVirtualDisplay("touch_keep_case", 32, "h32", 1L, 720, 1120, true, appLabel = "笔记", isFocusedFloating = true, isDocked = false),
+        )
+        VirtualDisplayRegistry.scheduleAutoFinishCountdown(
+            context = null,
+            agentId = "touch_keep_case",
+            seconds = 3,
+            destroyOnZero = false,
+            stepDelayMs = 80L,
+        )
+        Thread.sleep(30L)
+        VirtualDisplayRegistry.touchActivity("touch_keep_case")
+        Thread.sleep(300L)
+        val kept = VirtualDisplayRegistry.find("touch_keep_case")
+        assertNotNull(kept)
+        assertFalse(kept!!.isDocked)
+        assertTrue(kept.isFocusedFloating)
+        assertNull(kept.autoDockRemainingSec)
+    }
+
+    @Test
+    fun `launcher app catalog ranks recent and popular apps first and supports Chinese or package filtering`() {
+        val raw = listOf(
+            LaunchableAppEntry("com.example.zeta", "Zeta 工具", isSystemApp = false),
+            LaunchableAppEntry("com.hihonor.calculator", "计算器", isSystemApp = true),
+            LaunchableAppEntry("com.example.custom", "自定义测试", isSystemApp = false),
+            LaunchableAppEntry("com.tencent.mm", "微信", isSystemApp = false),
+        )
+        val sorted = VirtualDisplayAppCatalog.sortAppsForLauncher(
+            apps = raw,
+            recentRank = mapOf("com.example.custom" to 0),
+        )
+        assertEquals("com.example.custom", sorted[0].packageName)
+        assertTrue(sorted[0].isRecent)
+        assertEquals("com.hihonor.calculator", sorted[1].packageName)
+        assertEquals("com.tencent.mm", sorted[2].packageName)
+
+        assertEquals(listOf("com.hihonor.calculator"), VirtualDisplayAppCatalog.filterApps(sorted, "计算").map { it.packageName })
+        assertEquals(listOf("com.tencent.mm"), VirtualDisplayAppCatalog.filterApps(sorted, "tencent").map { it.packageName })
+    }
+
+    @Test
+    fun `screen control preferences default to auto dock and standard compact window size`() {
+        assertEquals(ScreenControlFinishBehavior.AUTO_DOCK, ScreenControlFinishBehavior.fromValue(null))
+        assertEquals(ScreenControlFinishBehavior.AUTO_DOCK, ScreenControlFinishBehavior.fromValue("unknown"))
+        assertEquals(ScreenControlFinishBehavior.KEEP_OPEN, ScreenControlFinishBehavior.fromValue("keep_open"))
+        assertEquals(ScreenControlFinishBehavior.AUTO_DESTROY, ScreenControlFinishBehavior.fromValue("auto_destroy"))
+
+        assertEquals(SmallWindowSizePreset.STANDARD, SmallWindowSizePreset.fromValue(null))
+        assertEquals(0.60f, SmallWindowSizePreset.STANDARD.widthFraction, 0.001f)
+        assertEquals(SmallWindowSizePreset.COMPACT, SmallWindowSizePreset.fromValue("compact"))
+        assertEquals(SmallWindowSizePreset.LARGE, SmallWindowSizePreset.fromValue("large"))
     }
 }

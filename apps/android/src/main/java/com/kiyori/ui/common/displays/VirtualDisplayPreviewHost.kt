@@ -46,9 +46,9 @@ import kotlinx.coroutines.launch
 
 /**
  * 虚拟屏统一预览宿主（悬浮小窗与平板双栏内嵌预览共用）：
- * - V2 模式下按需启停 H.264 编码流（或 M5 实验性 SurfaceView 原生零编码镜像）；
+ * - 按需启停 H.264 编码流（或实验性 SurfaceView 原生零编码镜像）；
  * - 视图销毁/收起只调用 detach/stopPreview，绝不触发 ShowerController.shutdown 误杀虚拟屏；
- * - 内置精确 contentRect 触摸映射（支持多点触控与控制权隔离）及轻克制 MD3 动作落点反馈层。
+ * - 内置精确 contentRect 触摸映射（支持多点触控与控制权隔离）及轻克制动作落点反馈层。
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -157,7 +157,7 @@ fun VirtualDisplayPreviewHost(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         contentAlignment = Alignment.Center,
     ) {
         var innerSize by remember { mutableStateOf(IntSize.Zero) }

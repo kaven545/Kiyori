@@ -216,11 +216,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                         val draft = supplementDraft
                         val darkTheme = isSystemInDarkTheme()
                         MaterialTheme(
-                            colorScheme = if (darkTheme) {
-                                androidx.compose.material3.darkColorScheme()
-                            } else {
-                                androidx.compose.material3.lightColorScheme()
-                            },
+                            colorScheme = kiyoriOverlayColorScheme(darkTheme),
                         ) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 if (effectiveInfo != null) {

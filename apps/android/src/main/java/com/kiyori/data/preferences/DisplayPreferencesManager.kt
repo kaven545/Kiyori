@@ -68,10 +68,14 @@ class DisplayPreferencesManager private constructor(private val context: Context
         private val KEY_VISIT_WEB_WAIT_SECONDS = intPreferencesKey("visit_web_wait_seconds")
         private val KEY_TOOLPKG_HOOK_TIMEOUT_SECONDS = intPreferencesKey("toolpkg_hook_timeout_seconds")
 
-        // 虚拟屏幕相关设置的 Key
+        // 虚拟屏幕与 AI 控屏偏好设置的 Key
         private val KEY_VIRTUAL_DISPLAY_BITRATE_KBPS = intPreferencesKey("virtual_display_bitrate_kbps")
         private val KEY_ENABLE_NATIVE_SURFACE_MIRROR = booleanPreferencesKey("enable_native_surface_mirror")
         private val KEY_ENABLE_MULTI_WINDOW_AUTOMATION = booleanPreferencesKey("enable_multi_window_automation")
+        private val KEY_SCREEN_CONTROL_FINISH_BEHAVIOR = stringPreferencesKey("screen_control_finish_behavior")
+        private val KEY_SMALL_WINDOW_SIZE_PRESET = stringPreferencesKey("small_window_size_preset")
+        private val KEY_ENABLE_SMALL_WINDOW_AURA_GLOW = booleanPreferencesKey("enable_small_window_aura_glow")
+        private val KEY_SMALL_WINDOW_RECENT_APPS = stringPreferencesKey("small_window_recent_apps")
 
         // 工具折叠设置（多个只读工具 / 多个任意工具 / 全部工具）
         private val KEY_TOOL_COLLAPSE_MODE = stringPreferencesKey("tool_collapse_mode")
@@ -213,6 +217,34 @@ class DisplayPreferencesManager private constructor(private val context: Context
             preferences[KEY_ENABLE_MULTI_WINDOW_AUTOMATION] ?: false
         }
 
+    /** AI 控屏小窗任务完成后默认收尾策略（默认几秒后自动收起到顶栏，省电且可随时点开复用）。 */
+    val screenControlFinishBehavior: Flow<ScreenControlFinishBehavior> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            ScreenControlFinishBehavior.fromValue(preferences[KEY_SCREEN_CONTROL_FINISH_BEHAVIOR])
+        }
+
+    /** AI 控屏小窗默认尺寸预设（精巧 / 标准 / 大窗）。 */
+    val smallWindowSizePreset: Flow<SmallWindowSizePreset> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            SmallWindowSizePreset.fromValue(preferences[KEY_SMALL_WINDOW_SIZE_PRESET])
+        }
+
+    /** AI 执行小窗接管时是否显示画面内缘柔和流光动效（默认开启）。 */
+    val enableSmallWindowAuraGlow: Flow<Boolean> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            preferences[KEY_ENABLE_SMALL_WINDOW_AURA_GLOW] ?: true
+        }
+
+    /** 最近在小窗启动过的应用包名列表（用于启动器智能置顶）。 */
+    val smallWindowRecentApps: Flow<List<String>> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            preferences[KEY_SMALL_WINDOW_RECENT_APPS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: emptyList()
+        }
+
     val toolCollapseMode: Flow<ToolCollapseMode> =
         context.displayPreferencesDataStore.data.map { preferences ->
             ToolCollapseMode.fromValue(preferences[KEY_TOOL_COLLAPSE_MODE])
@@ -242,6 +274,10 @@ class DisplayPreferencesManager private constructor(private val context: Context
         virtualDisplayBitrateKbps: Int? = null,
         enableNativeSurfaceMirror: Boolean? = null,
         enableMultiWindowAutomation: Boolean? = null,
+        screenControlFinishBehavior: ScreenControlFinishBehavior? = null,
+        smallWindowSizePreset: SmallWindowSizePreset? = null,
+        enableSmallWindowAuraGlow: Boolean? = null,
+        smallWindowRecentApps: List<String>? = null,
         toolCollapseMode: ToolCollapseMode? = null
     ) {
         context.displayPreferencesDataStore.edit { preferences ->
@@ -281,6 +317,17 @@ class DisplayPreferencesManager private constructor(private val context: Context
             virtualDisplayBitrateKbps?.let { preferences[KEY_VIRTUAL_DISPLAY_BITRATE_KBPS] = it }
             enableNativeSurfaceMirror?.let { preferences[KEY_ENABLE_NATIVE_SURFACE_MIRROR] = it }
             enableMultiWindowAutomation?.let { preferences[KEY_ENABLE_MULTI_WINDOW_AUTOMATION] = it }
+            screenControlFinishBehavior?.let { preferences[KEY_SCREEN_CONTROL_FINISH_BEHAVIOR] = it.value }
+            smallWindowSizePreset?.let { preferences[KEY_SMALL_WINDOW_SIZE_PRESET] = it.value }
+            enableSmallWindowAuraGlow?.let { preferences[KEY_ENABLE_SMALL_WINDOW_AURA_GLOW] = it }
+            smallWindowRecentApps?.let { list ->
+                preferences[KEY_SMALL_WINDOW_RECENT_APPS] = list
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(12)
+                    .joinToString(",")
+            }
             toolCollapseMode?.let { preferences[KEY_TOOL_COLLAPSE_MODE] = it.value }
         }
     }
@@ -339,6 +386,44 @@ class DisplayPreferencesManager private constructor(private val context: Context
         }
     }
 
+    fun getScreenControlFinishBehavior(): ScreenControlFinishBehavior {
+        return runBlocking {
+            screenControlFinishBehavior.first()
+        }
+    }
+
+    fun getSmallWindowSizePreset(): SmallWindowSizePreset {
+        return runBlocking {
+            smallWindowSizePreset.first()
+        }
+    }
+
+    fun isSmallWindowAuraGlowEnabled(): Boolean {
+        return runBlocking {
+            enableSmallWindowAuraGlow.first()
+        }
+    }
+
+    fun getSmallWindowRecentApps(): List<String> {
+        return runBlocking {
+            smallWindowRecentApps.first()
+        }
+    }
+
+    suspend fun recordSmallWindowRecentApp(packageName: String) {
+        val cleaned = packageName.trim()
+        if (cleaned.isEmpty()) return
+        context.displayPreferencesDataStore.edit { preferences ->
+            val current = preferences[KEY_SMALL_WINDOW_RECENT_APPS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && it != cleaned }
+                ?: emptyList()
+            val updated = (listOf(cleaned) + current).take(12)
+            preferences[KEY_SMALL_WINDOW_RECENT_APPS] = updated.joinToString(",")
+        }
+    }
+
     /**
      * 重置所有显示设置为默认值
      */
@@ -364,7 +449,41 @@ class DisplayPreferencesManager private constructor(private val context: Context
             preferences.remove(KEY_VIRTUAL_DISPLAY_BITRATE_KBPS)
             preferences.remove(KEY_ENABLE_NATIVE_SURFACE_MIRROR)
             preferences.remove(KEY_ENABLE_MULTI_WINDOW_AUTOMATION)
+            preferences.remove(KEY_SCREEN_CONTROL_FINISH_BEHAVIOR)
+            preferences.remove(KEY_SMALL_WINDOW_SIZE_PRESET)
+            preferences.remove(KEY_ENABLE_SMALL_WINDOW_AURA_GLOW)
+            preferences.remove(KEY_SMALL_WINDOW_RECENT_APPS)
             preferences.remove(KEY_TOOL_COLLAPSE_MODE)
         }
+    }
+}
+
+enum class ScreenControlFinishBehavior(
+    val value: String,
+    val label: String,
+    val description: String,
+) {
+    AUTO_DOCK("auto_dock", "几秒后自动收起", "任务完成后 3 秒自动收起到顶栏管理，省电且随时可点开或续跑"),
+    KEEP_OPEN("keep_open", "保持悬浮待命", "任务完成后保持小窗展示，便于立即手动接管操作"),
+    AUTO_DESTROY("auto_destroy", "完成后自动销毁", "任务完成后短暂展示结果即自动销毁虚拟屏释放资源");
+
+    companion object {
+        fun fromValue(raw: String?): ScreenControlFinishBehavior =
+            entries.firstOrNull { it.value == raw } ?: AUTO_DOCK
+    }
+}
+
+enum class SmallWindowSizePreset(
+    val value: String,
+    val label: String,
+    val widthFraction: Float,
+) {
+    COMPACT("compact", "精巧", 0.50f),
+    STANDARD("standard", "标准", 0.60f),
+    LARGE("large", "大窗", 0.72f);
+
+    companion object {
+        fun fromValue(raw: String?): SmallWindowSizePreset =
+            entries.firstOrNull { it.value == raw } ?: STANDARD
     }
 }

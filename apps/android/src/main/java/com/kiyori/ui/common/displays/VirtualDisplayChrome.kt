@@ -1,54 +1,75 @@
 package com.kiyori.ui.common.displays
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,34 +77,122 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.agent.session.AutomationSessionSnapshot
 import com.kiyori.runtime.tools.agent.session.ControlState
+import com.kiyori.runtime.tools.agent.session.LaunchableAppEntry
+import com.kiyori.runtime.tools.agent.session.TaskState
+import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
 import com.kiyori.ui.components.KiyoriAlertDialog
+import kotlinx.coroutines.delay
 
 /**
- * 虚拟屏悬浮小窗外壳（MD3 精致 20dp 圆角卡片、1dp 克制语义描边、独立拖拽顶栏、双底角等比缩放手柄）：
- * - 彻底摒弃刺眼的全局七彩霓虹边框，改为沉稳克制的 1dp MD3 语义边框；
- * - 移回主屏采用二次确认弹窗，明确告知将停止当前虚拟屏自动化并交给用户接手；
- * - AI 控制态误触画面时在画面底部浮现简短胶囊提示“点击「接管」后可操作画面”。
+ * 悬浮层独立 Window 专用清透色板（与 Kiyori 主视觉保持一致，避免回退至原生 Material3 默认紫灰基线）。
  */
-@OptIn(ExperimentalLayoutApi::class)
+internal fun kiyoriOverlayColorScheme(darkTheme: Boolean): ColorScheme =
+    if (darkTheme) {
+        darkColorScheme(
+            primary = Color(0xFF90CAF9),
+            onPrimary = Color(0xFF0A2638),
+            primaryContainer = Color(0xFF0B5F94),
+            onPrimaryContainer = Color(0xFFD8ECFF),
+            secondary = Color(0xFFB9CBD4),
+            onSecondary = Color(0xFF20343D),
+            secondaryContainer = Color(0xFF374D57),
+            onSecondaryContainer = Color(0xFFE4EDF1),
+            background = Color(0xFF121212),
+            onBackground = Color(0xFFE8EAED),
+            surface = Color(0xFF121212),
+            onSurface = Color(0xFFE8EAED),
+            surfaceVariant = Color(0xFF303134),
+            onSurfaceVariant = Color(0xFFBDC1C6),
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = Color(0xFF0D0D0D),
+            surfaceContainerLow = Color(0xFF1A1A1A),
+            surfaceContainer = Color(0xFF202124),
+            surfaceContainerHigh = Color(0xFF282A2D),
+            surfaceContainerHighest = Color(0xFF303134),
+            outline = Color(0xFF9AA0A6),
+            outlineVariant = Color(0xFF3C4043),
+            error = Color(0xFFF2B8B5),
+            onError = Color(0xFF601410),
+            errorContainer = Color(0xFF8C1D18),
+            onErrorContainer = Color(0xFFF9DEDC),
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(0xFF256DB0),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFD8ECFF),
+            onPrimaryContainer = Color(0xFF12324A),
+            secondary = Color(0xFF536D79),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFE4EDF1),
+            onSecondaryContainer = Color(0xFF20343D),
+            background = Color(0xFFFFFFFF),
+            onBackground = Color(0xFF202124),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF202124),
+            surfaceVariant = Color(0xFFE8EAED),
+            onSurfaceVariant = Color(0xFF5F6368),
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFFFFFFF),
+            surfaceContainer = Color(0xFFF7F7F7),
+            surfaceContainerHigh = Color(0xFFF1F3F4),
+            surfaceContainerHighest = Color(0xFFE8EAED),
+            outline = Color(0xFF858B93),
+            outlineVariant = Color(0xFFDADCE0),
+            error = Color(0xFFB3261E),
+            onError = Color(0xFFFFFFFF),
+            errorContainer = Color(0xFFF9DEDC),
+            onErrorContainer = Color(0xFF410E0B),
+        )
+    }
+
+/**
+ * AI 控屏悬浮小窗外壳（融合系统自由小窗极简壳 + 画面内缘柔和流光 + 悬浮接管圆球）：
+ * - 极薄 28dp 一体化顶条（左：展开/收起极简图标，中：居中细胶囊拖拽条，右：× 关闭销毁），无分割线与笨重色块；
+ * - 彻底取消厚重底栏，将 92%+ 空间留给真实应用画面；
+ * - AI 执行中在画面内缘呈现柔和通透的呼吸流光与右上悬浮接管圆球，轻点圆球展开单行毛玻璃悬浮控制卡；
+ * - 待命态仅在底部贴一条极细手势短横条，轻点呼出单行悬浮快捷条（返回 / 换应用 / 移回主屏 / 收起），绝不折行拥挤；
+ * - 无运行应用时在窗口内直接展示清透的迷你应用启动器，彻底告别纯黑空框。
+ */
 @Composable
 fun VirtualDisplayFloatingWindowChrome(
     snapshot: AutomationSessionSnapshot?,
     appDisplayName: String,
+    currentPackageName: String?,
     displayId: Int,
     isExpanded: Boolean,
-    showBorderAccent: Boolean,
+    showAuraGlow: Boolean,
     blockedTouchHintVisible: Boolean,
+    autoDockRemainingSec: Int? = null,
+    autoDestroyPending: Boolean = false,
     standbyOutcomeSuccess: Boolean? = null,
     standbyOutcomeSummary: String? = null,
+    onKeyboardFocusChanged: (Boolean) -> Unit = {},
     onDragDelta: (dx: Float, dy: Float) -> Unit,
     onResizeDelta: (deltaWidthPx: Float, fromLeft: Boolean) -> Unit,
     onResizeEnd: () -> Unit,
@@ -91,6 +200,8 @@ fun VirtualDisplayFloatingWindowChrome(
     onToggleExpand: () -> Unit,
     onMoveToMainConfirmed: () -> Unit,
     onStopAndClose: () -> Unit,
+    onCancelAutoFinish: () -> Unit,
+    onLaunchAppInThisWindow: (packageName: String, appLabel: String, onDone: () -> Unit) -> Unit,
     onPause: () -> Unit,
     onResumeOrHandBack: () -> Unit,
     onTakeOver: () -> Unit,
@@ -101,288 +212,392 @@ fun VirtualDisplayFloatingWindowChrome(
     previewContent: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showMoveConfirm by remember { mutableStateOf(false) }
+    val isDark = isSystemInDarkTheme()
+    val reducedMotion = rememberKiyoriReducedMotion()
 
-    val borderColor = when {
-        snapshot?.controlState == ControlState.HUMAN -> colors.tertiary.copy(alpha = 0.72f)
-        showBorderAccent && snapshot?.controlState == ControlState.AI -> colors.primary.copy(alpha = 0.78f)
-        else -> colors.outlineVariant
+    var showMoveConfirm by remember { mutableStateOf(false) }
+    var aiHudExpanded by remember { mutableStateOf(false) }
+    var standbyDockOpen by remember { mutableStateOf(false) }
+    var manualAppPickerOpen by remember { mutableStateOf(false) }
+
+    val isAiActive = snapshot != null && snapshot.isActive
+    val isAiAutonomous = isAiActive && snapshot?.controlState == ControlState.AI
+    val isHumanTakeover = isAiActive && snapshot?.controlState == ControlState.HUMAN
+    val isBlankDisplay = !isAiActive && currentPackageName.isNullOrBlank()
+    val showAppPicker = isBlankDisplay || manualAppPickerOpen
+
+    // 当 AI 暂停 / 人工接管 / 打开补充输入 / 等待确认时自动展开悬浮控制 HUD；恢复自主执行时收回到精致圆球
+    LaunchedEffect(snapshot?.controlState, snapshot?.supplementDraftOpen, snapshot?.taskState, isAiActive) {
+        if (!isAiActive) {
+            aiHudExpanded = false
+        } else if (
+            snapshot?.supplementDraftOpen == true ||
+            snapshot?.controlState == ControlState.PAUSED ||
+            snapshot?.controlState == ControlState.HUMAN ||
+            snapshot?.taskState == TaskState.WAITING_USER
+        ) {
+            aiHudExpanded = true
+        }
     }
+
+    // 待命快捷浮层 5 秒无操作自动淡出，保持画面纯净
+    LaunchedEffect(standbyDockOpen) {
+        if (standbyDockOpen) {
+            delay(5_000L)
+            standbyDockOpen = false
+        }
+    }
+
+    val shellColor = if (isDark) Color(0xFF17191E) else Color(0xFFFFFFFF)
+    val topBarColor = if (isDark) Color(0xFF1E2128) else Color(0xFFF9FAFC)
+    val subtleIconTint = if (isDark) Color(0xFFB5BDCB) else Color(0xFF5F6672)
+    val pillAccent = when {
+        isHumanTakeover -> Color(0xFF10B981)
+        isAiActive -> Color(0xFF3B82F6)
+        else -> if (isDark) Color(0xFF565E6D) else Color(0xFFC5CBD6)
+    }
+    val shellBorder = when {
+        isHumanTakeover -> Color(0xFF10B981).copy(alpha = 0.55f)
+        isAiActive -> Color(0xFF3B82F6).copy(alpha = 0.40f)
+        else -> if (isDark) Color(0xFF2D313B) else Color(0xFFE3E7EE)
+    }
+
+    val windowShape = RoundedCornerShape(22.dp)
+    val contentBottomShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerHigh,
-        tonalElevation = 4.dp,
-        shadowElevation = 10.dp,
-        border = BorderStroke(if (showBorderAccent) 1.5.dp else 1.dp, borderColor),
+        shape = windowShape,
+        color = shellColor,
+        shadowElevation = 14.dp,
+        border = BorderStroke(if (isAiActive) 1.dp else 0.75.dp, shellBorder),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶部拖拽栏（类系统小窗的 36dp 极简顶栏 + 居中微胶囊拖拽条，释放更多纵向画面空间）
+            // 极薄 28dp 系统小窗风一体化顶条：左（展开/收起）、中（居中微胶囊拖拽条）、右（× 关闭销毁）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(36.dp)
+                    .height(28.dp)
+                    .background(topBarColor)
                     .pointerInput(Unit) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
                             onDragDelta(dragAmount.x, dragAmount.y)
                         }
-                    },
-            ) {
-                // 顶部居中微胶囊拖拽指示条
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 4.dp)
-                        .width(28.dp)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary.copy(alpha = 0.55f)),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 10.dp, end = 2.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Smartphone,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = appDisplayName.ifBlank { "小窗 #$displayId" },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (snapshot?.capabilities?.inspectTree == true) {
-                        Surface(
-                            shape = KiyoriUiShapes.pill,
-                            color = colors.secondaryContainer,
-                        ) {
-                            Text(
-                                text = "语义",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(2.dp))
                     }
-                    IconButton(
+                    .padding(horizontal = 6.dp),
+            ) {
+                // 左侧极简系统图标：展开/还原 + 收起到顶栏
+                Row(
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    TopChromeIconButton(
+                        icon = if (isExpanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                        contentDescription = if (isExpanded) "还原小窗" else "放大预览",
+                        tint = subtleIconTint,
+                        onClick = onToggleExpand,
+                    )
+                    TopChromeIconButton(
+                        icon = Icons.Filled.Remove,
+                        contentDescription = "收起到顶栏",
+                        tint = subtleIconTint,
                         onClick = onCollapseToDocked,
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Remove,
-                            contentDescription = "收起到顶栏管理",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                // 居中系统风细胶囊拖拽指示条
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (isAiActive) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(pillAccent),
                         )
                     }
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(30.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = "更多操作",
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(if (isExpanded) "还原小窗尺寸" else "放大预览") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (isExpanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggleExpand()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("移回主屏继续") },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.OpenInNew, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    showMoveConfirm = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("关闭并销毁小窗", color = colors.error) },
-                                leadingIcon = {
-                                    Icon(Icons.Filled.Close, contentDescription = null, tint = colors.error)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onStopAndClose()
-                                },
-                            )
-                        }
-                    }
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(pillAccent),
+                    )
                 }
+
+                // 右侧极简关闭销毁图标
+                TopChromeIconButton(
+                    icon = Icons.Filled.Close,
+                    contentDescription = "关闭并销毁小窗",
+                    tint = subtleIconTint,
+                    onClick = onStopAndClose,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
             }
 
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-
-            // 预览主体 + AI 控制态提示胶囊 + 双底角等比缩放手柄
+            // 92%+ 完整画面主体区域：内缘流光 + 悬浮接管圆球 + 底部微手势条 + 精致双角缩放手柄
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .clip(contentBottomShape),
             ) {
                 previewContent()
 
-                // AI 控制中用户触碰预览时的柔和提示胶囊
+                // 1. 无应用空白态或切换应用态：在窗口内叠清透迷你应用启动器，绝不显示漆黑死框
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = blockedTouchHintVisible,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                    visible = showAppPicker,
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(160)),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    InWindowMiniAppLauncher(
+                        hasRunningAppBehind = !currentPackageName.isNullOrBlank(),
+                        onDismiss = {
+                            manualAppPickerOpen = false
+                            onKeyboardFocusChanged(false)
+                        },
+                        onSearchFocusChanged = onKeyboardFocusChanged,
+                        onAppSelected = { pkg, label, done ->
+                            onLaunchAppInThisWindow(pkg, label) {
+                                manualAppPickerOpen = false
+                                onKeyboardFocusChanged(false)
+                                done()
+                            }
+                        },
+                    )
+                }
+
+                // 2. Operit 风格画面内缘柔和呼吸流光（AI 自主执行期间，零高度占用）
+                if (showAuraGlow && isAiAutonomous && !showAppPicker) {
+                    SmallWindowInnerAuraOverlay(
+                        reducedMotion = reducedMotion,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // 3. AI 执行中右上角悬浮圆形接管/状态球（借鉴 Operit 视频精髓）
+                if (isAiActive && snapshot != null && !showAppPicker) {
+                    FloatingAiControlOrb(
+                        snapshot = snapshot,
+                        hudExpanded = aiHudExpanded,
+                        onClick = { aiHudExpanded = !aiHudExpanded },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 10.dp, end = 10.dp),
+                    )
+                }
+
+                // 4. AI 悬浮半透明控制 HUD（展开在画面底部内层，绝不拉长窗口）
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isAiActive && snapshot != null && aiHudExpanded && !showAppPicker,
+                    enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+                    exit = fadeOut(tween(130)) + slideOutVertically(tween(150)) { it / 2 },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp, start = 12.dp, end = 12.dp),
+                        .padding(start = 10.dp, end = 10.dp, bottom = 12.dp),
                 ) {
-                    Surface(
-                        shape = KiyoriUiShapes.pill,
-                        color = colors.inverseSurface.copy(alpha = 0.9f),
-                    ) {
-                        Text(
-                            text = "AI 执行中，先点下方「接管」即可直接操作画面",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.inverseOnSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    if (snapshot != null) {
+                        FloatingAiGlassHud(
+                            snapshot = snapshot,
+                            onPause = onPause,
+                            onResumeOrHandBack = {
+                                onResumeOrHandBack()
+                                if (snapshot.controlState != ControlState.AI) {
+                                    aiHudExpanded = false
+                                }
+                            },
+                            onTakeOver = onTakeOver,
+                            onOpenSupplement = onOpenSupplement,
+                            onSubmitSupplement = onSubmitSupplement,
+                            onCancelSupplement = onCancelSupplement,
+                            onVirtualBack = onVirtualBack,
+                            onStop = onStopAndClose,
+                            onCollapseHud = { aiHudExpanded = false },
                         )
                     }
                 }
 
-                // 左下角等比缩放手柄
-                CornerResizeHandle(
-                    fromLeft = true,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.55f),
-                    onDelta = { dx -> onResizeDelta(-dx, true) },
-                    onEnd = onResizeEnd,
-                    modifier = Modifier.align(Alignment.BottomStart),
-                )
-
-                // 右下角等比缩放手柄
-                CornerResizeHandle(
-                    fromLeft = false,
-                    color = colors.onSurfaceVariant.copy(alpha = 0.55f),
-                    onDelta = { dx -> onResizeDelta(dx, false) },
-                    onEnd = onResizeEnd,
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                )
-            }
-
-            // 底部控制栏：AI 活跃时显示执行控制栏；任务结束/待命时平滑切换为「待命结果收尾栏」，绝不突然消失或裸留无底栏窗口
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-            if (snapshot != null && snapshot.isActive) {
-                AutomationControlBar(
-                    snapshot = snapshot,
-                    onPause = onPause,
-                    onResumeOrHandBack = onResumeOrHandBack,
-                    onTakeOver = onTakeOver,
-                    onOpenSupplement = onOpenSupplement,
-                    onSubmitSupplement = onSubmitSupplement,
-                    onCancelSupplement = onCancelSupplement,
-                    onStop = onStopAndClose,
-                    compact = !isExpanded,
-                    showVirtualBack = true,
-                    onVirtualBack = onVirtualBack,
-                )
-            } else {
-                Column(
+                // 5. AI 执行误触提示微胶囊
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = blockedTouchHintVisible && isAiAutonomous && !aiHudExpanded,
+                    enter = fadeIn(tween(140)),
+                    exit = fadeOut(tween(160)),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = Color(0xDC181B22),
                     ) {
-                        Icon(
-                            imageVector = if (standbyOutcomeSuccess == true) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
-                            contentDescription = null,
-                            tint = if (standbyOutcomeSuccess == true) colors.primary else colors.tertiary,
-                            modifier = Modifier.size(15.dp),
-                        )
                         Text(
-                            text = when {
-                                standbyOutcomeSuccess == true -> "已完成 · 可直接触摸小窗"
-                                !standbyOutcomeSummary.isNullOrBlank() -> standbyOutcomeSummary
-                                else -> "待命中 · 可直接触摸操作"
-                            },
+                            text = "AI 执行中 · 点击右上圆球可随时接管",
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                }
+
+                // 6. 任务完成后默认几秒自动收起 / 销毁倒计时轻量提示条（可一键「保持」取消收起）
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isAiActive && autoDockRemainingSec != null && !showAppPicker && !standbyDockOpen,
+                    enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 2 },
+                    exit = fadeOut(tween(140)) + slideOutVertically(tween(150)) { it / 2 },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                ) {
+                    val rem = autoDockRemainingSec ?: 0
+                    val actionWord = if (autoDestroyPending) "销毁" else "收起"
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = Color(0xE0181C24),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+                        shadowElevation = 6.dp,
                     ) {
-                        IconButton(
-                            onClick = onVirtualBack,
-                            modifier = Modifier.size(34.dp),
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "虚拟屏返回",
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(17.dp),
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = if (standbyOutcomeSuccess == false) Color(0xFFF59E0B) else Color(0xFF34D399),
+                                modifier = Modifier.size(14.dp),
                             )
-                        }
-                        FilledTonalButton(
-                            onClick = { showMoveConfirm = true },
-                            shape = KiyoriUiShapes.control,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            modifier = Modifier.heightIn(min = 34.dp),
-                        ) {
-                            Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("移回主屏", style = MaterialTheme.typography.labelSmall)
-                        }
-                        FilledTonalButton(
-                            onClick = onStopAndClose,
-                            shape = KiyoriUiShapes.control,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.errorContainer,
-                                contentColor = colors.onErrorContainer,
-                            ),
-                            modifier = Modifier.heightIn(min = 34.dp),
-                        ) {
-                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("关闭销毁", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                text = "${if (standbyOutcomeSuccess == false) "已结束" else "已完成"} · ${rem}s后$actionWord",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Surface(
+                                onClick = onCancelAutoFinish,
+                                shape = KiyoriUiShapes.pill,
+                                color = Color.White.copy(alpha = 0.18f),
+                            ) {
+                                Text(
+                                    text = "保持",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
                         }
                     }
+                }
+
+                // 7. 待命/人工态悬浮单行快捷浮层（轻点底部手势条呼出，单行 4 按钮绝不折行）
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !isAiActive && standbyDockOpen && !showAppPicker,
+                    enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.94f),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.94f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 10.dp, vertical = 18.dp),
+                ) {
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = Color(0xE6181C24),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+                        shadowElevation = 8.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            FloatingDockAction(
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                label = "返回",
+                                onClick = {
+                                    onCancelAutoFinish()
+                                    onVirtualBack()
+                                },
+                            )
+                            FloatingDockAction(
+                                icon = Icons.Filled.Apps,
+                                label = "换应用",
+                                onClick = {
+                                    onCancelAutoFinish()
+                                    standbyDockOpen = false
+                                    manualAppPickerOpen = true
+                                },
+                            )
+                            FloatingDockAction(
+                                icon = Icons.Filled.OpenInNew,
+                                label = "主屏",
+                                onClick = {
+                                    onCancelAutoFinish()
+                                    standbyDockOpen = false
+                                    showMoveConfirm = true
+                                },
+                            )
+                            FloatingDockAction(
+                                icon = Icons.Filled.Remove,
+                                label = "收起",
+                                onClick = {
+                                    standbyDockOpen = false
+                                    onCollapseToDocked()
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // 8. 底部极细系统手势横条（待命态轻点呼出快捷条，平时完全不占视线）
+                if (!isAiActive && !showAppPicker && autoDockRemainingSec == null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .width(88.dp)
+                            .height(22.dp)
+                            .clickable {
+                                onCancelAutoFinish()
+                                standbyDockOpen = !standbyDockOpen
+                            },
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = 5.dp)
+                                .width(42.dp)
+                                .height(3.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (standbyDockOpen) colors.primary.copy(alpha = 0.85f)
+                                    else Color.Black.copy(alpha = 0.28f),
+                                ),
+                        )
+                    }
+                }
+
+                // 9. 双底角精致圆点缩放手柄（Operit 风格，拖动等比缩放，拉太小自动收起）
+                if (!showAppPicker) {
+                    SleekCornerResizeOrb(
+                        fromLeft = true,
+                        onDelta = { dx -> onResizeDelta(-dx, true) },
+                        onEnd = onResizeEnd,
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                    SleekCornerResizeOrb(
+                        fromLeft = false,
+                        onDelta = { dx -> onResizeDelta(dx, false) },
+                        onEnd = onResizeEnd,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
                 }
             }
         }
@@ -393,7 +608,7 @@ fun VirtualDisplayFloatingWindowChrome(
             onDismissRequest = { showMoveConfirm = false },
             title = { Text("将应用移回主屏？") },
             text = {
-                Text("移动后当前虚拟屏自动化将立即停止，应用会切到你的手机主屏由你继续操作。已经执行过的步骤不会撤销。")
+                Text("移动后小窗将关闭，应用会切到你的手机主屏继续使用。已执行过的操作不会撤销。")
             },
             confirmButton = {
                 TextButton(
@@ -415,9 +630,639 @@ fun VirtualDisplayFloatingWindowChrome(
 }
 
 @Composable
-private fun CornerResizeHandle(
+private fun TopChromeIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+/**
+ * Operit 风格画面内缘柔和流动微光（无遮挡、零布局占用）：
+ * 用多层低透明度羽化描边叠加旋转渐变，形成高级柔和的玻璃内缘光晕。
+ */
+@Composable
+private fun SmallWindowInnerAuraOverlay(
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val angle = if (reducedMotion) {
+        35f
+    } else {
+        val transition = rememberInfiniteTransition(label = "small_window_aura")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "aura_angle",
+        ).value
+    }
+
+    val auraColors = remember {
+        listOf(
+            Color(0xFF38BDF8), // 冰青
+            Color(0xFF6366F1), // 靛蓝
+            Color(0xFFC084FC), // 柔紫
+            Color(0xFFF472B6), // 柔粉
+            Color(0xFF34D399), // 薄荷青
+            Color(0xFF38BDF8),
+        )
+    }
+
+    Canvas(modifier = modifier) {
+        val radius = CornerRadius(22.dp.toPx(), 22.dp.toPx())
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val layers = listOf(
+            12.dp.toPx() to 0.10f,
+            7.dp.toPx() to 0.18f,
+            3.5.dp.toPx() to 0.34f,
+            1.6.dp.toPx() to 0.68f,
+        )
+        rotate(degrees = angle, pivot = center) {
+            val brush = Brush.sweepGradient(colors = auraColors, center = center)
+            for ((strokeWidth, alpha) in layers) {
+                val inset = strokeWidth / 2f
+                drawRoundRect(
+                    brush = brush,
+                    topLeft = Offset(inset, inset),
+                    size = Size(
+                        (size.width - strokeWidth).coerceAtLeast(1f),
+                        (size.height - strokeWidth).coerceAtLeast(1f),
+                    ),
+                    cornerRadius = radius,
+                    style = Stroke(width = strokeWidth),
+                    alpha = alpha,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 右上角悬浮圆形 AI 接管/控制球（带环形步数进度与轻点展开控制 HUD）。
+ */
+@Composable
+private fun FloatingAiControlOrb(
+    snapshot: AutomationSessionSnapshot,
+    hudExpanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val progress = if (snapshot.maxSteps > 0) {
+        (snapshot.executedSteps.toFloat() / snapshot.maxSteps.toFloat()).coerceIn(0.08f, 1f)
+    } else {
+        0.15f
+    }
+    val ringColor = when {
+        snapshot.taskState == TaskState.WAITING_USER -> Color(0xFFF87171)
+        snapshot.controlState == ControlState.HUMAN -> Color(0xFF34D399)
+        snapshot.controlState == ControlState.PAUSED -> Color(0xFFFBBF24)
+        else -> Color(0xFF60A5FA)
+    }
+    val centerIcon = when {
+        hudExpanded -> Icons.Filled.Close
+        snapshot.controlState == ControlState.HUMAN -> Icons.Filled.SmartToy
+        snapshot.controlState == ControlState.PAUSED -> Icons.Filled.PlayArrow
+        else -> Icons.Filled.TouchApp
+    }
+
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color(0xD91A1E28))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 2.4.dp.toPx()
+            val inset = stroke / 2f + 1.dp.toPx()
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            drawArc(
+                color = Color.White.copy(alpha = 0.16f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = ringColor,
+                startAngle = -90f,
+                sweepAngle = 360f * progress,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+        Icon(
+            imageVector = centerIcon,
+            contentDescription = "展开 AI 控制",
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/**
+ * AI 执行中悬浮在画面内层的半透明紧凑控制卡片（零拉长窗口高度）。
+ */
+@Composable
+private fun FloatingAiGlassHud(
+    snapshot: AutomationSessionSnapshot,
+    onPause: () -> Unit,
+    onResumeOrHandBack: () -> Unit,
+    onTakeOver: () -> Unit,
+    onOpenSupplement: () -> Unit,
+    onSubmitSupplement: (String) -> Unit,
+    onCancelSupplement: () -> Unit,
+    onVirtualBack: () -> Unit,
+    onStop: () -> Unit,
+    onCollapseHud: () -> Unit,
+) {
+    var supplementText by remember(snapshot.runId) { mutableStateOf("") }
+    val statusColor = when {
+        snapshot.taskState == TaskState.WAITING_USER -> Color(0xFFF87171)
+        snapshot.controlState == ControlState.HUMAN -> Color(0xFF34D399)
+        snapshot.controlState == ControlState.PAUSED -> Color(0xFFFBBF24)
+        else -> Color(0xFF60A5FA)
+    }
+    val statusLabel = when {
+        snapshot.taskState == TaskState.WAITING_USER -> "需确认"
+        snapshot.controlState == ControlState.HUMAN -> "接管中"
+        snapshot.controlState == ControlState.PAUSED -> "已暂停"
+        else -> "AI"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xE8161A22),
+        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+        shadowElevation = 10.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            // 第一行：极简状态与进度
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(statusColor),
+                )
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusColor,
+                    maxLines = 1,
+                )
+                Text(
+                    text = snapshot.currentStatusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.90f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${snapshot.executedSteps}/${snapshot.maxSteps}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.65f),
+                    maxLines = 1,
+                )
+            }
+
+            // 补充指令轻量输入框
+            AnimatedVisibility(visible = snapshot.supplementDraftOpen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (supplementText.isEmpty()) {
+                            Text(
+                                text = "输入补充要求…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.45f),
+                            )
+                        }
+                        BasicTextField(
+                            value = supplementText,
+                            onValueChange = { supplementText = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 12.sp,
+                            ),
+                            cursorBrush = SolidColor(Color(0xFF60A5FA)),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    val t = supplementText.trim()
+                                    if (t.isNotEmpty()) {
+                                        onSubmitSupplement(t)
+                                        supplementText = ""
+                                    }
+                                },
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(if (supplementText.isNotBlank()) Color(0xFF3B82F6) else Color.White.copy(alpha = 0.12f))
+                            .clickable(enabled = supplementText.isNotBlank()) {
+                                val t = supplementText.trim()
+                                if (t.isNotEmpty()) {
+                                    onSubmitSupplement(t)
+                                    supplementText = ""
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = "发送补充",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+
+            // 单行等宽紧凑操作条（永不折行）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (snapshot.controlState == ControlState.AI) {
+                    HudCompactButton(
+                        icon = Icons.Filled.Pause,
+                        label = "暂停",
+                        onClick = onPause,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (snapshot.controlState == ControlState.PAUSED) {
+                    HudCompactButton(
+                        icon = Icons.Filled.PlayArrow,
+                        label = "继续",
+                        tint = Color(0xFF60A5FA),
+                        onClick = onResumeOrHandBack,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (snapshot.controlState == ControlState.HUMAN) {
+                    HudCompactButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        label = "返回",
+                        onClick = onVirtualBack,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                if (snapshot.controlState == ControlState.HUMAN) {
+                    HudCompactButton(
+                        icon = Icons.Filled.SmartToy,
+                        label = "交还",
+                        tint = Color(0xFF34D399),
+                        onClick = onResumeOrHandBack,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    HudCompactButton(
+                        icon = Icons.Filled.PanTool,
+                        label = "接管",
+                        onClick = onTakeOver,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                HudCompactButton(
+                    icon = Icons.Filled.EditNote,
+                    label = "补充",
+                    tint = if (snapshot.supplementDraftOpen) Color(0xFF60A5FA) else Color.White,
+                    onClick = {
+                        if (snapshot.supplementDraftOpen) onCancelSupplement() else onOpenSupplement()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+
+                HudCompactButton(
+                    icon = Icons.Filled.Stop,
+                    label = "急停",
+                    tint = Color(0xFFFCA5A5),
+                    containerColor = Color(0x45EF4444),
+                    onClick = {
+                        onCollapseHud()
+                        onStop()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudCompactButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+    containerColor: Color = Color.White.copy(alpha = 0.11f),
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        modifier = modifier.height(32.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(13.dp),
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = tint,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingDockAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(KiyoriUiShapes.pill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 窗口内嵌迷你应用启动器（彻底替代漆黑空框，也供「换应用」使用）。
+ */
+@Composable
+private fun InWindowMiniAppLauncher(
+    hasRunningAppBehind: Boolean,
+    onDismiss: () -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit,
+    onAppSelected: (packageName: String, appLabel: String, onDone: () -> Unit) -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val isDark = isSystemInDarkTheme()
+    var apps by remember { mutableStateOf<List<LaunchableAppEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var launchingPkg by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        apps = VirtualDisplayAppCatalog.loadLaunchableApps(context)
+        loading = false
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onSearchFocusChanged(false) }
+    }
+
+    val filtered = remember(apps, query) {
+        VirtualDisplayAppCatalog.filterApps(apps, query).take(36)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isDark) Color(0xFF14171D) else Color(0xFFFAFBFD))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (hasRunningAppBehind) "切换小窗应用" else "在小窗打开应用",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onSurface,
+            )
+            if (hasRunningAppBehind) {
+                Text(
+                    text = "返回画面",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(KiyoriUiShapes.pill)
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+
+        // 紧凑搜索框
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceContainerHigh)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "搜索应用…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant.copy(alpha = 0.7f),
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = colors.onSurface, fontSize = 12.sp),
+                    cursorBrush = SolidColor(colors.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { onSearchFocusChanged(it.isFocused) },
+                )
+            }
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "清空搜索",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clickable { query = "" },
+                )
+            }
+        }
+
+        if (loading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(filtered, key = { it.packageName }) { app ->
+                    val iconBmp = remember(app.packageName) {
+                        VirtualDisplayAppCatalog.loadAppIconBitmap(context, app.packageName, 84)
+                    }
+                    val isLaunching = launchingPkg == app.packageName
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = launchingPkg == null) {
+                                launchingPkg = app.packageName
+                                onAppSelected(app.packageName, app.label) {
+                                    launchingPkg = null
+                                }
+                            }
+                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(colors.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isLaunching) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else if (iconBmp != null) {
+                                Image(
+                                    bitmap = iconBmp,
+                                    contentDescription = app.label,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Apps,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = app.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 精致圆角缩放手柄（借鉴 Operit 双底角小圆点缩放手柄，拖动顺滑不突兀）。
+ */
+@Composable
+private fun SleekCornerResizeOrb(
     fromLeft: Boolean,
-    color: androidx.compose.ui.graphics.Color,
     onDelta: (Float) -> Unit,
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
@@ -433,21 +1278,29 @@ private fun CornerResizeHandle(
                     change.consume()
                     onDelta(dragAmount.x)
                 }
-            },
+            }
+            .padding(5.dp),
         contentAlignment = if (fromLeft) Alignment.BottomStart else Alignment.BottomEnd,
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
-                .size(16.dp)
-                .padding(3.dp),
+                .size(15.dp)
+                .clip(CircleShape)
+                .background(Color(0x99161A22)),
+            contentAlignment = Alignment.Center,
         ) {
-            val stroke = 2.dp.toPx()
-            if (fromLeft) {
-                drawLine(color, Offset(0f, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
-                drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), stroke, StrokeCap.Round)
-            } else {
-                drawLine(color, Offset(size.width, 0f), Offset(size.width, size.height), stroke, StrokeCap.Round)
-                drawLine(color, Offset(0f, size.height), Offset(size.width, size.height), stroke, StrokeCap.Round)
+            Canvas(modifier = Modifier.size(8.dp)) {
+                val stroke = 1.4.dp.toPx()
+                val c = Color.White.copy(alpha = 0.88f)
+                if (fromLeft) {
+                    drawLine(c, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
+                    drawLine(c, Offset(0f, size.height * 0.45f), Offset(0f, size.height), stroke, StrokeCap.Round)
+                    drawLine(c, Offset(0f, size.height), Offset(size.width * 0.55f, size.height), stroke, StrokeCap.Round)
+                } else {
+                    drawLine(c, Offset(0f, 0f), Offset(size.width, size.height), stroke, StrokeCap.Round)
+                    drawLine(c, Offset(size.width, size.height * 0.45f), Offset(size.width, size.height), stroke, StrokeCap.Round)
+                    drawLine(c, Offset(size.width * 0.45f, size.height), Offset(size.width, size.height), stroke, StrokeCap.Round)
+                }
             }
         }
     }
@@ -455,7 +1308,7 @@ private fun CornerResizeHandle(
 
 /**
  * 边缘吸附收起胶囊（PreviewState.DOCKED）：
- * 处于收起态时不挂载任何预览 Surface，Shower V2 编码器自动停流（0% 编码耗电）。
+ * 处于收起态时不挂载任何预览 Surface，底层编码器自动停流（0% 编码耗电）。
  */
 @Composable
 fun VirtualDisplayDockedPill(
@@ -467,8 +1320,8 @@ fun VirtualDisplayDockedPill(
 ) {
     val colors = MaterialTheme.colorScheme
     val dotColor = when {
-        snapshot?.controlState == ControlState.HUMAN -> colors.tertiary
-        snapshot?.controlState == ControlState.PAUSED -> colors.secondary
+        snapshot?.controlState == ControlState.HUMAN -> Color(0xFF10B981)
+        snapshot?.controlState == ControlState.PAUSED -> Color(0xFFF59E0B)
         else -> colors.primary
     }
 
@@ -482,13 +1335,12 @@ fun VirtualDisplayDockedPill(
             }
             .clickable(onClick = onExpand),
         shape = KiyoriUiShapes.pill,
-        color = colors.surfaceContainerHigh,
-        tonalElevation = 6.dp,
+        color = colors.surfaceContainerLowest,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        border = BorderStroke(0.8.dp, colors.outlineVariant),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -500,7 +1352,7 @@ fun VirtualDisplayDockedPill(
             )
             Column {
                 Text(
-                    text = appDisplayName.ifBlank { "虚拟屏" },
+                    text = appDisplayName.ifBlank { "小窗" },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,

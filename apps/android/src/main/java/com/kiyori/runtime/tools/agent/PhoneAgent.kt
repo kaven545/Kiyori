@@ -839,7 +839,7 @@ class PhoneAgent(
             }
 
             // 清理与业务结果解耦：清理失败只记录在 cleanupState，绝不覆写已核验成功的业务终态
-            // 小窗接管默认保留待命结果栏（ClosePolicy.KEEP_DISPLAY_IF_DRAFT），用户可查看/移回主屏/收起/销毁，闲置 5 分钟自动回收
+            // 小窗接管默认按用户偏好在完成后几秒自动收起到顶栏管理（省电且随时可点开或续跑）
             val cleanupPolicy = if (cleanupOnFinish) ClosePolicy.RELEASE_DISPLAY else ClosePolicy.KEEP_DISPLAY_IF_DRAFT
             if (requiresVirtualScreen) {
                 if (cleanupOnFinish) {
@@ -847,7 +847,8 @@ class PhoneAgent(
                 } else {
                     val finishSummary = lastVerifiedFact?.takeIf { it.isNotBlank() }
                         ?: if (completionVerified) "已核验完成" else (lastReasonCode ?: "任务已结束")
-                    VirtualDisplayRegistry.markRunFinished(
+                    VirtualDisplayRegistry.onVirtualTaskFinished(
+                        context = context,
                         agentId = agentId,
                         runId = runId,
                         success = completionVerified,
