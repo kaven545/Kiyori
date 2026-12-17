@@ -10,6 +10,7 @@ import com.ai.assistance.shower.IShowerService
 import com.ai.assistance.shower.IShowerSessionV2
 import com.ai.assistance.shower.IShowerVideoSink
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -165,11 +166,25 @@ class ShowerSessionV2Client {
     var capabilitiesBitmask: Long = 0L
         private set
 
+    private val previewEpochSeq = AtomicLong(0L)
+    private val knownControlEpoch = AtomicLong(1L)
+
     private val binaryLock = Any()
     private val earlyFrames = ArrayDeque<ByteArray>()
 
     @Volatile
     private var binaryHandler: ((ByteArray) -> Unit)? = null
+    @Volatile
+    private var binaryHandlerOwner: Any? = null
+
+    /** 为同一存活虚拟屏会话分配全应用唯一单调递增的预览代次，消除平板内嵌与悬浮小窗切换时的低代次拒接。 */
+    fun nextPreviewEpoch(): Long = previewEpochSeq.incrementAndGet()
+
+    val lastKnownControlEpoch: Long
+        get() = knownControlEpoch.get()
+
+    fun syncControlEpochAtLeast(minEpoch: Long): Long =
+        knownControlEpoch.updateAndGet { cur -> maxOf(cur, minEpoch.coerceAtLeast(1L)) }
 
     private val videoSink = object : IShowerVideoSink.Stub() {
         override fun onVideoFrame(data: ByteArray) {
@@ -192,9 +207,18 @@ class ShowerSessionV2Client {
     }
 
     fun setBinaryHandler(handler: ((ByteArray) -> Unit)?) {
+        setBinaryHandler(owner = null, handler = handler)
+    }
+
+    /** 绑定带所有者的视频帧回调；传 handler = null 且指定 owner 时，仅当当前回调仍属于该 owner 才清除，防止旧视图解绑覆盖新视图。 */
+    fun setBinaryHandler(owner: Any?, handler: ((ByteArray) -> Unit)?) {
         val replay: List<ByteArray>
         synchronized(binaryLock) {
+            if (handler == null && owner != null && binaryHandlerOwner !== owner) {
+                return
+            }
             binaryHandler = handler
+            binaryHandlerOwner = if (handler != null) owner else null
             replay = if (handler != null && earlyFrames.isNotEmpty()) {
                 val list = earlyFrames.toList()
                 earlyFrames.clear()
@@ -366,12 +390,18 @@ class ShowerSessionV2Client {
         val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return@withContext null
         val bw = json.optJSONObject("boundWindow")
         val capturedAt = json.optLong("capturedAtUptimeMs", 0L)
+        val ok = json.optBoolean("ok", false)
+        val observedW = json.optInt("displayWidth", displaySize?.first ?: 0)
+        val observedH = json.optInt("displayHeight", displaySize?.second ?: 0)
+        if (ok && observedW > 0 && observedH > 0) {
+            displaySize = observedW to observedH
+        }
         ShowerV2ObservePayload(
-            ok = json.optBoolean("ok", false),
+            ok = ok,
             snapshotId = json.optString("snapshotId", ""),
             displayId = json.optInt("displayId", displayId ?: -1),
-            displayWidth = json.optInt("displayWidth", displaySize?.first ?: 0),
-            displayHeight = json.optInt("displayHeight", displaySize?.second ?: 0),
+            displayWidth = observedW,
+            displayHeight = observedH,
             rotation = json.optInt("rotation", 0),
             geometryRevision = json.optLong("geometryRevision", 1L),
             capturedAtUptimeMs = capturedAt,
@@ -425,12 +455,30 @@ class ShowerSessionV2Client {
         val session = handshake?.session ?: return@withContext null
         val handle = sessionHandle ?: return@withContext null
         try {
-            JSONObject(session.revoke(handle, newControlEpoch))
+            val json = JSONObject(session.revoke(handle, newControlEpoch))
+            val bumped = json.optLong("revokedEpoch", -1L)
+            if (bumped > 0L) {
+                syncControlEpochAtLeast(bumped)
+            }
+            json
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * 显式控制权交接：向服务端申请高于已知代次的新单调控制代次，使所有旧任务在途/延迟动作失效，
+     * 并返回服务端权威确认的新代次供新任务或单步短租约使用。
+     */
+    suspend fun handoverControlEpoch(minEpoch: Long = 1L): Long? {
+        val targetEpoch = maxOf(minEpoch.coerceAtLeast(1L), knownControlEpoch.get() + 1L)
+        val res = revoke(targetEpoch) ?: return null
+        val confirmed = res.optLong("revokedEpoch", -1L)
+        if (confirmed <= 0L) return null
+        syncControlEpochAtLeast(confirmed)
+        return confirmed
     }
 
     suspend fun attachH264Preview(previewEpoch: Long): Boolean = withContext(Dispatchers.IO) {
@@ -497,11 +545,13 @@ class ShowerSessionV2Client {
     }
 
     suspend fun injectBackKey(): Boolean = withContext(Dispatchers.IO) {
+        val epoch = handoverControlEpoch() ?: return@withContext false
         val ticket = JSONObject().apply {
             put("requestId", "human_back_${System.nanoTime()}")
             put("ownerKey", boundOwnerKey)
             put("serverEpoch", serverEpoch)
-            put("controlEpoch", Long.MAX_VALUE / 2)
+            put("controlEpoch", epoch)
+            displayId?.takeIf { it > 0 }?.let { put("expectedDisplayId", it) }
             put("deadlineUptimeMs", android.os.SystemClock.uptimeMillis() + 3_000L)
         }
         val action = JSONObject().apply {
@@ -521,6 +571,7 @@ class ShowerSessionV2Client {
         displaySize = null
         synchronized(binaryLock) {
             binaryHandler = null
+            binaryHandlerOwner = null
             earlyFrames.clear()
         }
         if (session == null || handle.isNullOrBlank()) return@withContext true

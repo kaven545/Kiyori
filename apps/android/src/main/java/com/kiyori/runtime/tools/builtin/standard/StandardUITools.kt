@@ -663,29 +663,41 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 else -> "可查看执行步骤详情，或调整指令后再试。"
             }
             val safeIntent = SafeAutomationEvent.redactSensitiveText(intent, 140)
-            val safeConclusion = SafeAutomationEvent.redactSensitiveText(finalMessage, 240)
+            val safeConclusion = SafeAutomationEvent.redactSensitiveText(finalMessage, 360)
             val safeFact = agent.lastVerifiedFact?.let { SafeAutomationEvent.redactSensitiveText(it, 240) }
+            val safeRecentTrace = agent.recentDiagnosticTrace(8).takeIf { it.isNotBlank() }?.let {
+                SafeAutomationEvent.redactSensitiveText(it, 320)
+            }
             val resolvedTargetLabel = agent.lastObservedPackage ?: targetApp
 
             val v2Summary = AutomationV2Summary(
                 runId = runId,
                 status = outcome.wireValue,
                 screen = screenLabel,
-                effect = if (agent.stepCount > 0) "executed" else "none",
+                effect = if (agent.executedActionCount > 0) "executed" else "none",
                 lastVerifiedFact = safeFact,
                 reasonCode = agent.lastReasonCode,
                 nextAction = nextActionHint,
                 cleanup = agent.lastCleanupState.wireValue,
                 targetApp = resolvedTargetLabel,
-                stepsExecuted = agent.stepCount,
+                stepsExecuted = agent.executedActionCount,
                 maxSteps = agentConfig.maxSteps,
             )
 
-            // B06 根治：仅回传精简、脱敏的受控结构化摘要，绝不把 12 轮原始 LLM <think>/页面文本灌回主聊天上下文
-            val executionMessage = v2Summary.toCompactPromptText(
-                intentSummary = safeIntent,
-                conclusion = safeConclusion,
-            )
+            // B06 根治：仅回传精简、脱敏的受控结构化摘要，绝不把 12 轮原始 LLM <think>/页面文本灌回主聊天上下文；
+            // 失败/循环停止时附带最近脱敏轨迹以保障排障可观测性
+            val executionMessage = buildString {
+                append(
+                    v2Summary.toCompactPromptText(
+                        intentSummary = safeIntent,
+                        conclusion = safeConclusion,
+                    ),
+                )
+                if (!success && !safeRecentTrace.isNullOrBlank()) {
+                    appendLine()
+                    append("最近轨迹：").append(safeRecentTrace)
+                }
+            }
             val v2Map = buildMap<String, String> {
                 put("runId", v2Summary.runId)
                 put("status", v2Summary.status)
@@ -700,6 +712,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 v2Summary.lastVerifiedFact?.takeIf { it.isNotBlank() }?.let { put("lastVerifiedFact", it) }
                 v2Summary.reasonCode?.takeIf { it.isNotBlank() }?.let { put("reasonCode", it) }
                 v2Summary.nextAction?.takeIf { it.isNotBlank() }?.let { put("nextAction", it) }
+                if (!success && !safeRecentTrace.isNullOrBlank()) {
+                    put("recentTrace", safeRecentTrace)
+                }
             }
 
             val resultData = AutomationExecutionResult(

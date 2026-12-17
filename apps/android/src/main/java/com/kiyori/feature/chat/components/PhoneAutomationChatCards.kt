@@ -29,10 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -65,11 +67,13 @@ import com.kiyori.runtime.tools.agent.session.AutomationSessionSnapshot
 import com.kiyori.runtime.tools.agent.session.ClosePolicy
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import com.kiyori.runtime.tools.agent.session.PreviewState
+import com.kiyori.runtime.tools.agent.session.ReceiptStatus
 import com.kiyori.runtime.tools.agent.session.StopReason
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import com.kiyori.ui.common.displays.AutomationControlBar
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
 import com.kiyori.ui.common.displays.VirtualDisplayPreviewHost
+import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -98,30 +102,77 @@ fun PhoneAutomationChatHeaderSection(
     }
 
     var inspectedStepsRunId by remember { mutableStateOf<String?>(null) }
+    var selectedActiveRunId by remember(currentChatId) { mutableStateOf<String?>(null) }
+    val selectedActive = remember(currentActive, selectedActiveRunId) {
+        currentActive.firstOrNull { it.runId == selectedActiveRunId } ?: currentActive.firstOrNull()
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         AnimatedVisibility(
-            visible = currentActive.isNotEmpty(),
+            visible = selectedActive != null,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            val active = currentActive.firstOrNull()
+            val active = selectedActive
             if (active != null) {
-                if (active.isHostedDisplay) {
-                    SmallWindowTakeoverChatCard(
-                        snapshot = active,
-                        onInspectSteps = { inspectedStepsRunId = active.runId },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                } else {
-                    PrimaryScreenTakeoverChatCard(
-                        snapshot = active,
-                        onInspectSteps = { inspectedStepsRunId = active.runId },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (active.isHostedDisplay) {
+                        SmallWindowTakeoverChatCard(
+                            snapshot = active,
+                            onInspectSteps = { inspectedStepsRunId = active.runId },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    } else {
+                        PrimaryScreenTakeoverChatCard(
+                            snapshot = active,
+                            onInspectSteps = { inspectedStepsRunId = active.runId },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+                    // 同对话存在多个活跃控屏任务时提供显式切换条，避免其余任务被隐藏
+                    if (currentActive.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "另有 ${currentActive.size - 1} 项：",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            currentActive.forEach { item ->
+                                val isCurrent = item.runId == active.runId
+                                Surface(
+                                    onClick = { selectedActiveRunId = item.runId },
+                                    shape = KiyoriUiShapes.pill,
+                                    color = if (isCurrent) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                ) {
+                                    Text(
+                                        text = item.targetAppLabel?.takeIf { it.isNotBlank() } ?: if (item.isHostedDisplay) "小窗" else "主屏",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isCurrent) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -440,51 +491,58 @@ private fun PhoneAutomationLiveStepsDrawer(
         onDismissRequest = onDismiss,
         partialVisibleFraction = 0.58f,
     ) { dismissDrawer ->
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        KiyoriDrawerScaffold(
+            title = "实时操作步骤",
+            onClose = dismissDrawer,
+            scrollableContent = false,
+            compact = true,
+            showScrollHandle = false,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${snapshot.targetAppLabel ?: "AI 控屏"} · 已执行 ${snapshot.executedActionCount} 动作（第 ${snapshot.executedSteps}/${snapshot.maxSteps} 轮）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HorizontalDivider(color = colors.outlineVariant)
+            }
+
+            if (snapshot.steps.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                ) {
                     Text(
-                        text = "实时操作步骤",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "${snapshot.targetAppLabel ?: "手机自动化"} · ${snapshot.executedSteps}/${snapshot.maxSteps} 步",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = snapshot.currentStatusText,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = dismissDrawer) {
-                    Text("关闭")
-                }
-            }
-
-            HorizontalDivider(color = colors.outlineVariant)
-
-            if (snapshot.steps.isEmpty()) {
-                Text(
-                    text = snapshot.currentStatusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp),
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(snapshot.steps.reversed(), key = { "${it.stepNumber}_${it.timestampMs}" }) { step ->
+                        val (stepIcon, stepTint, statusNote) = when (step.status) {
+                            ReceiptStatus.EFFECT_OBSERVED -> Triple(Icons.Filled.CheckCircle, colors.primary, "已确认生效")
+                            ReceiptStatus.ACCEPTED -> Triple(Icons.Filled.HourglassTop, colors.secondary, "已发送，正在查看结果")
+                            ReceiptStatus.OUTCOME_UNKNOWN -> Triple(Icons.Filled.WarningAmber, colors.tertiary, "结果待确认")
+                            ReceiptStatus.NO_EFFECT -> Triple(Icons.Filled.WarningAmber, colors.error, "未看到预期变化")
+                            else -> Triple(Icons.Filled.ErrorOutline, colors.error, "未执行")
+                        }
                         Surface(
                             shape = KiyoriUiShapes.control,
                             color = colors.surfaceContainerLow,
@@ -498,17 +556,9 @@ private fun PhoneAutomationLiveStepsDrawer(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Icon(
-                                    imageVector = if (step.status.name == "ACCEPTED" || step.status.name == "EFFECT_OBSERVED") {
-                                        Icons.Filled.CheckCircle
-                                    } else {
-                                        Icons.Filled.ErrorOutline
-                                    },
-                                    contentDescription = null,
-                                    tint = if (step.status.name == "ACCEPTED" || step.status.name == "EFFECT_OBSERVED") {
-                                        colors.primary
-                                    } else {
-                                        colors.error
-                                    },
+                                    imageVector = stepIcon,
+                                    contentDescription = statusNote,
+                                    tint = stepTint,
                                     modifier = Modifier
                                         .padding(top = 2.dp)
                                         .size(16.dp),
@@ -520,15 +570,18 @@ private fun PhoneAutomationLiveStepsDrawer(
                                         fontWeight = FontWeight.Medium,
                                         color = colors.onSurface,
                                     )
-                                    if (step.message.isNotBlank()) {
-                                        Text(
-                                            text = step.message,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                    val detailLine = buildString {
+                                        append(statusNote)
+                                        step.reasonCode?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+                                        if (step.message.isNotBlank()) append(" · ").append(step.message)
                                     }
+                                    Text(
+                                        text = detailLine,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -556,7 +609,9 @@ fun PhoneAutomationTabletPreviewPane(
     val displayId = snapshot.displayId ?: return
     val agentId = snapshot.owner.legacyAgentId
 
-    var previewEpoch by remember(snapshot.runId) { mutableLongStateOf(100L) }
+    val previewEpoch = remember(snapshot.runId, agentId, displayId) {
+        ShowerController.nextPreviewEpoch(agentId)
+    }
     var blockedHintVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(blockedHintVisible) {
@@ -577,7 +632,9 @@ fun PhoneAutomationTabletPreviewPane(
         }
     }
 
-    val videoSize = remember(agentId, displayId) { ShowerController.getVideoSize(agentId) }
+    val videoSize = remember(agentId, displayId, snapshot.currentGeometryRevision) {
+        ShowerController.getVideoSize(agentId)
+    }
     val dispW = videoSize?.first?.takeIf { it > 0 } ?: 720
     val dispH = videoSize?.second?.takeIf { it > 0 } ?: 1600
 
@@ -669,6 +726,7 @@ fun PhoneAutomationTabletPreviewPane(
                     onBlockedTouchHint = { blockedHintVisible = true },
                     currentPageKey = snapshot.currentPageKey,
                     currentControlEpoch = snapshot.controlEpoch,
+                    currentGeometryRevision = snapshot.currentGeometryRevision,
                 )
 
                 androidx.compose.animation.AnimatedVisibility(

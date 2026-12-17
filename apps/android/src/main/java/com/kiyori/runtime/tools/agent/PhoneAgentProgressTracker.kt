@@ -50,12 +50,19 @@ internal class PhoneAgentProgressTracker {
         val snapshotId: String,
         val packageName: String,
         val windowId: Int,
+        /** 客户端侧用于防循环、进度结算与跨页事实账本的语义页面身份，严禁回传服务端发前校验。 */
         val pageIdentityKey: String,
         val pageTitle: String,
         val mutableStateDigest: String,
         val activeSelections: Map<String, String>, // 选项标签 -> 证据来源 ("checked" / "selected")
         val nodes: List<ParsedSummaryNode>,
-    )
+        /** 服务端观察原样下发的派发页面身份，客户端仅透传不重算。 */
+        val dispatchPageKey: String = "",
+    ) {
+        /** 与预览反馈过滤及 Coordinator.currentPageKey 对齐的同域页面键。 */
+        val feedbackPageKey: String
+            get() = dispatchPageKey.ifBlank { pageIdentityKey }
+    }
 
     data class VerifiedTaskFact(
         val key: String,
@@ -113,9 +120,14 @@ internal class PhoneAgentProgressTracker {
         val displayH = bundle.coordinateSpace.displayHeight.coerceAtLeast(1)
 
         val pageTitle = extractPageTitle(nodes, displayH)
-        val computedIdentity = computePageIdentityKey(pkg, winId, nodes, bundle.pageKey)
+        val serverDispatchKey = bundle.pageKey.trim()
+        val computedIdentity = computePageIdentityKey(pkg, winId, nodes, serverDispatchKey)
         val activeSelections = extractCheckedOrSelectedOptions(nodes)
-        val mutableDigest = computeMutableStateDigest(nodes, activeSelections, bundle.imageLink)
+        val mutableDigest = computeMutableStateDigest(
+            nodes = nodes,
+            activeSelections = activeSelections,
+            frameContentDigest = bundle.frameContentDigest,
+        )
 
         val state = PageObservationState(
             snapshotId = bundle.snapshotId,
@@ -126,6 +138,7 @@ internal class PhoneAgentProgressTracker {
             mutableStateDigest = mutableDigest,
             activeSelections = activeSelections,
             nodes = nodes,
+            dispatchPageKey = serverDispatchKey,
         )
 
         // 自动沉淀跨页已核验状态事实（仅记录明确语义证据 checked=true/selected=true 的可选控件）
@@ -171,6 +184,9 @@ internal class PhoneAgentProgressTracker {
             before.windowId != after.windowId
         val selectionChanged = before.activeSelections != after.activeSelections
         val stateChanged = before.mutableStateDigest != after.mutableStateDigest
+        val deltaSummary = if (stateChanged && !pageChanged) {
+            describeSemanticDelta(before.nodes, after.nodes)
+        } else null
 
         val progressMade = pageChanged || selectionChanged || stateChanged
         return when {
@@ -199,7 +215,11 @@ internal class PhoneAgentProgressTracker {
                 progressMade = true,
                 pageChanged = false,
                 stateChanged = true,
-                summary = "已证实当前页面内容/输入产生变化",
+                summary = if (!deltaSummary.isNullOrBlank()) {
+                    "已证实语义内容变化：$deltaSummary"
+                } else {
+                    "已证实当前页面内容/输入产生变化"
+                },
             )
             actionName == "Wait" -> ActionEffectSettlement(
                 settledStatus = ReceiptStatus.ACCEPTED,
@@ -436,28 +456,98 @@ internal class PhoneAgentProgressTracker {
             return "$packageName#$windowId#${Integer.toHexString(raw.hashCode())}"
         }
 
+        /**
+         * 全量语义树内容指纹（不设 24 节点截断、不依赖易变纯数字白名单）：
+         * - 覆盖全量可见节点的 resourceId / role / text / description / enabled / checked / selected，
+         *   确保计算器公式（如 "" -> "860" -> "860减 25%" -> "663"）与结果框变化 100% 被捕获；
+         * - 仅排除典型系统状态栏时钟节点（id 含 clock 且文本为 HH:MM），防止时钟跳动伪造进展；
+         * - 无语义节点时使用纯像素感知摘要 [frameContentDigest]，彻底废弃对随机图片 UUID 链接求哈希。
+         */
         fun computeMutableStateDigest(
             nodes: List<ParsedSummaryNode>,
             activeSelections: Map<String, String>,
-            imageLink: String?,
+            frameContentDigest: String? = null,
         ): String {
             if (nodes.isEmpty()) {
-                return "img:${imageLink.orEmpty().hashCode()}"
+                val digest = frameContentDigest?.trim().orEmpty()
+                return if (digest.isNotEmpty()) digest else "visual:static"
             }
-            val sb = StringBuilder()
-            for ((k, v) in activeSelections) {
-                sb.append("sel:").append(k).append('=').append(v).append(';')
-            }
-            var captured = 0
-            for (n in nodes) {
-                if (captured >= 24) break
-                val lbl = n.displayLabel
-                if (!lbl.isNullOrBlank() && (n.editable || isVolatileNumericOrClock(lbl) || n.checked || n.selected)) {
-                    sb.append(n.resourceId.substringAfterLast('/')).append(':').append(lbl.take(48)).append('|')
-                    captured++
+            var hash = -0x340d631b7bdddcdbL
+            val prime = 0x100000001b3L
+            fun mixString(s: String) {
+                hash = (hash xor s.length.toLong()) * prime
+                for (ch in s) {
+                    hash = (hash xor ch.code.toLong()) * prime
                 }
             }
-            return Integer.toHexString(sb.toString().hashCode())
+            for ((k, v) in activeSelections.entries.sortedBy { it.key }) {
+                mixString("sel:$k=$v")
+            }
+            for (n in nodes) {
+                val resShort = n.resourceId.substringAfterLast('/')
+                val safeText = if (n.password) "[pwd]" else n.text.take(96)
+                val safeDesc = if (n.password) "" else n.description.take(96)
+                if (isSystemClockNode(resShort, safeText)) continue
+                mixString(n.role.substringAfterLast('.'))
+                mixString(resShort)
+                mixString(safeText)
+                mixString(safeDesc)
+                val flags = (if (n.enabled) 1 else 0) or
+                    (if (n.checked) 2 else 0) or
+                    (if (n.selected) 4 else 0) or
+                    (if (n.editable) 8 else 0)
+                hash = (hash xor flags.toLong()) * prime
+            }
+            return "sem:${java.lang.Long.toHexString(hash)}"
+        }
+
+        private fun isSystemClockNode(shortResId: String, text: String): Boolean {
+            val idLower = shortResId.lowercase()
+            if (idLower != "clock" && !idLower.endsWith("_clock")) return false
+            return CLOCK_ONLY_REGEX.matches(text.trim())
+        }
+
+        private val CLOCK_ONLY_REGEX = Regex("""^\d{1,2}:\d{2}(:\d{2})?$""")
+
+        /**
+         * 提取前后两帧语义树的精简差量描述（例如 `formula: "" -> "860减 25%"`、`result: "" -> "645"`），
+         * 直接回传给规划器与循环诊断日志，让每一步是否生效一目了然。
+         */
+        fun describeSemanticDelta(
+            before: List<ParsedSummaryNode>,
+            after: List<ParsedSummaryNode>,
+        ): String? {
+            if (before.isEmpty() || after.isEmpty()) return null
+            fun nodeSlotKey(n: ParsedSummaryNode, index: Int): String {
+                val res = n.resourceId.substringAfterLast('/')
+                return if (res.isNotBlank()) "id:$res" else "idx:$index:${n.role.substringAfterLast('.')}"
+            }
+            val beforeMap = LinkedHashMap<String, ParsedSummaryNode>()
+            before.forEachIndexed { idx, n ->
+                val key = nodeSlotKey(n, idx)
+                if (!beforeMap.containsKey(key)) beforeMap[key] = n
+            }
+            val changes = mutableListOf<String>()
+            after.forEachIndexed { idx, n ->
+                if (changes.size >= 3) return@forEachIndexed
+                if (n.password) return@forEachIndexed
+                val key = nodeSlotKey(n, idx)
+                val prev = beforeMap[key] ?: return@forEachIndexed
+                val labelName = n.resourceId.substringAfterLast('/').ifBlank { n.role.substringAfterLast('.') }
+                if (isSystemClockNode(labelName, n.text)) return@forEachIndexed
+                if (prev.text != n.text) {
+                    changes += "$labelName: \"${prev.text.take(24)}\"→\"${n.text.take(24)}\""
+                } else if (prev.description != n.description) {
+                    changes += "$labelName(desc): \"${prev.description.take(20)}\"→\"${n.description.take(20)}\""
+                } else if (prev.checked != n.checked) {
+                    changes += "$labelName(checked=${n.checked})"
+                } else if (prev.selected != n.selected) {
+                    changes += "$labelName(selected=${n.selected})"
+                } else if (prev.enabled != n.enabled) {
+                    changes += "$labelName(enabled=${n.enabled})"
+                }
+            }
+            return changes.takeIf { it.isNotEmpty() }?.joinToString("，")
         }
 
         fun isVolatileNumericOrClock(text: String): Boolean {

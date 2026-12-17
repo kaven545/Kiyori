@@ -48,8 +48,10 @@ import com.kiyori.runtime.tools.agent.session.ActionFeedbackGeometry
 import com.kiyori.runtime.tools.agent.session.ControlState
 import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -74,6 +76,7 @@ fun VirtualDisplayPreviewHost(
     modifier: Modifier = Modifier,
     currentPageKey: String = "",
     currentControlEpoch: Long = 0L,
+    currentGeometryRevision: Long = 1L,
     onTextureViewReady: ((ShowerTextureView?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -107,9 +110,11 @@ fun VirtualDisplayPreviewHost(
         VirtualDisplayTouchMapper(supportsMultiTouch = v2Client != null)
     }
 
-    // 单消费者严格有序触摸队列：保证 DOWN -> MOVE -> POINTER -> UP/CANCEL 绝不乱序，仅合并背靠背同指数的 MOVE。
+    // 有界单消费者严格有序触摸队列（容量 64）：
+    // - 仅合并背靠背且 pointerIds 顺序完全一致的 ACTION_MOVE，避免双指换序错乱；
+    // - 慢消费者满队列时允许丢弃中间 MOVE，但绝不丢失 DOWN/UP/POINTER_UP/CANCEL，卸载时保证取消已按下触点。
     val touchChannel = remember(agentId, displayId, v2Client) {
-        Channel<MappedRemoteTouchEvent>(capacity = Channel.UNLIMITED)
+        Channel<MappedRemoteTouchEvent>(capacity = 64)
     }
     LaunchedEffect(agentId, displayId, v2Client, touchChannel) {
         withContext(Dispatchers.IO) {
@@ -118,12 +123,11 @@ fun VirtualDisplayPreviewHost(
                 var current = pendingNext ?: touchChannel.receiveCatching().getOrNull() ?: break
                 pendingNext = null
 
-                // 若当前为可替换的 MOVE，顺手合并队列中连续到达且指针数一致的 MOVE，绝不跳过非 MOVE 事件
                 if ((current.action and MotionEvent.ACTION_MASK) == MotionEvent.ACTION_MOVE) {
                     while (true) {
                         val peek = touchChannel.tryReceive().getOrNull() ?: break
                         val peekMasked = peek.action and MotionEvent.ACTION_MASK
-                        if (peekMasked == MotionEvent.ACTION_MOVE && peek.pointerIds.size == current.pointerIds.size) {
+                        if (peekMasked == MotionEvent.ACTION_MOVE && peek.pointerIds.contentEquals(current.pointerIds)) {
                             current = peek
                         } else {
                             pendingNext = peek
@@ -137,7 +141,13 @@ fun VirtualDisplayPreviewHost(
     }
 
     fun enqueueRemoteTouch(mapped: MappedRemoteTouchEvent) {
-        touchChannel.trySend(mapped)
+        val masked = mapped.action and MotionEvent.ACTION_MASK
+        val res = touchChannel.trySend(mapped)
+        if (!res.isSuccess && masked != MotionEvent.ACTION_MOVE) {
+            // 关键结束/按下事件遇背压时腾出一个旧事件槽位再写入，确保远端触点不会永久卡死
+            touchChannel.tryReceive()
+            touchChannel.trySend(mapped)
+        }
     }
 
     // 控制权切离 HUMAN 时立即有序下发 ACTION_CANCEL，避免远端按键卡死
@@ -149,7 +159,15 @@ fun VirtualDisplayPreviewHost(
 
     DisposableEffect(agentId, displayId, touchChannel) {
         onDispose {
-            touchMapper.cancelActiveSequence()?.let(::enqueueRemoteTouch)
+            val cancelEvent = touchMapper.cancelActiveSequence()
+            if (cancelEvent != null) {
+                val sent = touchChannel.trySend(cancelEvent).isSuccess
+                if (!sent) {
+                    CoroutineScope(Dispatchers.IO).launch {
+                        dispatchOrderedRemoteTouch(agentId, v2Client, cancelEvent)
+                    }
+                }
+            }
             touchChannel.close()
             onTextureViewReady?.invoke(null)
         }
@@ -269,7 +287,7 @@ fun VirtualDisplayPreviewHost(
                 )
             }
 
-            // 仅在反馈属于当前控制代次、当前页面、当前预览期且未过期时绘制，彻底杜绝旧页波纹残留或跨页重画
+            // 仅在反馈属于当前控制代次、当前页面、当前几何版本、当前预览期且未过期时绘制，彻底杜绝旧页/转屏波纹残留
             val eligibleFeedback = activeFeedback?.takeIf { fb ->
                 isFeedbackEligibleForRender(
                     feedback = fb,
@@ -277,6 +295,7 @@ fun VirtualDisplayPreviewHost(
                     currentControlEpoch = currentControlEpoch,
                     previewAttachedAtMs = previewAttachedAtMs,
                     nowUptimeMs = SystemClock.uptimeMillis(),
+                    currentGeometryRevision = currentGeometryRevision,
                 )
             }
             if (eligibleFeedback != null) {
@@ -297,8 +316,12 @@ internal fun isFeedbackEligibleForRender(
     currentControlEpoch: Long,
     previewAttachedAtMs: Long,
     nowUptimeMs: Long,
+    currentGeometryRevision: Long = 0L,
 ): Boolean {
     if (feedback.controlEpoch > 0L && currentControlEpoch > 0L && feedback.controlEpoch != currentControlEpoch) {
+        return false
+    }
+    if (feedback.geometryRevision > 0L && currentGeometryRevision > 0L && feedback.geometryRevision != currentGeometryRevision) {
         return false
     }
     if (feedback.sourcePageKey.isNotBlank() && currentPageKey.isNotBlank() && feedback.sourcePageKey != currentPageKey) {

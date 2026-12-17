@@ -102,6 +102,23 @@ object PhoneActionPolicy {
     }
 
     /**
+     * 基于初始目标与有序用户补充修订计算当前生效的只读约束：
+     * - 初始任务为只读，或后续任意修订明确要求“先不要修改/只查看”，立即收紧为只读模式；
+     * - 若最新修订明确解除只读限制且不包含禁止修改语义，仅在初始目标本身非只读时允许恢复写入。
+     */
+    fun resolveEffectiveReadOnly(baseGoal: String, revisions: List<String>): Boolean {
+        val baseReadOnly = isReadOnlyIntent(baseGoal)
+        if (revisions.isEmpty()) return baseReadOnly
+        var readOnly = baseReadOnly
+        for (rev in revisions) {
+            if (isReadOnlyIntent(rev)) {
+                readOnly = true
+            }
+        }
+        return readOnly
+    }
+
+    /**
      * 检查单步动作是否违反只读约束或命中敏感高风险控件。
      * 返回 null 表示放行；否则返回必须停止/转交用户的明确原因。
      */

@@ -41,6 +41,7 @@ object PhoneAutomationCoordinator {
         val onReleaseDisplay: suspend (ClosePolicy) -> ReleaseResult,
     ) {
         val outcomeLock = Any()
+        val commandSeq = AtomicLong(0L)
         @Volatile
         var outcomeCommitted: Boolean = false
         @Volatile
@@ -144,8 +145,11 @@ object PhoneAutomationCoordinator {
 
     internal fun appendStep(runId: String, step: AutomationStepSummary) {
         updateSnapshot(runId) { current ->
+            val isRealAction = step.action !in setOf("观察", "核验", "Wait") &&
+                (step.status == ReceiptStatus.ACCEPTED || step.status == ReceiptStatus.EFFECT_OBSERVED || step.eventsSent > 0)
             current.copy(
                 executedSteps = maxOf(current.executedSteps, step.stepNumber),
+                executedActionCount = current.executedActionCount + if (isRealAction) 1 else 0,
                 currentStatusText = step.title.ifBlank { current.currentStatusText },
                 steps = (current.steps + step).takeLast(MAX_STEPS_IN_SNAPSHOT),
             )
@@ -184,11 +188,14 @@ object PhoneAutomationCoordinator {
     internal fun bindWindow(runId: String, window: BoundWindow, appLabel: String? = null) {
         handles[runId]?.boundWindow = window
         updateSnapshot(runId) { current ->
+            val geomChanged = window.geometryRevision > 0L && current.currentGeometryRevision != window.geometryRevision
             current.copy(
                 displayId = window.displayId,
                 displayState = DisplayState.READY,
                 targetAppPackage = window.packageName.ifBlank { current.targetAppPackage },
                 targetAppLabel = appLabel ?: current.targetAppLabel ?: window.packageName,
+                currentGeometryRevision = if (window.geometryRevision > 0L) window.geometryRevision else current.currentGeometryRevision,
+                activeFeedback = if (geomChanged) null else current.activeFeedback,
             )
         }
     }
@@ -262,7 +269,10 @@ object PhoneAutomationCoordinator {
     fun findSession(runId: String): AutomationSessionSnapshot? = _sessions.value[runId]
 
     fun findActiveRunForAgent(agentId: String): AutomationSessionSnapshot? =
-        _sessions.value.values.firstOrNull { it.isActive && it.owner.legacyAgentId == agentId }
+        _sessions.value.values.firstOrNull { it.isActive && it.isHostedDisplay && it.owner.legacyAgentId == agentId }
+
+    fun findActiveRunForPrimary(): AutomationSessionSnapshot? =
+        _sessions.value.values.firstOrNull { it.isActive && !it.isHostedDisplay }
 
     fun activeSessionsForChat(chatId: String?): List<AutomationSessionSnapshot> {
         if (chatId.isNullOrBlank()) return emptyList()
@@ -276,9 +286,11 @@ object PhoneAutomationCoordinator {
 
     fun pause(runId: String): Boolean {
         val handle = handles[runId] ?: return false
+        val cmdSeq = handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.beginRevoking()
         updateSnapshot(runId) { current ->
-            current.copy(
+            if (current.outcomeState != OutcomeState.PENDING) current
+            else current.copy(
                 controlState = ControlState.REVOKING,
                 controlEpoch = newEpoch,
                 currentStatusText = "正在暂停…",
@@ -287,14 +299,24 @@ object PhoneAutomationCoordinator {
             )
         }
         coordinatorScope.launch {
-            runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_STOPPED) }
+            val drain = runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_STOPPED) }.getOrNull()
+            // 严禁迟到撤销回调覆盖后续更新的控制命令（如用户连续点击暂停->接管->停止）或已提交终态
+            if (handle.commandSeq.get() != cmdSeq || handle.outcomeCommitted) return@launch
+            if (drain != null && drain.revokedEpoch > 0L) {
+                handle.arbiter.syncEpochAtLeast(drain.revokedEpoch)
+            }
             val settledEpoch = handle.arbiter.pause()
+            val confirmed = drain?.confirmed == true
             updateSnapshot(runId) { current ->
-                if (current.outcomeState != OutcomeState.PENDING) current
+                if (current.outcomeState != OutcomeState.PENDING || handle.commandSeq.get() != cmdSeq) current
                 else current.copy(
                     controlState = ControlState.PAUSED,
                     controlEpoch = settledEpoch,
-                    currentStatusText = "已暂停，可补充、接管或继续",
+                    currentStatusText = if (confirmed) {
+                        "已暂停，可补充、接管或继续"
+                    } else {
+                        "输入尚未确认停止，已冻结自动派发"
+                    },
                 )
             }
         }
@@ -303,9 +325,11 @@ object PhoneAutomationCoordinator {
 
     fun takeOver(runId: String): Boolean {
         val handle = handles[runId] ?: return false
+        val cmdSeq = handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.beginRevoking()
         updateSnapshot(runId) { current ->
-            current.copy(
+            if (current.outcomeState != OutcomeState.PENDING) current
+            else current.copy(
                 controlState = ControlState.REVOKING,
                 controlEpoch = newEpoch,
                 currentStatusText = "正在移交控制权…",
@@ -314,14 +338,23 @@ object PhoneAutomationCoordinator {
             )
         }
         coordinatorScope.launch {
-            runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_STOPPED) }
+            val drain = runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_STOPPED) }.getOrNull()
+            if (handle.commandSeq.get() != cmdSeq || handle.outcomeCommitted) return@launch
+            if (drain != null && drain.revokedEpoch > 0L) {
+                handle.arbiter.syncEpochAtLeast(drain.revokedEpoch)
+            }
             val settledEpoch = handle.arbiter.takeOver()
+            val confirmed = drain?.confirmed == true
             updateSnapshot(runId) { current ->
-                if (current.outcomeState != OutcomeState.PENDING) current
+                if (current.outcomeState != OutcomeState.PENDING || handle.commandSeq.get() != cmdSeq) current
                 else current.copy(
                     controlState = ControlState.HUMAN,
                     controlEpoch = settledEpoch,
-                    currentStatusText = "由你操作，完成后可交还 AI",
+                    currentStatusText = if (confirmed) {
+                        "由你操作，完成后可交还 AI"
+                    } else {
+                        "输入尚未确认停止，已交由你接管"
+                    },
                 )
             }
         }
@@ -330,6 +363,7 @@ object PhoneAutomationCoordinator {
 
     fun resumeOrHandBack(runId: String): Boolean {
         val handle = handles[runId] ?: return false
+        handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.resumeToAi()
         updateSnapshot(runId) { current ->
             if (current.outcomeState != OutcomeState.PENDING) current
@@ -345,6 +379,7 @@ object PhoneAutomationCoordinator {
 
     fun openSupplement(runId: String): Boolean {
         val handle = handles[runId] ?: return false
+        handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.openSupplement()
         val state = handle.arbiter.currentState
         updateSnapshot(runId) { current ->
@@ -359,6 +394,7 @@ object PhoneAutomationCoordinator {
 
     fun submitSupplement(runId: String, text: String, resumeIfPaused: Boolean = true): Boolean {
         val handle = handles[runId] ?: return false
+        handle.commandSeq.incrementAndGet()
         val cleaned = text.trim()
         val (newEpoch, nextControlState) = handle.arbiter.submitSupplement(cleaned, resumeIfPaused)
         if (cleaned.isNotEmpty()) {
@@ -373,6 +409,7 @@ object PhoneAutomationCoordinator {
                 lastSupplementNotice = safeNotice ?: current.lastSupplementNotice,
                 currentStatusText = when {
                     nextControlState == ControlState.HUMAN -> "已保存补充，当前仍由你操作"
+                    nextControlState == ControlState.PAUSED && cleaned.isNotEmpty() -> "已保存补充，任务仍保持暂停"
                     cleaned.isNotEmpty() -> "已收到补充，正在重新观察页面…"
                     else -> current.currentStatusText
                 },
@@ -383,6 +420,7 @@ object PhoneAutomationCoordinator {
 
     fun cancelSupplement(runId: String): Boolean {
         val handle = handles[runId] ?: return false
+        handle.commandSeq.incrementAndGet()
         val (newEpoch, restoredState) = handle.arbiter.cancelSupplement()
         updateSnapshot(runId) { current ->
             current.copy(
@@ -396,6 +434,7 @@ object PhoneAutomationCoordinator {
 
     fun stop(runId: String, reason: StopReason = StopReason.USER_STOPPED): Boolean {
         val handle = handles[runId] ?: return false
+        handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.stop()
         updateSnapshot(runId) { current ->
             if (current.outcomeState != OutcomeState.PENDING) current

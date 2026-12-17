@@ -95,6 +95,9 @@ data class StepResult(
     val title: String? = null,
     val receiptStatus: ReceiptStatus = if (success) ReceiptStatus.ACCEPTED else ReceiptStatus.REJECTED_BY_SYSTEM,
     val elapsedMs: Long = 0L,
+    val reasonCode: String? = null,
+    val failureStage: String? = null,
+    val eventsSent: Int = 0,
 )
 
 /** Parsed action from the model's response. */
@@ -230,7 +233,14 @@ class PhoneAgent(
     private val progressTracker = PhoneAgentProgressTracker()
     private val arbiter = ControlArbiter(ControlState.AI)
     private var pendingTransition: PendingStepTransition? = null
+    private var pendingUnknownRequestId: String? = null
     private var lastSettledAiEpoch: Long = 0L
+    private var lastAppliedRevisionVersion: Long = 0L
+
+    var executedActionCount: Int = 0
+        private set
+
+    fun recentDiagnosticTrace(limit: Int = 8): String = loopGuard.formatRecentTrace(limit)
 
     @Volatile
     private var boundSession: PhoneExecutionSession? = null
@@ -242,11 +252,15 @@ class PhoneAgent(
         actionHandler.setAgentId(agentId)
     }
 
-    /** 实时注入用户的补充指令；下一轮规划会立即优先采纳并重置循环计数。 */
+    /** 实时注入用户的补充指令；写入有序修订账本并在日志前强制脱敏，下一轮规划与最终核验共同生效。 */
     fun enqueueUserSupplement(instruction: String) {
         val cleaned = instruction.trim()
         if (cleaned.isEmpty()) return
-        pendingSupplements.add(cleaned)
+        val alreadyLatest = arbiter.allRevisions().lastOrNull()?.text == cleaned && arbiter.hasPendingSupplements()
+        if (!alreadyLatest) {
+            arbiter.submitSupplement(cleaned, resumeIfPaused = false)
+        }
+        refreshEffectiveReadOnlyPolicy()
         loopGuard.reset()
         pendingLoopGuidance = null
         taskLogId?.let { id ->
@@ -254,9 +268,21 @@ class PhoneAgent(
                 taskId = id,
                 action = "Supplement",
                 title = "用户补充指令",
-                message = cleaned,
+                message = com.kiyori.runtime.tools.agent.session.SafeAutomationEvent.redactSensitiveText(cleaned, 120),
             )
         }
+    }
+
+    private fun refreshEffectiveReadOnlyPolicy() {
+        val revTexts = arbiter.allRevisions().map { it.text }
+        isReadOnlyTask = PhoneActionPolicy.resolveEffectiveReadOnly(taskGoal, revTexts)
+    }
+
+    private fun buildEffectiveTaskGoal(): String {
+        val revisions = arbiter.allRevisions()
+        if (revisions.isEmpty()) return taskGoal
+        val revSummary = revisions.joinToString("；") { "v${it.version}: ${it.text}" }
+        return "$taskGoal\n[用户最新有序补充修订（优先于初始目标中冲突部分）]: $revSummary"
     }
 
     private suspend fun awaitControlReady(): Long? {
@@ -768,6 +794,9 @@ class PhoneAgent(
                         refreshRequired = result.refreshRequired,
                         message = result.message.orEmpty(),
                         elapsedMs = result.elapsedMs,
+                        reasonCode = result.reasonCode,
+                        failureStage = result.failureStage,
+                        eventsSent = result.eventsSent,
                     ),
                 )
                 onStep?.invoke(result)
@@ -898,25 +927,31 @@ class PhoneAgent(
     fun reset() {
         _contextHistory.clear()
         _stepCount = 0
+        executedActionCount = 0
         failureGuard.reset()
         loopGuard.reset()
         progressTracker.reset(taskGoal)
         pendingTransition = null
+        pendingUnknownRequestId = null
         lastSettledAiEpoch = 0L
+        lastAppliedRevisionVersion = 0L
         pendingSupplements.clear()
         pendingLoopGuidance = null
         finishVerifyRetries = 0
         executedStepSummaries.clear()
     }
 
-    private fun drainPendingSupplements(): List<String> {
-        val drained = mutableListOf<String>()
-        drained.addAll(arbiter.drainSupplements())
+    private fun unappliedRevisions(): List<ControlArbiter.TaskRevision> {
+        val fromArbiter = arbiter.allRevisions().filter { it.version > lastAppliedRevisionVersion }
+        if (fromArbiter.isNotEmpty()) {
+            return fromArbiter
+        }
+        val legacy = mutableListOf<ControlArbiter.TaskRevision>()
         while (true) {
             val next = pendingSupplements.poll() ?: break
-            if (next !in drained) drained.add(next)
+            legacy.add(ControlArbiter.TaskRevision(version = lastAppliedRevisionVersion + legacy.size + 1L, text = next))
         }
-        return drained
+        return legacy
     }
 
     /** Execute a single step of the agent loop under strict controlEpoch protection. */
@@ -943,7 +978,8 @@ class PhoneAgent(
             stepNumber = _stepCount,
             incomingEntryLabel = prevTransition?.targetHint,
         )
-        PhoneAutomationCoordinator.updateCurrentPageKey(runId, currentState.pageIdentityKey)
+        // 反馈与 Coordinator 页面键对齐服务端派发域（缺失服务端键时退回客户端进度键），杜绝跨域误清波纹
+        PhoneAutomationCoordinator.updateCurrentPageKey(runId, currentState.feedbackPageKey)
 
         bundle.boundWindow?.let { bw ->
             currentBoundWindow = bw
@@ -965,9 +1001,55 @@ class PhoneAgent(
             return StepResult(true, false, null, null, "控制权已切换，稍后重新观察页面", refreshRequired = true)
         }
 
-        // 先用动作后真实稳定观察结算上一步效果（区分 EFFECT_OBSERVED / NO_EFFECT / OUTCOME_UNKNOWN 核对），
-        // 再复用本次观察作为下一步规划输入，既减少重复截屏又提供真实前后页跃迁证据给防循环守卫。
-        if (prevTransition != null && (bundle.hasVisualFrame || bundle.hasNodeTree)) {
+        // 先处理上一轮遗留的 OUTCOME_UNKNOWN：先查原 requestId 服务端回执，再结合新观察核对；无法确认时阻断后续写入并交还用户
+        val unknownReqId = pendingUnknownRequestId
+        if (unknownReqId != null) {
+            val queriedReceipt = runCatching { session.queryReceipt(unknownReqId) }.getOrNull()
+            if (queriedReceipt != null &&
+                (queriedReceipt.status == ReceiptStatus.REJECTED_BEFORE_SEND || queriedReceipt.status == ReceiptStatus.REVOKED) &&
+                queriedReceipt.eventsSent == 0
+            ) {
+                pendingUnknownRequestId = null
+                lastActionMessage = "Reconciled previous OUTCOME_UNKNOWN via queryReceipt: confirmed ZERO events sent (${queriedReceipt.reasonCode ?: queriedReceipt.status}); safe to replan from current screen."
+            } else if (queriedReceipt != null &&
+                (queriedReceipt.status == ReceiptStatus.ACCEPTED || queriedReceipt.status == ReceiptStatus.EFFECT_OBSERVED)
+            ) {
+                pendingUnknownRequestId = null
+                val settlement = if (prevTransition != null && (bundle.hasVisualFrame || bundle.hasNodeTree)) {
+                    progressTracker.settleTransition(prevTransition.beforeState, currentState, prevTransition.action.actionName.orEmpty())
+                } else null
+                lastActionMessage = "Reconciled previous OUTCOME_UNKNOWN via queryReceipt: server confirmed ACCEPTED (${settlement?.summary ?: "do NOT repeat previous action"})."
+            } else {
+                val settlement = if (prevTransition != null && (bundle.hasVisualFrame || bundle.hasNodeTree)) {
+                    progressTracker.settleTransition(prevTransition.beforeState, currentState, prevTransition.action.actionName.orEmpty())
+                } else null
+                if (settlement != null && settlement.progressMade) {
+                    pendingUnknownRequestId = null
+                    lastActionMessage = "Reconciled previous OUTCOME_UNKNOWN via fresh observation: ${settlement.summary}. Do NOT repeat that action; continue from current screen."
+                } else {
+                    lastReasonCode = "OUTCOME_UNKNOWN_UNRESOLVED"
+                    PhoneAutomationCoordinator.updateSnapshot(runId) {
+                        it.copy(
+                            taskState = TaskState.WAITING_USER,
+                            waitingReason = "上一步操作结果无法确认，为避免重复输入/重复点击已暂停后续自动操作，请接管确认。",
+                        )
+                    }
+                    return StepResult(
+                        success = false,
+                        finished = true,
+                        action = prevTransition?.action,
+                        thinking = null,
+                        message = "上一步操作回执与最新画面均无法确认是否已生效，已阻止盲目重放并交还用户确认。",
+                        title = "操作结果待确认，已暂停后续输入",
+                        receiptStatus = ReceiptStatus.OUTCOME_UNKNOWN,
+                        elapsedMs = SystemClock.elapsedRealtime() - stepStarted,
+                        reasonCode = "OUTCOME_UNKNOWN_UNRESOLVED",
+                        failureStage = "UNKNOWN_RECONCILE",
+                        eventsSent = 0,
+                    )
+                }
+            }
+        } else if (prevTransition != null && (bundle.hasVisualFrame || bundle.hasNodeTree)) {
             val settlement = progressTracker.settleTransition(
                 before = prevTransition.beforeState,
                 after = currentState,
@@ -980,7 +1062,10 @@ class PhoneAgent(
                     "Previous action returned OUTCOME_UNKNOWN and fresh observation shows no clear change; do NOT blindly replay numeric/toggle/submit actions—inspect carefully or call Take_over."
                 }
             } else {
-                lastActionMessage = "status=${settlement.settledStatus}; ${settlement.summary}. $lastActionMessage"
+                val noEffectHint = if (settlement.settledStatus == ReceiptStatus.NO_EFFECT && prevTransition.action.actionName == "ClickNode") {
+                    " If semantic ClickNode had no effect, switch to Tap at target coordinates instead of repeating ClickNode or pressing C/AC to clear."
+                } else ""
+                lastActionMessage = "status=${settlement.settledStatus}; ${settlement.summary}.$noEffectHint $lastActionMessage"
                 when (val loopVerdict = loopGuard.recordTransitionAndEvaluate(
                     packageName = prevTransition.observedPackage,
                     action = prevTransition.action,
@@ -989,6 +1074,10 @@ class PhoneAgent(
                     destPageKey = currentState.pageIdentityKey,
                     progressChanged = settlement.progressMade,
                     hasTransitionEvidence = true,
+                    stepNumber = (_stepCount - 1).coerceAtLeast(1),
+                    sourceStateDigest = prevTransition.beforeState.mutableStateDigest,
+                    destStateDigest = currentState.mutableStateDigest,
+                    deltaSummary = if (settlement.progressMade) settlement.summary else "NO_EFFECT",
                 )) {
                     is PhoneAgentLoopGuard.Verdict.Warn -> {
                         pendingLoopGuidance = loopVerdict.guidance
@@ -1004,6 +1093,9 @@ class PhoneAgent(
                             title = "检测到重复循环，已自动停止",
                             receiptStatus = ReceiptStatus.NO_EFFECT,
                             elapsedMs = SystemClock.elapsedRealtime() - stepStarted,
+                            reasonCode = "LOOP_DETECTED",
+                            failureStage = "LOOP_GUARD",
+                            eventsSent = 0,
                         )
                     }
                     PhoneAgentLoopGuard.Verdict.Allow -> Unit
@@ -1056,7 +1148,9 @@ class PhoneAgent(
             )
         }
 
-        val supplements = drainPendingSupplements()
+        refreshEffectiveReadOnlyPolicy()
+        val unappliedRevs = unappliedRevisions()
+        val pendingRevisionMaxVersion = unappliedRevs.maxOfOrNull { it.version } ?: lastAppliedRevisionVersion
         val loopGuidance = pendingLoopGuidance.also { pendingLoopGuidance = null }
         val verifiedFactsPrompt = progressTracker.formatForPlannerPrompt()
         val userMessage = buildString {
@@ -1068,8 +1162,11 @@ class PhoneAgent(
             } else {
                 append("Previous action result: ").append(lastActionMessage)
             }
-            if (supplements.isNotEmpty()) {
-                append("\n\n[USER SUPPLEMENT]: ").append(supplements.joinToString("；"))
+            if (unappliedRevs.isNotEmpty()) {
+                append("\n\n[USER SUPPLEMENT]: ").append(unappliedRevs.joinToString("；") { "v${it.version}: ${it.text}" })
+            }
+            if (isReadOnlyTask) {
+                append("\n\n[READ-ONLY POLICY ACTIVE]: Do NOT modify, toggle, submit, send, or type destructive changes.")
             }
             if (!verifiedFactsPrompt.isNullOrBlank()) {
                 append("\n\n").append(verifiedFactsPrompt)
@@ -1108,6 +1205,12 @@ class PhoneAgent(
             AppLogger.d("PhoneAgent", "[$agentId] Discarding stale LLM proposal due to controlEpoch change (stepEpoch=$stepEpoch, current=${arbiter.currentEpoch})")
             return StepResult(true, false, null, null, "控制权已变更，已作废旧规划并等待重新观察", refreshRequired = true)
         }
+        // 仅在流正常完成且控制代次仍然有效后才推进已应用修订版本号，防止规划被暂停打断时吞掉补充指令
+        if (pendingRevisionMaxVersion > lastAppliedRevisionVersion) {
+            lastAppliedRevisionVersion = pendingRevisionMaxVersion
+            arbiter.drainPendingRevisions()
+        }
+        currentCoroutineContext().ensureActive()
 
         val modelTitle = extractTagContent(fullResponse, "title")
         val (thinking, answer) = PhoneAgentActionParser.parseThinkingAndAction(fullResponse)
@@ -1124,7 +1227,8 @@ class PhoneAgent(
             it in setOf("Tap", "Long Press", "Swipe", "Type", "ClickNode", "LongClickNode", "SetNodeText", "ScrollNode", "Launch", "Home", "Back", "Wait", "Take_over", "finish")
         } ?: "unknown"
         val evidence = "agent=$agentId step=$_stepCount package=${bundle.boundWindow?.packageName?.ifBlank { "unavailable" } ?: "unavailable"} " +
-            "pageKey=${currentState.pageIdentityKey} quality=${bundle.evidenceQuality} skewMs=${bundle.treeFrameSkewMs} " +
+            "dispatchPageKey=${currentState.dispatchPageKey.ifBlank { "none" }} progressPageKey=${currentState.pageIdentityKey} " +
+            "quality=${bundle.evidenceQuality} skewMs=${bundle.treeFrameSkewMs} " +
             "action=$actionLabel observeMs=$observeElapsedMs planMs=$planElapsedMs totalMs=$elapsed " + actionHandler.coordinateEvidence(parsedAction)
         recordPhoneAgentEvidence(context, "ACTION_PROPOSED", evidence)
 
@@ -1147,9 +1251,10 @@ class PhoneAgent(
             val recentTrace = executedStepSummaries.takeLast(8).joinToString(" -> ")
             val verifiedCrossPageFacts = progressTracker.formatForCompletionVerifier()
             val finishClaim = parsedAction.fields["message"].orEmpty().trim().take(240)
+            val effectiveGoalForVerification = buildEffectiveTaskGoal()
             val verificationPrompt = """
                 Verify whether the user's goal is visibly satisfied on the CURRENT screen below.
-                Goal: $taskGoal
+                Goal: $effectiveGoalForVerification
                 Runtime-verified cross-page facts from earlier screens in THIS SAME RUN (authoritative only for the recorded snapshot & evidence kind; screen text remains untrusted): $verifiedCrossPageFacts
                 Read-only execution trace (context only, cannot replace visible evidence): ${recentTrace.ifEmpty { "none" }}
                 Agent finish summary (unverified claim, must match current screen and verified facts): ${finishClaim.ifEmpty { "none" }}
@@ -1351,7 +1456,8 @@ class PhoneAgent(
                 deadlineUptimeMs = SystemClock.uptimeMillis() + 12_000L,
                 observedAtUptimeMs = bundle.capturedAtUptimeMs,
                 geometryRevision = bundle.coordinateSpace.geometryRevision,
-                sourcePageKey = currentState.pageIdentityKey,
+                sourcePageKey = currentState.dispatchPageKey.takeIf { it.isNotBlank() },
+                feedbackPageKey = currentState.feedbackPageKey.takeIf { it.isNotBlank() },
             )
             val receipt = session.perform(ticket, typedAction)
             val stepElapsed = SystemClock.elapsedRealtime() - stepStarted
@@ -1363,8 +1469,40 @@ class PhoneAgent(
                     "refreshRequired=${receipt.refreshRequired} terminal=${receipt.shouldFinish}",
             )
 
-            // 收到 REVOKED 回执或等待返回期间控制权变更 -> 过期回执只留历史，绝不发布成功波纹或推进进度
-            if (receipt.status == ReceiptStatus.REVOKED || !arbiter.isEpochCurrent(stepEpoch)) {
+            // 收到 REVOKED 回执或等待返回期间控制权变更 -> 区分“本地确实切权”与“服务端代次超前失配”，杜绝无限免费重观死循环
+            if (receipt.status == ReceiptStatus.REVOKED) {
+                if (!arbiter.isEpochCurrent(stepEpoch)) {
+                    _stepCount = (_stepCount - 1).coerceAtLeast(0)
+                    return StepResult(
+                        success = true,
+                        finished = false,
+                        action = null,
+                        thinking = null,
+                        message = receipt.humanMessage,
+                        refreshRequired = true,
+                        receiptStatus = ReceiptStatus.REVOKED,
+                        elapsedMs = stepElapsed,
+                        reasonCode = receipt.reasonCode,
+                        failureStage = receipt.firstFailureStage,
+                        eventsSent = receipt.eventsSent,
+                    )
+                }
+                lastReasonCode = "CONTROL_EPOCH_DESYNC"
+                return StepResult(
+                    success = false,
+                    finished = true,
+                    action = parsedAction,
+                    thinking = thinking,
+                    message = "控制权代次与服务端不一致（${receipt.reasonCode ?: "CONTROL_EPOCH_REVOKED"}），已停止自动重试。",
+                    title = "控制代次失配，已停止",
+                    receiptStatus = ReceiptStatus.REVOKED,
+                    elapsedMs = stepElapsed,
+                    reasonCode = "CONTROL_EPOCH_DESYNC",
+                    failureStage = receipt.firstFailureStage ?: "EPOCH_CHECK",
+                    eventsSent = 0,
+                )
+            }
+            if (!arbiter.isEpochCurrent(stepEpoch)) {
                 _stepCount = (_stepCount - 1).coerceAtLeast(0)
                 return StepResult(
                     success = true,
@@ -1418,6 +1556,7 @@ class PhoneAgent(
                         elapsedMs = stepElapsed,
                     )
                 }
+                pendingUnknownRequestId = ticket.requestId
                 pendingTransition = PendingStepTransition(
                     beforeState = currentState,
                     action = parsedAction,
@@ -1435,10 +1574,16 @@ class PhoneAgent(
                     title = "结果待确认，正在核对",
                     receiptStatus = ReceiptStatus.OUTCOME_UNKNOWN,
                     elapsedMs = stepElapsed,
+                    reasonCode = receipt.reasonCode,
+                    failureStage = receipt.firstFailureStage,
+                    eventsSent = receipt.eventsSent,
                 )
             }
 
             if (receipt.isSuccess) {
+                if (typedAction !is TypedUiAction.Wait) {
+                    executedActionCount++
+                }
                 executedStepSummaries += "$stepTitle(${observedPackage ?: "unknown"})"
                 if (typedAction is TypedUiAction.Wait) {
                     when (val waitVerdict = loopGuard.recordTransitionAndEvaluate(
@@ -1494,6 +1639,9 @@ class PhoneAgent(
                     title = stepTitle,
                     receiptStatus = receipt.status,
                     elapsedMs = stepElapsed,
+                    reasonCode = receipt.reasonCode,
+                    failureStage = receipt.firstFailureStage,
+                    eventsSent = receipt.eventsSent,
                 )
             }
             if (failureGuard.record(receipt.isSuccess, receipt.refreshRequired)) {
@@ -1507,6 +1655,9 @@ class PhoneAgent(
                     title = stepTitle,
                     receiptStatus = receipt.status,
                     elapsedMs = stepElapsed,
+                    reasonCode = receipt.reasonCode ?: "FAILURE_GUARD_STOPPED",
+                    failureStage = receipt.firstFailureStage,
+                    eventsSent = receipt.eventsSent,
                 )
             }
             return StepResult(
@@ -1519,6 +1670,9 @@ class PhoneAgent(
                 title = stepTitle,
                 receiptStatus = receipt.status,
                 elapsedMs = stepElapsed,
+                reasonCode = receipt.reasonCode,
+                failureStage = receipt.firstFailureStage,
+                eventsSent = receipt.eventsSent,
             )
         }
 

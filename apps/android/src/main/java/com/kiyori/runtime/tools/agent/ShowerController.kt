@@ -5,6 +5,7 @@ import com.ai.assistance.showerclient.ShowerController as ClientShowerController
 import com.ai.assistance.showerclient.ShowerSessionV2Client
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Lightweight controller to talk to the Shower server running locally on the device.
@@ -18,6 +19,24 @@ object ShowerController {
 
     private val instances = ConcurrentHashMap<String, ClientShowerController>()
     private val v2Clients = ConcurrentHashMap<String, ShowerSessionV2Client>()
+    private val fallbackPreviewEpochs = ConcurrentHashMap<String, AtomicLong>()
+
+    /**
+     * 为同一小窗（跨平板内嵌 INLINE 与悬浮小窗 FLOATING）分配全局单调递增的预览代次，
+     * 彻底消除平板内嵌切回悬浮窗时因低代次被服务端 DisplayOutputPipeline 拒接的问题。
+     */
+    fun nextPreviewEpoch(agentId: String): Long {
+        val key = agentId.ifBlank { "default" }
+        val v2 = v2Clients[key]
+        val fallback = fallbackPreviewEpochs.computeIfAbsent(key) { AtomicLong(0L) }
+        return if (v2 != null) {
+            val next = v2.nextPreviewEpoch()
+            fallback.accumulateAndGet(next, ::maxOf)
+            next
+        } else {
+            fallback.incrementAndGet()
+        }
+    }
 
     fun registerV2Client(agentId: String, client: ShowerSessionV2Client) {
         val key = agentId.ifBlank { "default" }
@@ -32,6 +51,15 @@ object ShowerController {
     fun removeV2Client(agentId: String): ShowerSessionV2Client? {
         val key = agentId.ifBlank { "default" }
         return v2Clients.remove(key)
+    }
+
+    /** 仅当当前注册的 V2 客户端句柄与待销毁旧句柄一致时才移除，防止旧屏异步释放误杀同名新屏。 */
+    fun removeV2ClientIfHandleMatches(agentId: String, expectedHandle: String?): ShowerSessionV2Client? {
+        val key = agentId.ifBlank { "default" }
+        if (expectedHandle.isNullOrBlank()) return v2Clients.remove(key)
+        val current = v2Clients[key] ?: return null
+        if (current.sessionHandle != expectedHandle) return null
+        return if (v2Clients.remove(key, current)) current else null
     }
 
     /** Gets or creates a controller instance for the given agentId. */

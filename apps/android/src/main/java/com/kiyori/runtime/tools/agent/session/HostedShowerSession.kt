@@ -82,6 +82,23 @@ class HostedShowerSession private constructor(
             )
         }
 
+        internal fun resolveDispatchPageKey(
+            ticketSourcePageKey: String?,
+            ticketSnapshotId: String,
+            lastObservedSnapshotId: String,
+            lastObservedPageKey: String,
+        ): String {
+            val explicit = ticketSourcePageKey?.trim().orEmpty()
+            if (explicit.isNotEmpty()) {
+                return explicit
+            }
+            // 若本次观察本身没有产出服务端页面键，严禁回退复用上一页/旧快照遗留的页面键。
+            if (ticketSnapshotId.isNotBlank() && ticketSnapshotId == lastObservedSnapshotId) {
+                return lastObservedPageKey.trim()
+            }
+            return ""
+        }
+
         suspend fun open(
             context: Context,
             runId: String,
@@ -92,13 +109,19 @@ class HostedShowerSession private constructor(
             VirtualDisplayRegistry.bindAppContext(context)
             val normalizedAgentId = VirtualDisplayRegistry.normalizeAgentId(agentId)
 
-            // 0. 优先复用同 agentId 已存活的 Shower V2 虚拟屏（支持连续多轮/续跑，彻底根治 NO_CURRENT_WINDOW 与 displayId 泄漏）
+            // 0. 优先复用同 agentId 已存活的 Shower V2 虚拟屏，并执行显式控制代次交接（彻底根治跨任务 CONTROL_EPOCH_REVOKED）
             val existingV2 = ShowerController.getV2Client(normalizedAgentId)
             if (existingV2 != null && existingV2.isAlive()) {
                 val existingDisplayId = existingV2.displayId ?: -1
                 val existingHandle = existingV2.sessionHandle.orEmpty()
                 val existingSize = existingV2.displaySize
                 if (existingDisplayId > 0 && existingHandle.isNotBlank() && existingSize != null) {
+                    val syncedEpoch = existingV2.handoverControlEpoch(arbiter.currentEpoch)
+                        ?: return@withContext OpenOutcome(
+                            reasonCode = "SESSION_HANDOVER_FAILED",
+                            message = "复用小窗 #$existingDisplayId 时控制权交接失败，已拒绝写入，请重新打开小窗或重试。",
+                        )
+                    arbiter.syncEpochAtLeast(syncedEpoch)
                     val caps = buildV2Capabilities(existingV2.capabilitiesBitmask, existingV2.localImeConfigured)
                     val existingRecord = VirtualDisplayRegistry.find(normalizedAgentId)
                     VirtualDisplayRegistry.registerOrUpdate(
@@ -139,13 +162,15 @@ class HostedShowerSession private constructor(
                 }
             }
 
-            // 创建新虚拟屏前执行全局并发上限检查（<= 3；满额时自动驱逐最久闲置屏）
+            // 创建新虚拟屏前执行全局并发上限检查（<= 3；满额时自动驱逐最久闲置屏，且按精确 sessionHandle 释放）
             val slotAvailable = VirtualDisplayRegistry.ensureSlotAvailable(normalizedAgentId) { victim ->
-                val victimV2 = ShowerController.removeV2Client(victim.agentId)
+                val victimV2 = ShowerController.removeV2ClientIfHandleMatches(victim.agentId, victim.sessionHandle)
                 if (victimV2 != null) {
                     runCatching { victimV2.releaseDisplay("RELEASE_DISPLAY") }
                 }
-                runCatching { ShowerController.shutdown(victim.agentId) }
+                if (ShowerController.getV2Client(victim.agentId) == null) {
+                    runCatching { ShowerController.shutdown(victim.agentId) }
+                }
                 runCatching { com.kiyori.ui.common.displays.VirtualDisplayOverlay.hide(victim.agentId, cancelAutomation = false) }
             }
             if (!slotAvailable) {
@@ -233,6 +258,7 @@ class HostedShowerSession private constructor(
             }.getOrDefault(false)
             val legacyDisplayId = runCatching { ShowerController.getDisplayId(agentId) }.getOrNull()
             if (!okLegacy || legacyDisplayId == null || legacyDisplayId <= 0) {
+                VirtualDisplayRegistry.releaseSlotReservation(normalizedAgentId)
                 return@withContext OpenOutcome(
                     reasonCode = "VIRTUAL_DISPLAY_CREATE_FAILED",
                     message = "无法创建独立虚拟屏，操作已终止且未影响主屏。",
@@ -286,6 +312,8 @@ class HostedShowerSession private constructor(
     private var lastBoundWindow: BoundWindow? = null
     @Volatile
     private var lastGeometryRevision: Long = 1L
+    @Volatile
+    private var lastObservedSnapshotId: String = ""
     @Volatile
     private var lastObservedPageKey: String = ""
     @Volatile
@@ -478,16 +506,20 @@ class HostedShowerSession private constructor(
         }
 
         if (v2Client != null) {
-            // 将动作后页面稳定等待移至观察阶段：有界自适应轮询（80..140ms，最多约 560ms），避免在 perform 中阻塞导致波纹跨页。
+            // 动作后自适应稳定等待：80ms 轻量轮询，连续两次顶窗一致即提前结束，缩短静止页面等待同时保留转场保护
             if (request.waitForSettling && lastActionDispatchedAtUptimeMs > 0L) {
                 val sinceAction = now - lastActionDispatchedAtUptimeMs
                 if (sinceAction in 0L..900L) {
-                    val settleDeadline = SystemClock.uptimeMillis() + (520L - sinceAction).coerceIn(120L, 480L)
+                    val settleDeadline = SystemClock.uptimeMillis() + (480L - sinceAction).coerceIn(80L, 420L)
                     var previousTopKey: String? = null
                     var stableStreak = 0
+                    var firstSample = true
                     while (SystemClock.uptimeMillis() < settleDeadline && isSessionAlive()) {
                         if (arbiter.currentState != ControlState.AI) break
-                        delay(110L)
+                        if (!firstSample || sinceAction < 60L) {
+                            delay(80L)
+                        }
+                        firstSample = false
                         if (!_capabilities.value.inspectTree) break
                         val windows = v2Client.listOwnedWindows()
                         val top = windows.optJSONObject(0)
@@ -496,7 +528,7 @@ class HostedShowerSession private constructor(
                         } else ""
                         if (curTopKey.isNotEmpty() && curTopKey == previousTopKey) {
                             stableStreak++
-                            if (stableStreak >= 2) break
+                            if (stableStreak >= 1) break
                         } else {
                             stableStreak = 0
                             previousTopKey = curTopKey
@@ -534,9 +566,9 @@ class HostedShowerSession private constructor(
                 displayHeight = payload.displayHeight
             }
             lastGeometryRevision = payload.geometryRevision
-            if (payload.pageKey.isNotBlank()) {
-                lastObservedPageKey = payload.pageKey
-            }
+            // 每次观察同步刷新快照与服务端派发页面键；本次无服务端键时显式清空，避免旧页键串用
+            lastObservedSnapshotId = payload.snapshotId
+            lastObservedPageKey = payload.pageKey.trim()
 
             val registered = payload.imageBase64?.let { b64 ->
                 withContext(Dispatchers.IO) {
@@ -573,12 +605,12 @@ class HostedShowerSession private constructor(
                 coordinateSpace = FrameCoordinateSpace(
                     displayWidth = displayWidth,
                     displayHeight = displayHeight,
-                    frameWidth = registered?.second?.first ?: displayWidth,
-                    frameHeight = registered?.second?.second ?: displayHeight,
+                    frameWidth = registered?.frameWidth ?: displayWidth,
+                    frameHeight = registered?.frameHeight ?: displayHeight,
                     rotation = payload.rotation,
                     geometryRevision = payload.geometryRevision,
                 ),
-                imageLink = registered?.first,
+                imageLink = registered?.imageLink,
                 accessibilityObservation = null,
                 nodeSummary = payload.nodeSummary.takeIf { payload.treeAvailable && it.isNotBlank() },
                 capturedAtUptimeMs = payload.capturedAtUptimeMs,
@@ -591,6 +623,7 @@ class HostedShowerSession private constructor(
                 treeFrameSkewMs = payload.treeFrameSkewMs,
                 windowFromCache = payload.windowFromCache,
                 boundsSettled = payload.boundsSettled,
+                frameContentDigest = registered?.contentDigest.orEmpty(),
             )
         }
 
@@ -612,22 +645,28 @@ class HostedShowerSession private constructor(
                 }
             }
         } else null
-        registered?.second?.let { (w, h) ->
-            if (w > 0 && h > 0) {
-                displayWidth = w
-                displayHeight = h
+        registered?.let { reg ->
+            if (reg.sourceWidth > 0 && reg.sourceHeight > 0) {
+                displayWidth = reg.sourceWidth
+                displayHeight = reg.sourceHeight
             }
         }
         return ObservationBundle(
             snapshotId = "v1_${target.displayId}_$now",
             target = target,
             boundWindow = lastBoundWindow,
-            coordinateSpace = FrameCoordinateSpace(displayWidth, displayHeight),
-            imageLink = registered?.first,
+            coordinateSpace = FrameCoordinateSpace(
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                frameWidth = registered?.frameWidth ?: displayWidth,
+                frameHeight = registered?.frameHeight ?: displayHeight,
+            ),
+            imageLink = registered?.imageLink,
             accessibilityObservation = null,
             nodeSummary = null,
             capturedAtUptimeMs = now,
-            diagnostic = if (registered?.first == null) "VIRTUAL_SCREENSHOT_UNAVAILABLE" else "",
+            diagnostic = if (registered?.imageLink == null) "VIRTUAL_SCREENSHOT_UNAVAILABLE" else "",
+            frameContentDigest = registered?.contentDigest.orEmpty(),
         )
     }
 
@@ -690,7 +729,12 @@ class HostedShowerSession private constructor(
 
         if (v2Client != null) {
             val expectedWindow = ticket.boundWindow ?: lastBoundWindow
-            val sourcePageKey = ticket.sourcePageKey?.takeIf { it.isNotBlank() } ?: lastObservedPageKey
+            val dispatchPageKey = resolveDispatchPageKey(
+                ticketSourcePageKey = ticket.sourcePageKey,
+                ticketSnapshotId = ticket.snapshotId,
+                lastObservedSnapshotId = lastObservedSnapshotId,
+                lastObservedPageKey = lastObservedPageKey,
+            )
             val ticketJson = JSONObject().apply {
                 put("requestId", ticket.requestId)
                 put("ownerKey", ticket.ownerKey)
@@ -703,7 +747,7 @@ class HostedShowerSession private constructor(
                 put("expectedGeometryRevision", ticket.geometryRevision.takeIf { it > 0L } ?: lastGeometryRevision)
                 expectedWindow?.packageName?.takeIf { it.isNotBlank() }?.let { put("expectedPackage", it) }
                 expectedWindow?.windowId?.takeIf { it > 0 }?.let { put("expectedWindowId", it) }
-                if (sourcePageKey.isNotBlank()) put("sourcePageKey", sourcePageKey)
+                if (dispatchPageKey.isNotBlank()) put("sourcePageKey", dispatchPageKey)
             }
             val actionJson = JSONObject().apply {
                 put("action", action.actionName)
@@ -754,16 +798,23 @@ class HostedShowerSession private constructor(
                     shouldFinish = true,
                 )
 
-            // 严格核验协议版本、requestId、sessionHandle 与 status，绝不静默把异常回执当成功
+            // 严格核验协议版本、requestId、sessionHandle、目标 displayId 与 status，绝不静默把缺省/异常回执当成功
             val returnedReqId = raw.optString("requestId", "").trim()
             val returnedHandle = raw.optString("sessionHandle", "").trim()
-            val returnedProto = raw.optInt("protocolVersion", 2)
+            val hasProto = raw.has("protocolVersion")
+            val returnedProto = raw.optInt("protocolVersion", -1)
+            val returnedDisplayId = if (raw.has("boundDisplayId")) raw.optInt("boundDisplayId", -1) else -1
             val rawStatusStr = raw.optString("status", "").trim()
             val parsedStatus = runCatching { ReceiptStatus.valueOf(rawStatusStr) }.getOrNull()
+            val handleRequired = !v2Client.sessionHandle.isNullOrBlank()
+            val handleMismatch = handleRequired && (returnedHandle.isEmpty() || returnedHandle != v2Client.sessionHandle)
+            val displayMismatch = returnedDisplayId > 0 && returnedDisplayId != target.displayId
 
-            if (returnedProto < 2 ||
+            if (!hasProto ||
+                returnedProto < 2 ||
                 returnedReqId != ticket.requestId ||
-                (returnedHandle.isNotEmpty() && !v2Client.sessionHandle.isNullOrBlank() && returnedHandle != v2Client.sessionHandle) ||
+                handleMismatch ||
+                displayMismatch ||
                 parsedStatus == null
             ) {
                 return ActionReceipt(
@@ -772,7 +823,8 @@ class HostedShowerSession private constructor(
                     dispatchedAtUptimeMs = raw.optLong("dispatchedAtUptimeMs", dispatchedAt),
                     reasonCode = when {
                         returnedReqId != ticket.requestId -> "RECEIPT_REQUEST_ID_MISMATCH"
-                        returnedHandle.isNotEmpty() && returnedHandle != v2Client.sessionHandle -> "RECEIPT_SESSION_MISMATCH"
+                        handleMismatch -> "RECEIPT_SESSION_MISMATCH"
+                        displayMismatch -> "RECEIPT_DISPLAY_MISMATCH"
                         parsedStatus == null -> "INVALID_RECEIPT_STATUS"
                         else -> "PROTOCOL_VERSION_INVALID"
                     },
@@ -788,8 +840,10 @@ class HostedShowerSession private constructor(
 
             // 等待返回后复核控制权：若控制权已在发送途中变更，抑制波纹并强制重新观察
             val epochStillCurrent = arbiter.isEpochCurrent(ticket.controlEpoch)
+            val echoedServerPageKey = raw.optString("sourcePageKey", "").trim().ifBlank { dispatchPageKey }
+            val feedbackPageKey = echoedServerPageKey.ifBlank { ticket.feedbackPageKey.orEmpty() }
             val feedback = if (epochStillCurrent && (status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED)) {
-                buildFeedbackGeometry(action, ticket, raw, sourcePageKey)
+                buildFeedbackGeometry(action, ticket, raw, feedbackPageKey)
             } else null
 
             val reasonCode = raw.optString("reasonCode").takeIf { it.isNotBlank() }
@@ -815,7 +869,7 @@ class HostedShowerSession private constructor(
                 emittedY = emittedY,
                 executedOnAncestor = raw.optBoolean("executedOnAncestor", false),
                 dispatchDurationMs = raw.optLong("dispatchDurationMs", (SystemClock.uptimeMillis() - dispatchedAt).coerceAtLeast(0L)),
-                sourcePageKey = raw.optString("sourcePageKey", sourcePageKey),
+                sourcePageKey = echoedServerPageKey,
             )
         }
 
@@ -856,7 +910,7 @@ class HostedShowerSession private constructor(
             lastActionDispatchedAtUptimeMs = SystemClock.uptimeMillis()
         }
         val fb = if (ok && arbiter.isEpochCurrent(ticket.controlEpoch)) {
-            buildFeedbackGeometry(action, ticket, null, ticket.sourcePageKey.orEmpty())
+            buildFeedbackGeometry(action, ticket, null, ticket.feedbackPageKey ?: ticket.sourcePageKey.orEmpty())
         } else null
         return ActionReceipt(
             requestId = ticket.requestId,
@@ -898,18 +952,58 @@ class HostedShowerSession private constructor(
         return running == null || running.displayId == target.displayId
     }
 
+    override suspend fun queryReceipt(requestId: String): ActionReceipt? {
+        val client = v2Client ?: return null
+        if (requestId.isBlank() || !client.isAlive()) return null
+        val raw = client.queryReceipt(requestId) ?: return null
+        val returnedReqId = raw.optString("requestId", "").trim()
+        val returnedHandle = raw.optString("sessionHandle", "").trim()
+        val hasProto = raw.has("protocolVersion")
+        val returnedProto = raw.optInt("protocolVersion", -1)
+        val parsedStatus = runCatching { ReceiptStatus.valueOf(raw.optString("status", "").trim()) }.getOrNull()
+        if (!hasProto || returnedProto < 2 || returnedReqId != requestId || parsedStatus == null) {
+            return null
+        }
+        if (!client.sessionHandle.isNullOrBlank() && returnedHandle != client.sessionHandle) {
+            return null
+        }
+        return ActionReceipt(
+            requestId = returnedReqId,
+            status = parsedStatus,
+            dispatchedAtUptimeMs = raw.optLong("dispatchedAtUptimeMs", 0L).takeIf { it > 0L },
+            reasonCode = raw.optString("reasonCode").takeIf { it.isNotBlank() },
+            humanMessage = raw.optString("humanMessage").ifBlank { "回执查询返回 $parsedStatus" },
+            refreshRequired = raw.optBoolean("refreshRequired", false),
+            targetKind = raw.optString("targetKind", ""),
+            boundDisplayId = if (raw.has("boundDisplayId")) raw.optInt("boundDisplayId") else target.displayId,
+            eventsSent = raw.optInt("eventsSent", 0),
+            firstFailureStage = raw.optString("firstFailureStage").takeIf { it.isNotBlank() },
+            sourcePageKey = raw.optString("sourcePageKey").takeIf { it.isNotBlank() },
+        )
+    }
+
     override suspend fun revoke(controlEpoch: Long, reason: StopReason): DrainResult {
         if (v2Client != null) {
             val res = v2Client.revoke(controlEpoch)
             if (res != null) {
+                val confirmedEpoch = res.optLong("revokedEpoch", controlEpoch)
+                arbiter.syncEpochAtLeast(confirmedEpoch)
                 return DrainResult(
-                    revokedEpoch = res.optLong("revokedEpoch", controlEpoch),
+                    revokedEpoch = confirmedEpoch,
                     hadInFlightAction = res.optBoolean("hadInFlightAction", false),
                     pointersCancelled = res.optBoolean("pointersCancelled", false),
+                    confirmed = true,
                 )
             }
+            // V2 撤销无回执时不伪造“无在途动作”，明确标记未确认
+            return DrainResult(
+                revokedEpoch = controlEpoch,
+                hadInFlightAction = true,
+                pointersCancelled = false,
+                confirmed = false,
+            )
         }
-        return DrainResult(controlEpoch, hadInFlightAction = false, pointersCancelled = false)
+        return DrainResult(controlEpoch, hadInFlightAction = false, pointersCancelled = false, confirmed = true)
     }
 
     override suspend fun moveTaskToMain(boundWindow: BoundWindow?): MoveTaskResult {
@@ -1055,25 +1149,49 @@ class HostedShowerSession private constructor(
         }
     }
 
-    private fun registerCompressedBitmap(bitmap: Bitmap): Pair<String?, Pair<Int, Int>?> {
+    private data class RegisteredFrame(
+        val imageLink: String?,
+        val sourceWidth: Int,
+        val sourceHeight: Int,
+        val frameWidth: Int,
+        val frameHeight: Int,
+        val contentDigest: String,
+    )
+
+    private fun registerCompressedBitmap(bitmap: Bitmap): RegisteredFrame? {
         return try {
             val prefs = DisplayPreferencesManager.getInstance(context)
             val format = prefs.getScreenshotFormat().uppercase(Locale.US)
+            val scalePercent = prefs.getScreenshotScalePercent().coerceIn(1, 100)
             val options = ImageRegistrationOptions(
-                scalePercent = prefs.getScreenshotScalePercent().coerceIn(1, 100),
+                scalePercent = scalePercent,
                 outputFormat = if (format == "JPG" || format == "JPEG") ImageOutputFormat.JPEG else ImageOutputFormat.PNG,
                 jpegQuality = prefs.getScreenshotQuality().coerceIn(1, 100),
                 normalizeExif = true,
                 maxLongEdge = 0,
             )
+            val contentDigest = VisualFrameDigest.computeFromBitmap(bitmap)
             val id = ImagePoolManager.addImageFromBitmap(
                 bitmap = bitmap,
                 mimeType = if (bitmap.hasAlpha()) "image/png" else "image/jpeg",
                 options = options,
             )
-            if (id == "error") null to null else "<link type=\"image\" id=\"$id\"></link>" to (bitmap.width to bitmap.height)
+            if (id == "error") {
+                null
+            } else {
+                val encodedW = ((bitmap.width * scalePercent) / 100).coerceAtLeast(1)
+                val encodedH = ((bitmap.height * scalePercent) / 100).coerceAtLeast(1)
+                RegisteredFrame(
+                    imageLink = "<link type=\"image\" id=\"$id\"></link>",
+                    sourceWidth = bitmap.width,
+                    sourceHeight = bitmap.height,
+                    frameWidth = encodedW,
+                    frameHeight = encodedH,
+                    contentDigest = contentDigest,
+                )
+            }
         } catch (_: Exception) {
-            null to null
+            null
         }
     }
 }

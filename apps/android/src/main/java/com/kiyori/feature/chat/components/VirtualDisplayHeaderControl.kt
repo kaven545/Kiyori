@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -120,6 +121,7 @@ import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -389,6 +391,7 @@ private fun VirtualDisplayManagerDrawer(
     var switchingTargetAgentId by remember { mutableStateOf<String?>(null) }
     var launchingPackage by remember { mutableStateOf<String?>(null) }
     var restartingService by remember { mutableStateOf(false) }
+    var showDestroyAllConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(displays, switchingTargetAgentId) {
         if (switchingTargetAgentId != null && displays.none { it.agentId == switchingTargetAgentId }) {
@@ -435,10 +438,7 @@ private fun VirtualDisplayManagerDrawer(
             headerAction = {
                 if (displays.isNotEmpty()) {
                     TextButton(
-                        onClick = {
-                            VirtualDisplayRegistry.destroyAllDisplays(context)
-                            statusNotice = "已关闭并销毁全部小窗"
-                        },
+                        onClick = { showDestroyAllConfirm = true },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(
@@ -711,6 +711,42 @@ private fun VirtualDisplayManagerDrawer(
             }
         }
     }
+
+    if (showDestroyAllConfirm) {
+        val activeTaskCount = displays.count { it.isBusy }
+        KiyoriAlertDialog(
+            onDismissRequest = { showDestroyAllConfirm = false },
+            title = { Text("销毁全部小窗？") },
+            text = {
+                val extra = if (activeTaskCount > 0) "，并立即停止其中 $activeTaskCount 个运行中的 AI 控屏任务" else ""
+                Text("将关闭并销毁当前全部 ${displays.size} 个独立小窗$extra。此操作不会影响主屏应用。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDestroyAllConfirm = false
+                        statusNotice = "正在销毁全部小窗…"
+                        VirtualDisplayRegistry.destroyAllDisplaysWithReport(context) { destroyed, failed ->
+                            scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                                statusNotice = if (failed == 0) {
+                                    "已关闭并销毁 $destroyed 个小窗"
+                                } else {
+                                    "已销毁 $destroyed 个小窗，另有 $failed 个未能确认释放"
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text("确认销毁", color = colors.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDestroyAllConfirm = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -822,9 +858,10 @@ private fun WindowsAndLauncherTabContent(
             installedApps
         }
     }
-    val appRows = remember(remainingApps) { remainingApps.chunked(4) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val gridColumns = ((maxWidth.value - 32f) / 80f).toInt().coerceIn(3, 5)
+        val appRows = remember(remainingApps, gridColumns) { remainingApps.chunked(gridColumns) }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -1075,7 +1112,7 @@ private fun WindowsAndLauncherTabContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            allRecentApps.forEach { app ->
+                            allRecentApps.take(gridColumns).forEach { app ->
                                 AppLauncherGridItem(
                                     app = app,
                                     isLaunching = launchingPackage == app.packageName,
@@ -1085,7 +1122,7 @@ private fun WindowsAndLauncherTabContent(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            repeat((4 - allRecentApps.size).coerceAtLeast(0)) {
+                            repeat((gridColumns - allRecentApps.take(gridColumns).size).coerceAtLeast(0)) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
@@ -1103,15 +1140,25 @@ private fun WindowsAndLauncherTabContent(
 
                 if (appRows.isEmpty() && !showRecentStrip) {
                     item(key = "launcher_empty") {
-                        Text(
-                            text = if (appQuery.isNotBlank()) "没有匹配「$appQuery」的可启动应用" else "当前分类下暂无应用",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 28.dp),
-                        )
+                                .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (appQuery.isNotBlank()) "没有匹配「$appQuery」的可启动应用" else "当前分类下暂无应用",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            if (appQuery.isNotBlank()) {
+                                TextButton(onClick = { onAppQueryChange("") }) {
+                                    Text("清除搜索")
+                                }
+                            }
+                        }
                     }
                 } else {
                     items(
@@ -1132,7 +1179,7 @@ private fun WindowsAndLauncherTabContent(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            repeat((4 - rowApps.size).coerceAtLeast(0)) {
+                            repeat((gridColumns - rowApps.size).coerceAtLeast(0)) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }

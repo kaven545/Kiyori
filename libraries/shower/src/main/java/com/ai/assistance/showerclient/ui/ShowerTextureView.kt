@@ -106,7 +106,7 @@ open class ShowerTextureView @JvmOverloads constructor(
             val surface = Surface(texture)
             attachedSurface = surface
             renderer.attach(surface, w, h)
-            client.setBinaryHandler { data -> renderer.onFrame(data) }
+            client.setBinaryHandler(this@ShowerTextureView) { data -> renderer.onFrame(data) }
             client.attachH264Preview(epoch)
         }
     }
@@ -167,7 +167,8 @@ open class ShowerTextureView @JvmOverloads constructor(
         val v2 = sessionV2Client
         val epoch = previewEpoch
         if (v2 != null) {
-            v2.setBinaryHandler(null)
+            // 仅解绑属于当前视图实例的帧回调，防止旧视图卸载时清空新挂载预览的回调
+            v2.setBinaryHandler(this, null)
             CoroutineScope(Dispatchers.IO).launch {
                 v2.detachPreview(epoch)
             }

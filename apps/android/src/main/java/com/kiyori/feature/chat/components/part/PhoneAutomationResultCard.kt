@@ -2,6 +2,7 @@ package com.kiyori.feature.chat.components.part
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskRecord
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import org.json.JSONObject
 
@@ -62,6 +64,7 @@ data class PhoneAutomationResultData(
     val cleanup: String?,
     val stepsExecuted: Int?,
     val maxSteps: Int?,
+    val recentTrace: String? = null,
 ) {
     val isVerified: Boolean get() = status == "verified"
     val isCancelled: Boolean get() = status == "cancelled"
@@ -70,6 +73,7 @@ data class PhoneAutomationResultData(
 
 /**
  * 解析 `screen_control_run`、`run_ui_subagent` 与历史 `automatic_ui_base:run_task` 的工具结果文本。
+ * 严禁在缺少显式核验状态时按外层 isSuccess 推断为 verified（零伪核验）。
  */
 fun parsePhoneAutomationToolResult(
     toolName: String,
@@ -86,6 +90,16 @@ fun parsePhoneAutomationToolResult(
     val trimmed = rawContent.trim()
     if (trimmed.isEmpty()) return null
 
+    fun normalizeExplicitStatus(rawStatus: String?): String {
+        return when (rawStatus?.trim()?.lowercase()) {
+            "verified" -> "verified"
+            "cancelled", "canceled" -> "cancelled"
+            "failed" -> "failed"
+            "unverified" -> "unverified"
+            else -> "unverified"
+        }
+    }
+
     // 1. 优先尝试 JSON 负载（automatic_ui_base:run_task 默认输出 JSON）
     if (trimmed.startsWith("{")) {
         runCatching {
@@ -93,7 +107,7 @@ fun parsePhoneAutomationToolResult(
             val data = root.optJSONObject("data")
             val v2 = data?.optJSONObject("automationV2") ?: root.optJSONObject("automationV2")
             if (v2 != null) {
-                val status = v2.optString("status").ifBlank { if (isSuccess) "verified" else "unverified" }
+                val status = normalizeExplicitStatus(v2.optString("status"))
                 return PhoneAutomationResultData(
                     toolName = toolName,
                     runId = v2.optString("runId").takeIf { it.isNotBlank() } ?: data?.optString("runId")?.takeIf { it.isNotBlank() },
@@ -108,18 +122,20 @@ fun parsePhoneAutomationToolResult(
                     cleanup = v2.optString("cleanup").takeIf { it.isNotBlank() },
                     stepsExecuted = v2.optString("stepsExecuted").toIntOrNull() ?: data?.optInt("steps", -1)?.takeIf { it >= 0 },
                     maxSteps = v2.optString("maxSteps").toIntOrNull(),
+                    recentTrace = v2.optString("recentTrace").takeIf { it.isNotBlank() },
                 )
             }
             val msg = root.optString("message").ifBlank { root.optString("error") }
             if (msg.isNotBlank()) {
-                val ok = root.optBoolean("success", isSuccess)
+                val explicitStatus = root.optString("status").takeIf { it.isNotBlank() }
+                    ?: extractInlineStatus(msg)
                 val agentId = data?.optString("agentId").orEmpty()
                 val displayId = if (data != null && data.has("displayId") && !data.isNull("displayId")) data.optInt("displayId") else null
                 val screen = if (agentId.isBlank() || agentId == "default") "主屏" else "独立虚拟屏 ($agentId${displayId?.let { ", #$it" }.orEmpty()})"
                 return PhoneAutomationResultData(
                     toolName = toolName,
                     runId = data?.optString("runId")?.takeIf { it.isNotBlank() },
-                    status = if (ok) "verified" else "unverified",
+                    status = normalizeExplicitStatus(explicitStatus),
                     screen = screen,
                     targetApp = null,
                     intent = null,
@@ -130,6 +146,7 @@ fun parsePhoneAutomationToolResult(
                     cleanup = extractKeyValue(msg, "清理状态："),
                     stepsExecuted = data?.optInt("steps", -1)?.takeIf { it >= 0 },
                     maxSteps = null,
+                    recentTrace = extractKeyValue(msg, "最近轨迹："),
                 )
             }
         }
@@ -138,7 +155,7 @@ fun parsePhoneAutomationToolResult(
     // 2. 解析 AutomationExecutionResult.toString() 或紧凑纯文本格式
     val v2Block = parseIndentedSection(trimmed, "Automation V2:")
     if (v2Block.isNotEmpty()) {
-        val status = v2Block["status"]?.takeIf { it.isNotBlank() } ?: if (isSuccess) "verified" else "unverified"
+        val status = normalizeExplicitStatus(v2Block["status"])
         return PhoneAutomationResultData(
             toolName = toolName,
             runId = v2Block["runId"] ?: extractKeyValue(trimmed, "RunId:"),
@@ -153,20 +170,22 @@ fun parsePhoneAutomationToolResult(
             cleanup = v2Block["cleanup"],
             stepsExecuted = v2Block["stepsExecuted"]?.toIntOrNull(),
             maxSteps = v2Block["maxSteps"]?.toIntOrNull(),
+            recentTrace = v2Block["recentTrace"] ?: extractKeyValue(trimmed, "最近轨迹："),
         )
     }
 
-    // 3. 兼容旧版纯文本摘要
+    // 3. 兼容旧版纯文本摘要（仅当文本中明确写明状态为 verified/cancelled/failed 时才采信，缺省统一为 unverified）
     val finalMsg = extractKeyValue(trimmed, "结论：")
         ?: extractKeyValue(trimmed, "Final message:")
         ?: extractKeyValue(trimmed, "Error Message:")
         ?: trimmed.lineSequence().firstOrNull { it.isNotBlank() }?.take(220)
         ?: return null
     val stepsMatch = Regex("""(?:Steps executed:|步数：)\s*(\d+)\s*/\s*(\d+)""").find(trimmed)
+    val explicitTextStatus = extractInlineStatus(trimmed)
     return PhoneAutomationResultData(
         toolName = toolName,
         runId = extractKeyValue(trimmed, "RunId:"),
-        status = if (isSuccess) "verified" else "unverified",
+        status = normalizeExplicitStatus(explicitTextStatus),
         screen = extractKeyValue(trimmed, "屏幕：") ?: extractKeyValue(trimmed, "Screen:") ?: "手机屏幕",
         targetApp = extractKeyValue(trimmed, "目标应用："),
         intent = extractKeyValue(trimmed, "任务：") ?: extractKeyValue(trimmed, "Intent:"),
@@ -177,7 +196,14 @@ fun parsePhoneAutomationToolResult(
         cleanup = extractKeyValue(trimmed, "清理状态："),
         stepsExecuted = stepsMatch?.groupValues?.getOrNull(1)?.toIntOrNull(),
         maxSteps = stepsMatch?.groupValues?.getOrNull(2)?.toIntOrNull(),
+        recentTrace = extractKeyValue(trimmed, "最近轨迹："),
     )
+}
+
+private fun extractInlineStatus(text: String): String? {
+    val match = Regex("""(?:状态：|status\s*[:=]\s*)(verified|unverified|cancelled|canceled|failed)\b""", RegexOption.IGNORE_CASE)
+        .find(text)
+    return match?.groupValues?.getOrNull(1)
 }
 
 private fun extractKeyValue(text: String, prefix: String): String? {
@@ -223,7 +249,8 @@ fun PhoneAutomationResultCard(
     var showEvidenceDialog by remember { mutableStateOf(false) }
     var showStepsDrawer by remember { mutableStateOf(false) }
 
-    val historyRecord: PhoneAutomationTaskRecord? = remember(data.runId) {
+    // 按 runId 与抽屉开启触发重新查询历史记录，避免首次组合时日志刚落盘导致按钮缺失
+    val historyRecord: PhoneAutomationTaskRecord? = remember(data.runId, showStepsDrawer, showEvidenceDialog) {
         data.runId?.let { id ->
             runCatching { PhoneAutomationTaskLogStore.getInstance(context).findTask(id) }.getOrNull()
         }
@@ -434,6 +461,9 @@ fun PhoneAutomationResultCard(
                     if (!data.reasonCode.isNullOrBlank()) {
                         Text("原因码：${data.reasonCode}", style = MaterialTheme.typography.bodySmall)
                     }
+                    if (!data.recentTrace.isNullOrBlank()) {
+                        Text("最近轨迹：${data.recentTrace}", style = MaterialTheme.typography.bodySmall)
+                    }
                     if (!data.cleanup.isNullOrBlank()) {
                         Text("清理状态：${data.cleanup}", style = MaterialTheme.typography.bodySmall)
                     }
@@ -452,65 +482,75 @@ fun PhoneAutomationResultCard(
             onDismissRequest = { showStepsDrawer = false },
             partialVisibleFraction = 0.6f,
         ) { dismissDrawer ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            KiyoriDrawerScaffold(
+                title = "执行步骤记录（只读）",
+                onClose = dismissDrawer,
+                scrollableContent = false,
+                compact = true,
+                showScrollHandle = false,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${historyRecord.targetApp ?: "AI 控屏"} · 共 ${historyRecord.steps.size} 条记录",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                if (historyRecord.steps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                    ) {
                         Text(
-                            text = "执行步骤记录（只读）",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = "${historyRecord.targetApp ?: "手机自动化"} · 共 ${historyRecord.steps.size} 条记录",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "暂无步骤记录",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = dismissDrawer) {
-                        Text("关闭")
-                    }
-                }
-                HorizontalDivider(color = colors.outlineVariant)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(historyRecord.steps, key = { "${it.number}_${it.timestampMs}" }) { step ->
-                        Surface(
-                            shape = KiyoriUiShapes.control,
-                            color = colors.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(historyRecord.steps, key = { "${it.number}_${it.timestampMs}" }) { step ->
+                            Surface(
+                                shape = KiyoriUiShapes.control,
+                                color = colors.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = "第 ${step.number} 步 · ${step.title} (${step.action})",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                if (step.message.isNotBlank()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
-                                        text = step.message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
+                                        text = "第 ${step.number} 步 · ${step.title} (${step.action})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
                                     )
+                                    if (step.message.isNotBlank()) {
+                                        Text(
+                                            text = step.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

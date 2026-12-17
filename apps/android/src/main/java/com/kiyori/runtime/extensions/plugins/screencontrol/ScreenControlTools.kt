@@ -17,6 +17,8 @@ import com.kiyori.platform.util.ImageRegistrationOptions
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
+import com.kiyori.runtime.tools.agent.session.ScreenLeaseManager
+import com.kiyori.runtime.tools.agent.session.ScreenTarget
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import com.kiyori.runtime.tools.builtin.ToolGetter
@@ -286,15 +288,84 @@ internal object ScreenControlTools {
         }
     }
 
+    internal sealed interface DirectTargetResolution {
+        data object MainScreen : DirectTargetResolution
+        data class SmallWindow(val requestedAgentId: String?) : DirectTargetResolution
+        data class Error(val reasonCode: String, val message: String) : DirectTargetResolution
+    }
+
+    /**
+     * 单步 observe / act 统一目标解析规则，消除两入口对相同参数的解析分叉：
+     * - 非法 target 一律返回 TARGET_CONFLICT，禁止静默落入主屏；
+     * - target="main_screen"/"main" 与非 default 的 agent_id 同时出现返回 TARGET_CONFLICT；
+     * - 省略 target 但传入有效小窗 agent_id 时，observe 与 act 均一致解析为 small_window；
+     * - 显式传入空白 agent_id 返回 TARGET_CONFLICT。
+     */
+    internal fun resolveDirectTarget(
+        rawTarget: String?,
+        rawAgentId: String?,
+    ): DirectTargetResolution {
+        if (rawAgentId != null && rawAgentId.trim().isEmpty()) {
+            return DirectTargetResolution.Error(
+                reasonCode = "TARGET_CONFLICT",
+                message = "TARGET_CONFLICT: agent_id 不能为空白字符串，如需主屏请省略或传入 \"default\"。",
+            )
+        }
+        val normalizedTarget = rawTarget?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
+        val agentId = rawAgentId?.trim()?.takeIf { it.isNotEmpty() }
+        if (normalizedTarget != null && normalizedTarget !in setOf("main_screen", "main", "small_window", "virtual")) {
+            return DirectTargetResolution.Error(
+                reasonCode = "TARGET_CONFLICT",
+                message = "TARGET_CONFLICT: target 仅支持 main_screen 或 small_window，收到: $rawTarget",
+            )
+        }
+        if ((normalizedTarget == "main_screen" || normalizedTarget == "main") && agentId != null && agentId != "default") {
+            return DirectTargetResolution.Error(
+                reasonCode = "TARGET_CONFLICT",
+                message = "TARGET_CONFLICT: target=\"main_screen\" 不能同时指定小窗 agent_id=\"$agentId\"",
+            )
+        }
+        if ((normalizedTarget == "small_window" || normalizedTarget == "virtual") && agentId == "default") {
+            return DirectTargetResolution.Error(
+                reasonCode = "TARGET_CONFLICT",
+                message = "TARGET_CONFLICT: target=\"small_window\" 不能与主屏保留标识 agent_id=\"default\" 同时使用。",
+            )
+        }
+        val isSmallWindow = normalizedTarget == "small_window" ||
+            normalizedTarget == "virtual" ||
+            (normalizedTarget == null && agentId != null && agentId != "default")
+        return if (isSmallWindow) {
+            DirectTargetResolution.SmallWindow(agentId)
+        } else {
+            DirectTargetResolution.MainScreen
+        }
+    }
+
     suspend fun executeObserve(context: Context, tool: AITool): ToolResult {
-        val target = tool.param("target")?.lowercase(Locale.US) ?: "main_screen"
+        val resolvedTarget = resolveDirectTarget(
+            rawTarget = tool.rawParam("target"),
+            rawAgentId = tool.rawParam("agent_id"),
+        )
+        if (resolvedTarget is DirectTargetResolution.Error) {
+            return ToolResult(tool.name, false, StringResultData(""), resolvedTarget.message)
+        }
         val includeScreenshot = tool.param("include_screenshot")?.equals("true", ignoreCase = true) == true
         val detail = tool.param("detail") ?: "summary"
 
-        if (target == "small_window" || target == "virtual") {
-            val win = when (val res = resolveTargetWindowStrict(tool.param("agent_id"))) {
+        if (resolvedTarget is DirectTargetResolution.SmallWindow) {
+            val win = when (val res = resolveTargetWindowStrict(resolvedTarget.requestedAgentId)) {
                 is WindowResolution.Resolved -> res.display
                 is WindowResolution.Error -> return ToolResult(tool.name, false, StringResultData(""), res.message)
+            }
+            // 同屏有活跃 AI 任务时，避免 v2.observe 覆盖其会话级节点缓存（明确返回忙而非破坏主任务快照）
+            val activeRun = PhoneAutomationCoordinator.findActiveRunForAgent(win.agentId)
+            if (activeRun != null) {
+                return ToolResult(
+                    tool.name,
+                    false,
+                    StringResultData(""),
+                    "WINDOW_BUSY_BY_ACTIVE_RUN: 小窗「${win.displayTitle}」(#${win.displayId}) 存在活跃控屏任务（${activeRun.controlState.displayLabel}），为避免覆盖活动节点快照，请等待任务结束或停止后再调用单步 observe。",
+                )
             }
             val v2 = ShowerController.getV2Client(win.agentId)
                 ?: return ToolResult(tool.name, false, StringResultData(""), "小窗 #${win.displayId} 当前未连接扩展观察通道")
@@ -387,21 +458,56 @@ internal object ScreenControlTools {
         val action = tool.param("action")?.lowercase(Locale.US)
             ?: return ToolResult(tool.name, false, StringResultData(""), "缺少必填参数 action")
 
-        val rawTarget = tool.param("target")?.lowercase(Locale.US)
-        val requestedAgentId = tool.param("agent_id")
-        if (rawTarget != null && rawTarget !in setOf("main_screen", "main", "small_window", "virtual")) {
-            return ToolResult(tool.name, false, StringResultData(""), "TARGET_CONFLICT: target 仅支持 main_screen 或 small_window，收到: $rawTarget")
-        }
-        if ((rawTarget == "main_screen" || rawTarget == "main") && !requestedAgentId.isNullOrBlank() && requestedAgentId != "default") {
-            return ToolResult(tool.name, false, StringResultData(""), "TARGET_CONFLICT: target=\"main_screen\" 不能同时指定小窗 agent_id=\"$requestedAgentId\"")
-        }
-
-        val isSmallWindowTarget = rawTarget == "small_window" || rawTarget == "virtual" ||
-            (rawTarget == null && !requestedAgentId.isNullOrBlank() && requestedAgentId != "default")
-        if (isSmallWindowTarget) {
-            return executeSmallWindowAct(tool, action, requestedAgentId)
+        val resolvedTarget = resolveDirectTarget(
+            rawTarget = tool.rawParam("target"),
+            rawAgentId = tool.rawParam("agent_id"),
+        )
+        when (resolvedTarget) {
+            is DirectTargetResolution.Error ->
+                return ToolResult(tool.name, false, StringResultData(""), resolvedTarget.message)
+            is DirectTargetResolution.SmallWindow ->
+                return executeSmallWindowAct(tool, action, resolvedTarget.requestedAgentId)
+            DirectTargetResolution.MainScreen -> Unit
         }
 
+        if (action != "wait") {
+            val activePrimary = PhoneAutomationCoordinator.findActiveRunForPrimary()
+            if (activePrimary != null) {
+                return ToolResult(
+                    tool.name,
+                    false,
+                    StringResultData(""),
+                    "SCREEN_BUSY_BY_ACTIVE_RUN: 主屏正在执行控屏任务（${activePrimary.controlState.displayLabel}），拒绝并发单步注入。",
+                )
+            }
+            val leaseRunId = "act_primary_${System.nanoTime()}"
+            val conflict = ScreenLeaseManager.bindPhysicalTarget(
+                ScreenTarget.Primary,
+                ScreenLeaseManager.LeaseHolder(
+                    runId = leaseRunId,
+                    ownerKey = "screen_control_act",
+                    targetApp = null,
+                    acquiredAtUptimeMs = SystemClock.uptimeMillis(),
+                ),
+            )
+            if (conflict != null) {
+                return ToolResult(
+                    tool.name,
+                    false,
+                    StringResultData(""),
+                    "SCREEN_BUSY_BY_ACTIVE_RUN: 主屏已被其他自动化任务占用，拒绝并发单步注入。",
+                )
+            }
+            try {
+                return executePrimaryActBody(context, tool, action)
+            } finally {
+                ScreenLeaseManager.releaseAll(leaseRunId)
+            }
+        }
+        return executePrimaryActBody(context, tool, action)
+    }
+
+    private suspend fun executePrimaryActBody(context: Context, tool: AITool, action: String): ToolResult {
         val uiTools = ToolGetter.getUITools(context)
         return when (action) {
             "click_element" -> {
@@ -496,13 +602,14 @@ internal object ScreenControlTools {
             is WindowResolution.Resolved -> res.display
             is WindowResolution.Error -> return ToolResult(tool.name, false, StringResultData(""), res.message)
         }
-        val activeRun = com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator.findActiveRunForAgent(win.agentId)
-        if (activeRun != null && activeRun.controlState == com.kiyori.runtime.tools.agent.session.ControlState.AI) {
+        // 只要该小窗存在活跃控屏任务（含 AI / PAUSED / HUMAN / REVOKING / WAITING_USER），一律拒绝并发单步写入
+        val activeRun = PhoneAutomationCoordinator.findActiveRunForAgent(win.agentId)
+        if (activeRun != null) {
             return ToolResult(
                 tool.name,
                 false,
                 StringResultData(""),
-                "WINDOW_BUSY_BY_ACTIVE_RUN: 小窗「${win.displayTitle}」(#${win.displayId}) 正在执行 AI 控屏任务，拒绝并发单步注入。",
+                "WINDOW_BUSY_BY_ACTIVE_RUN: 小窗「${win.displayTitle}」(#${win.displayId}) 存在活跃控屏任务（${activeRun.controlState.displayLabel}），拒绝并发单步注入。",
             )
         }
         val v2 = ShowerController.getV2Client(win.agentId)?.takeIf { it.isAlive() }
@@ -513,138 +620,211 @@ internal object ScreenControlTools {
                 "SMALL_WINDOW_CHANNEL_UNAVAILABLE: 小窗 #${win.displayId} 未连接扩展控制通道，已拒绝回退至主屏。",
             )
 
-        val snapshotId = tool.param("snapshot_id").orEmpty()
-        suspend fun sendV2(actionJson: JSONObject): ToolResult {
-            val reqId = "act_${System.nanoTime()}"
-            val ticket = JSONObject().apply {
-                put("requestId", reqId)
-                put("ownerKey", v2.boundOwnerKey)
-                put("serverEpoch", v2.serverEpoch)
-                put("controlEpoch", Long.MAX_VALUE / 4)
-                put("expectedDisplayId", win.displayId)
-                if (snapshotId.isNotBlank()) put("snapshotId", snapshotId)
-                put("deadlineUptimeMs", SystemClock.uptimeMillis() + 6_000L)
-            }
-            val raw = v2.perform(ticket, actionJson)
-                ?: return ToolResult(tool.name, false, StringResultData(""), "OUTCOME_UNKNOWN: 小窗 #${win.displayId} 通信中断，无法确认操作结果，已禁止重试。")
-            val status = raw.optString("status", "OUTCOME_UNKNOWN")
-            val ok = status == "ACCEPTED" || status == "EFFECT_OBSERVED"
-            val msg = raw.optString("humanMessage", "status=$status")
-            val reason = raw.optString("reasonCode").takeIf { it.isNotBlank() }
-            val body = "Small Window #${win.displayId} (${win.agentId}) status=$status eventsSent=${raw.optInt("eventsSent", 0)} message=$msg" +
-                (reason?.let { " reasonCode=$it" } ?: "")
-            return ToolResult(tool.name, ok, StringResultData(body), if (ok) null else (reason ?: msg))
+        val leaseRunId = "act_hosted_${System.nanoTime()}"
+        val hostedTarget = ScreenTarget.Hosted(
+            sessionHandle = v2.sessionHandle.orEmpty().ifBlank { win.sessionHandle },
+            serverEpoch = v2.serverEpoch,
+            displayId = win.displayId,
+        )
+        val leaseConflict = ScreenLeaseManager.bindPhysicalTarget(
+            hostedTarget,
+            ScreenLeaseManager.LeaseHolder(
+                runId = leaseRunId,
+                ownerKey = v2.boundOwnerKey.ifBlank { "screen_control_act" },
+                targetApp = win.packageName,
+                acquiredAtUptimeMs = SystemClock.uptimeMillis(),
+            ),
+        )
+        if (leaseConflict != null) {
+            return ToolResult(
+                tool.name,
+                false,
+                StringResultData(""),
+                "WINDOW_BUSY_BY_ACTIVE_RUN: 小窗「${win.displayTitle}」(#${win.displayId}) 已被其他控屏租约占用，拒绝并发单步注入。",
+            )
         }
 
-        return when (action) {
-            "click_element" -> {
-                val nodeId = tool.param("node_id")
-                    ?: return ToolResult(
-                        tool.name,
-                        false,
-                        StringResultData(""),
-                        "小窗 click_element 需要先调用 screen_control_observe(target=\"small_window\") 获取并传入 node_id 与 snapshot_id（拒绝隐式回退主屏）。",
-                    )
-                sendV2(JSONObject().apply {
-                    put("action", "ClickNode")
-                    put("nodeId", nodeId)
-                })
-            }
-            "tap" -> {
-                val x = tool.param("x")?.toDoubleOrNull()
-                val y = tool.param("y")?.toDoubleOrNull()
-                if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
-                    return ToolResult(tool.name, false, StringResultData(""), "tap 需要提供合法的有限数值 x 和 y")
+        try {
+            val handedOverEpoch = v2.handoverControlEpoch()
+                ?: return ToolResult(
+                    tool.name,
+                    false,
+                    StringResultData(""),
+                    "SMALL_WINDOW_HANDOVER_FAILED: 无法与小窗 #${win.displayId} 完成控制代次交接，已拒绝执行。",
+                )
+
+            val explicitSnapshotId = tool.param("snapshot_id").orEmpty()
+            var boundSnapshotId = explicitSnapshotId
+            var boundGeometryRevision = 0L
+            var boundPackage = win.packageName.orEmpty()
+            var boundWindowId = -1
+            var boundPageKey = ""
+
+            // 对省略 snapshot_id 的坐标/按键单步动作，在短租约内先执行一次轻量只读观察绑定真实几何、窗口与服务端页面键
+            val needsAutoObserveBind = explicitSnapshotId.isBlank() &&
+                action in setOf("tap", "double_tap", "long_press", "swipe", "press_key")
+            if (needsAutoObserveBind) {
+                val quickObs = v2.observe(
+                    includeScreenshot = false,
+                    includeTree = true,
+                    maxImageBytes = 0,
+                    expectedGeometryRevision = 0L,
+                    deadlineUptimeMs = SystemClock.uptimeMillis() + 3_000L,
+                )
+                if (quickObs != null && quickObs.ok) {
+                    boundSnapshotId = quickObs.snapshotId
+                    boundGeometryRevision = quickObs.geometryRevision
+                    if (quickObs.packageName.isNotBlank()) boundPackage = quickObs.packageName
+                    if (quickObs.windowId > 0) boundWindowId = quickObs.windowId
+                    boundPageKey = quickObs.pageKey.trim()
                 }
-                sendV2(JSONObject().apply {
-                    put("action", "Tap")
-                    put("x", x)
-                    put("y", y)
-                })
             }
-            "double_tap" -> {
-                val x = tool.param("x")?.toDoubleOrNull()
-                val y = tool.param("y")?.toDoubleOrNull()
-                if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
-                    return ToolResult(tool.name, false, StringResultData(""), "double_tap 需要提供合法的有限数值 x 和 y")
+
+            suspend fun sendV2(actionJson: JSONObject): ToolResult {
+                val reqId = "act_${System.nanoTime()}"
+                val ticket = JSONObject().apply {
+                    put("requestId", reqId)
+                    put("ownerKey", v2.boundOwnerKey)
+                    put("serverEpoch", v2.serverEpoch)
+                    put("controlEpoch", handedOverEpoch)
+                    put("expectedDisplayId", win.displayId)
+                    if (boundSnapshotId.isNotBlank()) put("snapshotId", boundSnapshotId)
+                    if (boundGeometryRevision > 0L) put("expectedGeometryRevision", boundGeometryRevision)
+                    if (boundPackage.isNotBlank()) put("expectedPackage", boundPackage)
+                    if (boundWindowId > 0) put("expectedWindowId", boundWindowId)
+                    if (boundPageKey.isNotBlank()) put("sourcePageKey", boundPageKey)
+                    put("deadlineUptimeMs", SystemClock.uptimeMillis() + 6_000L)
                 }
-                val tapPayload = JSONObject().apply {
-                    put("action", "Tap")
-                    put("x", x)
-                    put("y", y)
-                }
-                val first = sendV2(tapPayload)
-                if (!first.success) return first
-                delay(110L)
-                sendV2(tapPayload)
-            }
-            "long_press" -> {
-                val x = tool.param("x")?.toDoubleOrNull()
-                val y = tool.param("y")?.toDoubleOrNull()
-                val dur = tool.param("duration_ms")?.toLongOrNull() ?: 800L
-                if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
-                    return ToolResult(tool.name, false, StringResultData(""), "long_press 需要提供合法的有限数值 x 和 y")
-                }
-                sendV2(JSONObject().apply {
-                    put("action", "Long Press")
-                    put("x", x)
-                    put("y", y)
-                    put("durationMs", dur)
-                })
-            }
-            "swipe" -> {
-                val x = tool.param("x")?.toDoubleOrNull()
-                val y = tool.param("y")?.toDoubleOrNull()
-                val ex = tool.param("end_x")?.toDoubleOrNull()
-                val ey = tool.param("end_y")?.toDoubleOrNull()
-                val dur = tool.param("duration_ms")?.toLongOrNull() ?: 320L
-                if (x == null || y == null || ex == null || ey == null ||
-                    !x.isFinite() || !y.isFinite() || !ex.isFinite() || !ey.isFinite()
-                ) {
-                    return ToolResult(tool.name, false, StringResultData(""), "swipe 需要提供合法的有限数值 x, y, end_x, end_y")
-                }
-                sendV2(JSONObject().apply {
-                    put("action", "Swipe")
-                    put("startX", x)
-                    put("startY", y)
-                    put("endX", ex)
-                    put("endY", ey)
-                    put("durationMs", dur)
-                })
-            }
-            "set_text" -> {
-                val text = tool.rawParam("text")
-                    ?: return ToolResult(tool.name, false, StringResultData(""), "set_text 需要提供 text")
-                val nodeId = tool.param("node_id")
-                if (!nodeId.isNullOrBlank()) {
-                    sendV2(JSONObject().apply {
-                        put("action", "SetNodeText")
-                        put("nodeId", nodeId)
-                        put("text", text)
-                        put("textMode", "replace")
-                    })
+                val raw = v2.perform(ticket, actionJson)
+                    ?: return ToolResult(tool.name, false, StringResultData(""), "OUTCOME_UNKNOWN: 小窗 #${win.displayId} 通信中断，无法确认操作结果，已禁止重试。")
+                val hasProto = raw.has("protocolVersion") && raw.optInt("protocolVersion", -1) >= 2
+                val returnedReqId = raw.optString("requestId", "").trim()
+                val status = if (hasProto && returnedReqId == reqId) {
+                    raw.optString("status", "OUTCOME_UNKNOWN")
                 } else {
+                    "OUTCOME_UNKNOWN"
+                }
+                val ok = status == "ACCEPTED" || status == "EFFECT_OBSERVED"
+                val msg = raw.optString("humanMessage", "status=$status")
+                val reason = raw.optString("reasonCode").takeIf { it.isNotBlank() }
+                val body = "Small Window #${win.displayId} (${win.agentId}) status=$status eventsSent=${raw.optInt("eventsSent", 0)} message=$msg" +
+                    (reason?.let { " reasonCode=$it" } ?: "")
+                return ToolResult(tool.name, ok, StringResultData(body), if (ok) null else (reason ?: msg))
+            }
+
+            return when (action) {
+                "click_element" -> {
+                    val nodeId = tool.param("node_id")
+                        ?: return ToolResult(
+                            tool.name,
+                            false,
+                            StringResultData(""),
+                            "小窗 click_element 需要先调用 screen_control_observe(target=\"small_window\") 获取并传入 node_id 与 snapshot_id（拒绝隐式回退主屏）。",
+                        )
                     sendV2(JSONObject().apply {
-                        put("action", "Type")
-                        put("text", text)
-                        put("textMode", "replace")
+                        put("action", "ClickNode")
+                        put("nodeId", nodeId)
                     })
                 }
-            }
-            "press_key" -> {
-                val rawKey = tool.param("key_code")
-                    ?: return ToolResult(tool.name, false, StringResultData(""), "press_key 需要提供 key_code")
-                val code = parseAndroidKeyCode(rawKey)
-                    ?: return ToolResult(tool.name, false, StringResultData(""), "无法识别的 key_code=\"$rawKey\"")
-                if (code == android.view.KeyEvent.KEYCODE_HOME) {
-                    return ToolResult(tool.name, false, StringResultData(""), "小窗隔离模式下禁止发送全局 KEYCODE_HOME。")
+                "tap" -> {
+                    val x = tool.param("x")?.toDoubleOrNull()
+                    val y = tool.param("y")?.toDoubleOrNull()
+                    if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
+                        return ToolResult(tool.name, false, StringResultData(""), "tap 需要提供合法的有限数值 x 和 y")
+                    }
+                    sendV2(JSONObject().apply {
+                        put("action", "Tap")
+                        put("x", x)
+                        put("y", y)
+                    })
                 }
-                sendV2(JSONObject().apply {
-                    put("action", if (code == android.view.KeyEvent.KEYCODE_BACK) "Back" else "Key")
-                    put("keyCode", code)
-                })
+                "double_tap" -> {
+                    val x = tool.param("x")?.toDoubleOrNull()
+                    val y = tool.param("y")?.toDoubleOrNull()
+                    if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
+                        return ToolResult(tool.name, false, StringResultData(""), "double_tap 需要提供合法的有限数值 x 和 y")
+                    }
+                    val tapPayload = JSONObject().apply {
+                        put("action", "Tap")
+                        put("x", x)
+                        put("y", y)
+                    }
+                    val first = sendV2(tapPayload)
+                    if (!first.success) return first
+                    delay(110L)
+                    // 第二击携带相同 boundPageKey/boundWindowId/boundGeometryRevision；若首击已触发换页或切窗，服务端发前校验将直接拦截第二击
+                    sendV2(tapPayload)
+                }
+                "long_press" -> {
+                    val x = tool.param("x")?.toDoubleOrNull()
+                    val y = tool.param("y")?.toDoubleOrNull()
+                    val dur = tool.param("duration_ms")?.toLongOrNull() ?: 800L
+                    if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
+                        return ToolResult(tool.name, false, StringResultData(""), "long_press 需要提供合法的有限数值 x 和 y")
+                    }
+                    sendV2(JSONObject().apply {
+                        put("action", "Long Press")
+                        put("x", x)
+                        put("y", y)
+                        put("durationMs", dur)
+                    })
+                }
+                "swipe" -> {
+                    val x = tool.param("x")?.toDoubleOrNull()
+                    val y = tool.param("y")?.toDoubleOrNull()
+                    val ex = tool.param("end_x")?.toDoubleOrNull()
+                    val ey = tool.param("end_y")?.toDoubleOrNull()
+                    val dur = tool.param("duration_ms")?.toLongOrNull() ?: 320L
+                    if (x == null || y == null || ex == null || ey == null ||
+                        !x.isFinite() || !y.isFinite() || !ex.isFinite() || !ey.isFinite()
+                    ) {
+                        return ToolResult(tool.name, false, StringResultData(""), "swipe 需要提供合法的有限数值 x, y, end_x, end_y")
+                    }
+                    sendV2(JSONObject().apply {
+                        put("action", "Swipe")
+                        put("startX", x)
+                        put("startY", y)
+                        put("endX", ex)
+                        put("endY", ey)
+                        put("durationMs", dur)
+                    })
+                }
+                "set_text" -> {
+                    val text = tool.rawParam("text")
+                        ?: return ToolResult(tool.name, false, StringResultData(""), "set_text 需要提供 text")
+                    val nodeId = tool.param("node_id")
+                    if (!nodeId.isNullOrBlank()) {
+                        sendV2(JSONObject().apply {
+                            put("action", "SetNodeText")
+                            put("nodeId", nodeId)
+                            put("text", text)
+                            put("textMode", "replace")
+                        })
+                    } else {
+                        sendV2(JSONObject().apply {
+                            put("action", "Type")
+                            put("text", text)
+                            put("textMode", "replace")
+                        })
+                    }
+                }
+                "press_key" -> {
+                    val rawKey = tool.param("key_code")
+                        ?: return ToolResult(tool.name, false, StringResultData(""), "press_key 需要提供 key_code")
+                    val code = parseAndroidKeyCode(rawKey)
+                        ?: return ToolResult(tool.name, false, StringResultData(""), "无法识别的 key_code=\"$rawKey\"")
+                    if (code == android.view.KeyEvent.KEYCODE_HOME) {
+                        return ToolResult(tool.name, false, StringResultData(""), "小窗隔离模式下禁止发送全局 KEYCODE_HOME。")
+                    }
+                    sendV2(JSONObject().apply {
+                        put("action", if (code == android.view.KeyEvent.KEYCODE_BACK) "Back" else "Key")
+                        put("keyCode", code)
+                    })
+                }
+                else -> ToolResult(tool.name, false, StringResultData(""), "小窗不支持单步动作 action=\"$action\"")
             }
-            else -> ToolResult(tool.name, false, StringResultData(""), "小窗不支持单步动作 action=\"$action\"")
+        } finally {
+            ScreenLeaseManager.releaseAll(leaseRunId)
         }
     }
 

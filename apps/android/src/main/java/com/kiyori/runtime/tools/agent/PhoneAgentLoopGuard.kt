@@ -24,24 +24,49 @@ internal class PhoneAgentLoopGuard(
     }
 
     private data class ActionSignature(
+        val stepNumber: Int,
         val packageName: String,
         val actionName: String,
         val targetKey: String,
         val isBackIntent: Boolean,
+        val isClearIntent: Boolean,
         val sourcePageKey: String,
         val destPageKey: String,
+        val sourceStateDigest: String,
+        val destStateDigest: String,
         val progressChanged: Boolean,
+        val deltaSummary: String,
     )
 
     private val history = ArrayDeque<ActionSignature>()
     private val pageTrail = ArrayDeque<String>()
     private var backOscillationCount = 0
     private var sameActionStreak = 0
+    private var clearRetryOscillationCount = 0
     private var consecutiveWaitCount = 0
     private var consecutiveStaticScrollCount = 0
     private var blockedReplanCount = 0
     private var lastScrollDirectionKey: String? = null
     private var lastScrollPageSignature: String? = null
+
+    fun formatRecentTrace(limit: Int = 8): String {
+        if (history.isEmpty()) return ""
+        return history.takeLast(limit).joinToString(" -> ") { e ->
+            val stepPrefix = if (e.stepNumber > 0) "#${e.stepNumber} " else ""
+            val tgt = if (e.targetKey.isNotBlank()) "(${e.targetKey.take(24)})" else ""
+            val eff = when {
+                e.deltaSummary.isNotBlank() -> e.deltaSummary.take(36)
+                e.progressChanged -> "CHANGED"
+                else -> "NO_EFFECT"
+            }
+            val pageFlag = if (e.sourcePageKey.isNotEmpty() && e.destPageKey.isNotEmpty() && e.sourcePageKey != e.destPageKey) {
+                "pageChanged"
+            } else {
+                "samePage"
+            }
+            "$stepPrefix${e.actionName}$tgt[$pageFlag,$eff]"
+        }
+    }
 
     /**
      * 兼容既有单测签名：无显式前后页状态时沿用核心重复与往返检测。
@@ -128,6 +153,10 @@ internal class PhoneAgentLoopGuard(
         destPageKey: String? = null,
         progressChanged: Boolean = false,
         hasTransitionEvidence: Boolean = true,
+        stepNumber: Int = 0,
+        sourceStateDigest: String = "",
+        destStateDigest: String = "",
+        deltaSummary: String = "",
     ): Verdict {
         val actionName = action.actionName?.trim().orEmpty()
         if (action.metadata != "do" || actionName.isEmpty()) return Verdict.Allow
@@ -188,18 +217,24 @@ internal class PhoneAgentLoopGuard(
 
         val normalizedPkg = packageName.orEmpty().trim()
         val isBack = isBackIntent(actionName, action.fields, targetHint)
+        val isClear = isClearResetIntent(actionName, targetHint)
         val targetKey = buildTargetKey(actionName, action.fields, targetHint, isBack)
         val srcPage = sourcePageKey.orEmpty()
         val dstPage = destPageKey.orEmpty()
 
         val current = ActionSignature(
+            stepNumber = stepNumber,
             packageName = normalizedPkg,
             actionName = if (isBack) "BACK_NAV" else actionName,
             targetKey = targetKey,
             isBackIntent = isBack,
+            isClearIntent = isClear,
             sourcePageKey = srcPage,
             destPageKey = dstPage,
+            sourceStateDigest = sourceStateDigest,
+            destStateDigest = destStateDigest,
             progressChanged = progressChanged,
+            deltaSummary = deltaSummary,
         )
 
         // 3. 同页重复相同动作检测：
@@ -217,6 +252,25 @@ internal class PhoneAgentLoopGuard(
             sameActionStreak++
         } else {
             sameActionStreak = 0
+        }
+
+        // 3.5 同页清屏反复重试震荡检测（如 8 -> C -> 8 -> C 净状态归零）
+        if (history.size >= 2) {
+            val twoBack = history[history.size - 2]
+            val oneBack = history[history.size - 1]
+            val samePageCycle = srcPage.isNotEmpty() &&
+                twoBack.sourcePageKey == srcPage &&
+                oneBack.sourcePageKey == srcPage
+            val clearRetryPattern = samePageCycle && (
+                (oneBack.isClearIntent && !current.isClearIntent && twoBack.targetKey == current.targetKey) ||
+                    (current.isClearIntent && twoBack.isClearIntent && !oneBack.isClearIntent &&
+                        destStateDigest.isNotEmpty() && destStateDigest == twoBack.destStateDigest)
+                )
+            if (clearRetryPattern) {
+                clearRetryOscillationCount++
+            } else if (progressChanged && !isClear && !oneBack.isClearIntent) {
+                clearRetryOscillationCount = 0
+            }
         }
 
         // 4. 通用 A <-> B <-> A 往返震荡检测（同时覆盖系统 Back、返回箭头 ClickNode、返回坐标 Tap 及页面拓扑往返）
@@ -266,14 +320,21 @@ internal class PhoneAgentLoopGuard(
         history.addLast(current)
         while (history.size > 16) history.removeFirst()
 
+        val traceSuffix = formatRecentTrace(6).takeIf { it.isNotBlank() }?.let { "（最近轨迹：$it）" }.orEmpty()
+
         if (backOscillationCount >= stopAfterCycles) {
             return Verdict.Stop(
-                "检测到连续无进展的页面往返循环（多次进入并退出同一页面），已自动停止以避免无限循环。",
+                "检测到连续无进展的页面往返循环（多次进入并退出同一页面），已自动停止以避免无限循环。$traceSuffix",
+            )
+        }
+        if (clearRetryOscillationCount >= 2) {
+            return Verdict.Stop(
+                "检测到同页面反复清屏复位并重复输入同一按键，已自动停止以避免无限循环。$traceSuffix",
             )
         }
         if (sameActionStreak >= 3) {
             return Verdict.Stop(
-                "检测到同一页面连续重复无效动作（$actionName），已自动停止以避免无限循环。",
+                "检测到同一页面连续重复无效动作（$actionName），已自动停止以避免无限循环。$traceSuffix",
             )
         }
         if (backOscillationCount >= warnAfterCycles) {
@@ -283,10 +344,16 @@ internal class PhoneAgentLoopGuard(
                     "leave the settings screen and proceed to the next uncompleted step, or call finish(message=\"...\") if the full goal is satisfied.",
             )
         }
+        if (clearRetryOscillationCount >= 1) {
+            return Verdict.Warn(
+                "LOOP WARNING: You are repeatedly clearing (C/AC) and re-entering the same key on the same page. " +
+                    "Do NOT press C/AC to reset unless the current formula is genuinely wrong! Continue entering the remaining expression or switch to Tap coordinates if ClickNode did not respond.",
+            )
+        }
         if (sameActionStreak >= 2) {
             return Verdict.Warn(
                 "LOOP WARNING: You repeated the same action ($actionName) with no new progress. " +
-                    "Inspect the current screen and choose a different step, call finish if complete, or call Take_over if blocked.",
+                    "Do NOT repeat the exact same ClickNode or press C/AC to clear; switch to Tap at the target bounds center, choose a different step, call finish if complete, or call Take_over if blocked.",
             )
         }
         return Verdict.Allow
@@ -297,11 +364,18 @@ internal class PhoneAgentLoopGuard(
         pageTrail.clear()
         backOscillationCount = 0
         sameActionStreak = 0
+        clearRetryOscillationCount = 0
         consecutiveWaitCount = 0
         consecutiveStaticScrollCount = 0
         blockedReplanCount = 0
         lastScrollDirectionKey = null
         lastScrollPageSignature = null
+    }
+
+    private fun isClearResetIntent(actionName: String, targetHint: String?): Boolean {
+        if (actionName != "ClickNode" && actionName != "Tap") return false
+        val hint = targetHint?.trim()?.lowercase().orEmpty()
+        return hint in setOf("c", "ac", "ce", "clear", "清空", "清除", "全部清除", "归零")
     }
 
     private fun isBackIntent(

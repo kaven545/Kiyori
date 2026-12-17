@@ -112,7 +112,6 @@ class VirtualDisplayOverlay private constructor(
 
     private val handler = Handler(Looper.getMainLooper())
     private val overlayScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val previewEpochSeq = AtomicLong(1L)
     private val feedbackSeq = AtomicLong(1L)
 
     private var windowManager: WindowManager? = null
@@ -178,7 +177,7 @@ class VirtualDisplayOverlay private constructor(
         runOnMainThread {
             boundRunId = runId
             localFeedback = null
-            previewEpoch = previewEpochSeq.incrementAndGet()
+            previewEpoch = ShowerController.nextPreviewEpoch(agentId)
         }
     }
 
@@ -186,7 +185,7 @@ class VirtualDisplayOverlay private constructor(
         runOnMainThread {
             displayId = id
             isDocked = false
-            previewEpoch = previewEpochSeq.incrementAndGet()
+            previewEpoch = ShowerController.nextPreviewEpoch(agentId)
             ensureOverlayAttachedLocked()
             overlayView?.visibility = android.view.View.VISIBLE
             updateWindowSizeAndFocusLocked(needsKeyboardInput = false)
@@ -216,7 +215,7 @@ class VirtualDisplayOverlay private constructor(
             localFeedback = null
             textureView?.detachPreview()
             textureView = null
-            previewEpoch = previewEpochSeq.incrementAndGet()
+            previewEpoch = ShowerController.nextPreviewEpoch(agentId)
         }
     }
 
@@ -498,7 +497,7 @@ class VirtualDisplayOverlay private constructor(
                                 snapshot = snapshot,
                                 onExpand = {
                                     isDocked = false
-                                    previewEpoch = previewEpochSeq.incrementAndGet()
+                                    previewEpoch = ShowerController.nextPreviewEpoch(agentId)
                                     VirtualDisplayRegistry.focusFloatingDisplay(context, agentId)
                                     snapshot?.runId?.let { PhoneAutomationCoordinator.updatePreviewState(it, PreviewState.FLOATING) }
                                 },
@@ -623,6 +622,7 @@ class VirtualDisplayOverlay private constructor(
                                         onBlockedTouchHint = { blockedHintVisible = true },
                                         currentPageKey = snapshot?.currentPageKey.orEmpty(),
                                         currentControlEpoch = snapshot?.controlEpoch ?: 0L,
+                                        currentGeometryRevision = snapshot?.currentGeometryRevision ?: 1L,
                                         onTextureViewReady = { tv -> textureView = tv },
                                     )
                                 },

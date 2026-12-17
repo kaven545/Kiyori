@@ -241,6 +241,7 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
+| [01_reliability_and_interaction.md](TODO/ai_screen_control/01_reliability_and_interaction.md) | AI 控屏可靠性与交互重构方案 |
 | [index.md](TODO/ai_screen_control/index.md) | AI 控屏架构重构与验收专项 |
 
 ## docs/TODO/android_coexistence

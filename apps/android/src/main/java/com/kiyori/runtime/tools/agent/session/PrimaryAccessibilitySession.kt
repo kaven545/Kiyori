@@ -65,10 +65,17 @@ class PrimaryAccessibilitySession(
 
     private val feedbackSeq = AtomicLong(0L)
     private val windowRevision = AtomicLong(1L)
+    private val geometryRevision = AtomicLong(1L)
     @Volatile
     private var currentWidth: Int = screenWidthInitial.coerceAtLeast(1)
     @Volatile
     private var currentHeight: Int = screenHeightInitial.coerceAtLeast(1)
+    @Volatile
+    private var lastFrameWidth: Int = screenWidthInitial.coerceAtLeast(1)
+    @Volatile
+    private var lastFrameHeight: Int = screenHeightInitial.coerceAtLeast(1)
+    @Volatile
+    private var lastFrameContentDigest: String = ""
     @Volatile
     private var lastObservation: AccessibilityObservation? = null
     @Volatile
@@ -236,6 +243,9 @@ class PrimaryAccessibilitySession(
         }
 
         if (evidenceDims != null && evidenceDims.first > 0 && evidenceDims.second > 0) {
+            if (evidenceDims.first != currentWidth || evidenceDims.second != currentHeight) {
+                geometryRevision.incrementAndGet()
+            }
             currentWidth = evidenceDims.first
             currentHeight = evidenceDims.second
         }
@@ -243,6 +253,7 @@ class PrimaryAccessibilitySession(
 
         val capturedAt = SystemClock.uptimeMillis()
         val pkg = evidenceNodes?.packageName.orEmpty().ifBlank { launchedTargetPackage.orEmpty() }
+        val currentGeomRev = geometryRevision.get()
         val bw = BoundWindow(
             target = ScreenTarget.Primary,
             displayId = 0,
@@ -251,7 +262,7 @@ class PrimaryAccessibilitySession(
             userId = null,
             packageName = pkg,
             activityName = null,
-            geometryRevision = 1L,
+            geometryRevision = currentGeomRev,
             windowRevision = windowRevision.get(),
             contentRevision = capturedAt,
         )
@@ -264,14 +275,16 @@ class PrimaryAccessibilitySession(
             coordinateSpace = FrameCoordinateSpace(
                 displayWidth = currentWidth,
                 displayHeight = currentHeight,
-                frameWidth = currentWidth,
-                frameHeight = currentHeight,
+                frameWidth = lastFrameWidth.coerceAtLeast(1),
+                frameHeight = lastFrameHeight.coerceAtLeast(1),
+                geometryRevision = currentGeomRev,
             ),
             imageLink = evidenceImage,
             accessibilityObservation = evidenceNodes,
             nodeSummary = evidenceNodes?.agentSummary,
             capturedAtUptimeMs = capturedAt,
             diagnostic = diagnostic,
+            frameContentDigest = lastFrameContentDigest,
         )
     }
 
@@ -431,12 +444,29 @@ class PrimaryAccessibilitySession(
         }
 
         val snapParam = currentObs?.let { listOf(ToolParameter("snapshot", it.token)) } ?: emptyList()
+        val feedbackPageKey = ticket.feedbackPageKey ?: ticket.sourcePageKey.orEmpty()
         var feedback: ActionFeedbackGeometry? = null
 
         val result = withOverlaysHiddenForAction {
             when (action) {
                 is TypedUiAction.Tap -> {
-                    feedback = ActionFeedbackGeometry(feedbackSeq.incrementAndGet(), false, false, action.x, action.y, action.x, action.y, currentWidth, currentHeight)
+                    feedback = ActionFeedbackGeometry(
+                        id = feedbackSeq.incrementAndGet(),
+                        isSwipe = false,
+                        isLongPress = false,
+                        x1 = action.x,
+                        y1 = action.y,
+                        x2 = action.x,
+                        y2 = action.y,
+                        displayWidth = currentWidth,
+                        displayHeight = currentHeight,
+                        runId = ticket.runId,
+                        requestId = ticket.requestId,
+                        controlEpoch = ticket.controlEpoch,
+                        sourcePageKey = feedbackPageKey,
+                        geometryRevision = ticket.geometryRevision,
+                        createdAtUptimeMs = dispatchedAt,
+                    )
                     if (useShowerFallbackInput) {
                         ShowerController.tap("default", action.x, action.y) to "Shower TAP"
                     } else {
@@ -445,7 +475,23 @@ class PrimaryAccessibilitySession(
                     }
                 }
                 is TypedUiAction.LongPress -> {
-                    feedback = ActionFeedbackGeometry(feedbackSeq.incrementAndGet(), false, true, action.x, action.y, action.x, action.y, currentWidth, currentHeight)
+                    feedback = ActionFeedbackGeometry(
+                        id = feedbackSeq.incrementAndGet(),
+                        isSwipe = false,
+                        isLongPress = true,
+                        x1 = action.x,
+                        y1 = action.y,
+                        x2 = action.x,
+                        y2 = action.y,
+                        displayWidth = currentWidth,
+                        displayHeight = currentHeight,
+                        runId = ticket.runId,
+                        requestId = ticket.requestId,
+                        controlEpoch = ticket.controlEpoch,
+                        sourcePageKey = feedbackPageKey,
+                        geometryRevision = ticket.geometryRevision,
+                        createdAtUptimeMs = dispatchedAt,
+                    )
                     if (useShowerFallbackInput) {
                         ShowerController.swipe("default", action.x, action.y, action.x, action.y, action.durationMs) to "Shower LongPress"
                     } else {
@@ -454,7 +500,23 @@ class PrimaryAccessibilitySession(
                     }
                 }
                 is TypedUiAction.Swipe -> {
-                    feedback = ActionFeedbackGeometry(feedbackSeq.incrementAndGet(), true, false, action.startX, action.startY, action.endX, action.endY, currentWidth, currentHeight)
+                    feedback = ActionFeedbackGeometry(
+                        id = feedbackSeq.incrementAndGet(),
+                        isSwipe = true,
+                        isLongPress = false,
+                        x1 = action.startX,
+                        y1 = action.startY,
+                        x2 = action.endX,
+                        y2 = action.endY,
+                        displayWidth = currentWidth,
+                        displayHeight = currentHeight,
+                        runId = ticket.runId,
+                        requestId = ticket.requestId,
+                        controlEpoch = ticket.controlEpoch,
+                        sourcePageKey = feedbackPageKey,
+                        geometryRevision = ticket.geometryRevision,
+                        createdAtUptimeMs = dispatchedAt,
+                    )
                     if (useShowerFallbackInput) {
                         ShowerController.swipe("default", action.startX, action.startY, action.endX, action.endY, action.durationMs) to "Shower Swipe"
                     } else {
@@ -497,7 +559,8 @@ class PrimaryAccessibilitySession(
         }
 
         if (result.first) {
-            if (_capabilities.value.inspectTree) toolImplementations.awaitUiStable() else delay(450L)
+            // 仅在无语义树视觉模式下短等转场；启用语义树时由下一轮观察统一执行一次稳定收敛，消除双重 awaitUiStable 等待
+            if (!_capabilities.value.inspectTree) delay(280L)
             return ActionReceipt(
                 requestId = ticket.requestId,
                 status = ReceiptStatus.ACCEPTED,
@@ -590,19 +653,27 @@ class PrimaryAccessibilitySession(
         return try {
             val prefs = DisplayPreferencesManager.getInstance(context)
             val format = prefs.getScreenshotFormat().uppercase(Locale.US)
+            val scalePercent = prefs.getScreenshotScalePercent().coerceIn(1, 100)
             val options = ImageRegistrationOptions(
-                scalePercent = prefs.getScreenshotScalePercent().coerceIn(1, 100),
+                scalePercent = scalePercent,
                 outputFormat = if (format == "JPG" || format == "JPEG") ImageOutputFormat.JPEG else ImageOutputFormat.PNG,
                 jpegQuality = prefs.getScreenshotQuality().coerceIn(1, 100),
                 normalizeExif = true,
                 maxLongEdge = 0,
             )
+            lastFrameContentDigest = VisualFrameDigest.computeFromBitmap(bitmap)
             val id = ImagePoolManager.addImageFromBitmap(
                 bitmap = bitmap,
                 mimeType = if (bitmap.hasAlpha()) "image/png" else "image/jpeg",
                 options = options,
             )
-            if (id == "error") null to null else "<link type=\"image\" id=\"$id\"></link>" to (bitmap.width to bitmap.height)
+            if (id == "error") {
+                null to null
+            } else {
+                lastFrameWidth = ((bitmap.width * scalePercent) / 100).coerceAtLeast(1)
+                lastFrameHeight = ((bitmap.height * scalePercent) / 100).coerceAtLeast(1)
+                "<link type=\"image\" id=\"$id\"></link>" to (bitmap.width to bitmap.height)
+            }
         } catch (_: Exception) {
             null to null
         }

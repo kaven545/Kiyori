@@ -1,5 +1,22 @@
 # AI 控屏架构重构与验收专项
 
+## 2026-12-18 控屏可靠性与交互再设计
+
+**批次 0 至批次 4（同页误拒根治、控制权与单步统一、全量语义差量与荣耀计算器实测循环根因修复、感知视觉摘要、有序用户修订、以及卡片/抽屉/控制中心完善）已全部实施并通过双端 JVM 单测与 Debug APK 实包核验；真机复测与批次 5 扩展性能实验待续。** [查看对照研究、缺陷台账、架构与界面方案](01_reliability_and_interaction.md)。下方旧阶段记录保留为当时的实现说明，现场结论以重新验收为准。
+
+| 顺序 | 依赖与验收 | 状态 |
+| --- | --- | --- |
+| 对照研究 | 2026-12-18，Operit2 本地 `546825cd9` 的插件模拟测试 59 项通过。Kiyori `dfbce8912` 两端页面键提取函数隔离回放，6 组同页样例中 5 组键不等 | 已完成源码研究和样例回放 |
+| 批次 0 / 批次 1（同页误拒与诊断基线） | 新增 Shower 纯 Java `PageDispatchIdentity` 统一 `observeDisplay` 与 `peekLivePageIdentity` 结构化遍历与坐标目标命中重验；客户端分离服务端 `dispatchPageKey` 与进度 `pageIdentityKey`，对齐反馈过滤域并补充 `failureStage` / `eventsSent`；重建 `shower-server.jar` 并通过 `PageDispatchIdentityTest` | 代码与单测已完成；真机 `verification_pending` |
+| 批次 2（输入所有权、控制代次与并发安全） | 复用小窗显式控制代次交接与 `CONTROL_EPOCH_DESYNC` 止损；`observe` / `act` 统一目标解析、短租约与全活跃态互斥、彻底移除 `Long.MAX_VALUE`；`OUTCOME_UNKNOWN` 接入 `queryReceipt` 有界只读核对；协调器命令序号防迟到撤销覆写；统一 `previewEpoch`、有界 64 槽有序触摸队列、按 `sessionHandle` 释放与注册表原子槽位预留 | 代码与单测已完成；真机 `verification_pending` |
+| 批次 3（实测循环根治、感知摘要与用户修订） | 基于荣耀计算器实测（`860-25%+18=` 第 28 步 `LOOP_DETECTED`），将 `computeMutableStateDigest` 升级为全量语义树内容指纹 + 字段级差量描述，新增 `8 ↔ C` 清屏重试震荡检测与 `recentTrace` 诊断轨迹；新增纯像素感知 `VisualFrameDigest` 替代图片 UUID 哈希；引入有序 `TaskRevision` 账本贯通规划、动态只读策略与最终核验并脱敏入日志；同步实时尺寸与 `geometryRevision` | 代码与单测已完成；真机 `verification_pending` |
+| 批次 4（卡片、结果解析、抽屉与控制中心） | 修复实时/历史步骤抽屉为 `KiyoriDrawerScaffold + weight(1f)`；结果解析器杜绝缺省伪核验并展示 `recentTrace`；聊天顶栏支持多活跃任务切换；实时步骤区分 `EFFECT_OBSERVED` / `ACCEPTED` / `OUTCOME_UNKNOWN` / `NO_EFFECT`；控制中心「全部销毁」增加二次确认与真实结果回执、自适应应用网格与搜索空态清除 | 代码与单测已完成；真机 `verification_pending` |
+| 时序优化与真机复测（批次 5 及设备矩阵） | 已缩短小窗与主屏重复稳定等待；后续基于真机分段时延决定二进制图传与受限连续输入；荣耀/iQOO 真机与平板矩阵待复测 | `verification_pending` |
+
+- 本轮只做对照研究与实施设计。沿本地 Operit2 和 Kiyori 的观察、规划、注入、效果核对、对话与抽屉链路，给出可复核的问题、修复顺序和验收矩阵。
+- 以 Kiyori `dfbce8912` 为回滚参照。保留原生插件、双模式和现有权限边界，禁止错屏与不确定动作重放。主要风险是跨会话旧动作、误报成功、共享抽屉回归和现场证据不足。
+- 验收包括源文件与协议核对、文档目录与链接检查、串行 Debug 构建及产物核验。产品代码待后续实施，历史记录里的流畅度、点击精度和无空白描述均须按当前版本重新实测，维持 `verification_pending`。
+
 ## 范围与目标
 
 本专项记录 **AI 控屏**（双模态：**小窗接管** / **主屏接管**）的架构落地、资产校验与真机 `verification_pending` 矩阵。

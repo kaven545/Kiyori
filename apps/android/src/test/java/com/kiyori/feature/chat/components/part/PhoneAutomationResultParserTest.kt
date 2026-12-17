@@ -86,4 +86,37 @@ class PhoneAutomationResultParserTest {
         assertNull(parsePhoneAutomationToolResult("run_command", true, "OK"))
         assertNull(parsePhoneAutomationToolResult("web_search", true, "{\"results\":[]}"))
     }
+
+    @Test
+    fun `never infers verified when explicit status is missing and preserves recentTrace`() {
+        // 即使外层 isSuccess=true，缺少显式 status="verified" 也绝不可伪报已核验
+        val missingStatusJson = """
+            {
+              "success": true,
+              "message": "任务已执行",
+              "data": {
+                "runId": "run-no-status",
+                "steps": 5,
+                "automationV2": {
+                  "runId": "run-no-status",
+                  "screen": "小窗接管",
+                  "conclusion": "已到达页面",
+                  "recentTrace": "#1 ClickNode(8)[samePage,formula: ->8]"
+                }
+              }
+            }
+        """.trimIndent()
+        val parsedJson = parsePhoneAutomationToolResult("screen_control_run", true, missingStatusJson)
+        assertNotNull(parsedJson)
+        assertFalse(parsedJson!!.isVerified)
+        assertEquals("unverified", parsedJson.status)
+        assertEquals("#1 ClickNode(8)[samePage,formula: ->8]", parsedJson.recentTrace)
+
+        val legacyNoStatus = "手机自动化执行结果：\n结论：已打开计算器\n最近轨迹：#1 Tap(8)[samePage,CHANGED]"
+        val parsedLegacy = parsePhoneAutomationToolResult("screen_control_run", true, legacyNoStatus)
+        assertNotNull(parsedLegacy)
+        assertFalse(parsedLegacy!!.isVerified)
+        assertEquals("unverified", parsedLegacy.status)
+        assertEquals("#1 Tap(8)[samePage,CHANGED]", parsedLegacy.recentTrace)
+    }
 }

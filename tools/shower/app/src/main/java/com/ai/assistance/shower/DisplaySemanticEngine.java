@@ -40,8 +40,8 @@ import org.json.JSONObject;
 @SuppressLint({"PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi"})
 final class DisplaySemanticEngine {
 
-    private static final int MAX_NODES = 600;
-    private static final int MAX_DEPTH = 40;
+    private static final int MAX_NODES = PageDispatchIdentity.MAX_VISITED_NODES;
+    private static final int MAX_DEPTH = PageDispatchIdentity.MAX_TRAVERSAL_DEPTH;
     private static final int MAX_TEXT = 512;
     private static final int MAX_SUMMARY_CHARS = 24_000;
     private static final int MAX_CLICK_ANCESTOR_DEPTH = 4;
@@ -144,12 +144,18 @@ final class DisplaySemanticEngine {
         final int windowId;
         final String packageName;
         final String pageKey;
+        final String hitSignature;
 
         LivePageIdentity(boolean available, int windowId, String packageName, String pageKey) {
+            this(available, windowId, packageName, pageKey, "");
+        }
+
+        LivePageIdentity(boolean available, int windowId, String packageName, String pageKey, String hitSignature) {
             this.available = available;
             this.windowId = windowId;
             this.packageName = packageName != null ? packageName : "";
             this.pageKey = pageKey != null ? pageKey : "";
+            this.hitSignature = hitSignature != null ? hitSignature : "";
         }
     }
 
@@ -221,6 +227,7 @@ final class DisplaySemanticEngine {
         int windowId = -1;
         String packageName = "";
         final Map<String, CachedNodeEntry> entries = new HashMap<>();
+        final List<PageDispatchIdentity.HitNodeRecord> hitRecords = new ArrayList<>();
 
         @SuppressWarnings("deprecation")
         void clear() {
@@ -231,6 +238,7 @@ final class DisplaySemanticEngine {
                 }
             }
             entries.clear();
+            hitRecords.clear();
             snapshotId = "";
             windowId = -1;
             packageName = "";
@@ -479,10 +487,13 @@ final class DisplaySemanticEngine {
 
             StringBuilder summary = new StringBuilder();
             int[] counts = new int[2]; // [0]=collected, [1]=truncated
-            collectTree(chosenRoot, 0, snapshotId, displayId, chosenWindowId, cache, summary, counts);
+            PageDispatchIdentity.Accumulator pageAccumulator =
+                    new PageDispatchIdentity.Accumulator(chosenPkg, chosenWindowId, true, -1, -1);
+            collectTree(chosenRoot, 0, snapshotId, displayId, chosenWindowId, cache, summary, counts, pageAccumulator);
             long treeCapturedAt = SystemClock.uptimeMillis();
             String summaryText = summary.toString();
-            String pageKey = computePageIdentityKey(chosenPkg, chosenWindowId, summaryText);
+            cache.hitRecords.addAll(pageAccumulator.getHitRecords());
+            String pageKey = pageAccumulator.buildPageKey();
 
             String diag = counts[1] > 0
                     ? ("Captured " + counts[0] + " nodes (" + counts[1] + " truncated)")
@@ -507,40 +518,50 @@ final class DisplaySemanticEngine {
     }
 
     /**
-     * 轻量级实时页面身份探测（不覆盖会话节点缓存），用于在动作发前核对同窗页面是否已发生切换。
+     * 轻量级实时页面身份与目标命中探测（不覆盖会话节点缓存），用于在动作发前核对同窗页面与命中目标是否已变化。
+     * 与 observeDisplay 共用 PageDispatchIdentity.Accumulator，消除双端/双路径算法分叉。
      */
-    @SuppressWarnings("deprecation")
     LivePageIdentity peekLivePageIdentity(int displayId) {
+        return peekLivePageIdentity(displayId, -1, -1);
+    }
+
+    @SuppressWarnings("deprecation")
+    LivePageIdentity peekLivePageIdentity(int displayId, int targetX, int targetY) {
         if (Build.VERSION.SDK_INT < 30 || displayId <= 0) {
-            return new LivePageIdentity(false, -1, "", "");
+            return new LivePageIdentity(false, -1, "", "", "");
         }
         UiAutomation automation = ensureConnected();
         if (automation == null) {
-            return new LivePageIdentity(false, -1, "", "");
+            return new LivePageIdentity(false, -1, "", "", "");
         }
         AccessibilityWindowInfo win = selectTargetWindow(automation, displayId);
         if (win == null) {
-            return new LivePageIdentity(false, -1, "", "");
+            return new LivePageIdentity(false, -1, "", "", "");
         }
         try {
             int winId = win.getId();
             AccessibilityNodeInfo root = win.getRoot();
             if (root == null) {
-                return new LivePageIdentity(false, winId, "", "");
+                return new LivePageIdentity(false, winId, "", "", "");
             }
             try {
                 CharSequence pkgCs = root.getPackageName();
                 String pkg = pkgCs != null ? pkgCs.toString() : "";
-                StringBuilder landmarks = new StringBuilder();
-                int[] count = new int[] {0};
-                collectLightweightLandmarks(root, 0, landmarks, count);
-                String key = computePageIdentityKey(pkg, winId, landmarks.toString());
-                return new LivePageIdentity(true, winId, pkg, key);
+                PageDispatchIdentity.Accumulator accumulator =
+                        new PageDispatchIdentity.Accumulator(pkg, winId, false, targetX, targetY);
+                collectLiveIdentity(root, 0, accumulator);
+                return new LivePageIdentity(
+                        true,
+                        winId,
+                        pkg,
+                        accumulator.buildPageKey(),
+                        accumulator.getMatchedHitSignature()
+                );
             } finally {
                 root.recycle();
             }
         } catch (Throwable ignored) {
-            return new LivePageIdentity(false, -1, "", "");
+            return new LivePageIdentity(false, -1, "", "", "");
         } finally {
             try {
                 win.recycle();
@@ -549,87 +570,64 @@ final class DisplaySemanticEngine {
         }
     }
 
-    @SuppressWarnings("deprecation")
-    private void collectLightweightLandmarks(AccessibilityNodeInfo node, int depth, StringBuilder out, int[] count) {
-        if (node == null || depth > 14 || count[0] >= 48) return;
-        if (node.isVisibleToUser() && !node.isPassword()) {
-            String text = safeText(node.getText(), 64);
-            String desc = safeText(node.getContentDescription(), 64);
-            String resId = safeText(node.getViewIdResourceName(), 80);
-            if (!text.isEmpty() || !desc.isEmpty() || !resId.isEmpty()) {
-                out.append("role=").append(safeText(node.getClassName(), 60))
-                        .append(" id=").append(resId)
-                        .append(" text=").append(text)
-                        .append(" description=").append(desc)
-                        .append('\n');
-                count[0]++;
-            }
+    String resolveCachedHitSignature(
+            String sessionHandle,
+            int expectedDisplayId,
+            String expectedSnapshotId,
+            int x,
+            int y
+    ) {
+        if (sessionHandle == null || expectedSnapshotId == null || expectedSnapshotId.isEmpty() || x < 0 || y < 0) {
+            return "";
         }
+        SessionNodeCache cache = sessionCaches.get(sessionHandle);
+        if (cache == null) {
+            return "";
+        }
+        synchronized (cache) {
+            if (cache.displayId != expectedDisplayId || !expectedSnapshotId.equals(cache.snapshotId)) {
+                return "";
+            }
+            return PageDispatchIdentity.resolveHitSignature(cache.hitRecords, x, y);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void collectLiveIdentity(AccessibilityNodeInfo node, int depth, PageDispatchIdentity.Accumulator accumulator) {
+        if (node == null || !accumulator.canVisit(depth)) {
+            return;
+        }
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
         int childCount = node.getChildCount();
-        for (int i = 0; i < childCount && count[0] < 48; i++) {
+        accumulator.offerNode(
+                node.isVisibleToUser(),
+                node.isPassword(),
+                bounds.left,
+                bounds.top,
+                bounds.right,
+                bounds.bottom,
+                node.isEnabled(),
+                node.isClickable(),
+                node.isLongClickable(),
+                node.isCheckable(),
+                node.isEditable(),
+                childCount,
+                node.getClassName(),
+                node.getViewIdResourceName(),
+                node.getText(),
+                node.getContentDescription()
+        );
+        for (int i = 0; i < childCount && accumulator.canVisit(depth + 1); i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 try {
-                    collectLightweightLandmarks(child, depth + 1, out, count);
+                    collectLiveIdentity(child, depth + 1, accumulator);
                 } finally {
                     child.recycle();
                 }
             }
         }
-    }
-
-    static String computePageIdentityKey(String packageName, int windowId, String summaryOrLandmarks) {
-        String pkg = packageName != null ? packageName.trim() : "";
-        StringBuilder norm = new StringBuilder();
-        norm.append(pkg).append('|').append(windowId).append('|');
-        if (summaryOrLandmarks != null && !summaryOrLandmarks.isEmpty()) {
-            String[] lines = summaryOrLandmarks.split("\n");
-            int kept = 0;
-            for (String line : lines) {
-                if (kept >= 18) break;
-                String trimmed = line.trim();
-                if (trimmed.isEmpty()) continue;
-                // 提取稳定地标（排除快照节点编号、动态纯数字读数与时间）
-                String label = extractField(trimmed, "text=", " description=");
-                String desc = extractTailField(trimmed, "description=");
-                String resId = extractField(trimmed, "id=", " bounds=");
-                if (resId.isEmpty()) resId = extractField(trimmed, "id=", " text=");
-                String token = !label.isEmpty() ? label : (!desc.isEmpty() ? desc : resId);
-                if (token.isEmpty()) continue;
-                if (isVolatileNumericOrClock(token)) continue;
-                norm.append(token).append(';');
-                kept++;
-            }
-        }
-        return pkg + "#" + windowId + "#" + Integer.toHexString(norm.toString().hashCode());
-    }
-
-    private static String extractField(String line, String startKey, String endKey) {
-        int s = line.indexOf(startKey);
-        if (s < 0) return "";
-        s += startKey.length();
-        int e = line.indexOf(endKey, s);
-        return (e < 0 ? line.substring(s) : line.substring(s, e)).trim();
-    }
-
-    private static String extractTailField(String line, String startKey) {
-        int s = line.indexOf(startKey);
-        if (s < 0) return "";
-        return line.substring(s + startKey.length()).trim();
-    }
-
-    private static boolean isVolatileNumericOrClock(String s) {
-        if (s.length() > 28) return false;
-        boolean hasDigit = false;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (Character.isDigit(c)) {
-                hasDigit = true;
-            } else if (".,:+-×÷*/%=()% ".indexOf(c) < 0) {
-                return false;
-            }
-        }
-        return hasDigit;
     }
 
     @SuppressWarnings("deprecation")
@@ -681,7 +679,8 @@ final class DisplaySemanticEngine {
             int windowId,
             SessionNodeCache cache,
             StringBuilder summary,
-            int[] counts
+            int[] counts,
+            PageDispatchIdentity.Accumulator pageAccumulator
     ) {
         if (counts[0] >= MAX_NODES || depth > MAX_DEPTH) {
             counts[1]++;
@@ -694,9 +693,32 @@ final class DisplaySemanticEngine {
         String nodeId = snapshotId + "/" + (counts[0]++);
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
+        int childCount = node.getChildCount();
         boolean isPwd = node.isPassword();
-        String text = isPwd ? "[password]" : safeText(node.getText(), MAX_TEXT);
-        String desc = isPwd ? "" : safeText(node.getContentDescription(), MAX_TEXT);
+        CharSequence rawClassName = node.getClassName();
+        CharSequence rawResId = node.getViewIdResourceName();
+        CharSequence rawText = node.getText();
+        CharSequence rawDesc = node.getContentDescription();
+        pageAccumulator.offerNode(
+                node.isVisibleToUser(),
+                isPwd,
+                bounds.left,
+                bounds.top,
+                bounds.right,
+                bounds.bottom,
+                node.isEnabled(),
+                node.isClickable(),
+                node.isLongClickable(),
+                node.isCheckable(),
+                node.isEditable(),
+                childCount,
+                rawClassName,
+                rawResId,
+                rawText,
+                rawDesc
+        );
+        String text = isPwd ? "[password]" : safeText(rawText, MAX_TEXT);
+        String desc = isPwd ? "" : safeText(rawDesc, MAX_TEXT);
 
         if (node.isVisibleToUser()
                 && bounds.width() > 0
@@ -705,8 +727,8 @@ final class DisplaySemanticEngine {
                 && (node.isClickable() || node.isLongClickable() || node.isEditable() || node.isScrollable()
                 || !text.isEmpty() || !desc.isEmpty())) {
             summary.append(nodeId)
-                    .append(" role=").append(safeText(node.getClassName(), 120))
-                    .append(" id=").append(safeText(node.getViewIdResourceName(), 120))
+                    .append(" role=").append(safeText(rawClassName, 120))
+                    .append(" id=").append(safeText(rawResId, 120))
                     .append(" bounds=").append(bounds.toShortString())
                     .append(" enabled=").append(node.isEnabled())
                     .append(" click=").append(node.isClickable())
@@ -723,7 +745,6 @@ final class DisplaySemanticEngine {
         }
 
         List<String> childFingerprints = new ArrayList<>();
-        int childCount = node.getChildCount();
         for (int i = 0; i < childCount; i++) {
             if (counts[0] >= MAX_NODES) {
                 counts[1] += (childCount - i);
@@ -731,7 +752,7 @@ final class DisplaySemanticEngine {
             }
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                String cf = collectTree(child, depth + 1, snapshotId, displayId, windowId, cache, summary, counts);
+                String cf = collectTree(child, depth + 1, snapshotId, displayId, windowId, cache, summary, counts, pageAccumulator);
                 if (cf != null) {
                     childFingerprints.add(cf);
                 }

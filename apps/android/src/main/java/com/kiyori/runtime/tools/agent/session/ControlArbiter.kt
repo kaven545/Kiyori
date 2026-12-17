@@ -16,8 +16,16 @@ import kotlinx.coroutines.flow.first
 class ControlArbiter(
     initialState: ControlState = ControlState.AI,
 ) {
+    /** 有序只追加的用户任务修订记录，确保规划被打断或最终核验时始终以最新修订版本为准。 */
+    data class TaskRevision(
+        val version: Long,
+        val text: String,
+        val timestampMs: Long = System.currentTimeMillis(),
+    )
+
     private val lock = Any()
     private val epochCounter = AtomicLong(1L)
+    private val revisionCounter = AtomicLong(0L)
     private val _state = MutableStateFlow(initialState)
     val state: StateFlow<ControlState> = _state.asStateFlow()
 
@@ -25,16 +33,25 @@ class ControlArbiter(
     val supplementOpen: StateFlow<Boolean> = _supplementOpen.asStateFlow()
 
     private var stateBeforeSupplement: ControlState = initialState
-    private val supplements = ConcurrentLinkedQueue<String>()
+    private val allRevisionsList = mutableListOf<TaskRevision>()
+    private val pendingRevisions = ConcurrentLinkedQueue<TaskRevision>()
 
     val currentEpoch: Long
         get() = epochCounter.get()
+
+    val currentRevisionVersion: Long
+        get() = revisionCounter.get()
 
     val currentState: ControlState
         get() = _state.value
 
     fun isEpochCurrent(expectedEpoch: Long): Boolean =
         epochCounter.get() == expectedEpoch && _state.value == ControlState.AI
+
+    /** 复用存活虚拟屏或收到服务端更高撤销代次时，单调同步本地控制代次，防止新任务发送过期代次。 */
+    fun syncEpochAtLeast(minEpoch: Long): Long = synchronized(lock) {
+        epochCounter.updateAndGet { cur -> maxOf(cur, minEpoch.coerceAtLeast(1L)) }
+    }
 
     fun pause(): Long = synchronized(lock) {
         if (_state.value == ControlState.NONE) return epochCounter.get()
@@ -78,6 +95,7 @@ class ControlArbiter(
 
     /**
      * 提交用户补充指令：
+     * - 写入单一有序修订账本，即使后续规划被打断也不丢失；重复文字按递增 version 区分；
      * - 若原本处于 HUMAN（人工接管），仅保存补充文本，绝不自动交还给 AI；
      * - 若原本处于 AI 或允许自动恢复，恢复为 AI 并递增 epoch（触发重新观察）。
      */
@@ -88,7 +106,12 @@ class ControlArbiter(
         val previous = if (wasOpen) stateBeforeSupplement else _state.value
         _supplementOpen.value = false
         if (cleaned.isNotEmpty()) {
-            supplements.add(cleaned)
+            val rev = TaskRevision(
+                version = revisionCounter.incrementAndGet(),
+                text = cleaned,
+            )
+            allRevisionsList.add(rev)
+            pendingRevisions.add(rev)
         }
         val nextState = when (previous) {
             ControlState.HUMAN -> ControlState.HUMAN
@@ -122,16 +145,23 @@ class ControlArbiter(
         epochCounter.incrementAndGet()
     }
 
-    fun drainSupplements(): List<String> {
-        val out = mutableListOf<String>()
+    /** 返回截至目前的全部有序修订（只读快照，供规划、风控与最终核验共享）。 */
+    fun allRevisions(): List<TaskRevision> = synchronized(lock) {
+        allRevisionsList.toList()
+    }
+
+    fun drainPendingRevisions(): List<TaskRevision> {
+        val out = mutableListOf<TaskRevision>()
         while (true) {
-            val next = supplements.poll() ?: break
+            val next = pendingRevisions.poll() ?: break
             out.add(next)
         }
         return out
     }
 
-    fun hasPendingSupplements(): Boolean = supplements.isNotEmpty()
+    fun drainSupplements(): List<String> = drainPendingRevisions().map { it.text }
+
+    fun hasPendingSupplements(): Boolean = pendingRevisions.isNotEmpty()
 
     /**
      * 挂起等待直到控制权重新回到 AI（或会话终止为 NONE）。

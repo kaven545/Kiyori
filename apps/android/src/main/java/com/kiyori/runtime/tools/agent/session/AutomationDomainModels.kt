@@ -142,7 +142,10 @@ data class ActionTicket(
     val deadlineUptimeMs: Long,
     val observedAtUptimeMs: Long = 0L,
     val geometryRevision: Long = 1L,
+    /** 仅透传服务端观察原样下发的派发页面键，禁止写入客户端重算的进度键。 */
     val sourcePageKey: String? = null,
+    /** 仅用于前端波纹反馈与 Coordinator.currentPageKey 同域过滤（优先服务端键，缺失时退回客户端进度键）。 */
+    val feedbackPageKey: String? = null,
 )
 
 enum class ReceiptStatus {
@@ -241,6 +244,7 @@ data class DrainResult(
     val revokedEpoch: Long,
     val hadInFlightAction: Boolean,
     val pointersCancelled: Boolean,
+    val confirmed: Boolean = true,
 )
 
 enum class ClosePolicy {
@@ -330,6 +334,9 @@ data class AutomationStepSummary(
     val message: String,
     val elapsedMs: Long,
     val timestampMs: Long = System.currentTimeMillis(),
+    val reasonCode: String? = null,
+    val failureStage: String? = null,
+    val eventsSent: Int = 0,
 )
 
 data class AutomationSessionSnapshot(
@@ -359,6 +366,8 @@ data class AutomationSessionSnapshot(
     val lastSupplementNotice: String? = null,
     val activeFeedback: ActionFeedbackGeometry? = null,
     val currentPageKey: String = "",
+    val currentGeometryRevision: Long = 1L,
+    val executedActionCount: Int = 0,
     val steps: List<AutomationStepSummary> = emptyList(),
     val startedAtUptimeMs: Long = 0L,
     val finishedAtMs: Long? = null,
@@ -465,6 +474,8 @@ data class ObservationBundle(
     val treeFrameSkewMs: Long = 0L,
     val windowFromCache: Boolean = false,
     val boundsSettled: Boolean = true,
+    /** 纯像素感知内容指纹（由下采样亮度网格计算，独立于随机图片 UUID），用于无语义树页面防循环与真实视觉变化判定。 */
+    val frameContentDigest: String = "",
 ) {
     val hasVisualFrame: Boolean
         get() = !imageLink.isNullOrBlank() &&
@@ -566,6 +577,9 @@ interface PhoneExecutionSession {
     suspend fun observe(request: ObservationRequest = ObservationRequest()): ObservationBundle
 
     suspend fun perform(ticket: ActionTicket, action: TypedUiAction): ActionReceipt
+
+    /** 当动作返回 OUTCOME_UNKNOWN 时，对同会话按原 requestId 执行有界只读回执查询。 */
+    suspend fun queryReceipt(requestId: String): ActionReceipt? = null
 
     suspend fun isWindowContinuous(boundWindow: BoundWindow?): Boolean
 

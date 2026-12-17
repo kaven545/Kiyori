@@ -15,6 +15,8 @@ data class SafeAutomationEvent(
     val reasonCode: String? = null,
     val elapsedMs: Long = 0L,
     val outcome: String? = null,
+    val failureStage: String? = null,
+    val eventsSent: Int? = null,
 ) {
     fun toLogLine(): String = buildString {
         append("AI_SCREEN")
@@ -28,6 +30,12 @@ data class SafeAutomationEvent(
         }
         if (!reasonCode.isNullOrBlank()) {
             append(" reason=").append(sanitizeToken(reasonCode))
+        }
+        if (!failureStage.isNullOrBlank()) {
+            append(" failureStage=").append(sanitizeToken(failureStage))
+        }
+        if (eventsSent != null) {
+            append(" eventsSent=").append(eventsSent)
         }
         if (!outcome.isNullOrBlank()) {
             append(" outcome=").append(sanitizeToken(outcome))

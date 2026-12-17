@@ -683,15 +683,17 @@ final class SessionManager extends IShowerSessionV2.Stub {
                     }
                 }
 
-                // 3. 核验控制代次、时限、目标屏与几何版本
-                if (ticketEpoch < session.controlEpoch.get()) {
+                // 3. 核验控制代次、时限、目标屏与几何版本（拒绝非法非正代次与过期旧代次，合法新代次单调推进）
+                long currentServerControlEpoch = session.controlEpoch.get();
+                if (ticketEpoch <= 0L || ticketEpoch < currentServerControlEpoch) {
                     return buildStructuredReceipt(
-                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            session.sessionHandle, session.pipeline.displayId, currentServerControlEpoch,
                             requestId, "REVOKED", "CONTROL_EPOCH_REVOKED",
                             "控制权已变更（暂停或接管），旧提案已作废。", true, "none", 0, "EPOCH_CHECK",
                             now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
                     );
                 }
+                session.controlEpoch.accumulateAndGet(ticketEpoch, Math::max);
                 if (deadline > 0 && now > deadline) {
                     return buildStructuredReceipt(
                             session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
@@ -720,41 +722,59 @@ final class SessionManager extends IShowerSessionV2.Stub {
 
                 String actionType = action.optString("action", "");
 
-                // 4. 发前轻量重验：对坐标与返回类动作核对实时顶层窗口与同窗页面身份，防止旧页提案落到新页
+                // 4. 发前轻量重验：对坐标与返回类动作核对实时顶层窗口、同窗页面身份及目标命中签名，防止旧页或漂移/遮挡提案落地
                 boolean isRawOrNav = "Tap".equals(actionType)
                         || "Long Press".equals(actionType)
                         || "LongPress".equals(actionType)
                         || "Swipe".equals(actionType)
                         || "Back".equals(actionType)
                         || "Key".equals(actionType);
+                boolean isPointTargetAction = "Tap".equals(actionType)
+                        || "Long Press".equals(actionType)
+                        || "LongPress".equals(actionType);
+                int probeX = -1;
+                int probeY = -1;
+                String expectedHitSignature = "";
+                if (isPointTargetAction) {
+                    double rawX = action.optDouble("x", Double.NaN);
+                    double rawY = action.optDouble("y", Double.NaN);
+                    int logicalW = session.pipeline.getCurrentLogicalWidth();
+                    int logicalH = session.pipeline.getCurrentLogicalHeight();
+                    if (Double.isFinite(rawX) && Double.isFinite(rawY)
+                            && rawX >= 0 && rawY >= 0 && rawX < logicalW && rawY < logicalH) {
+                        probeX = Math.max(0, Math.min(logicalW - 1, (int) Math.round(rawX)));
+                        probeY = Math.max(0, Math.min(logicalH - 1, (int) Math.round(rawY)));
+                        expectedHitSignature = semanticEngine.resolveCachedHitSignature(
+                                session.sessionHandle,
+                                session.pipeline.displayId,
+                                snapshotId,
+                                probeX,
+                                probeY
+                        );
+                    }
+                }
                 if (isRawOrNav && semanticEngine.isAvailable()
-                        && (!expectedPackage.isEmpty() || expectedWindowId > 0 || !expectedPageKey.isEmpty())) {
-                    DisplaySemanticEngine.LivePageIdentity live = semanticEngine.peekLivePageIdentity(session.pipeline.displayId);
-                    if (live.available) {
-                        if (!expectedPackage.isEmpty() && !live.packageName.isEmpty() && !expectedPackage.equals(live.packageName)) {
-                            return buildStructuredReceipt(
-                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
-                                    requestId, "REJECTED_BEFORE_SEND", "WINDOW_PACKAGE_CHANGED",
-                                    "执行前检测到虚拟屏前台应用已切换，旧提案已丢弃，请重新观察。", true, "coordinate", 0, "PRE_VERIFY",
-                                    now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
-                            );
-                        }
-                        if (expectedWindowId > 0 && live.windowId > 0 && expectedWindowId != live.windowId) {
-                            return buildStructuredReceipt(
-                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
-                                    requestId, "REJECTED_BEFORE_SEND", "WINDOW_ID_CHANGED",
-                                    "执行前检测到虚拟屏窗口已变更（如弹窗或转场），旧提案已丢弃，请重新观察。", true, "coordinate", 0, "PRE_VERIFY",
-                                    now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
-                            );
-                        }
-                        if (!expectedPageKey.isEmpty() && !live.pageKey.isEmpty() && !expectedPageKey.equals(live.pageKey)) {
-                            return buildStructuredReceipt(
-                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
-                                    requestId, "REJECTED_BEFORE_SEND", "PAGE_CHANGED_BEFORE_SEND",
-                                    "执行前检测到同窗口内页面已切换，已阻止旧页面动作落地。", true, "coordinate", 0, "PRE_VERIFY",
-                                    now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
-                            );
-                        }
+                        && (!expectedPackage.isEmpty() || expectedWindowId > 0 || !expectedPageKey.isEmpty() || !expectedHitSignature.isEmpty())) {
+                    DisplaySemanticEngine.LivePageIdentity live =
+                            semanticEngine.peekLivePageIdentity(session.pipeline.displayId, probeX, probeY);
+                    PageDispatchIdentity.PreDispatchDecision decision = PageDispatchIdentity.evaluatePreDispatch(
+                            expectedPackage,
+                            expectedWindowId,
+                            expectedPageKey,
+                            expectedHitSignature,
+                            live.available,
+                            live.packageName,
+                            live.windowId,
+                            live.pageKey,
+                            live.hitSignature
+                    );
+                    if (!decision.allowed) {
+                        return buildStructuredReceipt(
+                                session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                                requestId, "REJECTED_BEFORE_SEND", decision.reasonCode,
+                                decision.humanMessage, true, "coordinate", 0, decision.failureStage,
+                                now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                        );
                     }
                 }
 
