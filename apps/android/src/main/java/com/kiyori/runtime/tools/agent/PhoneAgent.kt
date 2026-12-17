@@ -57,6 +57,7 @@ import com.kiyori.runtime.tools.agent.session.TaskState
 import com.kiyori.runtime.tools.agent.session.TextEditMode
 import com.kiyori.runtime.tools.agent.session.TypedUiAction
 import com.kiyori.runtime.tools.agent.session.UiCapabilities
+import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import com.kiyori.runtime.tools.builtin.standard.StandardUITools
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
@@ -545,7 +546,7 @@ class PhoneAgent(
                 showerOverlay = runCatching { VirtualDisplayOverlay.getInstance(context, agentId) }.getOrNull()
                 showerOverlay?.let { overlay ->
                     overlay.bindRun(runId)
-                    overlay.show(hosted.target.displayId)
+                    VirtualDisplayRegistry.focusFloatingDisplay(context, agentId)
                     PhoneAutomationCoordinator.updateSnapshot(runId) {
                         if (it.previewState == PreviewState.INLINE) it else it.copy(previewState = PreviewState.FLOATING)
                     }
@@ -608,7 +609,11 @@ class PhoneAgent(
                 launchRes.boundWindow?.let { bw ->
                     currentBoundWindow = bw
                     lastObservedPackage = bw.packageName.ifBlank { resolvedPackageName }
-                    PhoneAutomationCoordinator.bindWindow(runId, bw, resolveAppDisplayLabel(bw.packageName))
+                    val appLbl = resolveAppDisplayLabel(bw.packageName)
+                    PhoneAutomationCoordinator.bindWindow(runId, bw, appLbl)
+                    if (requiresVirtualScreen) {
+                        VirtualDisplayRegistry.updateAppInfo(agentId, bw.packageName, appLbl)
+                    }
                 }
                 if (useShowerUi) {
                     runCatching { showerOverlay?.updateCurrentAppPackageName(resolvedPackageName) }
@@ -834,9 +839,21 @@ class PhoneAgent(
             }
 
             // 清理与业务结果解耦：清理失败只记录在 cleanupState，绝不覆写已核验成功的业务终态
-            val cleanupPolicy = if (cleanupOnFinish) ClosePolicy.RELEASE_DISPLAY else ClosePolicy.DETACH_PREVIEW_ONLY
-            if (cleanupOnFinish && requiresVirtualScreen) {
-                runCatching { VirtualDisplayOverlay.hide(agentId) }
+            // 小窗接管默认保留待命结果栏（ClosePolicy.KEEP_DISPLAY_IF_DRAFT），用户可查看/移回主屏/收起/销毁，闲置 5 分钟自动回收
+            val cleanupPolicy = if (cleanupOnFinish) ClosePolicy.RELEASE_DISPLAY else ClosePolicy.KEEP_DISPLAY_IF_DRAFT
+            if (requiresVirtualScreen) {
+                if (cleanupOnFinish) {
+                    runCatching { VirtualDisplayOverlay.hide(agentId) }
+                } else {
+                    val finishSummary = lastVerifiedFact?.takeIf { it.isNotBlank() }
+                        ?: if (completionVerified) "已核验完成" else (lastReasonCode ?: "任务已结束")
+                    VirtualDisplayRegistry.markRunFinished(
+                        agentId = agentId,
+                        runId = runId,
+                        success = completionVerified,
+                        summary = finishSummary,
+                    )
+                }
             }
             val releaseOutcome = runCatching {
                 boundSession?.release(cleanupPolicy) ?: ReleaseResult(CleanupState.NOT_NEEDED, "无需释放")
@@ -907,8 +924,10 @@ class PhoneAgent(
             currentBoundWindow = bw
             if (bw.packageName.isNotBlank()) {
                 lastObservedPackage = bw.packageName
-                PhoneAutomationCoordinator.bindWindow(runId, bw, resolveAppDisplayLabel(bw.packageName))
+                val appLbl = resolveAppDisplayLabel(bw.packageName)
+                PhoneAutomationCoordinator.bindWindow(runId, bw, appLbl)
                 if (requiresVirtualScreen) {
+                    VirtualDisplayRegistry.updateAppInfo(agentId, bw.packageName, appLbl)
                     runCatching { VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(bw.packageName) }
                 }
             }
@@ -1675,14 +1694,18 @@ class ActionHandler(
 
     internal suspend fun resolveAppPackageName(app: String): String {
         val trimmed = app.trim()
-        val lowered = trimmed.lowercase(Locale.getDefault())
-        fun lookup(): String? =
-            StandardUITools.APP_PACKAGES[app] ?: StandardUITools.APP_PACKAGES[trimmed] ?: StandardUITools.APP_PACKAGES[lowered]
+        // 1. 若本身就是已安装的包名，直接返回
+        if (trimmed.contains('.')) {
+            val installed = runCatching { context.packageManager.getLaunchIntentForPackage(trimmed) != null }.getOrDefault(false)
+            if (installed) return trimmed
+        }
+        // 2. 先扫描桌面可启动应用（包含全部国产系统应用：计算器/时钟/备忘录/设置等）
+        runCatching { StandardUITools.scanAndAddInstalledApps(context) }
+        StandardUITools.resolveAppFromCatalog(trimmed, StandardUITools.APP_PACKAGES)?.let { return it }
 
-        lookup()?.let { return it }
-
+        // 3. 兜底同步工具层应用列表
         syncAppPackagesFromToolIfNeeded()
-        return lookup() ?: trimmed
+        return StandardUITools.resolveAppFromCatalog(trimmed, StandardUITools.APP_PACKAGES) ?: trimmed
     }
 
     private suspend fun syncAppPackagesFromToolIfNeeded() {

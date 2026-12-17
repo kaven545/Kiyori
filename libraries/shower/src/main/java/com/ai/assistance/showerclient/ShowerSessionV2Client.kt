@@ -147,6 +147,14 @@ class ShowerSessionV2Client {
         private set
 
     @Volatile
+    var boundOwnerKey: String = ""
+        private set
+
+    @Volatile
+    var localImeConfigured: Boolean = true
+        private set
+
+    @Volatile
     var capabilitiesBitmask: Long = 0L
         private set
 
@@ -230,6 +238,8 @@ class ShowerSessionV2Client {
             sessionHandle = handle
             displayId = id
             displaySize = actualW to actualH
+            boundOwnerKey = ownerKey
+            localImeConfigured = json.optBoolean("localImeConfigured", false)
             serverEpoch = json.optLong("serverEpoch", hs.serverEpoch)
             capabilitiesBitmask = json.optLong("capabilitiesBitmask", hs.capabilitiesBitmask)
         }
@@ -462,14 +472,18 @@ class ShowerSessionV2Client {
     suspend fun injectBackKey(): Boolean = withContext(Dispatchers.IO) {
         val ticket = JSONObject().apply {
             put("requestId", "human_back_${System.nanoTime()}")
-            put("controlEpoch", 0L)
+            put("ownerKey", boundOwnerKey)
+            put("serverEpoch", serverEpoch)
+            put("controlEpoch", Long.MAX_VALUE / 2)
             put("deadlineUptimeMs", android.os.SystemClock.uptimeMillis() + 3_000L)
         }
         val action = JSONObject().apply {
-            put("type", "Back")
+            put("action", "Back")
+            put("keyCode", android.view.KeyEvent.KEYCODE_BACK)
         }
         val res = perform(ticket, action) ?: return@withContext false
-        res.optString("status") == "ACCEPTED" || res.optString("status") == "EFFECT_OBSERVED"
+        val status = res.optString("status")
+        status == "ACCEPTED" || status == "EFFECT_OBSERVED"
     }
 
     suspend fun releaseDisplay(closePolicy: String = "RELEASE_DISPLAY"): Boolean = withContext(Dispatchers.IO) {

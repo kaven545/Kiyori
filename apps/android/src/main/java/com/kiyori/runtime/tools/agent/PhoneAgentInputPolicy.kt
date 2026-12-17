@@ -62,3 +62,31 @@ internal fun computeVirtualDisplaySpec(
     val targetDpi = (safeDpi * scale).roundToInt().coerceIn(160, 640)
     return VirtualDisplaySpec(width = targetW, height = targetH, dpi = targetDpi)
 }
+
+/**
+ * 类系统自由小窗（MagicOS / OriginOS 小窗）黄金比例规格：
+ * 将长宽比收束在 ~1:1.55（如 720x1120@300dpi，逻辑 dp 约 384x597dp），
+ * 既让所有 Android 应用保持完整手机排版，又避免 9:20 细长小窗从屏幕顶垂到屏幕底遮挡主界面。
+ */
+internal fun computeFreeformVirtualDisplaySpec(
+    physicalWidth: Int,
+    physicalHeight: Int,
+    physicalDpi: Int,
+    maxShortEdge: Int = 720,
+    targetAspectRatio: Double = 1.556,
+): VirtualDisplaySpec {
+    val base = computeVirtualDisplaySpec(
+        physicalWidth = physicalWidth,
+        physicalHeight = physicalHeight,
+        physicalDpi = physicalDpi,
+        maxShortEdge = maxShortEdge,
+    )
+    fun align16(value: Int): Int = (((value.coerceAtLeast(320) + 8) / 16) * 16).coerceAtLeast(320)
+    val shortEdge = minOf(base.width, base.height)
+    val cappedLongEdge = minOf(maxOf(base.width, base.height), (shortEdge * targetAspectRatio).roundToInt())
+    val isLandscape = base.width > base.height
+    val targetW = align16(if (isLandscape) cappedLongEdge else shortEdge)
+    val targetH = align16(if (isLandscape) shortEdge else cappedLongEdge)
+    val targetDpi = base.dpi.coerceIn(260, 340)
+    return VirtualDisplaySpec(width = targetW, height = targetH, dpi = targetDpi)
+}

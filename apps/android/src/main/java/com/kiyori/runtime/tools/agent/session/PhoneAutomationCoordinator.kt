@@ -497,6 +497,7 @@ object PhoneAutomationCoordinator {
             stop(runId, StopReason.HOST_EXIT)
             releaseDisplay(runId, ClosePolicy.FORCE_SHUTDOWN_ALL)
         }
+        VirtualDisplayRegistry.destroyAllDisplays()
     }
 
     internal fun clearForTests() {

@@ -410,10 +410,17 @@ fun ClassicChatInputSection(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
 
-            // Input processing indicator
+            // Input processing indicator (AI 控屏已有顶部实时卡片时隐藏底部重复的 run_task 灰条)
+            val activePhoneAutomationSessions by com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator.sessions.collectAsState()
+            val suppressDuplicateAutomationStatus =
+                inputState is InputProcessingState.ExecutingTool &&
+                    (inputState.toolName == "automatic_ui_base:run_task" || inputState.toolName == "run_ui_subagent") &&
+                    activePhoneAutomationSessions.values.any { it.isActive }
+
             SimpleAnimatedVisibility(
                 visible =
                     showInputProcessingStatus &&
+                        !suppressDuplicateAutomationStatus &&
                         inputState !is InputProcessingState.Idle &&
                         inputState !is InputProcessingState.Completed &&
                         inputState !is InputProcessingState.Error

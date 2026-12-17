@@ -13,6 +13,7 @@
 | [AI 对话详情与完整审计](ai_conversation_audit/index.md) | `ai_conversation_audit` |
 | [AI 中断后会话损坏：根因、回合收口与恢复方案](ai_interrupted_turn_recovery/index.md) | `ai_interrupted_turn_recovery` |
 | [AI 助手模型名称标签管理](ai_model_tag_management/index.md) | `ai_model_tag_management` |
+| [AI 控屏架构重构与验收专项](ai_screen_control/index.md) | `ai_screen_control` |
 | [Android 独立身份与双应用并存](android_coexistence/index.md) | `android_coexistence` |
 | [Android 专注与 Flutter 多平台退役](android_focus/index.md) | `android_focus` |
 | [Android 工具链与 16 KB native 对齐](android_toolchain_16kb_native/index.md) | `android_toolchain_16kb_native` |
@@ -86,7 +87,6 @@
 | [Operit v1.12.1 后续更新与最新插件市场适配](operit_post_1_12_1_sync/index.md) | `operit_post_1_12_1_sync` |
 | [包管理环境变量配置抽屉](package_environment_variables_drawer/index.md) | `package_environment_variables_drawer` |
 | [包管理顶栏、固定搜索与市场安装刷新](package_manager_header_and_market_refresh/index.md) | `package_manager_header_and_market_refresh` |
-| [手机自动化 2.0 架构重构与验收专项](phone_automation_v2/index.md) | `phone_automation_v2` |
 | [插件运行时、Kiyori 存储与 AI 首页输入修复](plugin_runtime_storage_and_home_input/index.md) | `plugin_runtime_storage_and_home_input` |
 | [Pull Request 技术预审重构](pr_check_redesign/index.md) | `pr_check_redesign` |
 | [Kiyori 构建系统重构总计划](refactor_building_sys/index.md) | `refactor_building_sys` |

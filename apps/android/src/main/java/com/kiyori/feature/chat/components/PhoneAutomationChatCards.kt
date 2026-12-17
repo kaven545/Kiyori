@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,7 @@ import com.kiyori.runtime.tools.agent.session.ClosePolicy
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import com.kiyori.runtime.tools.agent.session.PreviewState
 import com.kiyori.runtime.tools.agent.session.StopReason
+import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import com.kiyori.ui.common.displays.AutomationControlBar
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
 import com.kiyori.ui.common.displays.VirtualDisplayPreviewHost
@@ -108,11 +110,19 @@ fun PhoneAutomationChatHeaderSection(
         ) {
             val active = currentActive.firstOrNull()
             if (active != null) {
-                PhoneAutomationLiveCard(
-                    snapshot = active,
-                    onInspectSteps = { inspectedStepsRunId = active.runId },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+                if (active.isHostedDisplay) {
+                    SmallWindowTakeoverChatCard(
+                        snapshot = active,
+                        onInspectSteps = { inspectedStepsRunId = active.runId },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                } else {
+                    PrimaryScreenTakeoverChatCard(
+                        snapshot = active,
+                        onInspectSteps = { inspectedStepsRunId = active.runId },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
 
@@ -146,91 +156,91 @@ fun PhoneAutomationChatHeaderSection(
     }
 }
 
+/**
+ * 模式一：「小窗接管」专属聊天实时卡片（靛蓝主色，紧凑双行，聚焦小窗显隐切换与快捷控制）。
+ */
 @Composable
-private fun PhoneAutomationLiveCard(
+private fun SmallWindowTakeoverChatCard(
     snapshot: AutomationSessionSnapshot,
     onInspectSteps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val screenChip = if (snapshot.isHostedDisplay) {
-        "独立虚拟屏${snapshot.displayId?.let { " #$it" }.orEmpty()}"
-    } else {
-        "主屏"
-    }
+    val displayTag = "小窗接管${snapshot.displayId?.let { " #$it" }.orEmpty()}"
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         color = colors.surfaceContainerLow,
         tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 顶部元数据行
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 2.dp),
+                    .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Smartphone,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = colors.primaryContainer,
+                ) {
                     Text(
-                        text = snapshot.targetAppLabel?.takeIf { it.isNotBlank() } ?: "手机自动化任务",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "$screenChip${if (snapshot.capabilities.inspectTree) " · 语义定位" else " · 视觉定位"}",
+                        text = displayTag,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
-
-                // 虚拟屏小窗显隐切换（仅在非内嵌态时提供）
-                if (snapshot.isHostedDisplay && snapshot.displayId != null && snapshot.previewState != PreviewState.INLINE) {
+                Text(
+                    text = snapshot.targetAppLabel?.takeIf { it.isNotBlank() } ?: "AI 控屏",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (snapshot.capabilities.inspectTree) {
+                    Text(
+                        text = "语义",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary,
+                    )
+                }
+                if (snapshot.displayId != null && snapshot.previewState != PreviewState.INLINE) {
                     val isDocked = snapshot.previewState == PreviewState.DOCKED
                     TextButton(
                         onClick = {
-                            val overlay = VirtualDisplayOverlay.getInstance(context, snapshot.owner.legacyAgentId)
                             if (isDocked) {
-                                overlay.show(snapshot.displayId)
+                                VirtualDisplayRegistry.focusFloatingDisplay(context, snapshot.owner.legacyAgentId)
                                 PhoneAutomationCoordinator.updatePreviewState(snapshot.runId, PreviewState.FLOATING)
                             } else {
-                                overlay.detachPreviewSurfaceOnly()
+                                VirtualDisplayRegistry.dockDisplay(context, snapshot.owner.legacyAgentId)
                                 PhoneAutomationCoordinator.updatePreviewState(snapshot.runId, PreviewState.DOCKED)
                             }
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.PictureInPictureAlt,
                             contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
-                            text = if (isDocked) "展开小窗" else "收起小窗",
+                            text = if (isDocked) "显示小窗" else "收起小窗",
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
-
                 IconButton(
                     onClick = onInspectSteps,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.FormatListBulleted,
@@ -241,7 +251,6 @@ private fun PhoneAutomationLiveCard(
                 }
             }
 
-            // 共享统一控制栏
             AutomationControlBar(
                 snapshot = snapshot,
                 onPause = { PhoneAutomationCoordinator.pause(snapshot.runId) },
@@ -254,9 +263,105 @@ private fun PhoneAutomationLiveCard(
                 onCancelSupplement = { PhoneAutomationCoordinator.cancelSupplement(snapshot.runId) },
                 onStop = {
                     PhoneAutomationCoordinator.stop(snapshot.runId, StopReason.USER_STOPPED)
-                    if (snapshot.isHostedDisplay) {
-                        PhoneAutomationCoordinator.releaseDisplay(snapshot.runId, ClosePolicy.RELEASE_DISPLAY)
+                },
+                compact = true,
+            )
+        }
+    }
+}
+
+/**
+ * 模式二：「主屏接管」专属聊天实时卡片（暖琥珀语义色，明确区分正在直接操作物理主屏，不含任何小窗按钮）。
+ */
+@Composable
+private fun PrimaryScreenTakeoverChatCard(
+    snapshot: AutomationSessionSnapshot,
+    onInspectSteps: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = isSystemInDarkTheme()
+    val colors = MaterialTheme.colorScheme
+    val amberAccent = if (dark) androidx.compose.ui.graphics.Color(0xFFFFB74D) else androidx.compose.ui.graphics.Color(0xFFD97706)
+    val amberBg = if (dark) androidx.compose.ui.graphics.Color(0xFF452C0A) else androidx.compose.ui.graphics.Color(0xFFFEF3C7)
+    val amberFg = if (dark) androidx.compose.ui.graphics.Color(0xFFFFD699) else androidx.compose.ui.graphics.Color(0xFF92400E)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
+        color = colors.surfaceContainerLow,
+        tonalElevation = 2.dp,
+        border = BorderStroke(1.2.dp, amberAccent.copy(alpha = 0.5f)),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = amberBg,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(amberAccent),
+                        )
+                        Text(
+                            text = "主屏接管",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = amberFg,
+                        )
                     }
+                }
+                Text(
+                    text = snapshot.targetAppLabel?.takeIf { it.isNotBlank() } ?: "当前屏幕",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "请勿误触屏幕",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = amberAccent,
+                )
+                IconButton(
+                    onClick = onInspectSteps,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FormatListBulleted,
+                        contentDescription = "查看执行步骤",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            AutomationControlBar(
+                snapshot = snapshot,
+                onPause = { PhoneAutomationCoordinator.pause(snapshot.runId) },
+                onResumeOrHandBack = { PhoneAutomationCoordinator.resumeOrHandBack(snapshot.runId) },
+                onTakeOver = { PhoneAutomationCoordinator.takeOver(snapshot.runId) },
+                onOpenSupplement = { PhoneAutomationCoordinator.openSupplement(snapshot.runId) },
+                onSubmitSupplement = { text ->
+                    PhoneAutomationCoordinator.submitSupplement(snapshot.runId, text, resumeIfPaused = true)
+                },
+                onCancelSupplement = { PhoneAutomationCoordinator.cancelSupplement(snapshot.runId) },
+                onStop = {
+                    PhoneAutomationCoordinator.stop(snapshot.runId, StopReason.USER_STOPPED)
                 },
                 compact = true,
             )

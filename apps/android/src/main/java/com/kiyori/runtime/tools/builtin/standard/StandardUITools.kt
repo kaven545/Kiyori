@@ -270,38 +270,98 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
 
         private var appsScanned = false
 
+        internal val SYSTEM_APP_SYNONYM_GROUPS: List<Pair<Set<String>, List<String>>> = listOf(
+            setOf("计算器", "calculator", "calc") to listOf("calculator", "calc"),
+            setOf("时钟", "闹钟", "clock", "alarm", "deskclock") to listOf("deskclock", "clock", "alarm"),
+            setOf("备忘录", "笔记", "便签", "记事本", "荣耀笔记", "notes", "notepad", "memo") to listOf("notepad", "notes", "memo", "note"),
+            setOf("设置", "系统设置", "settings") to listOf("com.android.settings", ".settings"),
+            setOf("图库", "相册", "照片", "gallery", "photos") to listOf("gallery", "photos", "album"),
+            setOf("相机", "照相机", "camera") to listOf("camera"),
+            setOf("日历", "calendar") to listOf("calendar"),
+            setOf("文件管理", "文件", "我的文件", "files", "filemanager") to listOf("filemanager", "fileexplorer", "documentsui", "files"),
+            setOf("电话", "拨号", "phone", "dialer") to listOf("dialer", "contacts", "telecom"),
+            setOf("短信", "信息", "messages", "sms") to listOf("mms", "messaging"),
+            setOf("录音机", "录音", "recorder") to listOf("soundrecorder", "recorder"),
+        )
+
+        /**
+         * 纯函数系统应用名称匹配器：优先精确/忽略大小写匹配，其次按常见中文别名与包名关键词匹配桌面可见系统应用。
+         */
+        internal fun resolveAppFromCatalog(
+            query: String,
+            entries: Map<String, String>,
+        ): String? {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return null
+            val lowered = trimmed.lowercase(Locale.getDefault())
+            entries[trimmed]?.let { return it }
+            entries[lowered]?.let { return it }
+
+            // 模糊标签匹配（例如 "笔记" 命中 "荣耀笔记"）
+            entries.entries.firstOrNull { (label, _) ->
+                val l = label.trim().lowercase(Locale.getDefault())
+                l == lowered || (lowered.length >= 2 && (l.contains(lowered) || lowered.contains(l)))
+            }?.let { return it.value }
+
+            // 同义词 + 包名特征匹配（例如 "备忘录" -> com.hihonor.notepad / "计算器" -> com.hihonor.calculator）
+            val matchedGroup = SYSTEM_APP_SYNONYM_GROUPS.firstOrNull { (aliases, _) ->
+                lowered in aliases || aliases.any { it.length >= 2 && lowered.contains(it) }
+            }
+            if (matchedGroup != null) {
+                val (aliases, pkgKeywords) = matchedGroup
+                entries.entries.firstOrNull { (label, _) ->
+                    val l = label.trim().lowercase(Locale.getDefault())
+                    aliases.any { alias -> l == alias || (alias.length >= 2 && l.contains(alias)) }
+                }?.let { return it.value }
+
+                val distinctPkgs = entries.values.distinct()
+                for (kw in pkgKeywords) {
+                    distinctPkgs.firstOrNull { pkg ->
+                        pkg.lowercase(Locale.US).contains(kw)
+                    }?.let { return it }
+                }
+            }
+            return null
+        }
+
         fun scanAndAddInstalledApps(context: Context) {
             if (appsScanned) return
             synchronized(this) {
                 if (appsScanned) return
-                AppLogger.d(TAG, "Scanning for installed applications to supplement APP_PACKAGES...")
+                AppLogger.d(TAG, "Scanning launcher & installed applications (including system apps) to supplement APP_PACKAGES...")
                 val pm = context.packageManager
                 try {
-                    val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-                    val newPackages = mutableMapOf<String, String>()
-                    for (app in apps) {
-                        val appName =
-                                try {
-                                    pm.getApplicationLabel(app).toString()
-                                } catch (e: Exception) {
-                                    if (e is CancellationException) throw e
-                                    AppLogger.w(
-                                            TAG,
-                                            "Failed to load application label for ${app.packageName}",
-                                            e
-                                    )
-                                    app.packageName
-                                }
-                        if (appName.isNotBlank() && app.packageName.isNotBlank()) {
-                            if (!APP_PACKAGES.containsKey(appName)) {
-                                newPackages[appName] = app.packageName
-                            }
+                    val newPackages = linkedMapOf<String, String>()
+
+                    // 1. 优先扫描全部桌面可启动应用（ACTION_MAIN + CATEGORY_LAUNCHER），天然包含所有国产系统应用（计算器/时钟/备忘录/设置等）
+                    val launcherIntent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+                        addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+                    }
+                    val resolveInfos = runCatching { pm.queryIntentActivities(launcherIntent, 0) }.getOrDefault(emptyList())
+                    for (ri in resolveInfos) {
+                        val pkg = ri.activityInfo?.packageName?.takeIf { it.isNotBlank() } ?: continue
+                        val label = runCatching { ri.loadLabel(pm)?.toString().orEmpty().trim() }.getOrDefault("")
+                        if (label.isNotEmpty()) {
+                            newPackages.putIfAbsent(label, pkg)
+                            newPackages.putIfAbsent(label.lowercase(Locale.getDefault()), pkg)
                         }
                     }
+
+                    // 2. 补充全部已安装应用（仅在尚未映射时加入，不覆盖桌面可启动应用）
+                    val apps = runCatching { pm.getInstalledApplications(PackageManager.GET_META_DATA) }.getOrDefault(emptyList())
+                    for (app in apps) {
+                        val pkg = app.packageName?.takeIf { it.isNotBlank() } ?: continue
+                        val appName = runCatching { pm.getApplicationLabel(app).toString().trim() }.getOrDefault("")
+                        if (appName.isNotEmpty()) {
+                            newPackages.putIfAbsent(appName, pkg)
+                            newPackages.putIfAbsent(appName.lowercase(Locale.getDefault()), pkg)
+                        }
+                    }
+
                     if (newPackages.isNotEmpty()) {
                         addAppPackages(newPackages)
                     }
-                    AppLogger.d(TAG, "Found and added ${newPackages.size} new application packages.")
+                    AppLogger.d(TAG, "Found and added ${newPackages.size} application mappings (launcher=${resolveInfos.size}).")
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Failed to scan installed applications", e)
@@ -593,7 +653,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 lastVerifiedFact = agent.lastVerifiedFact,
             )
 
-            val screenLabel = if (!wantsVirtualScreen) "主屏" else "独立虚拟屏 ($agentId, display=${displayId ?: "-"})"
+            val screenLabel = if (!wantsVirtualScreen) "主屏接管" else "小窗接管 ($agentId, #${displayId ?: "-"})"
             val nextActionHint = when {
                 success -> null
                 outcome == OutcomeState.CANCELLED -> "任务已由你停止，可根据需要重新发起。"

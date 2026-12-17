@@ -255,6 +255,9 @@ fun PhoneAutomationResultCard(
         )
     }
 
+    val isHostedResult = data.screen.contains("虚拟") || data.screen.contains("小窗") || data.screen.contains("virtual", ignoreCase = true)
+    val modeBadgeText = if (isHostedResult) "小窗接管" else "主屏接管"
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
@@ -268,7 +271,7 @@ fun PhoneAutomationResultCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 顶部状态与屏幕信息行
+            // 顶部状态与模式徽标行
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -281,7 +284,7 @@ fun PhoneAutomationResultCard(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = data.targetApp?.takeIf { it.isNotBlank() } ?: "手机自动化",
+                    text = data.targetApp?.takeIf { it.isNotBlank() } ?: "AI 控屏 · $modeBadgeText",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.onSurface,
@@ -289,6 +292,17 @@ fun PhoneAutomationResultCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = colors.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = modeBadgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
                 Surface(
                     shape = KiyoriUiShapes.pill,
                     color = badgeBg,

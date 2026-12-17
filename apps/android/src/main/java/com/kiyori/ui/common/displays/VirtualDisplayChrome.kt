@@ -11,26 +11,36 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +73,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
  * - 移回主屏采用二次确认弹窗，明确告知将停止当前虚拟屏自动化并交给用户接手；
  * - AI 控制态误触画面时在画面底部浮现简短胶囊提示“点击「接管」后可操作画面”。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VirtualDisplayFloatingWindowChrome(
     snapshot: AutomationSessionSnapshot?,
@@ -71,6 +82,8 @@ fun VirtualDisplayFloatingWindowChrome(
     isExpanded: Boolean,
     showBorderAccent: Boolean,
     blockedTouchHintVisible: Boolean,
+    standbyOutcomeSuccess: Boolean? = null,
+    standbyOutcomeSummary: String? = null,
     onDragDelta: (dx: Float, dy: Float) -> Unit,
     onResizeDelta: (deltaWidthPx: Float, fromLeft: Boolean) -> Unit,
     onResizeEnd: () -> Unit,
@@ -106,110 +119,125 @@ fun VirtualDisplayFloatingWindowChrome(
         border = BorderStroke(if (showBorderAccent) 1.5.dp else 1.dp, borderColor),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶部拖拽栏（独立拖拽区与操作按钮分离，避免误点）
-            Row(
+            // 顶部拖拽栏（类系统小窗的 36dp 极简顶栏 + 居中微胶囊拖拽条，释放更多纵向画面空间）
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(36.dp)
                     .pointerInput(Unit) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
                             onDragDelta(dragAmount.x, dragAmount.y)
                         }
-                    }
-                    .padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    },
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Smartphone,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(16.dp),
+                // 顶部居中微胶囊拖拽指示条
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 4.dp)
+                        .width(28.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary.copy(alpha = 0.55f)),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = appDisplayName.ifBlank { "独立虚拟屏 #$displayId" },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (snapshot?.capabilities?.inspectTree == true) {
-                    Surface(
-                        shape = KiyoriUiShapes.pill,
-                        color = colors.secondaryContainer,
-                    ) {
-                        Text(
-                            text = "语义",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                IconButton(
-                    onClick = onCollapseToDocked,
-                    modifier = Modifier.size(36.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 10.dp, end = 2.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Remove,
-                        contentDescription = "收起到边缘",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Filled.Smartphone,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp),
                     )
-                }
-                Box {
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = appDisplayName.ifBlank { "小窗 #$displayId" },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (snapshot?.capabilities?.inspectTree == true) {
+                        Surface(
+                            shape = KiyoriUiShapes.pill,
+                            color = colors.secondaryContainer,
+                        ) {
+                            Text(
+                                text = "语义",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(2.dp))
+                    }
                     IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(36.dp),
+                        onClick = onCollapseToDocked,
+                        modifier = Modifier.size(30.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = "更多操作",
+                            imageVector = Icons.Filled.Remove,
+                            contentDescription = "收起到顶栏管理",
                             tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(if (isExpanded) "还原小窗尺寸" else "放大预览") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (isExpanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleExpand()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("移回主屏继续") },
-                            leadingIcon = {
-                                Icon(Icons.Filled.OpenInNew, contentDescription = null)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                showMoveConfirm = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("停止并关闭小窗", color = colors.error) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Close, contentDescription = null, tint = colors.error)
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onStopAndClose()
-                            },
-                        )
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "更多操作",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (isExpanded) "还原小窗尺寸" else "放大预览") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isExpanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleExpand()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("移回主屏继续") },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.OpenInNew, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    showMoveConfirm = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("关闭并销毁小窗", color = colors.error) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Close, contentDescription = null, tint = colors.error)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onStopAndClose()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -267,9 +295,9 @@ fun VirtualDisplayFloatingWindowChrome(
                 )
             }
 
-            // 底部统一控制栏（仅在活跃自动化会话时展示）
+            // 底部控制栏：AI 活跃时显示执行控制栏；任务结束/待命时平滑切换为「待命结果收尾栏」，绝不突然消失或裸留无底栏窗口
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
             if (snapshot != null && snapshot.isActive) {
-                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                 AutomationControlBar(
                     snapshot = snapshot,
                     onPause = onPause,
@@ -283,6 +311,79 @@ fun VirtualDisplayFloatingWindowChrome(
                     showVirtualBack = true,
                     onVirtualBack = onVirtualBack,
                 )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (standbyOutcomeSuccess == true) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
+                            contentDescription = null,
+                            tint = if (standbyOutcomeSuccess == true) colors.primary else colors.tertiary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = when {
+                                standbyOutcomeSuccess == true -> "已完成 · 可直接触摸小窗"
+                                !standbyOutcomeSummary.isNullOrBlank() -> standbyOutcomeSummary
+                                else -> "待命中 · 可直接触摸操作"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        IconButton(
+                            onClick = onVirtualBack,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "虚拟屏返回",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { showMoveConfirm = true },
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.heightIn(min = 34.dp),
+                        ) {
+                            Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("移回主屏", style = MaterialTheme.typography.labelSmall)
+                        }
+                        FilledTonalButton(
+                            onClick = onStopAndClose,
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.errorContainer,
+                                contentColor = colors.onErrorContainer,
+                            ),
+                            modifier = Modifier.heightIn(min = 34.dp),
+                        ) {
+                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("关闭销毁", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
         }
     }

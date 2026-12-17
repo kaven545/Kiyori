@@ -17,7 +17,7 @@ data class SafeAutomationEvent(
     val outcome: String? = null,
 ) {
     fun toLogLine(): String = buildString {
-        append("AUTO_V2")
+        append("AI_SCREEN")
         append(" run=").append(runId.take(8))
         append(" stage=").append(sanitizeToken(stage))
         append(" screen=").append(sanitizeToken(screenKind))

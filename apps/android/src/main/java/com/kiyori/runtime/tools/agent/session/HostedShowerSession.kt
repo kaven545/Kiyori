@@ -17,7 +17,7 @@ import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
 import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.ShowerServerManager
-import com.kiyori.runtime.tools.agent.computeVirtualDisplaySpec
+import com.kiyori.runtime.tools.agent.computeFreeformVirtualDisplaySpec
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
@@ -56,6 +56,30 @@ class HostedShowerSession private constructor(
             val message: String = "",
         )
 
+        private fun buildV2Capabilities(mask: Long, localImeConfigured: Boolean): UiCapabilities {
+            val hasTree = (mask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
+            val hasNodeActions = (mask and IShowerSessionV2.CAP_NODE_ACTIONS) != 0L
+            val hasNodeSetText = (mask and IShowerSessionV2.CAP_NODE_SET_TEXT) != 0L
+            return UiCapabilities(
+                targetVerified = (mask and IShowerSessionV2.CAP_TARGET_VERIFIED) != 0L,
+                inspectTree = hasTree,
+                nodeClick = hasNodeActions,
+                nodeSetText = hasNodeSetText,
+                nodeScroll = hasNodeActions,
+                captureStill = true,
+                touch = true,
+                multiTouch = (mask and IShowerSessionV2.CAP_MULTI_TOUCH) != 0L,
+                keys = true,
+                localIme = localImeConfigured,
+                moveTask = (mask and IShowerSessionV2.CAP_MOVE_TASK_VERIFIED) != 0L,
+                preview = true,
+                interactivePreview = true,
+                degradationReasons = buildMap {
+                    if (!hasTree) put("inspectTree", "当前设备或系统版本未启用虚拟屏语义树，使用视觉定位模式")
+                },
+            )
+        }
+
         suspend fun open(
             context: Context,
             runId: String,
@@ -63,6 +87,72 @@ class HostedShowerSession private constructor(
             arbiter: ControlArbiter,
             agentId: String,
         ): OpenOutcome = withContext(Dispatchers.IO) {
+            VirtualDisplayRegistry.bindAppContext(context)
+            val normalizedAgentId = VirtualDisplayRegistry.normalizeAgentId(agentId)
+
+            // 0. 优先复用同 agentId 已存活的 Shower V2 虚拟屏（支持连续多轮/续跑，彻底根治 NO_CURRENT_WINDOW 与 displayId 泄漏）
+            val existingV2 = ShowerController.getV2Client(normalizedAgentId)
+            if (existingV2 != null && existingV2.isAlive()) {
+                val existingDisplayId = existingV2.displayId ?: -1
+                val existingHandle = existingV2.sessionHandle.orEmpty()
+                val existingSize = existingV2.displaySize
+                if (existingDisplayId > 0 && existingHandle.isNotBlank() && existingSize != null) {
+                    val caps = buildV2Capabilities(existingV2.capabilitiesBitmask, existingV2.localImeConfigured)
+                    val existingRecord = VirtualDisplayRegistry.find(normalizedAgentId)
+                    VirtualDisplayRegistry.registerOrUpdate(
+                        ManagedVirtualDisplay(
+                            agentId = normalizedAgentId,
+                            displayId = existingDisplayId,
+                            sessionHandle = existingHandle,
+                            serverEpoch = existingV2.serverEpoch,
+                            width = existingSize.first,
+                            height = existingSize.second,
+                            supportsSemanticTree = caps.inspectTree,
+                            packageName = existingRecord?.packageName,
+                            appLabel = existingRecord?.appLabel,
+                            activeRunId = runId,
+                            isFocusedFloating = true,
+                            isDocked = false,
+                        ),
+                    )
+                    return@withContext OpenOutcome(
+                        session = HostedShowerSession(
+                            context = context.applicationContext,
+                            runId = runId,
+                            owner = owner.copy(ownerKey = existingV2.boundOwnerKey.ifBlank { owner.ownerKey }),
+                            arbiter = arbiter,
+                            v2Client = existingV2,
+                            legacyAgentId = normalizedAgentId,
+                            target = ScreenTarget.Hosted(
+                                sessionHandle = existingHandle,
+                                serverEpoch = existingV2.serverEpoch,
+                                displayId = existingDisplayId,
+                            ),
+                            displayWidth = existingSize.first,
+                            displayHeight = existingSize.second,
+                            initialCaps = caps,
+                        ),
+                        message = "已复用小窗虚拟屏 (#$existingDisplayId)",
+                    )
+                }
+            }
+
+            // 创建新虚拟屏前执行全局并发上限检查（<= 3；满额时自动驱逐最久闲置屏）
+            val slotAvailable = VirtualDisplayRegistry.ensureSlotAvailable(normalizedAgentId) { victim ->
+                val victimV2 = ShowerController.removeV2Client(victim.agentId)
+                if (victimV2 != null) {
+                    runCatching { victimV2.releaseDisplay("RELEASE_DISPLAY") }
+                }
+                runCatching { ShowerController.shutdown(victim.agentId) }
+                runCatching { com.kiyori.ui.common.displays.VirtualDisplayOverlay.hide(victim.agentId, cancelAutomation = false) }
+            }
+            if (!slotAvailable) {
+                return@withContext OpenOutcome(
+                    reasonCode = "VIRTUAL_DISPLAY_LIMIT_REACHED",
+                    message = "同时运行的虚拟屏已达上限（${VirtualDisplayRegistry.MAX_VIRTUAL_DISPLAYS} 个），请先在顶栏小窗管理器停止或关闭其中一个。",
+                )
+            }
+
             val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
             val (physW, physH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val b = wm.maximumWindowMetrics.bounds
@@ -71,7 +161,7 @@ class HostedShowerSession private constructor(
                 val m = context.resources.displayMetrics
                 m.widthPixels to m.heightPixels
             }
-            val spec = computeVirtualDisplaySpec(
+            val spec = computeFreeformVirtualDisplaySpec(
                 physicalWidth = physW,
                 physicalHeight = physH,
                 physicalDpi = context.resources.displayMetrics.densityDpi,
@@ -91,28 +181,21 @@ class HostedShowerSession private constructor(
                 ownerKey = owner.ownerKey,
             )
             if (v2Display != null && v2Display.ok && v2Display.displayId > 0) {
-                ShowerController.registerV2Client(agentId, v2)
-                val mask = v2Display.capabilitiesBitmask
-                val hasTree = (mask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
-                val hasNodeActions = (mask and IShowerSessionV2.CAP_NODE_ACTIONS) != 0L
-                val hasNodeSetText = (mask and IShowerSessionV2.CAP_NODE_SET_TEXT) != 0L
-                val caps = UiCapabilities(
-                    targetVerified = (mask and IShowerSessionV2.CAP_TARGET_VERIFIED) != 0L,
-                    inspectTree = hasTree,
-                    nodeClick = hasNodeActions,
-                    nodeSetText = hasNodeSetText,
-                    nodeScroll = hasNodeActions,
-                    captureStill = true,
-                    touch = true,
-                    multiTouch = (mask and IShowerSessionV2.CAP_MULTI_TOUCH) != 0L,
-                    keys = true,
-                    localIme = v2Display.localImeConfigured,
-                    moveTask = (mask and IShowerSessionV2.CAP_MOVE_TASK_VERIFIED) != 0L,
-                    preview = true,
-                    interactivePreview = true,
-                    degradationReasons = buildMap {
-                        if (!hasTree) put("inspectTree", "当前设备或系统版本未启用虚拟屏语义树，使用视觉定位模式")
-                    },
+                ShowerController.registerV2Client(normalizedAgentId, v2)
+                val caps = buildV2Capabilities(v2Display.capabilitiesBitmask, v2Display.localImeConfigured)
+                VirtualDisplayRegistry.registerOrUpdate(
+                    ManagedVirtualDisplay(
+                        agentId = normalizedAgentId,
+                        displayId = v2Display.displayId,
+                        sessionHandle = v2Display.sessionHandle,
+                        serverEpoch = v2Display.serverEpoch,
+                        width = v2Display.width,
+                        height = v2Display.height,
+                        supportsSemanticTree = caps.inspectTree,
+                        activeRunId = runId,
+                        isFocusedFloating = true,
+                        isDocked = false,
+                    ),
                 )
                 return@withContext OpenOutcome(
                     session = HostedShowerSession(
@@ -121,7 +204,7 @@ class HostedShowerSession private constructor(
                         owner = owner,
                         arbiter = arbiter,
                         v2Client = v2,
-                        legacyAgentId = agentId,
+                        legacyAgentId = normalizedAgentId,
                         target = ScreenTarget.Hosted(
                             sessionHandle = v2Display.sessionHandle,
                             serverEpoch = v2Display.serverEpoch,
@@ -131,7 +214,7 @@ class HostedShowerSession private constructor(
                         displayHeight = v2Display.height,
                         initialCaps = caps,
                     ),
-                    message = "Shower V2 虚拟屏已就绪 (#${v2Display.displayId})",
+                    message = "小窗虚拟屏已就绪 (#${v2Display.displayId})",
                 )
             }
 
@@ -168,7 +251,7 @@ class HostedShowerSession private constructor(
                 preview = true,
                 interactivePreview = true,
                 degradationReasons = mapOf(
-                    "protocol" to "旧版 Shower V1 兼容模式（仅视觉通道，建议升级服务资产）",
+                    "protocol" to "兼容视觉通道模式（仅视觉坐标定位）",
                 ),
             )
             OpenOutcome(
@@ -188,7 +271,7 @@ class HostedShowerSession private constructor(
                     displayHeight = spec.height,
                     initialCaps = legacyCaps,
                 ),
-                message = "Shower V1 兼容虚拟屏已就绪 (#$legacyDisplayId)",
+                message = "兼容小窗虚拟屏已就绪 (#$legacyDisplayId)",
             )
         }
     }
@@ -617,12 +700,21 @@ class HostedShowerSession private constructor(
             if (status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED) {
                 delay(320L)
             }
+            val reasonCode = raw.optString("reasonCode").takeIf { it.isNotBlank() }
+            var humanMsg = raw.optString("humanMessage").ifBlank { "虚拟屏动作已返回状态 $status" }
+            // 当复合列表卡片节点拒绝 ClickNode/LongClickNode 时，附带精确归一化坐标提示，引导 AI 下一轮直接精准 Tap/Long Press
+            if (reasonCode == "NODE_CLICK_REJECTED_USE_TAP" && feedback != null && displayWidth > 1 && displayHeight > 1) {
+                val normU = ((feedback.x1.toLong() * 1000L) / (displayWidth - 1)).coerceIn(0L, 1000L)
+                val normV = ((feedback.y1.toLong() * 1000L) / (displayHeight - 1)).coerceIn(0L, 1000L)
+                val suggested = if (action is TypedUiAction.LongClickNode) "Long Press" else "Tap"
+                humanMsg = "$humanMsg 请勿重复对同一节点调用 ${action.actionName}，下一步请直接执行 do(action=\"$suggested\", element=\"[$normU,$normV]\")。"
+            }
             return ActionReceipt(
                 requestId = raw.optString("requestId", ticket.requestId),
                 status = status,
                 dispatchedAtUptimeMs = raw.optLong("dispatchedAtUptimeMs", dispatchedAt),
-                reasonCode = raw.optString("reasonCode").takeIf { it.isNotBlank() },
-                humanMessage = raw.optString("humanMessage").ifBlank { "虚拟屏动作已返回状态 $status" },
+                reasonCode = reasonCode,
+                humanMessage = humanMsg,
                 refreshRequired = raw.optBoolean("refreshRequired", false),
                 feedbackGeometry = if (status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED) feedback else null,
             )
@@ -738,14 +830,19 @@ class HostedShowerSession private constructor(
     }
 
     override suspend fun release(policy: ClosePolicy): ReleaseResult {
+        if (policy == ClosePolicy.KEEP_DISPLAY_IF_DRAFT) {
+            return ReleaseResult(CleanupState.NOT_NEEDED, "小窗进入待命状态，可继续查看、移回主屏或手动销毁。")
+        }
         if (policy == ClosePolicy.DETACH_PREVIEW_ONLY) {
             v2Client?.detachPreview(0L)
-            return ReleaseResult(CleanupState.NOT_NEEDED, "已仅卸载预览，虚拟屏保持运行。")
+            return ReleaseResult(CleanupState.NOT_NEEDED, "已卸载预览，虚拟屏保持后台待命。")
         }
         if (released) {
+            VirtualDisplayRegistry.removeEntry(legacyAgentId)
             return ReleaseResult(CleanupState.RELEASED, "虚拟屏已释放。")
         }
         released = true
+        VirtualDisplayRegistry.removeEntry(legacyAgentId)
         val ok = if (v2Client != null) {
             ShowerController.removeV2Client(legacyAgentId)
             v2Client.releaseDisplay(policy.name)

@@ -584,6 +584,7 @@ final class DisplaySemanticEngine {
             }
 
             boolean ok;
+            boolean isClickAction = "ClickNode".equals(actionName) || "LongClickNode".equals(actionName);
             if ("ClickNode".equals(actionName)) {
                 ok = performClickOrSafeAncestor(node, AccessibilityNodeInfo.ACTION_CLICK, entry.windowId);
             } else if ("LongClickNode".equals(actionName)) {
@@ -603,9 +604,19 @@ final class DisplaySemanticEngine {
             }
 
             cache.clear();
-            return ok
-                    ? new NodeActionOutcome(true, null, "虚拟屏语义节点动作已受理。", liveBounds)
-                    : new NodeActionOutcome(false, "SYSTEM_REJECTED", "系统拒绝执行该节点动作，请重新观察。", liveBounds);
+            if (ok) {
+                return new NodeActionOutcome(true, null, "虚拟屏语义节点动作已受理。", liveBounds);
+            }
+            if (isClickAction && liveBounds.width() > 0 && liveBounds.height() > 0) {
+                return new NodeActionOutcome(
+                        false,
+                        "NODE_CLICK_REJECTED_USE_TAP",
+                        "该控件（或复合列表卡片）不支持直接语义点击，请改用精确坐标点击中心 ("
+                                + liveBounds.centerX() + "," + liveBounds.centerY() + ")。",
+                        liveBounds
+                );
+            }
+            return new NodeActionOutcome(false, "SYSTEM_REJECTED", "系统拒绝执行该节点动作，请重新观察。", liveBounds);
         }
     }
 

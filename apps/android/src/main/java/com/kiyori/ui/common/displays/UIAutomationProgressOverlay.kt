@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -629,7 +630,37 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
 
 @Composable
 private fun FullscreenRainbowBorder() {
-    RainbowBorderOverlay()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val alpha = if (reducedMotion) {
+        0.55f
+    } else {
+        val transition = rememberInfiniteTransition(label = "primary_takeover_border")
+        val anim by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.78f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "amber_pulse",
+        )
+        anim
+    }
+    val borderColor = if (isSystemInDarkTheme()) Color(0xFFFFB74D) else Color(0xFFE07A1F)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val strokePx = 2.5.dp.toPx()
+        val inset = strokePx / 2f
+        drawRoundRect(
+            color = borderColor.copy(alpha = alpha),
+            topLeft = Offset(inset, inset),
+            size = Size(
+                width = (size.width - strokePx).coerceAtLeast(1f),
+                height = (size.height - strokePx).coerceAtLeast(1f),
+            ),
+            cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+            style = Stroke(width = strokePx),
+        )
+    }
 }
 
 @Composable
@@ -649,79 +680,42 @@ private fun AutomationBottomPillCard(
     onDragBy: (Float) -> Unit,
 ) {
     val reducedMotion = rememberKiyoriReducedMotion()
-    val auraAngle = if (reducedMotion) {
-        0f
-    } else {
-        val infiniteTransition = rememberInfiniteTransition(label = "automation_card_aura")
-        val animated by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 6.2831855f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "aura_phase",
-        )
-        animated
+    var userExpanded by remember { mutableStateOf(false) }
+    val expanded = userExpanded ||
+        isSupplementOpen ||
+        pauseState != UIAutomationProgressOverlay.PauseState.RUNNING
+
+    val amberAccent = if (darkTheme) Color(0xFFFFB74D) else Color(0xFFD97706)
+    val amberBadgeBg = if (darkTheme) Color(0xFF452C0A) else Color(0xFFFEF3C7)
+    val amberBadgeFg = if (darkTheme) Color(0xFFFFD699) else Color(0xFF92400E)
+    val cardBg = if (darkTheme) Color(0xF51D1B18) else Color(0xFCFFFFFF)
+    val borderStrokeColor = if (darkTheme) amberAccent.copy(alpha = 0.55f) else amberAccent.copy(alpha = 0.45f)
+    val titleColor = if (darkTheme) Color(0xFFF5F3EF) else Color(0xFF1F1C18)
+    val mutedTextColor = if (darkTheme) Color(0xFFB6ADA0) else Color(0xFF6B6359)
+    val pillBg = if (darkTheme) Color(0xFF2E2A25) else Color(0xFFF4F1EC)
+    val pillText = if (darkTheme) Color(0xFFEDE8E0) else Color(0xFF2B2620)
+    val activePillBg = amberBadgeBg
+    val activePillText = amberBadgeFg
+    val stopBg = if (darkTheme) Color(0xFF691E1E) else Color(0xFFFEE2E2)
+    val stopFg = if (darkTheme) Color(0xFFFFDAD6) else Color(0xFFB91C1C)
+
+    val modeLabel = when (pauseState) {
+        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "由你操作"
+        UIAutomationProgressOverlay.PauseState.PAUSED -> "已暂停"
+        UIAutomationProgressOverlay.PauseState.RUNNING -> "主屏接管"
     }
-
-    val cardBg = if (darkTheme) Color(0xF51D202A) else Color(0xFCFFFFFF)
-    val titleColor = if (darkTheme) Color(0xFFF3F5FA) else Color(0xFF1A1D26)
-    val mutedTextColor = if (darkTheme) Color(0xFF9EA5B8) else Color(0xFF6B7280)
-    val pillBg = if (darkTheme) Color(0xFF2C3040) else Color(0xFFF2F3F6)
-    val pillText = if (darkTheme) Color(0xFFE6E9F2) else Color(0xFF1F232E)
-    val activePillBg = if (darkTheme) Color(0xFF3A4D8F) else Color(0xFFEBF2FF)
-    val activePillText = if (darkTheme) Color(0xFFBFD4FF) else Color(0xFF2563EB)
-    val stopBorderColor = if (darkTheme) Color(0xFF474D61) else Color(0xFF374151)
-    val stopFillColor = if (darkTheme) Color(0xFFE6E9F2) else Color(0xFF1F232E)
-
-    val auraColors = when (pauseState) {
-        UIAutomationProgressOverlay.PauseState.RUNNING -> listOf(
-            Color(0xFFFF7EB3),
-            Color(0xFFC084FC),
-            Color(0xFF60A5FA),
-            Color(0xFF67E8F9),
-            Color(0xFFF472B6),
-            Color(0xFFFF7EB3),
-        )
-        UIAutomationProgressOverlay.PauseState.PAUSED -> listOf(
-            Color(0xFFFBBF24),
-            Color(0xFFF59E0B),
-            Color(0xFFFB923C),
-            Color(0xFFFBBF24),
-        )
-        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> listOf(
-            Color(0xFF60A5FA),
-            Color(0xFF38BDF8),
-            Color(0xFF818CF8),
-            Color(0xFF60A5FA),
-        )
-    }
-
     val displayTitle = when {
         isSupplementOpen -> "补充指令或纠正方向"
-        pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "正在人工接管，完成后点击继续"
+        pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "由你操作主屏，完成后点「交还 AI」"
         pauseState == UIAutomationProgressOverlay.PauseState.PAUSED -> "已暂停 · ${info.statusText}"
         else -> info.statusText
     }
 
-    val leadingIcon: ImageVector = when (pauseState) {
-        UIAutomationProgressOverlay.PauseState.RUNNING -> Icons.Rounded.AutoAwesome
-        UIAutomationProgressOverlay.PauseState.PAUSED -> Icons.Rounded.Pause
-        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> Icons.Outlined.TouchApp
-    }
-
-    val leadingTint = when (pauseState) {
-        UIAutomationProgressOverlay.PauseState.RUNNING -> Color(0xFF8B7CFF)
-        UIAutomationProgressOverlay.PauseState.PAUSED -> Color(0xFFF59E0B)
-        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> Color(0xFF3B82F6)
-    }
-
-    // 预留外发光扩散空间，同时支持按住卡片上下轻拖避免遮挡目标按钮
+    // 主屏接管专属暖琥珀紧凑悬浮胶囊：默认极简单行 + 醒目红色急停，支持上下自由拖动避让外部 App 底栏
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDrag = { change, dragAmount ->
@@ -731,105 +725,123 @@ private fun AutomationBottomPillCard(
                 )
             },
     ) {
-        // 多层柔光霓虹扩散外晕（像素级还原参考图粉紫-蓝青柔和光晕效果）
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val inset = 10.dp.toPx()
-            val radius = 24.dp.toPx()
-            val dx = cos(auraAngle) * size.width * 0.25f
-            val dy = sin(auraAngle) * size.height * 0.25f
-            val glowBrush = Brush.linearGradient(
-                colors = auraColors,
-                start = Offset(size.width * 0.15f + dx, dy),
-                end = Offset(size.width * 0.85f - dx, size.height - dy),
-            )
-            val layers = 8
-            for (i in 0 until layers) {
-                val t = i / (layers - 1f)
-                val expand = inset * (1f - t)
-                val alpha = (0.045f + 0.19f * t * t).coerceIn(0f, 0.28f)
-                drawRoundRect(
-                    brush = glowBrush,
-                    topLeft = Offset(inset - expand, inset - expand),
-                    size = Size(
-                        width = (size.width - (inset - expand) * 2f).coerceAtLeast(1f),
-                        height = (size.height - (inset - expand) * 2f).coerceAtLeast(1f),
-                    ),
-                    cornerRadius = CornerRadius(radius + expand * 0.55f),
-                    alpha = alpha,
-                )
-            }
-            // 贴合卡片边缘的柔光细描边
-            drawRoundRect(
-                brush = glowBrush,
-                topLeft = Offset(inset, inset),
-                size = Size(
-                    width = (size.width - inset * 2f).coerceAtLeast(1f),
-                    height = (size.height - inset * 2f).coerceAtLeast(1f),
-                ),
-                cornerRadius = CornerRadius(radius),
-                style = Stroke(width = 1.2.dp.toPx()),
-                alpha = 0.72f,
-            )
-        }
-
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            shape = KiyoriUiShapes.card,
+            modifier = Modifier.fillMaxWidth(),
+            shape = if (expanded) KiyoriUiShapes.card else KiyoriUiShapes.pill,
             color = cardBg,
-            shadowElevation = 2.dp,
+            shadowElevation = 6.dp,
+            border = BorderStroke(1.2.dp, borderStrokeColor),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 15.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 12.dp, vertical = if (expanded) 12.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 第一行：左侧动态操作图标 + 当前步骤自然语言标题 + 右侧轻量步数角标
+                // 第一行（常驻紧凑单行）：暖琥珀模式徽标 + 当前步骤 + 步数 + 展开/收起 + 一级红色急停
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        leadingTint.copy(alpha = 0.18f),
-                                        Color(0xFFFF7EB3).copy(alpha = 0.14f),
-                                    ),
-                                ),
-                            ),
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = amberBadgeBg,
                     ) {
-                        Icon(
-                            imageVector = leadingIcon,
-                            contentDescription = null,
-                            tint = leadingTint,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(amberAccent),
+                            )
+                            Text(
+                                text = modeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = amberBadgeFg,
+                                maxLines = 1,
+                            )
+                        }
                     }
 
                     Text(
                         text = displayTitle,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { userExpanded = !userExpanded },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
                         color = titleColor,
-                        maxLines = 2,
+                        maxLines = if (expanded) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
 
                     Text(
                         text = "${info.currentStep}/${info.totalSteps}",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
                         color = mutedTextColor,
                     )
+
+                    // 展开 / 折叠控制项按钮
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 34.dp)
+                            .clip(KiyoriUiShapes.pill)
+                            .clickable(role = Role.Button) { userExpanded = !userExpanded },
+                        shape = KiyoriUiShapes.pill,
+                        color = pillBg,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (expanded) "收起" else "控制",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = pillText,
+                            )
+                        }
+                    }
+
+                    // 始终一级可见的高对比红色「急停」按钮
+                    val stopDesc = stringResource(R.string.common_cancel)
+                    Surface(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .semantics {
+                                contentDescription = stopDesc
+                                role = Role.Button
+                            }
+                            .clip(KiyoriUiShapes.pill)
+                            .clickable(onClick = onCancel),
+                        shape = KiyoriUiShapes.pill,
+                        color = stopBg,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(KiyoriUiShapes.extraSmall)
+                                    .background(stopFg),
+                            )
+                            Text(
+                                text = "急停",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = stopFg,
+                            )
+                        }
+                    }
                 }
 
                 // 可展开的「补充」指令内联输入栏
@@ -847,16 +859,35 @@ private fun AutomationBottomPillCard(
                     )
                 }
 
-                // 第二行：左侧胶囊动作按钮组（补充 / 接管 / 暂停）+ 右侧圆形停止键
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                // 展开后的主屏接管专属控制行（绝不混入小窗/虚拟屏按钮）
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
                 ) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val isPausedOnly = pauseState == UIAutomationProgressOverlay.PauseState.PAUSED
+                        ControlCapsuleButton(
+                            icon = if (isPausedOnly) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            label = if (isPausedOnly) "继续" else "暂停",
+                            containerColor = if (isPausedOnly) activePillBg else pillBg,
+                            contentColor = if (isPausedOnly) activePillText else pillText,
+                            onClick = onTogglePause,
+                        )
+
+                        val isTakingOver = pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER
+                        ControlCapsuleButton(
+                            icon = if (isTakingOver) Icons.Rounded.PlayArrow else Icons.Outlined.TouchApp,
+                            label = if (isTakingOver) "交还 AI" else "我来操作",
+                            containerColor = if (isTakingOver) activePillBg else pillBg,
+                            contentColor = if (isTakingOver) activePillText else pillText,
+                            onClick = onToggleTakeOver,
+                        )
+
                         ControlCapsuleButton(
                             icon = Icons.Outlined.ChatBubbleOutline,
                             label = "补充",
@@ -864,54 +895,6 @@ private fun AutomationBottomPillCard(
                             contentColor = if (isSupplementOpen) activePillText else pillText,
                             onClick = onOpenSupplement,
                         )
-
-                        val isTakingOver = pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER
-                        ControlCapsuleButton(
-                            icon = if (isTakingOver) Icons.Rounded.PlayArrow else Icons.Outlined.TouchApp,
-                            label = if (isTakingOver) stringResource(R.string.stream_markdown_resume) else "接管",
-                            containerColor = if (isTakingOver) activePillBg else pillBg,
-                            contentColor = if (isTakingOver) activePillText else pillText,
-                            onClick = onToggleTakeOver,
-                        )
-
-                        val isPausedOnly = pauseState == UIAutomationProgressOverlay.PauseState.PAUSED
-                        ControlCapsuleButton(
-                            icon = if (isPausedOnly) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            label = if (isPausedOnly) stringResource(R.string.stream_markdown_resume) else stringResource(R.string.pause),
-                            containerColor = if (isPausedOnly) activePillBg else pillBg,
-                            contentColor = if (isPausedOnly) activePillText else pillText,
-                            onClick = onTogglePause,
-                        )
-                    }
-
-                    // 右下角圆形停止按钮（48dp 命中区包裹视觉圆环）
-                    val stopDesc = stringResource(R.string.common_cancel)
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .semantics {
-                                contentDescription = stopDesc
-                                role = Role.Button
-                            }
-                            .clip(CircleShape)
-                            .clickable(onClick = onCancel),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(36.dp),
-                            shape = CircleShape,
-                            color = Color.Transparent,
-                            border = BorderStroke(1.4.dp, stopBorderColor),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .clip(KiyoriUiShapes.extraSmall)
-                                        .background(stopFillColor),
-                                )
-                            }
-                        }
                     }
                 }
             }

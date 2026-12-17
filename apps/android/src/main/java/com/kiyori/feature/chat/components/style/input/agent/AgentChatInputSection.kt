@@ -633,8 +633,15 @@ fun AgentChatInputSection(
         }
     }
 
+    val activePhoneAutomationSessions by com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator.sessions.collectAsState()
+    val suppressDuplicateAutomationStatus =
+        inputState is InputProcessingState.ExecutingTool &&
+            (inputState.toolName == "automatic_ui_base:run_task" || inputState.toolName == "run_ui_subagent") &&
+            activePhoneAutomationSessions.values.any { it.isActive }
+
     val showProcessingStatus =
         showInputProcessingStatus &&
+            !suppressDuplicateAutomationStatus &&
             inputState !is InputProcessingState.Idle &&
             inputState !is InputProcessingState.Completed &&
             inputState !is InputProcessingState.Error

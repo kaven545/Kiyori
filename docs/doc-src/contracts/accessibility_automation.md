@@ -74,9 +74,15 @@ Android 8–10 的无障碍截图返回不支持，不隐式改用 MediaProjecti
 旧工作流需显式改用 `automatic_ui_base:run_task`，不自动重定向或扩展授权。
 主屏省略 `agent_id` 或使用 `default`；设置 `virtual_screen=true` 或传入非 `default` 的 `agent_id`
 进入独立虚拟屏小窗会话，冲突参数组合（如 `agent_id="default"` + `virtual_screen=true`、自定义 `agent_id` + `virtual_screen=false`、空白 `agent_id` 或非法布尔值）在脚本与宿主双端直接返回 `TARGET_CONFLICT`。
-虚拟屏通过 Shower V2（`IShowerSessionV2`，保留 V1 `+0..+15` 兼容）创建常驻 GPU `ImageFormat.PRIVATE` 消费管线、按比例缩放并 16 像素对齐的独立逻辑显示屏，提供 API 34+ `captureDisplay` / API 31–33 `mirrorDisplay + captureLayers` 零抖动静态截屏、独立 `DisplaySemanticEngine` 逐屏语义树（`FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`，不压制主屏无障碍服务）、零剪贴板 `SetNodeText` 与独立快速 `revoke`。
+虚拟屏通过 Shower 扩展会话通道（`IShowerSessionV2`，兼容 `+0..+15` 既有事务）创建常驻 GPU `ImageFormat.PRIVATE` 消费管线、按类系统小窗黄金比例（约 `720×1120`、16 像素对齐）构建的独立逻辑显示屏，提供 API 34+ `captureDisplay` / API 31–33 `mirrorDisplay + captureLayers` 零抖动静态截屏、独立 `DisplaySemanticEngine` 逐屏语义树（`FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`，不压制主屏无障碍服务）、零剪贴板 `SetNodeText` 与独立快速 `revoke`。
 预览按需启停 H.264 编码流（支持 API 31+ 实验性 `ShowerNativeMirrorView` 原生零编码镜像），模块化 `VirtualDisplayOverlay` 与平板 `>= 840dp` 双栏内嵌预览严格通过 `PreviewState` 互斥，收起时自动停流且绝不销毁虚拟屏。
-工具箱“手机自动化”（`toolbox.auto_glm_tool` / `toolbox.auto_glm_one_click`）已永久退役；AI 对话是唯一用户入口（顶栏实时卡片、跨对话状态条与消息流只读终态结果卡片），`UI_CONTROLLER` 模型在“设置 → 功能模型”绑定并保留 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore`。
+工具箱“手机自动化”（`toolbox.auto_glm_tool` / `toolbox.auto_glm_one_click`）已永久退役；AI 对话是唯一用户入口，对外统一命名为 **AI 控屏**，并按两种独立操作模态分别设计 UI 与生命周期：
+
+- **小窗接管**（靛蓝语义）：由 `VirtualDisplayRegistry` 统一管理复用（同 `agent_id` 直接续跑原虚拟屏）、最多 3 屏并发上限、单焦点悬浮小窗、1:1 逻辑宽高比精确触摸映射、任务结束待命结果收尾栏与收起闲置 5 分钟自动回收；AI 对话第二行「子智能体」图标左侧提供常驻「小窗管理」入口与底部抽屉（支持逐个切换显示/移回主屏/销毁与一键全部销毁）。
+- **主屏接管**（暖琥珀语义）：使用 2dp 暖琥珀呼吸细框与可上下拖动、默认紧凑单行的「主屏接管」急停悬浮胶囊，执行期间避免遮挡目标应用底栏，结束后自动切回 Kiyori。
+
+`UI_CONTROLLER` 模型在“设置 → 功能模型”绑定，保留 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore`。
+系统应用名解析通过 `ACTION_MAIN + CATEGORY_LAUNCHER` 扫描全部桌面可见系统应用并支持常见中文别名映射。
 模型由 `UI_CONTROLLER` 绑定决定，不要求 AutoGLM；候选视觉模型必须能遵守当前单动作协议，
 不能据支持图片输入推断已经通过手机任务验收。模型供应商、密钥、参数和执行权限不自动替换。
 
@@ -86,7 +92,7 @@ Android 8–10 的无障碍截图返回不支持，不隐式改用 MediaProjecti
 所有控制命令（暂停、接管、补充、交还、停止、移回主屏）统一经 `PhoneAutomationCoordinator` 与 `ControlArbiter` 仲裁并递增 `controlEpoch`：规划或核验流式返回期间一旦发生代数变更，旧提案立即作废重观；从人工接管态提交补充仅保存文本并保持人工控制。
 终态经 Write-Once 锁提交，停止与核验竞态只提交一次，且清理失败只记入 `cleanupState` 绝不覆写已核验完成结果。
 动作前由 `PhoneActionPolicy` 执行只读任务守卫与密码/支付敏感节点拦截；`PhoneAgentLoopGuard` 同时检测往返震荡、连续重复、连续无进展 `Wait` 与静态 `Swipe`/`ScrollNode` 触底死循环。
-任务结束后仅向主对话回传脱敏紧凑的 `AutomationV2Summary`（不再回灌多轮原始 `<think>` 文本），所有日志事件经 `SafeAutomationEvent` 白名单脱敏后由 `PhoneAutomationTaskLogStore` 持久化并写入 `KiyoriLogger`。
+任务结束后仅向主对话回传脱敏紧凑的结构化结果摘要（不再回灌多轮原始 `<think>` 文本），所有日志事件经 `SafeAutomationEvent` 白名单脱敏后由 `PhoneAutomationTaskLogStore` 持久化并写入 `KiyoriLogger`。
 
 “最新”等排序任务必须核对可见作者、日期和排序，不能把最新发布静默收窄为最新正式投稿；
 类别和日期冲突无法消除时请求人工澄清，不自行重定义用户目标。

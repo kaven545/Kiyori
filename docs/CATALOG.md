@@ -17,6 +17,7 @@
 | [2026-12-17-chat-ui-and-subagent-architecture-upgrades.md](../.agents/project-memory/2026-12-17-chat-ui-and-subagent-architecture-upgrades.md) | 2026-12-17 AI 对话交互精修与子智能体运行时架构升级 |
 | [2026-12-17-music-lx-bridge-netease-and-ai-tools.md](../.agents/project-memory/2026-12-17-music-lx-bridge-netease-and-ai-tools.md) | 2026-12-17 音乐模块重构：LX 2.0 ABI、网易云 EAPI/WEAPI 与 AI 工具升级 |
 | [2026-12-17-music-overlay-sheet-flicker-fix.md](../.agents/project-memory/2026-12-17-music-overlay-sheet-flicker-fix.md) | 2026-12-17 音乐底部抽屉回退闪烁根因与同窗口宿主模式 |
+| [2026-12-17-phone-automation-2-0-refactor.md](../.agents/project-memory/2026-12-17-phone-automation-2-0-refactor.md) | 手机自动化 2.0 架构重构与永久边界 |
 | [2026-12-17-search-packages-architecture-and-fixes.md](../.agents/project-memory/2026-12-17-search-packages-architecture-and-fixes.md) | 搜索脚本包统一架构、端点自动适配与实测排错记录（2026-12-17） |
 | [2026-12-17-workspace-voice-settings-upgrades.md](../.agents/project-memory/2026-12-17-workspace-voice-settings-upgrades.md) | 2026-12-17 工作区导航修复、语音架构升级与设置页 2.0 优化 |
 
@@ -235,6 +236,12 @@
 | [03_validation.md](TODO/ai_model_tag_management/03_validation.md) | 3. 验证与交付 |
 | [04_ui_refinement.md](TODO/ai_model_tag_management/04_ui_refinement.md) | 4. 第二轮 UI 与布局精修 |
 | [index.md](TODO/ai_model_tag_management/index.md) | AI 助手模型名称标签管理 |
+
+## docs/TODO/ai_screen_control
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/ai_screen_control/index.md) | AI 控屏架构重构与验收专项 |
 
 ## docs/TODO/android_coexistence
 
@@ -849,12 +856,6 @@
 | [01_interaction_and_visual.md](TODO/package_manager_header_and_market_refresh/01_interaction_and_visual.md) | 交互与视觉 |
 | [02_state_and_validation.md](TODO/package_manager_header_and_market_refresh/02_state_and_validation.md) | 状态、实现与验证 |
 | [index.md](TODO/package_manager_header_and_market_refresh/index.md) | 包管理顶栏、固定搜索与市场安装刷新 |
-
-## docs/TODO/phone_automation_v2
-
-| 文档 | 用途或标题 |
-| --- | --- |
-| [index.md](TODO/phone_automation_v2/index.md) | 手机自动化 2.0 架构重构与验收专项 |
 
 ## docs/TODO/plugin_runtime_storage_and_home_input
 

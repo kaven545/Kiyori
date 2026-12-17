@@ -9,7 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -21,13 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.shower.IShowerSessionV2
@@ -38,6 +40,7 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.session.ActionFeedbackGeometry
 import com.kiyori.runtime.tools.agent.session.ControlState
+import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -149,16 +152,22 @@ fun VirtualDisplayPreviewHost(
         }
     }
 
-    BoxWithConstraints(
+    // 严格锁定 1:1 逻辑宽高比：画面零拉伸、触摸坐标与 TextureView 像素 100% 严丝合缝，彻底消除点击偏移与边缘误拒
+    val safeRatio = (latestDisplayW.toFloat() / latestDisplayH.toFloat()).coerceIn(0.35f, 2.5f)
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black),
+        contentAlignment = Alignment.Center,
     ) {
-        val density = LocalDensity.current
-        val viewWidthPx = with(density) { maxWidth.toPx() }
-        val viewHeightPx = with(density) { maxHeight.toPx() }
-        val contentRect = remember(viewWidthPx, viewHeightPx, latestDisplayW, latestDisplayH) {
-            VirtualDisplayContentRect.computeAspectFit(viewWidthPx, viewHeightPx, latestDisplayW, latestDisplayH)
+        var innerSize by remember { mutableStateOf(IntSize.Zero) }
+        val contentRect = remember(innerSize) {
+            VirtualDisplayContentRect(
+                left = 0f,
+                top = 0f,
+                width = innerSize.width.toFloat(),
+                height = innerSize.height.toFloat(),
+            )
         }
         val latestContentRect by rememberUpdatedState(contentRect)
 
@@ -167,85 +176,98 @@ fun VirtualDisplayPreviewHost(
             touchMapper.cancelActiveSequence()?.let(::dispatchRemoteTouch)
         }
 
-        if (useNativeMirror && v2Client != null) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    ShowerNativeMirrorView(ctx).apply {
-                        bindSession(v2Client, previewEpoch) {
+        Box(
+            modifier = Modifier
+                .aspectRatio(safeRatio)
+                .fillMaxSize()
+                .onSizeChanged { innerSize = it },
+        ) {
+            if (useNativeMirror && v2Client != null) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        ShowerNativeMirrorView(ctx).apply {
+                            bindSession(v2Client, previewEpoch) {
+                                nativeMirrorFailed = true
+                            }
+                            setOnTouchListener { _, ev ->
+                                if (latestControlState == ControlState.HUMAN) {
+                                    VirtualDisplayRegistry.touchActivity(agentId)
+                                }
+                                val mapped = touchMapper.onTouchEvent(
+                                    event = ev,
+                                    controlState = latestControlState,
+                                    contentRect = latestContentRect,
+                                    displayWidth = latestDisplayW,
+                                    displayHeight = latestDisplayH,
+                                    onBlockedTouchHint = latestBlockedHint,
+                                )
+                                if (mapped != null) dispatchRemoteTouch(mapped)
+                                true
+                            }
+                        }
+                    },
+                    update = { view ->
+                        view.bindSession(v2Client, previewEpoch) {
                             nativeMirrorFailed = true
                         }
-                        setOnTouchListener { _, ev ->
-                            val mapped = touchMapper.onTouchEvent(
-                                event = ev,
-                                controlState = latestControlState,
-                                contentRect = latestContentRect,
-                                displayWidth = latestDisplayW,
-                                displayHeight = latestDisplayH,
-                                onBlockedTouchHint = latestBlockedHint,
-                            )
-                            if (mapped != null) dispatchRemoteTouch(mapped)
-                            true
+                    },
+                    onRelease = { view ->
+                        view.detachPreview()
+                    },
+                )
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        ShowerTextureView(ctx).apply {
+                            if (v2Client != null) {
+                                bindSessionV2(v2Client, previewEpoch)
+                            } else {
+                                bindController(ShowerController.getInstance(agentId))
+                            }
+                            onTextureViewReady?.invoke(this)
+                            setOnTouchListener { _, ev ->
+                                if (latestControlState == ControlState.HUMAN) {
+                                    VirtualDisplayRegistry.touchActivity(agentId)
+                                }
+                                val mapped = touchMapper.onTouchEvent(
+                                    event = ev,
+                                    controlState = latestControlState,
+                                    contentRect = latestContentRect,
+                                    displayWidth = latestDisplayW,
+                                    displayHeight = latestDisplayH,
+                                    onBlockedTouchHint = latestBlockedHint,
+                                )
+                                if (mapped != null) dispatchRemoteTouch(mapped)
+                                true
+                            }
                         }
-                    }
-                },
-                update = { view ->
-                    view.bindSession(v2Client, previewEpoch) {
-                        nativeMirrorFailed = true
-                    }
-                },
-                onRelease = { view ->
-                    view.detachPreview()
-                },
-            )
-        } else {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    ShowerTextureView(ctx).apply {
+                    },
+                    update = { view ->
                         if (v2Client != null) {
-                            bindSessionV2(v2Client, previewEpoch)
+                            view.bindSessionV2(v2Client, previewEpoch)
                         } else {
-                            bindController(ShowerController.getInstance(agentId))
+                            view.bindController(ShowerController.getInstance(agentId))
                         }
-                        onTextureViewReady?.invoke(this)
-                        setOnTouchListener { _, ev ->
-                            val mapped = touchMapper.onTouchEvent(
-                                event = ev,
-                                controlState = latestControlState,
-                                contentRect = latestContentRect,
-                                displayWidth = latestDisplayW,
-                                displayHeight = latestDisplayH,
-                                onBlockedTouchHint = latestBlockedHint,
-                            )
-                            if (mapped != null) dispatchRemoteTouch(mapped)
-                            true
-                        }
-                    }
-                },
-                update = { view ->
-                    if (v2Client != null) {
-                        view.bindSessionV2(v2Client, previewEpoch)
-                    } else {
-                        view.bindController(ShowerController.getInstance(agentId))
-                    }
-                    onTextureViewReady?.invoke(view)
-                },
-                onRelease = { view ->
-                    onTextureViewReady?.invoke(null)
-                    view.detachPreview()
-                },
-            )
-        }
+                        onTextureViewReady?.invoke(view)
+                    },
+                    onRelease = { view ->
+                        onTextureViewReady?.invoke(null)
+                        view.detachPreview()
+                    },
+                )
+            }
 
-        // 克制的 MD3 动作落点反馈层（12dp 点按圆环 / 细滑轨，不遮挡页面主体）
-        if (activeFeedback != null) {
-            VirtualDisplayActionFeedbackLayer(
-                feedback = activeFeedback,
-                contentRect = contentRect,
-                accentColor = MaterialTheme.colorScheme.primary,
-                reducedMotion = reducedMotion,
-            )
+            // 克制的 MD3 动作落点反馈层（直接绘制在 1:1 预览坐标系上）
+            if (activeFeedback != null) {
+                VirtualDisplayActionFeedbackLayer(
+                    feedback = activeFeedback,
+                    contentRect = contentRect,
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    reducedMotion = reducedMotion,
+                )
+            }
         }
     }
 }

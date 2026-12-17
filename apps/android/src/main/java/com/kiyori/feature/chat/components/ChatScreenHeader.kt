@@ -169,6 +169,8 @@ fun ChatScreenHeader(
                 onCharacterClick = onCharacterSwitcherClick
         )
 
+        VirtualDisplayHeaderCapsule()
+
         SubagentHeaderCapsule(
             chatId = currentChatId,
             onSelectChat = actualViewModel::switchChat,
