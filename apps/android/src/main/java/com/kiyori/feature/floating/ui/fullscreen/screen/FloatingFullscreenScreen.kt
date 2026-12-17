@@ -650,6 +650,31 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         )
                     }
 
+                    // 空闲退出前 3 秒温和倒计时提示：轻触或说话即可续期，避免突兀退出。
+                    val countdownSec = viewModel.inactivityCountdownSeconds
+                    AnimatedVisibility(
+                        visible = countdownSec != null,
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion)
+                    ) {
+                        countdownSec?.let { sec ->
+                            Surface(
+                                onClick = { viewModel.keepSessionAlive() },
+                                shape = CircleShape,
+                                color = chromeContainer,
+                                border = BorderStroke(1.dp, chromeBorder),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "${sec} 秒后自动结束通话 · 说话或轻触继续",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = chromeContent,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                    }
+
                     // 语音通话底部控制坞
                     VoiceCallBottomDock(
                         phase = voicePhase,

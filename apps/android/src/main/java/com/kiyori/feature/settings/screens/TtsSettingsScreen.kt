@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -23,10 +26,12 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.api.voice.*
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
@@ -62,9 +67,19 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
     var voices by remember(profile?.serviceType, profile?.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var loadingVoices by remember { mutableStateOf(false) }
     var testText by remember { mutableStateOf("你好，欢迎使用 Kiyori。这里是文字转语音测试。") }
+    var testStartMs by remember { mutableLongStateOf(0L) }
+    var lastTestLatencyMs by remember { mutableStateOf<Long?>(null) }
     var saved by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     val busy = state.saving || testState.busy || loadingVoices || exporting
+    LaunchedEffect(testState.artifact, testState.busy) {
+        if (!testState.busy && testStartMs > 0L && testState.artifact != null) {
+            lastTestLatencyMs = (System.currentTimeMillis() - testStartMs).coerceAtLeast(1L)
+            testStartMs = 0L
+        } else if (!testState.busy && testState.error != null) {
+            testStartMs = 0L
+        }
+    }
     LaunchedEffect(profile?.id, profile?.serviceType) { invalidFields.clear(); reveal = false; saved = false }
     fun guard(action: () -> Unit) { if (!busy) { if (dirty) leave = action else action() } }
     BackHandler(enabled = current) { if (testState.busy) test.cancel() else guard(onBack) }
@@ -81,6 +96,53 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // 顶部当前音色与并发流式状态摘要卡
+                profile?.let { activeProfile ->
+                    val currentVoice = if (activeProfile.serviceType == VoiceServiceType.VITS_TTS) {
+                        activeProfile.vitsConfig.speakerId.ifBlank { "默认说话人" }
+                    } else {
+                        activeProfile.httpConfig.voiceId.ifBlank { "默认音色" }
+                    }
+                    SpeechConfigCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Outlined.RecordVoiceOver,
+                                tone = KiyoriSemanticTone.PURPLE,
+                                contentDescription = null,
+                                containerSize = 44.dp,
+                                iconSize = 22.dp,
+                                toneIsAuthoritative = true,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "${activeProfile.name} · ${OfficialTtsPresets.title(activeProfile.serviceType)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("音色：$currentVoice · 语速 ${"%.2f".format(activeProfile.speechRate)}×")
+                                        lastTestLatencyMs?.let { append(" · 实测合成 ${it}ms") }
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Text(
+                            text = "已启用自适应首句快切与 3 路并发预取管线，长段回复播报自动消除句间等待。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 Text("管理朗读与合成使用的语音配置。编辑后保存；测试使用当前草稿，不更改已保存配置。", style = MaterialTheme.typography.bodyMedium)
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = model::reload, enabled = !busy) { Text("重新读取") } }
                 SpeechConfigCard {
@@ -186,8 +248,19 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
                         val validation = OfficialTtsPresets.validate(profile.serviceType, profile.httpConfig)
                         validation?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { test.synthesize(profile, testText) }, enabled = !busy && !invalidJson && validation == null && testText.isNotBlank(), shape = KiyoriUiShapes.control) { Text("合成测试") }
+                            Button(
+                                onClick = {
+                                    lastTestLatencyMs = null
+                                    testStartMs = System.currentTimeMillis()
+                                    test.synthesize(profile, testText)
+                                },
+                                enabled = !busy && !invalidJson && validation == null && testText.isNotBlank(),
+                                shape = KiyoriUiShapes.control,
+                            ) { Text("合成测试") }
                             if (testState.busy) OutlinedButton(onClick = test::cancel, shape = KiyoriUiShapes.control) { Text("取消") }
+                        }
+                        lastTestLatencyMs?.let { ms ->
+                            Text("本次合成耗时：${ms} ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         if (testState.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (testState.stage.isNotBlank()) Text(testState.stage, style = MaterialTheme.typography.bodySmall)
@@ -249,6 +322,31 @@ private fun TtsAdvancedSettings(profile: TtsProfile, enabled: Boolean, invalid: 
                 SettingsTextField(title = "Speaker ID", value = profile.vitsConfig.speakerId, enabled = enabled, onValueChange = { value -> edit { it.copy(vitsConfig = it.vitsConfig.copy(speakerId = value)) } })
                 JsonConfigField("模型选项 JSON", Json.encodeToString(profile.vitsConfig.options), enabled, onInvalid) { raw ->
                     val options = Json.decodeFromString<Map<String, String>>(raw); edit { it.copy(vitsConfig = it.vitsConfig.copy(options = options)) }
+                }
+            }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val cleanerPresets = listOf(
+                    "忽略代码块" to "```[\\s\\S]*?```",
+                    "忽略网址链接" to "https?://\\S+",
+                    "忽略 Markdown 标记" to "[*_~`#>]+",
+                )
+                cleanerPresets.forEach { (label, regex) ->
+                    val active = profile.cleanerRegexs.contains(regex)
+                    FilterChip(
+                        selected = active,
+                        enabled = enabled,
+                        onClick = {
+                            val updated = if (active) {
+                                profile.cleanerRegexs.filterNot { it == regex }
+                            } else {
+                                profile.cleanerRegexs + regex
+                            }
+                            cleanerRegexDraft = updated.joinToString("\n")
+                            edit { it.copy(cleanerRegexs = updated) }
+                        },
+                        label = { Text(label) },
+                    )
                 }
             }
             SettingsTextField(title = "朗读清洗正则（每行一条，仅影响自动朗读）", value = cleanerRegexDraft, enabled = enabled,

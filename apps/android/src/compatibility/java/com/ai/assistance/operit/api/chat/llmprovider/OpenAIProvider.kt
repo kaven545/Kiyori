@@ -788,7 +788,7 @@ open class OpenAIProvider(
             val request = JSONObject(jsonString)
             // 关闭思考不使用程度设置，避免为无关配置阻塞请求组装。
             val quality = if (enableThinking) {
-                runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+                com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride.resolveBlocking(context)
             } else 1
             DeepSeekModelContract.applyChatReasoning(request, enableThinking, quality)
             DeepSeekModelContract.applyThinkingOutputLimit(request, modelName, enableThinking, responses = false)
@@ -836,9 +836,7 @@ open class OpenAIProvider(
         enableThinking: Boolean,
     ): CompiledModelRequest {
         val qualityLevel =
-            runBlocking {
-                ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
-            }
+            com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride.resolveBlocking(context)
         return ModelRequestCompiler.compile(
             profile = modelCapabilityProfile,
             intent =
@@ -2721,7 +2719,7 @@ open class OpenAIProvider(
         }
         val quality = if (enableThinking) {
             runCatching {
-                runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+                com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride.resolveBlocking(context)
             }.getOrDefault(3)
         } else {
             1

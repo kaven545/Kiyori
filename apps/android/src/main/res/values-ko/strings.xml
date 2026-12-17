@@ -383,7 +383,7 @@
     <string name="voice_wakeup_always_listen_title">항상 듣기</string>
     <string name="voice_wakeup_always_listen_desc">백그라운드에서 깨우기 문구 듣기(마이크 권한 필요)</string>
     <string name="voice_wakeup_phrase_label">깨우기 문구</string>
-    <string name="voice_wakeup_phrase_supporting">예: 샤오우</string>
+    <string name="voice_wakeup_phrase_supporting">예: 대화 시작</string>
     <string name="voice_wakeup_regex_title">정규식</string>
     <string name="voice_wakeup_regex_desc">정규식을 사용한 일치 인식 결과</string>
     <string name="voice_wakeup_regex_invalid">정규식 구문이 올바르지 않습니다. 수정한 후 정규식 모드를 활성화하세요.</string>
@@ -4428,7 +4428,7 @@
     <string name="markdown_export_export_time">**내보내기 시간:** %1$s</string>
     <string name="markdown_export_conversation_count">**대화 횟수:** %1$d</string>
     <string name="markdown_export_total_messages">**총 메시지 수:** %1$d</string>
-    <string name="wake_word_default">오</string>
+    <string name="wake_word_default">대화 시작</string>
     <string name="wake_word_response">여기 있어요</string>
     <string name="wake_word_global_assistant">글로벌 어시스턴트</string>
     <string name="wake_word_screen">화면</string>

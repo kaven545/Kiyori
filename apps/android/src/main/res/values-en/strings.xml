@@ -441,7 +441,7 @@
     <string name="voice_wakeup_always_listen_title">Always Listening</string>
     <string name="voice_wakeup_always_listen_desc">Listen for the wake phrase in the background (microphone permission required)</string>
     <string name="voice_wakeup_phrase_label">Wake phrase</string>
-    <string name="voice_wakeup_phrase_supporting">Example: Xiao Ou</string>
+    <string name="voice_wakeup_phrase_supporting">Example: Start chat</string>
     <string name="voice_wakeup_regex_title">Regex</string>
     <string name="voice_wakeup_regex_desc">Match recognition results using a regular expression</string>
     <string name="voice_wakeup_regex_invalid">Invalid regular expression. Fix it before enabling regex mode.</string>
@@ -5237,7 +5237,7 @@
     <string name="markdown_export_total_messages">**Total Messages:** %1$d</string>
 
     <!-- WakeWordPreferences -->
-    <string name="wake_word_default">O</string>
+    <string name="wake_word_default">Start chat</string>
     <string name="wake_word_response">I\'m here</string>
     <string name="wake_word_global_assistant">Global Assistant</string>
     <string name="wake_word_screen">Screen</string>

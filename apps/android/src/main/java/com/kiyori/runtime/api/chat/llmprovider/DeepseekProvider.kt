@@ -496,9 +496,7 @@ open class DeepseekProvider(
     }
 
     private fun resolveDeepseekThinkingQuality(context: Context): Int =
-        runBlocking {
-            ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
-        }
+        RequestThinkingQualityOverride.resolveBlocking(context)
 
     override suspend fun sendMessage(
         context: Context,

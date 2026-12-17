@@ -385,7 +385,7 @@
     <string name="voice_wakeup_always_listen_title">Sentiasa Dengar</string>
     <string name="voice_wakeup_always_listen_desc">Dengar kata bangun secara berterusan di latar belakang (memerlukan kebenaran mikrofon)</string>
     <string name="voice_wakeup_phrase_label">Kata Bangun</string>
-    <string name="voice_wakeup_phrase_supporting">Contoh: Xiao Ou</string>
+    <string name="voice_wakeup_phrase_supporting">Contoh: Mula sembang</string>
     <string name="voice_wakeup_regex_title">Ungkapan Biasa</string>
     <string name="voice_wakeup_regex_desc">Padankan kata bangun dengan hasil pengenalan menggunakan ungkapan biasa</string>
     <string name="voice_wakeup_regex_invalid">Ungkapan nalar tidak sah. Betulkan sebelum mengaktifkan mod regex.</string>
@@ -4621,7 +4621,7 @@
     <string name="markdown_export_export_time">**Masa eksport:** %1$s</string>
     <string name="markdown_export_conversation_count">**Bilangan perbualan:** %1$d</string>
     <string name="markdown_export_total_messages">**Jumlah mesej:** %1$d</string>
-    <string name="wake_word_default">Xiao Ou</string>
+    <string name="wake_word_default">Mula sembang</string>
     <string name="wake_word_response">Saya di sini</string>
     <string name="wake_word_global_assistant">Pembantu global</string>
     <string name="wake_word_screen">Skrin</string>

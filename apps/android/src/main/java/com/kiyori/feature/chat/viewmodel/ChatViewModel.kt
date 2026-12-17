@@ -487,6 +487,8 @@ class ChatViewModel(
         }
     private val _panelMode = MutableStateFlow(restoredPanelMode)
     val panelMode: StateFlow<ChatPanelMode> = _panelMode.asStateFlow()
+    // 记录打开工作区前的来源面板（例如从对话详情「工作台」进入），关闭工作区时回到原面板。
+    private var workspaceReturnPanel: ChatPanelMode? = null
     val showWebView: StateFlow<Boolean> =
         _panelMode
             .map { mode -> mode == ChatPanelMode.WORKSPACE }
@@ -2428,19 +2430,19 @@ class ChatViewModel(
     // WebView控制方法：即刻切换面板，绝不在全屏遮罩下阻塞等待本地预览服务或远程文件系统。
     fun toggleWebView() {
         if (_panelMode.value == ChatPanelMode.WORKSPACE) {
-            workspaceOpenJob?.cancel()
-            _isWorkspacePreparing.value = false
-            setPanelMode(ChatPanelMode.CHAT)
+            closeWorkspacePanel()
             return
         }
 
         workspaceOpenJob?.cancel()
         val openingPanelGeneration = panelGeneration
+        val returnPanel = _panelMode.value.takeIf { it == ChatPanelMode.DETAILS }
         workspaceOpenJob = viewModelScope.launch {
             try {
                 val chatId = awaitWorkspaceChatId()
                 currentCoroutineContext().ensureActive()
                 if (panelGeneration != openingPanelGeneration || (chatId != null && currentChatId.value != chatId)) return@launch
+                workspaceReturnPanel = returnPanel
                 setPanelMode(ChatPanelMode.WORKSPACE)
             } catch (e: CancellationException) {
                 AppLogger.d(TAG, "工作区打开流程已取消")
@@ -2454,6 +2456,20 @@ class ChatViewModel(
                 _isWorkspacePreparing.value = false
             }
         }
+    }
+
+    /** 关闭工作区面板；若是从对话详情（工作台）打开，则回到对话详情，否则回到对话主页。 */
+    fun closeWorkspacePanel(): Boolean {
+        workspaceOpenJob?.cancel()
+        _isWorkspacePreparing.value = false
+        if (_panelMode.value != ChatPanelMode.WORKSPACE) {
+            workspaceReturnPanel = null
+            return false
+        }
+        val targetPanel = workspaceReturnPanel?.takeIf { it != ChatPanelMode.WORKSPACE } ?: ChatPanelMode.CHAT
+        workspaceReturnPanel = null
+        setPanelMode(targetPanel)
+        return true
     }
 
     private suspend fun awaitWorkspaceChatId(): String? {
@@ -3603,6 +3619,9 @@ class ChatViewModel(
 
     private fun setPanelMode(mode: ChatPanelMode) {
         panelGeneration++
+        if (mode != ChatPanelMode.WORKSPACE) {
+            workspaceReturnPanel = null
+        }
         _panelMode.value = mode
         savedStateHandle[PANEL_MODE_STATE_KEY] = mode.name
     }
@@ -3759,7 +3778,7 @@ class ChatViewModel(
                     return@launch
                 }
 
-                val segments = TtsSegmenter.split(cleanMessage)
+                val segments = TtsSegmenter.splitAdaptive(cleanMessage)
                 AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
                 // 暂停先于提交检查；暂停由引擎停在当前播放位置，窗口内已提交的句子不会越过暂停出声。
                 suspend fun awaitResume(index: Int) {
@@ -3771,11 +3790,9 @@ class ChatViewModel(
 
                 val queued = currentVoiceService as? QueuedSpeechService
                 val played =
-                    if (queued != null && interrupt) {
-                        // 整条消息朗读由本 Job 独占，可以安全预取：先把窗口内的句子全部提交，
-                        // 再按原顺序回收，消除同步合成的句间静默。
-                        // 自动朗读的流式分段会并发创建多个 Job，预取会让并发提交争抢播放顺序，
-                        // 因此那条路径保持逐句提交。
+                    if (queued != null) {
+                        // 统一启用有界并发预取（整条朗读与流式自动朗读均走 FIFO 预取队列），
+                        // 播放当前句的同时并行合成后续句，彻底消除句间数秒等待。
                         BoundedSpeechPrefetch().run(count = segments.size, beforeSubmit = ::awaitResume) { index ->
                             queued.enqueueSentence(
                                 text = segments[index],

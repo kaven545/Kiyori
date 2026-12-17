@@ -11,12 +11,15 @@ import androidx.compose.runtime.setValue
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.ai.assistance.operit.util.WaifuMessageProcessor
+import com.kiyori.data.preferences.SttPostProcessPreferences
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.TtsCleaner
 import com.kiyori.runtime.api.speech.SpeechPrerollStore
 import com.kiyori.runtime.api.speech.SpeechServiceFactory
 import com.kiyori.runtime.api.speech.SpeechService
+import com.kiyori.runtime.api.speech.SttTranscriptPostProcessor
 import com.kiyori.runtime.api.speech.WakePhraseSnapshot
+import com.kiyori.runtime.api.voice.QueuedSpeechService
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +57,8 @@ class SpeechInteractionManager(
         private const val SPEECH_ACTIVE_VOLUME_THRESHOLD = 0.16f
         private const val SPEECH_KEEPALIVE_VOLUME_THRESHOLD = 0.11f
         private const val SPEECH_START_SUSTAIN_MS = 140L
-        private const val SPEECH_END_SILENCE_MS = 1600L
+        private const val SPEECH_END_SILENCE_MS = 950L
+        private const val PARTIAL_AUTO_SEND_SILENCE_MS = 1150L
     }
     private val captureOwner = Any()
     private val playbackJobs = mutableSetOf<Job>()
@@ -81,6 +85,9 @@ class SpeechInteractionManager(
     private var stopCompleted = false
     private var lastHandledResult: Pair<String, Boolean>? = null
     private var serviceStateJob: Job? = null
+    private var postProcessPrefsJob: Job? = null
+    @Volatile
+    private var postProcessOptions: SttTranscriptPostProcessor.Options? = null
 
     // ===== 服务 =====
     val voiceService
@@ -94,6 +101,17 @@ class SpeechInteractionManager(
     // ===== 初始化与清理 =====
     suspend fun initialize() {
         resetState()
+        postProcessPrefsJob?.cancel()
+        val appCtx = runCatching { context.applicationContext }.getOrNull()
+        if (appCtx != null) {
+            postProcessPrefsJob = coroutineScope.launch {
+                runCatching {
+                    SttPostProcessPreferences(appCtx).optionsFlow.collect { options ->
+                        postProcessOptions = options
+                    }
+                }
+            }
+        }
         try {
             speechService.initialize()
             voiceService.initialize()
@@ -105,6 +123,8 @@ class SpeechInteractionManager(
     }
 
     fun cleanup() {
+        postProcessPrefsJob?.cancel()
+        postProcessPrefsJob = null
         resetState()
         captureOperations.stop(captureOwner, coroutineScope) {
             releaseRecognition(cancel = true)
@@ -385,7 +405,7 @@ class SpeechInteractionManager(
         if (isRecording && autoSendSilence && effectiveText.isNotBlank()) {
             silenceTimeoutJob?.cancel()
             silenceTimeoutJob = coroutineScope.launch {
-                delay(2000)
+                delay(PARTIAL_AUTO_SEND_SILENCE_MS)
                 // 静默仅请求停止采集，仍等待 provider 的最终确认，不能直接提交 partial。
                 stopListening(isCancel = false)
             }
@@ -451,8 +471,14 @@ class SpeechInteractionManager(
         isRecording = false
         silenceTimeoutJob?.cancel()
         volumeSilenceJob?.cancel()
-        val text = transcript.finalText
-        
+        val rawText = transcript.finalText
+        val options = postProcessOptions
+        val text = if (options != null && rawText.isNotBlank()) {
+            SttTranscriptPostProcessor.process(rawText, options)
+        } else {
+            rawText
+        }
+
         if (text.isNotBlank()) {
             onSpeechResult(text, true)
             onStateChange(context.getString(R.string.floating_thinking_2))
@@ -469,6 +495,35 @@ class SpeechInteractionManager(
     
     // ===== TTS 辅助 =====
     
+    /**
+     * 面向流式朗读的并发预取入队入口：
+     * - 若底层引擎实现 [QueuedSpeechService]，仅在入队瞬间持有 [playbackMutex] 以保证提交顺序与所有权，
+     *   随后在锁外等待该句播放结束，让后续分句并行预取合成，彻底消除句间数秒停顿。
+     * - 非排队引擎自动退回 [speak] 串行语义。
+     */
+    fun enqueueSpeak(text: String, interrupt: Boolean = false): Job? {
+        if (text.isBlank()) return null
+        val queued = voiceService as? QueuedSpeechService ?: return speak(text, interrupt)
+        if (interrupt) playbackJobs.toList().forEach { it.cancel() }
+        playbackOwner = captureOwner
+        val job = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                val handle = playbackMutex.withLock {
+                    if (playbackOwner !== captureOwner) return@withLock null
+                    queued.enqueueSentence(text = text, rate = null, interrupt = interrupt)
+                }
+                handle?.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "TTS Queued Error", e)
+            }
+        }
+        playbackJobs.add(job)
+        job.invokeOnCompletion { playbackJobs.remove(job) }
+        return job
+    }
+
     fun speak(text: String, interrupt: Boolean = true): Job? {
         if (text.isBlank()) return null
         if (interrupt) playbackJobs.toList().forEach { it.cancel() }

@@ -612,7 +612,7 @@
     <string name="voice_wakeup_always_listen_title">Selalu Mendengarkan</string>
     <string name="voice_wakeup_always_listen_desc">Mendengarkan kata panggilan secara terus-menerus di latar belakang (memerlukan izin mikrofon)</string>
     <string name="voice_wakeup_phrase_label">Kata Panggilan</string>
-    <string name="voice_wakeup_phrase_supporting">Contoh: Xiao Ou</string>
+    <string name="voice_wakeup_phrase_supporting">Contoh: Mulai obrolan</string>
     <string name="voice_wakeup_regex_title">Ekspresi Reguler</string>
     <string name="voice_wakeup_regex_desc">Cocokkan kata panggilan dengan hasil pengenalan menggunakan ekspresi reguler</string>
     <string name="voice_wakeup_regex_invalid">Ekspresi reguler tidak valid. Perbaiki sebelum mengaktifkan mode regex.</string>
@@ -4319,7 +4319,7 @@
     <string name="markdown_export_export_time">**Waktu ekspor:** %1$s</string>
     <string name="markdown_export_conversation_count">**Jumlah percakapan:** %1$d</string>
     <string name="markdown_export_total_messages">**Total pesan:** %1$d</string>
-    <string name="wake_word_default">Xiao Ou</string>
+    <string name="wake_word_default">Mulai obrolan</string>
 
     <string name="chat_history_unsupported_format">Format tidak didukung: %1$s</string>
     <string name="chat_history_convert_format_failed">Konversi format gagal: %1$s</string>

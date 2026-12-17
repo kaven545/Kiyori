@@ -45,6 +45,7 @@ internal class DoubaoWebVoiceProvider(private val context: Context, private val 
     override var isInitialized = false
         private set
     override val isSpeaking get() = queue.isSpeaking
+    override val hasPendingPlayback get() = queue.hasPendingOrPlaying
     override val speakingStateFlow get() = queue.speakingStateFlow
     override suspend fun initialize(): Boolean = withContext(Dispatchers.IO) {
         if (isInitialized) return@withContext true

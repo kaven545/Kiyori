@@ -376,7 +376,7 @@
     <string name="voice_wakeup_always_listen_title">Sempre ouça</string>
     <string name="voice_wakeup_always_listen_desc">Monitore continuamente as palavras de ativação em segundo plano (é necessária permissão do microfone)</string>
     <string name="voice_wakeup_phrase_label">palavra de despertar</string>
-    <string name="voice_wakeup_phrase_supporting">Por exemplo: Xiaoou</string>
+    <string name="voice_wakeup_phrase_supporting">Por exemplo: Iniciar conversa</string>
     <string name="voice_wakeup_regex_title">expressão regular</string>
     <string name="voice_wakeup_regex_desc">Combine as palavras de ativação com os resultados do reconhecimento de acordo com as regras regulares</string>
     <string name="voice_wakeup_regex_invalid">Expressão regular inválida. Corrija antes de ativar o modo regex.</string>
@@ -4115,7 +4115,7 @@
     <string name="markdown_export_export_time">**Tempo de exportação:** %1$s</string>
     <string name="markdown_export_conversation_count">**Número de conversas:** %1$d</string>
     <string name="markdown_export_total_messages">**Número total de mensagens:** %1$d</string>
-    <string name="wake_word_default">Xiaoou</string>
+    <string name="wake_word_default">Iniciar conversa</string>
     <string name="wake_word_response">eu estou aqui</string>
     <string name="wake_word_global_assistant">Assistente Global</string>
     <string name="wake_word_screen">Tela</string>

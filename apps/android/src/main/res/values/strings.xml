@@ -419,7 +419,7 @@
     <string name="voice_wakeup_always_listen_title">始终监听</string>
     <string name="voice_wakeup_always_listen_desc">后台持续监听唤醒词（需麦克风权限）</string>
     <string name="voice_wakeup_phrase_label">唤醒词</string>
-    <string name="voice_wakeup_phrase_supporting">例如：小欧</string>
+    <string name="voice_wakeup_phrase_supporting">例如：开始对话</string>
     <string name="voice_wakeup_regex_title">正则表达式</string>
     <string name="voice_wakeup_regex_desc">将唤醒词按正则匹配识别结果</string>
     <string name="voice_wakeup_regex_invalid">正则表达式语法无效，请修正后再启用正则模式</string>
@@ -5619,7 +5619,7 @@
     <string name="markdown_export_total_messages">**总消息数:** %1$d</string>
 
     <!-- WakeWordPreferences -->
-    <string name="wake_word_default">小欧</string>
+    <string name="wake_word_default">开始对话</string>
     <string name="wake_word_response">我在</string>
     <string name="wake_word_global_assistant">全局助手</string>
     <string name="wake_word_screen">屏幕</string>

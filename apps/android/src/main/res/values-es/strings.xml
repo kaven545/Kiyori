@@ -1414,7 +1414,7 @@
     <string name="voice_wakeup_always_listen_title">Escuchar siempre</string>
     <string name="voice_wakeup_always_listen_desc">Escucha continua en segundo plano la palabra de activación (requiere permiso de micrófono)</string>
     <string name="voice_wakeup_phrase_label">Palabra de activación</string>
-    <string name="voice_wakeup_phrase_supporting">Ejemplo: Xiao Ou</string>
+    <string name="voice_wakeup_phrase_supporting">Ejemplo: Iniciar chat</string>
     <string name="voice_wakeup_regex_title">Expresión regular</string>
     <string name="voice_wakeup_regex_desc">Coincidir la palabra de activación con el resultado del reconocimiento mediante expresión regular</string>
     <string name="voice_wakeup_regex_invalid">Expresión regular no válida. Corrígela antes de activar el modo regex.</string>
@@ -4601,7 +4601,7 @@
     <string name="markdown_export_export_time">**Fecha de exportación:** %1$s</string>
     <string name="markdown_export_conversation_count">**Número de conversaciones:** %1$d</string>
     <string name="markdown_export_total_messages">**Total de mensajes:** %1$d</string>
-    <string name="wake_word_default">Xiao Ou</string>
+    <string name="wake_word_default">Iniciar chat</string>
     <string name="wake_word_response">Estoy aquí</string>
     <string name="wake_word_global_assistant">Asistente global</string>
     <string name="wake_word_screen">Pantalla</string>

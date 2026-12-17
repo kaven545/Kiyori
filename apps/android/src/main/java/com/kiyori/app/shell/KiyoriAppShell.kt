@@ -372,8 +372,13 @@ internal fun KiyoriAppShell(
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
         val pagerReverseDirection = shouldReverseKiyoriPagerDrag(layoutDirection)
+        val effectiveAiHomeGestureBlocked =
+            resolveEffectiveAiHomeGestureBlocked(
+                aiHomeGestureBlocked = aiHomeGestureBlocked,
+                softwareHomePage = state.softwareHomePage,
+            )
         val pagerAcceptsInput =
-            !aiHomeGestureBlocked &&
+            !effectiveAiHomeGestureBlocked &&
                 shouldAcceptKiyoriHomePagerInput(
                     state = state,
                     aiHostIsRoot = aiHostIsRoot,
@@ -389,7 +394,7 @@ internal fun KiyoriAppShell(
                         KIYORI_HOME_PAGER_MIN_FLING_VELOCITY_DP_PER_SECOND.dp.toPx()
                     },
                 layoutDirection = layoutDirection,
-                externalGestureBlocked = aiHomeGestureBlocked,
+                externalGestureBlocked = effectiveAiHomeGestureBlocked,
             )
         }
         val aiPageOffset by remember(pagerState) {
@@ -1215,6 +1220,11 @@ internal fun shouldPresentKiyoriSettingsOverlay(state: KiyoriShellState): Boolea
 internal fun shouldAnimateKiyoriShellChildOverlay(state: KiyoriShellState): Boolean =
     state.child == KiyoriShellChild.FULL_SCREEN_WEB_SEARCH || state.child == KiyoriShellChild.DATA_CLEANUP ||
         state.child == KiyoriShellChild.MINUS_ONE_QUICK_TOOLS
+
+internal fun resolveEffectiveAiHomeGestureBlocked(
+    aiHomeGestureBlocked: Boolean,
+    softwareHomePage: SoftwareHomePage,
+): Boolean = aiHomeGestureBlocked && softwareHomePage == SoftwareHomePage.AI_HOME
 
 internal fun shouldAcceptKiyoriHomePagerInput(
     state: KiyoriShellState,

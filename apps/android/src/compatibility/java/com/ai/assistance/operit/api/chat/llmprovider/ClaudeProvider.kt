@@ -1546,14 +1546,12 @@ class ClaudeProvider(
         // 添加extended thinking支持
         if (DeepSeekModelContract.applies(providerType, modelName)) {
             // DeepSeek 默认开启思考，省略字段不能表达关闭；budget_tokens 也不控制其档位。
-            val quality = thinkingQualityLevel ?: if (enableThinking) runBlocking {
-                ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
+            val quality = thinkingQualityLevel ?: if (enableThinking) {
+                com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride.resolveBlocking(context)
             } else 1
             DeepSeekAnthropicReasoningCompiler.apply(jsonObject, enableThinking, quality)
         } else if (enableThinking) {
-            val quality = thinkingQualityLevel ?: runBlocking {
-                ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
-            }
+            val quality = thinkingQualityLevel ?: com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride.resolveBlocking(context)
             require(quality in 1..5) { "thinkingQualityLevel must be in 1..5" }
             val format = getThinkingFormat()
             when (format) {

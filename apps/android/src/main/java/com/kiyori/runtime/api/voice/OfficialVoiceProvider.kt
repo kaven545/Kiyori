@@ -61,6 +61,7 @@ internal class OfficialVoiceProvider(
     override var isInitialized = false
         private set
     override val isSpeaking get() = queue.isSpeaking
+    override val hasPendingPlayback get() = queue.hasPendingOrPlaying
     override val speakingStateFlow: Flow<Boolean> get() = queue.speakingStateFlow
     override suspend fun initialize(): Boolean {
         OfficialTtsPresets.validate(type, config)?.let { error(it) }

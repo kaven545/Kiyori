@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -236,6 +237,97 @@ internal fun KiyoriSettingsDivider() {
         color = LocalKiyoriSettingsColors.current.divider,
         thickness = 0.6.dp,
     )
+}
+
+/**
+ * 标准动作 / 危险操作设置行：统一替代卡片内散装 FlowRow 按钮，支持行内加载态与红色危险操作语义。
+ */
+@Composable
+internal fun KiyoriSettingsActionRow(
+    title: String,
+    description: String = "",
+    icon: ImageVector? = null,
+    iconTone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
+    trailingText: String? = null,
+    destructive: Boolean = false,
+    loading: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    val effectiveTone = if (destructive) KiyoriSemanticTone.RED else iconTone
+    val titleColor = if (destructive) MaterialTheme.colorScheme.error else colors.primaryText
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .alpha(if (enabled && !loading) 1f else 0.45f)
+            .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick)
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
+                bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            KiyoriSemanticIconBadge(
+                imageVector = it,
+                tone = effectiveTone,
+                contentDescription = null,
+                containerSize = 32.dp,
+                iconSize = 19.dp,
+                toneIsAuthoritative = true,
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.secondaryText,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+        }
+        when {
+            loading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(start = 12.dp).size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+            !trailingText.isNullOrBlank() -> {
+                Text(
+                    text = trailingText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (destructive) MaterialTheme.colorScheme.error else colors.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+            !destructive -> {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.mutedIcon,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable

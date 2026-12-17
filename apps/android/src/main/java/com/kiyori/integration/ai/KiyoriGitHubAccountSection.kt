@@ -6,7 +6,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +31,8 @@ import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.kiyori.app.ai.shell.AccountBadgeStyle
 import com.kiyori.app.ai.shell.ConnectedAccountDetailHero
 import com.kiyori.app.ai.shell.KiyoriConnectedAccountSummaryCard
+import com.kiyori.app.ai.shell.KiyoriSettingsActionRow
+import com.kiyori.app.ai.shell.KiyoriSettingsDivider
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -240,40 +248,115 @@ internal fun KiyoriGitHubAccountSection() {
             title = stringResource(R.string.kiyori_account_detail_actions_title),
             description = "",
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (state.loaded && user == null && state.problem != GitHubAccountProblem.STORAGE) {
-                        TextButton(enabled = !busy && !login, onClick = { message = null; login = true }) {
-                            Text(stringResource(R.string.kiyori_account_provider_github_sign_in))
-                        }
-                    }
-                    if (state.connected) TextButton(enabled = !busy && !login, onClick = {
-                        action("GitHub 登录有效，资料已更新") { coordinator.refreshAccount().getOrThrow() }
-                    }) { Text("重新验证登录") }
-                    if (user != null) TextButton(enabled = !busy && !login, onClick = { message = null; login = true }) {
-                        Text(if (state.connected) "切换账号 / 重新授权" else "重新授权")
-                    }
-                    if (user != null || state.problem != null) TextButton(
+            var hasActionRow = false
+            if (state.loaded && user == null && state.problem != GitHubAccountProblem.STORAGE) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Button(
                         enabled = !busy && !login,
-                        onClick = { remove = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("移除本地账号") }
-                    if (state.problem == GitHubAccountProblem.STORAGE) TextButton(enabled = !busy, onClick = { action { auth.load() } }) { Text("重试读取") }
-                    if (state.pendingExternal || deviceLogin.running) TextButton(enabled = !busy && !login, onClick = {
-                        action("已取消待完成的 GitHub 登录") { coordinator.cancel() }
-                    }) { Text("取消待完成的登录") }
-                }
-                if (user != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { open("https://github.com/${Uri.encode(user.login)}") }) { Text("GitHub 主页") }
-                    TextButton(onClick = {
-                        open(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "https://github.com/settings/tokens" else "https://github.com/settings/applications")
-                    }) {
-                        Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "管理访问令牌" else "管理 GitHub 授权")
+                        onClick = { message = null; login = true },
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.kiyori_account_provider_github_sign_in))
                     }
                 }
+                hasActionRow = true
+            }
+            if (state.connected) {
+                if (hasActionRow) KiyoriSettingsDivider()
+                KiyoriSettingsActionRow(
+                    title = if (busy) "正在验证…" else "重新验证登录状态",
+                    description = "刷新 GitHub 资料并验证当前授权令牌",
+                    icon = Icons.Outlined.Refresh,
+                    iconTone = KiyoriSemanticTone.BLUE,
+                    loading = busy,
+                    enabled = !busy && !login,
+                    onClick = {
+                        action("GitHub 登录有效，资料已更新") { coordinator.refreshAccount().getOrThrow() }
+                    },
+                )
+                hasActionRow = true
+            }
+            if (user != null) {
+                if (hasActionRow) KiyoriSettingsDivider()
+                KiyoriSettingsActionRow(
+                    title = if (state.connected) "切换账号 / 重新授权" else "重新授权",
+                    description = "使用设备验证码、OAuth 或个人访问令牌重新连接",
+                    icon = Icons.Outlined.ManageAccounts,
+                    iconTone = KiyoriSemanticTone.CYAN,
+                    enabled = !busy && !login,
+                    onClick = { message = null; login = true },
+                )
+                hasActionRow = true
+            }
+            if (state.problem == GitHubAccountProblem.STORAGE) {
+                if (hasActionRow) KiyoriSettingsDivider()
+                KiyoriSettingsActionRow(
+                    title = "重试读取本地凭据",
+                    description = "重新从设备安全存储加载 GitHub 账号",
+                    icon = Icons.Outlined.Refresh,
+                    iconTone = KiyoriSemanticTone.ORANGE,
+                    enabled = !busy,
+                    onClick = { action { auth.load() } },
+                )
+                hasActionRow = true
+            }
+            if (state.pendingExternal || deviceLogin.running) {
+                if (hasActionRow) KiyoriSettingsDivider()
+                KiyoriSettingsActionRow(
+                    title = "取消待完成的登录",
+                    description = "中止正在等待回调或设备验证的 GitHub 授权流程",
+                    icon = Icons.Outlined.Cancel,
+                    iconTone = KiyoriSemanticTone.ORANGE,
+                    enabled = !busy && !login,
+                    onClick = {
+                        action("已取消待完成的 GitHub 登录") { coordinator.cancel() }
+                    },
+                )
+            }
+        }
+
+        if (user != null) {
+            KiyoriSettingsGroupSection(
+                title = "网页管理",
+                description = "",
+            ) {
+                KiyoriSettingsActionRow(
+                    title = "GitHub 个人主页",
+                    description = "在浏览器中打开 github.com/${user.login}",
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                    iconTone = KiyoriSemanticTone.BLUE,
+                    onClick = { open("https://github.com/${Uri.encode(user.login)}") },
+                )
+                KiyoriSettingsDivider()
+                KiyoriSettingsActionRow(
+                    title = if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "管理访问令牌" else "管理 GitHub 授权",
+                    description = "前往 GitHub 设置查看或撤销已授权应用",
+                    icon = Icons.Outlined.Key,
+                    iconTone = KiyoriSemanticTone.PURPLE,
+                    onClick = {
+                        open(
+                            if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) {
+                                "https://github.com/settings/tokens"
+                            } else {
+                                "https://github.com/settings/applications"
+                            },
+                        )
+                    },
+                )
+            }
+        }
+
+        if (user != null || state.problem != null) {
+            KiyoriSettingsGroupSection(title = "", description = "") {
+                KiyoriSettingsActionRow(
+                    title = "移除本地账号",
+                    description = "仅清除 Kiyori 本机凭据，不影响浏览器登录状态",
+                    icon = Icons.Outlined.DeleteOutline,
+                    destructive = true,
+                    enabled = !busy && !login,
+                    onClick = { remove = true },
+                )
             }
         }
 

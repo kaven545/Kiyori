@@ -59,6 +59,9 @@ class MimoVoiceProvider(
     override val isSpeaking: Boolean
         get() = delegate.isSpeaking
 
+    override val hasPendingPlayback: Boolean
+        get() = delegate.hasPendingPlayback
+
     override val speakingStateFlow: Flow<Boolean>
         get() = delegate.speakingStateFlow
 

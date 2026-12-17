@@ -69,5 +69,16 @@ class AiChatImePolicyTest {
                 showWebView = true,
             )
         )
+        // AI 页不在前台时必须自动释放手势锁，避免锁死软件首页 Pager
+        assertFalse(
+            resolveAiChatExternalGestureBlocked(
+                chatScreenGestureConsumed = true,
+                showChatHistorySelector = true,
+                showAiComputer = true,
+                showConversationDetails = true,
+                showWebView = true,
+                isCurrentScreen = false,
+            )
+        )
     }
 }

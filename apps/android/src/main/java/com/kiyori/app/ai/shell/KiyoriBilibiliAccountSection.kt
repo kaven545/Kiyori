@@ -12,7 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -162,11 +165,11 @@ internal fun KiyoriBilibiliAccountSection() {
             title = stringResource(R.string.kiyori_account_detail_actions_title),
             description = "",
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (current == null) {
+            if (current == null) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Button(
                         onClick = { error = null; showLogin = true },
                         enabled = !loading && !busy,
@@ -175,39 +178,47 @@ internal fun KiyoriBilibiliAccountSection() {
                     ) {
                         Text(stringResource(R.string.kiyori_account_provider_bilibili_sign_in))
                     }
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { error = null; showLogin = true },
-                            enabled = !busy,
-                            shape = KiyoriUiShapes.control,
-                        ) {
-                            Text(stringResource(R.string.kiyori_account_provider_manage_account))
+                }
+            } else {
+                KiyoriSettingsActionRow(
+                    title = stringResource(R.string.kiyori_account_provider_manage_account),
+                    description = "切换账号、扫码登录或更新浏览器导入凭据",
+                    icon = Icons.Outlined.ManageAccounts,
+                    iconTone = KiyoriSemanticTone.PINK,
+                    enabled = !busy,
+                    onClick = { error = null; showLogin = true },
+                )
+                KiyoriSettingsDivider()
+                KiyoriSettingsActionRow(
+                    title = if (busy) "正在验证…" else "重新验证登录状态",
+                    description = "校验当前哔哩哔哩会话是否有效并刷新资料",
+                    icon = Icons.Outlined.Refresh,
+                    iconTone = KiyoriSemanticTone.BLUE,
+                    loading = busy,
+                    enabled = !busy && !showLogin,
+                    onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try { repository.refresh() } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (failure: Exception) { error = accountErrorMessage(failure) }
+                            finally { busy = false }
                         }
-                        TextButton(enabled = !busy && !showLogin, onClick = {
-                            busy = true
-                            error = null
-                            scope.launch {
-                                try { repository.refresh() } catch (cancelled: CancellationException) { throw cancelled }
-                                catch (failure: Exception) { error = accountErrorMessage(failure) }
-                                finally { busy = false }
-                            }
-                        }) { Text(if (busy) "正在验证…" else "重新验证登录") }
-                        TextButton(
-                            enabled = !busy && !showLogin,
-                            onClick = { showRemove = true },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Text("移除本地账号") }
-                    }
-                }
-                if (error != null && current == null) {
-                    TextButton(
-                        onClick = { showRemove = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("清除无法读取的本地账号") }
-                }
+                    },
+                )
+            }
+        }
+
+        if (current != null || error != null) {
+            KiyoriSettingsGroupSection(title = "", description = "") {
+                KiyoriSettingsActionRow(
+                    title = if (current != null) "移除本地账号" else "清除无法读取的本地账号",
+                    description = "仅清除 Kiyori 本地加密凭据，不影响浏览器登录态",
+                    icon = Icons.Outlined.DeleteOutline,
+                    destructive = true,
+                    enabled = !busy && !showLogin,
+                    onClick = { showRemove = true },
+                )
             }
         }
 

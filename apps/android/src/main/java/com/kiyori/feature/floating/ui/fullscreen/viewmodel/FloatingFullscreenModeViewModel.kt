@@ -12,10 +12,12 @@ import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.ui.fullscreen.XmlTextProcessor
 import com.kiyori.feature.floating.ui.pet.AvatarEmotionManager
 import com.kiyori.feature.floating.voice.SpeechInteractionManager
+import com.kiyori.feature.floating.voice.VoiceEchoTextGuard
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.TtsSegmenter
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.runtime.api.speech.SpeechService
+import com.kiyori.runtime.api.speech.SpeechVoiceCallAudioPolicy
 import com.kiyori.runtime.avatar.common.state.AvatarEmotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +32,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "FloatingFullscreenViewModel"
-private const val FULLSCREEN_TTS_CAPTURE_SUPPRESS_MS = 1200L
+private const val FULLSCREEN_TTS_ECHO_TAIL_GUARD_MS = 380L
+private const val INACTIVITY_COUNTDOWN_WARNING_SECONDS = 3
 
 enum class VoiceSessionPhase {
     IDLE,
@@ -66,6 +69,8 @@ class FloatingFullscreenModeViewModel(
         private set
     var isTtsSpeaking by mutableStateOf(false)
         private set
+    var inactivityCountdownSeconds by mutableStateOf<Int?>(null)
+        private set
     
     // UI状态
     var isWaveActive by mutableStateOf(initialWaveActive)
@@ -93,9 +98,11 @@ class FloatingFullscreenModeViewModel(
     private var activeAiStreamIdentity: Int? = null
     private var activeAiMessageTimestamp: Long? = null
     private var ttsSpeakJob: Job? = null
+    private val pendingTtsJobs = mutableSetOf<Job>()
     private var ttsStateJob: Job? = null
     private var profileNameJob: Job? = null
     private var noSpeechAutoResumeJob: Job? = null
+    private val echoTextGuard = VoiceEchoTextGuard()
 
     private val wakePrefs by lazy { WakeWordPreferences(context.applicationContext) }
     private val sttProfilePrefs by lazy { SpeechServiceProfilesPreferences(context.applicationContext) }
@@ -118,11 +125,19 @@ class FloatingFullscreenModeViewModel(
     val speechManager = SpeechInteractionManager(
         context = context,
         coroutineScope = coroutineScope,
-        onSpeechResult = { text, _ -> 
-            // 收到最终语音结果后直接发送，不再写入底部输入框
+        onSpeechResult = { text, _ ->
+            // 收到最终语音结果后先经过文本级回声指纹过滤，杜绝“我在”等播报内容自录入发送。
             voiceErrorMessage = null
             val finalText = text.trim()
-            if (finalText.isNotEmpty()) {
+            val ttsActive = isTtsSpeaking || hasActiveTtsQueue()
+            if (finalText.isNotEmpty() && echoTextGuard.isLikelyEcho(finalText, isTtsActive = ttsActive)) {
+                AppLogger.d(TAG, "Filtered likely acoustic echo transcript: len=${finalText.length}")
+                if (isWaveActive && !isMicPaused && !isVoiceCapturePausedForAi && !isAiTurnStillActive()) {
+                    scheduleNoSpeechAutoResume()
+                }
+            } else if (finalText.isNotEmpty()) {
+                lastVoiceActivityAtMs = System.currentTimeMillis()
+                inactivityCountdownSeconds = null
                 submitVoiceMessage(finalText, onFailure = { enterEditMode(finalText) }) {}
             }
         },
@@ -153,7 +168,7 @@ class FloatingFullscreenModeViewModel(
             voiceErrorMessage != null -> VoiceSessionPhase.ERROR
             isWaveActive && isMicPaused -> VoiceSessionPhase.PAUSED
             isPreparingMessage -> VoiceSessionPhase.THINKING
-            isTtsSpeaking || ttsSpeakJob?.isActive == true -> VoiceSessionPhase.SPEAKING
+            isTtsSpeaking || hasActiveTtsQueue() -> VoiceSessionPhase.SPEAKING
             isAiBusy() || aiStreamJob?.isActive == true -> VoiceSessionPhase.THINKING
             isProcessingSpeech -> VoiceSessionPhase.RECOGNIZING
             isRecording -> if (speechService.currentState == SpeechService.RecognitionState.PREPARING) {
@@ -163,6 +178,11 @@ class FloatingFullscreenModeViewModel(
             }
             else -> VoiceSessionPhase.IDLE
         }
+
+    fun keepSessionAlive() {
+        lastVoiceActivityAtMs = System.currentTimeMillis()
+        inactivityCountdownSeconds = null
+    }
 
     // ===== 业务逻辑 =====
 
@@ -259,18 +279,26 @@ class FloatingFullscreenModeViewModel(
         }
     }
 
+    private fun hasActiveTtsQueue(): Boolean {
+        return ttsSpeakJob?.isActive == true ||
+            pendingTtsJobs.any { it.isActive } ||
+            speechManager.voiceService.hasPendingPlayback
+    }
+
     private fun stopCurrentTtsPlayback() {
         ttsSpeakJob?.cancel()
         ttsSpeakJob = null
+        pendingTtsJobs.toList().forEach { it.cancel() }
+        pendingTtsJobs.clear()
         speechManager.stopSpeaking()
     }
 
     private fun isAiBusyOrSpeaking(): Boolean {
-        return isAiBusy() || isTtsSpeaking || speechManager.voiceService.isSpeaking
+        return isAiBusy() || isTtsSpeaking || hasActiveTtsQueue() || speechManager.voiceService.isSpeaking
     }
 
     private fun isAiTurnStillActive(): Boolean {
-        return isAiBusyOrSpeaking() || aiStreamJob?.isActive == true || ttsSpeakJob?.isActive == true
+        return isAiBusyOrSpeaking() || aiStreamJob?.isActive == true || isPreparingMessage
     }
 
     private fun shouldInterceptCenterAvatarClick(): Boolean {
@@ -302,15 +330,17 @@ class FloatingFullscreenModeViewModel(
                 }
                 val timedOutWaitingForAiStart = !observedAiBusy && (System.currentTimeMillis() - startedAtMs >= 4500L)
                 if ((observedAiBusy && !busy) || timedOutWaitingForAiStart) {
-                    // 短暂防抖确认：避免流式文本刚结束而 TTS 尚未起播时提前重启麦克风造成回声循环。
-                    delay(240)
+                    // 尾音消散保护窗：等待扬声器残余混响消散后再重开麦克风，杜绝自回声触发。
+                    delay(FULLSCREEN_TTS_ECHO_TAIL_GUARD_MS)
                     if (observedAiBusy && isAiTurnStillActive()) {
                         continue
                     }
                     shouldResumeVoiceCaptureAfterAiTurn = false
                     isVoiceCapturePausedForAi = false
+                    suppressRecognitionUntilMs = System.currentTimeMillis() + 180L
                     // AI 这一轮结束后，总是从此刻重新开始计算空闲超时。
                     lastVoiceActivityAtMs = System.currentTimeMillis()
+                    inactivityCountdownSeconds = null
                     if (!isMicPaused && voiceErrorMessage == null && !speechManager.isRecording && !speechManager.isProcessingSpeech) {
                         startVoiceCapture(autoEndOnSilence = true)
                     }
@@ -392,12 +422,16 @@ class FloatingFullscreenModeViewModel(
             fullMessageBuilder.append(chunk)
             aiMessage = fullMessageBuilder.toString()
             sb.append(chunk)
-            
-            val cutIdx = TtsSegmenter.nextSegmentEnd(sb)
-            if (cutIdx >= 0) {
+
+            // 使用自适应动态分句：首句极速切分压低首音延迟，后续短句合并消除频繁停顿。
+            while (true) {
+                val cutIdx = TtsSegmenter.nextAdaptiveSegmentEnd(sb, isFirstSentence = isFirstSentence)
+                if (cutIdx < 0) break
                 val segment = sb.substring(0, cutIdx)
                 if (trySpeak(segment, isFirstSentence, cleaners, armMicSuppression = isFirstSentence)) {
                     isFirstSentence = false
+                    sb.delete(0, cutIdx)
+                } else {
                     sb.delete(0, cutIdx)
                 }
             }
@@ -422,8 +456,9 @@ class FloatingFullscreenModeViewModel(
             if (isStreamingTtsMuted) {
                 return true
             }
+            echoTextGuard.recordSpokenText(cleanText)
             if (armMicSuppression && isWaveActive) {
-                suppressRecognitionUntilMs = System.currentTimeMillis() + FULLSCREEN_TTS_CAPTURE_SUPPRESS_MS
+                suppressRecognitionUntilMs = System.currentTimeMillis() + FULLSCREEN_TTS_ECHO_TAIL_GUARD_MS
             }
             enqueueSpeak(cleanText, interrupt)
             return true
@@ -432,23 +467,24 @@ class FloatingFullscreenModeViewModel(
     }
 
     private fun enqueueSpeak(text: String, interrupt: Boolean) {
-        val previousJob = if (interrupt) {
-            ttsSpeakJob?.cancel()
-            null
-        } else {
-            ttsSpeakJob
+        if (interrupt) {
+            pendingTtsJobs.toList().forEach { it.cancel() }
+            pendingTtsJobs.clear()
         }
-
-        ttsSpeakJob =
-            coroutineScope.launch {
-                try {
-                    previousJob?.join()
-                    speechManager.speak(text, interrupt)?.join()
-                } catch (_: kotlinx.coroutines.CancellationException) {
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "TTS playback failed", e)
+        // 非阻塞投入并发预取队列，播放第 1 句时并行合成第 2、3 句，彻底消除句间 3 秒停顿。
+        val job = speechManager.enqueueSpeak(text, interrupt) ?: return
+        ttsSpeakJob = job
+        pendingTtsJobs.add(job)
+        job.invokeOnCompletion {
+            pendingTtsJobs.remove(job)
+            if (pendingTtsJobs.isEmpty() && !speechManager.voiceService.hasPendingPlayback) {
+                echoTextGuard.markTtsPlaybackFinished()
+                if (isWaveActive) {
+                    suppressRecognitionUntilMs =
+                        maxOf(suppressRecognitionUntilMs, System.currentTimeMillis() + FULLSCREEN_TTS_ECHO_TAIL_GUARD_MS)
                 }
             }
+        }
     }
 
     // ===== 语音交互 =====
@@ -488,6 +524,9 @@ class FloatingFullscreenModeViewModel(
         wakeEnterJob = coroutineScope.launch {
             voiceErrorMessage = null
             isMicPaused = false
+            inactivityCountdownSeconds = null
+            // 开启语音通话通信音频路由与硬件 AEC/NS/AGC。
+            SpeechVoiceCallAudioPolicy.setVoiceCallActive(context, true)
             // 语音态 UI 先切换出来（唤醒场景更符合预期）
             isWaveActive = true
             waveModeAutoTimeoutEnabled = enableAutoTimeout
@@ -503,7 +542,7 @@ class FloatingFullscreenModeViewModel(
             }
         }
     }
-    
+
     fun exitWaveMode() {
         wakeEnterJob?.cancel()
         wakeEnterJob = null
@@ -511,11 +550,14 @@ class FloatingFullscreenModeViewModel(
         noSpeechAutoResumeJob = null
         cancelPendingVoiceCaptureResume()
         suppressRecognitionUntilMs = 0L
+        inactivityCountdownSeconds = null
         waveModeAutoTimeoutEnabled = false
         isMicPaused = false
         voiceErrorMessage = null
         stopVoiceCapture(true)
         stopCurrentTtsPlayback()
+        SpeechVoiceCallAudioPolicy.setVoiceCallActive(context, false)
+        echoTextGuard.clear()
         isWaveActive = false
         showBottomControls = true
         inactivityJob?.cancel()
@@ -535,14 +577,28 @@ class FloatingFullscreenModeViewModel(
             }
         if (text.isBlank()) return
 
-        // 唤醒问候语与录音并行执行（全双工）
-        if (isWaveActive) {
-            suppressRecognitionUntilMs = System.currentTimeMillis() + FULLSCREEN_TTS_CAPTURE_SUPPRESS_MS
+        // 严格等待唤醒问候语完整播报结束 + 尾音消散保护窗，杜绝外放“我在”被麦克风自录入循环。
+        echoTextGuard.recordSpokenText(text)
+        val headsetConnected = SpeechVoiceCallAudioPolicy.isHeadsetOutputConnected(context)
+        val greetingJob = speechManager.speak(text, interrupt = true)
+        if (!headsetConnected) {
+            withTimeoutOrNull(8_000L) {
+                greetingJob?.join()
+                while (speechManager.voiceService.isSpeaking || speechManager.voiceService.hasPendingPlayback) {
+                    delay(40L)
+                }
+            }
+            echoTextGuard.markTtsPlaybackFinished()
+            delay(FULLSCREEN_TTS_ECHO_TAIL_GUARD_MS)
+            suppressRecognitionUntilMs = System.currentTimeMillis() + 180L
+        } else {
+            // 佩戴耳机具备天然声学隔离，仍保留短暂防抖避免启动瞬态误触。
+            suppressRecognitionUntilMs = System.currentTimeMillis() + 250L
         }
-        speechManager.speak(text, interrupt = true)
     }
 
     fun onCenterAvatarClick() {
+        keepSessionAlive()
         if (isWaveActive && shouldInterceptCenterAvatarClick()) {
             interruptAiAndListen()
             return
@@ -562,11 +618,24 @@ class FloatingFullscreenModeViewModel(
     }
 
     fun handleRecognitionResult(resultText: String, isFinal: Boolean) {
-        if (isWaveActive && System.currentTimeMillis() < suppressRecognitionUntilMs) {
-            return
+        val now = System.currentTimeMillis()
+        val headsetConnected = SpeechVoiceCallAudioPolicy.isHeadsetOutputConnected(context)
+        val ttsActive = isTtsSpeaking || hasActiveTtsQueue()
+        if (isWaveActive) {
+            // 外放半双工硬门控：TTS 正在播报或处于尾音消散保护窗内，丢弃所有识别帧防止自回声。
+            if (!headsetConnected && (ttsActive || now < suppressRecognitionUntilMs)) {
+                return
+            }
+            if (headsetConnected && now < suppressRecognitionUntilMs) {
+                return
+            }
+            if (resultText.isNotBlank() && echoTextGuard.isLikelyEcho(resultText, isTtsActive = ttsActive, nowMs = now)) {
+                return
+            }
         }
         if (isWaveActive && resultText.isNotBlank()) {
-            lastVoiceActivityAtMs = System.currentTimeMillis()
+            lastVoiceActivityAtMs = now
+            inactivityCountdownSeconds = null
         }
         // 委托给 Manager 处理，波浪模式下启用自动静默发送
         speechManager.handleRecognitionResult(resultText, isFinal, autoSendSilence = isWaveActive)
@@ -575,18 +644,33 @@ class FloatingFullscreenModeViewModel(
     // ===== 初始化与清理 =====
 
     suspend fun initialize(autoEnterVoiceChat: Boolean = false, wakeLaunched: Boolean = false) {
+        runCatching { wakePrefs.migrateWakePhraseIfNeeded() }
         speechManager.initialize()
         cancelPendingVoiceCaptureResume()
         prefsJob?.cancel()
         prefsJob = coroutineScope.launch {
             wakePrefs.voiceCallInactivityTimeoutSecondsFlow.collectLatest { seconds ->
-                inactivityTimeoutSeconds = seconds.coerceIn(1, 600)
+                // 允许设为 0 表示永不自动退出通话。
+                inactivityTimeoutSeconds = seconds.coerceIn(0, 600)
+                if (inactivityTimeoutSeconds == 0) {
+                    inactivityCountdownSeconds = null
+                }
             }
         }
         ttsStateJob?.cancel()
         ttsStateJob = coroutineScope.launch {
+            var wasSpeaking = false
             speechManager.voiceService.speakingStateFlow.collectLatest { speaking ->
                 isTtsSpeaking = speaking
+                if (wasSpeaking && !speaking) {
+                    echoTextGuard.markTtsPlaybackFinished()
+                    if (isWaveActive && !SpeechVoiceCallAudioPolicy.isHeadsetOutputConnected(context)) {
+                        suppressRecognitionUntilMs =
+                            maxOf(suppressRecognitionUntilMs, System.currentTimeMillis() + FULLSCREEN_TTS_ECHO_TAIL_GUARD_MS)
+                    }
+                    lastVoiceActivityAtMs = System.currentTimeMillis()
+                }
+                wasSpeaking = speaking
             }
         }
         profileNameJob?.cancel()
@@ -644,6 +728,9 @@ class FloatingFullscreenModeViewModel(
 
         wakeEnterJob?.cancel()
         wakeEnterJob = null
+        inactivityCountdownSeconds = null
+        SpeechVoiceCallAudioPolicy.setVoiceCallActive(context, false)
+        echoTextGuard.clear()
         hasInitializedVoiceAvatarFromSnapshot = false
         lastHandledVoiceAvatarMessageKey = null
         resetVoiceAvatarToIdle()
@@ -653,41 +740,48 @@ class FloatingFullscreenModeViewModel(
         inactivityJob?.cancel()
         inactivityJob = coroutineScope.launch {
             while (isActive && isWaveActive) {
-                val timeoutMs = inactivityTimeoutSeconds.toLong() * 1000L
+                val timeoutSec = inactivityTimeoutSeconds
+                if (timeoutSec <= 0) {
+                    inactivityCountdownSeconds = null
+                    delay(500L)
+                    continue
+                }
+
+                // 权威状态机门控：仅当严格处于 LISTENING 且无待播 TTS、无 AI 生成、无预处理、未暂停、无输入内容时才推进空闲计时。
+                // 彻底消除 AI 句间合成空档误判空闲导致突然退出的 Bug。
+                val strictlyWaitingForUser =
+                    voicePhase == VoiceSessionPhase.LISTENING &&
+                        !isAiTurnStillActive() &&
+                        !isVoiceCapturePausedForAi &&
+                        !isMicPaused &&
+                        !hasActiveTtsQueue() &&
+                        userMessage.isBlank()
+
+                if (!strictlyWaitingForUser) {
+                    lastVoiceActivityAtMs = System.currentTimeMillis()
+                    inactivityCountdownSeconds = null
+                    delay(250L)
+                    continue
+                }
+
+                val timeoutMs = timeoutSec.toLong() * 1000L
                 val elapsed = System.currentTimeMillis() - lastVoiceActivityAtMs
                 val remaining = timeoutMs - elapsed
                 if (remaining <= 0L) {
-                    // 如果 AI 正在朗读，不要在朗读过程中退出/关闭。
-                    // 等朗读结束后再重新评估 remaining。
-                    val voiceService = speechManager.voiceService
-                    if (voiceService.isSpeaking) {
-                        withTimeoutOrNull(20_000L) {
-                            voiceService.speakingStateFlow.filter { speaking -> !speaking }.first()
-                        }
-                        // 朗读结束后重置计时，给用户一个完整的超时窗口
-                        lastVoiceActivityAtMs = System.currentTimeMillis()
-                        continue
-                    }
-
-                    // AI 在工具调用/处理/生成过程中，也不要自动关闭。
-                    // 否则会出现“工具调用耗时较长 -> 超时 -> 窗口自动关闭”。
-                    if (isAiBusy()) {
-                        while (isActive && isWaveActive && isAiBusy()) {
-                            delay(250L)
-                        }
-                        // AI 忙完后重置计时，避免立刻触发关闭
-                        lastVoiceActivityAtMs = System.currentTimeMillis()
-                        continue
-                    }
-
+                    inactivityCountdownSeconds = null
                     exitWaveMode()
                     if (floatContext.chatService?.isWakeLaunched() == true) {
                         floatContext.onClose()
                     }
                     return@launch
                 }
-                delay(minOf(remaining, 500L))
+
+                val remainingSec = ((remaining + 999L) / 1000L).toInt()
+                inactivityCountdownSeconds =
+                    if (remainingSec in 1..INACTIVITY_COUNTDOWN_WARNING_SECONDS) remainingSec else null
+                delay(minOf(remaining, 250L))
             }
+            inactivityCountdownSeconds = null
         }
     }
 

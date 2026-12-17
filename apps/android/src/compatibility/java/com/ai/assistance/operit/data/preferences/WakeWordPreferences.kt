@@ -37,6 +37,13 @@ class WakeWordPreferences(private val context: Context) {
     }
 
     @Serializable
+    enum class VoiceThinkingPolicy {
+        FOLLOW_CHAT,
+        FORCE_OFF,
+        FORCE_ON,
+    }
+
+    @Serializable
     data class PersonalWakeTemplate(
         val features: List<Float>,
     )
@@ -60,12 +67,30 @@ class WakeWordPreferences(private val context: Context) {
         private val KEY_VOICE_AUTO_ATTACH_ITEMS_JSON = stringPreferencesKey("voice_auto_attach_items_json")
         private val KEY_VOICE_AUTO_ATTACH_ITEMS_MIGRATION_VERSION =
             intPreferencesKey("voice_auto_attach_items_migration_version")
+        private val KEY_WAKE_PHRASE_MIGRATION_VERSION =
+            intPreferencesKey("wake_phrase_migration_version")
+        private val KEY_VOICE_MODEL_OVERRIDE_ENABLED =
+            booleanPreferencesKey("voice_model_override_enabled")
+        private val KEY_VOICE_MODEL_CONFIG_ID =
+            stringPreferencesKey("voice_model_config_id")
+        private val KEY_VOICE_MODEL_INDEX =
+            intPreferencesKey("voice_model_index")
+        private val KEY_VOICE_THINKING_POLICY =
+            stringPreferencesKey("voice_thinking_policy")
+        private val KEY_VOICE_THINKING_QUALITY_LEVEL =
+            intPreferencesKey("voice_thinking_quality_level")
 
         const val DEFAULT_WAKE_PHRASE_REGEX_ENABLED = false
         const val DEFAULT_ALWAYS_LISTENING_ENABLED = false
         const val DEFAULT_WAKE_RECOGNITION_MODE = "stt"
-        const val DEFAULT_VOICE_CALL_INACTIVITY_TIMEOUT_SECONDS = 5
+        const val DEFAULT_VOICE_CALL_INACTIVITY_TIMEOUT_SECONDS = 20
         const val DEFAULT_WAKE_GREETING_ENABLED = true
+        const val DEFAULT_VOICE_MODEL_OVERRIDE_ENABLED = false
+        val DEFAULT_VOICE_THINKING_POLICY = VoiceThinkingPolicy.FORCE_OFF
+        const val DEFAULT_VOICE_THINKING_QUALITY_LEVEL = 1
+
+        private const val LATEST_WAKE_PHRASE_MIGRATION_VERSION = 1
+        private val LEGACY_DEFAULT_WAKE_PHRASES = setOf("小欧", "O", "Xiao Ou", "Xiaoou", "오")
 
         const val DEFAULT_WAKE_CREATE_NEW_CHAT_ON_WAKE_ENABLED = false
 
@@ -140,7 +165,14 @@ class WakeWordPreferences(private val context: Context) {
 
     val wakePhraseFlow: Flow<String> =
         dataStore.data.map { prefs ->
-            prefs[KEY_WAKE_PHRASE] ?: DEFAULT_WAKE_PHRASE
+            val stored = prefs[KEY_WAKE_PHRASE]
+            val migratedVersion = prefs[KEY_WAKE_PHRASE_MIGRATION_VERSION] ?: 0
+            when {
+                stored == null -> DEFAULT_WAKE_PHRASE
+                migratedVersion < LATEST_WAKE_PHRASE_MIGRATION_VERSION && stored in LEGACY_DEFAULT_WAKE_PHRASES ->
+                    DEFAULT_WAKE_PHRASE
+                else -> stored
+            }
         }
 
     val wakePhraseRegexEnabledFlow: Flow<Boolean> =
@@ -213,6 +245,45 @@ class WakeWordPreferences(private val context: Context) {
             }
         }
 
+    val voiceModelOverrideEnabledFlow: Flow<Boolean> =
+        dataStore.data.map { prefs ->
+            prefs[KEY_VOICE_MODEL_OVERRIDE_ENABLED] ?: DEFAULT_VOICE_MODEL_OVERRIDE_ENABLED
+        }
+
+    val voiceModelConfigIdFlow: Flow<String> =
+        dataStore.data.map { prefs ->
+            prefs[KEY_VOICE_MODEL_CONFIG_ID].orEmpty()
+        }
+
+    val voiceModelIndexFlow: Flow<Int> =
+        dataStore.data.map { prefs ->
+            (prefs[KEY_VOICE_MODEL_INDEX] ?: 0).coerceAtLeast(0)
+        }
+
+    val voiceThinkingPolicyFlow: Flow<VoiceThinkingPolicy> =
+        dataStore.data.map { prefs ->
+            val raw = prefs[KEY_VOICE_THINKING_POLICY]
+            VoiceThinkingPolicy.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+                ?: DEFAULT_VOICE_THINKING_POLICY
+        }
+
+    val voiceThinkingQualityLevelFlow: Flow<Int> =
+        dataStore.data.map { prefs ->
+            (prefs[KEY_VOICE_THINKING_QUALITY_LEVEL] ?: DEFAULT_VOICE_THINKING_QUALITY_LEVEL).coerceIn(1, 5)
+        }
+
+    suspend fun migrateWakePhraseIfNeeded() {
+        dataStore.edit { prefs ->
+            val currentVersion = prefs[KEY_WAKE_PHRASE_MIGRATION_VERSION] ?: 0
+            if (currentVersion >= LATEST_WAKE_PHRASE_MIGRATION_VERSION) return@edit
+            val stored = prefs[KEY_WAKE_PHRASE]
+            if (stored != null && stored in LEGACY_DEFAULT_WAKE_PHRASES) {
+                prefs[KEY_WAKE_PHRASE] = DEFAULT_WAKE_PHRASE
+            }
+            prefs[KEY_WAKE_PHRASE_MIGRATION_VERSION] = LATEST_WAKE_PHRASE_MIGRATION_VERSION
+        }
+    }
+
     suspend fun migrateVoiceAutoAttachItemsIfNeeded() {
         dataStore.edit { prefs ->
             val currentVersion = prefs[KEY_VOICE_AUTO_ATTACH_ITEMS_MIGRATION_VERSION] ?: 0
@@ -256,6 +327,7 @@ class WakeWordPreferences(private val context: Context) {
     suspend fun saveWakePhrase(phrase: String) {
         dataStore.edit { prefs ->
             prefs[KEY_WAKE_PHRASE] = phrase
+            prefs[KEY_WAKE_PHRASE_MIGRATION_VERSION] = LATEST_WAKE_PHRASE_MIGRATION_VERSION
         }
     }
 
@@ -322,6 +394,30 @@ class WakeWordPreferences(private val context: Context) {
         val raw = json.encodeToString(items)
         dataStore.edit { prefs ->
             prefs[KEY_VOICE_AUTO_ATTACH_ITEMS_JSON] = raw
+        }
+    }
+
+    suspend fun saveVoiceModelOverride(
+        enabled: Boolean,
+        configId: String,
+        modelIndex: Int = 0,
+    ) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VOICE_MODEL_OVERRIDE_ENABLED] = enabled
+            prefs[KEY_VOICE_MODEL_CONFIG_ID] = configId
+            prefs[KEY_VOICE_MODEL_INDEX] = modelIndex.coerceAtLeast(0)
+        }
+    }
+
+    suspend fun saveVoiceThinkingPolicy(policy: VoiceThinkingPolicy) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VOICE_THINKING_POLICY] = policy.name
+        }
+    }
+
+    suspend fun saveVoiceThinkingQualityLevel(level: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VOICE_THINKING_QUALITY_LEVEL] = level.coerceIn(1, 5)
         }
     }
 }

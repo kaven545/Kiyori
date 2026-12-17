@@ -96,9 +96,7 @@ class NvidiaAIProvider(
 
     private fun resolveGptOssReasoningEffort(context: Context): String? {
         // 偏好读取失败必须到达请求错误边界，不能静默使用供应商默认档位。
-        val qualityLevel = runBlocking {
-            ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
-        }
+        val qualityLevel = RequestThinkingQualityOverride.resolveBlocking(context)
 
         return gptOssEffortForQuality(qualityLevel)
     }

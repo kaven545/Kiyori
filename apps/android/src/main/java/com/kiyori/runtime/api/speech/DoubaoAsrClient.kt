@@ -2,6 +2,7 @@ package com.kiyori.runtime.api.speech
 
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,13 @@ internal class DoubaoAsrClient(
         // 公开网页应用标识，并非账号密钥；来源与 MIT 许可见专项。
         const val APP_KEY = "GOqQpfo1fO7slHv8"
         private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+        private const val SESSION_CACHE_TTL_MS = 30L * 60L * 1000L
+
+        private fun cookieFingerprint(cookie: String?): String {
+            if (cookie == null) return "__guest__"
+            val digest = MessageDigest.getInstance("SHA-256").digest(cookie.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
 
         internal fun guestParameters(html: String, requireAccount: Boolean = false): Map<String, String> {
             val marker = Regex("window\\._ROUTER_DATA\\s*=\\s*").find(html)
@@ -75,15 +83,53 @@ internal class DoubaoAsrClient(
         })
     }
 
+    private data class CachedSessionParams(
+        val cookieKey: String,
+        val params: Map<String, String>,
+        val cachedAtMs: Long,
+    )
+
+    private val sessionCacheLock = Any()
+    @Volatile
+    private var cachedSessionParams: CachedSessionParams? = null
+
+    private fun readCachedParams(cookieKey: String): Map<String, String>? = synchronized(sessionCacheLock) {
+        val entry = cachedSessionParams ?: return@synchronized null
+        if (entry.cookieKey != cookieKey) return@synchronized null
+        if (System.currentTimeMillis() - entry.cachedAtMs > SESSION_CACHE_TTL_MS) {
+            cachedSessionParams = null
+            return@synchronized null
+        }
+        entry.params
+    }
+
+    private fun writeCachedParams(cookieKey: String, params: Map<String, String>) = synchronized(sessionCacheLock) {
+        cachedSessionParams = CachedSessionParams(cookieKey, params, System.currentTimeMillis())
+    }
+
+    private fun invalidateCachedParams(cookieKey: String) = synchronized(sessionCacheLock) {
+        if (cachedSessionParams?.cookieKey == cookieKey) {
+            cachedSessionParams = null
+        }
+    }
+
     suspend fun transcribeStream(audio: Flow<ByteArray>, onPartial: (String) -> Unit = {}): String {
         val cookie = cookieProvider()
-        val html = withTimeout(stageTimeoutMillis) {
-            SpeechHttpTranscription.readText(client, Request.Builder().url(homepage)
-                .apply { cookie?.let { header("Cookie", it) } }
-                .header("User-Agent", USER_AGENT).header("Accept-Language", "zh-CN,zh;q=0.9").build(), maxBytes = 10L * 1024 * 1024)
+        val cookieKey = cookieFingerprint(cookie)
+        // 复用同 Cookie 指纹的 30 分钟会话参数缓存，跳过每轮重复抓取最高 10 MiB 豆包首页 HTML 的冷启动耗时；
+        // 登录态切换或连接建立前失败时自动失效，绝不静默降级为游客。
+        val sessionParams = readCachedParams(cookieKey) ?: run {
+            val html = withTimeout(stageTimeoutMillis) {
+                SpeechHttpTranscription.readText(client, Request.Builder().url(homepage)
+                    .apply { cookie?.let { header("Cookie", it) } }
+                    .header("User-Agent", USER_AGENT).header("Accept-Language", "zh-CN,zh;q=0.9").build(), maxBytes = 10L * 1024 * 1024)
+            }
+            guestParameters(html, requireAccount = cookie != null).also { parsed ->
+                writeCachedParams(cookieKey, parsed)
+            }
         }
         val url = gateway.toHttpUrl().newBuilder().apply {
-            guestParameters(html, requireAccount = cookie != null).forEach { (key, value) -> addQueryParameter(key, value) }
+            sessionParams.forEach { (key, value) -> addQueryParameter(key, value) }
         }.build()
         val incoming = Channel<JSONObject>(64)
         val socket = client.newWebSocket(Request.Builder().url(url).header("Origin", "https://www.doubao.com")
@@ -204,6 +250,9 @@ internal class DoubaoAsrClient(
             check(finals.isNotBlank()) { "豆包会话已结束，但没有最终识别文字" }
             return finals.toString()
         } finally {
+            if (!sessionStarted) {
+                invalidateCachedParams(cookieKey)
+            }
             if (sessionStarted && !sessionFinished) {
                 socket.send(DoubaoAsrProtocol.request("CancelSession", APP_KEY, taskId).toByteString())
             }

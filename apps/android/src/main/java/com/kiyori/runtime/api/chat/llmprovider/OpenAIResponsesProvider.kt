@@ -87,7 +87,7 @@ class OpenAIResponsesProvider(
         preserveThinkInHistory: Boolean,
         providerRequestContext: ProviderRequestContext?,
     ): RequestBody {
-        val quality = runBlocking { ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first() }
+        val quality = RequestThinkingQualityOverride.resolveBlocking(context)
         return createJsonRequestBody(
             ProviderToolCallIdentityContract.canonicalJsonText(
                 createRequestJson(

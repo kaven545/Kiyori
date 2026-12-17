@@ -20,6 +20,7 @@ import com.ai.assistance.operit.data.model.toProviderUsageAggregate
 import com.ai.assistance.operit.data.model.withProviderUsageAggregate
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
+import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceBackupManager
 import com.ai.assistance.operit.util.WaifuMessageProcessor
 import com.google.gson.Gson
@@ -53,6 +54,7 @@ import com.kiyori.runtime.api.chat.AssistantTurnDiagnostics
 import com.kiyori.runtime.api.chat.AssistantTurnFailureKind
 import com.kiyori.runtime.api.chat.AssistantTurnFailurePolicy
 import com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext
+import com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride
 import com.kiyori.runtime.api.chat.llmprovider.isModelOutputLimit
 import com.kiyori.runtime.chat.AIMessageManager
 import com.kiyori.runtime.chat.AssistantReplayHistoryProjector
@@ -1163,6 +1165,36 @@ class MessageProcessingDelegate(
         chatRuntime: ChatRuntime,
         receipt: ChatTurnSubmissionReceipt,
     ) {
+            var effectiveEnableThinking = enableThinking
+            var effectiveChatModelConfigIdOverride = chatModelConfigIdOverride
+            var effectiveChatModelIndexOverride = chatModelIndexOverride
+            var voiceThinkingQualityOverride: Int? = null
+            if (promptFunctionType == PromptFunctionType.VOICE) {
+                val wakePrefs = WakeWordPreferences(context.applicationContext)
+                if (effectiveChatModelConfigIdOverride.isNullOrBlank()) {
+                    val overrideEnabled = runCatching { wakePrefs.voiceModelOverrideEnabledFlow.first() }.getOrDefault(false)
+                    if (overrideEnabled) {
+                        val voiceConfigId = runCatching { wakePrefs.voiceModelConfigIdFlow.first() }.getOrDefault("")
+                        if (voiceConfigId.isNotBlank()) {
+                            effectiveChatModelConfigIdOverride = voiceConfigId
+                            effectiveChatModelIndexOverride = runCatching { wakePrefs.voiceModelIndexFlow.first() }.getOrDefault(0)
+                        }
+                    }
+                }
+                val policy = runCatching { wakePrefs.voiceThinkingPolicyFlow.first() }
+                    .getOrDefault(WakeWordPreferences.DEFAULT_VOICE_THINKING_POLICY)
+                when (policy) {
+                    WakeWordPreferences.VoiceThinkingPolicy.FOLLOW_CHAT -> Unit
+                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_OFF -> {
+                        effectiveEnableThinking = false
+                    }
+                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON -> {
+                        effectiveEnableThinking = true
+                        voiceThinkingQualityOverride = runCatching { wakePrefs.voiceThinkingQualityLevelFlow.first() }
+                            .getOrDefault(WakeWordPreferences.DEFAULT_VOICE_THINKING_QUALITY_LEVEL)
+                    }
+                }
+            }
             val state =
                 SendUserMessageTurnState(
                     attachments = attachments,
@@ -1174,15 +1206,15 @@ class MessageProcessingDelegate(
                     workspaceEnv = workspaceEnv,
                     promptFunctionType = promptFunctionType,
                     roleCardId = roleCardId,
-                    enableThinking = enableThinking,
+                    enableThinking = effectiveEnableThinking,
                     enableMemoryAutoUpdate = enableMemoryAutoUpdate,
                     maxTokens = maxTokens,
                     tokenUsageThreshold = tokenUsageThreshold,
                     replyToMessage = replyToMessage,
                     isAutoContinuation = isAutoContinuation,
                     enableSummary = enableSummary,
-                    chatModelConfigIdOverride = chatModelConfigIdOverride,
-                    chatModelIndexOverride = chatModelIndexOverride,
+                    chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
+                    chatModelIndexOverride = effectiveChatModelIndexOverride,
                     memorySpaceIdOverride = memorySpaceIdOverride,
                     suppressUserMessageInHistory = suppressUserMessageInHistory,
                     isGroupOrchestrationTurn = isGroupOrchestrationTurn,
@@ -1193,11 +1225,13 @@ class MessageProcessingDelegate(
                 )
             state.sendUserMessageStartTime = messageTimingNow()
             try {
-                prepareSendUserMessageTurn(state)
-                prepareAssistantRequest(state)
-                submitAssistantResponse(state)
-                startAndAwaitAssistantResponseCollection(state)
-                completeAssistantResponse(state)
+                withContext(RequestThinkingQualityOverride.contextElement(voiceThinkingQualityOverride)) {
+                    prepareSendUserMessageTurn(state)
+                    prepareAssistantRequest(state)
+                    submitAssistantResponse(state)
+                    startAndAwaitAssistantResponseCollection(state)
+                    completeAssistantResponse(state)
+                }
                 state.terminalOutcome = "completed"
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) {

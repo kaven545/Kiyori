@@ -199,4 +199,47 @@ class DoubaoAsrClientTest {
             assertTrue(runCatching { client.transcribeStream(flow { emit(ByteArray(3)) }) }.isFailure)
         }
     }
+
+    @Test fun cachesHomepageSessionParametersAcrossTurnsWithSameCookie() = runBlocking {
+        MockWebServer().use { server ->
+            fun wsResponse() = MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                private fun reply(socket: WebSocket, event: String, payload: JSONObject? = null) {
+                    val body = JSONObject().put("event", event).put("task_id", "cache-task").put("status_code", 20_000_000)
+                    if (payload != null) body.put("payload", payload.toString())
+                    socket.send(body.toString())
+                }
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    val packet = bytes.utf8()
+                    when {
+                        packet.contains("StartTask") -> reply(webSocket, "TaskStarted")
+                        packet.contains("StartSession") -> reply(webSocket, "SessionStarted")
+                        packet.contains("EndASR") -> {
+                            reply(webSocket, "ASRResponse", JSONObject().put("results", JSONArray()
+                                .put(JSONObject().put("is_interim", false).put("text", "命中缓存"))))
+                            reply(webSocket, "ASREnded")
+                        }
+                        packet.contains("FinishSession") -> reply(webSocket, "SessionFinished")
+                    }
+                }
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(code, null)
+                }
+            })
+            // 仅入队 1 次首页 + 2 次 WebSocket：第二轮必须跳过首页直接建连。
+            server.enqueue(MockResponse().setBody(homepage))
+            server.enqueue(wsResponse())
+            server.enqueue(wsResponse())
+            server.start()
+            val okHttp = OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false).build()
+            val asrClient = DoubaoAsrClient(okHttp, server.url("/chat").toString(), server.url("/voice").toString(), 500)
+            try {
+                assertEquals("命中缓存", asrClient.transcribeStream(flow { emit(ByteArray(3200)) }))
+                assertEquals("命中缓存", asrClient.transcribeStream(flow { emit(ByteArray(3200)) }))
+                assertEquals(3, server.requestCount)
+            } finally {
+                okHttp.dispatcher.executorService.shutdownNow()
+                okHttp.connectionPool.evictAll()
+            }
+        }
+    }
 }

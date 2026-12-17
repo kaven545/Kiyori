@@ -108,6 +108,9 @@ open class HttpVoiceProvider(
     override val isSpeaking: Boolean
         get() = playbackQueue.isSpeaking
 
+    override val hasPendingPlayback: Boolean
+        get() = playbackQueue.hasPendingOrPlaying
+
     override val speakingStateFlow: Flow<Boolean>
         get() = playbackQueue.speakingStateFlow
 

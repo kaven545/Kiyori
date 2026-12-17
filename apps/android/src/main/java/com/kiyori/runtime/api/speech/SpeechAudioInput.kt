@@ -5,6 +5,9 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.net.Uri
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient
 import java.io.File
@@ -27,10 +30,43 @@ internal object SpeechAudioInput {
     ) = withContext(Dispatchers.IO) {
         val minimum = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0) { "无法初始化麦克风缓冲区" }
-        val recorder = AudioRecord(audioSource, 16_000, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 6400))
+        val voiceCallActive = SpeechVoiceCallAudioPolicy.isVoiceCallActive
+        val effectiveAudioSource =
+            if (voiceCallActive && audioSource == MediaRecorder.AudioSource.VOICE_RECOGNITION) {
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            } else {
+                audioSource
+            }
+        val recorder = AudioRecord(
+            effectiveAudioSource,
+            16_000,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minimum * 2, 6400),
+        )
+        var aec: AcousticEchoCanceler? = null
+        var ns: NoiseSuppressor? = null
+        var agc: AutomaticGainControl? = null
         try {
             check(recorder.state == AudioRecord.STATE_INITIALIZED) { "麦克风不可用或正在被占用" }
+            if (voiceCallActive) {
+                val sessionId = recorder.audioSessionId
+                runCatching {
+                    if (AcousticEchoCanceler.isAvailable()) {
+                        aec = AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
+                    }
+                }
+                runCatching {
+                    if (NoiseSuppressor.isAvailable()) {
+                        ns = NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+                    }
+                }
+                runCatching {
+                    if (AutomaticGainControl.isAvailable()) {
+                        agc = AutomaticGainControl.create(sessionId)?.apply { enabled = true }
+                    }
+                }
+            }
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "无法开始录音" }
             output.outputStream().use { stream ->
@@ -59,6 +95,9 @@ internal object SpeechAudioInput {
             }
             SpeechPcmAudio.validate(output)
         } finally {
+            runCatching { aec?.release() }
+            runCatching { ns?.release() }
+            runCatching { agc?.release() }
             try { if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop() }
             finally { recorder.release() }
         }

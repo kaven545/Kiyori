@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,16 +24,15 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,18 +64,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.assistant.components.AvatarConfigSection
 import com.kiyori.feature.assistant.components.AvatarPreviewSection
 import com.kiyori.feature.assistant.components.VoiceAutoAttachGrid
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
+import com.kiyori.feature.settings.components.KiyoriSettingsSliderRow
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.speech.PersonalWakeEnrollment
 import com.kiyori.runtime.avatar.impl.factory.AvatarControllerFactoryImpl
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal val KIYORI_AVATAR_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_avatar_settings_title
@@ -236,7 +241,7 @@ internal fun KiyoriAvatarSettingsPage(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriVoiceWakeupSettingsPage(
     modifier: Modifier = Modifier,
@@ -244,6 +249,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
     val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val wakePrefs = remember { WakeWordPreferences(context.applicationContext) }
+    val modelConfigManager = remember(context) { ModelConfigManager(context.applicationContext) }
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val wakeListeningEnabled by
@@ -292,6 +298,38 @@ internal fun KiyoriVoiceWakeupSettingsPage(
         wakePrefs.voiceAutoAttachItemsFlow.collectAsState(
             initial = WakeWordPreferences.getDefaultVoiceAutoAttachItems(context),
         )
+    val voiceModelOverrideEnabled by
+        wakePrefs.voiceModelOverrideEnabledFlow.collectAsState(
+            initial = WakeWordPreferences.DEFAULT_VOICE_MODEL_OVERRIDE_ENABLED,
+        )
+    val voiceModelConfigId by wakePrefs.voiceModelConfigIdFlow.collectAsState(initial = "")
+    val voiceModelIndex by wakePrefs.voiceModelIndexFlow.collectAsState(initial = 0)
+    val voiceThinkingPolicy by
+        wakePrefs.voiceThinkingPolicyFlow.collectAsState(
+            initial = WakeWordPreferences.DEFAULT_VOICE_THINKING_POLICY,
+        )
+    val voiceThinkingQualityLevel by
+        wakePrefs.voiceThinkingQualityLevelFlow.collectAsState(
+            initial = WakeWordPreferences.DEFAULT_VOICE_THINKING_QUALITY_LEVEL,
+        )
+    val modelConfigIds by modelConfigManager.configListFlow.collectAsState(initial = emptyList())
+    var availableVoiceModels by remember { mutableStateOf<List<Triple<String, Int, String>>>(emptyList()) }
+    LaunchedEffect(modelConfigIds) {
+        availableVoiceModels = modelConfigIds.flatMap { cfgId ->
+            runCatching {
+                val cfg = modelConfigManager.getModelConfigFlow(cfgId).first()
+                val models = cfg.modelName.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                if (models.isEmpty()) {
+                    listOf(Triple(cfgId, 0, cfg.name.ifBlank { cfgId }))
+                } else {
+                    models.mapIndexed { idx, modelName ->
+                        val label = if (models.size > 1) "${cfg.name} · $modelName" else "${cfg.name} ($modelName)"
+                        Triple(cfgId, idx, label)
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
     val voiceWakeupUpdateFailedMessage = stringResource(R.string.voice_wakeup_update_failed)
     val microphonePermissionDeniedMessage = stringResource(R.string.microphone_permission_denied_toast)
 
@@ -304,7 +342,8 @@ internal fun KiyoriVoiceWakeupSettingsPage(
     var wakeGreetingTextDirty by rememberSaveable { mutableStateOf(false) }
     var autoNewChatGroupDirty by rememberSaveable { mutableStateOf(false) }
     var wakePhraseRegexCheckRequested by rememberSaveable { mutableStateOf(false) }
-    var modeExpanded by rememberSaveable { mutableStateOf(false) }
+    var activeSelectionSheet by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
+    var activeSelectionSearchable by remember { mutableStateOf(false) }
     var personalWakeConfigDialogVisible by rememberSaveable { mutableStateOf(false) }
     var clearPersonalWakeConfirmVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -334,6 +373,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
 
     LaunchedEffect(wakePrefs) {
         try {
+            wakePrefs.migrateWakePhraseIfNeeded()
             wakePrefs.migrateVoiceAutoAttachItemsIfNeeded()
         } catch (error: CancellationException) {
             throw error
@@ -404,71 +444,57 @@ internal fun KiyoriVoiceWakeupSettingsPage(
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "wake_recognition") {
+                val sttModeLabel = stringResource(R.string.voice_wakeup_mode_stt)
+                val personalModeLabel = stringResource(R.string.voice_wakeup_mode_personal)
+                val modeTitle = stringResource(R.string.voice_wakeup_mode_label)
+                val currentModeLabel =
+                    when (wakeRecognitionMode) {
+                        WakeWordPreferences.WakeRecognitionMode.STT -> sttModeLabel
+                        WakeWordPreferences.WakeRecognitionMode.PERSONAL_TEMPLATE -> personalModeLabel
+                    }
                 KiyoriSettingsGroupSection(
                     title = stringResource(R.string.kiyori_voice_wakeup_recognition_title),
                     description =
                         stringResource(R.string.kiyori_voice_wakeup_recognition_desc),
                 ) {
-                    ExposedDropdownMenuBox(
-                        expanded = modeExpanded,
-                        onExpandedChange = { modeExpanded = it },
-                        modifier =
-                            Modifier.padding(
-                                horizontal = KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP.dp,
-                                vertical = 8.dp,
-                            ),
-                    ) {
-                        val modeLabel =
-                            when (wakeRecognitionMode) {
-                                WakeWordPreferences.WakeRecognitionMode.STT ->
-                                    stringResource(R.string.voice_wakeup_mode_stt)
-                                WakeWordPreferences.WakeRecognitionMode.PERSONAL_TEMPLATE ->
-                                    stringResource(R.string.voice_wakeup_mode_personal)
-                            }
-                        KiyoriOutlinedTextField(
-                            modifier =
-                                Modifier
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                    .fillMaxWidth(),
-                            value = modeLabel,
-                            onValueChange = {},
-                            readOnly = true,
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.voice_wakeup_mode_label)) },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = modeExpanded)
-                            },
-                            colors =
-                                kiyoriSettingsOutlinedTextFieldColors(),
-                        )
-                        ExposedDropdownMenu(
-                            expanded = modeExpanded,
-                            onDismissRequest = { modeExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.voice_wakeup_mode_stt)) },
-                                onClick = {
-                                    modeExpanded = false
-                                    updateWakeSetting("Select STT wake recognition") {
-                                        wakePrefs.saveWakeRecognitionMode(
-                                            WakeWordPreferences.WakeRecognitionMode.STT,
-                                        )
-                                    }
-                                },
+                    KiyoriSettingsRow(
+                        title = modeTitle,
+                        description = "选择唤醒词识别方案（语音转文字或个人声纹模板）",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.Tune,
+                        iconTone = KiyoriSemanticTone.CYAN,
+                        value = currentModeLabel,
+                        onClick = {
+                            activeSelectionSearchable = false
+                            activeSelectionSheet = KiyoriSettingsSelection(
+                                title = modeTitle,
+                                currentValue = currentModeLabel,
+                                options = listOf(
+                                    KiyoriSettingsSelectionOption(
+                                        label = sttModeLabel,
+                                        description = "按唤醒词文字触发，默认「开始对话」",
+                                        selected = wakeRecognitionMode == WakeWordPreferences.WakeRecognitionMode.STT,
+                                        onSelect = {
+                                            updateWakeSetting("Select STT wake recognition") {
+                                                wakePrefs.saveWakeRecognitionMode(WakeWordPreferences.WakeRecognitionMode.STT)
+                                            }
+                                        },
+                                    ),
+                                    KiyoriSettingsSelectionOption(
+                                        label = personalModeLabel,
+                                        description = "使用本地录制的个人声纹模板唤醒",
+                                        selected = wakeRecognitionMode == WakeWordPreferences.WakeRecognitionMode.PERSONAL_TEMPLATE,
+                                        onSelect = {
+                                            updateWakeSetting("Select personal wake recognition") {
+                                                wakePrefs.saveWakeRecognitionMode(WakeWordPreferences.WakeRecognitionMode.PERSONAL_TEMPLATE)
+                                            }
+                                        },
+                                    ),
+                                ),
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.voice_wakeup_mode_personal)) },
-                                onClick = {
-                                    modeExpanded = false
-                                    updateWakeSetting("Select personal wake recognition") {
-                                        wakePrefs.saveWakeRecognitionMode(
-                                            WakeWordPreferences.WakeRecognitionMode.PERSONAL_TEMPLATE,
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
+                        },
+                    )
+                    KiyoriSettingsDivider()
 
                     KiyoriSettingsRow(
                         title = stringResource(R.string.voice_wakeup_always_listen_title),
@@ -596,11 +622,182 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                 }
             }
 
+            item(key = "voice_model_and_thinking") {
+                val selectedModelLabel = remember(availableVoiceModels, voiceModelConfigId, voiceModelIndex) {
+                    availableVoiceModels.firstOrNull {
+                        it.first == voiceModelConfigId && it.second == voiceModelIndex
+                    }?.third ?: availableVoiceModels.firstOrNull { it.first == voiceModelConfigId }?.third
+                        ?: "未选择（跟随主对话）"
+                }
+                val thinkingPolicyLabel = when (voiceThinkingPolicy) {
+                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_OFF -> "关闭思考（低延迟推荐）"
+                    WakeWordPreferences.VoiceThinkingPolicy.FOLLOW_CHAT -> "跟随主对话"
+                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON -> "开启思考（${voiceThinkingQualityLevel} 级）"
+                }
+                KiyoriSettingsGroupSection(
+                    title = "语音专属模型与思考策略",
+                    description = "仅对语音唤醒与全屏语音通话生效，不影响主文字对话的模型和思考设置；推荐语音场景关闭思考以压低首字响应延迟。",
+                ) {
+                    KiyoriSettingsRow(
+                        title = "语音对话使用独立模型",
+                        description = "关闭时默认复用当前文字对话模型",
+                        kind = KiyoriSettingsRowKind.TOGGLE,
+                        icon = Icons.Outlined.Memory,
+                        iconTone = KiyoriSemanticTone.BLUE,
+                        checked = voiceModelOverrideEnabled,
+                        onClick = {
+                            val nextEnabled = !voiceModelOverrideEnabled
+                            val targetConfig = voiceModelConfigId.ifBlank { availableVoiceModels.firstOrNull()?.first.orEmpty() }
+                            val targetIndex = if (voiceModelConfigId.isBlank()) availableVoiceModels.firstOrNull()?.second ?: 0 else voiceModelIndex
+                            updateWakeSetting("Toggle voice model override") {
+                                wakePrefs.saveVoiceModelOverride(nextEnabled, targetConfig, targetIndex)
+                            }
+                        },
+                    )
+                    if (voiceModelOverrideEnabled) {
+                        KiyoriSettingsDivider()
+                        KiyoriSettingsRow(
+                            title = "语音专属模型",
+                            description = "选择响应更快的轻量或对话专用模型",
+                            kind = KiyoriSettingsRowKind.NAVIGATION,
+                            icon = Icons.Outlined.AutoAwesome,
+                            iconTone = KiyoriSemanticTone.CYAN,
+                            value = selectedModelLabel,
+                            enabled = availableVoiceModels.isNotEmpty(),
+                            onClick = {
+                                activeSelectionSearchable = availableVoiceModels.size > 6
+                                activeSelectionSheet = KiyoriSettingsSelection(
+                                    title = "选择语音专属模型",
+                                    currentValue = selectedModelLabel,
+                                    options = availableVoiceModels.map { (cfgId, idx, label) ->
+                                        KiyoriSettingsSelectionOption(
+                                            label = label,
+                                            selected = cfgId == voiceModelConfigId && idx == voiceModelIndex,
+                                            onSelect = {
+                                                updateWakeSetting("Select voice model") {
+                                                    wakePrefs.saveVoiceModelOverride(true, cfgId, idx)
+                                                }
+                                            },
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    }
+                    KiyoriSettingsDivider()
+                    KiyoriSettingsRow(
+                        title = "语音思考策略",
+                        description = "独立控制语音对话是否启用模型深度思考",
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = Icons.Outlined.Psychology,
+                        iconTone = KiyoriSemanticTone.PURPLE,
+                        value = thinkingPolicyLabel,
+                        onClick = {
+                            activeSelectionSearchable = false
+                            activeSelectionSheet = KiyoriSettingsSelection(
+                                title = "语音思考策略",
+                                currentValue = thinkingPolicyLabel,
+                                options = listOf(
+                                    KiyoriSettingsSelectionOption(
+                                        label = "关闭思考（低延迟推荐）",
+                                        description = "强制关闭深度思考，显著缩短首句开口等待时间",
+                                        selected = voiceThinkingPolicy == WakeWordPreferences.VoiceThinkingPolicy.FORCE_OFF,
+                                        onSelect = {
+                                            updateWakeSetting("Set voice thinking force off") {
+                                                wakePrefs.saveVoiceThinkingPolicy(WakeWordPreferences.VoiceThinkingPolicy.FORCE_OFF)
+                                            }
+                                        },
+                                    ),
+                                    KiyoriSettingsSelectionOption(
+                                        label = "跟随主对话",
+                                        description = "沿用主聊天页当前的思考开关与思考强度",
+                                        selected = voiceThinkingPolicy == WakeWordPreferences.VoiceThinkingPolicy.FOLLOW_CHAT,
+                                        onSelect = {
+                                            updateWakeSetting("Set voice thinking follow chat") {
+                                                wakePrefs.saveVoiceThinkingPolicy(WakeWordPreferences.VoiceThinkingPolicy.FOLLOW_CHAT)
+                                            }
+                                        },
+                                    ),
+                                    KiyoriSettingsSelectionOption(
+                                        label = "强制开启思考",
+                                        description = "始终开启思考，并按下方独立思考强度档位执行",
+                                        selected = voiceThinkingPolicy == WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON,
+                                        onSelect = {
+                                            updateWakeSetting("Set voice thinking force on") {
+                                                wakePrefs.saveVoiceThinkingPolicy(WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON)
+                                            }
+                                        },
+                                    ),
+                                ),
+                            )
+                        },
+                    )
+                    if (voiceThinkingPolicy == WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON) {
+                        KiyoriSettingsDivider()
+                        val qualityHint = when (voiceThinkingQualityLevel) {
+                            1 -> "1 级 · 极速轻思考"
+                            2 -> "2 级 · 平衡响应"
+                            3 -> "3 级 · 标准推理"
+                            4 -> "4 级 · 较深推理"
+                            else -> "5 级 · 深度思考（首音较慢）"
+                        }
+                        KiyoriSettingsSliderRow(
+                            title = "语音思考强度等级",
+                            description = "仅在「强制开启思考」时生效，等级越低语音响应越快",
+                            value = voiceThinkingQualityLevel.toFloat(),
+                            valueRange = 1f..5f,
+                            steps = 3,
+                            valueLabel = qualityHint,
+                            defaultValue = WakeWordPreferences.DEFAULT_VOICE_THINKING_QUALITY_LEVEL.toFloat(),
+                            onValueChange = { raw ->
+                                val level = raw.roundToInt().coerceIn(1, 5)
+                                if (level != voiceThinkingQualityLevel) {
+                                    updateWakeSetting("Set voice thinking quality level") {
+                                        wakePrefs.saveVoiceThinkingQualityLevel(level)
+                                    }
+                                }
+                            },
+                            onValueChangeFinished = { committed ->
+                                val level = committed.roundToInt().coerceIn(1, 5)
+                                updateWakeSetting("Commit voice thinking quality level") {
+                                    wakePrefs.saveVoiceThinkingQualityLevel(level)
+                                }
+                            },
+                            onReset = {
+                                updateWakeSetting("Reset voice thinking quality level") {
+                                    wakePrefs.saveVoiceThinkingQualityLevel(WakeWordPreferences.DEFAULT_VOICE_THINKING_QUALITY_LEVEL)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
             item(key = "wake_response") {
                 KiyoriSettingsGroupSection(
                     title = stringResource(R.string.kiyori_voice_wakeup_response_title),
                     description = stringResource(R.string.kiyori_voice_wakeup_response_desc),
                 ) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(15 to "15 秒", 20 to "20 秒", 45 to "45 秒", 0 to "永不退出").forEach { (sec, label) ->
+                            FilterChip(
+                                selected = inactivityTimeoutSeconds == sec,
+                                onClick = {
+                                    inactivityTimeoutInput = sec.toString()
+                                    inactivityTimeoutDirty = false
+                                    updateWakeSetting("Select inactivity timeout preset") {
+                                        wakePrefs.saveVoiceCallInactivityTimeoutSeconds(sec)
+                                    }
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                     KiyoriOutlinedTextField(
                         modifier =
                             Modifier
@@ -617,7 +814,8 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             if (parsed == null) {
                                 inactivityTimeoutInput = filtered
                             } else {
-                                val bounded = parsed.coerceIn(1, 600)
+                                // 允许设为 0（永不自动退出），默认 20 秒，仅在等待开口时计时。
+                                val bounded = parsed.coerceIn(0, 600)
                                 inactivityTimeoutInput = bounded.toString()
                                 updateWakeSetting("Update voice inactivity timeout") {
                                     wakePrefs.saveVoiceCallInactivityTimeoutSeconds(
@@ -631,7 +829,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             Text(stringResource(R.string.voice_wakeup_inactivity_timeout_label))
                         },
                         placeholder = {
-                            Text(stringResource(R.string.voice_wakeup_inactivity_timeout_supporting))
+                            Text("0 表示永不自动退出，默认 20 秒")
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors =
@@ -756,6 +954,18 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                     }
                 }
             }
+        }
+
+        activeSelectionSheet?.let { selection ->
+            KiyoriSettingsSelectionSheet(
+                selection = selection,
+                searchable = activeSelectionSearchable,
+                onDismiss = { activeSelectionSheet = null },
+                onSelect = { option ->
+                    activeSelectionSheet = null
+                    option.onSelect()
+                },
+            )
         }
 
         if (personalWakeConfigDialogVisible) {

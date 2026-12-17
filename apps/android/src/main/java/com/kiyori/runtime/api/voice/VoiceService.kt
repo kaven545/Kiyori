@@ -14,6 +14,10 @@ interface VoiceService {
     /** 当前语音引擎是否正在播放 */
     val isSpeaking: Boolean
 
+    /** 当前语音引擎是否仍有待合成/待播放/正在播放的队列任务（用于消除句间合成间隙的假空闲误判） */
+    val hasPendingPlayback: Boolean
+        get() = isSpeaking
+
     /** 语音状态Flow，用于UI观察状态变化 */
     val speakingStateFlow: Flow<Boolean>
 

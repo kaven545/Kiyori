@@ -938,10 +938,11 @@ private fun AIChatScreenContent(
             showAiComputer = showAiComputer,
             showConversationDetails = showConversationDetails,
             showWebView = showWebView,
+            isCurrentScreen = isCurrentScreen && aiHostSystemBackEnabled,
         )
     LaunchedEffect(externalGestureBlocked) {
-        // 当左抽屉、内置终端、工作区或五页签对话详情任一覆盖层展开时，锁定外层软件首页 Pager，
-        // 避免面板内的横向滑动或返回手势误退回软件首页。
+        // 仅当 AI 对话页处于前台可见且任一覆盖层展开时，锁定外层软件首页 Pager；
+        // 离屏或退回软件首页时自动释放手势锁，避免锁死首页左右滑动。
         latestOnGestureConsumed(externalGestureBlocked)
     }
     DisposableEffect(Unit) {
@@ -1593,6 +1594,8 @@ private fun AIChatScreenContent(
                         actualViewModel = actualViewModel,
                         currentChat = currentChat,
                         isVisible = showWebView, // Pass visibility state
+                        systemBackEnabled = aiHostSystemBackEnabled,
+                        onClose = { actualViewModel.closeWorkspacePanel() },
                         onExportClick = { workDir ->
                             webContentDir = workDir
                             AppLogger.d(
@@ -1942,12 +1945,16 @@ internal fun resolveAiChatExternalGestureBlocked(
     showAiComputer: Boolean = false,
     showConversationDetails: Boolean = false,
     showWebView: Boolean = false,
+    isCurrentScreen: Boolean = true,
 ): Boolean =
-    chatScreenGestureConsumed ||
-        showChatHistorySelector ||
-        showAiComputer ||
-        showConversationDetails ||
-        showWebView
+    isCurrentScreen &&
+        (
+            chatScreenGestureConsumed ||
+                showChatHistorySelector ||
+                showAiComputer ||
+                showConversationDetails ||
+                showWebView
+            )
 
 internal fun resolveAiChatImePolicy(
     shouldUseChatLocalImeHandling: Boolean,

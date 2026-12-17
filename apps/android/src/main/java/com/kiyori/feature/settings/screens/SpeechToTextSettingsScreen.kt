@@ -56,16 +56,22 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
+import com.kiyori.data.preferences.SttPostProcessPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow
 import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.runtime.api.speech.OfficialSttPresets
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.runtime.api.speech.SttTranscriptPostProcessor
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
+import kotlinx.coroutines.launch
 import com.kiyori.ui.speech.SherpaSttModelCard
 import com.kiyori.ui.speech.SpeechCapabilityBadges
 import com.kiyori.ui.speech.SpeechConfigCard
@@ -88,6 +94,14 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
     val feedback = rememberKiyoriSnackbarFeedback()
     val doubaoAccountRepo = remember(context) { DoubaoAccountRepository.getInstance(context) }
     val doubaoAccount by doubaoAccountRepo.account.collectAsState()
+    val postProcessPrefs = remember(context) { SttPostProcessPreferences(context.applicationContext) }
+    val postProcessOptions by postProcessPrefs.optionsFlow.collectAsState(initial = SttTranscriptPostProcessor.Options())
+    val postProcessScope = androidx.compose.runtime.rememberCoroutineScope()
+    var hotwordsDraft by remember { mutableStateOf("") }
+    var hotwordsDirty by remember { mutableStateOf(false) }
+    LaunchedEffect(postProcessOptions.hotwordsRaw) {
+        if (!hotwordsDirty) hotwordsDraft = postProcessOptions.hotwordsRaw
+    }
     val snapshot = state.snapshot
     val draft = state.draft
     var addDialog by rememberSaveable { mutableStateOf(false) }
@@ -134,6 +148,49 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 顶部当前活跃引擎状态卡：一眼掌握当前 STT 引擎、能力徽章与快速试说入口
+                snapshot?.current?.let { activeProfile ->
+                    SpeechConfigCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Outlined.GraphicEq,
+                                tone = KiyoriSemanticTone.CYAN,
+                                contentDescription = null,
+                                containerSize = 44.dp,
+                                iconSize = 22.dp,
+                                toneIsAuthoritative = true,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = activeProfile.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(activeProfile.serviceType.titleRes()),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { guarded(onWorkbench) },
+                                enabled = !state.saving,
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Text("试说")
+                            }
+                        }
+                        SpeechCapabilityBadges(type = activeProfile.serviceType)
+                    }
+                }
+
                 Text(
                     text = stringResource(R.string.speech_stt_settings_description),
                     style = MaterialTheme.typography.bodyMedium,
@@ -496,6 +553,78 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                // 识别文本后处理与自定义热词
+                SpeechConfigCard {
+                    Text(
+                        text = "识别文本后处理与热词",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "在语音识别结果提交前自动修正专有名词、清理短句末尾冗余句号并规范空格（实时生效）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    KiyoriSettingsSwitchRow(
+                        title = "启用识别结果后处理",
+                        description = "统一应用于全屏语音对话与语音唤醒输入",
+                        checked = postProcessOptions.enabled,
+                        onCheckedChange = { checked ->
+                            postProcessScope.launch { postProcessPrefs.saveEnabled(checked) }
+                        },
+                    )
+                    if (postProcessOptions.enabled) {
+                        KiyoriSettingsSwitchRow(
+                            title = "短句自动去除末尾句号",
+                            description = "14 字以内的单句语音指令去除尾部句号，输入更利落",
+                            checked = postProcessOptions.trimShortTrailingPeriod,
+                            onCheckedChange = { checked ->
+                                postProcessScope.launch { postProcessPrefs.saveTrimShortTrailingPeriod(checked) }
+                            },
+                        )
+                        KiyoriSettingsSwitchRow(
+                            title = "中英文与数字间自动加空格",
+                            description = "保留 URL 与路径完整，提升中英混说排版观感",
+                            checked = postProcessOptions.normalizeCjkLatinSpacing,
+                            onCheckedChange = { checked ->
+                                postProcessScope.launch { postProcessPrefs.saveNormalizeCjkLatinSpacing(checked) }
+                            },
+                        )
+                        SettingsTextField(
+                            title = "自定义热词替换表（每行一条，支持 误识别=正确词）",
+                            value = hotwordsDraft,
+                            singleLine = false,
+                            minLines = 3,
+                            maxLines = 6,
+                            enabled = !state.saving,
+                            onValueChange = { next ->
+                                hotwordsDraft = next
+                                hotwordsDirty = true
+                            },
+                        )
+                        if (hotwordsDirty) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val payload = hotwordsDraft
+                                        hotwordsDirty = false
+                                        postProcessScope.launch {
+                                            postProcessPrefs.saveHotwordsRaw(payload)
+                                            feedback.show("热词表已保存")
+                                        }
+                                    },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Text("保存热词表")
+                                }
+                            }
+                        }
                     }
                 }
 

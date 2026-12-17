@@ -1469,8 +1469,8 @@ class GeminiProvider(
             }
         }
 
-        val quality = thinkingQualityLevel ?: if (enableThinking) runBlocking {
-            ApiPreferences.getInstance(context).thinkingQualityLevelFlow.first()
+        val quality = thinkingQualityLevel ?: if (enableThinking) {
+            RequestThinkingQualityOverride.resolveBlocking(context)
         } else 1
         GeminiReasoningCompiler.apply(generationConfig, modelName, enableThinking, quality)
         json.put("generationConfig", generationConfig)

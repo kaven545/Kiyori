@@ -1,8 +1,21 @@
 package com.kiyori.app.ai.shell
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Backup
@@ -18,8 +31,18 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,27 +53,46 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
+import com.ai.assistance.operit.data.model.FunctionType
+import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
+import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
+import com.kiyori.feature.settings.screens.backup.BackupDirectoryStats
+import com.kiyori.feature.settings.screens.backup.scanBackupDirectoryStats
 import com.kiyori.integration.ai.KiyoriBangumiAccountSummaryCard
 import com.kiyori.integration.ai.KiyoriGitHubAccountSummaryCard
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.util.LocaleUtils
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal enum class KiyoriAiAssistantSettingsAction {
@@ -321,12 +363,26 @@ internal fun KiyoriAiAssistantSettingsPage(
     val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val modelConfigManager = remember(context) { ModelConfigManager(context.applicationContext) }
+    val functionalConfigManager = remember(context) { FunctionalConfigManager(context.applicationContext) }
     val toolPermissionSystem = remember(context) { ToolPermissionSystem.getInstance(context.applicationContext) }
     val waifuPreferences = remember(context) { WaifuPreferences.getInstance(context.applicationContext) }
+    val wakePrefs = remember(context) { WakeWordPreferences(context.applicationContext) }
     val modelIds by modelConfigManager.configListFlow.collectAsState(initial = emptyList())
     val masterPermission by toolPermissionSystem.masterSwitchFlow.collectAsState(initial = PermissionLevel.ASK)
     val externalHttpState by AIForegroundService.externalHttpState.collectAsState()
     val replyExpressionEnabled by waifuPreferences.enableWaifuModeFlow.collectAsState(initial = false)
+    val wakePhrase by wakePrefs.wakePhraseFlow.collectAsState(initial = WakeWordPreferences.DEFAULT_WAKE_PHRASE)
+    val wakeListening by wakePrefs.alwaysListeningEnabledFlow.collectAsState(initial = false)
+    var activeChatModelLabel by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(modelIds) {
+        activeChatModelLabel = runCatching {
+            val chatConfigId = functionalConfigManager.getConfigIdForFunction(FunctionType.CHAT)
+            val cfg = modelConfigManager.getModelConfigFlow(chatConfigId).first()
+            val primaryModel = cfg.modelName.split(',').firstOrNull { it.isNotBlank() }?.trim()
+            primaryModel?.takeIf { it.isNotBlank() } ?: cfg.name.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
 
     val modelCountValue =
         if (modelIds.isNotEmpty()) {
@@ -352,6 +408,12 @@ internal fun KiyoriAiAssistantSettingsPage(
         } else {
             null
         }
+    val voiceWakeSummary =
+        when {
+            wakeListening && wakePhrase.isNotBlank() -> "监听 · $wakePhrase"
+            wakePhrase.isNotBlank() -> "「$wakePhrase」"
+            else -> null
+        }
 
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_ai_settings_title),
@@ -359,6 +421,76 @@ internal fun KiyoriAiAssistantSettingsPage(
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
+        item(key = "ai_overview_hero") {
+            val colors = LocalKiyoriSettingsColors.current
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = KiyoriUiShapes.card,
+                color = colors.cardBackground,
+                border = BorderStroke(0.6.dp, colors.divider),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        KiyoriSemanticIconBadge(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            tone = KiyoriSemanticTone.BLUE,
+                            contentDescription = null,
+                            containerSize = 42.dp,
+                            iconSize = 22.dp,
+                            toneIsAuthoritative = true,
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = activeChatModelLabel ?: "尚未配置默认对话模型",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "已配置 ${modelIds.size} 套模型 · 工具授权：$permissionValue",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AiQuickOverviewChip(
+                            label = "模型 API",
+                            tone = KiyoriSemanticTone.BLUE,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG) },
+                        )
+                        AiQuickOverviewChip(
+                            label = "角色与提示词",
+                            tone = KiyoriSemanticTone.PURPLE,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS) },
+                        )
+                        AiQuickOverviewChip(
+                            label = "语音唤醒",
+                            tone = KiyoriSemanticTone.CYAN,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS) },
+                        )
+                    }
+                }
+            }
+        }
         items(
             items = kiyoriAiAssistantSettingsGroups,
             key = KiyoriAiAssistantSettingsGroupSpec::titleRes,
@@ -374,6 +506,7 @@ internal fun KiyoriAiAssistantSettingsPage(
                             KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> permissionValue
                             KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> httpServiceValue
                             KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> replyExpressionValue
+                            KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS -> voiceWakeSummary
                             else -> null
                         }
                     KiyoriSettingsRow(
@@ -395,11 +528,43 @@ internal fun KiyoriAiAssistantSettingsPage(
 }
 
 @Composable
+private fun AiQuickOverviewChip(
+    label: String,
+    tone: KiyoriSemanticTone,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tc = tone.resolveColors()
+    Surface(
+        onClick = onClick,
+        shape = KiyoriUiShapes.control,
+        color = tc.container,
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = tc.icon,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun KiyoriAppearanceSettingsPage(
     onAction: (KiyoriAppearanceSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
+    val scope = rememberCoroutineScope()
     val preferencesManager =
         remember(context) { UserPreferencesManager.getInstance(context.applicationContext) }
     val useSystemTheme by preferencesManager.useSystemTheme.collectAsState(initial = false)
@@ -432,20 +597,164 @@ internal fun KiyoriAppearanceSettingsPage(
             },
         )
 
-    KiyoriNavigationSettingsPage(
+    KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_appearance_settings_title),
-        groups = kiyoriAppearanceSettingsGroups,
-        onAction = onAction,
-        valueProvider = { action ->
-            when (action) {
-                KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> currentLanguageLabel
-                KiyoriAppearanceSettingsAction.OPEN_THEME -> "$themeSummary · $styleSummary"
-                KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> null
-                KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> null
-            }
-        },
+        onBack = navigation.onClick,
+        navigationIcon = navigation.icon,
         modifier = modifier,
-    )
+    ) {
+        // 顶部可视化主题三段快切卡：无需进入二级页即可在跟随系统 / 浅色 / 深色间一键切换。
+        item(key = "appearance_quick_theme_switcher") {
+            val colors = LocalKiyoriSettingsColors.current
+            val selectedQuick = when {
+                useSystemTheme -> 0
+                themeMode == UserPreferencesManager.THEME_MODE_DARK -> 2
+                else -> 1
+            }
+            KiyoriSettingsGroupSection(
+                title = "主题模式快切",
+                description = "即时切换应用浅色与深色外观，更多强调色、背景与气泡样式请进入「外观与主题」。",
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppearanceThemePreviewOption(
+                        label = stringResource(R.string.kiyori_appearance_summary_follow_system),
+                        icon = Icons.Outlined.BrightnessAuto,
+                        swatchTop = Color(0xFFF3F4F6),
+                        swatchBottom = Color(0xFF1C1F26),
+                        selected = selectedQuick == 0,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch { preferencesManager.saveThemeSettings(useSystemTheme = true) }
+                        },
+                    )
+                    AppearanceThemePreviewOption(
+                        label = stringResource(R.string.kiyori_appearance_summary_light),
+                        icon = Icons.Outlined.LightMode,
+                        swatchTop = Color(0xFFFFFFFF),
+                        swatchBottom = Color(0xFFE9EEF6),
+                        selected = selectedQuick == 1,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch {
+                                preferencesManager.saveThemeSettings(
+                                    themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
+                                    useSystemTheme = false,
+                                )
+                            }
+                        },
+                    )
+                    AppearanceThemePreviewOption(
+                        label = stringResource(R.string.kiyori_appearance_summary_dark),
+                        icon = Icons.Outlined.DarkMode,
+                        swatchTop = Color(0xFF181B22),
+                        swatchBottom = Color(0xFF282E3A),
+                        selected = selectedQuick == 2,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch {
+                                preferencesManager.saveThemeSettings(
+                                    themeMode = UserPreferencesManager.THEME_MODE_DARK,
+                                    useSystemTheme = false,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        items(kiyoriAppearanceSettingsGroups, key = KiyoriNavigationSettingsGroupSpec<KiyoriAppearanceSettingsAction>::titleRes) { group ->
+            KiyoriSettingsGroupSection(
+                title = stringResource(group.titleRes),
+                description = stringResource(group.descriptionRes),
+            ) {
+                group.entries.forEachIndexed { index, entry ->
+                    val value = when (entry.action) {
+                        KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> currentLanguageLabel
+                        KiyoriAppearanceSettingsAction.OPEN_THEME -> "$themeSummary · $styleSummary"
+                        KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> null
+                        KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> null
+                    }
+                    KiyoriSettingsRow(
+                        title = stringResource(entry.titleRes),
+                        description = stringResource(entry.descriptionRes),
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = entry.icon,
+                        iconTone = entry.iconTone,
+                        value = value,
+                        onClick = { onAction(entry.action) },
+                    )
+                    if (index != group.entries.lastIndex) {
+                        KiyoriSettingsDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceThemePreviewOption(
+    label: String,
+    icon: ImageVector,
+    swatchTop: Color,
+    swatchBottom: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalKiyoriSettingsColors.current
+    Surface(
+        modifier = modifier
+            .clip(KiyoriUiShapes.control)
+            .clickable(role = Role.RadioButton, onClick = onClick),
+        shape = KiyoriUiShapes.control,
+        color = if (selected) colors.accent.copy(alpha = 0.12f) else colors.pageBackground,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 0.7.dp,
+            color = if (selected) colors.accent else colors.divider,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .clip(KiyoriUiShapes.small)
+                    .background(swatchTop),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(swatchBottom),
+                )
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) colors.accent else colors.secondaryText,
+                    modifier = Modifier.size(16.dp).align(Alignment.Center),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) colors.accent else colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable
@@ -454,6 +763,7 @@ internal fun KiyoriDataSettingsPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
     val chatHistoryManager =
         remember(context) { ChatHistoryManager.getInstance(context.applicationContext) }
     val chatHistories by chatHistoryManager.chatHistoriesFlow.collectAsState(initial = emptyList())
@@ -464,19 +774,114 @@ internal fun KiyoriDataSettingsPage(
         } else {
             null
         }
+    var backupStats by remember { mutableStateOf<BackupDirectoryStats?>(null) }
+    LaunchedEffect(context) {
+        backupStats = runCatching { scanBackupDirectoryStats(context.applicationContext) }.getOrNull()
+    }
+    val totalBackupFiles = backupStats?.let {
+        it.roomDbBackupFileCount +
+            it.chatBackupFileCount +
+            it.characterCardBackupFileCount +
+            it.memoryBackupFileCount +
+            it.modelConfigBackupFileCount
+    } ?: 0
+    val latestBackupTimeLabel = remember(backupStats) {
+        val latest = backupStats?.recentRoomDbBackups?.maxOfOrNull { it.lastModified() }
+        if (latest != null && latest > 0L) {
+            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(latest))
+        } else {
+            null
+        }
+    }
 
-    KiyoriNavigationSettingsPage(
+    KiyoriCollapsingSettingsPage(
         title = stringResource(KIYORI_DATA_SETTINGS_PAGE_TITLE_RES),
-        groups = kiyoriDataSettingsGroups,
-        onAction = onAction,
-        valueProvider = { action ->
-            when (action) {
-                KiyoriDataSettingsAction.OPEN_BACKUP -> null
-                KiyoriDataSettingsAction.OPEN_CHAT_HISTORY -> chatSummary
-            }
-        },
+        onBack = navigation.onClick,
+        navigationIcon = navigation.icon,
         modifier = modifier,
-    )
+    ) {
+        item(key = "data_health_hero") {
+            val colors = LocalKiyoriSettingsColors.current
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = KiyoriUiShapes.card,
+                color = colors.cardBackground,
+                border = BorderStroke(0.6.dp, colors.divider),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        KiyoriSemanticIconBadge(
+                            imageVector = Icons.Outlined.CloudDone,
+                            tone = KiyoriSemanticTone.GREEN,
+                            contentDescription = null,
+                            containerSize = 44.dp,
+                            iconSize = 22.dp,
+                            toneIsAuthoritative = true,
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "本地数据与备份概览",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primaryText,
+                            )
+                            Text(
+                                text = buildString {
+                                    append("对话 $visibleChatCount 条 · 备份文件 $totalBackupFiles 份")
+                                    latestBackupTimeLabel?.let { append(" · 最近快照 $it") }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = { onAction(KiyoriDataSettingsAction.OPEN_BACKUP) },
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("进入数据备份与还原中心")
+                    }
+                }
+            }
+        }
+        items(kiyoriDataSettingsGroups, key = KiyoriNavigationSettingsGroupSpec<KiyoriDataSettingsAction>::titleRes) { group ->
+            KiyoriSettingsGroupSection(
+                title = stringResource(group.titleRes),
+                description = stringResource(group.descriptionRes),
+            ) {
+                group.entries.forEachIndexed { index, entry ->
+                    val value = when (entry.action) {
+                        KiyoriDataSettingsAction.OPEN_BACKUP ->
+                            if (totalBackupFiles > 0) "$totalBackupFiles 份本地备份" else null
+                        KiyoriDataSettingsAction.OPEN_CHAT_HISTORY -> chatSummary
+                    }
+                    KiyoriSettingsRow(
+                        title = stringResource(entry.titleRes),
+                        description = stringResource(entry.descriptionRes),
+                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                        icon = entry.icon,
+                        iconTone = entry.iconTone,
+                        value = value,
+                        onClick = { onAction(entry.action) },
+                    )
+                    if (index != group.entries.lastIndex) {
+                        KiyoriSettingsDivider()
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -537,6 +942,35 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                 onClick = { onAction(KiyoriAccountCenterAction.OPEN_BANGUMI) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
+        }
+        item(key = "account_privacy_note") {
+            val colors = LocalKiyoriSettingsColors.current
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = KiyoriUiShapes.card,
+                color = colors.cardBackground,
+                border = BorderStroke(0.6.dp, colors.divider),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "设备级本地加密存储：所有第三方账号令牌与 Cookie 均加密保存在本机，不上传云端且不包含在常规数据备份中。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                    )
+                }
+            }
         }
     }
 }

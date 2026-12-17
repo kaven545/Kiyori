@@ -17,11 +17,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -117,6 +120,7 @@ fun GlobalDisplaySettingsScreen(
     var showResetConfirmation by remember { mutableStateOf(false) }
     var resetBusy by remember { mutableStateOf(false) }
     var resetFailed by remember { mutableStateOf(false) }
+    var showAdvancedRuntimeSection by remember { mutableStateOf(false) }
 
     // 滑块本地草稿：拖动流畅不频繁写盘，松手时统一持久化。
     var thresholdSliderValue by remember { mutableFloatStateOf(longPastedTextFileThreshold.toFloat()) }
@@ -287,41 +291,12 @@ fun GlobalDisplaySettingsScreen(
                 }
             }
 
-            // 2. 通知与界面反馈
+            // 2. 界面动效与屏幕显示
             KiyoriSettingsSectionCard(
-                title = stringResource(R.string.global_display_section_feedback_title),
-                icon = Icons.Outlined.Notifications,
-                iconTone = KiyoriSemanticTone.PURPLE,
+                title = "界面动效与屏幕显示",
+                icon = Icons.Outlined.Visibility,
+                iconTone = KiyoriSemanticTone.GREEN,
             ) {
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.enable_reply_notification),
-                    description = stringResource(R.string.enable_reply_notification_description),
-                    checked = enableReplyNotification,
-                    onCheckedChange = {
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotification = it) }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.enable_reply_notification_sound),
-                    description = stringResource(R.string.enable_reply_notification_sound_description),
-                    checked = enableReplyNotificationSound,
-                    enabled = enableReplyNotification,
-                    onCheckedChange = {
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationSound = it) }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.enable_reply_notification_vibration),
-                    description = stringResource(R.string.enable_reply_notification_vibration_description),
-                    checked = enableReplyNotificationVibration,
-                    enabled = enableReplyNotification,
-                    onCheckedChange = {
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationVibration = it) }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
                 KiyoriSettingsSwitchRow(
                     title = stringResource(R.string.keep_screen_on),
                     description = stringResource(R.string.keep_screen_on_description),
@@ -350,233 +325,293 @@ fun GlobalDisplaySettingsScreen(
                 )
             }
 
-            // 3. 网络与扩展超时
-            KiyoriSettingsSectionCard(
-                title = stringResource(R.string.global_display_section_extensions_title),
-                icon = Icons.Outlined.Extension,
-                iconTone = KiyoriSemanticTone.CYAN,
+            // 3. 通知、后台保活与自动化运行参数（高级折叠区：与纯界面显示项解耦，保持可搜索直达）
+            FilledTonalButton(
+                onClick = { showAdvancedRuntimeSection = !showAdvancedRuntimeSection },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = KiyoriUiShapes.control,
             ) {
-                KiyoriSettingsSliderRow(
-                    title = stringResource(R.string.visit_web_wait_time_title),
-                    description = stringResource(R.string.visit_web_wait_time_description),
-                    value = visitWebWaitSliderValue,
-                    valueRange = 0f..10f,
-                    steps = 9,
-                    valueLabel = stringResource(R.string.visit_web_wait_time_value, visitWebWaitSliderValue.roundToInt()),
-                    defaultValue = 0f,
-                    onValueChange = { visitWebWaitSliderValue = it.roundToInt().toFloat() },
-                    onValueChangeFinished = { committed ->
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(
-                                visitWebWaitSeconds = committed.roundToInt().coerceIn(0, 10),
-                            )
-                        }
-                    },
-                    onReset = {
-                        visitWebWaitSliderValue = 0f
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(visitWebWaitSeconds = 0) }
-                    },
+                Icon(
+                    imageVector = if (showAdvancedRuntimeSection) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSliderRow(
-                    title = stringResource(R.string.toolpkg_hook_timeout_title),
-                    description = stringResource(R.string.toolpkg_hook_timeout_description),
-                    value = toolPkgHookTimeoutSliderValue,
-                    valueRange = 1f..60f,
-                    steps = 58,
-                    valueLabel = stringResource(R.string.toolpkg_hook_timeout_value, toolPkgHookTimeoutSliderValue.roundToInt()),
-                    defaultValue = 10f,
-                    onValueChange = { toolPkgHookTimeoutSliderValue = it.roundToInt().toFloat() },
-                    onValueChangeFinished = { committed ->
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(
-                                toolPkgHookTimeoutSeconds = committed.roundToInt().coerceIn(1, 60),
-                            )
-                        }
-                    },
-                    onReset = {
-                        toolPkgHookTimeoutSliderValue = 10f
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(toolPkgHookTimeoutSeconds = 10) }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    if (showAdvancedRuntimeSection) {
+                        "收起通知、后台与系统运行参数（高级）"
+                    } else {
+                        "展开通知、后台与系统运行参数（高级）"
                     },
                 )
             }
 
-            // 4. 自动化与高级选项
-            KiyoriSettingsSectionCard(
-                title = stringResource(id = R.string.global_display_automation_behavior),
-                icon = Icons.Default.AutoAwesome,
-                iconTone = KiyoriSemanticTone.ORANGE,
-            ) {
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.ui_accessibility_mode),
-                    description = stringResource(R.string.ui_accessibility_mode_description),
-                    checked = uiAccessibilityMode,
-                    onCheckedChange = {
-                        scope.launch { userPreferences.saveUiAccessibilityMode(it) }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.enable_background_keep_alive),
-                    description = stringResource(R.string.enable_background_keep_alive_description),
-                    checked = enableBackgroundKeepAlive,
-                    onCheckedChange = {
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(enableBackgroundKeepAlive = it)
-                            AIForegroundService.refreshBackgroundKeepAlive(context)
-                        }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.experimental_virtual_display),
-                    description = stringResource(R.string.experimental_virtual_display_description),
-                    checked = enableExperimentalVirtualDisplay,
-                    onCheckedChange = {
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(enableExperimentalVirtualDisplay = it)
-                        }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.hide_runtime_task_view),
-                    description = stringResource(R.string.hide_runtime_task_view_description),
-                    checked = hideRuntimeTaskView,
-                    onCheckedChange = {
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(hideRuntimeTaskView = it) }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsChoiceChipsRow(
-                    title = stringResource(id = R.string.global_display_virtual_screen_bitrate),
-                    options =
-                        listOf(
-                            1500 to "1.5 Mbps",
-                            3000 to "3 Mbps",
-                            5000 to "5 Mbps",
-                            10000 to "10 Mbps",
-                            20000 to "20 Mbps",
-                        ),
-                    selected = virtualDisplayBitrateKbps,
-                    onSelect = { bitrate ->
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = bitrate) }
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsChoiceChipsRow(
-                    title = stringResource(id = R.string.global_display_status_indicator_style),
-                    options =
-                        listOf(
-                            StatusIndicatorStyle.FULLSCREEN_RAINBOW to stringResource(R.string.display_rainbow_border),
-                            StatusIndicatorStyle.TOP_BAR to stringResource(R.string.display_top_hint),
-                        ),
-                    selected = statusIndicatorStyle,
-                    onSelect = { style ->
-                        statusIndicatorStyle = style
-                        statusIndicatorPrefs.edit().putString("status_indicator_style", style.name).apply()
-                    },
-                )
-                KiyoriSettingsSectionDivider()
-                val normalizedFormat = if (screenshotFormat.equals("PNG", ignoreCase = true)) "PNG" else "JPG"
-                KiyoriSettingsChoiceChipsRow(
-                    title = stringResource(id = R.string.global_display_screenshot_settings),
-                    description = stringResource(id = R.string.global_display_image_format),
-                    options =
-                        listOf(
-                            "PNG" to stringResource(R.string.display_png_default),
-                            "JPG" to stringResource(R.string.display_jpg_smaller),
-                        ),
-                    selected = normalizedFormat,
-                    onSelect = { fmt ->
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotFormat = fmt) }
-                    },
-                )
-                if (normalizedFormat == "JPG") {
-                    KiyoriSettingsSectionDivider()
-                    KiyoriSettingsSliderRow(
-                        title = stringResource(id = R.string.global_display_image_quality),
-                        value = qualitySliderValue,
-                        valueRange = 50f..100f,
-                        valueLabel = "${qualitySliderValue.roundToInt()}%",
-                        defaultValue = 75f,
-                        onValueChange = { qualitySliderValue = it.roundToInt().toFloat() },
-                        onValueChangeFinished = { committed ->
-                            scope.launch {
-                                displayPreferencesManager.saveDisplaySettings(
-                                    screenshotQuality = committed.roundToInt().coerceIn(50, 100),
-                                )
-                            }
-                        },
-                        onReset = {
-                            qualitySliderValue = 75f
-                            scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotQuality = 75) }
-                        },
-                    )
-                }
-                KiyoriSettingsSectionDivider()
-                KiyoriSettingsSliderRow(
-                    title = stringResource(id = R.string.global_display_resolution_scale),
-                    value = scaleSliderValue,
-                    valueRange = 50f..100f,
-                    valueLabel = "${scaleSliderValue.roundToInt()}%",
-                    defaultValue = 75f,
-                    onValueChange = { scaleSliderValue = it.roundToInt().toFloat() },
-                    onValueChangeFinished = { committed ->
-                        scope.launch {
-                            displayPreferencesManager.saveDisplaySettings(
-                                screenshotScalePercent = committed.roundToInt().coerceIn(50, 100),
-                            )
-                        }
-                    },
-                    onReset = {
-                        scaleSliderValue = 75f
-                        scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotScalePercent = 75) }
-                    },
-                )
+            AnimatedVisibility(visible = showAdvancedRuntimeSection) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    KiyoriSettingsSectionCard(
+                        title = stringResource(R.string.global_display_section_feedback_title),
+                        icon = Icons.Outlined.Notifications,
+                        iconTone = KiyoriSemanticTone.PURPLE,
+                    ) {
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.enable_reply_notification),
+                            description = stringResource(R.string.enable_reply_notification_description),
+                            checked = enableReplyNotification,
+                            onCheckedChange = {
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotification = it) }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.enable_reply_notification_sound),
+                            description = stringResource(R.string.enable_reply_notification_sound_description),
+                            checked = enableReplyNotificationSound,
+                            enabled = enableReplyNotification,
+                            onCheckedChange = {
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationSound = it) }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.enable_reply_notification_vibration),
+                            description = stringResource(R.string.enable_reply_notification_vibration_description),
+                            checked = enableReplyNotificationVibration,
+                            enabled = enableReplyNotification,
+                            onCheckedChange = {
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(enableReplyNotificationVibration = it) }
+                            },
+                        )
+                    }
 
-                if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
-                    KiyoriSettingsSectionDivider()
-                    KiyoriSettingsChoiceChipsRow(
-                        title = stringResource(id = R.string.root_execution_mode_title),
-                        description = stringResource(id = R.string.root_execution_mode_description),
-                        options =
-                            listOf(
-                                RootCommandExecutionMode.AUTO to stringResource(R.string.root_execution_mode_auto),
-                                RootCommandExecutionMode.FORCE_LIBSU to stringResource(R.string.root_execution_mode_force_libsu),
-                                RootCommandExecutionMode.FORCE_EXEC to stringResource(R.string.root_execution_mode_force_exec),
-                            ),
-                        selected = rootExecutionMode,
-                        onSelect = { mode ->
-                            scope.launch { androidPermissionPreferences.saveRootExecutionMode(mode) }
-                        },
-                    )
-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        KiyoriOutlinedTextField(
-                            value = customSuCommandInput,
-                            onValueChange = { customSuCommandInput = it },
-                            label = { Text(stringResource(id = R.string.root_custom_su_command)) },
-                            supportingText = { Text(stringResource(id = R.string.root_custom_su_command_description)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            trailingIcon = {
-                                if (customSuCommandInput.trim() != customSuCommand.trim()) {
-                                    IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                androidPermissionPreferences.saveCustomSuCommand(customSuCommandInput)
-                                                feedback.show(resources.getString(R.string.settings_saved_message))
-                                            }
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Save,
-                                            contentDescription = stringResource(id = R.string.save),
-                                        )
-                                    }
+                    // 网络与扩展超时
+                    KiyoriSettingsSectionCard(
+                        title = stringResource(R.string.global_display_section_extensions_title),
+                        icon = Icons.Outlined.Extension,
+                        iconTone = KiyoriSemanticTone.CYAN,
+                    ) {
+                        KiyoriSettingsSliderRow(
+                            title = stringResource(R.string.visit_web_wait_time_title),
+                            description = stringResource(R.string.visit_web_wait_time_description),
+                            value = visitWebWaitSliderValue,
+                            valueRange = 0f..10f,
+                            steps = 9,
+                            valueLabel = stringResource(R.string.visit_web_wait_time_value, visitWebWaitSliderValue.roundToInt()),
+                            defaultValue = 0f,
+                            onValueChange = { visitWebWaitSliderValue = it.roundToInt().toFloat() },
+                            onValueChangeFinished = { committed ->
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(
+                                        visitWebWaitSeconds = committed.roundToInt().coerceIn(0, 10),
+                                    )
+                                }
+                            },
+                            onReset = {
+                                visitWebWaitSliderValue = 0f
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(visitWebWaitSeconds = 0) }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSliderRow(
+                            title = stringResource(R.string.toolpkg_hook_timeout_title),
+                            description = stringResource(R.string.toolpkg_hook_timeout_description),
+                            value = toolPkgHookTimeoutSliderValue,
+                            valueRange = 1f..60f,
+                            steps = 58,
+                            valueLabel = stringResource(R.string.toolpkg_hook_timeout_value, toolPkgHookTimeoutSliderValue.roundToInt()),
+                            defaultValue = 10f,
+                            onValueChange = { toolPkgHookTimeoutSliderValue = it.roundToInt().toFloat() },
+                            onValueChangeFinished = { committed ->
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(
+                                        toolPkgHookTimeoutSeconds = committed.roundToInt().coerceIn(1, 60),
+                                    )
+                                }
+                            },
+                            onReset = {
+                                toolPkgHookTimeoutSliderValue = 10f
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(toolPkgHookTimeoutSeconds = 10) }
+                            },
+                        )
+                    }
+
+                    // 自动化与高级选项
+                    KiyoriSettingsSectionCard(
+                        title = stringResource(id = R.string.global_display_automation_behavior),
+                        icon = Icons.Default.AutoAwesome,
+                        iconTone = KiyoriSemanticTone.ORANGE,
+                    ) {
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.ui_accessibility_mode),
+                            description = stringResource(R.string.ui_accessibility_mode_description),
+                            checked = uiAccessibilityMode,
+                            onCheckedChange = {
+                                scope.launch { userPreferences.saveUiAccessibilityMode(it) }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.enable_background_keep_alive),
+                            description = stringResource(R.string.enable_background_keep_alive_description),
+                            checked = enableBackgroundKeepAlive,
+                            onCheckedChange = {
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(enableBackgroundKeepAlive = it)
+                                    AIForegroundService.refreshBackgroundKeepAlive(context)
                                 }
                             },
                         )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.experimental_virtual_display),
+                            description = stringResource(R.string.experimental_virtual_display_description),
+                            checked = enableExperimentalVirtualDisplay,
+                            onCheckedChange = {
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(enableExperimentalVirtualDisplay = it)
+                                }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.hide_runtime_task_view),
+                            description = stringResource(R.string.hide_runtime_task_view_description),
+                            checked = hideRuntimeTaskView,
+                            onCheckedChange = {
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(hideRuntimeTaskView = it) }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsChoiceChipsRow(
+                            title = stringResource(id = R.string.global_display_virtual_screen_bitrate),
+                            options =
+                                listOf(
+                                    1500 to "1.5 Mbps",
+                                    3000 to "3 Mbps",
+                                    5000 to "5 Mbps",
+                                    10000 to "10 Mbps",
+                                    20000 to "20 Mbps",
+                                ),
+                            selected = virtualDisplayBitrateKbps,
+                            onSelect = { bitrate ->
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(virtualDisplayBitrateKbps = bitrate) }
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsChoiceChipsRow(
+                            title = stringResource(id = R.string.global_display_status_indicator_style),
+                            options =
+                                listOf(
+                                    StatusIndicatorStyle.FULLSCREEN_RAINBOW to stringResource(R.string.display_rainbow_border),
+                                    StatusIndicatorStyle.TOP_BAR to stringResource(R.string.display_top_hint),
+                                ),
+                            selected = statusIndicatorStyle,
+                            onSelect = { style ->
+                                statusIndicatorStyle = style
+                                statusIndicatorPrefs.edit().putString("status_indicator_style", style.name).apply()
+                            },
+                        )
+                        KiyoriSettingsSectionDivider()
+                        val normalizedFormat = if (screenshotFormat.equals("PNG", ignoreCase = true)) "PNG" else "JPG"
+                        KiyoriSettingsChoiceChipsRow(
+                            title = stringResource(id = R.string.global_display_screenshot_settings),
+                            description = stringResource(id = R.string.global_display_image_format),
+                            options =
+                                listOf(
+                                    "PNG" to stringResource(R.string.display_png_default),
+                                    "JPG" to stringResource(R.string.display_jpg_smaller),
+                                ),
+                            selected = normalizedFormat,
+                            onSelect = { fmt ->
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotFormat = fmt) }
+                            },
+                        )
+                        if (normalizedFormat == "JPG") {
+                            KiyoriSettingsSectionDivider()
+                            KiyoriSettingsSliderRow(
+                                title = stringResource(id = R.string.global_display_image_quality),
+                                value = qualitySliderValue,
+                                valueRange = 50f..100f,
+                                valueLabel = "${qualitySliderValue.roundToInt()}%",
+                                defaultValue = 75f,
+                                onValueChange = { qualitySliderValue = it.roundToInt().toFloat() },
+                                onValueChangeFinished = { committed ->
+                                    scope.launch {
+                                        displayPreferencesManager.saveDisplaySettings(
+                                            screenshotQuality = committed.roundToInt().coerceIn(50, 100),
+                                        )
+                                    }
+                                },
+                                onReset = {
+                                    qualitySliderValue = 75f
+                                    scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotQuality = 75) }
+                                },
+                            )
+                        }
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSliderRow(
+                            title = stringResource(id = R.string.global_display_resolution_scale),
+                            value = scaleSliderValue,
+                            valueRange = 50f..100f,
+                            valueLabel = "${scaleSliderValue.roundToInt()}%",
+                            defaultValue = 75f,
+                            onValueChange = { scaleSliderValue = it.roundToInt().toFloat() },
+                            onValueChangeFinished = { committed ->
+                                scope.launch {
+                                    displayPreferencesManager.saveDisplaySettings(
+                                        screenshotScalePercent = committed.roundToInt().coerceIn(50, 100),
+                                    )
+                                }
+                            },
+                            onReset = {
+                                scaleSliderValue = 75f
+                                scope.launch { displayPreferencesManager.saveDisplaySettings(screenshotScalePercent = 75) }
+                            },
+                        )
+
+                        if (preferredPermissionLevel == AndroidPermissionLevel.ROOT) {
+                            KiyoriSettingsSectionDivider()
+                            KiyoriSettingsChoiceChipsRow(
+                                title = stringResource(id = R.string.root_execution_mode_title),
+                                description = stringResource(id = R.string.root_execution_mode_description),
+                                options =
+                                    listOf(
+                                        RootCommandExecutionMode.AUTO to stringResource(R.string.root_execution_mode_auto),
+                                        RootCommandExecutionMode.FORCE_LIBSU to stringResource(R.string.root_execution_mode_force_libsu),
+                                        RootCommandExecutionMode.FORCE_EXEC to stringResource(R.string.root_execution_mode_force_exec),
+                                    ),
+                                selected = rootExecutionMode,
+                                onSelect = { mode ->
+                                    scope.launch { androidPermissionPreferences.saveRootExecutionMode(mode) }
+                                },
+                            )
+                            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                KiyoriOutlinedTextField(
+                                    value = customSuCommandInput,
+                                    onValueChange = { customSuCommandInput = it },
+                                    label = { Text(stringResource(id = R.string.root_custom_su_command)) },
+                                    supportingText = { Text(stringResource(id = R.string.root_custom_su_command_description)) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    trailingIcon = {
+                                        if (customSuCommandInput.trim() != customSuCommand.trim()) {
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        androidPermissionPreferences.saveCustomSuCommand(customSuCommandInput)
+                                                        feedback.show(resources.getString(R.string.settings_saved_message))
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Save,
+                                                    contentDescription = stringResource(id = R.string.save),
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }

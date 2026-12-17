@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.TextSnippet
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -122,6 +124,7 @@ fun FileBrowser(
         isManageMode: Boolean = false,
         onFileOpen: ((OpenFileInfo) -> Unit)? = null,
         projectFolderPaths: List<String> = emptyList(),
+        applySystemBarInsets: Boolean = false,
 ) {
     val context = LocalContext.current
     val observableResources = LocalResources.current
@@ -681,7 +684,11 @@ fun FileBrowser(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (applySystemBarInsets) Modifier.statusBarsPadding() else Modifier),
+                ) {
                     operationError?.let {
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
@@ -696,12 +703,25 @@ fun FileBrowser(
                             )
                         }
                     }
-                    // 顶部路径栏（环境徽标 + 滚动绝对路径 + 直达跳转按钮 + 操作键）
+                    // 顶部路径栏（返回按钮 + 环境徽标 + 滚动绝对路径 + 直达跳转按钮 + 操作键）
                     Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (!isManageMode) {
+                            IconButton(
+                                enabled = !isBinding,
+                                onClick = onCancel,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                         val envBadgeText = when {
                             currentEnvironment.isNullOrBlank() -> stringResource(R.string.workspace_env_android)
                             currentEnvironment.equals("linux", ignoreCase = true) -> stringResource(R.string.workspace_env_linux)
@@ -1070,25 +1090,51 @@ fun FileBrowser(
                 }
             }
 
-            // 底部操作栏
+            // 底部固定操作栏（含当前路径摘要、新建文件夹与绑定当前目录主操作）
             if (onBindWorkspace != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
+                    tonalElevation = 2.dp,
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (applySystemBarInsets) Modifier.navigationBarsPadding() else Modifier),
+                    ) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Text(
+                            text = currentPath,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        )
                         Row(
                                 modifier =
                                         Modifier.fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(enabled = !isBinding, onClick = onCancel) {
-                                Text(if (isManageMode) stringResource(R.string.file_manager_return) else stringResource(R.string.file_manager_cancel))
+                            OutlinedButton(
+                                enabled = !isLoading && !isBinding,
+                                onClick = { showCreateFileDialog = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CreateNewFolder,
+                                    contentDescription = stringResource(R.string.file_manager_create_folder),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.file_manager_create_folder))
                             }
                             Button(
+                                modifier = Modifier.weight(1f),
                                 enabled = hasReadableDirectory && !isLoading && !isBinding,
                                 onClick = {
                                     val path = currentPath

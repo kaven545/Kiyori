@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
@@ -232,6 +233,8 @@ fun WorkspaceManager(
         workspacePath: String,
         workspaceEnv: String? = null,
         isVisible: Boolean,
+        systemBackEnabled: Boolean = true,
+        onClose: (() -> Unit)? = null,
         onExportClick: (workDir: File) -> Unit
 ) {
     val context = LocalContext.current
@@ -609,7 +612,7 @@ fun WorkspaceManager(
                 .fillMaxSize()
                 .imePadding()
     ) {
-        BackHandler(enabled = activePreviewCanGoBack) {
+        BackHandler(enabled = isVisible && systemBackEnabled && activePreviewCanGoBack) {
             if (activePreviewCanGoBack) {
                 try {
                     activePreviewWebView?.goBack()
@@ -625,11 +628,23 @@ fun WorkspaceManager(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.zIndex(1f)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
                 Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onClose != null) {
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                     // 文件标签栏
                     Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                         // 预览标签
