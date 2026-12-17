@@ -227,212 +227,245 @@ internal fun ConversationChangesTab(
     }
 
     val current = changes
-    WorkspaceOverview(
-        main = {
+    val orderedFiles = remember(current?.files, fileFilterQuery, kindFilter, sortField, sortDescending) {
+        val files = current?.files.orEmpty()
+        val q = fileFilterQuery.trim()
+        val byKind = if (kindFilter == null) files else files.filter { it.kind == kindFilter }
+        val filtered = if (q.isEmpty()) byKind else byKind.filter {
+            it.relativePath.contains(q, ignoreCase = true)
+        }
+        val sorted = when (sortField) {
+            ChangesSortField.PATH -> filtered.sortedBy { it.relativePath.lowercase() }
+            ChangesSortField.DELTA -> filtered.sortedWith(
+                compareByDescending<ChangedFileItem> { it.addedLines + it.deletedLines }
+                    .thenBy { it.relativePath.lowercase() }
+            )
+            ChangesSortField.KIND -> filtered.sortedWith(
+                compareBy<ChangedFileItem> { it.kind.ordinal }
+                    .thenBy { it.relativePath.lowercase() }
+            )
+        }
+        if (sortDescending) sorted.asReversed() else sorted
+    }
+
+    val surfaces = kiyoriSurfaceColors()
+    val listState = rememberLazyListState()
+
+    Box(modifier = Modifier.fillMaxSize().background(surfaces.groupedPage)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (loading || actionBusy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                item(key = "changes_loading") {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
             }
             statusBanner?.let { (ok, msg) ->
-                val tone = if (ok) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
-                val tc = tone.resolveColors()
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = tc.container,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                item(key = "changes_banner") {
+                    val tone = if (ok) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
+                    val tc = tone.resolveColors()
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = tc.container,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = tc.icon,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = { statusBanner = null },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(R.string.close), color = tc.icon)
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tc.icon,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = { statusBanner = null },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            ) {
+                                Text(stringResource(R.string.close), color = tc.icon)
+                            }
                         }
                     }
                 }
             }
 
             // 卡片 1：运行环境与 Git 仓库状态卡（多目录项目支持直接切换检视目录）
-            EnvironmentAndGitCard(
-                snapshot = current,
-                projectFolders = projectFolders.map { it.path },
-                busy = loading || actionBusy,
-                onRefresh = { refreshTick++ },
-                onOpenWorkspace = onOpenWorkspace,
-                onSwitchProjectFolder = if (onSwitchWorkspace != null) {
-                    { folderPath ->
-                        scope.launch {
-                            actionBusy = true
-                            try {
-                                onSwitchWorkspace(folderPath, WorkspaceEnvironment.inferForPath(folderPath))
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                statusBanner = false to (e.message ?: "切换目录失败")
-                            } finally {
-                                actionBusy = false
+            item(key = "changes_env_git") {
+                EnvironmentAndGitCard(
+                    snapshot = current,
+                    projectFolders = projectFolders.map { it.path },
+                    busy = loading || actionBusy,
+                    onRefresh = { refreshTick++ },
+                    onOpenWorkspace = onOpenWorkspace,
+                    onSwitchProjectFolder = if (onSwitchWorkspace != null) {
+                        { folderPath ->
+                            scope.launch {
+                                actionBusy = true
+                                try {
+                                    onSwitchWorkspace(folderPath, WorkspaceEnvironment.inferForPath(folderPath))
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    statusBanner = false to (e.message ?: "切换目录失败")
+                                } finally {
+                                    actionBusy = false
+                                }
                             }
                         }
-                    }
-                } else null,
-                onOpenBranches = { showBranchSheet = true },
-                onOpenWorktrees = { showWorktreeSheet = true },
-                onOpenCommit = { showCommitSheet = true },
-                onPull = {
-                    val ws = current?.workspacePath ?: return@EnvironmentAndGitCard
-                    runGitAction { engine.pull(ws, current.workspaceEnv) }
-                },
-                onPush = {
-                    val ws = current?.workspacePath ?: return@EnvironmentAndGitCard
-                    runGitAction { engine.push(ws, current.workspaceEnv) }
-                },
-                onInitGit = {
-                    val ws = current?.workspacePath ?: return@EnvironmentAndGitCard
-                    runGitAction { engine.initGitRepository(ws, current.workspaceEnv) }
-                },
-            )
-        },
-        related = {
-            // 卡片 2：文件更改列表（Codex 风格：A/M/D/R + +added -deleted + 一键 Diff / 人工编辑 / 撤销）
+                    } else null,
+                    onOpenBranches = { showBranchSheet = true },
+                    onOpenWorktrees = { showWorktreeSheet = true },
+                    onOpenCommit = { showCommitSheet = true },
+                    onPull = {
+                        val ws = current?.workspacePath ?: return@EnvironmentAndGitCard
+                        runGitAction { engine.pull(ws, current.workspaceEnv) }
+                    },
+                    onPush = {
+                        val ws = current?.workspacePath ?: return@EnvironmentAndGitCard
+                        runGitAction { engine.push(ws, current.workspaceEnv) }
+                    },
+                    onInitGit = {
+                        val ws = current?.workspacePath ?: return@EnvironmentAndGitCard
+                        runGitAction { engine.initGitRepository(ws, current.workspaceEnv) }
+                    },
+                )
+            }
+
+            // 卡片 2：文件更改控制与懒加载列表（大仓库百余文件零掉帧）
             if (current == null || current.mode == ChangesEngineMode.UNBOUND) {
-                WorkspaceSectionCard {
-                    KiyoriStateMessage(
-                        title = stringResource(R.string.changes_unbound_title),
-                        description = "项目外对话默认使用 $defaultAndroidRoot，也可直接查看默认目录变更或选择其他目录。",
-                        icon = Icons.Outlined.FolderOpen,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (onSwitchWorkspace != null) {
-                            FilledTonalButton(
-                                onClick = {
-                                    scope.launch {
-                                        actionBusy = true
-                                        try {
-                                            onSwitchWorkspace(defaultAndroidRoot, null)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            statusBanner = false to (e.message ?: "打开默认目录失败")
-                                        } finally {
-                                            actionBusy = false
+                item(key = "changes_unbound") {
+                    WorkspaceSectionCard {
+                        KiyoriStateMessage(
+                            title = stringResource(R.string.changes_unbound_title),
+                            description = "项目外对话默认使用 $defaultAndroidRoot，也可直接查看默认目录变更或选择其他目录。",
+                            icon = Icons.Outlined.FolderOpen,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (onSwitchWorkspace != null) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        scope.launch {
+                                            actionBusy = true
+                                            try {
+                                                onSwitchWorkspace(defaultAndroidRoot, null)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                statusBanner = false to (e.message ?: "打开默认目录失败")
+                                            } finally {
+                                                actionBusy = false
+                                            }
                                         }
-                                    }
-                                },
-                                enabled = !actionBusy,
-                                modifier = Modifier.weight(1f),
-                                shape = KiyoriUiShapes.control,
-                            ) {
-                                Text("查看默认目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    enabled = !actionBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Text("查看默认目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                        }
-                        if (onOpenWorkspace != null) {
-                            OutlinedButton(
-                                onClick = onOpenWorkspace,
-                                enabled = !actionBusy,
-                                modifier = Modifier.weight(1f),
-                                shape = KiyoriUiShapes.control,
-                            ) {
-                                Text("选择其他目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (onOpenWorkspace != null) {
+                                OutlinedButton(
+                                    onClick = onOpenWorkspace,
+                                    enabled = !actionBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Text("选择其他目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
                 }
                 val touched = current?.auditTouchedPaths.orEmpty()
                 if (touched.isNotEmpty()) {
-                    WorkspaceSectionCard {
-                        Text(
-                            text = stringResource(R.string.changes_audit_touched_section),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        touched.forEach { path ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(KiyoriUiShapes.extraSmall)
-                                    .clickable { clipboard.setText(AnnotatedString(path)) }
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Description,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = path,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    imageVector = Icons.Outlined.ContentCopy,
-                                    contentDescription = stringResource(R.string.copy),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp),
-                                )
+                    item(key = "changes_audit_touched_header") {
+                        WorkspaceSectionCard {
+                            Text(
+                                text = stringResource(R.string.changes_audit_touched_section),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            touched.forEach { path ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(KiyoriUiShapes.extraSmall)
+                                        .clickable { clipboard.setText(AnnotatedString(path)) }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = path,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Outlined.ContentCopy,
+                                        contentDescription = stringResource(R.string.copy),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             } else {
-                val orderedFiles = remember(current.files, fileFilterQuery, kindFilter, sortField, sortDescending) {
-                    val q = fileFilterQuery.trim()
-                    val byKind = if (kindFilter == null) current.files else current.files.filter { it.kind == kindFilter }
-                    val filtered = if (q.isEmpty()) byKind else byKind.filter {
-                        it.relativePath.contains(q, ignoreCase = true)
-                    }
-                    val sorted = when (sortField) {
-                        ChangesSortField.PATH -> filtered.sortedBy { it.relativePath.lowercase() }
-                        ChangesSortField.DELTA -> filtered.sortedWith(
-                            compareByDescending<ChangedFileItem> { it.addedLines + it.deletedLines }
-                                .thenBy { it.relativePath.lowercase() }
-                        )
-                        ChangesSortField.KIND -> filtered.sortedWith(
-                            compareBy<ChangedFileItem> { it.kind.ordinal }
-                                .thenBy { it.relativePath.lowercase() }
-                        )
-                    }
-                    if (sortDescending) sorted.asReversed() else sorted
+                item(key = "changes_files_controls") {
+                    ChangedFilesControlsCard(
+                        snapshot = current,
+                        hasDisplayedFiles = orderedFiles.isNotEmpty(),
+                        filterQuery = fileFilterQuery,
+                        onFilterQueryChange = { fileFilterQuery = it },
+                        kindFilter = kindFilter,
+                        onKindFilterChange = { kindFilter = it },
+                        sortField = sortField,
+                        onSortFieldChange = { sortField = it },
+                        sortDescending = sortDescending,
+                        onToggleSortOrder = { sortDescending = !sortDescending },
+                    )
                 }
-                ChangedFilesListCard(
-                    snapshot = current,
-                    displayedFiles = orderedFiles,
-                    filterQuery = fileFilterQuery,
-                    onFilterQueryChange = { fileFilterQuery = it },
-                    kindFilter = kindFilter,
-                    onKindFilterChange = { kindFilter = it },
-                    sortField = sortField,
-                    onSortFieldChange = { sortField = it },
-                    sortDescending = sortDescending,
-                    onToggleSortOrder = { sortDescending = !sortDescending },
-                    busy = actionBusy,
-                    onInspectDiff = { file -> inspectingFile = file to false },
-                    onEditFile = { file -> inspectingFile = file to true },
-                    onRequestRevert = { file -> revertTargetFile = file },
-                )
+                items(
+                    items = orderedFiles,
+                    key = { file -> "${file.kind.name}:${file.relativePath}" },
+                ) { file ->
+                    ChangedFileRow(
+                        file = file,
+                        busy = actionBusy,
+                        onInspectDiff = { inspectingFile = file to false },
+                        onEditFile = { inspectingFile = file to true },
+                        onRevert = { revertTargetFile = file },
+                    )
+                }
             }
-        },
-    )
+        }
+        KiyoriLazyListScrollHandle(
+            listState = listState,
+            modifier = Modifier.align(Alignment.CenterEnd),
+        )
+    }
 
     // 全屏 Diff 审阅 + 内置 CodeEditor 人工编辑
     inspectingFile?.let { (file, initialEditMode) ->
@@ -876,9 +909,9 @@ private enum class ChangesSortField(val labelRes: Int) {
 }
 
 @Composable
-private fun ChangedFilesListCard(
+private fun ChangedFilesControlsCard(
     snapshot: WorkspaceChangesSnapshot,
-    displayedFiles: List<ChangedFileItem>,
+    hasDisplayedFiles: Boolean,
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
     kindFilter: ChangedFileKind?,
@@ -887,10 +920,6 @@ private fun ChangedFilesListCard(
     onSortFieldChange: (ChangesSortField) -> Unit,
     sortDescending: Boolean,
     onToggleSortOrder: () -> Unit,
-    busy: Boolean,
-    onInspectDiff: (ChangedFileItem) -> Unit,
-    onEditFile: (ChangedFileItem) -> Unit,
-    onRequestRevert: (ChangedFileItem) -> Unit,
 ) {
     val green = KiyoriSemanticTone.GREEN.resolveColors().icon
     val red = KiyoriSemanticTone.RED.resolveColors().icon
@@ -1036,19 +1065,10 @@ private fun ChangedFilesListCard(
                 ),
                 icon = Icons.Outlined.Difference,
             )
-        } else if (displayedFiles.isEmpty()) {
-            ResetResults { onFilterQueryChange("") }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                displayedFiles.forEach { file ->
-                    ChangedFileRow(
-                        file = file,
-                        busy = busy,
-                        onInspectDiff = { onInspectDiff(file) },
-                        onEditFile = { onEditFile(file) },
-                        onRevert = { onRequestRevert(file) },
-                    )
-                }
+        } else if (!hasDisplayedFiles) {
+            ResetResults {
+                onFilterQueryChange("")
+                onKindFilterChange(null)
             }
         }
     }
@@ -1080,7 +1100,8 @@ private fun ChangedFileRow(
             .clip(KiyoriUiShapes.control)
             .clickable(enabled = !busy, onClick = onInspectDiff),
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Row(
             modifier = Modifier

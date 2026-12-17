@@ -376,11 +376,20 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
                 } else {
                     PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_CN
                 }
+            val lightweightWorker = hookMetadata["subagentLightweightWorker"] == true
             prompt = prompt
                 .replace("TOOL_USAGE_GUIDELINES_SECTION", "")
                 .replace("PACKAGE_SYSTEM_GUIDELINES_SECTION", if (packageSystemVisible) packageGuidelines else "")
-                .replace("AVAILABLE_TOOLS_SECTION", if (useEnglish) SystemToolPrompts.memoryTools.categoryFooter
-                    else SystemToolPrompts.memoryToolsCn.categoryFooter)
+                .replace(
+                    "AVAILABLE_TOOLS_SECTION",
+                    if (lightweightWorker) {
+                        ""
+                    } else if (useEnglish) {
+                        SystemToolPrompts.memoryTools.categoryFooter
+                    } else {
+                        SystemToolPrompts.memoryToolsCn.categoryFooter
+                    }
+                )
         } else {
             prompt = prompt
                 .replace("TOOL_USAGE_GUIDELINES_SECTION", if (useEnglish) TOOL_USAGE_GUIDELINES_EN else TOOL_USAGE_GUIDELINES_CN)
@@ -547,6 +556,15 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
             )
         )
 
+    val lightweightWorker = beforeContext.metadata["subagentLightweightWorker"] == true
+    val effectiveCustomTemplate = if (lightweightWorker) "" else customSystemPromptTemplate
+    val effectiveIntroPrompt = if (lightweightWorker) "" else customIntroPrompt
+    val effectiveToolVisibility =
+        if (lightweightWorker) {
+            toolVisibility + mapOf("use_package" to false)
+        } else {
+            toolVisibility
+        }
     val basePrompt =
         beforeContext.systemPrompt ?: getSystemPrompt(
             context = context,
@@ -556,7 +574,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
             workspaceEnv = workspaceEnv,
             safBookmarkNames = safBookmarkNames,
             useEnglish = useEnglish,
-            customSystemPromptTemplate = customSystemPromptTemplate,
+            customSystemPromptTemplate = effectiveCustomTemplate,
             enableTools = enableTools,
             hasImageRecognition = hasImageRecognition,
             chatModelHasDirectImage = chatModelHasDirectImage,
@@ -566,15 +584,15 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
             chatModelHasDirectVideo = chatModelHasDirectVideo,
             useToolCallApi = useToolCallApi,
             toolExposureMode = toolExposureMode,
-            toolVisibility = toolVisibility,
+            toolVisibility = effectiveToolVisibility,
             allowedPackageNames = allowedPackageNames,
             allowedSkillNames = allowedSkillNames,
             allowedMcpServerNames = allowedMcpServerNames,
-            hookMetadata = hookMetadata,
+            hookMetadata = hookMetadata + if (lightweightWorker) mapOf("subagentLightweightWorker" to true) else emptyMap(),
             dispatchToolPromptComposeHooks = dispatchToolPromptComposeHooks
         )
 
-    var composedPrompt = applyCustomPrompts(basePrompt, customIntroPrompt)
+    var composedPrompt = applyCustomPrompts(basePrompt, effectiveIntroPrompt)
     if (enableGroupOrchestrationHint) {
       val safeRoleName = groupOrchestrationRoleName.ifBlank { if (useEnglish) "assistant" else "助手" }
       composedPrompt += buildGroupOrchestrationHint(

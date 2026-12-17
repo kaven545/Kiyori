@@ -949,10 +949,10 @@ fun AgentChatInputSection(
                     )
                     val modelChipBorder by animateColorAsState(
                         targetValue =
-                            if (showModelSelectorPopup.value) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            when {
+                                showModelSelectorPopup.value -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                enableThinkingMode -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                             },
                         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "agentModelChipBorder",
@@ -970,14 +970,14 @@ fun AgentChatInputSection(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            val thinkingModeDesc = stringResource(R.string.thinking_type_mode)
                             Surface(
                                 shape = KiyoriUiShapes.pill,
                                 color = modelChipBg,
                                 modifier =
                                     Modifier
-                                        .widthIn(min = 0.dp, max = 210.dp)
+                                        .widthIn(min = 0.dp)
                                         .heightIn(min = 36.dp)
                                         .border(
                                             width = 0.75.dp,
@@ -991,12 +991,27 @@ fun AgentChatInputSection(
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
+                                    // 内联思考状态位：关闭时呈现 6dp 主题色圆点，开启思考时平滑切换为 14dp 星芒图标，零额外横向占位。
+                                    AnimatedContent(
+                                        targetState = enableThinkingMode,
+                                        label = "agentModelThinkingIndicator",
+                                    ) { thinking ->
+                                        if (thinking) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AutoAwesome,
+                                                contentDescription = thinkingModeDesc,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
+                                        }
+                                    }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = modelLabel,
@@ -1010,7 +1025,7 @@ fun AgentChatInputSection(
                                             },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 148.dp),
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
@@ -1024,30 +1039,6 @@ fun AgentChatInputSection(
                                             },
                                         modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = modelChevronRotation },
                                     )
-                                }
-                            }
-
-                            if (enableThinkingMode) {
-                                Surface(
-                                    shape = KiyoriUiShapes.pill,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                                    modifier =
-                                        Modifier
-                                            .heightIn(min = 32.dp)
-                                            .clip(KiyoriUiShapes.pill)
-                                            .clickable(onClick = onModelSelectorClick),
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Psychology,
-                                            contentDescription = stringResource(R.string.thinking_type_mode),
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
                                 }
                             }
                         }

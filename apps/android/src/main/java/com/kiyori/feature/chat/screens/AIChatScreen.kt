@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -929,16 +931,18 @@ private fun AIChatScreenContent(
         }
     }
     val latestOnGestureConsumed by rememberUpdatedState(onGestureConsumed)
-    SideEffect {
-        // The terminal overlay replaces chat content, so stale chat-content ownership must not
-        // disable the Shell pager. Setup/settings keep vertical scrolling locally while a
-        // horizontal drag remains the product-level route back to Software Home.
-        latestOnGestureConsumed(
-            resolveAiChatExternalGestureBlocked(
-                chatScreenGestureConsumed = chatScreenGestureConsumed,
-                showAiComputer = showAiComputer,
-            )
+    val externalGestureBlocked =
+        resolveAiChatExternalGestureBlocked(
+            chatScreenGestureConsumed = chatScreenGestureConsumed,
+            showChatHistorySelector = showChatHistorySelector,
+            showAiComputer = showAiComputer,
+            showConversationDetails = showConversationDetails,
+            showWebView = showWebView,
         )
+    LaunchedEffect(externalGestureBlocked) {
+        // 当左抽屉、内置终端、工作区或五页签对话详情任一覆盖层展开时，锁定外层软件首页 Pager，
+        // 避免面板内的横向滑动或返回手势误退回软件首页。
+        latestOnGestureConsumed(externalGestureBlocked)
     }
     DisposableEffect(Unit) {
         onDispose { latestOnGestureConsumed(false) }
@@ -1475,6 +1479,21 @@ private fun AIChatScreenContent(
                                 ) {
                                     actualViewModel.showChatHistorySelector(false)
                                 }
+                                .pointerInput(Unit) {
+                                    var totalDragX = 0f
+                                    val dismissThresholdPx = with(density) { 48.dp.toPx() }
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { totalDragX = 0f },
+                                        onDragCancel = { totalDragX = 0f },
+                                        onDragEnd = { totalDragX = 0f },
+                                    ) { _, dragAmount ->
+                                        totalDragX += dragAmount
+                                        if (totalDragX <= -dismissThresholdPx) {
+                                            totalDragX = 0f
+                                            actualViewModel.showChatHistorySelector(false)
+                                        }
+                                    }
+                                }
                         )
                     }
 
@@ -1919,8 +1938,16 @@ internal data class AiChatImePolicy(
 
 internal fun resolveAiChatExternalGestureBlocked(
     chatScreenGestureConsumed: Boolean,
-    showAiComputer: Boolean,
-): Boolean = chatScreenGestureConsumed && !showAiComputer
+    showChatHistorySelector: Boolean = false,
+    showAiComputer: Boolean = false,
+    showConversationDetails: Boolean = false,
+    showWebView: Boolean = false,
+): Boolean =
+    chatScreenGestureConsumed ||
+        showChatHistorySelector ||
+        showAiComputer ||
+        showConversationDetails ||
+        showWebView
 
 internal fun resolveAiChatImePolicy(
     shouldUseChatLocalImeHandling: Boolean,

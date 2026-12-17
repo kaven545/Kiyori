@@ -621,9 +621,19 @@ class EnhancedAIService private constructor(
             providerModel = usage.providerModel.takeIf { it.isNotBlank() },
         )
         if (!chatId.isNullOrBlank()) {
+            val cacheWriteTokens = if (usage.cacheWriteTokensReported) usage.cacheWriteTokens.coerceAtLeast(0L) else 0L
+            val uncachedTokens = usage.uncachedInputTokens.coerceAtLeast(0L)
             val stop = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
                 .getInstance(this@EnhancedAIService.context)
-                .recordSubagentModelStep(chatId, ctxTokens, outTokens, hasMoreToolSteps = false)
+                .recordSubagentModelStep(
+                    chatId = chatId,
+                    stepInputTokens = ctxTokens,
+                    stepOutputTokens = outTokens,
+                    hasMoreToolSteps = false,
+                    stepCacheReadTokens = cachedTokens,
+                    stepCacheWriteTokens = cacheWriteTokens,
+                    stepUncachedInputTokens = uncachedTokens,
+                )
             if (stop != null) {
                 persistPendingTurnStepAsync(chatId, execContext,
                     com.kiyori.data.agent.ConversationTurnStepEntity.STEP_TYPE_ERROR, errorMessage = stop.stopReason)
@@ -1394,7 +1404,13 @@ class EnhancedAIService private constructor(
                                 subtaskMaxToolCalls?.let { maximum ->
                                     maxOf(MAX_PROVIDER_HOPS_PER_TURN, maximum + 2)
                                 } ?: if (!isSubTask && functionType == FunctionType.CHAT) {
-                                    apiPreferences.chatRequestLimitFlow.first()
+                                    val baseLimit = apiPreferences.chatRequestLimitFlow.first()
+                                    val subagentLimit = chatId?.takeIf { it.isNotBlank() }?.let { cid ->
+                                        com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+                                            .getInstance(this@EnhancedAIService.context)
+                                            .getSubagentMaxModelTurns(cid)
+                                    }
+                                    if (subagentLimit != null) minOf(baseLimit, subagentLimit) else baseLimit
                                 } else MAX_PROVIDER_HOPS_PER_TURN
                         ),
                     triggerPreview = ConversationAuditRedactor.redactText(message).value.trim().replace(Regex("\\s+"), " ").take(80).takeIf { it.isNotEmpty() },
@@ -2917,11 +2933,29 @@ class EnhancedAIService private constructor(
         context.conversationHistory.addAll(normalizedChatHistory)
 
         // Get current conversation history is now just the normalized context history
-        val step = context.turnBudget.nextStep(
+        val baseStep = context.turnBudget.nextStep(
             interactive = !isSubTask && functionType == FunctionType.CHAT,
             tools = toolInvocations.map { it.tool },
             results = results,
         )
+        val subagentFinalizeReason =
+            if (!isSubTask && functionType == FunctionType.CHAT && !baseStep.answerOnly && !chatId.isNullOrBlank()) {
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+                    .getInstance(this@EnhancedAIService.context)
+                    .checkSubagentSoftFinalization(chatId)
+            } else {
+                null
+            }
+        val step = if (subagentFinalizeReason != null) {
+            ConversationStep(
+                answerOnly = true,
+                guidance = "Subagent turn budget ($subagentFinalizeReason) reached. Tools are now closed. " +
+                    "Synthesize all verified findings from the completed tool results into a clear, structured final answer " +
+                    "or checkpoint summary in the user's language without emitting any tool calls or XML.",
+            )
+        } else {
+            baseStep
+        }
         val currentChatHistory = step.project(context.conversationHistory)
 
         startAssistantResponseRound(context)

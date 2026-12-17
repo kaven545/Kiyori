@@ -178,7 +178,10 @@ object NativeSubagentPlugin : OperitPlugin {
         override val id: String = "native.subagent.system_prompt"
 
         override fun onEvent(context: PromptHookContext): PromptHookMutation? {
-            if (context.stage != "after_compose_system_prompt" || !usesChatPrompt(context)) return null
+            if (!usesChatPrompt(context)) return null
+            val isBefore = context.stage == "before_compose_system_prompt"
+            val isAfter = context.stage == "after_compose_system_prompt"
+            if (!isBefore && !isAfter) return null
             val chatId = context.chatId?.takeIf { it.isNotBlank() } ?: return null
             val ctx = appContext ?: return null
             val (selfRecord, selfChat) = runCatching {
@@ -188,6 +191,26 @@ object NativeSubagentPlugin : OperitPlugin {
                     session to session?.let { repo.getChat(chatId) }
                 }
             }.getOrNull() ?: (null to null)
+
+            if (isBefore) {
+                val profile = selfRecord?.effectivePermissionProfile ?: return null
+                return when (profile) {
+                    SubagentPermissionProfile.NO_TOOLS ->
+                        // 纯推理子智能体跳过全量工具、工作区与角色卡人设装配，将基线系统提示词体积压降 80%+。
+                        PromptHookMutation(
+                            systemPrompt = "",
+                            metadata = mapOf("subagentLightweightWorker" to true),
+                        )
+                    SubagentPermissionProfile.READ_ONLY,
+                    SubagentPermissionProfile.WORKSPACE_WRITE ->
+                        // 只读与工作区协作子智能体跳过角色扮演人设与不可用包目录，仅保留必要工具与工作区规则。
+                        PromptHookMutation(
+                            metadata = mapOf("subagentLightweightWorker" to true),
+                        )
+                    SubagentPermissionProfile.FULL -> null
+                }
+            }
+
             val modeEnabled = isSubagentModeEnabledSync(ctx, chatId)
             if (!modeEnabled && selfRecord == null) return null
 
@@ -204,17 +227,13 @@ object NativeSubagentPlugin : OperitPlugin {
 
             val sections = mutableListOf<String>()
             if (selfRecord != null) {
+                val isLinuxWorkspace = WorkspaceEnvironment.isLinux(selfChat?.workspaceEnv) &&
+                    !selfChat?.workspace.isNullOrBlank()
                 sections += buildSubagentIdentityPrompt(
-                    taskLabel = selfRecord.taskLabel,
                     profile = selfRecord.effectivePermissionProfile,
                     canSpawnMore = canSpawnMore && selfRecord.effectivePermissionProfile != SubagentPermissionProfile.NO_TOOLS,
                     useEnglish = useEnglish,
-                    workspacePath = selfChat?.workspace,
-                    workspaceEnv = selfChat?.workspaceEnv,
-                    subagentId = selfRecord.childChatId,
-                    parentChatId = selfRecord.parentChatId,
-                    depth = selfRecord.depth,
-                    modeWire = selfRecord.mode,
+                    isLinuxWorkspace = isLinuxWorkspace,
                 )
             }
             if (canSpawnMore && selfRecord?.effectivePermissionProfile != SubagentPermissionProfile.NO_TOOLS) {
@@ -345,8 +364,14 @@ object NativeSubagentPlugin : OperitPlugin {
         }
     }
 
+    /**
+     * 严格字节级静态的子智能体系统身份模板：
+     * - 不包含任何 per-subagent 动态字段（subagent_id / parent_chat_id / taskLabel / workspacePath），
+     *   保证并发派发的同档位子智能体 100% 共享远端 Prompt Cache 前缀；
+     * - 动态任务元数据由 [buildSubagentContextHeader] 注入首条用户消息头部。
+     */
     internal fun buildSubagentIdentityPrompt(
-        taskLabel: String,
+        taskLabel: String = "",
         profile: SubagentPermissionProfile,
         canSpawnMore: Boolean,
         useEnglish: Boolean,
@@ -356,39 +381,43 @@ object NativeSubagentPlugin : OperitPlugin {
         parentChatId: String? = null,
         depth: Int? = null,
         modeWire: String? = null,
+        isLinuxWorkspace: Boolean = WorkspaceEnvironment.isLinux(workspaceEnv) && !workspacePath.isNullOrBlank(),
     ): String {
-        val isLinuxWorkspace = WorkspaceEnvironment.isLinux(workspaceEnv) && !workspacePath.isNullOrBlank()
-        val metaParts = buildList {
-            subagentId?.takeIf { it.isNotBlank() }?.let { add("subagent_id=$it") }
-            parentChatId?.takeIf { it.isNotBlank() }?.let { add("parent_chat_id=$it") }
-            depth?.let { add("depth=$it") }
-            modeWire?.takeIf { it.isNotBlank() }?.let { add("mode=$it") }
-            add("profile=${profile.wire}")
-            if (profile == SubagentPermissionProfile.WORKSPACE_WRITE || profile == SubagentPermissionProfile.FULL) {
-                workspacePath?.takeIf { it.isNotBlank() }?.let { add("workspace=$it") }
-            }
-        }
+        @Suppress("UNUSED_EXPRESSION")
+        taskLabel
+        @Suppress("UNUSED_EXPRESSION")
+        subagentId
+        @Suppress("UNUSED_EXPRESSION")
+        parentChatId
+        @Suppress("UNUSED_EXPRESSION")
+        depth
+        @Suppress("UNUSED_EXPRESSION")
+        modeWire
         return if (useEnglish) {
             buildString {
                 appendLine("[Subagent Execution Role]")
-                appendLine("Metadata: ${metaParts.joinToString(" | ")}")
-                appendLine("You are a dedicated subagent spawned for the scoped task: \"$taskLabel\".")
-                appendLine("Stay focused on this task and return a clear, evidence-based, concise final result for the parent agent.")
+                appendLine("You are a dedicated subagent spawned by the parent conversation to complete the scoped task described in [Subagent Context].")
+                appendLine("Stay tightly focused on the assigned scope and return a clear, evidence-based, concise final result for the parent agent.")
                 when (profile) {
                     SubagentPermissionProfile.NO_TOOLS -> {
                         appendLine("PERMISSION PROFILE (no_tools): Pure-reasoning mode — ALL tools are disabled. Solve and verify purely by reasoning.")
                         appendLine("STRICT NO-TOOL RULE: Do NOT emit any tool-call XML, <invoke>, <tool_...>, or simulated tool output tags, even if earlier system instructions mention tool formats.")
                     }
-                    SubagentPermissionProfile.READ_ONLY ->
+                    SubagentPermissionProfile.READ_ONLY -> {
                         appendLine("PERMISSION PROFILE (read_only): You are restricted to read-only inspection and analysis tools; do not attempt to modify files or execute destructive commands.")
+                        appendLine("EFFICIENCY RULE: Batch independent read-only tool calls in the SAME turn (prefer parallel calls and targeted find_files / grep_code / grep_context over step-by-step directory listing). Stop exploring as soon as you have verified facts and deliver your final answer.")
+                    }
                     SubagentPermissionProfile.WORKSPACE_WRITE -> {
-                        appendLine("PERMISSION PROFILE (workspace_write): Use absolute paths to edit files in the bound workspace. Shell commands and device automation are unavailable.")
+                        appendLine("PERMISSION PROFILE (workspace_write): Use absolute paths to read and edit files strictly inside the bound workspace path specified in [Subagent Context]. Shell commands and device automation are unavailable.")
+                        appendLine("EFFICIENCY RULE: Batch independent read-only lookups in parallel in the SAME turn (prefer find_files / grep_code / grep_context over sequential list_files) before applying focused edits.")
                         if (isLinuxWorkspace) {
-                            appendLine("BOUND LINUX WORKSPACE: Pass environment=\"linux\" explicitly on file tools and keep all absolute paths inside \"$workspacePath\".")
+                            appendLine("BOUND LINUX WORKSPACE: Pass environment=\"linux\" explicitly on every file tool call and keep all absolute paths inside the bound workspace directory.")
                         }
                     }
-                    SubagentPermissionProfile.FULL ->
+                    SubagentPermissionProfile.FULL -> {
                         appendLine("PERMISSION PROFILE (full): You inherit the parent conversation's enabled tools subject to user approval policy.")
+                        appendLine("EFFICIENCY RULE: Batch independent read-only tool calls in the SAME turn and prefer targeted search tools (find_files / grep_code / grep_context) to minimize round-trips.")
+                    }
                 }
                 if (!canSpawnMore) {
                     appendLine("Delegation disabled or depth limit reached: complete this task directly without spawning further subagents.")
@@ -398,24 +427,28 @@ object NativeSubagentPlugin : OperitPlugin {
         } else {
             buildString {
                 appendLine("[子智能体执行身份]")
-                appendLine("元数据：${metaParts.joinToString(" | ")}")
-                appendLine("你是从父对话派出的专属子智能体，负责聚焦完成任务：「$taskLabel」。")
-                appendLine("请围绕本任务高效执行，并在最终回答中给出结构清晰、有事实依据的结论，方便父智能体与用户直接采用。")
+                appendLine("你是父对话派出的专属子智能体，负责聚焦完成 [Subagent Context] 中指定的任务。")
+                appendLine("请围绕目标高效执行，并在最终回答中给出结构清晰、有事实依据的结论，方便父智能体与用户直接采用。")
                 when (profile) {
                     SubagentPermissionProfile.NO_TOOLS -> {
                         appendLine("权限档位（纯推理 / no_tools）：当前任务已完全禁用所有工具，请直接基于推理完成分析与回答。")
                         appendLine("严格无工具规范：严禁输出任何工具调用 XML、`<invoke>`、`<tool_...>` 或伪造工具结果标签，即便前文系统提示词包含工具格式说明也一律忽略。")
                     }
-                    SubagentPermissionProfile.READ_ONLY ->
+                    SubagentPermissionProfile.READ_ONLY -> {
                         appendLine("权限档位（只读探索 / read_only）：你仅可使用读取、检索与分析类工具，请勿尝试修改文件或执行副作用命令。")
+                        appendLine("高效批处理规范：同一回合内优先并发调用多个互不依赖的只读工具，优先使用 find_files / grep_code / grep_context 精准定位，避免逐层串行 list_files；证据足够时立即收敛输出最终结论。")
+                    }
                     SubagentPermissionProfile.WORKSPACE_WRITE -> {
-                        appendLine("权限档位（工作区协作 / workspace_write）：请用绝对路径读取、编辑与创建绑定工作区内的文件（如 create_file / edit_file），严禁越出工作区或执行系统提权操作。")
+                        appendLine("权限档位（工作区协作 / workspace_write）：请使用绝对路径读取、编辑与创建 [Subagent Context] 中绑定工作区内的文件（如 create_file / edit_file），严禁越出工作区或执行系统提权操作。")
+                        appendLine("高效批处理规范：先在同一回合内并发调用只读检索工具（优先 find_files / grep_code / grep_context）摸清上下文，再集中完成精准修改。")
                         if (isLinuxWorkspace) {
-                            appendLine("Linux 工作区环境约束：调用文件工具时必须显式传入 environment=\"linux\"，且所有绝对路径均须位于「$workspacePath」目录内。")
+                            appendLine("Linux 工作区环境约束：调用文件工具时必须显式传入 environment=\"linux\"，且所有绝对路径均须位于绑定工作区目录内。")
                         }
                     }
-                    SubagentPermissionProfile.FULL ->
+                    SubagentPermissionProfile.FULL -> {
                         appendLine("权限档位（继承完全权限 / full）：继承主对话当前启用的工具能力，并受用户审批策略约束。")
+                        appendLine("高效批处理规范：同一回合内优先并发调用多个互不依赖的只读工具，优先使用 find_files / grep_code / grep_context 减少无效轮次。")
+                    }
                 }
                 if (!canSpawnMore) {
                     appendLine("当前未开启向下委派或已达深度上限：请直接独立完成本任务，不要尝试派生下级子智能体。")
@@ -423,5 +456,42 @@ object NativeSubagentPlugin : OperitPlugin {
                 appendLine("能力缺口即刻回报原则：若所需工具不在当前工具列表中，或遭遇权限/工作区沙箱拒绝，严禁尝试变通绕过（如用建目录替代建文件），请立即停止并如实向父对话回报缺失的能力。")
             }.trimEnd()
         }
+    }
+
+    /**
+     * 构造注入子智能体首条 User 消息头部的轻量动态元数据块（保护 System Prompt 前缀缓存不被动态 ID 击穿）。
+     */
+    internal fun buildSubagentContextHeader(
+        subagentId: String,
+        parentChatId: String,
+        depth: Int,
+        modeWire: String,
+        profile: SubagentPermissionProfile,
+        taskLabel: String,
+        workspacePath: String? = null,
+        workspaceEnv: String? = null,
+    ): String {
+        val isLinux = WorkspaceEnvironment.isLinux(workspaceEnv) && !workspacePath.isNullOrBlank()
+        val metaParts = buildList {
+            add("subagent_id=$subagentId")
+            add("parent_chat_id=$parentChatId")
+            add("depth=$depth")
+            add("mode=$modeWire")
+            add("profile=${profile.wire}")
+            if (profile == SubagentPermissionProfile.WORKSPACE_WRITE || profile == SubagentPermissionProfile.FULL) {
+                workspacePath?.takeIf { it.isNotBlank() }?.let { path ->
+                    add("workspace=$path")
+                    add("environment=${if (isLinux) "linux" else "android"}")
+                }
+            }
+        }
+        return buildString {
+            appendLine("[Subagent Context]")
+            appendLine("Metadata: ${metaParts.joinToString(" | ")}")
+            appendLine("Task: $taskLabel")
+            if (profile == SubagentPermissionProfile.WORKSPACE_WRITE && isLinux && !workspacePath.isNullOrBlank()) {
+                appendLine("Linux Workspace Rule: Always pass environment=\"linux\" on file tools and keep all absolute paths inside \"$workspacePath\".")
+            }
+        }.trimEnd()
     }
 }

@@ -762,6 +762,88 @@ private fun contextUsageColor(ratio: Double?): Color = when {
     else -> KiyoriSemanticTone.BLUE.resolveColors().icon
 }
 
+internal data class ChatStatsUsageView(
+    val inputTokens: Long?,
+    val outputTokens: Long?,
+    val totalTokens: Long?,
+    val reasoningTokens: Long?,
+    val cacheReadTokens: Long?,
+    val cacheWriteTokens: Long?,
+    val uncachedInputTokens: Long?,
+    val cacheDenominatorTokens: Long?,
+    val cacheHitRate: Double?,
+    val requestCount: Int,
+)
+
+internal fun resolveChatStatsUsageView(
+    recent: Boolean,
+    cumulativeUsage: ProviderUsageAggregate,
+    speed: GenerationSpeed?,
+): ChatStatsUsageView {
+    if (!recent) {
+        val hasUsage = cumulativeUsage.providerUsageRequestCount > 0
+        val hasCache = cumulativeUsage.providerCacheMetricRequestCount > 0
+        val hasReasoning =
+            cumulativeUsage.providerReasoningMetricRequestCount > 0 || cumulativeUsage.providerReasoningTokens > 0L
+        val hasCacheWrite =
+            cumulativeUsage.providerCacheWriteMetricRequestCount > 0 || cumulativeUsage.providerCacheWriteTokens > 0L
+        return ChatStatsUsageView(
+            inputTokens = cumulativeUsage.providerTotalInputTokens.takeIf { hasUsage },
+            outputTokens = cumulativeUsage.providerOutputTokens.takeIf { hasUsage },
+            totalTokens = cumulativeUsage.providerTotalTokens.takeIf { hasUsage },
+            reasoningTokens = cumulativeUsage.providerReasoningTokens.takeIf { hasReasoning },
+            cacheReadTokens = cumulativeUsage.providerCacheReadTokens.takeIf { hasCache },
+            cacheWriteTokens = cumulativeUsage.providerCacheWriteTokens.takeIf { hasCacheWrite },
+            uncachedInputTokens = cumulativeUsage.providerUncachedInputTokens.takeIf { hasUsage },
+            cacheDenominatorTokens = cumulativeUsage.providerCacheMetricPromptTokens.takeIf { hasCache },
+            cacheHitRate = cumulativeUsage.cacheHitRate,
+            requestCount = cumulativeUsage.requestCount,
+        )
+    }
+    val recentAgg = speed?.providerUsage
+    val hasUsage = (recentAgg?.providerUsageRequestCount ?: 0) > 0
+    val hasCache = (recentAgg?.providerCacheMetricRequestCount ?: 0) > 0
+    val input = speed?.inputTokens ?: recentAgg?.providerTotalInputTokens?.takeIf { hasUsage }
+    val output = speed?.outputTokens ?: recentAgg?.providerOutputTokens?.takeIf { hasUsage }
+    val total = when {
+        input != null && output != null -> input + output
+        hasUsage && recentAgg != null -> recentAgg.providerTotalTokens
+        else -> null
+    }
+    val reasoning = speed?.reasoningTokens ?: recentAgg?.providerReasoningTokens?.takeIf {
+        recentAgg.providerReasoningMetricRequestCount > 0 || recentAgg.providerReasoningTokens > 0L
+    }
+    val cacheWrite = speed?.cacheWriteTokens ?: recentAgg?.providerCacheWriteTokens?.takeIf {
+        recentAgg.providerCacheWriteMetricRequestCount > 0 || recentAgg.providerCacheWriteTokens > 0L
+    }
+    val cacheRead = recentAgg?.providerCacheReadTokens?.takeIf { hasCache }
+    val cacheDenom = recentAgg?.providerCacheMetricPromptTokens?.takeIf { hasCache }
+    val uncached = recentAgg?.providerUncachedInputTokens?.takeIf { hasUsage }
+        ?: if (input != null && cacheRead != null) {
+            (input - cacheRead - (cacheWrite ?: 0L)).coerceAtLeast(0L)
+        } else {
+            null
+        }
+    val hitRate = recentAgg?.cacheHitRate
+        ?: if (cacheRead != null && cacheDenom != null && cacheDenom > 0L && cacheRead <= cacheDenom) {
+            cacheRead.toDouble() / cacheDenom.toDouble()
+        } else {
+            null
+        }
+    return ChatStatsUsageView(
+        inputTokens = input,
+        outputTokens = output,
+        totalTokens = total,
+        reasoningTokens = reasoning,
+        cacheReadTokens = cacheRead,
+        cacheWriteTokens = cacheWrite,
+        uncachedInputTokens = uncached,
+        cacheDenominatorTokens = cacheDenom,
+        cacheHitRate = hitRate,
+        requestCount = recentAgg?.requestCount ?: if (speed != null) 1 else 0,
+    )
+}
+
 @Composable
 private fun ChatStatisticsSheet(
     chatId: String?,
@@ -783,6 +865,7 @@ private fun ChatStatisticsSheet(
     val unavailable = stringResource(R.string.chat_stats_unavailable)
     val title = stringResource(R.string.chat_stats_title)
     var recent by rememberSaveable { mutableStateOf(false) }
+    var usageDetailsExpanded by rememberSaveable(chatId) { mutableStateOf(false) }
     var breakdown by remember(chatId) { mutableStateOf<ConversationTokenBreakdown?>(null) }
     var breakdownLoading by remember(chatId) { mutableStateOf(true) }
     var expandedGroupIds by remember(chatId) { mutableStateOf(emptySet<String>()) }
@@ -819,7 +902,9 @@ private fun ChatStatisticsSheet(
         breakdownLoading = false
     }
 
-    val usage = if (recent) speed?.providerUsage ?: ProviderUsageAggregate() else cumulativeUsage
+    val usageView = remember(recent, cumulativeUsage, speed) {
+        resolveChatStatsUsageView(recent = recent, cumulativeUsage = cumulativeUsage, speed = speed)
+    }
     val scopeLabel = stringResource(if (recent) R.string.chat_stats_recent else R.string.chat_stats_cumulative)
 
     // 统一上下文窗口基数：优先采用模型窗口上限，其次本地估算总和
@@ -883,28 +968,29 @@ private fun ChatStatisticsSheet(
             else -> R.string.chat_stats_speed_reported
         },
     )
-    fun tokens(value: Long, reported: Boolean) = if (reported) numberFormat.format(value) else unavailable
     fun reportedTokens(value: Long?) = value?.let(numberFormat::format) ?: unavailable
-    val hasUsage = usage.providerUsageRequestCount > 0
-    val hasCache = usage.providerCacheMetricRequestCount > 0
 
     val usageRows = listOf(
-        stringResource(R.string.chat_stats_input_label) to if (recent) reportedTokens(speed?.inputTokens) else tokens(usage.providerTotalInputTokens, hasUsage),
-        stringResource(R.string.chat_stats_output_label) to if (recent) reportedTokens(speed?.outputTokens) else tokens(usage.providerOutputTokens, hasUsage),
-        stringResource(R.string.chat_stats_total_label) to tokens(usage.providerTotalTokens, hasUsage),
-        stringResource(R.string.chat_stats_reasoning_label) to if (recent) reportedTokens(speed?.reasoningTokens)
-        else tokens(usage.providerReasoningTokens, usage.providerReasoningMetricRequestCount > 0 || usage.providerReasoningTokens > 0),
+        stringResource(R.string.chat_stats_input_label) to reportedTokens(usageView.inputTokens),
+        stringResource(R.string.chat_stats_output_label) to reportedTokens(usageView.outputTokens),
+        stringResource(R.string.chat_stats_total_label) to reportedTokens(usageView.totalTokens),
+        stringResource(R.string.chat_stats_reasoning_label) to reportedTokens(usageView.reasoningTokens),
     )
     val cacheRows = listOf(
-        stringResource(R.string.chat_stats_cache_read_label) to tokens(usage.providerCacheReadTokens, hasCache),
-        stringResource(R.string.chat_stats_cache_write_label) to if (recent) reportedTokens(speed?.cacheWriteTokens)
-        else tokens(usage.providerCacheWriteTokens, usage.providerCacheWriteMetricRequestCount > 0 || usage.providerCacheWriteTokens > 0),
-        stringResource(R.string.chat_stats_uncached_label) to tokens(usage.providerUncachedInputTokens, hasUsage),
-        stringResource(R.string.chat_stats_cache_denominator) to tokens(usage.providerCacheMetricPromptTokens, hasCache),
+        stringResource(R.string.chat_stats_cache_read_label) to reportedTokens(usageView.cacheReadTokens),
+        stringResource(R.string.chat_stats_cache_write_label) to reportedTokens(usageView.cacheWriteTokens),
+        stringResource(R.string.chat_stats_uncached_label) to reportedTokens(usageView.uncachedInputTokens),
+        stringResource(R.string.chat_stats_cache_denominator) to reportedTokens(usageView.cacheDenominatorTokens),
+    )
+    val secondaryDetailMetrics = listOf(
+        stringResource(R.string.chat_stats_reasoning_label) to reportedTokens(usageView.reasoningTokens),
+        stringResource(R.string.chat_stats_cache_write_label) to reportedTokens(usageView.cacheWriteTokens),
+        stringResource(R.string.chat_stats_uncached_label) to reportedTokens(usageView.uncachedInputTokens),
+        stringResource(R.string.chat_stats_cache_denominator) to reportedTokens(usageView.cacheDenominatorTokens),
     )
     val latency = ChatStatisticsFormatter.formatDuration(speed?.firstOutputLatencyMs) ?: unavailable
     val duration = ChatStatisticsFormatter.formatDuration(speed?.requestDurationMs) ?: unavailable
-    val cacheHitDisplay = ChatStatisticsFormatter.formatCacheHitRate(usage.cacheHitRate) ?: unavailable
+    val cacheHitDisplay = ChatStatisticsFormatter.formatCacheHitRate(usageView.cacheHitRate) ?: unavailable
 
     val report = {
         buildString {
@@ -1174,13 +1260,13 @@ private fun ChatStatisticsSheet(
                                     }
                                 }
 
-                                // 缓冲区 / 可用空间 / 延迟加载行
+                                // 缓冲区 / 可用空间 / 延迟加载行（使用语义化 onSurfaceVariant 透明度，适配浅色与深色主题）
                                 if (maxTokens > 0L || (breakdown?.deferredToolsTokens ?: 0L) > 0L) {
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                         if (enableSummary && compressionBufferTokens > 0L && windowDenominator > 0L) {
                                             ContextLegendRow(
-                                                dotColor = Color(0xFFBDBDBD),
+                                                dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
                                                 label = "自动压缩缓冲区",
                                                 tokenText = formatContextCountZh(compressionBufferTokens),
                                                 percentText = formatPercent1Decimal(compressionBufferTokens * 100.0 / windowDenominator.toDouble()),
@@ -1189,7 +1275,7 @@ private fun ChatStatisticsSheet(
                                         }
                                         if (maxTokens > 0L && windowDenominator > 0L) {
                                             ContextLegendRow(
-                                                dotColor = Color(0xFFE0E0E0),
+                                                dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f),
                                                 label = "可用空间",
                                                 tokenText = formatContextCountZh(availableSpaceTokens),
                                                 percentText = formatPercent1Decimal(availableSpaceTokens * 100.0 / windowDenominator.toDouble()),
@@ -1199,7 +1285,7 @@ private fun ChatStatisticsSheet(
                                         val deferred = breakdown?.deferredToolsTokens ?: 0L
                                         if (deferred > 0L) {
                                             ContextLegendRow(
-                                                dotColor = Color(0xFF9E9E9E),
+                                                dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f),
                                                 label = "扩展包 / MCP 工具（延迟加载）",
                                                 tokenText = formatContextCountZh(deferred),
                                                 percentText = "—",
@@ -1232,7 +1318,7 @@ private fun ChatStatisticsSheet(
                         }
                     }
 
-                    // 2. 2x2 实时性能与账单 KPI 卡片（含 累计 / 最近一次 切换）
+                    // 2. 实时性能与用量 KPI 卡片（含 累计 / 最近一次 切换 + 可折叠细项明细，消除冗余第 4 卡）
                     item(key = "usage_kpi") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -1252,7 +1338,8 @@ private fun ChatStatisticsSheet(
                                 val subtitleBadge = when {
                                     copied -> stringResource(R.string.copied_to_clipboard)
                                     recent && !speed?.providerModel.isNullOrBlank() -> speed.providerModel.orEmpty()
-                                    else -> "${numberFormat.format(usage.requestCount)} req"
+                                    recent && speed == null -> unavailable
+                                    else -> "${numberFormat.format(usageView.requestCount)} req"
                                 }
                                 Text(
                                     text = subtitleBadge,
@@ -1269,8 +1356,8 @@ private fun ChatStatisticsSheet(
                                 StatsKpiTile(
                                     icon = Icons.Outlined.DataUsage,
                                     label = stringResource(R.string.chat_stats_total_label),
-                                    value = tokens(usage.providerTotalTokens, hasUsage),
-                                    subtext = "入 ${tokens(usage.providerTotalInputTokens, hasUsage)} · 出 ${tokens(usage.providerOutputTokens, hasUsage)}",
+                                    value = reportedTokens(usageView.totalTokens),
+                                    subtext = "入 ${reportedTokens(usageView.inputTokens)} · 出 ${reportedTokens(usageView.outputTokens)}",
                                     accentColor = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -1278,9 +1365,9 @@ private fun ChatStatisticsSheet(
                                     icon = Icons.Outlined.Cached,
                                     label = stringResource(R.string.chat_stats_cache_rate_label),
                                     value = cacheHitDisplay,
-                                    subtext = "读取 ${tokens(usage.providerCacheReadTokens, hasCache)}",
+                                    subtext = "读取 ${reportedTokens(usageView.cacheReadTokens)}",
                                     accentColor = KiyoriSemanticTone.GREEN.resolveColors().icon,
-                                    progress = (usage.cacheHitRate ?: 0.0).toFloat().coerceIn(0f, 1f),
+                                    progress = usageView.cacheHitRate?.toFloat()?.coerceIn(0f, 1f),
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -1307,10 +1394,93 @@ private fun ChatStatisticsSheet(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
+
+                            // 折叠式次级用量与缓存明细抽屉（默认收起，保持主视觉紧凑聚焦）
+                            Surface(
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(KiyoriUiShapes.card)
+                                            .clickable { usageDetailsExpanded = !usageDetailsExpanded }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = if (usageDetailsExpanded) "收起用量与缓存明细" else "展开用量与缓存明细",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = scopeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                        )
+                                        Icon(
+                                            imageVector = if (usageDetailsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    AnimatedVisibility(visible = usageDetailsExpanded) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                            secondaryDetailMetrics.chunked(2).forEach { pair ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    pair.forEach { (label, value) ->
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = label,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                            Text(
+                                                                text = value,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                fontFamily = FontFamily.Monospace,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Text(
+                                                text = speedSource,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // 3. 轮次 / 步骤层级性能账本（参考 DeepSeek Harness 第 N 轮 → 第 M 步）
+                    // 3. 轮次 / 步骤层级性能账本（置底承接长列表展开）
                     item(key = "turn_step_ledger") {
                         TurnStepLedgerSection(
                             turnGroups = turnGroups,
@@ -1335,35 +1505,6 @@ private fun ChatStatisticsSheet(
                                 expandedTurns = if (allExpanded) emptySet() else turnGroups.map { it.turnNumber }.toSet()
                             },
                         )
-                    }
-
-                    // 4. Provider 实报明细 + 缓存明细
-                    item(key = "provider_usage") {
-                        StatisticsSectionCard {
-                            Text(
-                                text = stringResource(R.string.chat_stats_usage_section),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            usageRows.forEachIndexed { index, (label, value) ->
-                                StatisticsCompactRow(label, value, highlighted = index == 2)
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Text(
-                                text = stringResource(R.string.chat_stats_cache_section),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            cacheRows.forEach { (label, value) ->
-                                StatisticsCompactRow(label, value)
-                            }
-                            Text(
-                                text = speedSource,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
                 KiyoriLazyListScrollHandle(

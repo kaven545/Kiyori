@@ -578,17 +578,65 @@ class SubagentCoordinatorTest {
                 assertEquals(120, result.getString("task").length)
                 assertEquals("completed", result.getString("status"))
 
-                for (override in listOf(2, null)) {
-                    val next = async { coordinator.messageSubagent(root, child, "task", true, requestedMaxSteps = override) }
+                // 默认 inheritBudget=false 不再隐式继承创建时的严苛 max_steps=1，续聊恢复全局默认预算；
+                // 仅在显式 inheritBudget=true 时继承创建时的受限步数。
+                for (inherit in listOf(false, true)) {
+                    val next = async {
+                        coordinator.messageSubagent(root, child, "task", true, inheritBudget = inherit)
+                    }
                     val nextReceipt = requests.receive()
-                    assertEquals(null, coordinator.recordSubagentModelStep(child, 1, 2, hasMoreToolSteps = false))
+                    assertEquals(
+                        null,
+                        coordinator.recordSubagentModelStep(
+                            chatId = child,
+                            stepInputTokens = 1_000,
+                            stepOutputTokens = 100,
+                            hasMoreToolSteps = false,
+                            stepCacheReadTokens = 800,
+                            stepCacheWriteTokens = 50,
+                            stepUncachedInputTokens = 150,
+                        )
+                    )
                     val trip = coordinator.checkSubagentStepBudgetBeforeNextStep(child)
-                    assertEquals(if (override == null) "max_steps" else null, trip?.stopReason)
+                    assertEquals(if (inherit) "max_steps" else null, trip?.stopReason)
                     nextReceipt.finish()
                     val outcome = next.await()
                     assertEquals("continuable", outcome.getString("mode"))
-                    assertEquals(if (override == null) "failed" else "completed", outcome.getString("status"))
+                    assertEquals(if (inherit) "failed" else "completed", outcome.getString("status"))
+                    val turnUsage = outcome.getJSONObject("turn_usage")
+                    assertEquals(800L, turnUsage.getLong("cache_read_tokens"))
+                    assertEquals(50L, turnUsage.getLong("cache_write_tokens"))
+                    assertEquals(150L, turnUsage.getLong("uncached_input_tokens"))
+                    assertEquals(0.8, turnUsage.getDouble("cache_hit_rate"), 0.001)
                 }
+
+                // 验证长报告自动落盘且后续短确认续聊不会覆盖主实质摘要与落盘路径
+                val longReport = "# 深度分析报告\n" + "关键结论与代码实证。".repeat(450)
+                val turn1 = async { coordinator.messageSubagent(root, child, "generate report", true) }
+                val r1 = requests.receive()
+                r1.completeTerminal(
+                    InputProcessingState.Completed,
+                    ChatMessage(sender = "ai", content = longReport, timestamp = 10L),
+                )
+                val out1 = turn1.await()
+                val artifactPath = out1.getString("artifact_path")
+                assertTrue(artifactPath.endsWith(".md"))
+                assertEquals(longReport.length, out1.getInt("artifact_chars"))
+                assertTrue(java.io.File(artifactPath).exists())
+                assertEquals(longReport, java.io.File(artifactPath).readText(Charsets.UTF_8))
+
+                val turn2 = async { coordinator.messageSubagent(root, child, "ack", true) }
+                val r2 = requests.receive()
+                r2.completeTerminal(
+                    InputProcessingState.Completed,
+                    ChatMessage(sender = "ai", content = "收到", timestamp = 20L),
+                )
+                turn2.await()
+                val checked = coordinator.checkSubagent(root, child)
+                assertEquals("收到", checked.getString("summary"))
+                assertTrue(checked.getString("last_substantive_summary").contains("深度分析报告"))
+                assertEquals(artifactPath, checked.getString("latest_artifact_path"))
+                assertEquals(longReport.length, checked.getInt("latest_artifact_chars"))
             }
         } finally {
             owner.cancelAndJoin()

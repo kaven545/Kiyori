@@ -618,13 +618,16 @@ class SubagentCoreTest {
         assertEquals("bound", bound.workspaceCheck)
         assertNull(bound.rejection)
 
-        val plan = resolve(plan = true, workspace = null)
+        // NativePlanModePlugin 已取消硬只读锁，父对话开启计划模式不再单边强降 workspace_write。
+        val plan = resolve(plan = true, workspace = "/sdcard/project", required = listOf("create_file"))
         assertEquals(write, plan.requestedProfile)
-        assertEquals(read, plan.effectiveProfile)
-        assertEquals(listOf("parent_plan_mode"), plan.restrictionReasons)
-        assertEquals("skipped_after_restriction", plan.workspaceCheck)
+        assertEquals(write, plan.effectiveProfile)
+        assertTrue(plan.restrictionReasons.isEmpty())
+        assertEquals("bound", plan.workspaceCheck)
         assertNull(plan.rejection)
-        val strict = resolve(plan = true, strict = true, required = listOf("create_file"))
+        val planMissingWs = resolve(plan = true, workspace = null)
+        assertEquals("missing_workspace", planMissingWs.rejection?.stopReason)
+        val strict = resolve(legacy = true, strict = true, required = listOf("create_file"))
         assertEquals("required_capability_unavailable", strict.rejection?.stopReason)
         assertEquals(listOf("profile:workspace_write", "create_file"), strict.rejection?.missingCapability)
 
@@ -681,16 +684,63 @@ class SubagentCoreTest {
     }
 
     @Test
-    fun linuxIdentityPromptIncludesBoundPathOnlyForWorkspaceWriters() {
+    fun linuxIdentityPromptIsStaticAndContextHeaderIncludesBoundPathOnlyForWriters() {
         fun prompt(profile: SubagentPermissionProfile, english: Boolean) =
             NativeSubagentPlugin.buildSubagentIdentityPrompt(
-                "task", profile, false, english, "/home/project", "linux",
+                taskLabel = "task-a",
+                profile = profile,
+                canSpawnMore = false,
+                useEnglish = english,
+                workspacePath = "/home/project",
+                workspaceEnv = "linux",
+                subagentId = "sub-1",
+                parentChatId = "root-1",
             )
         for (english in listOf(false, true)) {
-            val write = prompt(SubagentPermissionProfile.WORKSPACE_WRITE, english)
-            assertTrue(write.contains("environment=\"linux\""))
-            assertTrue(write.contains("/home/project"))
-            assertTrue(!prompt(SubagentPermissionProfile.READ_ONLY, english).contains("/home/project"))
+            val writeA = prompt(SubagentPermissionProfile.WORKSPACE_WRITE, english)
+            val writeB = NativeSubagentPlugin.buildSubagentIdentityPrompt(
+                taskLabel = "completely different task",
+                profile = SubagentPermissionProfile.WORKSPACE_WRITE,
+                canSpawnMore = false,
+                useEnglish = english,
+                workspacePath = "/other/workspace",
+                workspaceEnv = "linux",
+                subagentId = "sub-999",
+                parentChatId = "root-999",
+            )
+            // 系统提示词严格字节级静态，不同 subagent_id / taskLabel / workspacePath 共享完全相同的前缀缓存。
+            assertEquals(writeA, writeB)
+            assertTrue(writeA.contains("environment=\"linux\""))
+            assertFalse(writeA.contains("/home/project"))
+            assertFalse(writeA.contains("sub-1"))
+
+            // 动态路径与元数据全部放在首条 User 消息的 [Subagent Context] 头部，且仅写入档位携带工作区路径。
+            val writerHeader = NativeSubagentPlugin.buildSubagentContextHeader(
+                subagentId = "sub-1",
+                parentChatId = "root-1",
+                depth = 1,
+                modeWire = "continuable",
+                profile = SubagentPermissionProfile.WORKSPACE_WRITE,
+                taskLabel = "edit files",
+                workspacePath = "/home/project",
+                workspaceEnv = "linux",
+            )
+            assertTrue(writerHeader.contains("subagent_id=sub-1"))
+            assertTrue(writerHeader.contains("parent_chat_id=root-1"))
+            assertTrue(writerHeader.contains("/home/project"))
+            assertTrue(writerHeader.contains("environment=\"linux\""))
+
+            val readerHeader = NativeSubagentPlugin.buildSubagentContextHeader(
+                subagentId = "sub-2",
+                parentChatId = "root-1",
+                depth = 1,
+                modeWire = "continuable",
+                profile = SubagentPermissionProfile.READ_ONLY,
+                taskLabel = "inspect",
+                workspacePath = "/home/project",
+                workspaceEnv = "linux",
+            )
+            assertFalse(readerHeader.contains("/home/project"))
         }
     }
 
@@ -780,8 +830,8 @@ class SubagentCoreTest {
     }
 
     @Test
-    fun identityPromptIncludesStructuredMetadataAndNoToolsDirective() {
-        val prompt = NativeSubagentPlugin.buildSubagentIdentityPrompt(
+    fun identityPromptIsStaticAcrossSubagentsAndContextHeaderCarriesMetadata() {
+        val promptA = NativeSubagentPlugin.buildSubagentIdentityPrompt(
             taskLabel = "pure math",
             profile = SubagentPermissionProfile.NO_TOOLS,
             canSpawnMore = false,
@@ -791,9 +841,89 @@ class SubagentCoreTest {
             depth = 1,
             modeWire = "continuable",
         )
-        assertTrue(prompt.contains("subagent_id=sub-123"))
-        assertTrue(prompt.contains("parent_chat_id=root-1"))
-        assertTrue(prompt.contains("depth=1"))
-        assertTrue(prompt.contains("STRICT NO-TOOL RULE"))
+        val promptB = NativeSubagentPlugin.buildSubagentIdentityPrompt(
+            taskLabel = "another reasoning task",
+            profile = SubagentPermissionProfile.NO_TOOLS,
+            canSpawnMore = false,
+            useEnglish = true,
+            subagentId = "sub-456",
+            parentChatId = "root-2",
+            depth = 2,
+            modeWire = "one_shot",
+        )
+        assertEquals(promptA, promptB)
+        assertTrue(promptA.contains("STRICT NO-TOOL RULE"))
+        assertFalse(promptA.contains("sub-123"))
+
+        val header = NativeSubagentPlugin.buildSubagentContextHeader(
+            subagentId = "sub-123",
+            parentChatId = "root-1",
+            depth = 1,
+            modeWire = "continuable",
+            profile = SubagentPermissionProfile.NO_TOOLS,
+            taskLabel = "pure math",
+        )
+        assertTrue(header.contains("subagent_id=sub-123"))
+        assertTrue(header.contains("parent_chat_id=root-1"))
+        assertTrue(header.contains("depth=1"))
+        assertTrue(header.contains("Task: pure math"))
+    }
+
+    @Test
+    fun dynamicConcurrencyGateTracksOneBasedQueuePositionsAndGracefulToolFinalization() = runBlocking {
+        val gate = DynamicConcurrencyGate()
+        gate.acquire(chatId = "runner-1") { 1 }
+        val q1 = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.acquire(chatId = "queued-a") { 1 }
+            gate.release()
+        }
+        val q2 = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.acquire(chatId = "queued-b") { 1 }
+            gate.release()
+        }
+        val snap = gate.currentSnapshot()
+        assertEquals(1, snap.activeCount)
+        assertEquals(2, snap.queuedCount)
+        assertEquals(0, snap.queuePositionOf("runner-1"))
+        assertEquals(1, snap.queuePositionOf("queued-a"))
+        assertEquals(2, snap.queuePositionOf("queued-b"))
+
+        // 取消第 1 位后，原第 2 位应立即前移至第 1 位
+        q1.cancel()
+        q1.join()
+        val afterCancel = gate.currentSnapshot()
+        assertEquals(1, afterCancel.queuedCount)
+        assertEquals(1, afterCancel.queuePositionOf("queued-b"))
+
+        gate.release()
+        q2.join()
+        assertEquals(0, gate.currentSnapshot().activeCount)
+        assertEquals(0, gate.currentSnapshot().queuedCount)
+
+        // 优雅收尾：触达 max_tool_calls 时不硬熔断，而是标记软收尾等待本批工具落盘后回答
+        val guard = SubagentTurnGuardrailState(
+            policy = SubagentBudgetPolicy(maxStepsPerTurn = 6, maxToolCallsPerTurn = 2),
+        )
+        assertNull(guard.recordToolOutcome(AITool("read_file", listOf(ToolParameter("path", "a.kt"))), true, null))
+        assertNull(guard.shouldForceFinalAnswer())
+        assertNull(guard.recordToolOutcome(AITool("read_file", listOf(ToolParameter("path", "b.kt"))), true, null))
+        assertNull(guard.trip)
+        assertEquals("max_tool_calls", guard.shouldForceFinalAnswer())
+
+        // 末步前优雅收尾：maxStepsPerTurn = 3 时完成第 2 步后应提示进入无工具末步汇总
+        val stepGuard = SubagentTurnGuardrailState(
+            policy = SubagentBudgetPolicy(maxStepsPerTurn = 3),
+        )
+        assertNull(stepGuard.recordModelStep(1_000, 100, hasMoreToolSteps = false, stepCacheReadTokens = 800))
+        assertNull(stepGuard.shouldForceFinalAnswer())
+        assertNull(stepGuard.recordModelStep(1_200, 100, hasMoreToolSteps = false, stepCacheReadTokens = 900))
+        assertEquals("max_model_turns", stepGuard.shouldForceFinalAnswer())
+        assertEquals(1_700L, stepGuard.cacheReadTokens.get())
+
+        // 实质产出识别：避免短确认句覆盖主报告
+        assertFalse(SubagentRuntimeCoordinator.isSubstantiveSubagentOutput("收到，已完成。", 1, SubagentRunStatus.COMPLETED))
+        assertTrue(SubagentRuntimeCoordinator.isSubstantiveSubagentOutput("x".repeat(260), 1, SubagentRunStatus.COMPLETED))
+        assertTrue(SubagentRuntimeCoordinator.isSubstantiveSubagentOutput("## 结论\n- 已核验", 1, SubagentRunStatus.COMPLETED))
+        assertTrue(SubagentRuntimeCoordinator.isSubstantiveSubagentOutput("done", 2, SubagentRunStatus.COMPLETED))
     }
 }

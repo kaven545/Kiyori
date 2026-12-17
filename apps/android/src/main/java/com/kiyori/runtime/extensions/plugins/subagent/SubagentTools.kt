@@ -43,7 +43,13 @@ internal object SubagentTools {
             val allowedTools = tool.stringListParam("allowed_tools")
             val deniedTools = tool.stringListParam("denied_tools")
             val allowDelegation = tool.boolParam("allow_delegation", default = false)
-            val maxSteps = tool.positive("max_steps", Int.MAX_VALUE.toLong())?.toInt()
+            val maxModelTurns = tool.positive("max_model_turns", Int.MAX_VALUE.toLong())?.toInt()
+            val legacyMaxSteps = tool.positive("max_steps", Int.MAX_VALUE.toLong())?.toInt()
+            if (maxModelTurns != null && legacyMaxSteps != null && maxModelTurns != legacyMaxSteps) {
+                invalid("max_model_turns", "Conflicts with max_steps ($legacyMaxSteps); pass only max_model_turns or matching values.")
+            }
+            val maxSteps = maxModelTurns ?: legacyMaxSteps
+            val maxToolCalls = tool.positive("max_tool_calls", Int.MAX_VALUE.toLong())?.toInt()
             val maxTokens = tool.positive("max_tokens")
             val requireRequestedProfile = tool.boolParam("require_requested_profile", default = false)
             val requiredTools = tool.stringListParam("required_tools").orEmpty()
@@ -68,6 +74,7 @@ internal object SubagentTools {
                 deniedTools = deniedTools,
                 allowDelegation = allowDelegation,
                 requestedMaxSteps = maxSteps,
+                requestedMaxToolCalls = maxToolCalls,
                 requestedMaxTokens = maxTokens,
                 requireRequestedProfile = requireRequestedProfile,
                 requiredTools = requiredTools,
@@ -90,8 +97,15 @@ internal object SubagentTools {
             val prompt = tool.requiredText("prompt")
             val onBusy = SubagentOnBusyPolicy.parse(tool.choice("on_busy", "reject", "wait", "interrupt_and_send"))
             val wait = tool.boolParam("wait", default = true)
-            val maxSteps = tool.positive("max_steps", Int.MAX_VALUE.toLong())?.toInt()
+            val maxModelTurns = tool.positive("max_model_turns", Int.MAX_VALUE.toLong())?.toInt()
+            val legacyMaxSteps = tool.positive("max_steps", Int.MAX_VALUE.toLong())?.toInt()
+            if (maxModelTurns != null && legacyMaxSteps != null && maxModelTurns != legacyMaxSteps) {
+                invalid("max_model_turns", "Conflicts with max_steps ($legacyMaxSteps); pass only max_model_turns or matching values.")
+            }
+            val maxSteps = maxModelTurns ?: legacyMaxSteps
+            val maxToolCalls = tool.positive("max_tool_calls", Int.MAX_VALUE.toLong())?.toInt()
             val maxTokens = tool.positive("max_tokens")
+            val inheritBudget = tool.boolParam("inherit_budget", default = false)
             val coordinator = SubagentRuntimeCoordinator.getInstance(context)
             val resultJson = coordinator.messageSubagent(
                 callerChatId = callerChatId,
@@ -100,7 +114,9 @@ internal object SubagentTools {
                 wait = wait,
                 onBusy = onBusy,
                 requestedMaxSteps = maxSteps,
+                requestedMaxToolCalls = maxToolCalls,
                 requestedMaxTokens = maxTokens,
+                inheritBudget = inheritBudget,
             )
             ToolResult(
                 toolName = tool.name,

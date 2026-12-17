@@ -193,13 +193,10 @@ object SubagentDispatchPolicyResolver {
             }
             effective = next
         }
-        if (parentPlanModeEnabled) {
-            val next = effective.intersect(SubagentPermissionProfile.READ_ONLY)
-            if (next != effective || requested.rank > SubagentPermissionProfile.READ_ONLY.rank) {
-                reasons += REASON_PARENT_PLAN_MODE
-            }
-            effective = next
-        }
+        // NativePlanModePlugin 已取消硬性只读工具锁，工具安全统一由用户工具权限与 permission_profile / 工作区沙箱把关；
+        // 因此父对话开启计划模式不再单边强降子智能体权限，保持父子能力模型一致。
+        @Suppress("UNUSED_EXPRESSION")
+        parentPlanModeEnabled
         if (parentSessionProfile != null) {
             val next = effective.intersect(parentSessionProfile)
             if (next != effective || requested.rank > parentSessionProfile.rank) {
@@ -388,6 +385,8 @@ data class SubagentBudgetPolicy(
     val maxTotalTokensPerTurn: Long = DEFAULT_MAX_TOKENS,
     val maxWallClockMsPerTurn: Long = DEFAULT_TIMEOUT_SECONDS * 1000L,
     val loopBreakerEnabled: Boolean = true,
+    /** 可选单回合工具调用总次数硬/软上限（0 表示不单独限制工具调用次数，仅受模型步数与 Token 预算约束）。 */
+    val maxToolCallsPerTurn: Int = 0,
 ) {
     companion object {
         const val DEFAULT_MAX_STEPS = com.ai.assistance.operit.data.preferences.ApiPreferences.DEFAULT_SUBAGENT_MAX_STEPS
@@ -412,8 +411,12 @@ class SubagentTurnGuardrailState(
     val startedAtMs: Long = clock(),
 ) {
     val stepsExecuted = AtomicInteger(0)
+    val toolCallsExecuted = AtomicInteger(0)
     val inputTokens = AtomicLong(0L)
     val outputTokens = AtomicLong(0L)
+    val cacheReadTokens = AtomicLong(0L)
+    val cacheWriteTokens = AtomicLong(0L)
+    val uncachedInputTokens = AtomicLong(0L)
 
     @Volatile
     private var pausedAtMs: Long? = null
@@ -421,6 +424,14 @@ class SubagentTurnGuardrailState(
 
     @Volatile
     var trip: SubagentGuardrailTrip? = null
+        private set
+
+    /**
+     * 软收尾原因（如达到 `max_tool_calls` 或临近 `max_model_turns` 末步）：
+     * 允许本批已完成工具结果完整落盘后，再执行一次无工具的最终收尾回复，避免硬取消丢失上下文。
+     */
+    @Volatile
+    var softFinalizationReason: String? = null
         private set
 
     private val lock = Any()
@@ -480,11 +491,17 @@ class SubagentTurnGuardrailState(
         stepInputTokens: Long,
         stepOutputTokens: Long,
         hasMoreToolSteps: Boolean = true,
+        stepCacheReadTokens: Long = 0L,
+        stepCacheWriteTokens: Long = 0L,
+        stepUncachedInputTokens: Long = 0L,
     ): SubagentGuardrailTrip? = synchronized(lock) {
         trip?.let { return it }
         val step = stepsExecuted.incrementAndGet()
         val totalTok = inputTokens.addAndGet(stepInputTokens.coerceAtLeast(0L)) +
             outputTokens.addAndGet(stepOutputTokens.coerceAtLeast(0L))
+        if (stepCacheReadTokens > 0L) cacheReadTokens.addAndGet(stepCacheReadTokens)
+        if (stepCacheWriteTokens > 0L) cacheWriteTokens.addAndGet(stepCacheWriteTokens)
+        if (stepUncachedInputTokens > 0L) uncachedInputTokens.addAndGet(stepUncachedInputTokens)
         checkTimeout()?.let { return it }
         if (policy.maxStepsPerTurn > 0 && (step > policy.maxStepsPerTurn || (hasMoreToolSteps && step >= policy.maxStepsPerTurn))) {
             return triggerTripLocked(
@@ -505,6 +522,24 @@ class SubagentTurnGuardrailState(
         return null
     }
 
+    /**
+     * 检查当前工具结果落盘后，下一步是否应强制进入无工具的优雅收尾阶段（Graceful Finalization）。
+     * 返回非空原因时，调用方应移除工具声明并要求模型直接总结当前全部发现，而不是硬 Cancel 丢弃工具结果。
+     */
+    fun shouldForceFinalAnswer(): String? = synchronized(lock) {
+        if (trip != null) return null
+        softFinalizationReason?.let { return it }
+        if (policy.maxToolCallsPerTurn > 0 && toolCallsExecuted.get() >= policy.maxToolCallsPerTurn) {
+            softFinalizationReason = "max_tool_calls"
+            return softFinalizationReason
+        }
+        if (policy.maxStepsPerTurn >= 2 && stepsExecuted.get() >= policy.maxStepsPerTurn - 1) {
+            softFinalizationReason = "max_model_turns"
+            return softFinalizationReason
+        }
+        return null
+    }
+
     fun recordToolOutcome(
         tool: AITool,
         success: Boolean,
@@ -513,6 +548,11 @@ class SubagentTurnGuardrailState(
         val toolName = tool.name.trim()
         synchronized(lock) {
             trip?.let { return it }
+            val calls = toolCallsExecuted.incrementAndGet()
+            if (policy.maxToolCallsPerTurn > 0 && calls >= policy.maxToolCallsPerTurn && softFinalizationReason == null) {
+                // 不在工具批次中途硬取消（避免丢失已执行工具结果），而是标记本批工具闭合后强制进入无工具收尾回复。
+                softFinalizationReason = "max_tool_calls"
+            }
             val err = errorText.orEmpty()
             val boundary = listOf("sandbox_violation", "missing_workspace").firstOrNull { err.startsWith("$it:") }
             if (!success && boundary != null) {

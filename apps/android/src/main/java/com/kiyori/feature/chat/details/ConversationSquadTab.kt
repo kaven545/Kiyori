@@ -226,6 +226,7 @@ internal fun ConversationSquadTab(
     }.collectAsState(initial = null)
     val allApprovals by coordinator.pendingApprovals.collectAsState()
     val livePhases by coordinator.livePhaseByChatId.collectAsState()
+    val concurrencySnapshot by coordinator.concurrencySnapshot.collectAsState()
     val maxDepth by apiPreferences.subagentMaxDepthFlow.collectAsState(initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_DEPTH)
     val maxConcurrent by apiPreferences.subagentMaxConcurrentFlow.collectAsState(initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_CONCURRENT)
     val defaultPermWire by apiPreferences.subagentDefaultPermissionProfileFlow.collectAsState(initial = ApiPreferences.DEFAULT_SUBAGENT_PERMISSION_PROFILE)
@@ -530,6 +531,7 @@ internal fun ConversationSquadTab(
                                         isCurrent = node.childChatId == snapshot.currentChatId,
                                         isSelectedFilter = selectedMemberFilter == node.childChatId,
                                         livePhase = livePhases[node.childChatId] ?: SubagentLivePhase.IDLE,
+                                        queuePosition = concurrencySnapshot.queuePositionOf(node.childChatId),
                                         nowMillis = nowMillis,
                                         maxContextTokens = maxContextTokens,
                                         stepCount = stepCountsByChat[node.childChatId] ?: 0,
@@ -958,6 +960,7 @@ private fun SquadChildNodeCard(
     isCurrent: Boolean,
     isSelectedFilter: Boolean,
     livePhase: SubagentLivePhase,
+    queuePosition: Int,
     nowMillis: Long,
     maxContextTokens: Long,
     stepCount: Int,
@@ -1049,7 +1052,12 @@ private fun SquadChildNodeCard(
                             )
                         }
                     }
-                    SquadInfoPill(stringResource(uiStatus.label), statusColors.container, statusColors.content)
+                    val statusBadgeText = if (uiStatus == SubagentUiStatus.QUEUED && queuePosition > 0) {
+                        "排队中 · 第 ${queuePosition} 位"
+                    } else {
+                        stringResource(uiStatus.label)
+                    }
+                    SquadInfoPill(statusBadgeText, statusColors.container, statusColors.content)
                     if (node.isActive) {
                         IconButton(
                             onClick = onStop,
@@ -1076,6 +1084,9 @@ private fun SquadChildNodeCard(
                         if (node.spawnType == SubagentSpawnType.FORK) add("分叉")
                         node.entity.assignedModelLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
                         if (node.totalTokens > 0L) add(formatCompactTokens(node.totalTokens))
+                        node.cacheHitRate?.let { rate ->
+                            add("缓存 ${(rate * 100.0).toInt()}%")
+                        }
                         if (stepCount > 0) add("$stepCount 步")
                         if (elapsedMs > 0L) add(formatDurationCompact(elapsedMs))
                     }.joinToString(" · ").ifBlank { "就绪" }

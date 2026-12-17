@@ -303,6 +303,7 @@ fun SubagentLineageDrawer(
 ) {
     val context = LocalContext.current
     val coordinator = remember(context) { SubagentRuntimeCoordinator.getInstance(context) }
+    val concurrencySnapshot by coordinator.concurrencySnapshot.collectAsState()
     val apiPreferences = remember(context) { ApiPreferences.getInstance(context.applicationContext) }
     val maxDepth by apiPreferences.subagentMaxDepthFlow.collectAsState(
         initial = ApiPreferences.DEFAULT_SUBAGENT_MAX_DEPTH,
@@ -546,6 +547,7 @@ fun SubagentLineageDrawer(
                                                 visualDepth = visualDepth,
                                                 isCurrent = node.childChatId == snapshot.currentChatId,
                                                 livePhase = livePhases[node.childChatId] ?: SubagentLivePhase.IDLE,
+                                                queuePosition = concurrencySnapshot.queuePositionOf(node.childChatId),
                                                 nowMillis = nowMillis,
                                                 onOpen = { onSelectChat(node.childChatId) },
                                                 onStop = {
@@ -775,6 +777,7 @@ private fun SubagentLineageRow(
     visualDepth: Int,
     isCurrent: Boolean,
     livePhase: SubagentLivePhase,
+    queuePosition: Int = 0,
     nowMillis: Long,
     onOpen: () -> Unit,
     onStop: () -> Unit,
@@ -790,6 +793,9 @@ private fun SubagentLineageRow(
         if (elapsedMs > 0L) add(formatDurationCompact(elapsedMs))
         node.entity.assignedModelLabel?.takeIf { it.isNotBlank() }?.let { add(it) }
         if (node.totalTokens > 0L) add(formatCompactTokens(node.totalTokens))
+        node.cacheHitRate?.let { rate ->
+            add("缓存 ${(rate * 100.0).toInt()}%")
+        }
         if (node.children.isNotEmpty()) add(stringResource(R.string.subagent_children, node.children.size))
     }.joinToString(" · ")
     val settledNote = remember(node.status, node.entity.lastTurnSummary, node.entity.lastError) {
@@ -877,7 +883,12 @@ private fun SubagentLineageRow(
             }
         }
 
-        MiniTagBadge(stringResource(status.label), statusColors.container, statusColors.content)
+        val statusBadgeText = if (status == SubagentUiStatus.QUEUED && queuePosition > 0) {
+            "排队中 · 第 ${queuePosition} 位"
+        } else {
+            stringResource(status.label)
+        }
+        MiniTagBadge(statusBadgeText, statusColors.container, statusColors.content)
 
         if (node.isActive) {
             IconButton(

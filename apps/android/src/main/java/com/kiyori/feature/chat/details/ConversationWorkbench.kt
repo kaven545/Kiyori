@@ -216,9 +216,7 @@ internal fun ConversationWorkbench(
     }
 
     val totalMessages = remember(messages) { messages.count { it.sender == "user" || it.sender == "ai" } }
-    val totalTokens = remember(messages) {
-        messages.sumOf { it.inputTokens.toLong() + it.outputTokens.toLong() }
-    }
+    val totalTokens = remember(messages) { resolveConversationTotalTokens(messages) }
 
     val defaultRoots = remember(context) {
         runCatching { KiyoriArtifactStoragePolicy.roots(context) }
@@ -2380,6 +2378,21 @@ private fun WorkbenchProjectPickerSheet(
         }
     }
 }
+
+internal fun resolveConversationTotalTokens(messages: List<ChatMessage>): Long =
+    messages.sumOf { msg ->
+        val input = if (msg.providerTotalInputTokens > 0L) {
+            msg.providerTotalInputTokens
+        } else {
+            msg.inputTokens.toLong().coerceAtLeast(0L)
+        }
+        val output = if (msg.providerOutputTokens > 0L) {
+            msg.providerOutputTokens
+        } else {
+            msg.outputTokens.toLong().coerceAtLeast(0L)
+        }
+        input + output
+    }
 
 private fun formatCompactNumber(value: Long): String = when {
     value >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", value / 1_000_000.0)

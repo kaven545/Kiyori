@@ -150,7 +150,7 @@ fun ChatScreenHeader(
                                     if (chatHeaderTransparent) Color.Transparent
                                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
                             )
-                            // 保留内部按钮的 40dp 触摸目标，只收紧栏本身的上下留白，避免挤占消息区。
+                            // 整行按钮统一对齐 KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP（32dp），紧凑排布不挤占消息区。
                             .padding(horizontal = 16.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)

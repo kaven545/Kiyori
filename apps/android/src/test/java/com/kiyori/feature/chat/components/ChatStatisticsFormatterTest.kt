@@ -1,5 +1,9 @@
 package com.kiyori.feature.chat.components
 
+import com.ai.assistance.operit.data.model.ChatMessage
+import com.ai.assistance.operit.data.model.GenerationSpeed
+import com.ai.assistance.operit.data.model.ProviderUsageAggregate
+import com.kiyori.feature.chat.details.resolveConversationTotalTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,5 +50,105 @@ class ChatStatisticsFormatterTest {
     @Test
     fun coverageKeepsReportedAndTotalHopsDistinct() {
         assertEquals("2/5", ChatStatisticsFormatter.formatCoverage(2, 5))
+    }
+
+    @Test
+    fun resolveChatStatsUsageViewSwitchesBetweenCumulativeAndRecentCleanly() {
+        val cumulative = ProviderUsageAggregate(
+            requestCount = 5,
+            providerUsageRequestCount = 5,
+            providerCacheMetricRequestCount = 5,
+            providerCacheMetricPromptTokens = 50_000L,
+            providerTotalInputTokens = 50_000L,
+            providerUncachedInputTokens = 18_000L,
+            providerCacheReadTokens = 30_000L,
+            providerCacheWriteTokens = 2_000L,
+            providerOutputTokens = 5_000L,
+            providerReasoningTokens = 1_500L,
+            providerReasoningMetricRequestCount = 5,
+            providerCacheWriteMetricRequestCount = 5,
+        )
+        val recentUsage = ProviderUsageAggregate(
+            requestCount = 1,
+            providerUsageRequestCount = 1,
+            providerCacheMetricRequestCount = 1,
+            providerCacheMetricPromptTokens = 10_000L,
+            providerTotalInputTokens = 10_000L,
+            providerUncachedInputTokens = 1_500L,
+            providerCacheReadTokens = 8_000L,
+            providerCacheWriteTokens = 500L,
+            providerOutputTokens = 600L,
+            providerReasoningTokens = 200L,
+            providerReasoningMetricRequestCount = 1,
+            providerCacheWriteMetricRequestCount = 1,
+        )
+        val speed = GenerationSpeed(
+            tokensPerSecond = 45.0,
+            isEstimated = false,
+            providerModel = "gpt-5",
+            providerUsage = recentUsage,
+            inputTokens = 10_000L,
+            outputTokens = 600L,
+            reasoningTokens = 200L,
+            cacheWriteTokens = 500L,
+        )
+
+        val cumView = resolveChatStatsUsageView(recent = false, cumulativeUsage = cumulative, speed = speed)
+        assertEquals(55_000L, cumView.totalTokens)
+        assertEquals(50_000L, cumView.inputTokens)
+        assertEquals(5_000L, cumView.outputTokens)
+        assertEquals(30_000L, cumView.cacheReadTokens)
+        assertEquals(0.6, cumView.cacheHitRate!!, 0.0001)
+
+        val recentView = resolveChatStatsUsageView(recent = true, cumulativeUsage = cumulative, speed = speed)
+        assertEquals(10_600L, recentView.totalTokens)
+        assertEquals(10_000L, recentView.inputTokens)
+        assertEquals(600L, recentView.outputTokens)
+        assertEquals(8_000L, recentView.cacheReadTokens)
+        assertEquals(0.8, recentView.cacheHitRate!!, 0.0001)
+
+        // 部分实报（providerUsageRequestCount == 0 但 speed 含 inputTokens/outputTokens）也能正确汇总单次总量
+        val partialSpeed = GenerationSpeed(
+            tokensPerSecond = 30.0,
+            isEstimated = false,
+            providerUsage = ProviderUsageAggregate(requestCount = 1),
+            inputTokens = 1_200L,
+            outputTokens = 300L,
+        )
+        val partialView = resolveChatStatsUsageView(recent = true, cumulativeUsage = cumulative, speed = partialSpeed)
+        assertEquals(1_500L, partialView.totalTokens)
+        assertEquals(1_200L, partialView.inputTokens)
+        assertEquals(300L, partialView.outputTokens)
+        assertNull(partialView.cacheHitRate)
+
+        // 无最近样本时不回漏累计数据
+        val emptyRecent = resolveChatStatsUsageView(recent = true, cumulativeUsage = cumulative, speed = null)
+        assertNull(emptyRecent.totalTokens)
+        assertNull(emptyRecent.inputTokens)
+        assertNull(emptyRecent.cacheReadTokens)
+        assertNull(emptyRecent.cacheHitRate)
+    }
+
+    @Test
+    fun resolveConversationTotalTokensPrefersProviderReportedCounts() {
+        val messages = listOf(
+            ChatMessage(
+                sender = "ai",
+                content = "a",
+                inputTokens = 100,
+                outputTokens = 50,
+                providerTotalInputTokens = 1_000L,
+                providerOutputTokens = 250L,
+            ),
+            ChatMessage(
+                sender = "ai",
+                content = "b",
+                inputTokens = 300,
+                outputTokens = 80,
+                providerTotalInputTokens = 0L,
+                providerOutputTokens = 0L,
+            ),
+        )
+        assertEquals(1_630L, resolveConversationTotalTokens(messages))
     }
 }

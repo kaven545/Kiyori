@@ -590,12 +590,39 @@ interface SubagentSessionDao {
     suspend fun deleteByChildChatId(childChatId: String): Int
 }
 
+data class SubagentChatUsageSnapshot(
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val cacheReadTokens: Long = 0L,
+    val cacheWriteTokens: Long = 0L,
+    val uncachedInputTokens: Long = 0L,
+    val cacheMetricPromptTokens: Long = 0L,
+    val cacheMetricRequestCount: Int = 0,
+) {
+    val totalTokens: Long get() = (inputTokens + outputTokens).coerceAtLeast(0L)
+
+    val cacheHitRate: Double?
+        get() = if (
+            cacheMetricRequestCount > 0 &&
+                cacheMetricPromptTokens > 0L &&
+                cacheReadTokens in 0L..cacheMetricPromptTokens
+        ) {
+            cacheReadTokens.toDouble() / cacheMetricPromptTokens.toDouble()
+        } else {
+            null
+        }
+}
+
 data class SubagentLineageNode(
     val entity: SubagentSessionEntity,
     val chatTitle: String,
     val inputTokens: Long = 0L,
     val outputTokens: Long = 0L,
     val currentWindowSize: Long = 0L,
+    val cacheReadTokens: Long = 0L,
+    val cacheWriteTokens: Long = 0L,
+    val cacheMetricPromptTokens: Long = 0L,
+    val cacheMetricRequestCount: Int = 0,
     val children: List<SubagentLineageNode> = emptyList(),
 ) {
     val childChatId: String get() = entity.childChatId
@@ -609,6 +636,16 @@ data class SubagentLineageNode(
     val isAwaitingApproval: Boolean get() = status == SubagentRunStatus.AWAITING_APPROVAL
     val isActive: Boolean get() = status.isActive
     val totalTokens: Long get() = (inputTokens + outputTokens).coerceAtLeast(0L)
+    val cacheHitRate: Double?
+        get() = if (
+            cacheMetricRequestCount > 0 &&
+                cacheMetricPromptTokens > 0L &&
+                cacheReadTokens in 0L..cacheMetricPromptTokens
+        ) {
+            cacheReadTokens.toDouble() / cacheMetricPromptTokens.toDouble()
+        } else {
+            null
+        }
 
     fun flattened(): List<SubagentLineageNode> {
         val result = mutableListOf<SubagentLineageNode>()
@@ -689,6 +726,10 @@ internal fun buildSubagentLineageTree(
                 inputTokens = inputTokens,
                 outputTokens = outputTokens,
                 currentWindowSize = windowSize,
+                cacheReadTokens = chat?.providerCacheReadTokens?.coerceAtLeast(0L) ?: 0L,
+                cacheWriteTokens = chat?.providerCacheWriteTokens?.coerceAtLeast(0L) ?: 0L,
+                cacheMetricPromptTokens = chat?.providerCacheMetricPromptTokens?.coerceAtLeast(0L) ?: 0L,
+                cacheMetricRequestCount = chat?.providerCacheMetricRequestCount?.coerceAtLeast(0) ?: 0,
                 children = buildLevel(entity.childChatId, level + 1),
             )
         }
@@ -804,8 +845,8 @@ class SubagentRepository(
         collectDescendantSubagentIds(ancestorChatId, records)
     }
 
-    suspend fun getTotalUsageForChat(childChatId: String): Pair<Long, Long> = withContext(Dispatchers.IO) {
-        val chat = chatDao.getChatById(childChatId) ?: return@withContext 0L to 0L
+    suspend fun getDetailedUsageForChat(childChatId: String): SubagentChatUsageSnapshot = withContext(Dispatchers.IO) {
+        val chat = chatDao.getChatById(childChatId) ?: return@withContext SubagentChatUsageSnapshot()
         val inputTokens = if (chat.providerTotalInputTokens > 0L) {
             chat.providerTotalInputTokens
         } else {
@@ -816,7 +857,20 @@ class SubagentRepository(
         } else {
             chat.outputTokens.toLong().coerceAtLeast(0L)
         }
-        inputTokens to outputTokens
+        SubagentChatUsageSnapshot(
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            cacheReadTokens = chat.providerCacheReadTokens.coerceAtLeast(0L),
+            cacheWriteTokens = chat.providerCacheWriteTokens.coerceAtLeast(0L),
+            uncachedInputTokens = chat.providerUncachedInputTokens.coerceAtLeast(0L),
+            cacheMetricPromptTokens = chat.providerCacheMetricPromptTokens.coerceAtLeast(0L),
+            cacheMetricRequestCount = chat.providerCacheMetricRequestCount.coerceAtLeast(0),
+        )
+    }
+
+    suspend fun getTotalUsageForChat(childChatId: String): Pair<Long, Long> {
+        val detailed = getDetailedUsageForChat(childChatId)
+        return detailed.inputTokens to detailed.outputTokens
     }
 
     suspend fun registerSubagent(entity: SubagentSessionEntity) = withContext(Dispatchers.IO) {
