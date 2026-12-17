@@ -69,6 +69,9 @@ final class DisplayOutputPipeline {
     private final Object lock = new Object();
     private final AtomicBoolean released = new AtomicBoolean(false);
     private final AtomicLong geometryRevision = new AtomicLong(1L);
+    private volatile int lastObservedRotation = 0;
+    private volatile int currentLogicalWidth;
+    private volatile int currentLogicalHeight;
 
     private final VirtualDisplay virtualDisplay;
     private final HandlerThread drainThread;
@@ -111,6 +114,8 @@ final class DisplayOutputPipeline {
         this.displayId = displayId;
         this.width = width;
         this.height = height;
+        this.currentLogicalWidth = width;
+        this.currentLogicalHeight = height;
         this.dpi = dpi;
         this.bitrate = bitrate;
         this.virtualDisplay = virtualDisplay;
@@ -226,19 +231,69 @@ final class DisplayOutputPipeline {
         );
     }
 
+    boolean isAlive() {
+        if (released.get()) return false;
+        try {
+            return virtualDisplay != null && virtualDisplay.getDisplay() != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     long getGeometryRevision() {
         return geometryRevision.get();
     }
 
-    int getCurrentRotation() {
+    /**
+     * 检查目标虚拟屏的逻辑旋转角或输出尺寸是否发生真实变化，发生变化时真正递增 geometryRevision。
+     */
+    long refreshGeometryIfChanged() {
+        if (released.get()) {
+            return geometryRevision.get();
+        }
         try {
             DisplayInfo info = ServiceManager.getDisplayManager().getDisplayInfo(displayId);
             if (info != null) {
-                return info.getRotation();
+                int rot = info.getRotation();
+                int lw = info.getSize() != null ? info.getSize().getWidth() : width;
+                int lh = info.getSize() != null ? info.getSize().getHeight() : height;
+                if (rot != lastObservedRotation
+                        || (lw > 0 && lw != currentLogicalWidth)
+                        || (lh > 0 && lh != currentLogicalHeight)) {
+                    synchronized (lock) {
+                        if (rot != lastObservedRotation
+                                || (lw > 0 && lw != currentLogicalWidth)
+                                || (lh > 0 && lh != currentLogicalHeight)) {
+                            lastObservedRotation = rot;
+                            if (lw > 0) currentLogicalWidth = lw;
+                            if (lh > 0) currentLogicalHeight = lh;
+                            long nextRev = geometryRevision.incrementAndGet();
+                            Main.logToFile(
+                                    "DisplayOutputPipeline geometry changed displayId=" + displayId
+                                            + " rot=" + rot + " size=" + currentLogicalWidth + "x" + currentLogicalHeight
+                                            + " rev=" + nextRev,
+                                    null
+                            );
+                        }
+                    }
+                }
             }
         } catch (Throwable ignored) {
         }
-        return 0;
+        return geometryRevision.get();
+    }
+
+    int getCurrentLogicalWidth() {
+        return currentLogicalWidth > 0 ? currentLogicalWidth : width;
+    }
+
+    int getCurrentLogicalHeight() {
+        return currentLogicalHeight > 0 ? currentLogicalHeight : height;
+    }
+
+    int getCurrentRotation() {
+        refreshGeometryIfChanged();
+        return lastObservedRotation;
     }
 
     boolean isMirrorDisplayId(int candidateDisplayId) {

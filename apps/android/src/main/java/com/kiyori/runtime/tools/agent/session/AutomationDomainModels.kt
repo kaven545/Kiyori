@@ -140,6 +140,9 @@ data class ActionTicket(
     val snapshotId: String,
     val boundWindow: BoundWindow?,
     val deadlineUptimeMs: Long,
+    val observedAtUptimeMs: Long = 0L,
+    val geometryRevision: Long = 1L,
+    val sourcePageKey: String? = null,
 )
 
 enum class ReceiptStatus {
@@ -162,6 +165,17 @@ data class ActionFeedbackGeometry(
     val y2: Int = y1,
     val displayWidth: Int,
     val displayHeight: Int,
+    val runId: String = "",
+    val requestId: String = "",
+    val controlEpoch: Long = 0L,
+    val sourcePageKey: String = "",
+    val geometryRevision: Long = 1L,
+    val createdAtUptimeMs: Long = 0L,
+    val isNodeHighlight: Boolean = false,
+    val boundsLeft: Int = 0,
+    val boundsTop: Int = 0,
+    val boundsRight: Int = 0,
+    val boundsBottom: Int = 0,
 )
 
 data class ActionReceipt(
@@ -174,9 +188,27 @@ data class ActionReceipt(
     val shouldFinish: Boolean = false,
     val effectSummary: String? = null,
     val feedbackGeometry: ActionFeedbackGeometry? = null,
+    val targetKind: String = "",
+    val boundDisplayId: Int? = null,
+    val eventsSent: Int = 0,
+    val firstFailureStage: String? = null,
+    val emittedX: Int? = null,
+    val emittedY: Int? = null,
+    val executedOnAncestor: Boolean = false,
+    val dispatchDurationMs: Long = 0L,
+    val sourcePageKey: String? = null,
 ) {
-    val isSuccess: Boolean
+    /** 系统已受理或已由新证据证实效果：可安全进入下一步观察（不单独证明业务已生效）。 */
+    val isAcceptedForNextObserve: Boolean
         get() = status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED
+
+    /** 已有动作后的新证据确认达到本步预期效果。 */
+    val isEffectConfirmed: Boolean
+        get() = status == ReceiptStatus.EFFECT_OBSERVED
+
+    /** 兼容既有接口语义：表示动作已被系统受理（或已确认效果），而非被拒绝/未知/撤销。 */
+    val isSuccess: Boolean
+        get() = isAcceptedForNextObserve
 }
 
 enum class LaunchVerificationStatus {
@@ -326,6 +358,7 @@ data class AutomationSessionSnapshot(
     val supplementDraftOpen: Boolean = false,
     val lastSupplementNotice: String? = null,
     val activeFeedback: ActionFeedbackGeometry? = null,
+    val currentPageKey: String = "",
     val steps: List<AutomationStepSummary> = emptyList(),
     val startedAtUptimeMs: Long = 0L,
     val finishedAtMs: Long? = null,
@@ -425,6 +458,13 @@ data class ObservationBundle(
     val truncatedNodeCount: Int = 0,
     val isSensitiveOrSecure: Boolean = false,
     val diagnostic: String = "",
+    val pageKey: String = "",
+    val evidenceQuality: String = "LIVE",
+    val screenshotCapturedAtUptimeMs: Long = capturedAtUptimeMs,
+    val treeCapturedAtUptimeMs: Long = capturedAtUptimeMs,
+    val treeFrameSkewMs: Long = 0L,
+    val windowFromCache: Boolean = false,
+    val boundsSettled: Boolean = true,
 ) {
     val hasVisualFrame: Boolean
         get() = !imageLink.isNullOrBlank() &&

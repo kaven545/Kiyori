@@ -153,7 +153,32 @@ object PhoneAutomationCoordinator {
     }
 
     internal fun publishFeedback(runId: String, feedback: ActionFeedbackGeometry?) {
-        updateSnapshot(runId) { current -> current.copy(activeFeedback = feedback) }
+        updateSnapshot(runId) { current ->
+            // 绝不接受过期 controlEpoch 或已结束会话的延迟波纹反馈
+            if (feedback != null && (current.outcomeState != OutcomeState.PENDING ||
+                    (feedback.controlEpoch > 0L && feedback.controlEpoch != current.controlEpoch))
+            ) {
+                current
+            } else {
+                current.copy(activeFeedback = feedback)
+            }
+        }
+    }
+
+    internal fun updateCurrentPageKey(runId: String, pageKey: String) {
+        if (pageKey.isBlank()) return
+        updateSnapshot(runId) { current ->
+            val pageChanged = current.currentPageKey.isNotBlank() && current.currentPageKey != pageKey
+            val clearedFeedback = if (pageChanged ||
+                (current.activeFeedback != null &&
+                    current.activeFeedback.sourcePageKey.isNotBlank() &&
+                    current.activeFeedback.sourcePageKey != pageKey)
+            ) null else current.activeFeedback
+            current.copy(
+                currentPageKey = pageKey,
+                activeFeedback = clearedFeedback,
+            )
+        }
     }
 
     internal fun bindWindow(runId: String, window: BoundWindow, appLabel: String? = null) {
@@ -258,6 +283,7 @@ object PhoneAutomationCoordinator {
                 controlEpoch = newEpoch,
                 currentStatusText = "正在暂停…",
                 supplementDraftOpen = false,
+                activeFeedback = null,
             )
         }
         coordinatorScope.launch {
@@ -284,6 +310,7 @@ object PhoneAutomationCoordinator {
                 controlEpoch = newEpoch,
                 currentStatusText = "正在移交控制权…",
                 supplementDraftOpen = false,
+                activeFeedback = null,
             )
         }
         coordinatorScope.launch {

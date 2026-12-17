@@ -59,6 +59,13 @@ data class ShowerV2ObservePayload(
     val imageBase64: String?,
     val reasonCode: String? = null,
     val diagnostic: String = "",
+    val pageKey: String = "",
+    val screenshotCapturedAtUptimeMs: Long = capturedAtUptimeMs,
+    val treeCapturedAtUptimeMs: Long = capturedAtUptimeMs,
+    val treeFrameSkewMs: Long = 0L,
+    val windowFromCache: Boolean = false,
+    val boundsSettled: Boolean = true,
+    val evidenceQuality: String = "LIVE",
 )
 
 /**
@@ -71,7 +78,7 @@ class ShowerSessionV2Client {
 
     companion object {
         private const val TAG = "ShowerSessionV2Client"
-        private const val CLIENT_BUILD_TAG = "kiyori-android-v2.0"
+        private const val CLIENT_BUILD_TAG = "kiyori-android-v2.1"
         private const val MAX_PIPE_BYTES = 8 * 1024 * 1024
         private val ownerToken: IBinder = Binder()
 
@@ -358,6 +365,7 @@ class ShowerSessionV2Client {
 
         val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return@withContext null
         val bw = json.optJSONObject("boundWindow")
+        val capturedAt = json.optLong("capturedAtUptimeMs", 0L)
         ShowerV2ObservePayload(
             ok = json.optBoolean("ok", false),
             snapshotId = json.optString("snapshotId", ""),
@@ -366,7 +374,7 @@ class ShowerSessionV2Client {
             displayHeight = json.optInt("displayHeight", displaySize?.second ?: 0),
             rotation = json.optInt("rotation", 0),
             geometryRevision = json.optLong("geometryRevision", 1L),
-            capturedAtUptimeMs = json.optLong("capturedAtUptimeMs", 0L),
+            capturedAtUptimeMs = capturedAt,
             windowId = bw?.optInt("windowId", -1) ?: -1,
             packageName = bw?.optString("packageName", "").orEmpty(),
             windowRevision = bw?.optLong("windowRevision", 1L) ?: 1L,
@@ -377,7 +385,26 @@ class ShowerSessionV2Client {
             imageBase64 = json.optString("imageBase64").takeIf { it.isNotBlank() },
             reasonCode = json.optString("reasonCode").takeIf { it.isNotBlank() },
             diagnostic = json.optString("diagnostic", ""),
+            pageKey = json.optString("pageKey", ""),
+            screenshotCapturedAtUptimeMs = json.optLong("screenshotCapturedAtUptimeMs", capturedAt),
+            treeCapturedAtUptimeMs = json.optLong("treeCapturedAtUptimeMs", capturedAt),
+            treeFrameSkewMs = json.optLong("treeFrameSkewMs", 0L),
+            windowFromCache = json.optBoolean("windowFromCache", false),
+            boundsSettled = json.optBoolean("boundsSettled", true),
+            evidenceQuality = json.optString("evidenceQuality", "LIVE"),
         )
+    }
+
+    suspend fun queryReceipt(requestId: String): JSONObject? = withContext(Dispatchers.IO) {
+        val session = handshake?.session ?: return@withContext null
+        val handle = sessionHandle ?: return@withContext null
+        try {
+            JSONObject(session.queryReceipt(handle, requestId))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     suspend fun perform(ticketJson: JSONObject, actionJson: JSONObject): JSONObject? = withContext(Dispatchers.IO) {

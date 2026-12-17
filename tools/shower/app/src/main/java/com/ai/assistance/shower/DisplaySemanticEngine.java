@@ -95,6 +95,9 @@ final class DisplaySemanticEngine {
         final int nodeCount;
         final int truncatedCount;
         final String diagnostic;
+        final boolean boundsSettled;
+        final String pageKey;
+        final long capturedAtUptimeMs;
 
         SemanticObservationResult(
                 boolean available,
@@ -106,6 +109,22 @@ final class DisplaySemanticEngine {
                 int truncatedCount,
                 String diagnostic
         ) {
+            this(available, snapshotId, windowId, packageName, summary, nodeCount, truncatedCount, diagnostic, true, "", SystemClock.uptimeMillis());
+        }
+
+        SemanticObservationResult(
+                boolean available,
+                String snapshotId,
+                int windowId,
+                String packageName,
+                String summary,
+                int nodeCount,
+                int truncatedCount,
+                String diagnostic,
+                boolean boundsSettled,
+                String pageKey,
+                long capturedAtUptimeMs
+        ) {
             this.available = available;
             this.snapshotId = snapshotId;
             this.windowId = windowId;
@@ -114,6 +133,23 @@ final class DisplaySemanticEngine {
             this.nodeCount = nodeCount;
             this.truncatedCount = truncatedCount;
             this.diagnostic = diagnostic;
+            this.boundsSettled = boundsSettled;
+            this.pageKey = pageKey != null ? pageKey : "";
+            this.capturedAtUptimeMs = capturedAtUptimeMs;
+        }
+    }
+
+    static final class LivePageIdentity {
+        final boolean available;
+        final int windowId;
+        final String packageName;
+        final String pageKey;
+
+        LivePageIdentity(boolean available, int windowId, String packageName, String pageKey) {
+            this.available = available;
+            this.windowId = windowId;
+            this.packageName = packageName != null ? packageName : "";
+            this.pageKey = pageKey != null ? pageKey : "";
         }
     }
 
@@ -122,12 +158,44 @@ final class DisplaySemanticEngine {
         final String reasonCode;
         final String message;
         final Rect targetBounds;
+        final Rect executedBounds;
+        final boolean executedOnAncestor;
+        final String executedLabel;
 
         NodeActionOutcome(boolean accepted, String reasonCode, String message, Rect targetBounds) {
+            this(accepted, reasonCode, message, targetBounds, targetBounds, false, "");
+        }
+
+        NodeActionOutcome(
+                boolean accepted,
+                String reasonCode,
+                String message,
+                Rect targetBounds,
+                Rect executedBounds,
+                boolean executedOnAncestor,
+                String executedLabel
+        ) {
             this.accepted = accepted;
             this.reasonCode = reasonCode;
             this.message = message;
             this.targetBounds = targetBounds;
+            this.executedBounds = executedBounds != null ? executedBounds : targetBounds;
+            this.executedOnAncestor = executedOnAncestor;
+            this.executedLabel = executedLabel != null ? executedLabel : "";
+        }
+    }
+
+    private static final class ClickTargetResult {
+        final boolean ok;
+        final Rect executedBounds;
+        final boolean onAncestor;
+        final String label;
+
+        ClickTargetResult(boolean ok, Rect executedBounds, boolean onAncestor, String label) {
+            this.ok = ok;
+            this.executedBounds = executedBounds;
+            this.onAncestor = onAncestor;
+            this.label = label != null ? label : "";
         }
     }
 
@@ -362,6 +430,7 @@ final class DisplaySemanticEngine {
         AccessibilityNodeInfo chosenRoot = null;
         int chosenWindowId = -1;
         String chosenPkg = "";
+        boolean chosenBoundsSettled = false;
 
         while (true) {
             AccessibilityWindowInfo candidateWindow = selectTargetWindow(automation, displayId);
@@ -375,6 +444,7 @@ final class DisplaySemanticEngine {
                         boolean boundsSettled = !rootBounds.isEmpty() && displayRect.contains(rootBounds);
                         if (boundsSettled || SystemClock.uptimeMillis() >= deadline) {
                             chosenRoot = root;
+                            chosenBoundsSettled = boundsSettled;
                             CharSequence pkgCs = root.getPackageName();
                             chosenPkg = pkgCs != null ? pkgCs.toString() : "";
                             break;
@@ -410,21 +480,156 @@ final class DisplaySemanticEngine {
             StringBuilder summary = new StringBuilder();
             int[] counts = new int[2]; // [0]=collected, [1]=truncated
             collectTree(chosenRoot, 0, snapshotId, displayId, chosenWindowId, cache, summary, counts);
+            long treeCapturedAt = SystemClock.uptimeMillis();
+            String summaryText = summary.toString();
+            String pageKey = computePageIdentityKey(chosenPkg, chosenWindowId, summaryText);
 
             String diag = counts[1] > 0
                     ? ("Captured " + counts[0] + " nodes (" + counts[1] + " truncated)")
                     : ("Captured " + counts[0] + " nodes");
+            if (!chosenBoundsSettled) {
+                diag = diag + "; transition_unsettled";
+            }
             return new SemanticObservationResult(
                     true,
                     snapshotId,
                     chosenWindowId,
                     chosenPkg,
-                    summary.toString(),
+                    summaryText,
                     counts[0],
                     counts[1],
-                    diag
+                    diag,
+                    chosenBoundsSettled,
+                    pageKey,
+                    treeCapturedAt
             );
         }
+    }
+
+    /**
+     * 轻量级实时页面身份探测（不覆盖会话节点缓存），用于在动作发前核对同窗页面是否已发生切换。
+     */
+    @SuppressWarnings("deprecation")
+    LivePageIdentity peekLivePageIdentity(int displayId) {
+        if (Build.VERSION.SDK_INT < 30 || displayId <= 0) {
+            return new LivePageIdentity(false, -1, "", "");
+        }
+        UiAutomation automation = ensureConnected();
+        if (automation == null) {
+            return new LivePageIdentity(false, -1, "", "");
+        }
+        AccessibilityWindowInfo win = selectTargetWindow(automation, displayId);
+        if (win == null) {
+            return new LivePageIdentity(false, -1, "", "");
+        }
+        try {
+            int winId = win.getId();
+            AccessibilityNodeInfo root = win.getRoot();
+            if (root == null) {
+                return new LivePageIdentity(false, winId, "", "");
+            }
+            try {
+                CharSequence pkgCs = root.getPackageName();
+                String pkg = pkgCs != null ? pkgCs.toString() : "";
+                StringBuilder landmarks = new StringBuilder();
+                int[] count = new int[] {0};
+                collectLightweightLandmarks(root, 0, landmarks, count);
+                String key = computePageIdentityKey(pkg, winId, landmarks.toString());
+                return new LivePageIdentity(true, winId, pkg, key);
+            } finally {
+                root.recycle();
+            }
+        } catch (Throwable ignored) {
+            return new LivePageIdentity(false, -1, "", "");
+        } finally {
+            try {
+                win.recycle();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void collectLightweightLandmarks(AccessibilityNodeInfo node, int depth, StringBuilder out, int[] count) {
+        if (node == null || depth > 14 || count[0] >= 48) return;
+        if (node.isVisibleToUser() && !node.isPassword()) {
+            String text = safeText(node.getText(), 64);
+            String desc = safeText(node.getContentDescription(), 64);
+            String resId = safeText(node.getViewIdResourceName(), 80);
+            if (!text.isEmpty() || !desc.isEmpty() || !resId.isEmpty()) {
+                out.append("role=").append(safeText(node.getClassName(), 60))
+                        .append(" id=").append(resId)
+                        .append(" text=").append(text)
+                        .append(" description=").append(desc)
+                        .append('\n');
+                count[0]++;
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount && count[0] < 48; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    collectLightweightLandmarks(child, depth + 1, out, count);
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+    }
+
+    static String computePageIdentityKey(String packageName, int windowId, String summaryOrLandmarks) {
+        String pkg = packageName != null ? packageName.trim() : "";
+        StringBuilder norm = new StringBuilder();
+        norm.append(pkg).append('|').append(windowId).append('|');
+        if (summaryOrLandmarks != null && !summaryOrLandmarks.isEmpty()) {
+            String[] lines = summaryOrLandmarks.split("\n");
+            int kept = 0;
+            for (String line : lines) {
+                if (kept >= 18) break;
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
+                // 提取稳定地标（排除快照节点编号、动态纯数字读数与时间）
+                String label = extractField(trimmed, "text=", " description=");
+                String desc = extractTailField(trimmed, "description=");
+                String resId = extractField(trimmed, "id=", " bounds=");
+                if (resId.isEmpty()) resId = extractField(trimmed, "id=", " text=");
+                String token = !label.isEmpty() ? label : (!desc.isEmpty() ? desc : resId);
+                if (token.isEmpty()) continue;
+                if (isVolatileNumericOrClock(token)) continue;
+                norm.append(token).append(';');
+                kept++;
+            }
+        }
+        return pkg + "#" + windowId + "#" + Integer.toHexString(norm.toString().hashCode());
+    }
+
+    private static String extractField(String line, String startKey, String endKey) {
+        int s = line.indexOf(startKey);
+        if (s < 0) return "";
+        s += startKey.length();
+        int e = line.indexOf(endKey, s);
+        return (e < 0 ? line.substring(s) : line.substring(s, e)).trim();
+    }
+
+    private static String extractTailField(String line, String startKey) {
+        int s = line.indexOf(startKey);
+        if (s < 0) return "";
+        return line.substring(s + startKey.length()).trim();
+    }
+
+    private static boolean isVolatileNumericOrClock(String s) {
+        if (s.length() > 28) return false;
+        boolean hasDigit = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isDigit(c)) {
+                hasDigit = true;
+            } else if (".,:+-×÷*/%=()% ".indexOf(c) < 0) {
+                return false;
+            }
+        }
+        return hasDigit;
     }
 
     @SuppressWarnings("deprecation")
@@ -584,11 +789,22 @@ final class DisplaySemanticEngine {
             }
 
             boolean ok;
+            Rect executedBounds = liveBounds;
+            boolean executedOnAncestor = false;
+            String executedLabel = describeNodeBrief(node);
             boolean isClickAction = "ClickNode".equals(actionName) || "LongClickNode".equals(actionName);
             if ("ClickNode".equals(actionName)) {
-                ok = performClickOrSafeAncestor(node, AccessibilityNodeInfo.ACTION_CLICK, entry.windowId);
+                ClickTargetResult res = performClickOrSafeAncestor(node, AccessibilityNodeInfo.ACTION_CLICK, entry.windowId, liveBounds);
+                ok = res.ok;
+                executedBounds = res.executedBounds;
+                executedOnAncestor = res.onAncestor;
+                if (!res.label.isEmpty()) executedLabel = res.label;
             } else if ("LongClickNode".equals(actionName)) {
-                ok = performClickOrSafeAncestor(node, AccessibilityNodeInfo.ACTION_LONG_CLICK, entry.windowId);
+                ClickTargetResult res = performClickOrSafeAncestor(node, AccessibilityNodeInfo.ACTION_LONG_CLICK, entry.windowId, liveBounds);
+                ok = res.ok;
+                executedBounds = res.executedBounds;
+                executedOnAncestor = res.onAncestor;
+                if (!res.label.isEmpty()) executedLabel = res.label;
             } else if ("ScrollNode".equals(actionName)) {
                 int act = "backward".equalsIgnoreCase(scrollDirection)
                         ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -605,15 +821,20 @@ final class DisplaySemanticEngine {
 
             cache.clear();
             if (ok) {
-                return new NodeActionOutcome(true, null, "虚拟屏语义节点动作已受理。", liveBounds);
+                String msg = executedOnAncestor
+                        ? "虚拟屏语义节点动作已由唯一安全父容器受理。"
+                        : "虚拟屏语义节点动作已受理。";
+                return new NodeActionOutcome(true, null, msg, liveBounds, executedBounds, executedOnAncestor, executedLabel);
             }
             if (isClickAction && liveBounds.width() > 0 && liveBounds.height() > 0) {
                 return new NodeActionOutcome(
                         false,
                         "NODE_CLICK_REJECTED_USE_TAP",
-                        "该控件（或复合列表卡片）不支持直接语义点击，请改用精确坐标点击中心 ("
-                                + liveBounds.centerX() + "," + liveBounds.centerY() + ")。",
-                        liveBounds
+                        "目标控件未受理语义点击，请先刷新并确认最新画面与目标位置唯一后，再决定是否改用坐标动作。",
+                        liveBounds,
+                        liveBounds,
+                        false,
+                        executedLabel
                 );
             }
             return new NodeActionOutcome(false, "SYSTEM_REJECTED", "系统拒绝执行该节点动作，请重新观察。", liveBounds);
@@ -739,14 +960,19 @@ final class DisplaySemanticEngine {
     }
 
     @SuppressWarnings("deprecation")
-    private boolean performClickOrSafeAncestor(AccessibilityNodeInfo node, int action, int expectedWindowId) {
+    private ClickTargetResult performClickOrSafeAncestor(
+            AccessibilityNodeInfo node,
+            int action,
+            int expectedWindowId,
+            Rect requestedBounds
+    ) {
         if (node.performAction(action, null)) {
-            return true;
+            return new ClickTargetResult(true, requestedBounds, false, describeNodeBrief(node));
         }
         boolean directlySupported = (action == AccessibilityNodeInfo.ACTION_CLICK && node.isClickable())
                 || (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && node.isLongClickable());
         if (directlySupported) {
-            return false;
+            return new ClickTargetResult(false, requestedBounds, false, describeNodeBrief(node));
         }
         AccessibilityNodeInfo current = node.getParent();
         int depth = 0;
@@ -755,18 +981,25 @@ final class DisplaySemanticEngine {
             current = null;
             try {
                 if (candidate.getWindowId() != expectedWindowId || candidate.isPassword()) {
-                    return false;
+                    return new ClickTargetResult(false, requestedBounds, false, "");
                 }
                 boolean canHandle = candidate.isEnabled() && candidate.isVisibleToUser()
                         && ((action == AccessibilityNodeInfo.ACTION_CLICK && candidate.isClickable())
                         || (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && candidate.isLongClickable()));
                 if (canHandle) {
-                    // 安全守卫：若祖先容器内存在多个独立可点击子控件，拒绝模糊向上推断。
-                    if (countDirectClickableChildren(candidate) > 1) {
-                        return false;
+                    // 安全守卫：若祖先容器内存在多个独立可点击或内嵌开关子控件，拒绝模糊向上推断，防止误触同行开关。
+                    if (countInteractiveChildren(candidate) > 1) {
+                        return new ClickTargetResult(false, requestedBounds, false, "");
                     }
+                    Rect ancestorBounds = new Rect();
+                    candidate.getBoundsInScreen(ancestorBounds);
                     if (candidate.performAction(action, null)) {
-                        return true;
+                        return new ClickTargetResult(
+                                true,
+                                ancestorBounds.isEmpty() ? requestedBounds : ancestorBounds,
+                                true,
+                                describeNodeBrief(candidate)
+                        );
                     }
                 }
                 current = candidate.getParent();
@@ -778,26 +1011,35 @@ final class DisplaySemanticEngine {
         if (current != null) {
             current.recycle();
         }
-        return false;
+        return new ClickTargetResult(false, requestedBounds, false, "");
     }
 
     @SuppressWarnings("deprecation")
-    private int countDirectClickableChildren(AccessibilityNodeInfo parent) {
-        int clickable = 0;
+    private int countInteractiveChildren(AccessibilityNodeInfo parent) {
+        int interactive = 0;
         int total = parent.getChildCount();
         for (int i = 0; i < total; i++) {
             AccessibilityNodeInfo child = parent.getChild(i);
             if (child != null) {
                 try {
-                    if (child.isVisibleToUser() && child.isClickable()) {
-                        clickable++;
+                    if (child.isVisibleToUser() && (child.isClickable() || child.isCheckable() || child.isEditable())) {
+                        interactive++;
                     }
                 } finally {
                     child.recycle();
                 }
             }
         }
-        return clickable;
+        return interactive;
+    }
+
+    private static String describeNodeBrief(AccessibilityNodeInfo node) {
+        if (node == null || node.isPassword()) return "";
+        String t = safeText(node.getText(), 48);
+        if (!t.isEmpty()) return t;
+        String d = safeText(node.getContentDescription(), 48);
+        if (!d.isEmpty()) return d;
+        return safeText(node.getViewIdResourceName(), 48);
     }
 
     void clearSessionCache(String sessionHandle) {
@@ -853,11 +1095,19 @@ final class DisplaySemanticEngine {
         }
     }
 
+    /**
+     * 增强实时节点指纹：纳入文本摘要、无障碍描述与 checkable/checked/selected 状态，
+     * 防止同位置列表项复用、标签更换或单选/开关状态已变化时仍放行旧引用。
+     */
     private static String computeLiveFingerprint(AccessibilityNodeInfo node, Rect bounds) {
+        String textPart = node.isPassword() ? "[pwd]" : safeText(node.getText(), 64);
+        String descPart = node.isPassword() ? "" : safeText(node.getContentDescription(), 64);
         return safeText(node.getClassName(), 80) + "|"
                 + safeText(node.getViewIdResourceName(), 80) + "|"
                 + bounds.left + "," + bounds.top + "," + bounds.right + "," + bounds.bottom + "|"
-                + node.isEnabled() + "|" + node.isClickable() + "|" + node.isEditable();
+                + node.isEnabled() + "|" + node.isClickable() + "|" + node.isEditable() + "|"
+                + node.isCheckable() + "|" + node.isChecked() + "|" + node.isSelected() + "|"
+                + textPart + "|" + descPart;
     }
 
     private static String computeFingerprint(AccessibilityNodeInfo node, Rect bounds, List<String> childFps) {

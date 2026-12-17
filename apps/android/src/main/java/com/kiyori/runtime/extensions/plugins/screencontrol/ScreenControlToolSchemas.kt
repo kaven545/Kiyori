@@ -123,7 +123,7 @@ internal object ScreenControlToolSchemas {
             ToolParameterSchema(
                 name = "agent_id",
                 type = "string",
-                description = "目标小窗 ID（来自 list 返回；省略时对当前焦点/唯一小窗生效）",
+                description = "目标小窗 ID（来自 list 返回；仅存在唯一小窗或唯一焦点小窗时可省略，多窗无焦点时必填）",
                 required = false,
             ),
         ),
@@ -163,9 +163,13 @@ internal object ScreenControlToolSchemas {
 
     private fun actToolCn() = ToolPrompt(
         name = ScreenControlToolNames.ACT,
-        description = "单步原子屏幕交互工具（仅在用户明确要求单次点击/滑动/按键/输入或小步微调时使用；跨页面完整任务请始终优先使用 screen_control_run）。",
+        description = "单步原子屏幕交互工具（仅在用户明确要求单次点击/滑动/按键/输入或小步微调时使用；跨页面完整任务请始终优先使用 screen_control_run）。支持显式指定主屏或绑定小窗目标，绝不隐式串屏。",
         parametersStructured = listOf(
             ToolParameterSchema("action", "string", "动作类型：click_element | tap | double_tap | long_press | swipe | set_text | press_key | wait", required = true),
+            ToolParameterSchema("target", "string", "目标屏幕：\"main_screen\"（默认）或 \"small_window\"（操作已开小窗，绝不回退主屏）", required = false),
+            ToolParameterSchema("agent_id", "string", "当 target=\"small_window\" 时的目标小窗 ID（来自 list / observe）", required = false),
+            ToolParameterSchema("snapshot_id", "string", "可选，来自 screen_control_observe 的快照 ID，用于核验页面与节点引用一致性", required = false),
+            ToolParameterSchema("node_id", "string", "可选，来自小窗 observe 语义树的节点 ID（用于小窗 click_element / set_text）", required = false),
             ToolParameterSchema("text", "string", "click_element 的可见文本，或 set_text 要写入的文本", required = false),
             ToolParameterSchema("content_desc", "string", "click_element 的无障碍描述 content-desc", required = false),
             ToolParameterSchema("resource_id", "string", "click_element 的资源 ID", required = false),
@@ -183,9 +187,13 @@ internal object ScreenControlToolSchemas {
 
     private fun actToolEn() = ToolPrompt(
         name = ScreenControlToolNames.ACT,
-        description = "Single atomic screen interaction primitive (for explicit single-step tap/click/swipe/text/key/wait; prefer screen_control_run for multi-step app tasks).",
+        description = "Single atomic screen interaction primitive (for explicit single-step tap/click/swipe/text/key/wait; prefer screen_control_run for multi-step app tasks). Supports explicit main_screen or small_window targeting with zero cross-screen fallback.",
         parametersStructured = listOf(
             ToolParameterSchema("action", "string", "Action: click_element | tap | double_tap | long_press | swipe | set_text | press_key | wait", required = true),
+            ToolParameterSchema("target", "string", "Target surface: \"main_screen\" (default) or \"small_window\" (strictly bound, never falls back to main screen)", required = false),
+            ToolParameterSchema("agent_id", "string", "Target small-window agent_id from list / observe when target=\"small_window\"", required = false),
+            ToolParameterSchema("snapshot_id", "string", "Optional snapshot_id from screen_control_observe for snapshot consistency checks", required = false),
+            ToolParameterSchema("node_id", "string", "Optional semantic node_id from small-window observe for click_element / set_text", required = false),
             ToolParameterSchema("text", "string", "Visible text for click_element or input text for set_text", required = false),
             ToolParameterSchema("content_desc", "string", "Accessibility content-desc for click_element", required = false),
             ToolParameterSchema("resource_id", "string", "Resource ID for click_element", required = false),

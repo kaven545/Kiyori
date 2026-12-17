@@ -473,6 +473,7 @@ public class Main {
         InputController tmpMainInputController;
         try {
             tmpMainInputController = new InputController();
+            tmpMainInputController.setAllowPrimaryDisplay(true);
             tmpMainInputController.setDisplayId(0);
             logToFile("Main display InputController initialized", null);
         } catch (Throwable t) {
@@ -988,8 +989,10 @@ public class Main {
 
             if (virtualDisplayId != -1) {
                 try {
-                     inputController = new InputController();
-                     inputController.setDisplayId(virtualDisplayId);
+                    inputController = new InputController();
+                    inputController.setAllowPrimaryDisplay(false);
+                    inputController.setDisplayBounds(alignedWidth, alignedHeight);
+                    inputController.setDisplayId(virtualDisplayId);
                 } catch (Throwable t) {
                     logToFile("Failed to init InputController: " + t.getMessage(), t);
                     inputController = null;

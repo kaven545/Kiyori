@@ -1,8 +1,11 @@
 package com.kiyori.runtime.tools.agent
 
 /**
- * 检测成功动作但语义死循环（例如：进入视频页 -> 返回上一页 -> 再次点进同一视频 -> 再返回）。
- * 既有 PhoneAgentFailureGuard 只统计被拒绝的失败步，无法拦住“每步都成功”的往返震荡循环。
+ * 进展感知循环与往返震荡守卫（通用逻辑，零应用硬编码）：
+ * 1. 检测所有 A↔B↔A 无进展往返（无论使用系统 Back、ClickNode 返回箭头还是 Tap 左上角返回，也不受 snapshotId 变化影响）；
+ * 2. 将「页面身份」与「进展变化」解耦：
+ *    - 同一页面连续点击确实推动状态变化（例如计算器连按 1111/10000、逐层返回不同页面）时绝不误杀；
+ *    - 无进展重复或无理由重进已满足的子页时，先警告纠偏，再次拟重复则在发前直接拦截并强制重新规划，预算耗尽后止损。
  */
 internal class PhoneAgentLoopGuard(
     private val warnAfterCycles: Int = 1,
@@ -14,30 +17,122 @@ internal class PhoneAgentLoopGuard(
         data class Stop(val reason: String) : Verdict()
     }
 
+    sealed class PreDispatchVerdict {
+        object Allow : PreDispatchVerdict()
+        data class BlockAndReplan(val guidance: String) : PreDispatchVerdict()
+        data class Stop(val reason: String) : PreDispatchVerdict()
+    }
+
     private data class ActionSignature(
         val packageName: String,
         val actionName: String,
         val targetKey: String,
+        val isBackIntent: Boolean,
+        val sourcePageKey: String,
+        val destPageKey: String,
+        val progressChanged: Boolean,
     )
 
     private val history = ArrayDeque<ActionSignature>()
+    private val pageTrail = ArrayDeque<String>()
     private var backOscillationCount = 0
     private var sameActionStreak = 0
     private var consecutiveWaitCount = 0
     private var consecutiveStaticScrollCount = 0
+    private var blockedReplanCount = 0
     private var lastScrollDirectionKey: String? = null
     private var lastScrollPageSignature: String? = null
 
+    /**
+     * 兼容既有单测签名：无显式前后页状态时沿用核心重复与往返检测。
+     */
     fun recordAndEvaluate(
         packageName: String?,
         action: ParsedAgentAction,
         targetHint: String? = null,
         pageSignature: String? = null,
+    ): Verdict = recordTransitionAndEvaluate(
+        packageName = packageName,
+        action = action,
+        targetHint = targetHint,
+        sourcePageKey = pageSignature,
+        destPageKey = null,
+        progressChanged = false,
+        hasTransitionEvidence = false,
+    )
+
+    /**
+     * 在动作发送前检查是否即将重复已警告过的无进展往返，或无理由重进已确认满足的子页。
+     */
+    fun evaluateBeforeDispatch(
+        packageName: String?,
+        action: ParsedAgentAction,
+        targetHint: String?,
+        currentPageKey: String?,
+        satisfiedSubgoalSummary: String? = null,
+    ): PreDispatchVerdict {
+        val actionName = action.actionName?.trim().orEmpty()
+        if (action.metadata != "do" || actionName.isEmpty()) return PreDispatchVerdict.Allow
+
+        // 1. 若明确拟重新进入「本轮已核验满足任务目标的子页」：直接发前拦截并引导完成下一步
+        if (!satisfiedSubgoalSummary.isNullOrBlank()) {
+            blockedReplanCount++
+            if (blockedReplanCount >= 3) {
+                return PreDispatchVerdict.Stop(
+                    "模型多次尝试重复进入已完成核验的选项页（$satisfiedSubgoalSummary），已自动停止以避免死循环。",
+                )
+            }
+            return PreDispatchVerdict.BlockAndReplan(
+                "PRE-DISPATCH BLOCKED: $satisfiedSubgoalSummary is ALREADY verified in this run. " +
+                    "Do NOT re-enter this subpage! Navigate back out of settings or proceed directly to the next uncompleted goal step.",
+            )
+        }
+
+        // 2. 若已发生过一次 A->B->A 无进展往返，且当前又在页面 A 试图执行同一个重新进入动作：发前拦截！
+        val normalizedPkg = packageName.orEmpty().trim()
+        val curPage = currentPageKey.orEmpty()
+        val isBack = isBackIntent(actionName, action.fields, targetHint)
+        val targetKey = buildTargetKey(actionName, action.fields, targetHint, isBack)
+        if (!isBack && backOscillationCount >= warnAfterCycles && curPage.isNotEmpty()) {
+            val repeatedEntry = history.any { prev ->
+                prev.packageName == normalizedPkg &&
+                    prev.sourcePageKey == curPage &&
+                    prev.targetKey == targetKey &&
+                    !prev.isBackIntent &&
+                    !prev.progressChanged
+            }
+            if (repeatedEntry) {
+                blockedReplanCount++
+                if (blockedReplanCount >= 2 || backOscillationCount >= stopAfterCycles) {
+                    return PreDispatchVerdict.Stop(
+                        "检测到无进展页面往返循环（反复进入并退出同一页面），已自动停止以避免无限循环。",
+                    )
+                }
+                return PreDispatchVerdict.BlockAndReplan(
+                    "PRE-DISPATCH BLOCKED: You are trying to re-enter the same page that already produced no new progress. " +
+                        "Choose a DIFFERENT action (for example leave the current settings screen, return to the main view, or proceed to the next step).",
+                )
+            }
+        }
+        return PreDispatchVerdict.Allow
+    }
+
+    /**
+     * 在观察到动作后页面（或无后置观察时）记录真实跃迁并评估循环状态。
+     */
+    fun recordTransitionAndEvaluate(
+        packageName: String?,
+        action: ParsedAgentAction,
+        targetHint: String? = null,
+        sourcePageKey: String? = null,
+        destPageKey: String? = null,
+        progressChanged: Boolean = false,
+        hasTransitionEvidence: Boolean = true,
     ): Verdict {
         val actionName = action.actionName?.trim().orEmpty()
         if (action.metadata != "do" || actionName.isEmpty()) return Verdict.Allow
 
-        // 补齐 Wait 无进展检测：连续 3 次等待给出纠偏警告，连续 4 次自动止损。
+        // 1. 连续 Wait 无进展检测
         if (actionName == "Wait") {
             sameActionStreak = 0
             consecutiveStaticScrollCount = 0
@@ -48,14 +143,14 @@ internal class PhoneAgentLoopGuard(
             if (consecutiveWaitCount >= 3) {
                 return Verdict.Warn(
                     "LOOP WARNING: You called Wait $consecutiveWaitCount times in a row without making progress. " +
-                        "Inspect the current screen: either take a concrete action, call finish if ready, or call Take_over if stuck.",
+                        "Inspect the current screen: take a concrete action, call finish if ready, or call Take_over if stuck.",
                 )
             }
             return Verdict.Allow
         }
         consecutiveWaitCount = 0
 
-        // 补齐 Swipe / ScrollNode 触底无变化检测：同一方向滚动且页面签名未变时止损。
+        // 2. Swipe / ScrollNode 触底无变化检测
         if (actionName == "Swipe" || actionName == "ScrollNode") {
             sameActionStreak = 0
             val dirKey = if (actionName == "ScrollNode") {
@@ -63,10 +158,13 @@ internal class PhoneAgentLoopGuard(
             } else {
                 "swipe:${action.fields["start"].orEmpty()}->${action.fields["end"].orEmpty()}"
             }
-            if (!pageSignature.isNullOrBlank() &&
-                dirKey == lastScrollDirectionKey &&
-                pageSignature == lastScrollPageSignature
-            ) {
+            val effectiveSig = destPageKey?.takeIf { it.isNotBlank() } ?: sourcePageKey
+            val stuckScroll = if (hasTransitionEvidence) {
+                !progressChanged && dirKey == lastScrollDirectionKey
+            } else {
+                !effectiveSig.isNullOrBlank() && dirKey == lastScrollDirectionKey && effectiveSig == lastScrollPageSignature
+            }
+            if (stuckScroll) {
                 consecutiveStaticScrollCount++
                 if (consecutiveStaticScrollCount >= 3) {
                     return Verdict.Stop("连续沿同一方向滚动但页面内容未发生变化（可能已到底部），已自动停止。")
@@ -81,7 +179,7 @@ internal class PhoneAgentLoopGuard(
                 consecutiveStaticScrollCount = 0
             }
             lastScrollDirectionKey = dirKey
-            lastScrollPageSignature = pageSignature
+            lastScrollPageSignature = effectiveSig
             return Verdict.Allow
         }
         consecutiveStaticScrollCount = 0
@@ -89,57 +187,106 @@ internal class PhoneAgentLoopGuard(
         lastScrollPageSignature = null
 
         val normalizedPkg = packageName.orEmpty().trim()
-        val targetKey = buildTargetKey(actionName, action.fields, targetHint)
-        val current = ActionSignature(normalizedPkg, actionName, targetKey)
+        val isBack = isBackIntent(actionName, action.fields, targetHint)
+        val targetKey = buildTargetKey(actionName, action.fields, targetHint, isBack)
+        val srcPage = sourcePageKey.orEmpty()
+        val dstPage = destPageKey.orEmpty()
 
-        // 1. 检测同页面连续重复执行同一动作（如反复点击同一个位置/按钮）
+        val current = ActionSignature(
+            packageName = normalizedPkg,
+            actionName = if (isBack) "BACK_NAV" else actionName,
+            targetKey = targetKey,
+            isBackIntent = isBack,
+            sourcePageKey = srcPage,
+            destPageKey = dstPage,
+            progressChanged = progressChanged,
+        )
+
+        // 3. 同页重复相同动作检测：
+        // 若具备前后观测且确实推动了输入/状态进展（如连打 1111/10000、逐层返回不同页面），绝不误杀！
         val previous = history.lastOrNull()
-        if (previous == current) {
+        val isProgressiveRepeat = hasTransitionEvidence && progressChanged && (
+            !isBack || (srcPage.isNotEmpty() && dstPage.isNotEmpty() && srcPage != dstPage)
+            )
+        if (previous != null &&
+            previous.packageName == current.packageName &&
+            previous.actionName == current.actionName &&
+            previous.targetKey == current.targetKey &&
+            !isProgressiveRepeat
+        ) {
             sameActionStreak++
         } else {
             sameActionStreak = 0
         }
 
-        // 2. 检测 A -> Back -> A 或 Back -> A -> Back 的往返震荡（例如进视频页 -> 返回 -> 再点视频）
+        // 4. 通用 A <-> B <-> A 往返震荡检测（同时覆盖系统 Back、返回箭头 ClickNode、返回坐标 Tap 及页面拓扑往返）
+        var oscillationDetected = false
         if (history.size >= 2) {
             val twoBack = history[history.size - 2]
             val oneBack = history[history.size - 1]
+            val sameActionPair = twoBack.packageName == current.packageName &&
+                twoBack.actionName == current.actionName &&
+                twoBack.targetKey == current.targetKey
             val isBackAndReenter =
-                (oneBack.actionName == "Back" && current.actionName != "Back" && twoBack == current) ||
-                    (current.actionName == "Back" && oneBack.actionName != "Back" && twoBack.actionName == "Back" &&
-                        oneBack.packageName == current.packageName)
+                (oneBack.isBackIntent && !current.isBackIntent && sameActionPair) ||
+                    (current.isBackIntent && !oneBack.isBackIntent && twoBack.isBackIntent &&
+                        oneBack.packageName == current.packageName &&
+                        (!hasTransitionEvidence || !current.progressChanged || (srcPage.isNotEmpty() && twoBack.sourcePageKey == srcPage)))
             if (isBackAndReenter) {
-                backOscillationCount++
-            } else if (actionName != "Back" && twoBack != current) {
-                backOscillationCount = 0
+                oscillationDetected = true
             }
         }
 
+        // 拓扑页面轨迹检测：A -> B -> A -> B（即使节点 ID 每次改变或动作在 Tap/ClickNode 间切换，也能精准捕获）
+        if (srcPage.isNotEmpty() && dstPage.isNotEmpty() && srcPage != dstPage) {
+            if (pageTrail.isEmpty() || pageTrail.last() != srcPage) {
+                pageTrail.addLast(srcPage)
+            }
+            pageTrail.addLast(dstPage)
+            while (pageTrail.size > 16) pageTrail.removeFirst()
+
+            if (pageTrail.size >= 4) {
+                val p3 = pageTrail[pageTrail.size - 1]
+                val p2 = pageTrail[pageTrail.size - 2]
+                val p1 = pageTrail[pageTrail.size - 3]
+                val p0 = pageTrail[pageTrail.size - 4]
+                if (p0 == p2 && p1 == p3 && p0 != p1 && !current.progressChanged) {
+                    oscillationDetected = true
+                }
+            }
+        }
+
+        if (oscillationDetected) {
+            backOscillationCount++
+        } else if (!isBack && (!hasTransitionEvidence || progressChanged)) {
+            backOscillationCount = 0
+            blockedReplanCount = 0
+        }
+
         history.addLast(current)
-        while (history.size > 12) history.removeFirst()
+        while (history.size > 16) history.removeFirst()
 
         if (backOscillationCount >= stopAfterCycles) {
             return Verdict.Stop(
-                "检测到连续往返重复操作（多次返回并重新点击同一目标），已自动停止以避免无限循环。",
+                "检测到连续无进展的页面往返循环（多次进入并退出同一页面），已自动停止以避免无限循环。",
             )
         }
         if (sameActionStreak >= 3) {
             return Verdict.Stop(
-                "检测到同一页面连续重复相同动作（$actionName），已自动停止以避免无限循环。",
+                "检测到同一页面连续重复无效动作（$actionName），已自动停止以避免无限循环。",
             )
         }
         if (backOscillationCount >= warnAfterCycles) {
             return Verdict.Warn(
-                "LOOP WARNING: You already navigated to this page, pressed Back, and entered the same target again. " +
-                    "Do NOT press Back and re-click the same item! If the target video/content page is already open and matches the goal, " +
-                    "verify the visible screen and call finish(message=\"...\") directly; if playback is visibly paused, tap play once without going back; " +
-                    "only use Take_over if you genuinely cannot proceed.",
+                "LOOP WARNING: You already navigated between these two pages without new progress. " +
+                    "Do NOT re-enter the same page again! Review [VERIFIED TASK FACTS]: if that setting/subgoal is already confirmed, " +
+                    "leave the settings screen and proceed to the next uncompleted step, or call finish(message=\"...\") if the full goal is satisfied.",
             )
         }
         if (sameActionStreak >= 2) {
             return Verdict.Warn(
-                "LOOP WARNING: You repeated the same action ($actionName) on the same screen. " +
-                    "Do not repeat the same ineffective action; inspect whether the goal is already achieved (call finish) or choose a different action.",
+                "LOOP WARNING: You repeated the same action ($actionName) with no new progress. " +
+                    "Inspect the current screen and choose a different step, call finish if complete, or call Take_over if blocked.",
             )
         }
         return Verdict.Allow
@@ -147,21 +294,46 @@ internal class PhoneAgentLoopGuard(
 
     fun reset() {
         history.clear()
+        pageTrail.clear()
         backOscillationCount = 0
         sameActionStreak = 0
         consecutiveWaitCount = 0
         consecutiveStaticScrollCount = 0
+        blockedReplanCount = 0
         lastScrollDirectionKey = null
         lastScrollPageSignature = null
+    }
+
+    private fun isBackIntent(
+        actionName: String,
+        fields: Map<String, String>,
+        targetHint: String?,
+    ): Boolean {
+        if (actionName == "Back") return true
+        if (actionName == "ClickNode" && PhoneAgentProgressTracker.isNavigationBackLabel(targetHint)) {
+            return true
+        }
+        if (actionName == "Tap") {
+            val raw = fields["element"].orEmpty().removeSurrounding("[", "]").split(',')
+            val x = raw.getOrNull(0)?.trim()?.toIntOrNull()
+            val y = raw.getOrNull(1)?.trim()?.toIntOrNull()
+            // 左上角标准导航返回箭头热区
+            if (x != null && y != null && x in 0..175 && y in 0..140) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun buildTargetKey(
         actionName: String,
         fields: Map<String, String>,
         targetHint: String?,
+        isBack: Boolean,
     ): String {
+        if (isBack) return "BACK_NAV"
         return when (actionName) {
-            "Back", "Home" -> actionName
+            "Home" -> "Home"
             "Launch" -> fields["app"].orEmpty().trim().lowercase()
             "Tap", "Long Press" -> {
                 val raw = fields["element"].orEmpty().removeSurrounding("[", "]").split(',')

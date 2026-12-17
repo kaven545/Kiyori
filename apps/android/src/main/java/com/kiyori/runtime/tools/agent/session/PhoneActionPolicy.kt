@@ -115,7 +115,8 @@ object PhoneActionPolicy {
                 return "READ_ONLY_BLOCKED" to "当前任务为只读查看模式，已拦截写入或修改类动作（${action.actionName}）。"
             }
             val descLower = targetNodeDescription.orEmpty().lowercase(Locale.US)
-            if (action is TypedUiAction.ClickNode &&
+            val isClickOrTap = action is TypedUiAction.ClickNode || action is TypedUiAction.Tap
+            if (isClickOrTap &&
                 (descLower.contains("switch") || descLower.contains("checkbox") ||
                     descLower.contains("checkable=true") || descLower.contains("删除") || descLower.contains("清空"))
             ) {
@@ -128,7 +129,11 @@ object PhoneActionPolicy {
             if (descLower.contains("[password]") || descLower.contains("password=true")) {
                 return "SENSITIVE_PASSWORD_NODE" to "检测到密码输入区域，请由你亲自在设备上完成操作。"
             }
-            if (action is TypedUiAction.ClickNode &&
+            val isInteractiveClick = action is TypedUiAction.ClickNode ||
+                action is TypedUiAction.LongClickNode ||
+                action is TypedUiAction.Tap ||
+                action is TypedUiAction.LongPress
+            if (isInteractiveClick &&
                 SENSITIVE_FIELD_HINTS.any { hint -> descLower.contains(hint) }
             ) {
                 return "SENSITIVE_CONFIRMATION_REQUIRED" to "检测到敏感确认或支付/安全操作，请由你亲自确认。"
@@ -139,7 +144,7 @@ object PhoneActionPolicy {
     }
 
     /**
-     * 宿主预览内容矩形 P -> 远端显示 D 的精确坐标变换。
+     * 宿主预览内容矩形 P -> 远端显示 D 的精确坐标变换（端点 W-1 / H-1 约定）。
      * 落在 contentRect 之外（窗口栏、圆角留白或黑边）的点直接拒绝并返回 null，绝不夹逼到边缘。
      */
     fun mapPreviewPointToDisplay(
@@ -153,6 +158,7 @@ object PhoneActionPolicy {
         displayHeight: Int,
     ): Pair<Float, Float>? {
         if (contentWidth <= 0f || contentHeight <= 0f || displayWidth <= 1 || displayHeight <= 1) return null
+        if (!previewX.isFinite() || !previewY.isFinite()) return null
         val localX = previewX - contentLeft
         val localY = previewY - contentTop
         if (localX < 0f || localX > contentWidth || localY < 0f || localY > contentHeight) {
@@ -163,5 +169,27 @@ object PhoneActionPolicy {
         val dx = (normX * (displayWidth - 1)).coerceIn(0f, (displayWidth - 1).toFloat())
         val dy = (normY * (displayHeight - 1)).coerceIn(0f, (displayHeight - 1).toFloat())
         return dx to dy
+    }
+
+    /**
+     * 远端显示 D -> 宿主预览内容矩形 P 的严格可逆变换（与 [mapPreviewPointToDisplay] 共享 W-1 / H-1 端点约定）。
+     */
+    fun mapDisplayPointToPreview(
+        displayX: Float,
+        displayY: Float,
+        contentLeft: Float,
+        contentTop: Float,
+        contentWidth: Float,
+        contentHeight: Float,
+        displayWidth: Int,
+        displayHeight: Int,
+    ): Pair<Float, Float>? {
+        if (contentWidth <= 0f || contentHeight <= 0f || displayWidth <= 1 || displayHeight <= 1) return null
+        if (!displayX.isFinite() || !displayY.isFinite()) return null
+        val normX = (displayX / (displayWidth - 1).toFloat()).coerceIn(0f, 1f)
+        val normY = (displayY / (displayHeight - 1).toFloat()).coerceIn(0f, 1f)
+        val px = contentLeft + normX * contentWidth
+        val py = contentTop + normY * contentHeight
+        return px to py
     }
 }

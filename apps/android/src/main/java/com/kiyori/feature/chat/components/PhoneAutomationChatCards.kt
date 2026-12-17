@@ -667,6 +667,8 @@ fun PhoneAutomationTabletPreviewPane(
                     previewEpoch = previewEpoch,
                     activeFeedback = snapshot.activeFeedback,
                     onBlockedTouchHint = { blockedHintVisible = true },
+                    currentPageKey = snapshot.currentPageKey,
+                    currentControlEpoch = snapshot.controlEpoch,
                 )
 
                 androidx.compose.animation.AnimatedVisibility(

@@ -40,8 +40,20 @@ import org.json.JSONObject;
 final class SessionManager extends IShowerSessionV2.Stub {
 
     static final int PROTOCOL_VERSION = 2;
-    static final String SERVER_BUILD_TAG = "kiyori-shower-v2.0";
+    static final String SERVER_BUILD_TAG = "kiyori-shower-v2.1";
     private static final int MAX_RECEIPT_CACHE = 128;
+
+    private static final class CachedReceipt {
+        final String payloadDigest;
+        final long controlEpoch;
+        final String receiptJson;
+
+        CachedReceipt(String payloadDigest, long controlEpoch, String receiptJson) {
+            this.payloadDigest = payloadDigest;
+            this.controlEpoch = controlEpoch;
+            this.receiptJson = receiptJson;
+        }
+    }
 
     private static final class HostedSession {
         final String sessionHandle;
@@ -54,14 +66,16 @@ final class SessionManager extends IShowerSessionV2.Stub {
         final AtomicLong windowRevision = new AtomicLong(1L);
         final AtomicBoolean inFlightAction = new AtomicBoolean(false);
         final Object inputSerialLock = new Object();
-        final LinkedHashMap<String, String> receiptCache = new LinkedHashMap<String, String>(64, 0.75f, false) {
+        final LinkedHashMap<String, CachedReceipt> receiptCache = new LinkedHashMap<String, CachedReceipt>(64, 0.75f, false) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<String, CachedReceipt> eldest) {
                 return size() > MAX_RECEIPT_CACHE;
             }
         };
         volatile String lastVerifiedPackage = "";
         volatile int lastVerifiedWindowId = -1;
+        volatile String lastObservedPageKey = "";
+        volatile long lastObserveUptimeMs = 0L;
         volatile boolean released = false;
 
         HostedSession(
@@ -163,7 +177,10 @@ final class SessionManager extends IShowerSessionV2.Stub {
     }
 
     private long computeCapabilitiesBitmask() {
-        long mask = CAP_TARGET_VERIFIED | CAP_MULTI_TOUCH | CAP_LOCAL_IME | CAP_MOVE_TASK_VERIFIED;
+        long mask = CAP_MULTI_TOUCH | CAP_LOCAL_IME | CAP_MOVE_TASK_VERIFIED;
+        if (supportsVirtualDisplayBinding()) {
+            mask |= CAP_TARGET_VERIFIED;
+        }
         if (Build.VERSION.SDK_INT >= 30 && semanticEngine.isAvailable()) {
             mask |= CAP_SEMANTIC_TREE | CAP_NODE_ACTIONS | CAP_NODE_SET_TEXT;
         }
@@ -174,6 +191,15 @@ final class SessionManager extends IShowerSessionV2.Stub {
             mask |= CAP_PER_DISPLAY_WAKELOCK;
         }
         return mask;
+    }
+
+    private static boolean supportsVirtualDisplayBinding() {
+        try {
+            android.view.InputEvent.class.getMethod("setDisplayId", int.class);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private void enforceCallerOwner() {
@@ -206,6 +232,9 @@ final class SessionManager extends IShowerSessionV2.Stub {
                 return out.toString();
             }
             InputController inputController = new InputController();
+            inputController.setAllowPrimaryDisplay(false);
+            inputController.setDisplayBounds(pipeline.width, pipeline.height);
+            inputController.setFuzzingEnabled(false); // AI 控屏默认关闭坐标随机扰动，确保像素可复现
             inputController.setDisplayId(pipeline.displayId);
 
             String handle = "sv2h_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
@@ -444,7 +473,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
     ) {
         JSONObject out = new JSONObject();
         try {
-            if (session == null || session.released) {
+            if (session == null || session.released || !session.pipeline.isAlive()) {
                 out.put("ok", false);
                 out.put("reasonCode", "SESSION_LOST");
                 out.put("diagnostic", "Virtual display session lost");
@@ -456,7 +485,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
                 out.put("diagnostic", "Observation deadline exceeded before capture");
                 return out;
             }
-            long startGeomRev = session.pipeline.getGeometryRevision();
+            long startGeomRev = session.pipeline.refreshGeometryIfChanged();
             if (expectedGeometryRevision > 0 && expectedGeometryRevision != startGeomRev) {
                 out.put("ok", false);
                 out.put("reasonCode", "GEOMETRY_CHANGED");
@@ -465,16 +494,21 @@ final class SessionManager extends IShowerSessionV2.Stub {
             }
 
             long capturedAt = SystemClock.uptimeMillis();
+            int logicalW = session.pipeline.getCurrentLogicalWidth();
+            int logicalH = session.pipeline.getCurrentLogicalHeight();
+            int rotation = session.pipeline.getCurrentRotation();
             out.put("displayId", session.pipeline.displayId);
-            out.put("displayWidth", session.pipeline.width);
-            out.put("displayHeight", session.pipeline.height);
-            out.put("rotation", session.pipeline.getCurrentRotation());
+            out.put("displayWidth", logicalW);
+            out.put("displayHeight", logicalH);
+            out.put("rotation", rotation);
             out.put("geometryRevision", startGeomRev);
             out.put("capturedAtUptimeMs", capturedAt);
 
             StringBuilder diag = new StringBuilder();
+            long screenshotCapturedAt = 0L;
             if (includeScreenshot) {
                 byte[] img = captureWorker.submit(() -> session.pipeline.captureStillBytes(maxImageBytes)).get();
+                screenshotCapturedAt = SystemClock.uptimeMillis();
                 if (img != null && img.length > 0) {
                     out.put("imageBase64", Base64.encodeToString(img, Base64.NO_WRAP));
                     out.put("imageBytes", img.length);
@@ -482,45 +516,89 @@ final class SessionManager extends IShowerSessionV2.Stub {
                     diag.append("No screenshot frame captured; ");
                 }
             }
+            out.put("screenshotCapturedAtUptimeMs", screenshotCapturedAt);
 
             String snapshotId = "vis_" + session.pipeline.displayId + "_" + capturedAt;
-            String pkg = session.lastVerifiedPackage;
-            int winId = session.lastVerifiedWindowId;
+            String pkg = "";
+            int winId = -1;
+            boolean windowFromCache = false;
+            boolean boundsSettled = true;
+            String pageKey = "";
+            long treeCapturedAt = 0L;
 
             if (includeTree && semanticEngine.isAvailable()) {
                 DisplaySemanticEngine.SemanticObservationResult tree = semanticEngine.observeDisplay(
                         session.sessionHandle,
                         session.pipeline.displayId,
-                        session.pipeline.width,
-                        session.pipeline.height
+                        logicalW,
+                        logicalH
                 );
+                treeCapturedAt = tree.capturedAtUptimeMs;
                 if (tree.available) {
                     snapshotId = tree.snapshotId;
                     pkg = tree.packageName;
                     winId = tree.windowId;
+                    boundsSettled = tree.boundsSettled;
+                    pageKey = tree.pageKey;
                     session.lastVerifiedPackage = pkg;
                     session.lastVerifiedWindowId = winId;
+                    session.lastObservedPageKey = pageKey;
+                    session.lastObserveUptimeMs = treeCapturedAt;
                     out.put("nodeSummary", tree.summary);
                     out.put("nodeCount", tree.nodeCount);
                     out.put("truncatedNodeCount", tree.truncatedCount);
                     out.put("treeAvailable", true);
                 } else {
                     out.put("treeAvailable", false);
+                    pkg = session.lastVerifiedPackage;
+                    winId = session.lastVerifiedWindowId;
+                    windowFromCache = true;
                     diag.append(tree.diagnostic).append("; ");
                 }
             } else {
                 out.put("treeAvailable", false);
+                pkg = session.lastVerifiedPackage;
+                winId = session.lastVerifiedWindowId;
+                windowFromCache = !pkg.isEmpty() || winId > 0;
+            }
+
+            long endGeomRev = session.pipeline.refreshGeometryIfChanged();
+            if (endGeomRev != startGeomRev) {
+                out.put("ok", false);
+                out.put("reasonCode", "GEOMETRY_CHANGED");
+                out.put("diagnostic", "Display geometry changed during observation");
+                return out;
+            }
+
+            long skewMs = (screenshotCapturedAt > 0L && treeCapturedAt > 0L)
+                    ? Math.abs(treeCapturedAt - screenshotCapturedAt)
+                    : 0L;
+            String evidenceQuality;
+            if (!boundsSettled) {
+                evidenceQuality = "TRANSITION_UNSETTLED";
+            } else if (windowFromCache) {
+                evidenceQuality = includeTree ? "WINDOW_CACHED" : "VISUAL_ONLY";
+            } else if (skewMs > 800L) {
+                evidenceQuality = "FRAME_TREE_SKEWED";
+            } else {
+                evidenceQuality = "LIVE";
             }
 
             JSONObject bw = new JSONObject();
             bw.put("displayId", session.pipeline.displayId);
             bw.put("windowId", winId);
             bw.put("packageName", pkg != null ? pkg : "");
-            bw.put("geometryRevision", session.pipeline.getGeometryRevision());
+            bw.put("geometryRevision", endGeomRev);
             bw.put("windowRevision", session.windowRevision.get());
 
             out.put("ok", true);
             out.put("snapshotId", snapshotId);
+            out.put("pageKey", pageKey);
+            out.put("treeCapturedAtUptimeMs", treeCapturedAt);
+            out.put("treeFrameSkewMs", skewMs);
+            out.put("windowFromCache", windowFromCache);
+            out.put("boundsSettled", boundsSettled);
+            out.put("evidenceQuality", evidenceQuality);
             out.put("boundWindow", bw);
             out.put("diagnostic", diag.toString().trim());
         } catch (Throwable t) {
@@ -537,55 +615,175 @@ final class SessionManager extends IShowerSessionV2.Stub {
     @Override
     public String perform(String sessionHandle, String ticketJson, String actionJson) {
         HostedSession session = requireSession(sessionHandle);
-        if (session == null) {
-            return buildReceiptJson("", "REJECTED_BEFORE_SEND", "SESSION_LOST", "虚拟屏会话已断开，未执行任何操作。", false);
+        if (session == null || !session.pipeline.isAlive()) {
+            return buildStructuredReceipt(
+                    sessionHandle, -1, -1L, "", "REJECTED_BEFORE_SEND", "SESSION_LOST",
+                    "虚拟屏会话已断开，未执行任何操作。", false, "none", 0, "PRE_CHECK",
+                    SystemClock.uptimeMillis(), SystemClock.uptimeMillis(),
+                    -1f, -1f, -1f, -1f, null, false, false, ""
+            );
         }
         try {
             JSONObject ticket = new JSONObject(ticketJson);
             JSONObject action = new JSONObject(actionJson);
-            String requestId = ticket.optString("requestId", "");
+            String requestId = ticket.optString("requestId", "").trim();
             long ticketEpoch = ticket.optLong("controlEpoch", -1L);
             long ticketServerEpoch = ticket.optLong("serverEpoch", -1L);
             long deadline = ticket.optLong("deadlineUptimeMs", 0L);
             String snapshotId = ticket.optString("snapshotId", "");
             String ownerKey = ticket.optString("ownerKey", "");
+            int expectedDisplayId = ticket.optInt("expectedDisplayId", -1);
+            long expectedGeometryRev = ticket.optLong("expectedGeometryRevision", 0L);
+            String expectedPackage = ticket.optString("expectedPackage", "").trim();
+            int expectedWindowId = ticket.optInt("expectedWindowId", -1);
+            String expectedPageKey = ticket.optString("sourcePageKey", "").trim();
+            String payloadDigest = computePayloadDigest(snapshotId, actionJson);
 
             synchronized (session.inputSerialLock) {
-                if (!requestId.isEmpty() && session.receiptCache.containsKey(requestId)) {
-                    return session.receiptCache.get(requestId);
-                }
-                if (session.released) {
-                    return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "SESSION_LOST", "虚拟屏已释放，动作已拒绝。", false);
+                long now = SystemClock.uptimeMillis();
+                // 1. 先核验会话存活、调用者身份与服务端代次（绝不先查缓存放行错误身份或旧服务句柄）
+                if (session.released || !session.pipeline.isAlive()) {
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REJECTED_BEFORE_SEND", "SESSION_LOST",
+                            "虚拟屏已释放，动作已拒绝。", false, "none", 0, "SESSION_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
                 }
                 if (!session.ownerKey.equals(ownerKey)) {
-                    return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "OWNER_MISMATCH", "调用者身份不匹配，已拒绝。", false);
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REJECTED_BEFORE_SEND", "OWNER_MISMATCH",
+                            "调用者身份不匹配，已拒绝。", false, "none", 0, "OWNER_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
                 }
                 if (ticketServerEpoch > 0 && ticketServerEpoch != session.serverEpoch) {
-                    return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "SERVER_EPOCH_STALE", "服务已重启，旧句柄已失效。", false);
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REJECTED_BEFORE_SEND", "SERVER_EPOCH_STALE",
+                            "服务已重启，旧句柄已失效。", false, "none", 0, "SERVER_EPOCH_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
                 }
+
+                // 2. 身份通过后按 requestId + 载荷摘要去重：同 ID 不同载荷拒绝，同 ID 同载荷返回原回执绝不重放
+                if (!requestId.isEmpty() && session.receiptCache.containsKey(requestId)) {
+                    CachedReceipt cached = session.receiptCache.get(requestId);
+                    if (cached != null) {
+                        if (!cached.payloadDigest.equals(payloadDigest)) {
+                            return buildStructuredReceipt(
+                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                                    requestId, "REJECTED_BEFORE_SEND", "REQUEST_ID_PAYLOAD_MISMATCH",
+                                    "重复使用相同 requestId 但载荷不一致，已拒绝执行。", false, "none", 0, "DEDUP_CHECK",
+                                    now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                            );
+                        }
+                        return cached.receiptJson;
+                    }
+                }
+
+                // 3. 核验控制代次、时限、目标屏与几何版本
                 if (ticketEpoch < session.controlEpoch.get()) {
-                    return buildReceiptJson(requestId, "REVOKED", "CONTROL_EPOCH_REVOKED", "控制权已变更（暂停或接管），旧提案已作废。", true);
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REVOKED", "CONTROL_EPOCH_REVOKED",
+                            "控制权已变更（暂停或接管），旧提案已作废。", true, "none", 0, "EPOCH_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
                 }
-                if (deadline > 0 && SystemClock.uptimeMillis() > deadline) {
-                    return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "DEADLINE_EXCEEDED", "动作票据已超时，未执行。", true);
+                if (deadline > 0 && now > deadline) {
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REJECTED_BEFORE_SEND", "DEADLINE_EXCEEDED",
+                            "动作票据已超时，未执行。", true, "none", 0, "DEADLINE_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
+                }
+                if (expectedDisplayId > 0 && expectedDisplayId != session.pipeline.displayId) {
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REJECTED_BEFORE_SEND", "DISPLAY_MISMATCH",
+                            "动作目标屏幕与当前会话绑定的虚拟屏不一致，已拒绝。", true, "none", 0, "DISPLAY_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
+                }
+                long liveGeomRev = session.pipeline.refreshGeometryIfChanged();
+                if (expectedGeometryRev > 0 && expectedGeometryRev != liveGeomRev) {
+                    return buildStructuredReceipt(
+                            session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                            requestId, "REJECTED_BEFORE_SEND", "GEOMETRY_CHANGED",
+                            "虚拟屏几何尺寸或方向已变化，旧提案已拦截，请重新观察。", true, "none", 0, "GEOMETRY_CHECK",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                    );
                 }
 
                 String actionType = action.optString("action", "");
+
+                // 4. 发前轻量重验：对坐标与返回类动作核对实时顶层窗口与同窗页面身份，防止旧页提案落到新页
+                boolean isRawOrNav = "Tap".equals(actionType)
+                        || "Long Press".equals(actionType)
+                        || "LongPress".equals(actionType)
+                        || "Swipe".equals(actionType)
+                        || "Back".equals(actionType)
+                        || "Key".equals(actionType);
+                if (isRawOrNav && semanticEngine.isAvailable()
+                        && (!expectedPackage.isEmpty() || expectedWindowId > 0 || !expectedPageKey.isEmpty())) {
+                    DisplaySemanticEngine.LivePageIdentity live = semanticEngine.peekLivePageIdentity(session.pipeline.displayId);
+                    if (live.available) {
+                        if (!expectedPackage.isEmpty() && !live.packageName.isEmpty() && !expectedPackage.equals(live.packageName)) {
+                            return buildStructuredReceipt(
+                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                                    requestId, "REJECTED_BEFORE_SEND", "WINDOW_PACKAGE_CHANGED",
+                                    "执行前检测到虚拟屏前台应用已切换，旧提案已丢弃，请重新观察。", true, "coordinate", 0, "PRE_VERIFY",
+                                    now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                            );
+                        }
+                        if (expectedWindowId > 0 && live.windowId > 0 && expectedWindowId != live.windowId) {
+                            return buildStructuredReceipt(
+                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                                    requestId, "REJECTED_BEFORE_SEND", "WINDOW_ID_CHANGED",
+                                    "执行前检测到虚拟屏窗口已变更（如弹窗或转场），旧提案已丢弃，请重新观察。", true, "coordinate", 0, "PRE_VERIFY",
+                                    now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                            );
+                        }
+                        if (!expectedPageKey.isEmpty() && !live.pageKey.isEmpty() && !expectedPageKey.equals(live.pageKey)) {
+                            return buildStructuredReceipt(
+                                    session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                                    requestId, "REJECTED_BEFORE_SEND", "PAGE_CHANGED_BEFORE_SEND",
+                                    "执行前检测到同窗口内页面已切换，已阻止旧页面动作落地。", true, "coordinate", 0, "PRE_VERIFY",
+                                    now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey
+                            );
+                        }
+                    }
+                }
+
+                InputController.RevokeToken revokeToken = () ->
+                        session.released || !session.pipeline.isAlive() || session.controlEpoch.get() > ticketEpoch;
+
                 session.inFlightAction.set(true);
                 String receipt;
                 try {
-                    receipt = executeTypedActionLocked(session, requestId, snapshotId, actionType, action);
+                    receipt = executeTypedActionLocked(
+                            session, requestId, snapshotId, ticketEpoch, expectedPageKey, actionType, action, revokeToken
+                    );
                 } finally {
                     session.inFlightAction.set(false);
                 }
                 if (!requestId.isEmpty()) {
-                    session.receiptCache.put(requestId, receipt);
+                    session.receiptCache.put(requestId, new CachedReceipt(payloadDigest, ticketEpoch, receipt));
                 }
                 return receipt;
             }
         } catch (Throwable t) {
             Main.logToFile("perform failed: " + t.getMessage(), t);
-            return buildReceiptJson("", "REJECTED_BY_SYSTEM", "PERFORM_ERROR", "虚拟屏执行动作失败: " + t.getMessage(), false);
+            long now = SystemClock.uptimeMillis();
+            return buildStructuredReceipt(
+                    sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                    "", "REJECTED_BY_SYSTEM", "PERFORM_ERROR",
+                    "虚拟屏执行动作失败: " + t.getMessage(), false, "none", 0, "PERFORM",
+                    now, now, -1f, -1f, -1f, -1f, null, false, false, ""
+            );
         }
     }
 
@@ -593,16 +791,33 @@ final class SessionManager extends IShowerSessionV2.Stub {
             HostedSession session,
             String requestId,
             String snapshotId,
+            long ticketEpoch,
+            String sourcePageKey,
             String actionType,
-            JSONObject action
+            JSONObject action,
+            InputController.RevokeToken revokeToken
     ) {
+        long startUptime = SystemClock.uptimeMillis();
+        int dispId = session.pipeline.displayId;
+        int logicalW = session.pipeline.getCurrentLogicalWidth();
+        int logicalH = session.pipeline.getCurrentLogicalHeight();
+        session.inputController.setDisplayBounds(logicalW, logicalH);
+
         if ("ClickNode".equals(actionType)
                 || "LongClickNode".equals(actionType)
                 || "ScrollNode".equals(actionType)
                 || "SetNodeText".equals(actionType)) {
+            if (revokeToken.isRevoked()) {
+                return buildStructuredReceipt(
+                        session.sessionHandle, dispId, session.controlEpoch.get(),
+                        requestId, "REVOKED", "CONTROL_EPOCH_REVOKED",
+                        "控制权已撤销，未执行节点动作。", true, "node", 0, "PRE_NODE",
+                        startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey
+                );
+            }
             DisplaySemanticEngine.NodeActionOutcome outcome = semanticEngine.performNodeAction(
                     session.sessionHandle,
-                    session.pipeline.displayId,
+                    dispId,
                     snapshotId,
                     action.optString("nodeId", ""),
                     actionType,
@@ -610,104 +825,207 @@ final class SessionManager extends IShowerSessionV2.Stub {
                     action.optString("textMode", "replace"),
                     action.optString("direction", "forward")
             );
-            return buildReceiptWithBoundsJson(
-                    requestId,
-                    outcome.accepted ? "ACCEPTED" : "REJECTED_BY_SYSTEM",
-                    outcome.reasonCode,
-                    outcome.message,
-                    !outcome.accepted && ("SNAPSHOT_STALE".equals(outcome.reasonCode) || "NODE_DRIFTED".equals(outcome.reasonCode)),
-                    outcome.targetBounds,
-                    "LongClickNode".equals(actionType)
+            long doneUptime = SystemClock.uptimeMillis();
+            boolean refresh = !outcome.accepted && (
+                    "SNAPSHOT_STALE".equals(outcome.reasonCode)
+                            || "NODE_DRIFTED".equals(outcome.reasonCode)
+                            || "NODE_CLICK_REJECTED_USE_TAP".equals(outcome.reasonCode)
+                            || "NODE_GONE".equals(outcome.reasonCode)
+            );
+            return buildStructuredReceipt(
+                    session.sessionHandle, dispId, ticketEpoch,
+                    requestId, outcome.accepted ? "ACCEPTED" : "REJECTED_BY_SYSTEM",
+                    outcome.reasonCode, outcome.message, refresh, "node",
+                    outcome.accepted ? 1 : 0, outcome.accepted ? null : "NODE_ACTION",
+                    startUptime, doneUptime, -1f, -1f, -1f, -1f,
+                    outcome.executedBounds, "LongClickNode".equals(actionType), outcome.executedOnAncestor, sourcePageKey
             );
         }
 
         if ("Type".equals(actionType)) {
+            if (revokeToken.isRevoked()) {
+                return buildStructuredReceipt(
+                        session.sessionHandle, dispId, session.controlEpoch.get(),
+                        requestId, "REVOKED", "CONTROL_EPOCH_REVOKED",
+                        "控制权已撤销，未写入文本。", true, "node", 0, "PRE_TYPE",
+                        startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey
+                );
+            }
             // 虚拟屏输入优先走无剪贴板语义节点写入，绝不破坏用户主屏剪贴板。
             DisplaySemanticEngine.NodeActionOutcome outcome = semanticEngine.performTypeOnUniqueEditableNode(
                     session.sessionHandle,
-                    session.pipeline.displayId,
+                    dispId,
                     action.optString("text", ""),
                     action.optString("textMode", "replace")
             );
-            return buildReceiptWithBoundsJson(
-                    requestId,
-                    outcome.accepted ? "ACCEPTED" : "REJECTED_BY_SYSTEM",
-                    outcome.reasonCode,
-                    outcome.message,
-                    false,
-                    outcome.targetBounds,
-                    false
+            return buildStructuredReceipt(
+                    session.sessionHandle, dispId, ticketEpoch,
+                    requestId, outcome.accepted ? "ACCEPTED" : "REJECTED_BY_SYSTEM",
+                    outcome.reasonCode, outcome.message, false, "node",
+                    outcome.accepted ? 1 : 0, outcome.accepted ? null : "TYPE_ACTION",
+                    startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f,
+                    outcome.executedBounds, false, false, sourcePageKey
             );
         }
 
         if ("Tap".equals(actionType)) {
-            float x = (float) action.optDouble("x", -1);
-            float y = (float) action.optDouble("y", -1);
-            if (x < 0 || y < 0 || x >= session.pipeline.width || y >= session.pipeline.height) {
-                return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "COORDINATE_OUT_OF_BOUNDS", "点击坐标超出虚拟屏范围。", false);
+            double rawX = action.optDouble("x", Double.NaN);
+            double rawY = action.optDouble("y", Double.NaN);
+            if (!Double.isFinite(rawX) || !Double.isFinite(rawY)
+                    || rawX < 0 || rawY < 0 || rawX >= logicalW || rawY >= logicalH) {
+                return buildStructuredReceipt(
+                        session.sessionHandle, dispId, ticketEpoch,
+                        requestId, "REJECTED_BEFORE_SEND", "COORDINATE_OUT_OF_BOUNDS",
+                        "点击坐标超出虚拟屏范围或为非法数值。", false, "coordinate", 0, "VALIDATE",
+                        startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey
+                );
             }
-            session.inputController.injectTap(x, y);
-            semanticEngine.clearSessionCache(session.sessionHandle);
-            return buildReceiptJson(requestId, "ACCEPTED", null, "已在虚拟屏执行点击。", false);
+            InputController.InjectionOutcome res = session.inputController.injectTapResult((float) rawX, (float) rawY, revokeToken);
+            if (res.eventsSent > 0) {
+                semanticEngine.clearSessionCache(session.sessionHandle);
+            }
+            return buildOutcomeReceipt(session, requestId, ticketEpoch, sourcePageKey, "coordinate", false, res);
         }
 
         if ("Long Press".equals(actionType) || "LongPress".equals(actionType)) {
-            float x = (float) action.optDouble("x", -1);
-            float y = (float) action.optDouble("y", -1);
+            double rawX = action.optDouble("x", Double.NaN);
+            double rawY = action.optDouble("y", Double.NaN);
             long dur = action.optLong("durationMs", 800L);
-            if (x < 0 || y < 0 || x >= session.pipeline.width || y >= session.pipeline.height) {
-                return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "COORDINATE_OUT_OF_BOUNDS", "长按坐标超出虚拟屏范围。", false);
+            if (!Double.isFinite(rawX) || !Double.isFinite(rawY)
+                    || rawX < 0 || rawY < 0 || rawX >= logicalW || rawY >= logicalH
+                    || dur < 1L || dur > 10_000L) {
+                return buildStructuredReceipt(
+                        session.sessionHandle, dispId, ticketEpoch,
+                        requestId, "REJECTED_BEFORE_SEND", "COORDINATE_OUT_OF_BOUNDS",
+                        "长按坐标或时长无效。", false, "coordinate", 0, "VALIDATE",
+                        startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, true, false, sourcePageKey
+                );
             }
-            session.inputController.injectSwipe(x, y, x, y, dur);
-            semanticEngine.clearSessionCache(session.sessionHandle);
-            return buildReceiptJson(requestId, "ACCEPTED", null, "已在虚拟屏执行长按。", false);
+            InputController.InjectionOutcome res = session.inputController.injectSwipeResult(
+                    (float) rawX, (float) rawY, (float) rawX, (float) rawY, dur, revokeToken
+            );
+            if (res.eventsSent > 0) {
+                semanticEngine.clearSessionCache(session.sessionHandle);
+            }
+            return buildOutcomeReceipt(session, requestId, ticketEpoch, sourcePageKey, "coordinate", true, res);
         }
 
         if ("Swipe".equals(actionType)) {
-            float sx = (float) action.optDouble("startX", -1);
-            float sy = (float) action.optDouble("startY", -1);
-            float ex = (float) action.optDouble("endX", -1);
-            float ey = (float) action.optDouble("endY", -1);
+            double sx = action.optDouble("startX", Double.NaN);
+            double sy = action.optDouble("startY", Double.NaN);
+            double ex = action.optDouble("endX", Double.NaN);
+            double ey = action.optDouble("endY", Double.NaN);
             long dur = action.optLong("durationMs", 320L);
-            if (sx < 0 || sy < 0 || ex < 0 || ey < 0) {
-                return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "COORDINATE_OUT_OF_BOUNDS", "滑动坐标无效。", false);
+            if (!Double.isFinite(sx) || !Double.isFinite(sy) || !Double.isFinite(ex) || !Double.isFinite(ey)
+                    || sx < 0 || sy < 0 || ex < 0 || ey < 0
+                    || sx >= logicalW || sy >= logicalH || ex >= logicalW || ey >= logicalH
+                    || dur < 1L || dur > 10_000L) {
+                return buildStructuredReceipt(
+                        session.sessionHandle, dispId, ticketEpoch,
+                        requestId, "REJECTED_BEFORE_SEND", "COORDINATE_OUT_OF_BOUNDS",
+                        "滑动起终点坐标越界或时长无效。", false, "coordinate", 0, "VALIDATE",
+                        startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey
+                );
             }
-            session.inputController.injectSwipe(sx, sy, ex, ey, dur);
-            semanticEngine.clearSessionCache(session.sessionHandle);
-            return buildReceiptJson(requestId, "ACCEPTED", null, "已在虚拟屏执行滑动。", false);
+            InputController.InjectionOutcome res = session.inputController.injectSwipeResult(
+                    (float) sx, (float) sy, (float) ex, (float) ey, dur, revokeToken
+            );
+            if (res.eventsSent > 0) {
+                semanticEngine.clearSessionCache(session.sessionHandle);
+            }
+            return buildOutcomeReceipt(session, requestId, ticketEpoch, sourcePageKey, "coordinate", false, res);
         }
 
         if ("Key".equals(actionType) || "Back".equals(actionType)) {
             int keyCode = "Back".equals(actionType) ? android.view.KeyEvent.KEYCODE_BACK : action.optInt("keyCode", -1);
             if (keyCode <= 0) {
-                return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "INVALID_KEYCODE", "无效的按键码。", false);
+                return buildStructuredReceipt(
+                        session.sessionHandle, dispId, ticketEpoch,
+                        requestId, "REJECTED_BEFORE_SEND", "INVALID_KEYCODE",
+                        "无效的按键码。", false, "key", 0, "VALIDATE",
+                        startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey
+                );
             }
             int meta = action.optInt("metaState", 0);
-            if (meta == 0) {
-                session.inputController.injectKey(keyCode);
-            } else {
-                session.inputController.injectKeyWithMeta(keyCode, meta);
+            InputController.InjectionOutcome res = session.inputController.injectKeyResult(keyCode, meta, revokeToken);
+            if (res.eventsSent > 0) {
+                semanticEngine.clearSessionCache(session.sessionHandle);
             }
-            semanticEngine.clearSessionCache(session.sessionHandle);
-            return buildReceiptJson(requestId, "ACCEPTED", null, "已在虚拟屏发送按键。", false);
+            return buildOutcomeReceipt(session, requestId, ticketEpoch, sourcePageKey, "key", false, res);
         }
 
-        return buildReceiptJson(requestId, "REJECTED_BEFORE_SEND", "UNSUPPORTED_ACTION", "不支持的虚拟屏动作: " + actionType, false);
+        return buildStructuredReceipt(
+                session.sessionHandle, dispId, ticketEpoch,
+                requestId, "REJECTED_BEFORE_SEND", "UNSUPPORTED_ACTION",
+                "不支持的虚拟屏动作: " + actionType, false, "none", 0, "VALIDATE",
+                startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey
+        );
+    }
+
+    private String buildOutcomeReceipt(
+            HostedSession session,
+            String requestId,
+            long ticketEpoch,
+            String sourcePageKey,
+            String targetKind,
+            boolean isLongPress,
+            InputController.InjectionOutcome res
+    ) {
+        boolean refreshRequired = res.status == InputController.InjectionStatus.REVOKED
+                || res.status == InputController.InjectionStatus.OUTCOME_UNKNOWN;
+        return buildStructuredReceipt(
+                session.sessionHandle,
+                res.boundDisplayId,
+                ticketEpoch,
+                requestId,
+                res.status.name(),
+                res.reasonCode,
+                res.message,
+                refreshRequired,
+                targetKind,
+                res.eventsSent,
+                res.firstFailureStage,
+                res.dispatchedAtUptimeMs,
+                res.completedAtUptimeMs,
+                res.requestedX,
+                res.requestedY,
+                res.emittedX,
+                res.emittedY,
+                null,
+                isLongPress,
+                false,
+                sourcePageKey
+        );
+    }
+
+    private static String computePayloadDigest(String snapshotId, String actionJson) {
+        String raw = (snapshotId != null ? snapshotId : "") + "|" + (actionJson != null ? actionJson : "");
+        return Integer.toHexString(raw.hashCode()) + "_" + raw.length();
     }
 
     @Override
     public String queryReceipt(String sessionHandle, String requestId) {
         HostedSession session = requireSession(sessionHandle);
         if (session == null || requestId == null || requestId.isEmpty()) {
-            return buildReceiptJson(requestId != null ? requestId : "", "OUTCOME_UNKNOWN", "RECEIPT_NOT_FOUND", "未找到该请求的回执。", false);
+            long now = SystemClock.uptimeMillis();
+            return buildStructuredReceipt(
+                    sessionHandle, -1, -1L, requestId != null ? requestId : "",
+                    "OUTCOME_UNKNOWN", "RECEIPT_NOT_FOUND", "未找到该请求的回执。",
+                    false, "none", 0, null, now, now, -1f, -1f, -1f, -1f, null, false, false, ""
+            );
         }
         synchronized (session.inputSerialLock) {
-            String cached = session.receiptCache.get(requestId);
+            CachedReceipt cached = session.receiptCache.get(requestId);
             if (cached != null) {
-                return cached;
+                return cached.receiptJson;
             }
         }
-        return buildReceiptJson(requestId, "OUTCOME_UNKNOWN", "RECEIPT_NOT_FOUND", "未找到该请求的回执。", false);
+        long now = SystemClock.uptimeMillis();
+        return buildStructuredReceipt(
+                session.sessionHandle, session.pipeline.displayId, session.controlEpoch.get(),
+                requestId, "OUTCOME_UNKNOWN", "RECEIPT_NOT_FOUND", "未找到该请求的回执。",
+                false, "none", 0, null, now, now, -1f, -1f, -1f, -1f, null, false, false, ""
+        );
     }
 
     /**
@@ -870,37 +1188,71 @@ final class SessionManager extends IShowerSessionV2.Stub {
         return obj.toString();
     }
 
-    private static String buildReceiptJson(
-            String requestId,
-            String status,
-            String reasonCode,
-            String message,
-            boolean refreshRequired
-    ) {
-        return buildReceiptWithBoundsJson(requestId, status, reasonCode, message, refreshRequired, null, false);
-    }
-
-    private static String buildReceiptWithBoundsJson(
+    private static String buildStructuredReceipt(
+            String sessionHandle,
+            int boundDisplayId,
+            long controlEpoch,
             String requestId,
             String status,
             String reasonCode,
             String message,
             boolean refreshRequired,
+            String targetKind,
+            int eventsSent,
+            String firstFailureStage,
+            long dispatchedAtUptimeMs,
+            long completedAtUptimeMs,
+            float requestedX,
+            float requestedY,
+            float emittedX,
+            float emittedY,
             android.graphics.Rect bounds,
-            boolean isLongPress
+            boolean isLongPress,
+            boolean executedOnAncestor,
+            String sourcePageKey
     ) {
         JSONObject obj = new JSONObject();
         try {
+            obj.put("protocolVersion", PROTOCOL_VERSION);
+            if (sessionHandle != null) obj.put("sessionHandle", sessionHandle);
+            obj.put("boundDisplayId", boundDisplayId);
+            obj.put("controlEpoch", controlEpoch);
             obj.put("requestId", requestId != null ? requestId : "");
             obj.put("status", status);
-            obj.put("dispatchedAtUptimeMs", SystemClock.uptimeMillis());
-            if (reasonCode != null) obj.put("reasonCode", reasonCode);
+            obj.put("dispatchedAtUptimeMs", dispatchedAtUptimeMs);
+            obj.put("completedAtUptimeMs", completedAtUptimeMs);
+            obj.put("dispatchDurationMs", Math.max(0L, completedAtUptimeMs - dispatchedAtUptimeMs));
+            obj.put("targetKind", targetKind != null ? targetKind : "none");
+            obj.put("eventsSent", eventsSent);
+            if (firstFailureStage != null && !firstFailureStage.isEmpty()) {
+                obj.put("firstFailureStage", firstFailureStage);
+            }
+            if (reasonCode != null && !reasonCode.isEmpty()) obj.put("reasonCode", reasonCode);
             obj.put("humanMessage", message != null ? message : "");
             obj.put("refreshRequired", refreshRequired);
+            obj.put("executedOnAncestor", executedOnAncestor);
+            if (sourcePageKey != null && !sourcePageKey.isEmpty()) {
+                obj.put("sourcePageKey", sourcePageKey);
+            }
+            if (requestedX >= 0f && requestedY >= 0f) {
+                obj.put("requestedX", Math.round(requestedX));
+                obj.put("requestedY", Math.round(requestedY));
+            }
+            if (emittedX >= 0f && emittedY >= 0f) {
+                obj.put("emittedX", Math.round(emittedX));
+                obj.put("emittedY", Math.round(emittedY));
+                obj.put("feedbackX", Math.round(emittedX));
+                obj.put("feedbackY", Math.round(emittedY));
+                obj.put("feedbackLongPress", isLongPress);
+            }
             if (bounds != null && !bounds.isEmpty()) {
                 obj.put("feedbackX", bounds.centerX());
                 obj.put("feedbackY", bounds.centerY());
                 obj.put("feedbackLongPress", isLongPress);
+                obj.put("boundsLeft", bounds.left);
+                obj.put("boundsTop", bounds.top);
+                obj.put("boundsRight", bounds.right);
+                obj.put("boundsBottom", bounds.bottom);
             }
         } catch (Throwable ignored) {
         }

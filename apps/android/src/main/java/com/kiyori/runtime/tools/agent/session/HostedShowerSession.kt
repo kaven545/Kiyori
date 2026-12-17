@@ -57,24 +57,26 @@ class HostedShowerSession private constructor(
         )
 
         private fun buildV2Capabilities(mask: Long, localImeConfigured: Boolean): UiCapabilities {
+            val targetVerified = (mask and IShowerSessionV2.CAP_TARGET_VERIFIED) != 0L
             val hasTree = (mask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
             val hasNodeActions = (mask and IShowerSessionV2.CAP_NODE_ACTIONS) != 0L
             val hasNodeSetText = (mask and IShowerSessionV2.CAP_NODE_SET_TEXT) != 0L
             return UiCapabilities(
-                targetVerified = (mask and IShowerSessionV2.CAP_TARGET_VERIFIED) != 0L,
+                targetVerified = targetVerified,
                 inspectTree = hasTree,
                 nodeClick = hasNodeActions,
                 nodeSetText = hasNodeSetText,
                 nodeScroll = hasNodeActions,
                 captureStill = true,
-                touch = true,
-                multiTouch = (mask and IShowerSessionV2.CAP_MULTI_TOUCH) != 0L,
-                keys = true,
+                touch = targetVerified,
+                multiTouch = targetVerified && ((mask and IShowerSessionV2.CAP_MULTI_TOUCH) != 0L),
+                keys = targetVerified,
                 localIme = localImeConfigured,
                 moveTask = (mask and IShowerSessionV2.CAP_MOVE_TASK_VERIFIED) != 0L,
                 preview = true,
-                interactivePreview = true,
+                interactivePreview = targetVerified,
                 degradationReasons = buildMap {
+                    if (!targetVerified) put("targetVerified", "系统缺少虚拟屏目标绑定能力，已关闭不安全的坐标/按键注入，保留查看与人工接管")
                     if (!hasTree) put("inspectTree", "当前设备或系统版本未启用虚拟屏语义树，使用视觉定位模式")
                 },
             )
@@ -285,6 +287,10 @@ class HostedShowerSession private constructor(
     @Volatile
     private var lastGeometryRevision: Long = 1L
     @Volatile
+    private var lastObservedPageKey: String = ""
+    @Volatile
+    private var lastActionDispatchedAtUptimeMs: Long = 0L
+    @Volatile
     private var released: Boolean = false
 
     val isV2Session: Boolean get() = v2Client != null
@@ -472,7 +478,34 @@ class HostedShowerSession private constructor(
         }
 
         if (v2Client != null) {
-            val deadline = now + 5_000L
+            // 将动作后页面稳定等待移至观察阶段：有界自适应轮询（80..140ms，最多约 560ms），避免在 perform 中阻塞导致波纹跨页。
+            if (request.waitForSettling && lastActionDispatchedAtUptimeMs > 0L) {
+                val sinceAction = now - lastActionDispatchedAtUptimeMs
+                if (sinceAction in 0L..900L) {
+                    val settleDeadline = SystemClock.uptimeMillis() + (520L - sinceAction).coerceIn(120L, 480L)
+                    var previousTopKey: String? = null
+                    var stableStreak = 0
+                    while (SystemClock.uptimeMillis() < settleDeadline && isSessionAlive()) {
+                        if (arbiter.currentState != ControlState.AI) break
+                        delay(110L)
+                        if (!_capabilities.value.inspectTree) break
+                        val windows = v2Client.listOwnedWindows()
+                        val top = windows.optJSONObject(0)
+                        val curTopKey = if (top != null) {
+                            "${top.optString("packageName")}:${top.optInt("windowId", -1)}:${top.optString("bounds")}"
+                        } else ""
+                        if (curTopKey.isNotEmpty() && curTopKey == previousTopKey) {
+                            stableStreak++
+                            if (stableStreak >= 2) break
+                        } else {
+                            stableStreak = 0
+                            previousTopKey = curTopKey
+                        }
+                    }
+                }
+            }
+
+            val deadline = SystemClock.uptimeMillis() + 5_000L
             val payload = v2Client.observe(
                 includeScreenshot = request.includeScreenshot,
                 includeTree = request.includeTree && _capabilities.value.inspectTree,
@@ -490,6 +523,7 @@ class HostedShowerSession private constructor(
                     accessibilityObservation = null,
                     nodeSummary = null,
                     capturedAtUptimeMs = now,
+                    evidenceQuality = "OBSERVE_FAILED",
                     diagnostic = payload?.diagnostic?.ifBlank { payload.reasonCode.orEmpty() }
                         ?: "VIRTUAL_OBSERVE_FAILED: 无法从虚拟屏采集画面或语义树",
                 )
@@ -500,6 +534,9 @@ class HostedShowerSession private constructor(
                 displayHeight = payload.displayHeight
             }
             lastGeometryRevision = payload.geometryRevision
+            if (payload.pageKey.isNotBlank()) {
+                lastObservedPageKey = payload.pageKey
+            }
 
             val registered = payload.imageBase64?.let { b64 ->
                 withContext(Dispatchers.IO) {
@@ -525,7 +562,9 @@ class HostedShowerSession private constructor(
                 windowRevision = payload.windowRevision,
                 contentRevision = payload.capturedAtUptimeMs,
             )
-            lastBoundWindow = bw
+            if (!payload.windowFromCache) {
+                lastBoundWindow = bw
+            }
 
             return ObservationBundle(
                 snapshotId = payload.snapshotId,
@@ -545,10 +584,23 @@ class HostedShowerSession private constructor(
                 capturedAtUptimeMs = payload.capturedAtUptimeMs,
                 truncatedNodeCount = payload.truncatedNodeCount,
                 diagnostic = payload.diagnostic,
+                pageKey = payload.pageKey,
+                evidenceQuality = payload.evidenceQuality,
+                screenshotCapturedAtUptimeMs = payload.screenshotCapturedAtUptimeMs,
+                treeCapturedAtUptimeMs = payload.treeCapturedAtUptimeMs,
+                treeFrameSkewMs = payload.treeFrameSkewMs,
+                windowFromCache = payload.windowFromCache,
+                boundsSettled = payload.boundsSettled,
             )
         }
 
-        // Legacy V1 仅静态截图观察（零主屏回退）
+        // Legacy V1 仅静态截图观察（零主屏回退）；若刚派发动作先短等转场收敛
+        if (request.waitForSettling && lastActionDispatchedAtUptimeMs > 0L) {
+            val sinceAction = now - lastActionDispatchedAtUptimeMs
+            if (sinceAction in 0L..420L) {
+                delay((420L - sinceAction).coerceIn(80L, 380L))
+            }
+        }
         val pngBytes = ShowerController.requestScreenshot(legacyAgentId, 3_000L)
         val registered = if (pngBytes != null && pngBytes.isNotEmpty()) {
             withContext(Dispatchers.IO) {
@@ -637,6 +689,8 @@ class HostedShowerSession private constructor(
         }
 
         if (v2Client != null) {
+            val expectedWindow = ticket.boundWindow ?: lastBoundWindow
+            val sourcePageKey = ticket.sourcePageKey?.takeIf { it.isNotBlank() } ?: lastObservedPageKey
             val ticketJson = JSONObject().apply {
                 put("requestId", ticket.requestId)
                 put("ownerKey", ticket.ownerKey)
@@ -644,6 +698,12 @@ class HostedShowerSession private constructor(
                 put("serverEpoch", target.serverEpoch)
                 put("snapshotId", ticket.snapshotId)
                 put("deadlineUptimeMs", ticket.deadlineUptimeMs)
+                put("observedAtUptimeMs", ticket.observedAtUptimeMs)
+                put("expectedDisplayId", target.displayId)
+                put("expectedGeometryRevision", ticket.geometryRevision.takeIf { it > 0L } ?: lastGeometryRevision)
+                expectedWindow?.packageName?.takeIf { it.isNotBlank() }?.let { put("expectedPackage", it) }
+                expectedWindow?.windowId?.takeIf { it > 0 }?.let { put("expectedWindowId", it) }
+                if (sourcePageKey.isNotBlank()) put("sourcePageKey", sourcePageKey)
             }
             val actionJson = JSONObject().apply {
                 put("action", action.actionName)
@@ -694,29 +754,68 @@ class HostedShowerSession private constructor(
                     shouldFinish = true,
                 )
 
-            val status = runCatching { ReceiptStatus.valueOf(raw.optString("status")) }
-                .getOrDefault(ReceiptStatus.OUTCOME_UNKNOWN)
-            val feedback = buildFeedbackGeometry(action, raw)
+            // 严格核验协议版本、requestId、sessionHandle 与 status，绝不静默把异常回执当成功
+            val returnedReqId = raw.optString("requestId", "").trim()
+            val returnedHandle = raw.optString("sessionHandle", "").trim()
+            val returnedProto = raw.optInt("protocolVersion", 2)
+            val rawStatusStr = raw.optString("status", "").trim()
+            val parsedStatus = runCatching { ReceiptStatus.valueOf(rawStatusStr) }.getOrNull()
+
+            if (returnedProto < 2 ||
+                returnedReqId != ticket.requestId ||
+                (returnedHandle.isNotEmpty() && !v2Client.sessionHandle.isNullOrBlank() && returnedHandle != v2Client.sessionHandle) ||
+                parsedStatus == null
+            ) {
+                return ActionReceipt(
+                    requestId = ticket.requestId,
+                    status = ReceiptStatus.OUTCOME_UNKNOWN,
+                    dispatchedAtUptimeMs = raw.optLong("dispatchedAtUptimeMs", dispatchedAt),
+                    reasonCode = when {
+                        returnedReqId != ticket.requestId -> "RECEIPT_REQUEST_ID_MISMATCH"
+                        returnedHandle.isNotEmpty() && returnedHandle != v2Client.sessionHandle -> "RECEIPT_SESSION_MISMATCH"
+                        parsedStatus == null -> "INVALID_RECEIPT_STATUS"
+                        else -> "PROTOCOL_VERSION_INVALID"
+                    },
+                    humanMessage = "虚拟屏回执校验失败（无法确认执行结果），已阻断盲目重试并等待只读核对。",
+                    refreshRequired = true,
+                )
+            }
+
+            val status = parsedStatus
             if (status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED) {
-                delay(320L)
+                lastActionDispatchedAtUptimeMs = SystemClock.uptimeMillis()
             }
+
+            // 等待返回后复核控制权：若控制权已在发送途中变更，抑制波纹并强制重新观察
+            val epochStillCurrent = arbiter.isEpochCurrent(ticket.controlEpoch)
+            val feedback = if (epochStillCurrent && (status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED)) {
+                buildFeedbackGeometry(action, ticket, raw, sourcePageKey)
+            } else null
+
             val reasonCode = raw.optString("reasonCode").takeIf { it.isNotBlank() }
-            var humanMsg = raw.optString("humanMessage").ifBlank { "虚拟屏动作已返回状态 $status" }
-            // 当复合列表卡片节点拒绝 ClickNode/LongClickNode 时，附带精确归一化坐标提示，引导 AI 下一轮直接精准 Tap/Long Press
-            if (reasonCode == "NODE_CLICK_REJECTED_USE_TAP" && feedback != null && displayWidth > 1 && displayHeight > 1) {
-                val normU = ((feedback.x1.toLong() * 1000L) / (displayWidth - 1)).coerceIn(0L, 1000L)
-                val normV = ((feedback.y1.toLong() * 1000L) / (displayHeight - 1)).coerceIn(0L, 1000L)
-                val suggested = if (action is TypedUiAction.LongClickNode) "Long Press" else "Tap"
-                humanMsg = "$humanMsg 请勿重复对同一节点调用 ${action.actionName}，下一步请直接执行 do(action=\"$suggested\", element=\"[$normU,$normV]\")。"
-            }
+            val humanMsg = raw.optString("humanMessage").ifBlank { "虚拟屏动作已返回状态 $status" }
+            val eventsSent = raw.optInt("eventsSent", if (status == ReceiptStatus.ACCEPTED) 1 else 0)
+            val emittedX = if (raw.has("emittedX")) raw.optInt("emittedX") else null
+            val emittedY = if (raw.has("emittedY")) raw.optInt("emittedY") else null
+            val boundDisplay = if (raw.has("boundDisplayId")) raw.optInt("boundDisplayId") else target.displayId
+
             return ActionReceipt(
-                requestId = raw.optString("requestId", ticket.requestId),
+                requestId = returnedReqId,
                 status = status,
                 dispatchedAtUptimeMs = raw.optLong("dispatchedAtUptimeMs", dispatchedAt),
                 reasonCode = reasonCode,
                 humanMessage = humanMsg,
-                refreshRequired = raw.optBoolean("refreshRequired", false),
-                feedbackGeometry = if (status == ReceiptStatus.ACCEPTED || status == ReceiptStatus.EFFECT_OBSERVED) feedback else null,
+                refreshRequired = raw.optBoolean("refreshRequired", false) || !epochStillCurrent || reasonCode == "NODE_CLICK_REJECTED_USE_TAP",
+                feedbackGeometry = feedback,
+                targetKind = raw.optString("targetKind", ""),
+                boundDisplayId = boundDisplay,
+                eventsSent = eventsSent,
+                firstFailureStage = raw.optString("firstFailureStage").takeIf { it.isNotBlank() },
+                emittedX = emittedX,
+                emittedY = emittedY,
+                executedOnAncestor = raw.optBoolean("executedOnAncestor", false),
+                dispatchDurationMs = raw.optLong("dispatchDurationMs", (SystemClock.uptimeMillis() - dispatchedAt).coerceAtLeast(0L)),
+                sourcePageKey = raw.optString("sourcePageKey", sourcePageKey),
             )
         }
 
@@ -753,15 +852,22 @@ class HostedShowerSession private constructor(
             )
             else -> false
         }
-        val fb = if (ok) buildFeedbackGeometry(action, null) else null
-        if (ok) delay(420L)
+        if (ok) {
+            lastActionDispatchedAtUptimeMs = SystemClock.uptimeMillis()
+        }
+        val fb = if (ok && arbiter.isEpochCurrent(ticket.controlEpoch)) {
+            buildFeedbackGeometry(action, ticket, null, ticket.sourcePageKey.orEmpty())
+        } else null
         return ActionReceipt(
             requestId = ticket.requestId,
             status = if (ok) ReceiptStatus.ACCEPTED else ReceiptStatus.REJECTED_BY_SYSTEM,
             dispatchedAtUptimeMs = dispatchedAt,
             reasonCode = if (ok) null else "LEGACY_ACTION_FAILED",
-            humanMessage = if (ok) "虚拟屏动作已执行。" else "虚拟屏动作执行失败（未回退主屏）。",
+            humanMessage = if (ok) "虚拟屏动作已发送（正在等待下一帧确认效果）。" else "虚拟屏动作执行失败（未回退主屏）。",
             feedbackGeometry = fb,
+            boundDisplayId = target.displayId,
+            dispatchDurationMs = (SystemClock.uptimeMillis() - dispatchedAt).coerceAtLeast(0L),
+            sourcePageKey = ticket.sourcePageKey,
         )
     }
 
@@ -855,26 +961,96 @@ class HostedShowerSession private constructor(
         )
     }
 
-    private fun buildFeedbackGeometry(action: TypedUiAction, serverRaw: JSONObject?): ActionFeedbackGeometry? {
-        if (serverRaw != null && serverRaw.has("feedbackX") && serverRaw.has("feedbackY")) {
-            val fx = serverRaw.optInt("feedbackX", -1)
-            val fy = serverRaw.optInt("feedbackY", -1)
-            if (fx >= 0 && fy >= 0) {
+    private fun buildFeedbackGeometry(
+        action: TypedUiAction,
+        ticket: ActionTicket,
+        serverRaw: JSONObject?,
+        sourcePageKey: String,
+    ): ActionFeedbackGeometry? {
+        val now = SystemClock.uptimeMillis()
+        val geomRev = ticket.geometryRevision.takeIf { it > 0L } ?: lastGeometryRevision
+        val isNodeAction = action is TypedUiAction.ClickNode || action is TypedUiAction.LongClickNode
+        if (isNodeAction && serverRaw != null && serverRaw.has("boundsLeft") && serverRaw.has("boundsRight")) {
+            val bl = serverRaw.optInt("boundsLeft", 0)
+            val bt = serverRaw.optInt("boundsTop", 0)
+            val br = serverRaw.optInt("boundsRight", 0)
+            val bb = serverRaw.optInt("boundsBottom", 0)
+            if (br > bl && bb > bt) {
                 return ActionFeedbackGeometry(
                     id = feedbackSeq.incrementAndGet(),
                     isSwipe = false,
-                    isLongPress = serverRaw.optBoolean("feedbackLongPress", false),
-                    x1 = fx,
-                    y1 = fy,
+                    isLongPress = action is TypedUiAction.LongClickNode,
+                    x1 = (bl + br) / 2,
+                    y1 = (bt + bb) / 2,
                     displayWidth = displayWidth,
                     displayHeight = displayHeight,
+                    runId = runId,
+                    requestId = ticket.requestId,
+                    controlEpoch = ticket.controlEpoch,
+                    sourcePageKey = sourcePageKey,
+                    geometryRevision = geomRev,
+                    createdAtUptimeMs = now,
+                    isNodeHighlight = true,
+                    boundsLeft = bl,
+                    boundsTop = bt,
+                    boundsRight = br,
+                    boundsBottom = bb,
                 )
             }
         }
+        val emittedX = if (serverRaw != null && serverRaw.has("emittedX")) serverRaw.optInt("emittedX", -1) else -1
+        val emittedY = if (serverRaw != null && serverRaw.has("emittedY")) serverRaw.optInt("emittedY", -1) else -1
         return when (action) {
-            is TypedUiAction.Tap -> ActionFeedbackGeometry(feedbackSeq.incrementAndGet(), false, false, action.x, action.y, action.x, action.y, displayWidth, displayHeight)
-            is TypedUiAction.LongPress -> ActionFeedbackGeometry(feedbackSeq.incrementAndGet(), false, true, action.x, action.y, action.x, action.y, displayWidth, displayHeight)
-            is TypedUiAction.Swipe -> ActionFeedbackGeometry(feedbackSeq.incrementAndGet(), true, false, action.startX, action.startY, action.endX, action.endY, displayWidth, displayHeight)
+            is TypedUiAction.Tap -> ActionFeedbackGeometry(
+                id = feedbackSeq.incrementAndGet(),
+                isSwipe = false,
+                isLongPress = false,
+                x1 = if (emittedX >= 0) emittedX else action.x,
+                y1 = if (emittedY >= 0) emittedY else action.y,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                runId = runId,
+                requestId = ticket.requestId,
+                controlEpoch = ticket.controlEpoch,
+                sourcePageKey = sourcePageKey,
+                geometryRevision = geomRev,
+                createdAtUptimeMs = now,
+                isNodeHighlight = false,
+            )
+            is TypedUiAction.LongPress -> ActionFeedbackGeometry(
+                id = feedbackSeq.incrementAndGet(),
+                isSwipe = false,
+                isLongPress = true,
+                x1 = if (emittedX >= 0) emittedX else action.x,
+                y1 = if (emittedY >= 0) emittedY else action.y,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                runId = runId,
+                requestId = ticket.requestId,
+                controlEpoch = ticket.controlEpoch,
+                sourcePageKey = sourcePageKey,
+                geometryRevision = geomRev,
+                createdAtUptimeMs = now,
+                isNodeHighlight = false,
+            )
+            is TypedUiAction.Swipe -> ActionFeedbackGeometry(
+                id = feedbackSeq.incrementAndGet(),
+                isSwipe = true,
+                isLongPress = false,
+                x1 = action.startX,
+                y1 = action.startY,
+                x2 = action.endX,
+                y2 = action.endY,
+                displayWidth = displayWidth,
+                displayHeight = displayHeight,
+                runId = runId,
+                requestId = ticket.requestId,
+                controlEpoch = ticket.controlEpoch,
+                sourcePageKey = sourcePageKey,
+                geometryRevision = geomRev,
+                createdAtUptimeMs = now,
+                isNodeHighlight = false,
+            )
             else -> null
         }
     }

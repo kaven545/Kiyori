@@ -3,6 +3,7 @@ package com.kiyori.ui.common.displays
 import android.annotation.SuppressLint
 import android.graphics.Outline
 import android.os.Build
+import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -21,12 +22,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.shower.IShowerSessionV2
+import com.ai.assistance.showerclient.ShowerSessionV2Client
 import com.ai.assistance.showerclient.ui.ShowerNativeMirrorView
 import com.ai.assistance.showerclient.ui.ShowerTextureView
 import com.kiyori.data.preferences.DisplayPreferencesManager
@@ -43,15 +46,19 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.session.ActionFeedbackGeometry
 import com.kiyori.runtime.tools.agent.session.ControlState
+import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 
 /**
  * 虚拟屏统一预览宿主（悬浮小窗与平板双栏内嵌预览共用）：
  * - 按需启停 H.264 编码流（或实验性 SurfaceView 原生零编码镜像）；
  * - 视图销毁/收起只调用 detach/stopPreview，绝不触发 ShowerController.shutdown 误杀虚拟屏；
- * - 内置精确 contentRect 触摸映射（支持多点触控与控制权隔离）及轻克制动作落点反馈层。
+ * - 内置精确 contentRect 触摸映射 + 单消费者有序触摸分发通道（只合并连续可替换 MOVE，严禁乱序或丢弃 DOWN/POINTER/UP/CANCEL）；
+ * - 动作反馈与 sourcePageKey / controlEpoch / previewEpoch / 时效严格绑定，绝不跨页或切换预览后回放旧波纹，
+ *   并按实际坐标与节点边界共用可逆变换（W-1 / H-1）分别渲染。
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -65,10 +72,11 @@ fun VirtualDisplayPreviewHost(
     activeFeedback: ActionFeedbackGeometry?,
     onBlockedTouchHint: () -> Unit,
     modifier: Modifier = Modifier,
+    currentPageKey: String = "",
+    currentControlEpoch: Long = 0L,
     onTextureViewReady: ((ShowerTextureView?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val reducedMotion = rememberKiyoriReducedMotion()
     val cornerRadiusPx = remember(context) { 22f * context.resources.displayMetrics.density }
     val bottomRoundedOutline = remember(cornerRadiusPx) {
@@ -99,71 +107,56 @@ fun VirtualDisplayPreviewHost(
         VirtualDisplayTouchMapper(supportsMultiTouch = v2Client != null)
     }
 
-    fun dispatchRemoteTouch(mapped: MappedRemoteTouchEvent) {
-        scope.launch(Dispatchers.IO) {
-            if (v2Client != null) {
-                val count = mapped.pointerIds.size
-                if (count <= 0) return@launch
-                val props = Array(count) { i ->
-                    MotionEvent.PointerProperties().apply {
-                        id = mapped.pointerIds[i]
-                        toolType = MotionEvent.TOOL_TYPE_FINGER
+    // 单消费者严格有序触摸队列：保证 DOWN -> MOVE -> POINTER -> UP/CANCEL 绝不乱序，仅合并背靠背同指数的 MOVE。
+    val touchChannel = remember(agentId, displayId, v2Client) {
+        Channel<MappedRemoteTouchEvent>(capacity = Channel.UNLIMITED)
+    }
+    LaunchedEffect(agentId, displayId, v2Client, touchChannel) {
+        withContext(Dispatchers.IO) {
+            var pendingNext: MappedRemoteTouchEvent? = null
+            while (true) {
+                var current = pendingNext ?: touchChannel.receiveCatching().getOrNull() ?: break
+                pendingNext = null
+
+                // 若当前为可替换的 MOVE，顺手合并队列中连续到达且指针数一致的 MOVE，绝不跳过非 MOVE 事件
+                if ((current.action and MotionEvent.ACTION_MASK) == MotionEvent.ACTION_MOVE) {
+                    while (true) {
+                        val peek = touchChannel.tryReceive().getOrNull() ?: break
+                        val peekMasked = peek.action and MotionEvent.ACTION_MASK
+                        if (peekMasked == MotionEvent.ACTION_MOVE && peek.pointerIds.size == current.pointerIds.size) {
+                            current = peek
+                        } else {
+                            pendingNext = peek
+                            break
+                        }
                     }
                 }
-                val coords = Array(count) { i ->
-                    MotionEvent.PointerCoords().apply {
-                        x = mapped.xs[i]
-                        y = mapped.ys[i]
-                        pressure = 1f
-                        size = 1f
-                    }
-                }
-                val synthetic = MotionEvent.obtain(
-                    mapped.downTimeMs,
-                    mapped.eventTimeMs,
-                    mapped.action,
-                    count,
-                    props,
-                    coords,
-                    0,
-                    0,
-                    1f,
-                    1f,
-                    0,
-                    0,
-                    InputDevice.SOURCE_TOUCHSCREEN,
-                    0,
-                )
-                try {
-                    v2Client.injectMultiTouch(synthetic)
-                } finally {
-                    synthetic.recycle()
-                }
-            } else {
-                val x = mapped.xs.firstOrNull()?.toInt() ?: return@launch
-                val y = mapped.ys.firstOrNull()?.toInt() ?: return@launch
-                when (mapped.action and MotionEvent.ACTION_MASK) {
-                    MotionEvent.ACTION_DOWN -> ShowerController.touchDown(agentId, x, y)
-                    MotionEvent.ACTION_MOVE -> ShowerController.touchMove(agentId, x, y)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ShowerController.touchUp(agentId, x, y)
-                }
+                dispatchOrderedRemoteTouch(agentId, v2Client, current)
             }
         }
     }
 
-    // 控制权切离 HUMAN 时立即下发 ACTION_CANCEL，避免远端按键卡死
+    fun enqueueRemoteTouch(mapped: MappedRemoteTouchEvent) {
+        touchChannel.trySend(mapped)
+    }
+
+    // 控制权切离 HUMAN 时立即有序下发 ACTION_CANCEL，避免远端按键卡死
     LaunchedEffect(controlState) {
         if (controlState != ControlState.HUMAN) {
-            touchMapper.cancelActiveSequence()?.let(::dispatchRemoteTouch)
+            touchMapper.cancelActiveSequence()?.let(::enqueueRemoteTouch)
         }
     }
 
-    DisposableEffect(agentId, displayId) {
+    DisposableEffect(agentId, displayId, touchChannel) {
         onDispose {
-            touchMapper.cancelActiveSequence()?.let(::dispatchRemoteTouch)
+            touchMapper.cancelActiveSequence()?.let(::enqueueRemoteTouch)
+            touchChannel.close()
             onTextureViewReady?.invoke(null)
         }
     }
+
+    // 记录切换镜像模式或重新绑定 previewEpoch 的时刻：在此之前产生的旧反馈严禁回放
+    val previewAttachedAtMs = remember(previewEpoch, useNativeMirror) { SystemClock.uptimeMillis() }
 
     // 严格锁定 1:1 逻辑宽高比：画面零拉伸、触摸坐标与 TextureView 像素 100% 严丝合缝，彻底消除点击偏移与边缘误拒
     val safeRatio = (latestDisplayW.toFloat() / latestDisplayH.toFloat()).coerceIn(0.35f, 2.5f)
@@ -186,7 +179,7 @@ fun VirtualDisplayPreviewHost(
 
         // 几何变更时取消进行中的手势，防止坐标基准跳变
         LaunchedEffect(contentRect) {
-            touchMapper.cancelActiveSequence()?.let(::dispatchRemoteTouch)
+            touchMapper.cancelActiveSequence()?.let(::enqueueRemoteTouch)
         }
 
         Box(
@@ -217,7 +210,7 @@ fun VirtualDisplayPreviewHost(
                                     displayHeight = latestDisplayH,
                                     onBlockedTouchHint = latestBlockedHint,
                                 )
-                                if (mapped != null) dispatchRemoteTouch(mapped)
+                                if (mapped != null) enqueueRemoteTouch(mapped)
                                 true
                             }
                         }
@@ -256,7 +249,7 @@ fun VirtualDisplayPreviewHost(
                                     displayHeight = latestDisplayH,
                                     onBlockedTouchHint = latestBlockedHint,
                                 )
-                                if (mapped != null) dispatchRemoteTouch(mapped)
+                                if (mapped != null) enqueueRemoteTouch(mapped)
                                 true
                             }
                         }
@@ -276,15 +269,100 @@ fun VirtualDisplayPreviewHost(
                 )
             }
 
-            // 克制的 MD3 动作落点反馈层（直接绘制在 1:1 预览坐标系上）
-            if (activeFeedback != null) {
+            // 仅在反馈属于当前控制代次、当前页面、当前预览期且未过期时绘制，彻底杜绝旧页波纹残留或跨页重画
+            val eligibleFeedback = activeFeedback?.takeIf { fb ->
+                isFeedbackEligibleForRender(
+                    feedback = fb,
+                    currentPageKey = currentPageKey,
+                    currentControlEpoch = currentControlEpoch,
+                    previewAttachedAtMs = previewAttachedAtMs,
+                    nowUptimeMs = SystemClock.uptimeMillis(),
+                )
+            }
+            if (eligibleFeedback != null) {
                 VirtualDisplayActionFeedbackLayer(
-                    feedback = activeFeedback,
+                    feedback = eligibleFeedback,
                     contentRect = contentRect,
                     accentColor = MaterialTheme.colorScheme.primary,
                     reducedMotion = reducedMotion,
                 )
             }
+        }
+    }
+}
+
+internal fun isFeedbackEligibleForRender(
+    feedback: ActionFeedbackGeometry,
+    currentPageKey: String,
+    currentControlEpoch: Long,
+    previewAttachedAtMs: Long,
+    nowUptimeMs: Long,
+): Boolean {
+    if (feedback.controlEpoch > 0L && currentControlEpoch > 0L && feedback.controlEpoch != currentControlEpoch) {
+        return false
+    }
+    if (feedback.sourcePageKey.isNotBlank() && currentPageKey.isNotBlank() && feedback.sourcePageKey != currentPageKey) {
+        return false
+    }
+    if (feedback.createdAtUptimeMs > 0L) {
+        if (feedback.createdAtUptimeMs < previewAttachedAtMs) return false
+        if (nowUptimeMs - feedback.createdAtUptimeMs > 750L) return false
+    }
+    return true
+}
+
+private suspend fun dispatchOrderedRemoteTouch(
+    agentId: String,
+    v2Client: ShowerSessionV2Client?,
+    mapped: MappedRemoteTouchEvent,
+) {
+    if (v2Client != null) {
+        val count = mapped.pointerIds.size
+        if (count <= 0) return
+        val props = Array(count) { i ->
+            MotionEvent.PointerProperties().apply {
+                id = mapped.pointerIds[i]
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+        val coords = Array(count) { i ->
+            MotionEvent.PointerCoords().apply {
+                x = mapped.xs[i]
+                y = mapped.ys[i]
+                pressure = if ((mapped.action and MotionEvent.ACTION_MASK) == MotionEvent.ACTION_CANCEL) 0f else 1f
+                size = if ((mapped.action and MotionEvent.ACTION_MASK) == MotionEvent.ACTION_CANCEL) 0f else 1f
+            }
+        }
+        val synthetic = MotionEvent.obtain(
+            mapped.downTimeMs,
+            mapped.eventTimeMs,
+            mapped.action,
+            count,
+            props,
+            coords,
+            0,
+            0,
+            1f,
+            1f,
+            0,
+            0,
+            InputDevice.SOURCE_TOUCHSCREEN,
+            0,
+        )
+        try {
+            v2Client.injectMultiTouch(synthetic)
+        } finally {
+            synthetic.recycle()
+        }
+    } else {
+        val x = mapped.xs.firstOrNull()?.toInt() ?: return
+        val y = mapped.ys.firstOrNull()?.toInt() ?: return
+        when (mapped.action and MotionEvent.ACTION_MASK) {
+            MotionEvent.ACTION_DOWN -> ShowerController.touchDown(agentId, x, y)
+            MotionEvent.ACTION_MOVE -> ShowerController.touchMove(agentId, x, y)
+            MotionEvent.ACTION_UP -> ShowerController.touchUp(agentId, x, y)
+            // V1 旧通道不具备独立 ACTION_CANCEL 接口：绝不把取消伪装成 touchUp 误触发点击
+            MotionEvent.ACTION_CANCEL -> Unit
         }
     }
 }
@@ -296,14 +374,15 @@ private fun VirtualDisplayActionFeedbackLayer(
     accentColor: Color,
     reducedMotion: Boolean,
 ) {
-    val progress = remember(feedback.id) { Animatable(0f) }
-    LaunchedEffect(feedback.id) {
+    val progress = remember(feedback.id, feedback.requestId) { Animatable(0f) }
+    LaunchedEffect(feedback.id, feedback.requestId) {
         progress.snapTo(0f)
         val duration = when {
-            reducedMotion -> 120
-            feedback.isLongPress -> 420
-            feedback.isSwipe -> 320
-            else -> 260
+            reducedMotion -> 110
+            feedback.isNodeHighlight -> 220
+            feedback.isLongPress -> 380
+            feedback.isSwipe -> 300
+            else -> 220
         }
         progress.animateTo(1f, animationSpec = tween(durationMillis = duration))
     }
@@ -311,46 +390,107 @@ private fun VirtualDisplayActionFeedbackLayer(
     val p = progress.value
     if (p >= 1f) return
     val alpha = (1f - p).coerceIn(0f, 1f)
-    val dw = feedback.displayWidth.coerceAtLeast(1).toFloat()
-    val dh = feedback.displayHeight.coerceAtLeast(1).toFloat()
 
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val sx = contentRect.left + (feedback.x1 / dw) * contentRect.width
-        val sy = contentRect.top + (feedback.y1 / dh) * contentRect.height
-        if (feedback.isSwipe) {
-            val ex = contentRect.left + (feedback.x2 / dw) * contentRect.width
-            val ey = contentRect.top + (feedback.y2 / dh) * contentRect.height
-            val curX = sx + (ex - sx) * p
-            val curY = sy + (ey - sy) * p
-            drawLine(
+        // 语义节点动作：绘制实际受理控件的柔和边界高亮，而非伪造物理指尖触点
+        if (feedback.isNodeHighlight &&
+            feedback.boundsRight > feedback.boundsLeft &&
+            feedback.boundsBottom > feedback.boundsTop
+        ) {
+            val tl = PhoneActionPolicy.mapDisplayPointToPreview(
+                displayX = feedback.boundsLeft.toFloat(),
+                displayY = feedback.boundsTop.toFloat(),
+                contentLeft = contentRect.left,
+                contentTop = contentRect.top,
+                contentWidth = contentRect.width,
+                contentHeight = contentRect.height,
+                displayWidth = feedback.displayWidth,
+                displayHeight = feedback.displayHeight,
+            ) ?: return@Canvas
+            val br = PhoneActionPolicy.mapDisplayPointToPreview(
+                displayX = feedback.boundsRight.toFloat(),
+                displayY = feedback.boundsBottom.toFloat(),
+                contentLeft = contentRect.left,
+                contentTop = contentRect.top,
+                contentWidth = contentRect.width,
+                contentHeight = contentRect.height,
+                displayWidth = feedback.displayWidth,
+                displayHeight = feedback.displayHeight,
+            ) ?: return@Canvas
+            val rectW = (br.first - tl.first).coerceAtLeast(8f)
+            val rectH = (br.second - tl.second).coerceAtLeast(8f)
+            val cr = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            drawRoundRect(
+                color = accentColor.copy(alpha = alpha * 0.14f),
+                topLeft = Offset(tl.first, tl.second),
+                size = Size(rectW, rectH),
+                cornerRadius = cr,
+            )
+            drawRoundRect(
                 color = accentColor.copy(alpha = alpha * 0.72f),
+                topLeft = Offset(tl.first, tl.second),
+                size = Size(rectW, rectH),
+                cornerRadius = cr,
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+            return@Canvas
+        }
+
+        // 坐标动作：按统一可逆变换（W-1 / H-1）在实际发送落点绘制轻淡瞬时圈或轨迹
+        val start = PhoneActionPolicy.mapDisplayPointToPreview(
+            displayX = feedback.x1.toFloat(),
+            displayY = feedback.y1.toFloat(),
+            contentLeft = contentRect.left,
+            contentTop = contentRect.top,
+            contentWidth = contentRect.width,
+            contentHeight = contentRect.height,
+            displayWidth = feedback.displayWidth,
+            displayHeight = feedback.displayHeight,
+        ) ?: return@Canvas
+        val sx = start.first
+        val sy = start.second
+        if (feedback.isSwipe) {
+            val end = PhoneActionPolicy.mapDisplayPointToPreview(
+                displayX = feedback.x2.toFloat(),
+                displayY = feedback.y2.toFloat(),
+                contentLeft = contentRect.left,
+                contentTop = contentRect.top,
+                contentWidth = contentRect.width,
+                contentHeight = contentRect.height,
+                displayWidth = feedback.displayWidth,
+                displayHeight = feedback.displayHeight,
+            ) ?: return@Canvas
+            val curX = sx + (end.first - sx) * p
+            val curY = sy + (end.second - sy) * p
+            drawLine(
+                color = accentColor.copy(alpha = alpha * 0.68f),
                 start = Offset(sx, sy),
                 end = Offset(curX, curY),
-                strokeWidth = 3.dp.toPx(),
+                strokeWidth = 2.6.dp.toPx(),
                 cap = StrokeCap.Round,
             )
             drawCircle(
-                color = accentColor.copy(alpha = alpha * 0.9f),
-                radius = 5.dp.toPx(),
+                color = accentColor.copy(alpha = alpha * 0.85f),
+                radius = 4.5.dp.toPx(),
                 center = Offset(curX, curY),
             )
         } else {
-            val baseRadius = if (feedback.isLongPress) 10.dp.toPx() else 7.dp.toPx()
-            val expandRadius = if (reducedMotion) baseRadius else baseRadius + 10.dp.toPx() * p
+            val baseRadius = if (feedback.isLongPress) 9.dp.toPx() else 6.5.dp.toPx()
+            val expandRadius = if (reducedMotion) baseRadius else baseRadius + 8.dp.toPx() * p
             drawCircle(
-                color = accentColor.copy(alpha = alpha * 0.24f),
+                color = accentColor.copy(alpha = alpha * 0.20f),
                 radius = expandRadius,
                 center = Offset(sx, sy),
+            )
+            drawCircle(
+                color = accentColor.copy(alpha = alpha * 0.85f),
+                radius = expandRadius,
+                center = Offset(sx, sy),
+                style = Stroke(width = 1.8.dp.toPx()),
             )
             drawCircle(
                 color = accentColor.copy(alpha = alpha * 0.92f),
-                radius = expandRadius,
-                center = Offset(sx, sy),
-                style = Stroke(width = 2.dp.toPx()),
-            )
-            drawCircle(
-                color = accentColor.copy(alpha = alpha),
-                radius = 3.dp.toPx(),
+                radius = 2.8.dp.toPx(),
                 center = Offset(sx, sy),
             )
         }

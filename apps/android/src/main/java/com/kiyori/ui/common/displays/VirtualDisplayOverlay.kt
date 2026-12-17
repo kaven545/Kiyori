@@ -177,6 +177,7 @@ class VirtualDisplayOverlay private constructor(
     fun bindRun(runId: String) {
         runOnMainThread {
             boundRunId = runId
+            localFeedback = null
             previewEpoch = previewEpochSeq.incrementAndGet()
         }
     }
@@ -200,6 +201,7 @@ class VirtualDisplayOverlay private constructor(
     fun collapseToDockedQuietly() {
         runOnMainThread {
             isDocked = true
+            localFeedback = null
             detachPreviewSurfaceOnly()
             overlayView?.visibility = android.view.View.GONE
             boundRunId?.let { rid ->
@@ -211,6 +213,7 @@ class VirtualDisplayOverlay private constructor(
     /** 仅摘除预览 Surface（收起或切换平板内嵌预览时调用，绝不销毁虚拟屏）。 */
     fun detachPreviewSurfaceOnly() {
         runOnMainThread {
+            localFeedback = null
             textureView?.detachPreview()
             textureView = null
             previewEpoch = previewEpochSeq.incrementAndGet()
@@ -505,7 +508,12 @@ class VirtualDisplayOverlay private constructor(
                             val videoSize = ShowerController.getVideoSize(agentId)
                             val dispW = videoSize?.first?.takeIf { it > 0 } ?: managedDisplay?.width ?: 720
                             val dispH = videoSize?.second?.takeIf { it > 0 } ?: managedDisplay?.height ?: 1120
-                            val activeFeedback = snapshot?.activeFeedback ?: localFeedback
+                            // 活跃任务期严格单源读取 Coordinator 反馈（彻底杜绝与本地反馈竞态重复回放）
+                            val activeFeedback = if (snapshot != null && snapshot.isActive) {
+                                snapshot.activeFeedback
+                            } else {
+                                localFeedback
+                            }
 
                             VirtualDisplayFloatingWindowChrome(
                                 snapshot = snapshot,
@@ -613,6 +621,8 @@ class VirtualDisplayOverlay private constructor(
                                         previewEpoch = previewEpoch,
                                         activeFeedback = activeFeedback,
                                         onBlockedTouchHint = { blockedHintVisible = true },
+                                        currentPageKey = snapshot?.currentPageKey.orEmpty(),
+                                        currentControlEpoch = snapshot?.controlEpoch ?: 0L,
                                         onTextureViewReady = { tv -> textureView = tv },
                                     )
                                 },

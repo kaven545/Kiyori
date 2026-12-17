@@ -5,11 +5,6 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,7 +56,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -81,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -90,7 +85,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -103,7 +97,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.agent.session.AutomationSessionSnapshot
 import com.kiyori.runtime.tools.agent.session.ControlState
 import com.kiyori.runtime.tools.agent.session.LaunchableAppEntry
@@ -221,7 +214,6 @@ fun VirtualDisplayFloatingWindowChrome(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = isSystemInDarkTheme()
-    val reducedMotion = rememberKiyoriReducedMotion()
 
     var showMoveConfirm by remember { mutableStateOf(false) }
     var aiHudExpanded by remember { mutableStateOf(false) }
@@ -272,19 +264,24 @@ fun VirtualDisplayFloatingWindowChrome(
 
     val windowShape = RoundedCornerShape(22.dp)
     val contentBottomShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+    val showStaticAura = showAuraGlow && isAiAutonomous && !showAppPicker
 
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .clip(windowShape),
+            .clip(windowShape)
+            .drawStaticSmallWindowEdgeGlow(
+                enabled = showStaticAura,
+                cornerRadiusDp = 22f,
+            ),
         shape = windowShape,
         color = shellColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(if (isAiActive) 1.dp else 0.85.dp, shellBorder),
+        border = if (showStaticAura) null else BorderStroke(0.85.dp, shellBorder),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 极薄 28dp 系统小窗风一体化顶条：底层全幅挂原生 rawX/rawY 锚点拖拽，上层放左右极简按钮与居中细胶囊
+            // 极薄 28dp 系统小窗风一体化顶条：底层全幅挂原生 rawX/rawY 锚点拖拽，上层放左右极简按钮、AI 接管胶囊与居中细胶囊
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -342,19 +339,32 @@ fun VirtualDisplayFloatingWindowChrome(
                     )
                 }
 
-                // 右侧极简关闭销毁图标
-                TopChromeIconButton(
-                    icon = Icons.Filled.Close,
-                    contentDescription = "关闭并销毁小窗",
-                    tint = subtleIconTint,
-                    onClick = onStopAndClose,
+                // 右侧：AI 控屏状态/接管胶囊（移入顶栏彻底避免遮挡应用右上角菜单与单选圈）+ 极简关闭销毁图标
+                Row(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = 6.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (isAiActive && snapshot != null && !showAppPicker) {
+                        TopBarAiControlPill(
+                            snapshot = snapshot,
+                            hudExpanded = aiHudExpanded,
+                            isDark = isDark,
+                            onClick = { aiHudExpanded = !aiHudExpanded },
+                        )
+                    }
+                    TopChromeIconButton(
+                        icon = Icons.Filled.Close,
+                        contentDescription = "关闭并销毁小窗",
+                        tint = subtleIconTint,
+                        onClick = onStopAndClose,
+                    )
+                }
             }
 
-            // 92%+ 完整画面主体区域：内缘流光 + 悬浮接管圆球 + 底部微手势条 + 精致双角缩放手柄
+            // 92%+ 完整画面主体区域：零斜线遮挡 + 底部内层悬浮 HUD + 待命微手势条 + 精致双角缩放手柄
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -387,27 +397,7 @@ fun VirtualDisplayFloatingWindowChrome(
                     )
                 }
 
-                // 2. Operit 风格画面内缘柔和呼吸流光（AI 自主执行期间，零高度占用）
-                if (showAuraGlow && isAiAutonomous && !showAppPicker) {
-                    SmallWindowInnerAuraOverlay(
-                        reducedMotion = reducedMotion,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                // 3. AI 执行中右上角悬浮圆形接管/状态球（借鉴 Operit 视频精髓）
-                if (isAiActive && snapshot != null && !showAppPicker) {
-                    FloatingAiControlOrb(
-                        snapshot = snapshot,
-                        hudExpanded = aiHudExpanded,
-                        onClick = { aiHudExpanded = !aiHudExpanded },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 10.dp),
-                    )
-                }
-
-                // 4. AI 悬浮半透明控制 HUD（展开在画面底部内层，绝不拉长窗口）
+                // 2. AI 悬浮半透明控制 HUD（展开在画面底部内层，绝不拉长窗口）
                 androidx.compose.animation.AnimatedVisibility(
                     visible = isAiActive && snapshot != null && aiHudExpanded && !showAppPicker,
                     enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
@@ -670,61 +660,46 @@ private fun TopChromeIconButton(
 }
 
 /**
- * Operit 风格画面内缘柔和流动微光（无遮挡、零布局占用）：
- * 用多层低透明度羽化描边叠加旋转渐变，形成高级柔和的玻璃内缘光晕。
+ * 静态固定边缘柔光修饰符（沿含顶栏的完整 22dp 小窗外壳绘制，默认无动画、零旋转、零内容区斜线）：
+ * - 通过 drawWithCache 缓存静态多段渐变画笔与几何尺寸，缩放时自动按实际尺寸重算；
+ * - 主边线 1.35dp + 轻柔内缘光晕 4.8dp，内缩半径严格扣减 inset，在减弱动态效果与正常模式下均保持正向静态。
  */
-@Composable
-private fun SmallWindowInnerAuraOverlay(
-    reducedMotion: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val angle = if (reducedMotion) {
-        35f
-    } else {
-        val transition = rememberInfiniteTransition(label = "small_window_aura")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
+internal fun Modifier.drawStaticSmallWindowEdgeGlow(
+    enabled: Boolean,
+    cornerRadiusDp: Float = 22f,
+): Modifier {
+    if (!enabled) return this
+    return this.drawWithCache {
+        val cornerPx = cornerRadiusDp.dp.toPx()
+        val staticBrush = Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF38BDF8), // 冰青
+                Color(0xFF6366F1), // 靛蓝
+                Color(0xFFC084FC), // 柔紫
+                Color(0xFFF472B6), // 柔粉
+                Color(0xFF34D399), // 薄荷青
             ),
-            label = "aura_angle",
-        ).value
-    }
-
-    val auraColors = remember {
-        listOf(
-            Color(0xFF38BDF8), // 冰青
-            Color(0xFF6366F1), // 靛蓝
-            Color(0xFFC084FC), // 柔紫
-            Color(0xFFF472B6), // 柔粉
-            Color(0xFF34D399), // 薄荷青
-            Color(0xFF38BDF8),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height),
         )
-    }
-
-    Canvas(modifier = modifier) {
-        val radius = CornerRadius(22.dp.toPx(), 22.dp.toPx())
-        val center = Offset(size.width / 2f, size.height / 2f)
         val layers = listOf(
-            12.dp.toPx() to 0.10f,
-            7.dp.toPx() to 0.18f,
-            3.5.dp.toPx() to 0.34f,
-            1.6.dp.toPx() to 0.68f,
+            4.8.dp.toPx() to 0.14f,
+            2.6.dp.toPx() to 0.26f,
+            1.35.dp.toPx() to 0.78f,
         )
-        rotate(degrees = angle, pivot = center) {
-            val brush = Brush.sweepGradient(colors = auraColors, center = center)
+        onDrawWithContent {
+            drawContent()
             for ((strokeWidth, alpha) in layers) {
                 val inset = strokeWidth / 2f
+                val adjustedRadius = (cornerPx - inset).coerceAtLeast(0f)
                 drawRoundRect(
-                    brush = brush,
+                    brush = staticBrush,
                     topLeft = Offset(inset, inset),
                     size = Size(
                         (size.width - strokeWidth).coerceAtLeast(1f),
                         (size.height - strokeWidth).coerceAtLeast(1f),
                     ),
-                    cornerRadius = radius,
+                    cornerRadius = CornerRadius(adjustedRadius, adjustedRadius),
                     style = Stroke(width = strokeWidth),
                     alpha = alpha,
                 )
@@ -734,69 +709,53 @@ private fun SmallWindowInnerAuraOverlay(
 }
 
 /**
- * 右上角悬浮圆形 AI 接管/控制球（带环形步数进度与轻点展开控制 HUD）。
+ * 顶栏内嵌 AI 控屏状态/接管微胶囊（不遮挡目标应用右上角菜单与选项控件，轻点即展开/收起底部悬浮 HUD）。
  */
 @Composable
-private fun FloatingAiControlOrb(
+private fun TopBarAiControlPill(
     snapshot: AutomationSessionSnapshot,
     hudExpanded: Boolean,
+    isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = if (snapshot.maxSteps > 0) {
-        (snapshot.executedSteps.toFloat() / snapshot.maxSteps.toFloat()).coerceIn(0.08f, 1f)
-    } else {
-        0.15f
+    val accent = when {
+        snapshot.taskState == TaskState.WAITING_USER -> Color(0xFFEF4444)
+        snapshot.controlState == ControlState.HUMAN -> Color(0xFF10B981)
+        snapshot.controlState == ControlState.PAUSED -> Color(0xFFF59E0B)
+        else -> Color(0xFF3B82F6)
     }
-    val ringColor = when {
-        snapshot.taskState == TaskState.WAITING_USER -> Color(0xFFF87171)
-        snapshot.controlState == ControlState.HUMAN -> Color(0xFF34D399)
-        snapshot.controlState == ControlState.PAUSED -> Color(0xFFFBBF24)
-        else -> Color(0xFF60A5FA)
+    val label = when {
+        hudExpanded -> "收起"
+        snapshot.taskState == TaskState.WAITING_USER -> "确认"
+        snapshot.controlState == ControlState.HUMAN -> "接管中"
+        snapshot.controlState == ControlState.PAUSED -> "已暂停"
+        else -> "接管"
     }
-    val centerIcon = when {
-        hudExpanded -> Icons.Filled.Close
-        snapshot.controlState == ControlState.HUMAN -> Icons.Filled.SmartToy
-        snapshot.controlState == ControlState.PAUSED -> Icons.Filled.PlayArrow
-        else -> Icons.Filled.TouchApp
-    }
+    val bgColor = accent.copy(alpha = if (isDark) 0.22f else 0.14f)
 
-    Box(
+    Row(
         modifier = modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(Color(0xD91A1E28))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+            .height(20.dp)
+            .clip(KiyoriUiShapes.pill)
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 2.4.dp.toPx()
-            val inset = stroke / 2f + 1.dp.toPx()
-            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-            drawArc(
-                color = Color.White.copy(alpha = 0.16f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-            drawArc(
-                color = ringColor,
-                startAngle = -90f,
-                sweepAngle = 360f * progress,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-        Icon(
-            imageVector = centerIcon,
-            contentDescription = "展开 AI 控制",
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(accent),
+        )
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            maxLines = 1,
         )
     }
 }

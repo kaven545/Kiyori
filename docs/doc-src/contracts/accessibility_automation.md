@@ -73,7 +73,7 @@ AI 控屏已升级为原生内置插件 `NativeScreenControlPlugin`（与 `Nativ
 - `screen_control_run`：驱动 `PhoneAgent` 一次性完成多步骤应用操作并独立核验；默认 `mode="small_window"`（独立小窗接管）或 `mode="main_screen"`（主屏接管）；`target_app` 原生支持中文应用名，并自动复用用户已手动打开的同应用空闲小窗。
 - `screen_control_window`：原生管理 `VirtualDisplayRegistry` 存活小窗（`list / open / focus / dock / move_to_main / close / close_all`）。
 - `screen_control_observe`：单次只读观察主屏或指定小窗的语义树与可选截图。
-- `screen_control_act`：单步原子操作兜底。
+- `screen_control_act`：单步原子操作兜底（支持显式 `target="main_screen"|"small_window"`、`agent_id`、`snapshot_id`、`node_id`，绝不隐式串屏；多窗无唯一焦点时返回候选拒绝猜测）。
 
 旧 QuickJS 脚本包 `automatic_ui_subagent` 与 `automatic_ui_base` 均已删除源码、编译产物和 APK 资产，不再保留兼容包装器或并行脚本包；`PackageManager` 迁移时自动清理两者的启用、禁用与活动偏好，并拒绝重新导入。
 冲突参数组合（如 `mode="small_window"` + `agent_id="default"`、`mode="main_screen"` + 自定义 `agent_id`、空白 `agent_id` 或非法模式值）直接返回 `TARGET_CONFLICT`。
@@ -81,7 +81,7 @@ AI 控屏已升级为原生内置插件 `NativeScreenControlPlugin`（与 `Nativ
 预览按需启停 H.264 编码流（支持 API 31+ 实验性 `ShowerNativeMirrorView` 原生零编码镜像），模块化 `VirtualDisplayOverlay` 与平板 `>= 840dp` 双栏内嵌预览严格通过 `PreviewState` 互斥，收起时自动停流且绝不销毁虚拟屏。
 工具箱“手机自动化”（`toolbox.auto_glm_tool` / `toolbox.auto_glm_one_click`）已永久退役；AI 对话是唯一用户入口，对外统一命名为 **AI 控屏**，并按两种独立操作模态分别设计 UI 与生命周期：
 
-- **小窗接管**（Kiyori 亮/暗清透色系）：由 `VirtualDisplayRegistry` 统一管理智能复用（同 `agent_id` 或同目标应用空闲小窗直接复用）、最多 3 屏并发上限、单焦点悬浮小窗、1:1 逻辑宽高比精确触摸映射、任务完成后默认 3 秒自动收起（支持偏好改为保持待命或自动销毁，用户触摸或点击「保持」立即取消倒计时）与收起闲置 5 分钟自动回收；浮窗在 `ComposeView` 与 `ShowerTextureView`/`ShowerNativeMirrorView` 硬件合成层配置 `ViewOutlineProvider` 四角 22dp 真圆角与零阴影、28dp 极薄一体化顶条、零笨重底栏、原生屏幕绝对坐标 `MotionEvent.rawX/rawY` + `Choreographer` 帧同步 120fps 流畅拖拽与左下/右下对角线缩放、AI 运行内缘柔和呼吸流光 + 悬浮接管圆球、待命微手势条与无应用时内嵌快捷应用启动器；AI 对话第二行 4 枚图标（历史 / 悬浮窗 / AI 控屏 / 子智能体）统一采用 32dp 常态透明无底 + 18dp 统一细线矢量描边，点击「AI 控屏」展开基于 `KiyoriDrawerScaffold` 满高无空白的分段式控制中心（`小窗与启动` / `设置与记录`）。
+- **小窗接管**（Kiyori 亮/暗清透色系）：由 `VirtualDisplayRegistry` 统一管理智能复用（同 `agent_id` 或同目标应用空闲小窗直接复用）、最多 3 屏并发上限、单焦点悬浮小窗、1:1 逻辑宽高比与可逆 `W-1 / H-1` 精确触摸/反馈映射、单消费者有序多指触摸通道（仅合并背靠背可替换 `MOVE`）、任务完成后默认 3 秒自动收起（支持偏好改为保持待命或自动销毁，用户触摸或点击「保持」立即取消倒计时）与收起闲置 5 分钟自动回收；浮窗在 `ComposeView` 与 `ShowerTextureView`/`ShowerNativeMirrorView` 硬件合成层配置 `ViewOutlineProvider` 四角 22dp 真圆角与零阴影、28dp 极薄一体化顶条（AI 控屏状态/接管微胶囊内嵌顶栏，零遮挡应用右上角内容）、零笨重底栏、原生屏幕绝对坐标 `MotionEvent.rawX/rawY` + `Choreographer` 帧同步 120fps 流畅拖拽与左下/右下对角线缩放、AI 执行期外框 22dp 静态固定边缘柔光（零旋转、零内容区斜线、减弱动态效果一致正向静态）、页级/代次/预览期绑定的动作反馈（节点动作高亮实际控件边界，坐标动作标出实际发送落点，跨页与接管立即清除）；AI 对话第二行 4 枚图标（历史 / 悬浮窗 / AI 控屏 / 子智能体）统一采用 32dp 常态透明无底 + 18dp 统一细线矢量描边，点击「AI 控屏」展开基于 `KiyoriDrawerScaffold` 满高无空白的分段式控制中心（`小窗与启动` / `设置与记录`）。
 - **主屏接管**（暖琥珀语义）：使用 2dp 暖琥珀呼吸细框与可上下拖动、默认紧凑单行的「主屏接管」急停悬浮胶囊，执行期间避免遮挡目标应用底栏，结束后自动切回 Kiyori。
 
 `UI_CONTROLLER` 模型在“设置 → 功能模型”绑定，保留 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore`。
@@ -91,10 +91,10 @@ AI 控屏已升级为原生内置插件 `NativeScreenControlPlugin`（与 `Nativ
 
 ### 定位、执行与证据
 
-主屏幕与每个虚拟屏幕经 `ScreenLeaseManager` 严格隔离；执行层拆分为 `PrimaryAccessibilitySession` 与 `HostedShowerSession`，绝不允许虚拟屏断连后回退抓取或操作主屏（立报 `SESSION_LOST`）。
-所有控制命令（暂停、接管、补充、交还、停止、移回主屏）统一经 `PhoneAutomationCoordinator` 与 `ControlArbiter` 仲裁并递增 `controlEpoch`：规划或核验流式返回期间一旦发生代数变更，旧提案立即作废重观；从人工接管态提交补充仅保存文本并保持人工控制。
+主屏幕与每个虚拟屏幕经 `ScreenLeaseManager` 严格隔离；执行层拆分为 `PrimaryAccessibilitySession` 与 `HostedShowerSession`，绝不允许虚拟屏断连后回退抓取或操作主屏（立报 `SESSION_LOST`）。Shower 服务端 `InputController` 对虚拟屏强制校验 `setDisplayId` 目标绑定（缺失或绑定异常在调用 `injectInputEvent` 前即拒发，零误屏注入），AI 确定性输入默认关闭坐标随机扰动并严格边界钳制，逐事件返回结构化回执（首个 `DOWN` 被拒即止，部分发送失败尽力发送 `ACTION_CANCEL` 并上报 `OUTCOME_UNKNOWN`），合成点击/长按/滑动逐事件核对撤销令牌且不被睡等锁阻塞；`SessionManager` 先验会话存活/身份/服务端代次再按 `requestId` 与载荷摘要幂等去重，执行前重验几何版本（真实递增）与实时窗口/页面身份，节点实时指纹纳入文本/描述/选中状态防止列表复用漂移。
+所有控制命令（暂停、接管、补充、交还、停止、移回主屏）统一经 `PhoneAutomationCoordinator` 与 `ControlArbiter` 仲裁并递增 `controlEpoch`：规划、派发返回或核验期间一旦发生代数变更，旧提案与旧回执立即作废重观；从人工接管态提交补充仅保存文本并保持人工控制。
 终态经 Write-Once 锁提交，停止与核验竞态只提交一次，且清理失败只记入 `cleanupState` 绝不覆写已核验完成结果。
-动作前由 `PhoneActionPolicy` 执行只读任务守卫与密码/支付敏感节点拦截；`PhoneAgentLoopGuard` 同时检测往返震荡、连续重复、连续无进展 `Wait` 与静态 `Swipe`/`ScrollNode` 触底死循环。
+动作前由 `PhoneActionPolicy` 对节点动作与坐标命中反查执行一致的只读任务守卫与密码/支付敏感节点拦截；`PhoneAgentProgressTracker` 分离页面身份与可变进度并自动沉淀带 `snapshotId` 的跨页已核验事实供规划器与独立核验器共用；`PhoneAgentLoopGuard` 同时检测含返回按钮/坐标在内的全部无进展 A↔B↔A 往返、发前拦截无理由重进已完成子页、连续无进展 `Wait` 与静态 `Swipe`/`ScrollNode` 触底死循环，同时保护连打数字与逐层返回等真实推进重复动作。
 任务结束后仅向主对话回传脱敏紧凑的结构化结果摘要（不再回灌多轮原始 `<think>` 文本），所有日志事件经 `SafeAutomationEvent` 白名单脱敏后由 `PhoneAutomationTaskLogStore` 持久化并写入 `KiyoriLogger`。
 
 “最新”等排序任务必须核对可见作者、日期和排序，不能把最新发布静默收窄为最新正式投稿；
