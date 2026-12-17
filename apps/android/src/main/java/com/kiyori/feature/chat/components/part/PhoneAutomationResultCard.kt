@@ -69,7 +69,7 @@ data class PhoneAutomationResultData(
 }
 
 /**
- * 解析 `automatic_ui_base:run_task` 与 `run_ui_subagent` 的工具结果文本（同时兼容 V2 结构化格式与历史文本格式）。
+ * 解析 `screen_control_run`、`run_ui_subagent` 与历史 `automatic_ui_base:run_task` 的工具结果文本。
  */
 fun parsePhoneAutomationToolResult(
     toolName: String,
@@ -77,7 +77,8 @@ fun parsePhoneAutomationToolResult(
     rawContent: String,
 ): PhoneAutomationResultData? {
     val normalizedTool = toolName.trim().lowercase()
-    val isAutomationTool = normalizedTool == "run_ui_subagent" ||
+    val isAutomationTool = normalizedTool == "screen_control_run" ||
+        normalizedTool == "run_ui_subagent" ||
         normalizedTool == "automatic_ui_base:run_task" ||
         normalizedTool.endsWith(":run_task") && rawContent.contains("automation", ignoreCase = true)
     if (!isAutomationTool) return null

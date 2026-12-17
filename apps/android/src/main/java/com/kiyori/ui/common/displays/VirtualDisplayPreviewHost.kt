@@ -1,9 +1,12 @@
 package com.kiyori.ui.common.displays
 
 import android.annotation.SuppressLint
+import android.graphics.Outline
 import android.os.Build
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -67,6 +70,16 @@ fun VirtualDisplayPreviewHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val reducedMotion = rememberKiyoriReducedMotion()
+    val cornerRadiusPx = remember(context) { 22f * context.resources.displayMetrics.density }
+    val bottomRoundedOutline = remember(cornerRadiusPx) {
+        object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                // 仅裁切底边左右两角为 22dp 真圆角，顶边保持与 28dp 顶条齐平，防止 TextureView/SurfaceView 硬件层穿透直角
+                val r = cornerRadiusPx
+                outline.setRoundRect(0, -r.toInt(), view.width, view.height, r)
+            }
+        }
+    }
     val v2Client = remember(agentId, displayId) { ShowerController.getV2Client(agentId) }
     val supportsNativeMirror = remember(v2Client) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -187,6 +200,8 @@ fun VirtualDisplayPreviewHost(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         ShowerNativeMirrorView(ctx).apply {
+                            outlineProvider = bottomRoundedOutline
+                            clipToOutline = true
                             bindSession(v2Client, previewEpoch) {
                                 nativeMirrorFailed = true
                             }
@@ -221,6 +236,8 @@ fun VirtualDisplayPreviewHost(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         ShowerTextureView(ctx).apply {
+                            outlineProvider = bottomRoundedOutline
+                            clipToOutline = true
                             if (v2Client != null) {
                                 bindSessionV2(v2Client, previewEpoch)
                             } else {

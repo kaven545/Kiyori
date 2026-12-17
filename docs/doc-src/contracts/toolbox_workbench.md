@@ -105,8 +105,9 @@ status: active
 
 ### 手机自动化（已迁移至 AI 对话）
 
-工具箱内“手机自动化”工作台与旧一键配置入口已永久退役，用户统一在 AI 对话中通过 `automatic_ui_base:run_task`
-发起与管理手机自动化，并在“设置 → 功能模型”配置 `UI_CONTROLLER` 视觉模型。详细架构与交互契约见
+工具箱内“手机自动化”工作台与旧一键配置入口已永久退役，用户统一在 AI 对话中通过原生插件 `NativeScreenControlPlugin`
+（`screen_control_run` / `screen_control_window` / `screen_control_observe` / `screen_control_act`）及顶栏「AI 控屏」控制中心
+发起与管理小窗接管和主屏接管，并在“设置 → 功能模型”配置 `UI_CONTROLLER` 视觉模型。详细架构与交互契约见
 [无障碍与手机操作](accessibility_automation.md)。
 
 ### 幻象进程限制

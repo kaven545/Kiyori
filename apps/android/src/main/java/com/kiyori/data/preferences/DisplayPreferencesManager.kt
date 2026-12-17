@@ -69,6 +69,7 @@ class DisplayPreferencesManager private constructor(private val context: Context
         private val KEY_TOOLPKG_HOOK_TIMEOUT_SECONDS = intPreferencesKey("toolpkg_hook_timeout_seconds")
 
         // 虚拟屏幕与 AI 控屏偏好设置的 Key
+        private val KEY_ENABLE_SCREEN_CONTROL_PLUGIN = booleanPreferencesKey("enable_screen_control_plugin")
         private val KEY_VIRTUAL_DISPLAY_BITRATE_KBPS = intPreferencesKey("virtual_display_bitrate_kbps")
         private val KEY_ENABLE_NATIVE_SURFACE_MIRROR = booleanPreferencesKey("enable_native_surface_mirror")
         private val KEY_ENABLE_MULTI_WINDOW_AUTOMATION = booleanPreferencesKey("enable_multi_window_automation")
@@ -217,6 +218,12 @@ class DisplayPreferencesManager private constructor(private val context: Context
             preferences[KEY_ENABLE_MULTI_WINDOW_AUTOMATION] ?: false
         }
 
+    /** AI 控屏原生插件总开关（默认开启；关闭后向对话注入 0 Token 且不暴露控屏工具）。 */
+    val enableScreenControlPlugin: Flow<Boolean> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            preferences[KEY_ENABLE_SCREEN_CONTROL_PLUGIN] ?: true
+        }
+
     /** AI 控屏小窗任务完成后默认收尾策略（默认几秒后自动收起到顶栏，省电且可随时点开复用）。 */
     val screenControlFinishBehavior: Flow<ScreenControlFinishBehavior> =
         context.displayPreferencesDataStore.data.map { preferences ->
@@ -274,6 +281,7 @@ class DisplayPreferencesManager private constructor(private val context: Context
         virtualDisplayBitrateKbps: Int? = null,
         enableNativeSurfaceMirror: Boolean? = null,
         enableMultiWindowAutomation: Boolean? = null,
+        enableScreenControlPlugin: Boolean? = null,
         screenControlFinishBehavior: ScreenControlFinishBehavior? = null,
         smallWindowSizePreset: SmallWindowSizePreset? = null,
         enableSmallWindowAuraGlow: Boolean? = null,
@@ -317,6 +325,7 @@ class DisplayPreferencesManager private constructor(private val context: Context
             virtualDisplayBitrateKbps?.let { preferences[KEY_VIRTUAL_DISPLAY_BITRATE_KBPS] = it }
             enableNativeSurfaceMirror?.let { preferences[KEY_ENABLE_NATIVE_SURFACE_MIRROR] = it }
             enableMultiWindowAutomation?.let { preferences[KEY_ENABLE_MULTI_WINDOW_AUTOMATION] = it }
+            enableScreenControlPlugin?.let { preferences[KEY_ENABLE_SCREEN_CONTROL_PLUGIN] = it }
             screenControlFinishBehavior?.let { preferences[KEY_SCREEN_CONTROL_FINISH_BEHAVIOR] = it.value }
             smallWindowSizePreset?.let { preferences[KEY_SMALL_WINDOW_SIZE_PRESET] = it.value }
             enableSmallWindowAuraGlow?.let { preferences[KEY_ENABLE_SMALL_WINDOW_AURA_GLOW] = it }
@@ -386,6 +395,12 @@ class DisplayPreferencesManager private constructor(private val context: Context
         }
     }
 
+    fun isScreenControlPluginEnabled(): Boolean {
+        return runBlocking {
+            enableScreenControlPlugin.first()
+        }
+    }
+
     fun getScreenControlFinishBehavior(): ScreenControlFinishBehavior {
         return runBlocking {
             screenControlFinishBehavior.first()
@@ -449,6 +464,7 @@ class DisplayPreferencesManager private constructor(private val context: Context
             preferences.remove(KEY_VIRTUAL_DISPLAY_BITRATE_KBPS)
             preferences.remove(KEY_ENABLE_NATIVE_SURFACE_MIRROR)
             preferences.remove(KEY_ENABLE_MULTI_WINDOW_AUTOMATION)
+            preferences.remove(KEY_ENABLE_SCREEN_CONTROL_PLUGIN)
             preferences.remove(KEY_SCREEN_CONTROL_FINISH_BEHAVIOR)
             preferences.remove(KEY_SMALL_WINDOW_SIZE_PRESET)
             preferences.remove(KEY_ENABLE_SMALL_WINDOW_AURA_GLOW)

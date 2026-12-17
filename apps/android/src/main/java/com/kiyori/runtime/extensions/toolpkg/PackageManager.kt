@@ -88,7 +88,10 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         private const val ENABLED_PACKAGES_KEY = "imported_packages"
         private const val DISABLED_PACKAGES_KEY = "disabled_packages"
         private const val ACTIVE_PACKAGES_KEY = "active_packages"
-        private const val RETIRED_UI_PACKAGE = "automatic_ui_subagent"
+        private val RETIRED_UI_PACKAGES = setOf(
+            "automatic_ui_subagent",
+            "automatic_ui_base",
+        )
         private val RETIRED_PLAN_MODE_PACKAGES = setOf(
             "plan_mode",
             "plan_mode_tools",
@@ -96,7 +99,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         )
         private fun isRetiredPackageName(name: String): Boolean {
             val normalized = name.trim().lowercase()
-            return normalized == RETIRED_UI_PACKAGE ||
+            return normalized in RETIRED_UI_PACKAGES ||
                 normalized in RETIRED_PLAN_MODE_PACKAGES ||
                 normalized.endsWith(".plan_mode_bundle")
         }
@@ -1799,11 +1802,13 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             }
         }
         editor.apply()
-        // 清理老版本升级遗留的外部 plan_mode.toolpkg 产物，避免与原生只读计划模式重复注册。
+        // 清理老版本升级遗留的外部 plan_mode.toolpkg 与旧 automatic_ui_base.js 产物，避免与原生插件重复注册。
         runCatching {
             listOf(
                 File(context.filesDir, "$PACKAGES_DIR/plan_mode.toolpkg"),
                 File(externalPackagesDir, "plan_mode.toolpkg"),
+                File(context.filesDir, "$PACKAGES_DIR/automatic_ui_base.js"),
+                File(externalPackagesDir, "automatic_ui_base.js"),
             ).forEach { legacy -> if (legacy.isFile) legacy.delete() }
         }
     }
@@ -2607,7 +2612,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 ?.copy(isBuiltIn = false)
                 ?: throw IllegalArgumentException(errors.joinToString("; ").ifBlank { "Unable to parse package metadata" })
             require(metadata.name.isNotBlank()) { "Package name is missing" }
-            require(metadata.name != RETIRED_UI_PACKAGE) { "This phone automation interface was retired; use automatic_ui_base:run_task" }
+            require(metadata.name.trim().lowercase() !in RETIRED_UI_PACKAGES) { "This legacy phone automation package was retired; use native AI Screen Control (screen_control_run)" }
             if (expectedPackageId != null) {
                 require(sameArtifactRuntimePackageId(metadata.name, expectedPackageId)) { "Package identity does not match the requested artifact" }
             }

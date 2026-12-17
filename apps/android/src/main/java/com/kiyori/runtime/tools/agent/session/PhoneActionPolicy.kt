@@ -47,7 +47,7 @@ object PhoneActionPolicy {
     }
 
     /**
-     * 宿主侧二次参数冲突校验（与 extensions/automatic_ui_base.ts 保持完全一致）：
+     * 宿主侧二次参数冲突校验（与 NativeScreenControlPlugin 保持完全一致）：
      * - 显式 default + virtual_screen=true -> TARGET_CONFLICT
      * - 显式非 default + virtual_screen=false -> TARGET_CONFLICT
      * - 显式空白 agent_id -> TARGET_CONFLICT

@@ -61,7 +61,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 对话项目与计划 | `ConversationWorkspaceRepository`（`AgentProjectRepository`）持有项目多文件夹绝对路径绑定、对话归属、每对话唯一目标与 AI 经 `manage_conversation_plan` 原子更新的任务清单，显式目标状态优先；工作区仍归 `ChatEntity` | [对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
-| 手机操作 | **AI 控屏**分为独立设计的「小窗接管」与「主屏接管」双模态：`PhoneAutomationCoordinator` 持有会话五维状态，`VirtualDisplayRegistry` 持有存活虚拟屏复用、最多 3 屏并发上限、单焦点小窗与 5 分钟闲置自动回收；AI 对话第二行「子智能体」左侧常驻小窗管理总控入口，工具箱手机自动化入口已退役 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |
+| 手机操作 | **AI 控屏**升级为原生内置插件 `NativeScreenControlPlugin`（暴露 `screen_control_run / window / observe / act`，彻底取代旧 `automatic_ui_base` 脚本包），分为独立设计的「小窗接管」与「主屏接管」双模态：`PhoneAutomationCoordinator` 持有会话五维状态，`VirtualDisplayRegistry` 持有存活虚拟屏智能复用、最多 3 屏并发上限、单焦点小窗与 5 分钟闲置自动回收；AI 对话第二行 4 枚图标统一透明无底线框风格，工具箱手机自动化入口已退役 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |
 | 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话；`CrashReportStore` 持有结构化报告，独立 `:crash` 进程提供诊断和恢复入口 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
@@ -93,8 +93,8 @@ Room 33 通过 `MIGRATION_32_33` 新增 `chats.subagentModeEnabled`、`chats.isS
 AI 抽屉在“AI 助手”下方默认仅显示“记忆库”；项目空间收敛至 AI 对话历史抽屉的「项目」模式，不再在工具箱保留多余的独立项目页入口；快捷项长按移除、排序或配色。
 快捷 ID 与顺序归同一 ToolboxPreferences，独立于常用和分组；颜色共用，停用工具保留配置，显式移除不补回。
 全局工具箱设置管理布局、颜色与文本/语音转换；语音唤醒仍属于 AI 助手。
-AI 控屏（原手机自动化）以 AI 对话（`automatic_ui_base:run_task`）为唯一用户入口，工具箱“手机自动化”
-（`toolbox.auto_glm_tool`、`toolbox.auto_glm_one_click`）已永久退役并在迁移时自动清理历史快捷/分组偏好；
+AI 控屏（原手机自动化）已全面升级为原生内置插件 `NativeScreenControlPlugin`（直接提供 `screen_control_run`、`screen_control_window`、`screen_control_observe`、`screen_control_act`），旧 `automatic_ui_base` 与 `automatic_ui_subagent` 脚本包以及工具箱“手机自动化”
+（`toolbox.auto_glm_tool`、`toolbox.auto_glm_one_click`）已全部永久退役并在迁移时自动清理历史偏好；
 `UI_CONTROLLER` 模型绑定仍在“设置 → 功能模型”配置（未启用识图时显示醒目提示），AutoGLM 是可选模型，
 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore` 历史记录保留。主屏与独立虚拟屏由隔离的
 `PhoneExecutionSession` 承载，通过 `PhoneAutomationCoordinator`、`ControlArbiter`（单调 `controlEpoch`）

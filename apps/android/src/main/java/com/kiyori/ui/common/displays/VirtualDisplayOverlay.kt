@@ -1,12 +1,17 @@
 package com.kiyori.ui.common.displays
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -136,6 +141,31 @@ class VirtualDisplayOverlay private constructor(
 
     private var lastWindowX: Int = -1
     private var lastWindowY: Int = -1
+
+    // 原生屏幕绝对坐标拖拽 / 缩放锚点 + Choreographer VSYNC 帧同步状态（零重组、零间隔抖动）
+    private var dragStartRawX: Float = 0f
+    private var dragStartRawY: Float = 0f
+    private var dragStartWinX: Int = 0
+    private var dragStartWinY: Int = 0
+
+    private var resizeActive: Boolean = false
+    private var resizeFromLeft: Boolean = false
+    private var resizeStartRawX: Float = 0f
+    private var resizeStartRawY: Float = 0f
+    private var resizeStartWinX: Int = 0
+    private var resizeStartWinW: Int = 0
+    private var resizeRightEdge: Int = 0
+    private var resizeAspect: Float = 1.556f
+    private var latestResizeFraction: Float = DEFAULT_WIDTH_FRACTION
+
+    private var layoutFramePending: Boolean = false
+    private val vsyncLayoutCallback = Choreographer.FrameCallback {
+        layoutFramePending = false
+        val view = overlayView ?: return@FrameCallback
+        val params = layoutParams ?: return@FrameCallback
+        val wm = windowManager ?: return@FrameCallback
+        runCatching { wm.updateViewLayout(view, params) }
+    }
 
     private var legacyOnTogglePauseResume: ((Boolean) -> Unit)? = null
     private var legacyOnToggleTakeOver: ((Boolean) -> Unit)? = null
@@ -281,6 +311,11 @@ class VirtualDisplayOverlay private constructor(
             }
         }
         runOnMainThread {
+            if (layoutFramePending) {
+                runCatching { Choreographer.getInstance().removeFrameCallback(vsyncLayoutCallback) }
+                layoutFramePending = false
+            }
+            resizeActive = false
             detachPreviewSurfaceOnly()
             try {
                 overlayView?.let { view ->
@@ -312,25 +347,31 @@ class VirtualDisplayOverlay private constructor(
         return metrics.widthPixels.coerceAtLeast(320) to metrics.heightPixels.coerceAtLeast(320)
     }
 
+    private fun currentAspectRatio(): Float {
+        val videoSize = ShowerController.getVideoSize(agentId)
+        return if (videoSize != null && videoSize.first > 0 && videoSize.second > 0) {
+            (videoSize.second.toFloat() / videoSize.first.toFloat()).coerceIn(0.6f, 1.72f)
+        } else {
+            1.556f
+        }
+    }
+
     private fun computeWindowSize(docked: Boolean, expanded: Boolean, supplementOpen: Boolean): Pair<Int, Int> {
         if (docked) {
             return WindowManager.LayoutParams.WRAP_CONTENT to WindowManager.LayoutParams.WRAP_CONTENT
         }
         val (screenW, screenH) = screenDimensions()
-        val videoSize = ShowerController.getVideoSize(agentId)
-        val aspect = if (videoSize != null && videoSize.first > 0 && videoSize.second > 0) {
-            (videoSize.second.toFloat() / videoSize.first.toFloat()).coerceIn(0.6f, 1.72f)
-        } else {
-            1.556f
-        }
+        val aspect = currentAspectRatio()
         val fraction = if (expanded) EXPANDED_WIDTH_FRACTION else windowWidthFraction.coerceIn(MIN_WIDTH_FRACTION, MAX_WIDTH_FRACTION)
-        val targetW = (screenW * fraction).roundToInt().coerceAtLeast((224 * density).roundToInt())
-        // 极薄 28dp 系统一体化顶条，彻底释放底栏占用的高度，92%+ 空间归还应用画面
+        // 极薄 28dp 系统一体化顶条，且宽高按 aspect 双向联动钳制，保证任意尺寸下画面四边严丝合缝零留白
         val chromeH = (28 * density).roundToInt()
-        val maxTotalH = (screenH * if (expanded) 0.82f else 0.64f).roundToInt()
-        val videoH = (targetW * aspect).roundToInt()
-        val totalH = (videoH + chromeH).coerceAtMost(maxTotalH)
-        return targetW to totalH
+        val maxTotalH = (screenH * if (expanded) 0.84f else 0.66f).roundToInt()
+        val maxVideoH = (maxTotalH - chromeH).coerceAtLeast((160 * density).roundToInt())
+        val maxWByHeight = (maxVideoH / aspect).roundToInt()
+        val desiredW = (screenW * fraction).roundToInt().coerceAtLeast((210 * density).roundToInt())
+        val clampedW = desiredW.coerceAtMost(maxWByHeight).coerceAtMost((screenW * MAX_WIDTH_FRACTION).roundToInt())
+        val exactTotalH = (clampedW * aspect).roundToInt() + chromeH
+        return clampedW to exactTotalH
     }
 
     private fun resolveAppLabel(pkg: String?): String {
@@ -379,6 +420,19 @@ class VirtualDisplayOverlay private constructor(
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
+            // Android 硬件合成层锁死四角 22dp 真圆角并彻底取消窗口级阴影，避免 TextureView 穿透直角与脏暗框
+            elevation = 0f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                outlineSpotShadowColor = AndroidColor.TRANSPARENT
+                outlineAmbientShadowColor = AndroidColor.TRANSPARENT
+            }
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val radius = if (isDocked) view.height / 2f else 22f * density
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+                }
+            }
+            clipToOutline = true
             setContent {
                 val dark = isSystemInDarkTheme()
                 MaterialTheme(colorScheme = kiyoriOverlayColorScheme(dark)) {
@@ -466,13 +520,14 @@ class VirtualDisplayOverlay private constructor(
                                 standbyOutcomeSuccess = managedDisplay?.lastOutcomeSuccess,
                                 standbyOutcomeSummary = managedDisplay?.lastOutcomeSummary,
                                 onKeyboardFocusChanged = { focused -> launcherKeyboardFocused = focused },
-                                onDragDelta = { dx, dy -> moveWindowBy(dx, dy) },
-                                onResizeDelta = { deltaWidthPx, fromLeft ->
-                                    userManuallyResized = true
-                                    resizeWindowBy(deltaWidthPx, fromLeft)
-                                },
+                                onDragStart = { rx, ry -> startRawDrag(rx, ry) },
+                                onDragMove = { rx, ry -> updateRawDrag(rx, ry) },
+                                onDragEnd = { endRawDrag() },
+                                onResizeStart = { rx, ry, fromLeft -> startRawResize(rx, ry, fromLeft) },
+                                onResizeMove = { rx, ry -> updateRawResize(rx, ry) },
                                 onResizeEnd = {
-                                    if (windowWidthFraction < COLLAPSE_THRESHOLD_FRACTION) {
+                                    val shouldDock = endRawResize()
+                                    if (shouldDock) {
                                         isDocked = true
                                         userManuallyResized = false
                                         windowWidthFraction = sizePreset.widthFraction
@@ -578,6 +633,117 @@ class VirtualDisplayOverlay private constructor(
         }
     }
 
+    private fun scheduleVsyncLayoutUpdate() {
+        if (layoutFramePending) return
+        layoutFramePending = true
+        Choreographer.getInstance().postFrameCallback(vsyncLayoutCallback)
+    }
+
+    private fun startRawDrag(rawX: Float, rawY: Float) {
+        val params = layoutParams ?: return
+        dragStartRawX = rawX
+        dragStartRawY = rawY
+        dragStartWinX = params.x
+        dragStartWinY = params.y
+    }
+
+    private fun updateRawDrag(rawX: Float, rawY: Float) {
+        val params = layoutParams ?: return
+        val (screenW, screenH) = screenDimensions()
+        val winW = params.width.takeIf { it > 0 } ?: (screenW * DEFAULT_WIDTH_FRACTION).roundToInt()
+        val winH = params.height.takeIf { it > 0 } ?: (screenH * 0.45f).roundToInt()
+        val minX = -(winW * 0.25f).roundToInt()
+        val maxX = (screenW - winW * 0.75f).roundToInt().coerceAtLeast(0)
+        val maxY = (screenH - winH * 0.35f).roundToInt().coerceAtLeast(0)
+        val nextX = (dragStartWinX + (rawX - dragStartRawX).roundToInt()).coerceIn(minX, maxX)
+        val nextY = (dragStartWinY + (rawY - dragStartRawY).roundToInt()).coerceIn(0, maxY)
+        params.x = nextX
+        params.y = nextY
+        lastWindowX = nextX
+        lastWindowY = nextY
+        scheduleVsyncLayoutUpdate()
+    }
+
+    private fun endRawDrag() {
+        val view = overlayView ?: return
+        val params = layoutParams ?: return
+        val wm = windowManager ?: return
+        lastWindowX = params.x
+        lastWindowY = params.y
+        runCatching { wm.updateViewLayout(view, params) }
+    }
+
+    private fun startRawResize(rawX: Float, rawY: Float, fromLeft: Boolean) {
+        val params = layoutParams ?: return
+        val (screenW, _) = screenDimensions()
+        resizeActive = true
+        resizeFromLeft = fromLeft
+        resizeStartRawX = rawX
+        resizeStartRawY = rawY
+        resizeStartWinX = params.x
+        resizeStartWinW = params.width.takeIf { it > 0 } ?: (screenW * windowWidthFraction).roundToInt()
+        resizeRightEdge = resizeStartWinX + resizeStartWinW
+        resizeAspect = currentAspectRatio()
+        latestResizeFraction = (resizeStartWinW.toFloat() / screenW.coerceAtLeast(1).toFloat())
+    }
+
+    /**
+     * 120fps 丝滑等比缩放：
+     * 基于屏幕绝对坐标锚点 + 沿 (1, aspect) 对角线投影直接计算目标宽高与 X，
+     * 拖动过程中绝不写 Compose State 触发重组，经 Choreographer 每帧同步一次至 WindowManager。
+     */
+    private fun updateRawResize(rawX: Float, rawY: Float) {
+        if (!resizeActive) return
+        val params = layoutParams ?: return
+        val (screenW, screenH) = screenDimensions()
+        if (screenW <= 0 || screenH <= 0) return
+
+        val dx = if (resizeFromLeft) (resizeStartRawX - rawX) else (rawX - resizeStartRawX)
+        val dy = rawY - resizeStartRawY
+        val aspect = resizeAspect
+        val projectedDeltaW = (dx + dy * aspect) / (1f + aspect * aspect)
+
+        val chromeH = (28 * density).roundToInt()
+        val minW = (screenW * 0.28f).roundToInt().coerceAtLeast((136 * density).roundToInt())
+        val maxTotalH = (screenH * 0.84f).roundToInt()
+        val maxWByHeight = ((maxTotalH - chromeH).coerceAtLeast(160) / aspect).roundToInt()
+        val globalMaxW = minOf((screenW * MAX_WIDTH_FRACTION).roundToInt(), maxWByHeight)
+        val edgeBoundedMaxW = if (resizeFromLeft) {
+            minOf(globalMaxW, resizeRightEdge)
+        } else {
+            minOf(globalMaxW, screenW - resizeStartWinX)
+        }.coerceAtLeast(minW)
+
+        val nextW = (resizeStartWinW + projectedDeltaW).roundToInt().coerceIn(minW, edgeBoundedMaxW)
+        val nextH = (nextW * aspect).roundToInt() + chromeH
+        val nextX = if (resizeFromLeft) (resizeRightEdge - nextW).coerceAtLeast(0) else resizeStartWinX
+
+        params.x = nextX
+        params.width = nextW
+        params.height = nextH
+        lastWindowX = nextX
+        latestResizeFraction = nextW.toFloat() / screenW.toFloat()
+        scheduleVsyncLayoutUpdate()
+    }
+
+    private fun endRawResize(): Boolean {
+        if (!resizeActive) return false
+        resizeActive = false
+        val view = overlayView
+        val params = layoutParams
+        val wm = windowManager
+        if (view != null && params != null && wm != null) {
+            runCatching { wm.updateViewLayout(view, params) }
+        }
+        if (latestResizeFraction < COLLAPSE_THRESHOLD_FRACTION) {
+            return true
+        }
+        userManuallyResized = true
+        windowWidthFraction = latestResizeFraction.coerceIn(MIN_WIDTH_FRACTION, MAX_WIDTH_FRACTION)
+        isExpanded = windowWidthFraction >= 0.70f
+        return false
+    }
+
     private fun moveWindowBy(dx: Float, dy: Float) {
         val view = overlayView ?: return
         val params = layoutParams ?: return
@@ -592,35 +758,24 @@ class VirtualDisplayOverlay private constructor(
         runCatching { wm.updateViewLayout(view, params) }
     }
 
-    private fun resizeWindowBy(deltaWidthPx: Float, fromLeft: Boolean) {
-        val (screenW, _) = screenDimensions()
-        if (screenW <= 0) return
-        val deltaFraction = deltaWidthPx / screenW.toFloat()
-        val prevFraction = windowWidthFraction
-        val nextFraction = (prevFraction + deltaFraction).coerceIn(0.24f, MAX_WIDTH_FRACTION)
-        windowWidthFraction = nextFraction
-        isExpanded = nextFraction >= 0.70f
-        if (fromLeft) {
-            layoutParams?.let { params ->
-                params.x = (params.x - deltaWidthPx.roundToInt()).coerceAtLeast(0)
-                lastWindowX = params.x
-            }
-        }
-        updateWindowSizeAndFocusLocked(needsKeyboardInput = false)
-    }
-
     private fun updateWindowSizeAndFocusLocked(needsKeyboardInput: Boolean) {
         val view = overlayView ?: return
         val params = layoutParams ?: return
         val wm = windowManager ?: return
+        val (screenW, _) = screenDimensions()
         val (w, h) = computeWindowSize(docked = isDocked, expanded = isExpanded, supplementOpen = needsKeyboardInput)
         params.width = w
         params.height = h
+        if (w > 0 && params.x + w > screenW) {
+            params.x = (screenW - w - (10 * density).roundToInt()).coerceAtLeast(0)
+            lastWindowX = params.x
+        }
         params.flags = if (needsKeyboardInput) {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         } else {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
+        view.invalidateOutline()
         runCatching { wm.updateViewLayout(view, params) }
     }
 

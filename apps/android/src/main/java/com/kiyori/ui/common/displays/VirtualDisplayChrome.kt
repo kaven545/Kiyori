@@ -1,5 +1,9 @@
 package com.kiyori.ui.common.displays
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -97,6 +101,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.agent.session.AutomationSessionSnapshot
@@ -193,8 +198,11 @@ fun VirtualDisplayFloatingWindowChrome(
     standbyOutcomeSuccess: Boolean? = null,
     standbyOutcomeSummary: String? = null,
     onKeyboardFocusChanged: (Boolean) -> Unit = {},
-    onDragDelta: (dx: Float, dy: Float) -> Unit,
-    onResizeDelta: (deltaWidthPx: Float, fromLeft: Boolean) -> Unit,
+    onDragStart: (rawX: Float, rawY: Float) -> Unit,
+    onDragMove: (rawX: Float, rawY: Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onResizeStart: (rawX: Float, rawY: Float, fromLeft: Boolean) -> Unit,
+    onResizeMove: (rawX: Float, rawY: Float) -> Unit,
     onResizeEnd: () -> Unit,
     onCollapseToDocked: () -> Unit,
     onToggleExpand: () -> Unit,
@@ -266,30 +274,34 @@ fun VirtualDisplayFloatingWindowChrome(
     val contentBottomShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
 
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(windowShape),
         shape = windowShape,
         color = shellColor,
-        shadowElevation = 14.dp,
-        border = BorderStroke(if (isAiActive) 1.dp else 0.75.dp, shellBorder),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(if (isAiActive) 1.dp else 0.85.dp, shellBorder),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 极薄 28dp 系统小窗风一体化顶条：左（展开/收起）、中（居中微胶囊拖拽条）、右（× 关闭销毁）
+            // 极薄 28dp 系统小窗风一体化顶条：底层全幅挂原生 rawX/rawY 锚点拖拽，上层放左右极简按钮与居中细胶囊
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(28.dp)
-                    .background(topBarColor)
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            onDragDelta(dragAmount.x, dragAmount.y)
-                        }
-                    }
-                    .padding(horizontal = 6.dp),
+                    .background(topBarColor),
             ) {
+                OverlayRawGestureOverlay(
+                    onStart = onDragStart,
+                    onMove = onDragMove,
+                    onEnd = onDragEnd,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 // 左侧极简系统图标：展开/还原 + 收起到顶栏
                 Row(
-                    modifier = Modifier.align(Alignment.CenterStart),
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -336,7 +348,9 @@ fun VirtualDisplayFloatingWindowChrome(
                     contentDescription = "关闭并销毁小窗",
                     tint = subtleIconTint,
                     onClick = onStopAndClose,
-                    modifier = Modifier.align(Alignment.CenterEnd),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 6.dp),
                 )
             }
 
@@ -584,17 +598,19 @@ fun VirtualDisplayFloatingWindowChrome(
                     }
                 }
 
-                // 9. 双底角精致圆点缩放手柄（Operit 风格，拖动等比缩放，拉太小自动收起）
+                // 9. 双底角精致圆点缩放手柄（原生 rawX/rawY 绝对坐标对角线平滑缩放，零间隔跳帧）
                 if (!showAppPicker) {
                     SleekCornerResizeOrb(
                         fromLeft = true,
-                        onDelta = { dx -> onResizeDelta(-dx, true) },
+                        onStart = { rx, ry -> onResizeStart(rx, ry, true) },
+                        onMove = onResizeMove,
                         onEnd = onResizeEnd,
                         modifier = Modifier.align(Alignment.BottomStart),
                     )
                     SleekCornerResizeOrb(
                         fromLeft = false,
-                        onDelta = { dx -> onResizeDelta(dx, false) },
+                        onStart = { rx, ry -> onResizeStart(rx, ry, false) },
+                        onMove = onResizeMove,
                         onEnd = onResizeEnd,
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
@@ -1258,33 +1274,94 @@ private fun InWindowMiniAppLauncher(
 }
 
 /**
- * 精致圆角缩放手柄（借鉴 Operit 双底角小圆点缩放手柄，拖动顺滑不突兀）。
+ * 原生屏幕绝对坐标触摸层（MotionEvent.rawX / rawY）：
+ * 彻底消除 WindowManager 移动或缩放窗口时局部坐标系反馈震荡造成的间隔卡顿。
+ */
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+private fun OverlayRawGestureOverlay(
+    onStart: (rawX: Float, rawY: Float) -> Unit,
+    onMove: (rawX: Float, rawY: Float) -> Unit,
+    onEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            RawOverlayTouchView(ctx).apply {
+                this.onStart = onStart
+                this.onMove = onMove
+                this.onEnd = onEnd
+            }
+        },
+        update = { view ->
+            view.onStart = onStart
+            view.onMove = onMove
+            view.onEnd = onEnd
+        },
+    )
+}
+
+private class RawOverlayTouchView(context: Context) : View(context) {
+    var onStart: (Float, Float) -> Unit = { _, _ -> }
+    var onMove: (Float, Float) -> Unit = { _, _ -> }
+    var onEnd: () -> Unit = {}
+    private var active = false
+
+    init {
+        isClickable = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                active = true
+                onStart(event.rawX, event.rawY)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (active) {
+                    onMove(event.rawX, event.rawY)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL,
+            -> {
+                if (active) {
+                    active = false
+                    onEnd()
+                }
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+}
+
+/**
+ * 精致圆角缩放手柄（34dp 舒适触控热区 + 原生 rawX/rawY 锚点对角线 120fps 平滑缩放）。
  */
 @Composable
 private fun SleekCornerResizeOrb(
     fromLeft: Boolean,
-    onDelta: (Float) -> Unit,
+    onStart: (rawX: Float, rawY: Float) -> Unit,
+    onMove: (rawX: Float, rawY: Float) -> Unit,
     onEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier
-            .size(28.dp)
-            .pointerInput(fromLeft) {
-                detectDragGestures(
-                    onDragEnd = onEnd,
-                    onDragCancel = onEnd,
-                ) { change, dragAmount ->
-                    change.consume()
-                    onDelta(dragAmount.x)
-                }
-            }
-            .padding(5.dp),
+        modifier = modifier.size(34.dp),
         contentAlignment = if (fromLeft) Alignment.BottomStart else Alignment.BottomEnd,
     ) {
         Box(
             modifier = Modifier
-                .size(15.dp)
+                .padding(7.dp)
+                .size(16.dp)
                 .clip(CircleShape)
                 .background(Color(0x99161A22)),
             contentAlignment = Alignment.Center,
@@ -1303,6 +1380,12 @@ private fun SleekCornerResizeOrb(
                 }
             }
         }
+        OverlayRawGestureOverlay(
+            onStart = onStart,
+            onMove = onMove,
+            onEnd = onEnd,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -1336,8 +1419,9 @@ fun VirtualDisplayDockedPill(
             .clickable(onClick = onExpand),
         shape = KiyoriUiShapes.pill,
         color = colors.surfaceContainerLowest,
-        shadowElevation = 8.dp,
-        border = BorderStroke(0.8.dp, colors.outlineVariant),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.85.dp, colors.outlineVariant),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),

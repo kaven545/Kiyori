@@ -179,7 +179,9 @@ fun SubagentHeaderCapsule(
                     role = Role.Button
                 },
             shape = KiyoriUiShapes.control,
-            color = colors.container.copy(alpha = 0.72f),
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

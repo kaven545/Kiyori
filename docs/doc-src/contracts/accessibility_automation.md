@@ -68,17 +68,20 @@ Android 8–10 的无障碍截图返回不支持，不隐式改用 MediaProjecti
 
 ### 统一入口与模型边界
 
-`automatic_ui_base` 显示为“手机自动化”：`run_task` 接收完整任务，其他工具负责逐步操作与诊断。
-`automatic_ui_subagent` 已删除源码、编译产物和APK资产，不再保留兼容包装器或并行工具。
-旧ID不能重新导入/注册；初始化移除其启用、禁用与活动偏好，不删除用户文件或改写工作流、角色白名单。
-旧工作流需显式改用 `automatic_ui_base:run_task`，不自动重定向或扩展授权。
-主屏省略 `agent_id` 或使用 `default`；设置 `virtual_screen=true` 或传入非 `default` 的 `agent_id`
-进入独立虚拟屏小窗会话，冲突参数组合（如 `agent_id="default"` + `virtual_screen=true`、自定义 `agent_id` + `virtual_screen=false`、空白 `agent_id` 或非法布尔值）在脚本与宿主双端直接返回 `TARGET_CONFLICT`。
+AI 控屏已升级为原生内置插件 `NativeScreenControlPlugin`（与 `NativePlanModePlugin`、`NativeSubagentPlugin` 同级，挂载至 `PluginRegistry` 与 `InputMenuTogglePluginRegistry`），通过字节级静态 `SystemPromptComposeHook` 与 `ToolPromptComposeHook` 原生暴露 4 个高内聚工具：
+
+- `screen_control_run`：驱动 `PhoneAgent` 一次性完成多步骤应用操作并独立核验；默认 `mode="small_window"`（独立小窗接管）或 `mode="main_screen"`（主屏接管）；`target_app` 原生支持中文应用名，并自动复用用户已手动打开的同应用空闲小窗。
+- `screen_control_window`：原生管理 `VirtualDisplayRegistry` 存活小窗（`list / open / focus / dock / move_to_main / close / close_all`）。
+- `screen_control_observe`：单次只读观察主屏或指定小窗的语义树与可选截图。
+- `screen_control_act`：单步原子操作兜底。
+
+旧 QuickJS 脚本包 `automatic_ui_subagent` 与 `automatic_ui_base` 均已删除源码、编译产物和 APK 资产，不再保留兼容包装器或并行脚本包；`PackageManager` 迁移时自动清理两者的启用、禁用与活动偏好，并拒绝重新导入。
+冲突参数组合（如 `mode="small_window"` + `agent_id="default"`、`mode="main_screen"` + 自定义 `agent_id`、空白 `agent_id` 或非法模式值）直接返回 `TARGET_CONFLICT`。
 虚拟屏通过 Shower 扩展会话通道（`IShowerSessionV2`，兼容 `+0..+15` 既有事务）创建常驻 GPU `ImageFormat.PRIVATE` 消费管线、按类系统小窗黄金比例（约 `720×1120`、16 像素对齐）构建的独立逻辑显示屏，提供 API 34+ `captureDisplay` / API 31–33 `mirrorDisplay + captureLayers` 零抖动静态截屏、独立 `DisplaySemanticEngine` 逐屏语义树（`FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`，不压制主屏无障碍服务）、零剪贴板 `SetNodeText` 与独立快速 `revoke`。
 预览按需启停 H.264 编码流（支持 API 31+ 实验性 `ShowerNativeMirrorView` 原生零编码镜像），模块化 `VirtualDisplayOverlay` 与平板 `>= 840dp` 双栏内嵌预览严格通过 `PreviewState` 互斥，收起时自动停流且绝不销毁虚拟屏。
 工具箱“手机自动化”（`toolbox.auto_glm_tool` / `toolbox.auto_glm_one_click`）已永久退役；AI 对话是唯一用户入口，对外统一命名为 **AI 控屏**，并按两种独立操作模态分别设计 UI 与生命周期：
 
-- **小窗接管**（Kiyori 亮/暗清透色系）：由 `VirtualDisplayRegistry` 统一管理复用（同 `agent_id` 直接续跑原虚拟屏）、最多 3 屏并发上限、单焦点悬浮小窗、1:1 逻辑宽高比精确触摸映射、任务完成后默认 3 秒自动收起（支持偏好改为保持待命或自动销毁，用户触摸或点击「保持」立即取消倒计时）与收起闲置 5 分钟自动回收；浮窗采用类系统自由小窗 28dp 极薄一体化顶条（左：展开/收起、中：居中拖拽条、右：`×` 关闭销毁）、零笨重底栏、AI 运行内缘柔和呼吸流光 + 悬浮接管圆球、待命微手势条与无应用时内嵌快捷应用启动器；AI 对话第二行「子智能体」图标左侧提供常驻「AI 控屏」分段式总控抽屉（`小窗与启动` / `设置与记录`，支持真实图标应用启动器、换应用、可点击环境授权诊断、一键重启小窗服务、偏好持久化与可展开控屏记录）。
+- **小窗接管**（Kiyori 亮/暗清透色系）：由 `VirtualDisplayRegistry` 统一管理智能复用（同 `agent_id` 或同目标应用空闲小窗直接复用）、最多 3 屏并发上限、单焦点悬浮小窗、1:1 逻辑宽高比精确触摸映射、任务完成后默认 3 秒自动收起（支持偏好改为保持待命或自动销毁，用户触摸或点击「保持」立即取消倒计时）与收起闲置 5 分钟自动回收；浮窗在 `ComposeView` 与 `ShowerTextureView`/`ShowerNativeMirrorView` 硬件合成层配置 `ViewOutlineProvider` 四角 22dp 真圆角与零阴影、28dp 极薄一体化顶条、零笨重底栏、原生屏幕绝对坐标 `MotionEvent.rawX/rawY` + `Choreographer` 帧同步 120fps 流畅拖拽与左下/右下对角线缩放、AI 运行内缘柔和呼吸流光 + 悬浮接管圆球、待命微手势条与无应用时内嵌快捷应用启动器；AI 对话第二行 4 枚图标（历史 / 悬浮窗 / AI 控屏 / 子智能体）统一采用 32dp 常态透明无底 + 18dp 统一细线矢量描边，点击「AI 控屏」展开基于 `KiyoriDrawerScaffold` 满高无空白的分段式控制中心（`小窗与启动` / `设置与记录`）。
 - **主屏接管**（暖琥珀语义）：使用 2dp 暖琥珀呼吸细框与可上下拖动、默认紧凑单行的「主屏接管」急停悬浮胶囊，执行期间避免遮挡目标应用底栏，结束后自动切回 Kiyori。
 
 `UI_CONTROLLER` 模型在“设置 → 功能模型”绑定，保留 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore`。

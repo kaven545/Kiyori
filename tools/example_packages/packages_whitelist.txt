@@ -1,5 +1,4 @@
 12306.js
-automatic_ui_base.js
 arxiv_search.js
 brave_search.js
 code_runner.js

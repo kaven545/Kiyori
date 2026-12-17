@@ -74,6 +74,11 @@ class PhoneAutomationResultParserTest {
         assertEquals("user_stopped", parsed.reasonCode)
         assertEquals(3, parsed.stepsExecuted)
         assertEquals(15, parsed.maxSteps)
+
+        val nativeParsed = parsePhoneAutomationToolResult("screen_control_run", false, text)
+        assertNotNull(nativeParsed)
+        assertEquals("run-789", nativeParsed!!.runId)
+        assertTrue(nativeParsed.isCancelled)
     }
 
     @Test

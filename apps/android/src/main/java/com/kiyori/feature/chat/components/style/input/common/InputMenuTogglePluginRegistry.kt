@@ -81,9 +81,38 @@ object InputMenuTogglePluginRegistry {
         com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin.setOnStateChangedListener {
             notifyChanged()
         }
+        com.kiyori.runtime.extensions.plugins.screencontrol.NativeScreenControlPlugin.setOnStateChangedListener {
+            notifyChanged()
+        }
         val nativePlanToggle = buildNativePlanModeToggle(params)
         val nativeSubagentToggle = buildNativeSubagentToggle(params)
-        return listOf(nativePlanToggle, nativeSubagentToggle) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+        val nativeScreenControlToggle = buildNativeScreenControlToggle(params)
+        return listOf(nativePlanToggle, nativeSubagentToggle, nativeScreenControlToggle) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+    }
+
+    private fun buildNativeScreenControlToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {
+        val plugin = com.kiyori.runtime.extensions.plugins.screencontrol.NativeScreenControlPlugin
+        plugin.attachContext(params.context)
+        val english = params.context.resources.configuration.locales[0].language
+            .lowercase(java.util.Locale.ROOT)
+            .startsWith("en")
+        val checked = plugin.isEnabledSync(params.context)
+        return InputMenuToggleDefinition(
+            id = plugin.TOGGLE_ID,
+            title = if (english) "AI Screen Control" else "AI 控屏",
+            description = if (checked) {
+                if (english) "Enabled: AI natively operates apps via Small Window or Main Screen takeover."
+                else "已开启：AI 原生支持「小窗接管」与「主屏接管」自动操作手机应用。"
+            } else {
+                if (english) "Enable native AI Screen Control (Small Window & Main Screen takeover)."
+                else "开启后允许 AI 直接通过独立小窗或主屏接管操作手机应用。"
+            },
+            icon = "smartphone",
+            isChecked = checked,
+            isEnabled = true,
+            slot = InputMenuToggleSlots.GENERAL,
+            onToggle = { plugin.toggleEnabledAsync(params.context) },
+        )
     }
 
     private fun buildNativeSubagentToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {

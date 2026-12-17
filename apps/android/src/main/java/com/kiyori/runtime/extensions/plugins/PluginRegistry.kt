@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kiyori.runtime.extensions.plugins.memory.MemoryLibraryPlugin
 import com.kiyori.runtime.extensions.plugins.anima.AnimaGenerationPlugin
+import com.kiyori.runtime.extensions.plugins.screencontrol.NativeScreenControlPlugin
 import com.kiyori.runtime.tools.AIToolHandler
 import kotlinx.coroutines.CoroutineScope
 import com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
@@ -39,7 +40,11 @@ data class NativeCapabilityToolboxEntry(
 
 object PluginRegistry {
     // 静态目录也能在完整初始化之前读取；安装与工具注册分别由原宿主阶段驱动，避免递归初始化。
-    private val capabilities: List<NativeCapabilityPlugin> = listOf(MemoryLibraryPlugin, AnimaGenerationPlugin)
+    private val capabilities: List<NativeCapabilityPlugin> = listOf(
+        MemoryLibraryPlugin,
+        AnimaGenerationPlugin,
+        NativeScreenControlPlugin,
+    )
     private val plugins = CopyOnWriteArrayList<OperitPlugin>()
     private val installedPluginIds = ConcurrentHashMap.newKeySet<String>()
 
