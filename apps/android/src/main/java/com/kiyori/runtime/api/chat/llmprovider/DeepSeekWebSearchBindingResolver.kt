@@ -2,9 +2,11 @@ package com.kiyori.runtime.api.chat.llmprovider
 
 import android.content.Context
 import com.kiyori.data.preferences.ToolPkgHostEnvironmentRepository
+import java.net.URI
 
 internal object DeepSeekWebSearchBindingCompiler {
     fun compilePackageEnvironment(environment: Map<String, String>): DeepSeekWebSearchBinding {
+        val endpoint = compileEndpoint(environment)
         val apiKey =
             environment[DeepSeekWebSearchContract.ENV_API_KEY]
                 ?.trim()
@@ -19,12 +21,18 @@ internal object DeepSeekWebSearchBindingCompiler {
         val timeoutSeconds = compileTimeoutSeconds(environment)
         return DeepSeekWebSearchBinding(
             toolPkgId = DeepSeekWebSearchContract.TOOLPKG_ID,
+            endpoint = endpoint,
             apiKey = apiKey,
             defaultCount = defaultCount,
             needContent = needContent,
             timeoutSeconds = timeoutSeconds,
         ).also(DeepSeekWebSearchPolicy::validateBinding)
     }
+
+    fun compileEndpoint(environment: Map<String, String>): String =
+        DeepSeekWebSearchPolicy.normalizeEndpoint(
+            environment[DeepSeekWebSearchContract.ENV_ENDPOINT].orEmpty(),
+        )
 
     fun compileDefaultCount(environment: Map<String, String>): Int {
         val value =
@@ -76,6 +84,13 @@ internal object DeepSeekWebSearchBindingCompiler {
 
 internal object DeepSeekWebSearchReadinessEvaluator {
     fun evaluate(environment: Map<String, String>): DeepSeekWebSearchBindingInspection {
+        var endpointHost: String? = null
+        val endpointCheck =
+            readinessCheck {
+                val normalized = DeepSeekWebSearchBindingCompiler.compileEndpoint(environment)
+                endpointHost = URI(normalized).host
+            }
+
         val apiKeyRaw = environment[DeepSeekWebSearchContract.ENV_API_KEY]?.trim().orEmpty()
         var apiKeyRevision: String? = null
         val credentialCheck =
@@ -108,6 +123,7 @@ internal object DeepSeekWebSearchReadinessEvaluator {
 
         val checks =
             linkedMapOf(
+                "endpoint" to endpointCheck,
                 "credential" to credentialCheck,
                 "search_options" to searchOptionsCheck,
                 "timeout" to timeoutCheck,
@@ -120,6 +136,7 @@ internal object DeepSeekWebSearchReadinessEvaluator {
             needContent = needContent,
             timeoutSeconds = timeoutSeconds,
             readiness = checks,
+            endpointHost = endpointHost,
         )
     }
 

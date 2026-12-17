@@ -308,6 +308,11 @@ class PackageEnvironmentVariablesPolicyTest {
 
     @Test
     fun `deepseek search variables get labels and grouped sections without changing identity`() {
+        val endpoint =
+            searchEnvironmentField(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_ENDPOINT",
+            )
         val apiKey =
             searchEnvironmentField(
                 "com.kiyori.deepseek_web_search",
@@ -329,6 +334,7 @@ class PackageEnvironmentVariablesPolicyTest {
                 "DEEPSEEK_WEB_SEARCH_TIMEOUT_SECONDS",
             )
 
+        assertEquals(SearchEnvironmentField(0, "服务地址", "Service endpoint"), endpoint)
         assertEquals(SearchEnvironmentField(0, "API 密钥", "API key"), apiKey)
         assertEquals(
             SearchEnvironmentField(1, "默认结果数", "Default result count"),
@@ -339,6 +345,23 @@ class PackageEnvironmentVariablesPolicyTest {
             needContent,
         )
         assertEquals(SearchEnvironmentField(3, "超时（秒）", "Timeout (seconds)"), timeout)
+        assertEquals(
+            SearchEndpointPreview.Valid("https://sekirocloud.shop/v1/tools/search"),
+            previewNormalizedSearchEndpoint(
+                "com.kiyori.deepseek_web_search",
+                "DEEPSEEK_WEB_SEARCH_ENDPOINT",
+                "https://sekirocloud.shop/v1/response",
+            ),
+        )
+        assertEquals(
+            SearchEndpointPreview.Valid("https://sekirocloud.shop/v1/responses"),
+            previewNormalizedSearchEndpoint(
+                "com.kiyori.openai_web_search",
+                "OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT",
+                "https://sekirocloud.shop/v1/response",
+            ),
+        )
+        assertEquals(2, countConfiguredMultiKeys("TAVILY_API_KEYS", "k1, k2, k1"))
         assertEquals(
             apiKey,
             searchEnvironmentField("com.kiyori.deepseek_web_search", "API_KEY"),

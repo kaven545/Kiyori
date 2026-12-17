@@ -26,12 +26,12 @@
     {
       "name": "search",
       "description": {
-        "zh": "搜索网页、新闻或金融信息。需要答案、原文、图片、日期/域名过滤或安全搜索时在 options 中传官方字段。",
-        "en": "Search web, news, or finance. Put official answer, raw-content, image, date/domain, and safe-search fields in options."
+        "zh": "搜索网页、新闻或金融信息。推荐在重要查询中使用 search_depth=\"advanced\"、time_range、topic=\"news\" 或 include_answer=\"basic\" 提升权威性与准确度。",
+        "en": "Search web, news, or finance. Prefer search_depth=\"advanced\", time_range, topic=\"news\", or include_answer=\"basic\" in options for higher authority and accuracy."
       },
       "parameters": [
         { "name": "query", "description": { "zh": "搜索问题或关键词。", "en": "Search question or query." }, "type": "string", "required": true },
-        { "name": "options", "description": { "zh": "可选官方字段：search_depth、chunks_per_source、max_results、topic、time_range、start_date、end_date、include_answer、include_raw_content、include_images、include_image_descriptions、include_favicon、include_domains、exclude_domains、country、auto_parameters、exact_match、include_usage、safe_search。", "en": "Optional official fields: search_depth, chunks_per_source, max_results, topic, time_range, start_date, end_date, include_answer, include_raw_content, include_images, include_image_descriptions, include_favicon, include_domains, exclude_domains, country, auto_parameters, exact_match, include_usage, safe_search." }, "type": "object", "required": false }
+        { "name": "options", "description": { "zh": "可选官方字段：search_depth(basic/advanced)、chunks_per_source、max_results、topic(general/news/finance)、time_range(day/week/month/year)、start_date、end_date、include_answer、include_raw_content、include_images、include_image_descriptions、include_favicon、include_domains、exclude_domains、country、auto_parameters、exact_match、include_usage、safe_search。", "en": "Optional official fields: search_depth (basic/advanced), chunks_per_source, max_results, topic (general/news/finance), time_range (day/week/month/year), start_date, end_date, include_answer, include_raw_content, include_images, include_image_descriptions, include_favicon, include_domains, exclude_domains, country, auto_parameters, exact_match, include_usage, safe_search." }, "type": "object", "required": false }
       ]
     },
     {
@@ -184,7 +184,10 @@ const TavilySearch = (function () {
     function sanitize(text: string, keys: string[]): string {
         let sanitized = text;
         keys.forEach((key) => {
-            if (key) sanitized = sanitized.split(key).join("[REDACTED]");
+            if (!key) return;
+            sanitized = sanitized.split(key).join("[REDACTED]");
+            const encoded = encodeURIComponent(key);
+            if (encoded !== key) sanitized = sanitized.split(encoded).join("[REDACTED]");
         });
         return sanitized.length > 2000 ? sanitized.slice(0, 2000) + "..." : sanitized;
     }
@@ -211,20 +214,48 @@ const TavilySearch = (function () {
         }
     }
 
-    function parseSse(text: string): JsonValue[] {
+    function parseSse(text: string): JsonObject {
         const events: JsonValue[] = [];
+        const contentParts: string[] = [];
+        let requestId: string | undefined;
+        let sources: JsonValue | undefined;
+        let status: string | undefined;
+
         text.split(/\r?\n/).forEach((line) => {
             if (!line.startsWith("data:")) return;
             const payload = line.slice(5).trim();
             if (!payload || payload === "[DONE]") return;
             try {
-                events.push(JSON.parse(payload) as JsonValue);
+                const parsed = JSON.parse(payload) as JsonValue;
+                events.push(parsed);
+                if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    if (typeof parsed.request_id === "string") requestId = parsed.request_id;
+                    if (typeof parsed.status === "string") status = parsed.status;
+                    if (parsed.sources !== undefined && parsed.sources !== null) sources = parsed.sources;
+                    if (typeof parsed.content === "string") contentParts.push(parsed.content);
+                    if (Array.isArray(parsed.choices) && parsed.choices.length > 0) {
+                        const first = parsed.choices[0];
+                        if (first !== null && typeof first === "object" && !Array.isArray(first)) {
+                            const delta = first.delta;
+                            if (delta !== null && typeof delta === "object" && !Array.isArray(delta)) {
+                                if (typeof delta.content === "string") contentParts.push(delta.content);
+                            }
+                        }
+                    }
+                }
             } catch (error) {
                 console.error("Tavily Research SSE event was not JSON: " + errorText(error));
                 events.push(payload);
             }
         });
-        return events;
+
+        const assembled: JsonObject = { eventCount: events.length };
+        if (requestId !== undefined) assembled.request_id = requestId;
+        if (status !== undefined) assembled.status = status;
+        if (contentParts.length > 0) assembled.content = contentParts.join("");
+        if (sources !== undefined) assembled.sources = sources;
+        if (contentParts.length === 0) assembled.events = events;
+        return assembled;
     }
 
     async function executeRequest(spec: RequestSpec, key: string): Promise<OkHttpResponse> {
@@ -248,6 +279,7 @@ const TavilySearch = (function () {
     }
 
     async function requestWithRotation(spec: RequestSpec, preferredKeyIndex?: number): Promise<JsonObject> {
+        const startedAt = Date.now();
         const keys = configuredKeys();
         if (preferredKeyIndex !== undefined && (!Number.isInteger(preferredKeyIndex) || preferredKeyIndex < 1 || preferredKeyIndex > keys.length)) {
             throw new Error("key_index must identify a configured Tavily key (1-" + keys.length + ").");
@@ -274,7 +306,9 @@ const TavilySearch = (function () {
                     provider: "tavily",
                     endpoint: spec.path,
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     keyIndex: keyIndex + 1,
+                    maskedKey: maskedKey(key),
                     data: spec.stream ? parseSse(content) : parseJson(content)
                 };
             }
@@ -293,6 +327,7 @@ const TavilySearch = (function () {
                     provider: "tavily",
                     endpoint: spec.path,
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     attempts
                 };
             }
@@ -305,6 +340,7 @@ const TavilySearch = (function () {
                 : "The Tavily API key selected by key_index was rejected, rate-limited, or out of quota.",
             provider: "tavily",
             endpoint: spec.path,
+            durationMs: Date.now() - startedAt,
             attempts
         };
     }
@@ -319,19 +355,35 @@ const TavilySearch = (function () {
         }
     }
 
+    function requireText(value: string | undefined, field: string): string {
+        const trimmed = typeof value === "string" ? value.trim() : "";
+        if (!trimmed) throw new Error(field + " must not be empty.");
+        return trimmed;
+    }
+
+    function normalizeUrls(urls: string | string[] | undefined): string[] {
+        const list = Array.isArray(urls) ? urls : (typeof urls === "string" ? [urls] : []);
+        const cleaned = list
+            .filter((entry): entry is string => typeof entry === "string")
+            .map((entry) => entry.trim())
+            .filter((entry) => entry.length > 0);
+        if (cleaned.length === 0) throw new Error("urls must contain at least one non-empty URL.");
+        return cleaned;
+    }
+
     async function search(params: { query: string; options?: JsonObject }): Promise<JsonObject> {
         return runTool("search", () => requestWithRotation({
             method: "POST",
             path: "/search",
-            body: Object.assign(copyOptions(params.options), { query: params.query })
+            body: Object.assign(copyOptions(params.options), { query: requireText(params.query, "query") })
         }));
     }
 
-    async function extract(params: { urls: string[]; options?: JsonObject }): Promise<JsonObject> {
+    async function extract(params: { urls: string | string[]; options?: JsonObject }): Promise<JsonObject> {
         return runTool("extract", () => requestWithRotation({
             method: "POST",
             path: "/extract",
-            body: Object.assign(copyOptions(params.options), { urls: params.urls })
+            body: Object.assign(copyOptions(params.options), { urls: normalizeUrls(params.urls) })
         }));
     }
 
@@ -339,7 +391,7 @@ const TavilySearch = (function () {
         return runTool("crawl", () => requestWithRotation({
             method: "POST",
             path: "/crawl",
-            body: Object.assign(copyOptions(params.options), { url: params.url })
+            body: Object.assign(copyOptions(params.options), { url: requireText(params.url, "url") })
         }));
     }
 
@@ -347,7 +399,7 @@ const TavilySearch = (function () {
         return runTool("map", () => requestWithRotation({
             method: "POST",
             path: "/map",
-            body: Object.assign(copyOptions(params.options), { url: params.url })
+            body: Object.assign(copyOptions(params.options), { url: requireText(params.url, "url") })
         }));
     }
 
@@ -356,7 +408,7 @@ const TavilySearch = (function () {
         return runTool("create_research", () => requestWithRotation({
             method: "POST",
             path: "/research",
-            body: Object.assign(options, { input: params.input }),
+            body: Object.assign(options, { input: requireText(params.input, "input") }),
             stream: options.stream === true
         }));
     }
@@ -364,7 +416,7 @@ const TavilySearch = (function () {
     async function getResearch(params: { request_id: string; key_index: number }): Promise<JsonObject> {
         return runTool("get_research", () => requestWithRotation({
             method: "GET",
-            path: "/research/" + encodeURIComponent(params.request_id)
+            path: "/research/" + encodeURIComponent(requireText(params.request_id, "request_id"))
         }, params.key_index));
     }
 

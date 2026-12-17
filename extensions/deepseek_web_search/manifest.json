@@ -10,11 +10,23 @@
     "en": "DeepSeek Search"
   },
   "description": {
-    "zh": "通过 Kiyori 宿主调用 DeepSeek 官方 Search API，返回结构化网页搜索结果供主聊天模型检索与引用。",
-    "en": "Invoke the official DeepSeek Search API through Kiyori and return structured web search results for the primary chat model."
+    "zh": "通过 Kiyori 宿主调用 DeepSeek 官方或第三方兼容 Search API，返回结构化网页搜索结果供主聊天模型检索与引用。",
+    "en": "Invoke the official or third-party compatible DeepSeek Search API through Kiyori and return structured web search results for the primary chat model."
   },
   "enabled_by_default": false,
   "environment": [
+    {
+      "name": "DEEPSEEK_WEB_SEARCH_ENDPOINT",
+      "description": {
+        "zh": "支持官方与第三方兼容站点，默认 https://api.deepseek.com/v1/tools/search。填写根地址或带 /v1、/v1/response、/v1/responses、/v1/tools/search 后缀均可自动适配。",
+        "en": "Official or third-party compatible HTTPS endpoint; defaults to https://api.deepseek.com/v1/tools/search. Bare roots, /v1, /v1/response, /v1/responses, and /v1/tools/search are all auto-adapted."
+      },
+      "required": false,
+      "default_value": "https://api.deepseek.com/v1/tools/search",
+      "scope": "package",
+      "consumer": "host_service",
+      "input_type": "text"
+    },
     {
       "name": "DEEPSEEK_WEB_SEARCH_API_KEY",
       "description": {

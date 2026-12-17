@@ -3,7 +3,6 @@ package com.kiyori.feature.toolbox
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Dns
@@ -54,8 +53,6 @@ private val pluginPresentations = mapOf(
     "message_insert" to ToolPresentation("对话上下文", ToolboxCategory.AI, "额外信息注入 时间 天气 通知 记忆", "选择在对话中提供的设备信息与记忆", Icons.Outlined.Tune),
     "qqbot" to ToolPresentation("QQ 机器人", ToolboxCategory.AI, "QQ Bot 自动回复", "管理机器人连接、监听与自动回复", Icons.Outlined.Forum),
     "worldbook" to ToolPresentation("世界书", ToolboxCategory.AI, "世界书管理 角色 关键词", "整理角色知识、触发词与注入规则", Icons.Outlined.Book),
-    "openai_web_search" to ToolPresentation("OpenAI 搜索", ToolboxCategory.AI, "联网搜索 Web Search 网页 引用 来源", "搜索网页、阅读回答并核对来源", Icons.Outlined.Language),
-    "deepseek_web_search" to ToolPresentation("DeepSeek 搜索", ToolboxCategory.AI, "DeepSeek 深度求索 联网搜索 Web Search 网页 结果 来源 关键词 网站", "搜索网页并查看结果列表、摘要与来源", Icons.Outlined.Language),
 )
 private val presentations = mapOf(
     "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "Nightmare Mobile 节点 工作流 本地图片生成 Anima SD1.5 SDXL Z-Image FLUX Qwen LoRA ControlNet 视频 生图 本地 离线 NPU 骁龙 天玑 CPU GPU 模型", "原版 Nightmare Mobile 本地图片与视频创作工作台"),

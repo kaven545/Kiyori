@@ -989,6 +989,17 @@ class CustomXmlRenderer(
                     DeepSeekWebSearchEvidenceParseResult.NotApplicable
                 }
             }
+        val genericWebSearchEvidence =
+            remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
+                if (renderState.isSuccess) {
+                    GenericWebSearchEvidenceParser.parse(
+                        toolName = renderState.toolName,
+                        resultContent = renderState.resultContent,
+                    )
+                } else {
+                    null
+                }
+            }
 
         val subagentCard = remember(toolName, renderState.resultContent, renderState.isSuccess) {
             parseSubagentToolCard(toolName, renderState.resultContent, renderState.isSuccess)
@@ -1004,6 +1015,12 @@ class CustomXmlRenderer(
         } else if (deepSeekSearchParseResult is DeepSeekWebSearchEvidenceParseResult.Parsed) {
             DeepSeekWebSearchToolResultDisplay(
                 evidence = deepSeekSearchParseResult.evidence,
+                renderInstanceKey = renderInstanceKey,
+                modifier = modifier,
+            )
+        } else if (genericWebSearchEvidence != null) {
+            GenericWebSearchToolResultDisplay(
+                evidence = genericWebSearchEvidence,
                 renderInstanceKey = renderInstanceKey,
                 modifier = modifier,
             )

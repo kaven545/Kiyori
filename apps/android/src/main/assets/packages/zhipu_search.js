@@ -32,9 +32,9 @@
       },
       "parameters": [
         { "name": "search_query", "description": { "zh": "搜索内容，官方建议不超过 70 个字符。", "en": "Search query; the official recommendation is at most 70 characters." }, "type": "string", "required": true },
-        { "name": "search_engine", "description": { "zh": "search_std（默认）、search_pro、search_pro_sogou 或 search_pro_quark。", "en": "search_std (default), search_pro, search_pro_sogou, or search_pro_quark." }, "type": "string", "required": false, "default": "search_std" },
+        { "name": "search_engine", "description": { "zh": "search_pro_quark（默认，实测事实准确度与时效最高）、search_std、search_pro 或 search_pro_sogou。", "en": "search_pro_quark (default, highest factual accuracy and freshness), search_std, search_pro, or search_pro_sogou." }, "type": "string", "required": false, "default": "search_pro_quark" },
         { "name": "search_intent", "description": { "zh": "是否先识别搜索意图；false（默认）表示直接搜索。", "en": "Whether to detect search intent first; false (default) searches directly." }, "type": "boolean", "required": false, "default": false },
-        { "name": "options", "description": { "zh": "可选官方字段：count、search_domain_filter、search_recency_filter、content_size、request_id、user_id。", "en": "Optional official fields: count, search_domain_filter, search_recency_filter, content_size, request_id, and user_id." }, "type": "object", "required": false }
+        { "name": "options", "description": { "zh": "可选官方字段：count、search_domain_filter、search_recency_filter(oneDay/oneWeek/oneMonth/oneYear/noLimit)、content_size(medium/high)、request_id、user_id。", "en": "Optional official fields: count, search_domain_filter, search_recency_filter (oneDay/oneWeek/oneMonth/oneYear/noLimit), content_size (medium/high), request_id, and user_id." }, "type": "object", "required": false }
       ]
     },
     {
@@ -123,7 +123,16 @@ const ZhipuSearch = (function () {
             return true;
         return !code && [401, 403, 429].indexOf(statusCode) >= 0;
     }
+    const SUPPORTED_ENGINES = ["search_std", "search_pro", "search_pro_sogou", "search_pro_quark"];
     function requestBody(params) {
+        const query = typeof params.search_query === "string" ? params.search_query.trim() : "";
+        if (!query) {
+            throw new Error("search_query must not be empty.");
+        }
+        const engine = (params.search_engine ?? "search_pro_quark").trim() || "search_pro_quark";
+        if (SUPPORTED_ENGINES.indexOf(engine) < 0) {
+            throw new Error("Unsupported Zhipu search_engine: " + engine + ". Expected one of " + SUPPORTED_ENGINES.join(", ") + ".");
+        }
         const body = {};
         if (params.options) {
             Object.keys(params.options).forEach((name) => {
@@ -136,8 +145,8 @@ const ZhipuSearch = (function () {
                     body[name] = value;
             });
         }
-        body.search_query = params.search_query;
-        body.search_engine = params.search_engine ?? "search_std";
+        body.search_query = query;
+        body.search_engine = engine;
         body.search_intent = params.search_intent === true;
         return body;
     }
@@ -152,6 +161,7 @@ const ZhipuSearch = (function () {
         return client.execute(request);
     }
     async function requestWithRotation(body) {
+        const startedAt = Date.now();
         const keys = configuredKeys();
         const start = nextStartIndex(keys.length);
         const attempts = [];
@@ -174,7 +184,9 @@ const ZhipuSearch = (function () {
                     provider: "zhipu",
                     endpoint: "/api/paas/v4/web_search",
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     keyIndex: keyIndex + 1,
+                    maskedKey: maskedKey(key),
                     data: parseJson(content)
                 };
             }
@@ -192,6 +204,7 @@ const ZhipuSearch = (function () {
                     provider: "zhipu",
                     endpoint: "/api/paas/v4/web_search",
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     attempts
                 };
             }
@@ -201,6 +214,7 @@ const ZhipuSearch = (function () {
             message: "All configured Zhipu API keys were rejected, account-limited, or out of quota.",
             provider: "zhipu",
             endpoint: "/api/paas/v4/web_search",
+            durationMs: Date.now() - startedAt,
             attempts
         };
     }

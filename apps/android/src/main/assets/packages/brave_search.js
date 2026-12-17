@@ -38,10 +38,10 @@
   "tools": [
     {
       "name": "web_search",
-      "description": { "zh": "面向人类阅读的综合网页搜索，可返回网页、地点、讨论、FAQ、富结果提示等。", "en": "Human-facing general web search that can return web, place, discussion, FAQ, and rich-result hints." },
+      "description": { "zh": "面向人类阅读的综合网页搜索，可返回网页、地点、讨论、FAQ、富结果提示等。建议用 params.result_filter=\"web,infobox,faq\" 过滤无关视频噪声。", "en": "Human-facing general web search returning web, place, discussion, FAQ, and rich hints. Prefer params.result_filter=\"web,infobox,faq\" to suppress unrelated video noise." },
       "parameters": [
         { "name": "q", "description": { "zh": "搜索查询。", "en": "Search query." }, "type": "string", "required": true },
-        { "name": "params", "description": { "zh": "可选官方字段，如 count、offset、country、search_lang、ui_lang、safesearch、freshness、text_decorations、spellcheck、result_filter、goggles、units、extra_snippets、summary、enable_rich_callback。", "en": "Optional official fields such as count, offset, country, search_lang, ui_lang, safesearch, freshness, text_decorations, spellcheck, result_filter, goggles, units, extra_snippets, summary, and enable_rich_callback." }, "type": "object", "required": false },
+        { "name": "params", "description": { "zh": "可选官方字段，如 count、offset、country、search_lang、ui_lang、safesearch、freshness(pd/pw/pm/py)、text_decorations、spellcheck、result_filter、goggles、units、extra_snippets、summary、enable_rich_callback。", "en": "Optional official fields such as count, offset, country, search_lang, ui_lang, safesearch, freshness (pd/pw/pm/py), text_decorations, spellcheck, result_filter, goggles, units, extra_snippets, summary, and enable_rich_callback." }, "type": "object", "required": false },
         { "name": "method", "description": { "zh": "GET（默认）或 POST。", "en": "GET (default) or POST." }, "type": "string", "required": false, "default": "GET" }
       ]
     },
@@ -206,8 +206,12 @@ const BraveSearch = (function () {
     function sanitize(text, keys) {
         let sanitized = text;
         keys.forEach((key) => {
-            if (key)
-                sanitized = sanitized.split(key).join("[REDACTED]");
+            if (!key)
+                return;
+            sanitized = sanitized.split(key).join("[REDACTED]");
+            const encoded = encodeURIComponent(key);
+            if (encoded !== key)
+                sanitized = sanitized.split(encoded).join("[REDACTED]");
         });
         return sanitized.length > 2500 ? sanitized.slice(0, 2500) + "..." : sanitized;
     }
@@ -266,6 +270,11 @@ const BraveSearch = (function () {
     }
     function parseSse(text) {
         const events = [];
+        const answerParts = [];
+        const citations = [];
+        let model;
+        let finishReason;
+        let usage;
         text.split(/\r?\n/).forEach((line) => {
             if (!line.startsWith("data:"))
                 return;
@@ -273,14 +282,54 @@ const BraveSearch = (function () {
             if (!payload || payload === "[DONE]")
                 return;
             try {
-                events.push(JSON.parse(payload));
+                const parsed = JSON.parse(payload);
+                events.push(parsed);
+                if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    if (typeof parsed.model === "string")
+                        model = parsed.model;
+                    if (parsed.usage !== undefined && parsed.usage !== null)
+                        usage = parsed.usage;
+                    if (Array.isArray(parsed.citations)) {
+                        parsed.citations.forEach((c) => citations.push(c));
+                    }
+                    if (Array.isArray(parsed.choices) && parsed.choices.length > 0) {
+                        const first = parsed.choices[0];
+                        if (first !== null && typeof first === "object" && !Array.isArray(first)) {
+                            if (typeof first.finish_reason === "string")
+                                finishReason = first.finish_reason;
+                            const delta = first.delta;
+                            if (delta !== null && typeof delta === "object" && !Array.isArray(delta)) {
+                                if (typeof delta.content === "string")
+                                    answerParts.push(delta.content);
+                                if (Array.isArray(delta.citations)) {
+                                    delta.citations.forEach((c) => citations.push(c));
+                                }
+                            }
+                        }
+                    }
+                }
             }
             catch (error) {
                 console.error("Brave SSE event was not JSON: " + errorText(error));
                 events.push(payload);
             }
         });
-        return events;
+        const assembled = {
+            eventCount: events.length
+        };
+        if (answerParts.length > 0)
+            assembled.answer = answerParts.join("");
+        if (model !== undefined)
+            assembled.model = model;
+        if (finishReason !== undefined)
+            assembled.finishReason = finishReason;
+        if (citations.length > 0)
+            assembled.citations = citations;
+        if (usage !== undefined)
+            assembled.usage = usage;
+        if (answerParts.length === 0)
+            assembled.events = events;
+        return assembled;
     }
     function method(value) {
         const normalized = (value ?? "GET").toUpperCase();
@@ -308,6 +357,7 @@ const BraveSearch = (function () {
         return [401, 402, 403, 429].indexOf(statusCode) >= 0;
     }
     async function requestWithRotation(category, spec, preferredKeyIndex) {
+        const startedAt = Date.now();
         const keys = configuredKeys(category, true);
         if (preferredKeyIndex !== undefined && (!Number.isInteger(preferredKeyIndex) || preferredKeyIndex < 1 || preferredKeyIndex > keys.length)) {
             throw new Error("key_index must identify a configured Brave " + category + " key (1-" + keys.length + ").");
@@ -335,7 +385,9 @@ const BraveSearch = (function () {
                     category,
                     endpoint: spec.path,
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     keyIndex: keyIndex + 1,
+                    maskedKey: maskedKey(key),
                     data: spec.stream ? parseSse(content) : parseJson(content)
                 };
             }
@@ -354,6 +406,7 @@ const BraveSearch = (function () {
                     category,
                     endpoint: spec.path,
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     attempts
                 };
             }
@@ -366,6 +419,7 @@ const BraveSearch = (function () {
             provider: "brave",
             category,
             endpoint: spec.path,
+            durationMs: Date.now() - startedAt,
             attempts
         };
     }
@@ -391,10 +445,14 @@ const BraveSearch = (function () {
         }
     }
     function querySpec(path, q, params, requestedMethod, headers) {
+        const trimmed = typeof q === "string" ? q.trim() : "";
+        if (!trimmed) {
+            throw new Error("q must be a non-empty search query.");
+        }
         return {
             method: method(requestedMethod),
             path,
-            params: Object.assign(cleanParams(params, ["q"]), { q }),
+            params: Object.assign(cleanParams(params, ["q"]), { q: trimmed }),
             headers
         };
     }

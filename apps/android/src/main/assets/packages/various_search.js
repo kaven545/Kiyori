@@ -735,11 +735,45 @@ const various_search = (function () {
         }
         return lines;
     }
+    const CAPTCHA_SIGNATURES = [
+        /百度安全验证/,
+        /antispider/i,
+        /请输入验证码/,
+        /人机身份?验证/,
+        /\brecaptcha\b/i,
+        /wappass\.baidu\.com/i,
+    ];
+    function parsePositivePage(pageStr) {
+        if (pageStr === undefined || pageStr === null)
+            return 1;
+        const parsed = parseInt(`${pageStr}`.trim(), 10);
+        return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+    }
+    function requireQuery(query) {
+        const trimmed = typeof query === "string" ? query.trim() : "";
+        if (!trimmed) {
+            throw new Error("搜索关键词 query 不能为空");
+        }
+        return trimmed;
+    }
+    function looksLikeCaptchaContent(content, pageUrl) {
+        const combined = `${pageUrl || ""}\n${content || ""}`;
+        return CAPTCHA_SIGNATURES.some((pattern) => pattern.test(combined));
+    }
     async function performSearch(platform, url, includeLinks = false) {
+        const startedAt = Date.now();
         try {
             const response = await Tools.Net.visit({ url });
             if (!response) {
                 throw new Error(`无法获取 ${platform} 搜索结果`);
+            }
+            if (looksLikeCaptchaContent(response.content, response.url)) {
+                return {
+                    platform,
+                    success: false,
+                    durationMs: Date.now() - startedAt,
+                    content: `${platform} 搜索触发了安全/人机验证，未返回有效结果。`
+                };
             }
             let parts = [];
             let hasFilteredLinks = false;
@@ -768,17 +802,24 @@ const various_search = (function () {
             }
             return {
                 platform,
+                success: true,
+                durationMs: Date.now() - startedAt,
                 content: parts.join('\n')
             };
         }
         catch (error) {
+            const detail = error instanceof Error ? error.message : "未知错误";
+            console.error(`various_search.${platform} failed: ${detail}`);
             return {
                 platform,
-                content: `${platform} 搜索失败: ${error.message}`
+                success: false,
+                durationMs: Date.now() - startedAt,
+                content: `${platform} 搜索失败: ${detail}`
             };
         }
     }
     async function performImageSearch(platform, url) {
+        const startedAt = Date.now();
         try {
             const response = await Tools.Net.visit({ url, include_image_links: true });
             if (!response) {
@@ -803,76 +844,73 @@ const various_search = (function () {
             }
             return {
                 platform,
+                success: true,
+                durationMs: Date.now() - startedAt,
                 content: parts.join('\n')
             };
         }
         catch (error) {
+            const detail = error instanceof Error ? error.message : "未知错误";
+            console.error(`various_search.${platform} failed: ${detail}`);
             return {
                 platform,
-                content: `${platform} 图片搜索失败: ${error.message}`
+                success: false,
+                durationMs: Date.now() - startedAt,
+                content: `${platform} 图片搜索失败: ${detail}`
             };
         }
     }
     async function search_bing(query, includeLinks = false) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://cn.bing.com/search?q=${encodedQuery}&FORM=HDRSC1`;
         return performSearch('bing', url, includeLinks);
     }
     async function search_baidu(query, pageStr, includeLinks = false) {
-        let page = 1;
-        if (pageStr) {
-            page = parseInt(pageStr, 10);
-        }
+        const page = parsePositivePage(pageStr);
         const pn = (page - 1) * 10;
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://www.baidu.com/s?wd=${encodedQuery}&pn=${pn}`;
         return performSearch('baidu', url, includeLinks);
     }
     async function search_sogou(query, pageStr, includeLinks = false) {
-        let page = 1;
-        if (pageStr) {
-            page = parseInt(pageStr, 10);
-        }
-        const encodedQuery = encodeURIComponent(query);
+        const page = parsePositivePage(pageStr);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://www.sogou.com/web?query=${encodedQuery}&page=${page}`;
         return performSearch('sogou', url, includeLinks);
     }
     async function search_quark(query, pageStr, includeLinks = false) {
-        let page = 1;
-        if (pageStr) {
-            page = parseInt(pageStr, 10);
-        }
-        const encodedQuery = encodeURIComponent(query);
+        const page = parsePositivePage(pageStr);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://quark.sm.cn/s?q=${encodedQuery}&page=${page}`;
         return performSearch('quark', url, includeLinks);
     }
     async function search_bing_images(query) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://www.bing.com/images/search?q=${encodedQuery}`;
         return performImageSearch('bing_images', url);
     }
     async function search_wikimedia_images(query) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://commons.wikimedia.org/wiki/Special:MediaSearch?type=image&search=${encodedQuery}`;
         return performImageSearch('wikimedia_images', url);
     }
     async function search_duckduckgo_images(query) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://duckduckgo.com/?q=${encodedQuery}&iax=images&ia=images`;
         return performImageSearch('duckduckgo_images', url);
     }
     async function search_ecosia_images(query) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://www.ecosia.org/images?q=${encodedQuery}`;
         return performImageSearch('ecosia_images', url);
     }
     async function search_pexels_images(query) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://www.pexels.com/search/${encodedQuery}/`;
         return performImageSearch('pexels_images', url);
     }
     async function search_pixabay_images(query) {
-        const encodedQuery = encodeURIComponent(query);
+        const encodedQuery = encodeURIComponent(requireQuery(query));
         const url = `https://pixabay.com/images/search/${encodedQuery}/`;
         return performImageSearch('pixabay_images', url);
     }
@@ -882,12 +920,13 @@ const various_search = (function () {
         sogou: search_sogou,
         quark: search_quark
     };
-    async function combined_search(query, platforms, includeLinks = true) {
-        const platformKeysRaw = platforms.split(',');
+    async function combined_search(query, platforms, includeLinks = false) {
+        const normalizedQuery = requireQuery(query);
+        const platformKeysRaw = (platforms || "bing,baidu,sogou,quark").split(',');
         const platformKeys = [];
         for (const platform of platformKeysRaw) {
-            const trimmedPlatform = platform.trim();
-            if (trimmedPlatform) {
+            const trimmedPlatform = platform.trim().toLowerCase();
+            if (trimmedPlatform && !platformKeys.includes(trimmedPlatform)) {
                 platformKeys.push(trimmedPlatform);
             }
         }
@@ -896,11 +935,11 @@ const various_search = (function () {
             const searchFn = searchFunctions[platform];
             if (searchFn) {
                 if (platform === 'bing') {
-                    searchPromises.push(searchFn(query, includeLinks));
+                    searchPromises.push(searchFn(normalizedQuery, includeLinks));
                 }
                 else {
                     // 注意：这里我们假设组合搜索总是从第一页开始
-                    searchPromises.push(searchFn(query, '1', includeLinks));
+                    searchPromises.push(searchFn(normalizedQuery, '1', includeLinks));
                 }
             }
             else {

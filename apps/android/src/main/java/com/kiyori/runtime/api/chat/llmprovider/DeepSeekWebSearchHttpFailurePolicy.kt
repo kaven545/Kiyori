@@ -43,15 +43,16 @@ internal object DeepSeekWebSearchHttpFailurePolicy {
     ): DeepSeekWebSearchException {
         val code =
             when (statusCode) {
-                401 -> DeepSeekWebSearchErrorCode.API_KEY_INVALID
+                401, 403 -> DeepSeekWebSearchErrorCode.API_KEY_INVALID
                 402 -> DeepSeekWebSearchErrorCode.INSUFFICIENT_BALANCE
                 429 -> DeepSeekWebSearchErrorCode.RATE_LIMITED
                 else -> DeepSeekWebSearchErrorCode.HTTP_FAILURE
             }
         val message =
             when (statusCode) {
-                401 -> "DeepSeek Search API key was rejected."
+                401, 403 -> "DeepSeek Search API key was rejected."
                 402 -> "DeepSeek account balance is insufficient for Search."
+                404 -> "DeepSeek Search endpoint returned HTTP 404; verify that the relay supports /v1/tools/search."
                 429 -> "DeepSeek Search was rate limited."
                 else -> "DeepSeek Search failed with HTTP $statusCode."
             }

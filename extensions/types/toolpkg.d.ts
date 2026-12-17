@@ -1297,6 +1297,7 @@ export namespace ToolPkg {
         count?: number;
         need_content?: boolean;
         ori_question?: string;
+        localization?: string;
     }
 
     export interface DeepSeekWebSearchResultItem extends JsonObject {

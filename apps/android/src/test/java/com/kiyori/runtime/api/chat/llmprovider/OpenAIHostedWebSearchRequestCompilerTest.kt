@@ -128,28 +128,31 @@ class OpenAIHostedWebSearchRequestCompilerTest {
     }
 
     @Test
-    fun relayDomainFiltersFailBeforePayloadCreation() {
-        val error =
-            assertThrows(OpenAIHostedWebSearchException::class.java) {
-                OpenAIHostedWebSearchRequestCompiler.compile(
-                    binding =
-                        OpenAIHostedWebSearchTestFixtures.binding(
-                            providerContract =
-                                OpenAIHostedWebSearchProviderContract
-                                    .RESPONSES_RELAY_STRICT,
-                            endpoint = "https://relay.example/v1/responses",
-                        ),
-                    request =
-                        OpenAIHostedWebSearchTestFixtures.effectiveRequest(
-                            allowedDomains = listOf("docs.example")
-                        ),
-                )
-            }
+    fun relayDomainFiltersCompileIntoFiltersBlock() {
+        val payload =
+            OpenAIHostedWebSearchRequestCompiler.compile(
+                binding =
+                    OpenAIHostedWebSearchTestFixtures.binding(
+                        providerContract =
+                            OpenAIHostedWebSearchProviderContract
+                                .RESPONSES_RELAY_STRICT,
+                        endpoint = "https://relay.example/v1/responses",
+                        modelName = "gpt-6.3-astra",
+                        reasoningEffort = OpenAIHostedWebSearchReasoningEffort.NONE,
+                    ),
+                request =
+                    OpenAIHostedWebSearchTestFixtures.effectiveRequest(
+                        allowedDomains = listOf("arxiv.org")
+                    ),
+            )
 
-        assertEquals(
-            OpenAIHostedWebSearchErrorCode.DOMAIN_FILTER_UNSUPPORTED_FOR_RELAY,
-            error.code,
-        )
-        assertEquals("not_sent", error.submissionState)
+        val filters =
+            payload
+                .getJSONArray("tools")
+                .getJSONObject(0)
+                .getJSONObject("filters")
+        assertEquals("arxiv.org", filters.getJSONArray("allowed_domains").getString(0))
+        // GPT-6 constrained-sampling models omit reasoning when effort=none is configured.
+        assertFalse(payload.has("reasoning"))
     }
 }

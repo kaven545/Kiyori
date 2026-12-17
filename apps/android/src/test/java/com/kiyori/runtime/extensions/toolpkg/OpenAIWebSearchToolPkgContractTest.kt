@@ -120,35 +120,16 @@ class OpenAIWebSearchToolPkgContractTest {
     }
 
     @Test
-    fun `settings runtime exposes compatibility states and visible error codes`() {
-        val sharedSource =
-            File(
-                repositoryDirectory("extensions/openai_web_search"),
-                "src/shared.ts",
-            ).readText()
-        val settingsSource =
-            File(
-                repositoryDirectory("extensions/openai_web_search"),
-                "src/ui/configuration.ui.ts",
-            ).readText()
+    fun `toolpkg does not register a standalone toolbox page and host bridge exposes error codes`() {
+        val sourceDirectory = repositoryDirectory("extensions/openai_web_search")
+        val mainSource = File(sourceDirectory, "src/main.ts").readText()
         val bridgeSource =
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsToolPkgRegistration.kt"
             ).readText()
 
-        listOf("missing", "stale", "valid", "failed").forEach { state ->
-            assertTrue("Missing compatibility state label: $state", Regex("\\b${Regex.escape(state)}\\s*:").containsMatchIn(settingsSource))
-        }
-        assertTrue(settingsSource.contains("onLoad: () => initializeConfiguration(ctx)"))
-        assertTrue(settingsSource.contains("await ToolPkg.services.openAIWebSearch.getStatus()"))
-        assertTrue(settingsSource.contains("compatibility.error_code"))
-        assertTrue(settingsSource.contains("compatibility.provider_error_type"))
-        assertTrue(settingsSource.contains("compatibility.provider_request_id"))
-        assertTrue(settingsSource.contains("status.api_key_revision"))
-        assertTrue(settingsSource.contains("status.auth_scheme_present"))
-        assertTrue(settingsSource.contains("status.auth_scheme_kind"))
-        assertTrue(sharedSource.contains("\"code\" in error"))
-        assertTrue(sharedSource.contains("`[\${code}] \${message}`"))
+        assertFalse(mainSource.contains("registerToolboxUiModule"))
+        assertFalse(File(sourceDirectory, "src/ui").exists())
         assertTrue(bridgeSource.contains("message = '[' + code + '] ' + message;"))
         assertTrue(bridgeSource.contains("error.sourceDiagnostics"))
     }
@@ -182,10 +163,7 @@ class OpenAIWebSearchToolPkgContractTest {
                     setOf(
                         "manifest.json",
                         "dist/main.js",
-                        "dist/shared.js",
                         "dist/packages/openai_web_search.js",
-                        "dist/ui/index.ui.js",
-                        "dist/ui/configuration.ui.js",
                     ),
                     entries,
                 )

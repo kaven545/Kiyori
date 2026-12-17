@@ -108,13 +108,19 @@ class ToolPkgDeepSeekWebSearchBridgePolicyTest {
     }
 
     @Test
-    fun `search parser rejects endpoint key model headers localization and other injected fields`() {
+    fun `search parser accepts localization and rejects endpoint key model headers and other injected fields`() {
+        val localized =
+            ToolPkgDeepSeekWebSearchBridgePolicy.parseSearchRequest(
+                requestId = "dss_loc",
+                requestJson = """{"query":"safe","localization":"  1.2.3.4  "}""",
+            )
+        assertEquals("1.2.3.4", localized.localization)
+
         listOf(
             "endpoint" to "https://attacker.example/v1/tools/search",
             "api_key" to "secret",
             "headers" to """{"X-Test":"value"}""",
             "model" to "deepseek-chat",
-            "localization" to "1.2.3.4",
             "provider_config_id" to "config",
             "max_attempts" to 9,
         ).forEach { (field, value) ->
@@ -175,7 +181,7 @@ class ToolPkgDeepSeekWebSearchBridgePolicyTest {
             failureOf {
                 ToolPkgDeepSeekWebSearchBridgePolicy.parseSearchRequest(
                     "dss_test",
-                    JSONObject().put("query", "搜".repeat(129)).toString(),
+                    JSONObject().put("query", "搜".repeat(DeepSeekWebSearchContract.MAX_QUERY_CODE_POINTS + 1)).toString(),
                 )
             }
         assertEquals("query", longQuery.field)

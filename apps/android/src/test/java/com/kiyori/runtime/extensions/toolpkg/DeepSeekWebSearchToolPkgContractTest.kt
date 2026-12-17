@@ -55,6 +55,7 @@ class DeepSeekWebSearchToolPkgContractTest {
         assertEquals("number", parameterTypes.getValue("count"))
         assertEquals("boolean", parameterTypes.getValue("need_content"))
         assertEquals("string", parameterTypes.getValue("ori_question"))
+        assertEquals("string", parameterTypes.getValue("localization"))
         assertEquals(
             DeepSeekWebSearchContract.TOOL_NAME,
             "${metadata.getString("name")}:${tool.getString("name")}",
@@ -69,7 +70,7 @@ class DeepSeekWebSearchToolPkgContractTest {
                 "manifest.json",
             )
 
-        assertEquals(4, manifest.environment.size)
+        assertEquals(5, manifest.environment.size)
         assertEquals(
             DeepSeekWebSearchContract.ENVIRONMENT_NAMES.toSet(),
             manifest.environment.map { environment -> environment.name }.toSet(),
@@ -129,19 +130,12 @@ class DeepSeekWebSearchToolPkgContractTest {
     }
 
     @Test
-    fun `query workbench renders without automatic search and validates locally`() {
+    fun `toolpkg does not register a standalone toolbox page`() {
         val sourceDirectory = repositoryDirectory("extensions/deepseek_web_search")
-        val ui =
-            File(sourceDirectory, "src/ui/index.ui.ts").readText()
-        assertTrue(ui.contains("ToolPkg.services.deepSeekWebSearch.search"))
-        assertTrue(ui.contains("ToolPkg.services.deepSeekWebSearch.cancel"))
-        assertTrue(ui.contains("ToolPkg.services.deepSeekWebSearch.getStatus"))
-        assertTrue(ui.contains("ToolPkg.services.deepSeekWebSearch.openConfiguration"))
-        assertTrue(ui.contains("onLoad: () => refreshStatus()"))
-        assertTrue(ui.contains("shape: { cornerRadius: 12 }"))
+        assertFalse(File(sourceDirectory, "src/ui").exists())
         val mainSource = File(sourceDirectory, "src/main.ts").readText()
-        assertTrue(mainSource.contains("registerToolboxUiModule"))
-        assertTrue(mainSource.contains("deepseek_web_search_settings"))
+        assertFalse(mainSource.contains("registerToolboxUiModule"))
+        assertFalse(mainSource.contains("deepseek_web_search_settings"))
     }
 
     @Test
@@ -169,9 +163,7 @@ class DeepSeekWebSearchToolPkgContractTest {
                     setOf(
                         "manifest.json",
                         "dist/main.js",
-                        "dist/shared.js",
                         "dist/packages/deepseek_web_search.js",
-                        "dist/ui/index.ui.js",
                     ),
                     entries,
                 )
@@ -190,7 +182,6 @@ class DeepSeekWebSearchToolPkgContractTest {
                             }
                         }
                 assertFalse(archiveText.contains("DEEPSEEK_WEB_SEARCH_API_KEY="))
-                assertFalse(archiveText.contains("https://api.deepseek.com/v1/tools/search"))
                 assertFalse(archiveText.contains("Authorization"))
             }
         } finally {

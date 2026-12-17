@@ -23,6 +23,7 @@
                 { "name": "max_results", "description": { "zh": "返回结果数量，默认 10，最大 20", "en": "Number of results to return (default: 10, max: 20)" }, "type": "number", "required": false },
                 { "name": "language", "description": { "zh": "界面语言参数，默认 en", "en": "Interface language (default: en)" }, "type": "string", "required": false },
                 { "name": "region", "description": { "zh": "地区参数，例如 us、cn。默认 us", "en": "Region parameter, e.g. us, cn (default: us)" }, "type": "string", "required": false },
+                { "name": "time_range", "description": { "zh": "可选时效过滤：d(一天内)、w(一周内)、m(一月内)、y(一年内)。", "en": "Optional recency filter: d (past day), w (past week), m (past month), or y (past year)." }, "type": "string", "required": false },
                 { "name": "includeLinks", "description": { "zh": "是否在结果中包含可点击的链接列表，默认为false。", "en": "Whether to include a clickable link list in results (default: false)" }, "type": "boolean", "required": false }
             ]
         },
@@ -49,6 +50,31 @@
     ]
 }*/
 const googleSearch = (function () {
+    function errorMessage(error) {
+        return error instanceof Error ? error.message : "Unknown error";
+    }
+    function normalizeMaxResults(rawValue) {
+        if (rawValue === undefined || rawValue === null)
+            return 10;
+        const parsed = Number(rawValue);
+        if (!Number.isFinite(parsed))
+            return 10;
+        return Math.min(Math.max(Math.trunc(parsed), 1), MAX_RESULTS);
+    }
+    function resolveTbs(timeRange) {
+        const normalized = (timeRange ?? "").trim().toLowerCase();
+        if (!normalized)
+            return undefined;
+        if (normalized === "d" || normalized === "day")
+            return "qdr:d";
+        if (normalized === "w" || normalized === "week")
+            return "qdr:w";
+        if (normalized === "m" || normalized === "month")
+            return "qdr:m";
+        if (normalized === "y" || normalized === "year")
+            return "qdr:y";
+        throw new Error("time_range must be one of d, w, m, or y.");
+    }
     const GOOGLE_SEARCH_URL = "https://www.google.com/search";
     const GOOGLE_SCHOLAR_URL = "https://scholar.google.com/scholar";
     const GOOGLE_SCHOLAR_MIRRORS = [
@@ -100,22 +126,27 @@ const googleSearch = (function () {
         return CAPTCHA_PATTERNS.some((pattern) => pattern.test(combined));
     }
     async function performSearch(url, includeLinks = false, sourceName) {
+        const startedAt = Date.now();
         try {
             const result = await fetchHtmlViaWebVisit(url);
             const content = (result.content || '').trim();
             if (isCaptchaPage(result)) {
                 return {
                     success: false,
+                    provider: "google",
+                    durationMs: Date.now() - startedAt,
                     message: `${sourceName} 搜索失败: 上游返回了人机验证/验证码页面，未获取到真实搜索结果。`
                 };
             }
             if (!content) {
                 return {
                     success: false,
+                    provider: "google",
+                    durationMs: Date.now() - startedAt,
                     message: `${sourceName} 搜索失败: 上游页面未返回有效正文内容。`
                 };
             }
-            let parts = [];
+            const parts = [];
             if (result.visitKey) {
                 parts.push(`visit_key: ${result.visitKey}`);
             }
@@ -126,86 +157,106 @@ const googleSearch = (function () {
             parts.push(content);
             return {
                 success: true,
+                provider: "google",
+                durationMs: Date.now() - startedAt,
                 message: `${sourceName} 搜索成功`,
                 data: parts.join('\n\n')
             };
         }
         catch (error) {
+            const detail = errorMessage(error);
+            console.error(`google_search failed (${sourceName}): ${detail}`);
             return {
                 success: false,
-                message: `${sourceName} 搜索失败: ${error.message}`
+                provider: "google",
+                durationMs: Date.now() - startedAt,
+                message: `${sourceName} 搜索失败: ${detail}`
             };
         }
     }
     async function searchWeb(params) {
-        if (!params.query || params.query.trim() === "") {
+        const query = typeof params?.query === "string" ? params.query.trim() : "";
+        if (!query) {
             throw new Error("请提供有效的 query 参数。");
         }
-        const maxResults = Math.min(Math.max(params.max_results || 10, 1), MAX_RESULTS);
-        const language = params.language || "en";
-        const region = params.region || "us";
-        const url = buildUrl(GOOGLE_SEARCH_URL, {
-            q: params.query,
+        const maxResults = normalizeMaxResults(params.max_results);
+        const language = (params.language ?? "en").trim() || "en";
+        const region = (params.region ?? "us").trim() || "us";
+        const queryParams = {
+            q: query,
             hl: language,
             gl: region,
-            num: String(maxResults),
+            num: `${maxResults}`,
             pws: "0",
-        });
+        };
+        const tbs = resolveTbs(params.time_range);
+        if (tbs) {
+            queryParams.tbs = tbs;
+        }
+        const url = buildUrl(GOOGLE_SEARCH_URL, queryParams);
         return performSearch(url, params.includeLinks, "Google");
     }
     async function searchScholar(params) {
-        if (!params.query || params.query.trim() === "") {
+        const query = typeof params?.query === "string" ? params.query.trim() : "";
+        if (!query) {
             throw new Error("请提供有效的 query 参数。");
         }
-        const maxResults = Math.min(Math.max(params.max_results || 10, 1), MAX_RESULTS);
-        const language = params.language || "en";
+        const maxResults = normalizeMaxResults(params.max_results);
+        const language = (params.language ?? "en").trim() || "en";
         const url = buildUrl(GOOGLE_SCHOLAR_URL, {
-            q: params.query,
+            q: query,
             hl: language,
             as_sdt: "0,5",
-            num: String(maxResults)
+            num: `${maxResults}`
         });
         return performSearch(url, params.includeLinks, "Google Scholar");
     }
     async function searchScholarMirror(params) {
-        if (!params.query || params.query.trim() === "") {
+        const startedAt = Date.now();
+        const query = typeof params?.query === "string" ? params.query.trim() : "";
+        if (!query) {
             throw new Error("请提供有效的 query 参数。");
         }
-        const maxResults = Math.min(Math.max(params.max_results || 10, 1), MAX_RESULTS);
-        const language = params.language || "en";
+        const maxResults = normalizeMaxResults(params.max_results);
+        const language = (params.language ?? "en").trim() || "en";
         const mirrorUrls = GOOGLE_SCHOLAR_MIRRORS.map(mirror => buildUrl(mirror, {
-            q: params.query,
+            q: query,
             hl: language,
             as_sdt: "0,5",
-            num: String(maxResults)
+            num: `${maxResults}`
         }));
         if (mirrorUrls.length === 0) {
             return {
                 success: false,
+                provider: "google",
+                durationMs: Date.now() - startedAt,
                 message: "没有可用的 Google Scholar 镜像地址。"
             };
         }
-        let lastError = null;
+        let lastErrorMessage = "Unknown error";
         for (const currentUrl of mirrorUrls) {
             try {
                 const searchResult = await performSearch(currentUrl, params.includeLinks, `Google Scholar 镜像 (${getHostname(currentUrl)})`);
                 if (searchResult.success && searchResult.data) {
-                    // Check for CAPTCHA in the content
-                    if (searchResult.data.includes("recaptcha") || searchResult.data.includes("人机身份验证")) {
-                        throw new Error("CAPTCHA required");
+                    if (/recaptcha|人机身份?验证/i.test(searchResult.data)) {
+                        lastErrorMessage = "CAPTCHA required";
+                        continue;
                     }
                     return searchResult;
                 }
-                // If performSearch itself fails, it will throw and be caught below.
+                // performSearch catches its own failures and returns { success: false }; preserve the real error message.
+                lastErrorMessage = searchResult.message || lastErrorMessage;
             }
             catch (error) {
-                lastError = error;
-                console.log(`Attempt with ${currentUrl} failed: ${error.message}`);
+                lastErrorMessage = errorMessage(error);
+                console.error(`Attempt with ${getHostname(currentUrl)} failed: ${lastErrorMessage}`);
             }
         }
         return {
             success: false,
-            message: `Google Scholar 镜像搜索在尝试所有镜像后失败: ${lastError?.message || 'Unknown error'}`
+            provider: "google",
+            durationMs: Date.now() - startedAt,
+            message: `Google Scholar 镜像搜索在尝试所有镜像后失败: ${lastErrorMessage}`
         };
     }
     async function main() {

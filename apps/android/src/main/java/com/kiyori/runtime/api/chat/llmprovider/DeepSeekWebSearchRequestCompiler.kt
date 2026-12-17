@@ -15,6 +15,7 @@ internal object DeepSeekWebSearchRequestCompiler {
             .put("need_content", request.needContent)
             .apply {
                 request.oriQuestion?.let { question -> put("ori_question", question) }
+                request.localization?.let { loc -> put("localization", loc) }
             }
     }
 }

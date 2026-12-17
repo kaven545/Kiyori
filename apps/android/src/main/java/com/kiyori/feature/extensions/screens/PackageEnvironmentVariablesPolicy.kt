@@ -4,6 +4,12 @@ import com.ai.assistance.operit.core.tools.EnvVarConsumer
 import com.ai.assistance.operit.core.tools.EnvVarInputType
 import com.ai.assistance.operit.core.tools.EnvVarScope
 import com.kiyori.data.preferences.EnvironmentValueEdit
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchException
+import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchPolicy
+import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
+import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchException
+import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchPolicy
 
 internal fun packageEnvironmentEdits(
     original: Map<PackageEnvironmentVariableKey, String>,
@@ -52,11 +58,81 @@ private val searchEnvironmentFields = mapOf(
 )
 
 private val deepSeekSearchEnvironmentFields = mapOf(
+    "ENDPOINT" to SearchEnvironmentField(0, "服务地址", "Service endpoint"),
     "API_KEY" to SearchEnvironmentField(0, "API 密钥", "API key"),
     "DEFAULT_COUNT" to SearchEnvironmentField(1, "默认结果数", "Default result count"),
     "NEED_CONTENT" to SearchEnvironmentField(1, "是否取正文", "Fetch page content"),
     "TIMEOUT_SECONDS" to SearchEnvironmentField(3, "超时（秒）", "Timeout (seconds)"),
 )
+
+private val searchGlobalEnvironmentFields = mapOf(
+    "BRAVE_SEARCH_API_KEYS" to SearchEnvironmentField(0, "搜索 API 密钥池", "Search API keys"),
+    "BRAVE_ANSWERS_API_KEYS" to SearchEnvironmentField(0, "Answers 密钥池", "Answers API keys"),
+    "BRAVE_SUGGEST_API_KEYS" to SearchEnvironmentField(0, "联想词密钥池", "Autosuggest API keys"),
+    "BRAVE_SPELLCHECK_API_KEYS" to SearchEnvironmentField(0, "拼写检查密钥池", "Spellcheck API keys"),
+    "SERPAPI_API_KEYS" to SearchEnvironmentField(0, "SerpApi 密钥池", "SerpApi API keys"),
+    "TAVILY_API_KEYS" to SearchEnvironmentField(0, "Tavily 密钥池", "Tavily API keys"),
+    "ZHIPU_SEARCH_API_KEYS" to SearchEnvironmentField(0, "智谱搜索密钥池", "Zhipu Search API keys"),
+)
+
+internal fun searchGlobalEnvironmentField(name: String): SearchEnvironmentField? =
+    searchGlobalEnvironmentFields[name]
+
+internal sealed interface SearchEndpointPreview {
+    data class Valid(val normalizedUrl: String) : SearchEndpointPreview
+    data class Invalid(val message: String) : SearchEndpointPreview
+}
+
+/**
+ * Computes a live preview of the canonical request URL for OpenAI / DeepSeek search endpoints,
+ * reusing the exact host policy normalizers so UI feedback never drifts from runtime dispatch.
+ */
+internal fun previewNormalizedSearchEndpoint(
+    ownerPackageName: String?,
+    variableName: String,
+    rawValue: String,
+): SearchEndpointPreview? =
+    when {
+        ownerPackageName == OpenAIHostedWebSearchContract.TOOLPKG_ID &&
+            variableName == OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT -> {
+            val trimmed = rawValue.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                try {
+                    SearchEndpointPreview.Valid(
+                        OpenAIHostedWebSearchPolicy.normalizeResponsesEndpoint(trimmed)
+                    )
+                } catch (error: OpenAIHostedWebSearchException) {
+                    SearchEndpointPreview.Invalid(error.message)
+                }
+            }
+        }
+
+        ownerPackageName == DeepSeekWebSearchContract.TOOLPKG_ID &&
+            variableName == DeepSeekWebSearchContract.ENV_ENDPOINT -> {
+            try {
+                SearchEndpointPreview.Valid(
+                    DeepSeekWebSearchPolicy.normalizeEndpoint(rawValue)
+                )
+            } catch (error: DeepSeekWebSearchException) {
+                SearchEndpointPreview.Invalid(error.message)
+            }
+        }
+
+        else -> null
+    }
+
+internal fun countConfiguredMultiKeys(variableName: String, rawValue: String): Int? {
+    if (!variableName.endsWith("_API_KEYS")) return null
+    val distinctKeys =
+        rawValue
+            .split(",")
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
+    return distinctKeys.size
+}
 
 internal data class PackageEnvironmentVariableKey(
     val packageName: String,

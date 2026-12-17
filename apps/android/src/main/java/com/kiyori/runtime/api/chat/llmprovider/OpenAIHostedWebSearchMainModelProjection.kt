@@ -47,8 +47,15 @@ internal object OpenAIHostedWebSearchMainModelProjection {
             .put("mode", evidence.mode)
             .put("model", evidence.model)
             .put("evidence_mode", evidence.evidenceMode.wireValue)
-            .put("answer", evidence.answer)
-            .put("answer_with_source_markers", evidence.answerWithSourceMarkers)
+            .apply {
+                // When source markers are present, send only the marked answer to avoid duplicating
+                // thousands of tokens in the primary model context.
+                if (evidence.answerWithSourceMarkers.isNotBlank()) {
+                    put("answer_with_source_markers", evidence.answerWithSourceMarkers)
+                } else {
+                    put("answer", evidence.answer)
+                }
+            }
             .put(
                 "cited_sources",
                 JSONArray().apply {

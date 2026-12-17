@@ -164,20 +164,13 @@ internal object OpenAIHostedWebSearchDomainPolicy {
         providerContract: OpenAIHostedWebSearchProviderContract,
         request: OpenAIHostedWebSearchEffectiveRequest,
     ) {
-        if (
-            providerContract ==
-                OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT &&
-                request.hasDomainFilters()
-        ) {
-            throw OpenAIHostedWebSearchException(
-                code =
-                    OpenAIHostedWebSearchErrorCode
-                        .DOMAIN_FILTER_UNSUPPORTED_FOR_RELAY,
-                message =
-                    "Domain filters require the official OpenAI hosted Responses contract.",
-                submissionState = "not_sent",
-            )
-        }
+        // Both official Responses and compatible relays (e.g. Codex-compatible Responses relays)
+        // accept `web_search.filters.{allowed_domains, blocked_domains}`. Compliance is audited
+        // post-response by [auditReportedBehavior].
+        @Suppress("UNUSED_EXPRESSION")
+        providerContract
+        @Suppress("UNUSED_EXPRESSION")
+        request
     }
 
     fun auditReportedBehavior(

@@ -13,8 +13,9 @@ internal object DeepSeekWebSearchContract {
     const val RESPONSE_SCHEMA_REVISION = 1
     const val ENDPOINT = "https://api.deepseek.com/v1/tools/search"
 
-    const val MAX_QUERY_CODE_POINTS = 128
+    const val MAX_QUERY_CODE_POINTS = 10_000
     const val MAX_ORIGINAL_QUESTION_CODE_POINTS = 128
+    const val MAX_LOCALIZATION_LENGTH = 64
     const val MIN_COUNT = 1
     const val MAX_COUNT = 50
     const val DEFAULT_COUNT = 10
@@ -28,6 +29,7 @@ internal object DeepSeekWebSearchContract {
     const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
     const val MAX_ERROR_RESPONSE_BYTES = 64L * 1024L
 
+    const val ENV_ENDPOINT = "DEEPSEEK_WEB_SEARCH_ENDPOINT"
     const val ENV_API_KEY = "DEEPSEEK_WEB_SEARCH_API_KEY"
     const val ENV_DEFAULT_COUNT = "DEEPSEEK_WEB_SEARCH_DEFAULT_COUNT"
     const val ENV_NEED_CONTENT = "DEEPSEEK_WEB_SEARCH_NEED_CONTENT"
@@ -35,6 +37,7 @@ internal object DeepSeekWebSearchContract {
 
     val ENVIRONMENT_NAMES: List<String> =
         listOf(
+            ENV_ENDPOINT,
             ENV_API_KEY,
             ENV_DEFAULT_COUNT,
             ENV_NEED_CONTENT,
@@ -46,6 +49,8 @@ internal enum class DeepSeekWebSearchErrorCode {
     CONFIG_SOURCE_INVALID,
     INVALID_ARGUMENT,
     PACKAGE_ENV_MISSING,
+    ENDPOINT_INVALID,
+    ENDPOINT_NOT_HTTPS,
     API_KEY_MISSING,
     API_KEY_INVALID,
     INSUFFICIENT_BALANCE,
@@ -104,6 +109,7 @@ internal data class DeepSeekWebSearchBinding(
     val defaultCount: Int,
     val needContent: Boolean,
     val timeoutSeconds: Int,
+    val endpoint: String = DeepSeekWebSearchContract.ENDPOINT,
 ) {
     fun credentialRevision(): String = deepSeekWebSearchCredentialRevision(apiKey)
 }
@@ -114,6 +120,7 @@ internal data class DeepSeekWebSearchRequest(
     val count: Int? = null,
     val needContent: Boolean? = null,
     val oriQuestion: String? = null,
+    val localization: String? = null,
 )
 
 internal data class DeepSeekWebSearchEffectiveRequest(
@@ -122,6 +129,7 @@ internal data class DeepSeekWebSearchEffectiveRequest(
     val count: Int,
     val needContent: Boolean,
     val oriQuestion: String?,
+    val localization: String? = null,
 )
 
 internal data class DeepSeekWebSearchExecutionDiagnostics(
@@ -215,6 +223,7 @@ internal data class DeepSeekWebSearchBindingInspection(
     val needContent: Boolean?,
     val timeoutSeconds: Int?,
     val readiness: Map<String, DeepSeekWebSearchReadinessCheck>,
+    val endpointHost: String? = null,
 )
 
 internal class DeepSeekWebSearchException(

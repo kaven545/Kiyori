@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components.part
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,9 +22,9 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,25 +78,47 @@ internal fun OpenAIWebSearchToolResultDisplay(
         )
     }
 
+    var citedOnlyFilter by remember(presentationKey) {
+        mutableStateOf(evidence.citedSources.isNotEmpty())
+    }
+    val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
+    val displayedSources =
+        remember(evidence.allSources, evidence.citedSources, citedOnlyFilter) {
+            if (citedOnlyFilter && evidence.citedSources.isNotEmpty()) {
+                evidence.citedSources
+            } else {
+                evidence.allSources
+            }
+        }
+
     OpenAIWebSearchCard(modifier = modifier) {
         OpenAIWebSearchSummaryHeader(
             title = stringResource(R.string.openai_web_search_evidence_title),
             expanded = state.summaryExpanded,
             icon = Icons.Outlined.Search,
             trailing = {
-                AssistChip(
-                    onClick = {},
-                    enabled = false,
-                    label = {
-                        Text(
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (evidence.executionDiagnostics.totalElapsedMs > 0L) {
+                        SearchMetaPill(
+                            text =
+                                GenericWebSearchEvidenceParser.formatDuration(
+                                    evidence.executionDiagnostics.totalElapsedMs
+                                )
+                        )
+                    }
+                    SearchMetaPill(
+                        text =
                             if (evidence.mode == "live") {
                                 stringResource(R.string.openai_web_search_mode_live)
                             } else {
                                 stringResource(R.string.openai_web_search_mode_indexed)
-                            }
-                        )
-                    },
-                )
+                            },
+                        emphasized = evidence.mode == "live",
+                    )
+                }
             },
             onClick = {
                 state =
@@ -167,23 +190,70 @@ internal fun OpenAIWebSearchToolResultDisplay(
                     state =
                         OpenAIWebSearchResultPresentationPolicy.toggleSources(
                             state = state,
-                            sourceCount = evidence.allSources.size,
+                            sourceCount = displayedSources.size,
                         )
                 },
             ) {
+                if (evidence.citedSources.isNotEmpty() && evidence.citedSources.size < evidence.allSources.size) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = citedOnlyFilter,
+                            onClick = {
+                                citedOnlyFilter = true
+                                state =
+                                    state.copy(
+                                        visibleSourceCount =
+                                            minOf(
+                                                evidence.citedSources.size,
+                                                OpenAIWebSearchResultPresentationPolicy.SOURCE_BATCH_SIZE,
+                                            )
+                                    )
+                            },
+                            label = {
+                                Text(
+                                    if (english) "Cited (${evidence.citedSources.size})"
+                                    else "正文引用 (${evidence.citedSources.size})"
+                                )
+                            },
+                        )
+                        FilterChip(
+                            selected = !citedOnlyFilter,
+                            onClick = {
+                                citedOnlyFilter = false
+                                state =
+                                    state.copy(
+                                        visibleSourceCount =
+                                            minOf(
+                                                evidence.allSources.size,
+                                                OpenAIWebSearchResultPresentationPolicy.SOURCE_BATCH_SIZE,
+                                            )
+                                    )
+                            },
+                            label = {
+                                Text(
+                                    if (english) "All (${evidence.allSources.size})"
+                                    else "全部来源 (${evidence.allSources.size})"
+                                )
+                            },
+                        )
+                    }
+                }
                 OpenAIWebSearchSources(
                     sources =
-                        evidence.allSources.take(state.visibleSourceCount),
+                        displayedSources.take(state.visibleSourceCount),
                 )
-                if (state.visibleSourceCount < evidence.allSources.size) {
-                    val hiddenSourceCount = evidence.allSources.size - state.visibleSourceCount
+                if (state.visibleSourceCount < displayedSources.size) {
+                    val hiddenSourceCount = displayedSources.size - state.visibleSourceCount
                     TextButton(
                         onClick = {
                             state =
                                 OpenAIWebSearchResultPresentationPolicy
                                     .showMoreSources(
                                         state = state,
-                                        sourceCount = evidence.allSources.size,
+                                        sourceCount = displayedSources.size,
                                     )
                         },
                         modifier = Modifier.align(Alignment.End),
@@ -384,6 +454,7 @@ private fun OpenAIWebSearchCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -559,8 +630,15 @@ private fun OpenAIWebSearchSourceRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 source.url?.let { sourceUrl ->
+                    val displayHost =
+                        remember(sourceUrl) {
+                            runCatching { URI(sourceUrl).host?.removePrefix("www.") }
+                                .getOrNull()
+                                ?.takeIf(String::isNotBlank)
+                                ?: sourceUrl
+                        }
                     Text(
-                        text = requireNotNull(URI(sourceUrl).host),
+                        text = displayHost,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )

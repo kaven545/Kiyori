@@ -18,8 +18,8 @@
     {
       "name": "OPENAI_WEB_SEARCH_RESPONSES_ENDPOINT",
       "description": {
-        "zh": "支持官方与兼容中转站。填写 HTTPS 根地址或完整 Responses 地址，例如 https://api.openai.com/v1/responses；服务需支持 web_search。",
-        "en": "Official or compatible relay HTTPS base URL or full Responses endpoint, such as https://api.openai.com/v1/responses. The service must support web_search."
+        "zh": "支持官方与第三方兼容中转站。填写 HTTPS 根地址或带 /v1、/v1/response、/v1/responses 后缀均可自动适配，例如 https://api.openai.com 或 https://example.com/v1/responses。",
+        "en": "Official or third-party compatible relay HTTPS URL. Bare roots, /v1, /v1/response, and /v1/responses are all auto-adapted (e.g. https://api.openai.com or https://example.com/v1/responses)."
       },
       "required": false,
       "scope": "package",
@@ -29,8 +29,8 @@
     {
       "name": "OPENAI_WEB_SEARCH_MODEL",
       "description": {
-        "zh": "专用于联网搜索的精确模型名，需由所填服务支持。默认 gpt-5.6-luna。",
-        "en": "Exact web search model supported by the configured service. Defaults to gpt-5.6-luna."
+        "zh": "专用于联网搜索的精确模型名，需由所填服务支持（如 gpt-6.3-astra、gpt-5.6-luna）。默认 gpt-5.6-luna。",
+        "en": "Exact web search model supported by the configured service (e.g. gpt-6.3-astra, gpt-5.6-luna). Defaults to gpt-5.6-luna."
       },
       "required": false,
       "default_value": "gpt-5.6-luna",

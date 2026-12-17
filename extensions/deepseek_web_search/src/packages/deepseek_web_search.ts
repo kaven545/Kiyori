@@ -22,8 +22,8 @@
         {
           "name": "query",
           "description": {
-            "zh": "搜索词，1 到 128 个 Unicode 字符；支持 site:、-site:、引号、lang:、after:、before: 等搜索语法。",
-            "en": "Search query, 1 to 128 Unicode characters; supports site:, -site:, quoted phrases, lang:, after:, and before:."
+            "zh": "搜索词，1 到 10000 个 Unicode 字符；支持 site:、-site:、引号、lang:、after:、before: 等搜索语法。",
+            "en": "Search query, 1 to 10000 Unicode characters; supports site:, -site:, quoted phrases, lang:, after:, and before:."
           },
           "type": "string",
           "required": true
@@ -54,6 +54,15 @@
           },
           "type": "string",
           "required": false
+        },
+        {
+          "name": "localization",
+          "description": {
+            "zh": "可选的 IP 地址字符串，用于按地区本地化搜索结果。",
+            "en": "Optional IP address string used to localize search results."
+          },
+          "type": "string",
+          "required": false
         }
       ]
     }
@@ -66,6 +75,7 @@ type SearchToolParams = {
   count?: number;
   need_content?: boolean;
   ori_question?: string;
+  localization?: string;
 };
 
 export async function deepseek_search(
@@ -82,6 +92,9 @@ export async function deepseek_search(
   }
   if (params.ori_question !== undefined) {
     request.ori_question = params.ori_question;
+  }
+  if (params.localization !== undefined) {
+    request.localization = params.localization;
   }
   return ToolPkg.services.deepSeekWebSearch.search(request);
 }

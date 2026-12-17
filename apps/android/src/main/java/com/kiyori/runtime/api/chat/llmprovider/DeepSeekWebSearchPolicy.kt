@@ -1,5 +1,8 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
+import java.net.URI
+import java.util.Locale
+
 internal object DeepSeekWebSearchPolicy {
     fun validateBinding(binding: DeepSeekWebSearchBinding) {
         if (binding.toolPkgId != DeepSeekWebSearchContract.TOOLPKG_ID) {
@@ -8,9 +11,96 @@ internal object DeepSeekWebSearchPolicy {
                 message = "DeepSeek Search binding belongs to an unexpected ToolPkg.",
             )
         }
+        validateEndpoint(binding.endpoint)
         validateCredential(binding.apiKey)
         validateDefaultCount(binding.defaultCount)
         validateTimeoutSeconds(binding.timeoutSeconds)
+    }
+
+    /**
+     * Normalize a user-entered official or third-party DeepSeek Search endpoint to a canonical
+     * HTTPS Search Tool URL. Accepts blank (defaults to official), bare host, `/v1`, `/v1/response`,
+     * `/v1/responses`, `/v1/chat/completions`, `/tools/search`, `/v1/tools/search`, and custom
+     * relay path prefixes.
+     */
+    fun normalizeEndpoint(rawEndpoint: String): String {
+        val trimmed = rawEndpoint.trim()
+        if (trimmed.isEmpty()) {
+            return DeepSeekWebSearchContract.ENDPOINT
+        }
+        val withoutTrailingSlash = trimmed.trimEnd('/')
+        val uri =
+            runCatching { URI(trimmed) }.getOrNull()
+                ?: throw DeepSeekWebSearchException(
+                    code = DeepSeekWebSearchErrorCode.ENDPOINT_INVALID,
+                    message = "DeepSeek Search endpoint is not a valid URI.",
+                )
+        if (!uri.scheme.equals("https", ignoreCase = true)) {
+            throw DeepSeekWebSearchException(
+                code = DeepSeekWebSearchErrorCode.ENDPOINT_NOT_HTTPS,
+                message = "DeepSeek Search endpoint must use HTTPS.",
+            )
+        }
+        val host = uri.host
+        if (
+            host.isNullOrBlank() ||
+                uri.userInfo != null ||
+                uri.rawQuery != null ||
+                uri.rawFragment != null
+        ) {
+            throw DeepSeekWebSearchException(
+                code = DeepSeekWebSearchErrorCode.ENDPOINT_INVALID,
+                message =
+                    "DeepSeek Search endpoint must have a valid host and no userinfo, query, " +
+                        "or fragment.",
+            )
+        }
+        val normalizedPath = uri.rawPath.orEmpty().trimEnd('/')
+        val lowerPath = normalizedPath.lowercase(Locale.ROOT)
+        val versionedApiSuffixes =
+            listOf(
+                "/v1/responses",
+                "/v1/response",
+                "/v1/chat/completions",
+                "/v1/messages",
+            )
+        for (suffix in versionedApiSuffixes) {
+            if (lowerPath.endsWith(suffix)) {
+                val prefix = withoutTrailingSlash.dropLast(suffix.length)
+                return "$prefix/v1/tools/search"
+            }
+        }
+        val rootApiSuffixes =
+            listOf(
+                "/responses",
+                "/response",
+                "/chat/completions",
+                "/messages",
+            )
+        for (suffix in rootApiSuffixes) {
+            if (lowerPath.endsWith(suffix)) {
+                val prefix = withoutTrailingSlash.dropLast(suffix.length)
+                return "$prefix/v1/tools/search"
+            }
+        }
+        return when {
+            normalizedPath.isEmpty() -> "$withoutTrailingSlash/v1/tools/search"
+            lowerPath.endsWith("/v1/tools/search") -> withoutTrailingSlash
+            lowerPath.endsWith("/tools/search") -> {
+                if (host.equals("api.deepseek.com", ignoreCase = true)) {
+                    "${withoutTrailingSlash.dropLast("/tools/search".length)}/v1/tools/search"
+                } else {
+                    withoutTrailingSlash
+                }
+            }
+            lowerPath.endsWith("/v1") -> "$withoutTrailingSlash/tools/search"
+            else -> "$withoutTrailingSlash/v1/tools/search"
+        }
+    }
+
+    fun validateEndpoint(endpoint: String): URI {
+        val normalized = normalizeEndpoint(endpoint)
+        return URI(normalized)
     }
 
     fun validateCredential(apiKey: String) {
@@ -92,6 +182,23 @@ internal object DeepSeekWebSearchPolicy {
         return question
     }
 
+    fun normalizeLocalization(rawLocalization: String?): String? {
+        if (rawLocalization == null) return null
+        val localization = rawLocalization.trim()
+        if (localization.isEmpty()) return null
+        if (
+            localization.length > DeepSeekWebSearchContract.MAX_LOCALIZATION_LENGTH ||
+                localization.any { it.isISOControl() }
+        ) {
+            throw deepSeekWebSearchInvalidArgument(
+                field = "localization",
+                reason = DeepSeekWebSearchArgumentReason.INVALID_VALUE,
+                message = "DeepSeek Search localization must be a valid IP or location string.",
+            )
+        }
+        return localization
+    }
+
     fun validateRequestCount(count: Int) {
         if (count !in DeepSeekWebSearchContract.MIN_COUNT..DeepSeekWebSearchContract.MAX_COUNT) {
             throw deepSeekWebSearchInvalidArgument(
@@ -121,6 +228,13 @@ internal object DeepSeekWebSearchPolicy {
                 message = "DeepSeek Search ori_question must be normalized before dispatch.",
             )
         }
+        if (request.localization != null && request.localization != normalizeLocalization(request.localization)) {
+            throw deepSeekWebSearchInvalidArgument(
+                field = "localization",
+                reason = DeepSeekWebSearchArgumentReason.INVALID_VALUE,
+                message = "DeepSeek Search localization must be normalized before dispatch.",
+            )
+        }
     }
 
     fun compileEffectiveRequest(
@@ -135,6 +249,7 @@ internal object DeepSeekWebSearchPolicy {
                 count = request.count ?: binding.defaultCount,
                 needContent = request.needContent ?: binding.needContent,
                 oriQuestion = normalizeOriQuestion(request.oriQuestion),
+                localization = normalizeLocalization(request.localization),
             )
         validateEffectiveRequest(effective)
         return effective

@@ -97,8 +97,9 @@ AI 抽屉在“AI 助手”下方默认仅显示“记忆库”；项目空间�
 用户执行器与 `UI_CONTROLLER` 模型绑定；AutoGLM 是可选模型。旧子代理脚本包已退役，
 主屏/虚拟屏共用唯一任务入口；旧工具箱导航仍进入同一工作台，偏好仍归原执行 ID；
 默认助手和命令执行器退出工具目录，兼容路由保留。办公插件仅从文档内部交接，
-OpenAI 搜索提供独立查询与来源页面；DeepSeek 搜索以独立 ToolPkg 调用 DeepSeek 官方 Search API，
-使用自己的 DeepSeek API Key 与结构化网页结果，不依赖 DeepSeek 账号登录或 DSH Host；
+OpenAI 搜索与 DeepSeek 搜索均仅作为 AI 工具与对话内结果卡片提供，不在工具箱单独设工具页；
+两者均支持官方与第三方兼容站点并自动适配端点后缀（含或不含 `/v1/response`、`/v1/responses` 等），
+使用各自的独立包级 API Key，不依赖账号登录或主聊天模型配置；
 模型服务商保存网站选择，不接管模型连接或站点账号。
 日志控制台委托同一 KiyoriLogger 管理应用与扩展快照，详细边界见[工具工作台](docs/doc-src/contracts/toolbox_workbench.md)。
 语音转文字工作台与设置共用同一当前 STT profile；设置显式保存，任务冻结配置，成功追加正文，

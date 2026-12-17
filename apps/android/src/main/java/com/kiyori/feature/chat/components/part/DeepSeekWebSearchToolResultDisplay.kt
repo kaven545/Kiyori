@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components.part
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,15 +88,27 @@ internal fun DeepSeekWebSearchToolResultDisplay(
                 state = DeepSeekWebSearchPresentationPolicy.toggleList(state)
             },
             trailing = {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.deepseek_web_search_results_count,
-                            evidence.results.size,
-                        ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (evidence.executionDiagnostics.totalElapsedMs > 0L) {
+                        SearchMetaPill(
+                            text =
+                                GenericWebSearchEvidenceParser.formatDuration(
+                                    evidence.executionDiagnostics.totalElapsedMs
+                                )
+                        )
+                    }
+                    SearchMetaPill(
+                        text =
+                            stringResource(
+                                R.string.deepseek_web_search_results_count,
+                                evidence.results.size,
+                            ),
+                        emphasized = true,
+                    )
+                }
             },
         )
         if (evidence.query.isNotBlank()) {
@@ -256,6 +269,7 @@ private fun DeepSeekWebSearchCard(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -391,6 +405,13 @@ private fun DeepSeekWebSearchResultRow(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
+                if (item.authority >= 3) {
+                    Spacer(Modifier.width(6.dp))
+                    SearchMetaPill(
+                        text = if (item.authority >= 4) "权威" else "可信",
+                        emphasized = item.authority >= 4,
+                    )
+                }
             }
             if (meta.isNotEmpty()) {
                 Text(

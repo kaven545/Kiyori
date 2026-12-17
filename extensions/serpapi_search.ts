@@ -31,8 +31,9 @@
       },
       "parameters": [
         { "name": "engine", "description": { "zh": "官方引擎名，例如 google、google_scholar、bing、baidu、search_index。", "en": "Official engine name, e.g. google, google_scholar, bing, baidu, or search_index." }, "type": "string", "required": true },
-        { "name": "params", "description": { "zh": "该引擎的官方参数对象，包括 q、location、hl、gl、async、no_cache、zero_trace、json_restrictor 等；禁止 api_key、engine、output。", "en": "Official engine parameters such as q, location, hl, gl, async, no_cache, zero_trace, and json_restrictor; api_key, engine, and output are forbidden here." }, "type": "object", "required": false },
-        { "name": "output", "description": { "zh": "输出格式：json（默认）、html 或 markdown。", "en": "Output format: json (default), html, or markdown." }, "type": "string", "required": false, "default": "json" }
+        { "name": "params", "description": { "zh": "该引擎的官方参数对象，包括 q、num、tbs(时效如 qdr:d/qdr:w/qdr:m)、location、hl、gl、async、no_cache、zero_trace、json_restrictor 等；禁止 api_key、engine、output。", "en": "Official engine parameters such as q, num, tbs (recency e.g. qdr:d/qdr:w/qdr:m), location, hl, gl, async, no_cache, zero_trace, and json_restrictor; api_key, engine, and output are forbidden here." }, "type": "object", "required": false },
+        { "name": "output", "description": { "zh": "输出格式：json（默认）、html 或 markdown。", "en": "Output format: json (default), html, or markdown." }, "type": "string", "required": false, "default": "json" },
+        { "name": "compact", "description": { "zh": "是否精简 JSON 响应中的 base64 缩略图与内部埋点链接，默认 true（可节省 60%+ token）；传 false 返回完整原始 JSON。", "en": "Whether to strip base64 thumbnails and noisy tracking/internal links from JSON output (default true, saves 60%+ tokens); pass false for full raw JSON." }, "type": "boolean", "required": false, "default": true }
       ]
     },
     {
@@ -186,6 +187,48 @@ const SerpApiSearch = (function () {
         return value;
     }
 
+    const NOISY_SERP_FIELDS: Record<string, boolean> = {
+        raw_html_file: true,
+        prettify_html_file: true,
+        pixel_position_endpoint: true,
+        serpapi_link: true,
+        serpapi_thumbnail: true,
+        serpapi_pagination: true,
+        serpapi_product_api: true,
+        serpapi_cite_link: true,
+        serpapi_related_content_link: true,
+        cached_page_link: true,
+        related_pages_link: true,
+        tracking_link: true,
+        thumbnail: true,
+        favicon: true
+    };
+
+    // 默认剔除 base64 缩略图和 SerpApi 内部翻页/埋点链接，将 50KB+ 响应压缩到可读预算内，
+    // 同时完整保留 search_metadata.id、organic_results、answer_box、knowledge_graph、ai_overview。
+    function compactSerpValue(value: SerpValue): SerpValue {
+        if (typeof value === "string") {
+            if (value.indexOf("data:image/") === 0 && value.length > 128) {
+                return "[image_data_omitted]";
+            }
+            return value;
+        }
+        if (Array.isArray(value)) {
+            return value.map((entry) => compactSerpValue(entry));
+        }
+        if (value !== null && typeof value === "object") {
+            const compacted: SerpObject = {};
+            Object.keys(value).forEach((field) => {
+                if (NOISY_SERP_FIELDS[field]) return;
+                const entry = value[field];
+                if (entry === undefined) return;
+                compacted[field] = compactSerpValue(entry);
+            });
+            return compacted;
+        }
+        return value;
+    }
+
     function encodeQuery(params: SerpObject): string {
         const parts: string[] = [];
         Object.keys(params).forEach((name) => {
@@ -201,7 +244,11 @@ const SerpApiSearch = (function () {
     }
 
     function searchParams(engine: string, params?: SerpObject): SerpObject {
-        const result: SerpObject = { engine };
+        const normalizedEngine = typeof engine === "string" ? engine.trim() : "";
+        if (!normalizedEngine) {
+            throw new Error("engine must be a non-empty official SerpApi engine name.");
+        }
+        const result: SerpObject = { engine: normalizedEngine };
         if (!params) return result;
         Object.keys(params).forEach((name) => {
             const normalized = name.toLowerCase();
@@ -223,9 +270,24 @@ const SerpApiSearch = (function () {
         }
     }
 
+    function extractSerpApiError(content: string): string {
+        try {
+            const parsed = JSON.parse(content) as { error?: unknown };
+            return typeof parsed.error === "string" ? parsed.error : "";
+        } catch (_error) {
+            return "";
+        }
+    }
+
     function keyError(statusCode: number, content: string): boolean {
         if ([401, 403, 429].indexOf(statusCode) >= 0) return true;
-        const normalized = content.toLowerCase();
+        // HTTP 2xx organic search snippets can legitimately mention "rate limit" or "invalid api key"
+        // (e.g. searching API docs). On 2xx responses, inspect only SerpApi's top-level `error` field.
+        const errorTextCandidate = statusCode >= 200 && statusCode < 300
+            ? extractSerpApiError(content)
+            : (extractSerpApiError(content) || content);
+        if (!errorTextCandidate) return false;
+        const normalized = errorTextCandidate.toLowerCase();
         return normalized.indexOf("invalid api key") >= 0 ||
             normalized.indexOf("out of searches") >= 0 ||
             normalized.indexOf("account limit") >= 0 ||
@@ -239,7 +301,8 @@ const SerpApiSearch = (function () {
         return client.get(BASE_URL + path + encodeQuery(fullQuery), { "Accept": "*/*" });
     }
 
-    async function requestWithRotation(path: string, query: SerpObject, expectsJson: boolean, preferredKeyIndex?: number): Promise<SerpObject> {
+    async function requestWithRotation(path: string, query: SerpObject, expectsJson: boolean, preferredKeyIndex?: number, compactJson: boolean = false): Promise<SerpObject> {
+        const startedAt = Date.now();
         const keys = configuredKeys();
         if (preferredKeyIndex !== undefined && (!Number.isInteger(preferredKeyIndex) || preferredKeyIndex < 1 || preferredKeyIndex > keys.length)) {
             throw new Error("key_index must identify a configured SerpApi key (1-" + keys.length + ").");
@@ -263,14 +326,16 @@ const SerpApiSearch = (function () {
             const credentialFailure = keyError(response.statusCode, content);
             if (response.isSuccessful() && !credentialFailure) {
                 const rawData: SerpValue = expectsJson ? parseJson(content) : content;
+                const redacted = redactValue(rawData, keys);
                 return {
                     success: true,
                     provider: "serpapi",
                     endpoint: path,
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     keyIndex: keyIndex + 1,
                     maskedKey: maskedKey(key),
-                    data: redactValue(rawData, keys)
+                    data: expectsJson && compactJson ? compactSerpValue(redacted) : redacted
                 };
             }
 
@@ -287,6 +352,7 @@ const SerpApiSearch = (function () {
                     provider: "serpapi",
                     endpoint: path,
                     statusCode: response.statusCode,
+                    durationMs: Date.now() - startedAt,
                     attempts
                 };
             }
@@ -299,6 +365,7 @@ const SerpApiSearch = (function () {
                 : "The SerpApi key selected by key_index was rejected, rate-limited, or out of searches.",
             provider: "serpapi",
             endpoint: path,
+            durationMs: Date.now() - startedAt,
             attempts
         };
     }
@@ -330,16 +397,19 @@ const SerpApiSearch = (function () {
         throw new Error("output must be json, html, or pixel.");
     }
 
-    async function search(params: { engine: string; params?: SerpObject; output?: string }): Promise<SerpObject> {
+    async function search(params: { engine: string; params?: SerpObject; output?: string; compact?: boolean }): Promise<SerpObject> {
         return runTool("search", () => {
             const target = searchPath(params.output);
-            return requestWithRotation(target.path, searchParams(params.engine, params.params), target.json);
+            const compactJson = target.json && params.compact !== false;
+            return requestWithRotation(target.path, searchParams(params.engine, params.params), target.json, undefined, compactJson);
         });
     }
 
     async function getSearch(params: { search_id: string; key_index: number; output?: string }): Promise<SerpObject> {
         return runTool("get_search", () => {
-            const target = archivePath(params.search_id, params.output);
+            const searchId = typeof params.search_id === "string" ? params.search_id.trim() : "";
+            if (!searchId) throw new Error("search_id must not be empty.");
+            const target = archivePath(searchId, params.output);
             return requestWithRotation(target.path, {}, target.json, params.key_index);
         });
     }

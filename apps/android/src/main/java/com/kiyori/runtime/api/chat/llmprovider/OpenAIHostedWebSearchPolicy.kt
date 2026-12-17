@@ -135,20 +135,6 @@ internal object OpenAIHostedWebSearchPolicy {
                 location = binding.location,
             )
         )
-        if (
-            binding.providerContract ==
-                OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT &&
-                (binding.allowedDomains.isNotEmpty() || binding.blockedDomains.isNotEmpty())
-        ) {
-            throw OpenAIHostedWebSearchException(
-                code =
-                    OpenAIHostedWebSearchErrorCode
-                        .DOMAIN_FILTER_UNSUPPORTED_FOR_RELAY,
-                message =
-                    "Domain filters require the official OpenAI hosted Responses contract.",
-                submissionState = "not_sent",
-            )
-        }
     }
 
     fun validateSearchOptions(settings: OpenAIHostedWebSearchSearchSettings) {
@@ -335,12 +321,13 @@ internal object OpenAIHostedWebSearchPolicy {
 
     /**
      * Normalize a user-entered Responses base or complete endpoint to one immutable request URL.
-     * Root and `/v1` relay addresses are common deployment forms; accepting them here keeps the
-     * package environment ergonomic while preserving strict HTTPS and path validation.
+     * Supports bare roots, `/v1`, `/v1/response` (singular), `/v1/responses`, `/response`,
+     * `/responses`, and custom relay path prefixes while rejecting incompatible API paths and
+     * preserving strict HTTPS validation.
      */
     fun normalizeResponsesEndpoint(endpoint: String): String {
         val trimmed = endpoint.trim()
-        val trimmedWithoutTrailingSlash = trimmed.removeSuffix("/")
+        val trimmedWithoutTrailingSlash = trimmed.trimEnd('/')
         val uri =
             runCatching { URI(trimmed) }.getOrNull()
                 ?: throw OpenAIHostedWebSearchException(
@@ -366,19 +353,37 @@ internal object OpenAIHostedWebSearchPolicy {
                         "or fragment.",
             )
         }
-        val normalizedPath = uri.rawPath.orEmpty().removeSuffix("/")
+        val normalizedPath = uri.rawPath.orEmpty().trimEnd('/')
+        val lowerPath = normalizedPath.lowercase(Locale.ROOT)
+        val incompatibleSuffixes =
+            listOf(
+                "/chat/completions",
+                "/completions",
+                "/messages",
+                "/embeddings",
+                "/images/generations",
+                "/audio/transcriptions",
+                "/tools/search",
+            )
+        if (incompatibleSuffixes.any { suffix -> lowerPath.endsWith(suffix) }) {
+            throw OpenAIHostedWebSearchException(
+                code = OpenAIHostedWebSearchErrorCode.ENDPOINT_INVALID,
+                message =
+                    "OpenAI Web Search endpoint must be a base URL, a /v1 URL, or a Responses URL.",
+            )
+        }
         return when {
             normalizedPath.isEmpty() -> "$trimmedWithoutTrailingSlash/v1/responses"
-            normalizedPath.endsWith("/v1", ignoreCase = true) ->
+            lowerPath == "/response" || lowerPath == "/responses" ->
+                "${trimmedWithoutTrailingSlash.dropLast(normalizedPath.length)}/v1/responses"
+            lowerPath.endsWith("/v1") ->
                 "$trimmedWithoutTrailingSlash/responses"
-            normalizedPath.endsWith("/responses", ignoreCase = true) ->
+            lowerPath.endsWith("/responses") ->
                 trimmedWithoutTrailingSlash
+            lowerPath.endsWith("/response") ->
+                "${trimmedWithoutTrailingSlash.dropLast("/response".length)}/responses"
             else ->
-                throw OpenAIHostedWebSearchException(
-                    code = OpenAIHostedWebSearchErrorCode.ENDPOINT_INVALID,
-                    message =
-                        "OpenAI Web Search endpoint must be a base URL, a /v1 URL, or a complete Responses URL.",
-                )
+                "$trimmedWithoutTrailingSlash/v1/responses"
         }
     }
 

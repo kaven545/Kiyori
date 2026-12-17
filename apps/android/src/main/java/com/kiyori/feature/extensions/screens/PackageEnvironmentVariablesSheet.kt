@@ -752,8 +752,18 @@ private fun PackageEnvironmentVariableEditor(
 ) {
     val categoryColors = visual.resolveColors()
     val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
-    val searchField = searchEnvironmentField(variable.key.ownerPackageName, variable.name)
+    val searchField =
+        searchEnvironmentField(variable.key.ownerPackageName, variable.name)
+            ?: searchGlobalEnvironmentField(variable.name)
     val displayName = searchField?.let { if (english) it.en else it.zh } ?: variable.name
+    val endpointPreview =
+        remember(variable.key.ownerPackageName, variable.name, value) {
+            previewNormalizedSearchEndpoint(variable.key.ownerPackageName, variable.name, value)
+        }
+    val multiKeyCount =
+        remember(variable.name, value) {
+            countConfiguredMultiKeys(variable.name, value)
+        }
     val biliSource = variable.key.ownerPackageName == "com.kiyori.bilibili_toolkit" && variable.name == "BILIBILI_ACCOUNT_SOURCE"
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 7.dp),
@@ -837,6 +847,51 @@ private fun PackageEnvironmentVariableEditor(
             multiline = variable.inputType == EnvVarInputType.JSON || variable.name == "OPENAI_WEB_SEARCH_ADDITIONAL_INSTRUCTIONS",
             choiceLabel = if (biliSource) { choice -> when (choice) { "settings" -> "设置账号（默认）"; "cookie" -> "独立 Cookie"; "guest" -> "游客"; else -> choice } } else { choice -> choice },
         )
+        endpointPreview?.let { preview ->
+            when (preview) {
+                is SearchEndpointPreview.Valid -> {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    ) {
+                        Text(
+                            text =
+                                if (english) {
+                                    "Resolved endpoint: ${preview.normalizedUrl}"
+                                } else {
+                                    "自动适配地址：${preview.normalizedUrl}"
+                                },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                is SearchEndpointPreview.Invalid -> {
+                    Text(
+                        text = preview.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        if (multiKeyCount != null && multiKeyCount > 0) {
+            Text(
+                text =
+                    if (english) {
+                        "$multiKeyCount unique key(s) detected · automatic round-robin rotation"
+                    } else {
+                        "已识别 $multiKeyCount 个去重密钥 · 请求自动轮询"
+                    },
+                style = MaterialTheme.typography.labelSmall,
+                color = categoryColors.icon,
+            )
+        }
     }
 }
 

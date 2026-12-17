@@ -108,15 +108,58 @@ class DeepSeekWebSearchPolicyTest {
     }
 
     @Test
+    fun `endpoint normalization auto-adapts official and third-party suffixes`() {
+        assertEquals(
+            DeepSeekWebSearchContract.ENDPOINT,
+            DeepSeekWebSearchPolicy.normalizeEndpoint(""),
+        )
+        listOf(
+            "https://sekirocloud.shop",
+            "https://sekirocloud.shop/",
+            "https://sekirocloud.shop///",
+            "https://sekirocloud.shop/v1",
+            "https://sekirocloud.shop/v1/",
+            "https://sekirocloud.shop/v1/response",
+            "https://sekirocloud.shop/v1/responses",
+            "https://sekirocloud.shop/v1/chat/completions",
+            "https://sekirocloud.shop/response",
+            "https://sekirocloud.shop/responses",
+            "https://sekirocloud.shop/v1/tools/search",
+            "https://sekirocloud.shop/v1/tools/search/",
+        ).forEach { raw ->
+            assertEquals(
+                "Failed normalizing $raw",
+                "https://sekirocloud.shop/v1/tools/search",
+                DeepSeekWebSearchPolicy.normalizeEndpoint(raw),
+            )
+        }
+        assertEquals(
+            "https://relay.example/deepseek/v1/tools/search",
+            DeepSeekWebSearchPolicy.normalizeEndpoint("https://relay.example/deepseek"),
+        )
+        assertEquals(
+            "https://relay.example/tools/search",
+            DeepSeekWebSearchPolicy.normalizeEndpoint("https://relay.example/tools/search"),
+        )
+        assertEquals(
+            DeepSeekWebSearchErrorCode.ENDPOINT_NOT_HTTPS,
+            failureOf { DeepSeekWebSearchPolicy.normalizeEndpoint("http://sekirocloud.shop") }.code,
+        )
+        assertEquals(
+            DeepSeekWebSearchErrorCode.ENDPOINT_INVALID,
+            failureOf { DeepSeekWebSearchPolicy.normalizeEndpoint("https://user@sekirocloud.shop") }.code,
+        )
+    }
+
+    @Test
     fun `query and original question are bounded by Unicode code points`() {
         assertEquals("天气", DeepSeekWebSearchPolicy.normalizeQuery("  天气  "))
-        val maxChinese = "搜".repeat(128)
+        val maxChinese = "搜".repeat(DeepSeekWebSearchContract.MAX_QUERY_CODE_POINTS)
         assertEquals(maxChinese, DeepSeekWebSearchPolicy.normalizeQuery(maxChinese))
-        val maxEmoji = "😀".repeat(128)
-        assertEquals(maxEmoji, DeepSeekWebSearchPolicy.normalizeQuery(maxEmoji))
-        assertEquals(128, maxEmoji.length / 2)
+        val longQuery = "😀".repeat(256)
+        assertEquals(longQuery, DeepSeekWebSearchPolicy.normalizeQuery(longQuery))
 
-        val tooLong = failureOf { DeepSeekWebSearchPolicy.normalizeQuery("搜".repeat(129)) }
+        val tooLong = failureOf { DeepSeekWebSearchPolicy.normalizeQuery("搜".repeat(DeepSeekWebSearchContract.MAX_QUERY_CODE_POINTS + 1)) }
         assertEquals(DeepSeekWebSearchErrorCode.INVALID_ARGUMENT, tooLong.code)
         assertEquals("query", tooLong.field)
         assertEquals(DeepSeekWebSearchArgumentReason.TOO_LARGE, tooLong.reason)

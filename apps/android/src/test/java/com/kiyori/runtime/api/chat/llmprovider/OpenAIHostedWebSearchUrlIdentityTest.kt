@@ -126,23 +126,31 @@ class OpenAIHostedWebSearchUrlIdentityTest {
     }
 
     @Test
-    fun relayDomainFiltersAreRejectedBeforeSubmission() {
-        val error =
-            assertThrows(OpenAIHostedWebSearchException::class.java) {
-                OpenAIHostedWebSearchDomainPolicy.requireRequestSupported(
-                    providerContract =
-                        OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT,
-                    request =
-                        OpenAIHostedWebSearchTestFixtures.effectiveRequest(
-                            blockedDomains = listOf("blocked.example")
-                        ),
-                )
-            }
-
-        assertEquals(
-            OpenAIHostedWebSearchErrorCode.DOMAIN_FILTER_UNSUPPORTED_FOR_RELAY,
-            error.code,
+    fun relayDomainFiltersAreAllowedAndAuditedPostResponse() {
+        val request =
+            OpenAIHostedWebSearchTestFixtures.effectiveRequest(
+                allowedDomains = listOf("arxiv.org"),
+                blockedDomains = listOf("blocked.example"),
+            )
+        OpenAIHostedWebSearchDomainPolicy.requireRequestSupported(
+            providerContract =
+                OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT,
+            request = request,
         )
-        assertEquals("not_sent", error.submissionState)
+        assertEquals(
+            OpenAIHostedWebSearchDomainPolicyState.REPORTED_ACTIONS_COMPLIANT,
+            OpenAIHostedWebSearchDomainPolicy.auditReportedBehavior(
+                providerContract =
+                    OpenAIHostedWebSearchProviderContract.RESPONSES_RELAY_STRICT,
+                request = request,
+                reportedUrls =
+                    listOf(
+                        OpenAIHostedWebSearchUrlIdentity.parse(
+                            "https://arxiv.org/abs/2611.38688"
+                        )
+                    ),
+                actionQueries = listOf("site:arxiv.org StreamDLM"),
+            ),
+        )
     }
 }

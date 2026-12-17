@@ -120,7 +120,7 @@ class OpenAIHostedWebSearchPolicyTest {
     }
 
     @Test
-    fun relayBindingRejectsConfiguredDomainFilters() {
+    fun relayBindingAllowsConfiguredDomainFilters() {
         listOf(
             OpenAIHostedWebSearchTestFixtures.binding(
                 providerContract =
@@ -135,19 +135,11 @@ class OpenAIHostedWebSearchPolicyTest {
                 blockedDomains = listOf("blocked.example"),
             ),
         ).forEach { binding ->
-            val error =
-                assertThrows(OpenAIHostedWebSearchException::class.java) {
-                    OpenAIHostedWebSearchPolicy.validateBinding(
-                        binding = binding,
-                        compatibilityRecord = null,
-                        requireRelayProbe = false,
-                    )
-                }
-            assertEquals(
-                OpenAIHostedWebSearchErrorCode.DOMAIN_FILTER_UNSUPPORTED_FOR_RELAY,
-                error.code,
+            OpenAIHostedWebSearchPolicy.validateBinding(
+                binding = binding,
+                compatibilityRecord = null,
+                requireRelayProbe = false,
             )
-            assertEquals("not_sent", error.submissionState)
         }
     }
 

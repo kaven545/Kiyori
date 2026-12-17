@@ -26,6 +26,18 @@ METADATA
                 {
                     "name": "max_results",
                     "description": { "zh": "返回结果上限：1–50 的整数（默认 10）。", "en": "Maximum results: an integer from 1 to 50 (default: 10)." },
+                    "type": "number",
+                    "required": false
+                },
+                {
+                    "name": "region",
+                    "description": { "zh": "可选地区代码（kl 参数），如 wt-wt（全球，默认）、cn-zh、us-en。", "en": "Optional region code (kl parameter), e.g. wt-wt (global, default), cn-zh, or us-en." },
+                    "type": "string",
+                    "required": false
+                },
+                {
+                    "name": "time_range",
+                    "description": { "zh": "可选时效过滤（df 参数）：d(一天内)、w(一周内)、m(一月内)、y(一年内)。", "en": "Optional recency filter (df parameter): d (day), w (week), m (month), or y (year)." },
                     "type": "string",
                     "required": false
                 }
@@ -46,8 +58,15 @@ METADATA
     ]
 }*/
 const duckduckgo = (function () {
-    const client = OkHttp.newClient();
+    const client = OkHttp.newBuilder()
+        .connectTimeout(15000)
+        .readTimeout(30000)
+        .writeTimeout(30000)
+        .followRedirects(true)
+        .retryOnConnectionFailure(false)
+        .build();
     const BASE_URL = "https://html.duckduckgo.com/html/";
+    const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     /**
      * A simple rate limiter to avoid sending too many requests.
      */
@@ -58,7 +77,6 @@ const duckduckgo = (function () {
         }
         async acquire() {
             const now = Date.now();
-            // Remove requests older than 1 minute (60000 ms)
             this.requests = this.requests.filter(reqTime => now - reqTime < 60000);
             if (this.requests.length >= this.requestsPerMinute) {
                 const timeSinceFirstRequest = now - this.requests[0];
@@ -72,71 +90,110 @@ const duckduckgo = (function () {
     }
     const searchRateLimiter = new RateLimiter(30);
     const fetchRateLimiter = new RateLimiter(20);
-    /**
-     * Decodes basic HTML entities.
-     * @param text The text to decode.
-     * @returns Decoded text.
-     */
     function decodeHtmlEntities(text) {
-        return text.replace(/&amp;/g, '&')
+        return text
+            .replace(/&amp;/g, '&')
             .replace(/&lt;/g, '<')
             .replace(/&gt;/g, '>')
             .replace(/&quot;/g, '"')
-            .replace(/&#39;/g, "'");
+            .replace(/&apos;|&#39;|&#x27;/gi, "'")
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/&mdash;/gi, '—')
+            .replace(/&ndash;/gi, '–')
+            .replace(/&#(\d+);/g, (_match, dec) => {
+            const code = parseInt(dec, 10);
+            return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+        })
+            .replace(/&#x([0-9a-f]+);/gi, (_match, hex) => {
+            const code = parseInt(hex, 16);
+            return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+        });
+    }
+    function unwrapDuckDuckGoRedirect(rawHref) {
+        const href = decodeHtmlEntities(rawHref.trim());
+        const uddgMatch = href.match(/[?&]uddg=([^&]+)/i);
+        if (uddgMatch && uddgMatch[1]) {
+            try {
+                return decodeURIComponent(uddgMatch[1]);
+            }
+            catch (_error) {
+                console.error('DuckDuckGo: 结果跳转 URL 解码失败，保留原链接');
+            }
+        }
+        if (href.startsWith('//')) {
+            return `https:${href}`;
+        }
+        return href;
+    }
+    function isBotChallenge(statusCode, html) {
+        if (statusCode === 202 || statusCode === 429)
+            return true;
+        return /anomaly-modal|bots use duckduckgo|select all squares|challenge-form/i.test(html);
     }
     /**
      * Search DuckDuckGo and return formatted results.
-     * @param params Search parameters including query and max_results.
-     * @returns A formatted string of search results.
      */
     async function search(params) {
-        const { query } = params;
+        const query = typeof params?.query === 'string' ? params.query.trim() : '';
+        if (!query) {
+            throw new Error("查询不能为空");
+        }
         let max_results = 10;
-        if (params.max_results !== undefined) {
+        if (params.max_results !== undefined && params.max_results !== null && `${params.max_results}`.trim() !== '') {
             max_results = Number(params.max_results);
             if (!Number.isInteger(max_results) || max_results < 1 || max_results > 50) {
                 throw new Error('max_results 必须为 1–50 的整数');
             }
         }
-        if (typeof query !== 'string' || !query.trim()) {
-            throw new Error("查询不能为空");
+        const region = typeof params.region === 'string' ? params.region.trim() : '';
+        const rawTimeRange = typeof params.time_range === 'string' ? params.time_range.trim().toLowerCase() : '';
+        let df = '';
+        if (rawTimeRange) {
+            if (rawTimeRange === 'd' || rawTimeRange === 'w' || rawTimeRange === 'm' || rawTimeRange === 'y') {
+                df = rawTimeRange;
+            }
+            else {
+                throw new Error('time_range 仅支持 d、w、m 或 y');
+            }
         }
         await searchRateLimiter.acquire();
         console.log('DuckDuckGo: 开始搜索');
+        const formBody = { q: query, b: '', kl: region };
+        if (df) {
+            formBody.df = df;
+        }
         const request = client.newRequest()
             .url(BASE_URL)
             .method('POST')
-            .body({ q: query, b: '', kl: '' }, 'form')
+            .body(formBody, 'form')
             .headers({
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+            "User-Agent": USER_AGENT,
+            "Accept-Language": "en-US,en;q=0.9,zh-CN;q=0.8"
         });
         const response = await request.build().execute();
         if (!response.isSuccessful()) {
             throw new Error(`HTTP 错误! 状态码: ${response.statusCode}`);
         }
         const html = response.content;
+        if (isBotChallenge(response.statusCode, html)) {
+            throw new Error('DuckDuckGo 触发了反机器人校验（anomaly/CAPTCHA），请稍后重试或改用 API 搜索工具。');
+        }
         const results = [];
-        const resultRegex = /<h2 class="result__title">[\s\S]*?<a.*?href="([^"]+)".*?>([\s\S]+?)<\/a>[\s\S]*?<\/h2>[\s\S]*?<a class="result__snippet".*?>([\s\S]+?)<\/a>/g;
+        const resultRegex = /<h2[^>]*class="[^"]*result__title[^"]*"[^>]*>[\s\S]*?<a[^>]*href="([^"]+)"[^>]*>([\s\S]+?)<\/a>[\s\S]*?<\/h2>[\s\S]*?<(?:a|div|span)[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]+?)<\/(?:a|div|span)>/gi;
         let match;
-        // exec 在遍历结束时返回 null；结果不足上限时也必须正常完成。
         while ((match = resultRegex.exec(html)) !== null) {
             if (results.length >= max_results) {
                 break;
             }
-            let link = match[1];
-            if (link.includes('y.js')) {
+            const rawLink = match[1];
+            if (rawLink.includes('y.js') || rawLink.includes('ad_domain=')) {
                 continue; // Skip ads
             }
-            if (link.startsWith('//duckduckgo.com/l/?uddg=')) {
-                try {
-                    link = decodeURIComponent(link.split('uddg=')[1].split('&')[0]);
-                }
-                catch (e) {
-                    console.error('DuckDuckGo: 结果跳转 URL 解码失败，保留原链接');
-                }
-            }
-            const title = decodeHtmlEntities(match[2].replace(/<[^>]*>/g, '').trim());
-            const snippet = decodeHtmlEntities(match[3].replace(/<[^>]*>/g, '').trim());
+            const link = unwrapDuckDuckGoRedirect(rawLink);
+            const title = decodeHtmlEntities(match[2].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
+            const snippet = decodeHtmlEntities(match[3].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
+            if (!title && !snippet)
+                continue;
             results.push({ title, link, snippet, position: results.length + 1 });
         }
         console.log(`成功找到 ${results.length} 个结果`);
@@ -144,49 +201,43 @@ const duckduckgo = (function () {
     }
     /**
      * Fetch and parse content from a webpage URL.
-     * @param params Parameters including the URL to fetch.
-     * @returns The cleaned text content of the webpage.
      */
     async function fetch_content(params) {
-        const { url } = params;
+        const url = typeof params?.url === 'string' ? params.url.trim() : '';
         if (!url) {
             throw new Error("URL不能为空");
         }
+        if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url)) {
+            throw new Error("仅支持有效的 http:// 或 https:// 网页 URL");
+        }
         await fetchRateLimiter.acquire();
         console.log('DuckDuckGo: 开始抓取正文');
-        try {
-            const request = client.newRequest()
-                .url(url)
-                .method('GET')
-                .headers({ "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" });
-            const response = await request.build().execute();
-            if (!response.isSuccessful()) {
-                throw new Error(`无法访问网页 (${response.statusCode})`);
-            }
-            let text = response.content;
-            text = text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '');
-            text = text.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
-            text = text.replace(/<nav[^>]*>[\s\S]*?<\/nav>/gi, '');
-            text = text.replace(/<header[^>]*>[\s\S]*?<\/header>/gi, '');
-            text = text.replace(/<footer[^>]*>[\s\S]*?<\/footer>/gi, '');
-            text = text.replace(/<[^>]+>/g, ' ');
-            text = text.replace(/\s+/g, ' ').trim();
-            if (text.length > 8000) {
-                text = text.substring(0, 8000) + "... [内容被截断]";
-            }
-            console.log(`成功抓取并解析内容 (${text.length} 字符)`);
-            return text;
+        const request = client.newRequest()
+            .url(url)
+            .method('GET')
+            .headers({ "User-Agent": USER_AGENT });
+        const response = await request.build().execute();
+        if (!response.isSuccessful()) {
+            throw new Error(`无法访问网页 (${response.statusCode})`);
         }
-        catch (error) {
-            // 错误交给唯一的完成包装器，不能把失败正文当作成功结果。
-            throw error;
+        let text = response.content;
+        text = text.replace(/<!--[\s\S]*?-->/g, ' ');
+        text = text.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ' ');
+        text = text.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' ');
+        text = text.replace(/<noscript[^>]*>[\s\S]*?<\/noscript>/gi, ' ');
+        text = text.replace(/<svg[^>]*>[\s\S]*?<\/svg>/gi, ' ');
+        text = text.replace(/<iframe[^>]*>[\s\S]*?<\/iframe>/gi, ' ');
+        text = text.replace(/<nav[^>]*>[\s\S]*?<\/nav>/gi, ' ');
+        text = text.replace(/<header[^>]*>[\s\S]*?<\/header>/gi, ' ');
+        text = text.replace(/<footer[^>]*>[\s\S]*?<\/footer>/gi, ' ');
+        text = text.replace(/<[^>]+>/g, ' ');
+        text = decodeHtmlEntities(text).replace(/\s+/g, ' ').trim();
+        if (text.length > 8000) {
+            text = text.substring(0, 8000) + "... [内容被截断]";
         }
+        console.log(`成功抓取并解析内容 (${text.length} 字符)`);
+        return text;
     }
-    /**
-     * Formats search results into a readable string for LLMs.
-     * @param results The list of search results.
-     * @returns A formatted string.
-     */
     function format_results_for_llm(results) {
         if (!results || results.length === 0) {
             return "没有为您的搜索查询找到结果。这可能是由于DuckDuckGo的机器人检测或查询没有匹配项。请尝试重新措辞您的搜索或在几分钟后重试。";
@@ -194,19 +245,17 @@ const duckduckgo = (function () {
         const output = results.map(r => `${r.position}. ${r.title}\n   URL: ${r.link}\n   摘要: ${r.snippet}`);
         return `找到 ${results.length} 个搜索结果:\n\n${output.join('\n\n')}`;
     }
-    /**
-     * Wraps function calls for standardized success/error handling.
-     */
     async function duckduckgo_wrap(func, params, successMessage, failMessage) {
+        const startedAt = Date.now();
         try {
             console.log(`开始执行函数: ${func.name || '匿名函数'}`);
             const result = await func(params);
-            complete({ success: true, message: successMessage, data: result });
+            complete({ success: true, provider: 'duckduckgo', durationMs: Date.now() - startedAt, message: successMessage, data: result });
         }
         catch (error) {
             console.error(`DuckDuckGo: ${func.name} 执行失败`);
-            const detail = typeof error?.message === 'string' ? error.message : '宿主未提供错误说明';
-            complete({ success: false, message: `${failMessage}: ${detail}` });
+            const detail = error instanceof Error ? error.message : '宿主未提供错误说明';
+            complete({ success: false, provider: 'duckduckgo', durationMs: Date.now() - startedAt, message: `${failMessage}: ${detail}` });
         }
     }
     return {

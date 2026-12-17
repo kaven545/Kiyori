@@ -30,7 +30,7 @@ internal data class DeepSeekWebSearchExecution(
 
 internal class DeepSeekWebSearchGateway(
     private val baseHttpClient: OkHttpClient = SharedHttpClient.instance,
-    private val endpoint: String = DeepSeekWebSearchContract.ENDPOINT,
+    private val endpoint: String? = null,
     private val retrySleeper: suspend (Long) -> Unit = { waitMs -> delay(waitMs) },
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val nanoTime: () -> Long = System::nanoTime,
@@ -238,9 +238,10 @@ internal class DeepSeekWebSearchGateway(
         requestId: String,
         lifecycle: DeepSeekWebSearchRequestLifecycle,
     ): AttemptOutcome {
+        val resolvedEndpoint = endpoint ?: binding.endpoint
         val request =
             Request.Builder()
-                .url(endpoint)
+                .url(resolvedEndpoint)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer ${binding.apiKey}")
@@ -314,6 +315,13 @@ internal class DeepSeekWebSearchGateway(
                                             response = closedResponse,
                                             requestId = lifecycle.requestId,
                                         )
+                                    val trimmedBody = responseText.trimStart()
+                                    if (trimmedBody.startsWith("<", ignoreCase = true)) {
+                                        throw DeepSeekWebSearchResponseParser.schemaFailure(
+                                            "response",
+                                            "DeepSeek Search endpoint returned HTML instead of JSON; verify that the relay supports /v1/tools/search.",
+                                        )
+                                    }
                                     val json = JSONObject(responseText)
                                     continuation.resume(
                                         AttemptOutcome.Success(

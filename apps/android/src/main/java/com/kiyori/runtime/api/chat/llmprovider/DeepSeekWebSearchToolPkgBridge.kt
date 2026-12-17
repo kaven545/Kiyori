@@ -23,6 +23,7 @@ internal object ToolPkgDeepSeekWebSearchBridgePolicy {
             "count",
             "need_content",
             "ori_question",
+            "localization",
         )
 
     fun ownsBridge(boundToolPkgContainerName: String?): Boolean =
@@ -159,12 +160,26 @@ internal object ToolPkgDeepSeekWebSearchBridgePolicy {
                         )
                 DeepSeekWebSearchPolicy.normalizeOriQuestion(rawQuestion)
             }
+        val localization =
+            if (!requestObject.has("localization") || requestObject.isNull("localization")) {
+                null
+            } else {
+                val rawLocalization =
+                    requestObject.opt("localization") as? String
+                        ?: throw deepSeekWebSearchInvalidArgument(
+                            field = "localization",
+                            reason = DeepSeekWebSearchArgumentReason.INVALID_TYPE,
+                            message = "DeepSeek Search request localization must be a string.",
+                        )
+                DeepSeekWebSearchPolicy.normalizeLocalization(rawLocalization)
+            }
         return DeepSeekWebSearchRequest(
             requestId = requestId,
             query = query,
             count = count,
             needContent = needContent,
             oriQuestion = oriQuestion,
+            localization = localization,
         )
     }
 
@@ -529,7 +544,12 @@ internal class ToolPkgDeepSeekWebSearchBridge(
             .put("toolpkg_id", DeepSeekWebSearchContract.TOOLPKG_ID)
             .put("tool_name", DeepSeekWebSearchContract.TOOL_NAME)
             .put("local_valid", inspection.localValid)
-            .put("endpoint_host", runCatching { URI(DeepSeekWebSearchContract.ENDPOINT).host }.getOrNull() ?: JSONObject.NULL)
+            .put(
+                "endpoint_host",
+                inspection.endpointHost
+                    ?: runCatching { URI(DeepSeekWebSearchContract.ENDPOINT).host }.getOrNull()
+                    ?: JSONObject.NULL,
+            )
             .put("default_count", inspection.defaultCount ?: JSONObject.NULL)
             .put("need_content", inspection.needContent ?: JSONObject.NULL)
             .put("timeout_seconds", inspection.timeoutSeconds ?: JSONObject.NULL)

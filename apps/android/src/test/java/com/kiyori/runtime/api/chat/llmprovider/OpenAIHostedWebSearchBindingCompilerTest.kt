@@ -71,27 +71,47 @@ class OpenAIHostedWebSearchBindingCompilerTest {
 
     @Test
     fun relayEndpointAcceptsRootAndV1BaseForms() {
-        val rootBinding =
-            OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
-                baseEnvironment(
-                    OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
-                        "https://speed.ai-pixel.online/",
-                    OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
-                    OpenAIHostedWebSearchContract.ENV_MODEL to "gpt-5.6-terra",
-                )
+        val variants =
+            listOf(
+                "https://speed.ai-pixel.online",
+                "https://speed.ai-pixel.online/",
+                "https://speed.ai-pixel.online///",
+                "https://speed.ai-pixel.online/v1",
+                "https://speed.ai-pixel.online/v1/",
+                "https://speed.ai-pixel.online/v1/response",
+                "https://speed.ai-pixel.online/v1/response/",
+                "https://speed.ai-pixel.online/v1/responses",
+                "https://speed.ai-pixel.online/v1/responses/",
+                "https://speed.ai-pixel.online/response",
+                "https://speed.ai-pixel.online/responses",
             )
-        val v1Binding =
-            OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
-                baseEnvironment(
-                    OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to
-                        "https://speed.ai-pixel.online/v1/",
-                    OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
-                    OpenAIHostedWebSearchContract.ENV_MODEL to "gpt-5.6-terra",
+        variants.forEach { rawEndpoint ->
+            val binding =
+                OpenAIHostedWebSearchBindingCompiler.compilePackageEnvironment(
+                    baseEnvironment(
+                        OpenAIHostedWebSearchContract.ENV_RESPONSES_ENDPOINT to rawEndpoint,
+                        OpenAIHostedWebSearchContract.ENV_API_KEY to "relay-key",
+                        OpenAIHostedWebSearchContract.ENV_MODEL to "gpt-6.3-astra",
+                    )
                 )
+            assertEquals(
+                "Failed normalizing $rawEndpoint",
+                "https://speed.ai-pixel.online/v1/responses",
+                binding.endpoint,
             )
-
-        assertEquals("https://speed.ai-pixel.online/v1/responses", rootBinding.endpoint)
-        assertEquals(rootBinding.endpoint, v1Binding.endpoint)
+        }
+        assertEquals(
+            "https://speed.ai-pixel.online/openai/v1/responses",
+            OpenAIHostedWebSearchPolicy.normalizeResponsesEndpoint(
+                "https://speed.ai-pixel.online/openai"
+            ),
+        )
+        assertEquals(
+            "https://speed.ai-pixel.online/custom/responses",
+            OpenAIHostedWebSearchPolicy.normalizeResponsesEndpoint(
+                "https://speed.ai-pixel.online/custom/response/"
+            ),
+        )
     }
 
     @Test
