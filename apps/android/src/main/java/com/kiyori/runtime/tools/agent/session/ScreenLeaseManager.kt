@@ -42,6 +42,17 @@ object ScreenLeaseManager {
         null
     }
 
+    // Observe also writes the session node cache. Reserve the same alias as a full run
+    // before it can begin its control handover, plus the concrete display atomically.
+    fun acquireHostedStep(agentId: String, target: ScreenTarget.Hosted, holder: LeaseHolder): LeaseHolder? =
+        synchronized(lock) {
+            val alias = "hosted:$agentId"
+            val conflict = aliasHolders[alias] ?: physicalHolders[physicalKeyOf(target)]
+            if (conflict != null) return@synchronized conflict
+            acquireAlias(alias, holder)
+            bindPhysicalTarget(target, holder)
+        }
+
     fun acquirePairOrdered(
         firstTarget: ScreenTarget,
         secondTarget: ScreenTarget,
@@ -70,7 +81,7 @@ object ScreenLeaseManager {
         aliasHolders[aliasKey]
     }
 
-    fun releaseAll(runId: String) = synchronized(lock) {
+    fun releaseAll(runId: String): Unit = synchronized(lock) {
         val owned = keysByRunId.remove(runId) ?: return
         for (entry in owned) {
             when {

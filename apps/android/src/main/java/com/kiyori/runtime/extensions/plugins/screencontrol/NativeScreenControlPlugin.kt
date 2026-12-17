@@ -213,6 +213,7 @@ object NativeScreenControlPlugin : NativeCapabilityPlugin {
             - Whenever the user asks to open or operate an app in a "small window / floating window / background", they mean Kiyori's Small Window Takeover (`screen_control_run` with `mode="small_window"`). NEVER use shell `am start --windowingMode` to guess OEM freeform windows, and do NOT manually query packages with `pm list` first.
             - Delegate an entire multi-step in-app task in ONE `screen_control_run` call: pass localized app names directly to `target_app` (e.g., Calculator, Notes, Settings) and put the complete in-app goal and exact menu path labels into `intent`.
             - If the user ONLY asks to open, view, dock, move-to-main, or close a small window without multi-step automation, call `screen_control_window`.
+            - Preserve exact key sequences, including operators and equals. When a run stops for input, safety, unknown outcome or step limit, do not bypass the stop with individual actions. Report the last verified state and ask for a takeover where required.
             - Never repeat or retry blindly after user cancellation; report verified facts returned by `screen_control_run` directly.
             """.trimIndent()
         } else {
@@ -222,6 +223,7 @@ object NativeScreenControlPlugin : NativeCapabilityPlugin {
             - 凡是用户说「在小窗 / 独立小窗 / 浮窗 / 后台打开某某应用并操作」，一律指 Kiyori 的「小窗接管」，直接一次性调用 `screen_control_run(mode="small_window", target_app="应用名", intent="完整应用内目标")`。**严禁调用 `super_admin:shell` 执行 `am start --windowingMode` 猜厂商系统小窗，也不要先手动查包名或先截主屏**——`target_app` 原生支持中文应用名（如 `计算器`、`笔记`、`时钟`、`设置`）。
             - 跨页面多步骤应用操作必须**一次性**交给 `screen_control_run`，`intent` 只写应用内完整目标并原样保留用户提到的菜单与选项名称，由后台视觉/语义执行引擎自动完成并独立核验，切勿拆成零碎单步调用。
             - 若用户明确只需“在小窗打开某应用让我自己用”或管理已开小窗（列出/显示/收起/移回主屏/关闭），直接调用 `screen_control_window`。
+            - 逐键输入时原样保留按键顺序、运算符和等号。若执行器因输入受阻、安全限制、结果未知或步数耗尽停止，不要再拆成单步操作绕过停止。说明已核验的进度，必要时请用户接管。
             - 仅在需要看一眼屏幕状态时调用 `screen_control_observe`；用户取消任务后严禁擅自重试。
             """.trimIndent()
         }

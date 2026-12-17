@@ -483,7 +483,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
     open suspend fun runUiSubAgent(tool: AITool, onStep: ((com.kiyori.runtime.tools.agent.StepResult) -> Unit)? = null): ToolResult {
         val intent = tool.parameters.find { it.name == "intent" }?.value
         val maxSteps = try {
-            parsePhoneAgentMaxSteps(tool.parameters.find { it.name == "max_steps" }?.value)
+            parsePhoneAgentMaxSteps(tool.parameters.find { it.name == "max_steps" }?.value, intent.orEmpty())
         } catch (invalid: IllegalArgumentException) {
             return ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = invalid.message)
         }
@@ -658,6 +658,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 success -> null
                 outcome == OutcomeState.CANCELLED -> "任务已由你停止，可根据需要重新发起。"
                 agent.lastReasonCode == "SESSION_LOST" -> "虚拟屏连接已断开，请检查 Shizuku/Root 服务后重试。"
+                agent.lastReasonCode in setOf("IME_OCCLUDED", "IME_POLICY_UNAVAILABLE", "NO_EDITABLE_NODE") ->
+                    "请接管小窗检查输入区域，禁止盲点键盘或重放输入。"
+                agent.lastReasonCode == "KEYPAD_SEQUENCE_MISMATCH" -> "请先核对当前算式，禁止自动清空或重放。"
                 agent.lastReasonCode?.startsWith("SENSITIVE_") == true || agent.lastReasonCode == "TAKE_OVER_REQUESTED" ->
                     "请在设备上完成敏感确认或登录操作后继续。"
                 else -> "可查看执行步骤详情，或调整指令后再试。"
@@ -681,6 +684,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 cleanup = agent.lastCleanupState.wireValue,
                 targetApp = resolvedTargetLabel,
                 stepsExecuted = agent.executedActionCount,
+                roundsUsed = agent.stepCount,
                 maxSteps = agentConfig.maxSteps,
             )
 
@@ -705,6 +709,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 put("effect", v2Summary.effect)
                 put("cleanup", v2Summary.cleanup)
                 put("stepsExecuted", v2Summary.stepsExecuted.toString())
+                put("roundsUsed", v2Summary.roundsUsed.toString())
                 put("maxSteps", v2Summary.maxSteps.toString())
                 put("conclusion", safeConclusion)
                 put("intent", safeIntent)

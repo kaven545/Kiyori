@@ -37,9 +37,9 @@ public final class WindowManager {
         return setDisplayImePolicyMethod;
     }
 
-    public void setDisplayImePolicy(int displayId, int displayImePolicy) {
-        if (displayId < 0) {
-            return;
+    public boolean setDisplayImePolicy(int displayId, int displayImePolicy) {
+        if (displayId <= 0) {
+            return false;
         }
         try {
             Method method = getSetDisplayImePolicyMethod();
@@ -50,11 +50,14 @@ public final class WindowManager {
                 method.invoke(manager, displayId, shouldShowIme);
             } else {
                 Log.w(TAG, "DISPLAY_IME_POLICY_HIDE is not supported before Android 12");
+                return false;
             }
+            return true;
         } catch (NoSuchMethodException e) {
             Log.e(TAG, "setDisplayImePolicy method not found", e);
         } catch (Exception e) {
             Log.e(TAG, "setDisplayImePolicy failed", e);
         }
+        return false;
     }
 }

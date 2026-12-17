@@ -15,6 +15,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import com.ai.assistance.shower.wrappers.ActivityManager;
 import com.ai.assistance.shower.wrappers.ServiceManager;
+import com.ai.assistance.shower.wrappers.WindowManager;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -62,6 +63,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
         final long serverEpoch;
         final DisplayOutputPipeline pipeline;
         final InputController inputController;
+        final AutomationImePolicy imePolicy;
         final AtomicLong controlEpoch = new AtomicLong(1L);
         final AtomicLong windowRevision = new AtomicLong(1L);
         final AtomicBoolean inFlightAction = new AtomicBoolean(false);
@@ -92,6 +94,8 @@ final class SessionManager extends IShowerSessionV2.Stub {
             this.serverEpoch = serverEpoch;
             this.pipeline = pipeline;
             this.inputController = inputController;
+            imePolicy = new AutomationImePolicy(hidden -> ServiceManager.getWindowManager().setDisplayImePolicy(
+                    pipeline.displayId, hidden ? WindowManager.DISPLAY_IME_POLICY_HIDE : WindowManager.DISPLAY_IME_POLICY_LOCAL));
         }
     }
 
@@ -185,7 +189,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
             mask |= CAP_SEMANTIC_TREE | CAP_NODE_ACTIONS | CAP_NODE_SET_TEXT;
         }
         if (Build.VERSION.SDK_INT >= 31) {
-            mask |= CAP_ZERO_JITTER_CAPTURE | CAP_NATIVE_SURFACE_MIRROR;
+            mask |= CAP_ZERO_JITTER_CAPTURE | CAP_NATIVE_SURFACE_MIRROR | CAP_AUTOMATION_IME;
         }
         if (Build.VERSION.SDK_INT >= 33) {
             mask |= CAP_PER_DISPLAY_WAKELOCK;
@@ -753,10 +757,17 @@ final class SessionManager extends IShowerSessionV2.Stub {
                         );
                     }
                 }
-                if (isRawOrNav && semanticEngine.isAvailable()
-                        && (!expectedPackage.isEmpty() || expectedWindowId > 0 || !expectedPageKey.isEmpty() || !expectedHitSignature.isEmpty())) {
+                if ((isRawOrNav || "Type".equals(actionType) || "SetNodeText".equals(actionType)) && semanticEngine.isAvailable()
+                        && (isPointTargetAction || !expectedPackage.isEmpty() || expectedWindowId > 0 || !expectedPageKey.isEmpty() || !expectedHitSignature.isEmpty())) {
                     DisplaySemanticEngine.LivePageIdentity live =
                             semanticEngine.peekLivePageIdentity(session.pipeline.displayId, probeX, probeY);
+                    if (live.imeHit) {
+                        return buildStructuredReceipt(
+                                session.sessionHandle, session.pipeline.displayId, ticketEpoch,
+                                requestId, "REJECTED_BEFORE_SEND", "IME_OCCLUDED",
+                                "目标位置被软键盘遮挡，未点击。请检查输入框或接管。", true, "coordinate", 0, "IME_HIT",
+                                now, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, expectedPageKey);
+                    }
                     PageDispatchIdentity.PreDispatchDecision decision = PageDispatchIdentity.evaluatePreDispatch(
                             expectedPackage,
                             expectedWindowId,
@@ -823,6 +834,19 @@ final class SessionManager extends IShowerSessionV2.Stub {
         int logicalH = session.pipeline.getCurrentLogicalHeight();
         session.inputController.setDisplayBounds(logicalW, logicalH);
 
+        // Internal control operation only. Never expose this as a model-generated action.
+        if ("AcquireAutomationIme".equals(actionType) || "ReleaseAutomationIme".equals(actionType)) {
+            boolean ok = Build.VERSION.SDK_INT >= 31 && ("AcquireAutomationIme".equals(actionType)
+                    ? session.imePolicy.acquire(() -> !revokeToken.isRevoked())
+                    : session.imePolicy.restore());
+            return buildStructuredReceipt(
+                    session.sessionHandle, dispId, ticketEpoch, requestId,
+                    ok ? "ACCEPTED" : "REJECTED_BEFORE_SEND", ok ? null : "IME_POLICY_UNAVAILABLE",
+                    ok ? "已更新小窗输入法策略。" : "无法切换小窗输入法策略。",
+                    false, "control", 0, ok ? null : "IME_POLICY",
+                    startUptime, SystemClock.uptimeMillis(), -1f, -1f, -1f, -1f, null, false, false, sourcePageKey);
+        }
+
         if ("ClickNode".equals(actionType)
                 || "LongClickNode".equals(actionType)
                 || "ScrollNode".equals(actionType)
@@ -875,6 +899,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
             DisplaySemanticEngine.NodeActionOutcome outcome = semanticEngine.performTypeOnUniqueEditableNode(
                     session.sessionHandle,
                     dispId,
+                    snapshotId,
                     action.optString("text", ""),
                     action.optString("textMode", "replace")
             );
@@ -1065,6 +1090,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
             long bumped = session.controlEpoch.updateAndGet(cur -> Math.max(cur + 1L, newControlEpoch));
             boolean inFlight = session.inFlightAction.get();
             boolean cancelled = session.inputController.cancelActiveTouch();
+            out.put("imeRestored", session.imePolicy.restore());
             semanticEngine.clearSessionCache(session.sessionHandle);
             out.put("revokedEpoch", bumped);
             out.put("hadInFlightAction", inFlight);

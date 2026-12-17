@@ -85,7 +85,7 @@ internal object ScreenControlToolSchemas {
             ToolParameterSchema(
                 name = "max_steps",
                 type = "integer",
-                description = "最大执行步数，正整数，默认 20",
+                description = "最大执行步数，正整数。默认 20，明确以等号结尾的单个算式另按键数增加，最多增加 40 步。显式指定时严格遵守。",
                 required = false,
             ),
         ),
@@ -100,7 +100,7 @@ internal object ScreenControlToolSchemas {
             ToolParameterSchema("mode", "string", "Control mode: \"small_window\" (default, isolated floating virtual display) or \"main_screen\" (physical display)", required = false),
             ToolParameterSchema("launch_mode", "string", "Launch mode: \"resume\" (default, keep parked page), \"current\" (stay on current screen), or \"fresh\" (restart home)", required = false),
             ToolParameterSchema("agent_id", "string", "Small-window session ID to reuse an existing display; omit for smart reuse", required = false),
-            ToolParameterSchema("max_steps", "integer", "Positive integer max step budget (default 20)", required = false),
+            ToolParameterSchema("max_steps", "integer", "Positive step limit. Default 20 plus up to 40 keys for one explicit expression ending in '='. Explicit limits are absolute.", required = false),
         ),
     )
 

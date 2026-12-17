@@ -361,18 +361,26 @@ internal class PhoneAgentProgressTracker {
 
         fun extractPageTitle(nodes: List<ParsedSummaryNode>, displayHeight: Int): String {
             val headerLimitY = (displayHeight * 0.18f).toInt().coerceAtLeast(120)
-            val topCandidates = nodes.filter { n ->
+            // 优先匹配顶部栏中带真实 text 的非可点击标题（如 action_bar_title / TextView），绝不把仅有 description 的图标按钮（如「历史记录」icon1）误作页面标题
+            val textTitles = nodes.filter { n ->
                 val b = n.bounds
-                val lbl = n.displayLabel
+                val txt = n.text.trim()
                 b != null &&
                     b.top < headerLimitY &&
-                    !lbl.isNullOrBlank() &&
-                    !isNavigationBackLabel(lbl) &&
-                    !isVolatileNumericOrClock(lbl) &&
+                    txt.isNotEmpty() &&
+                    txt != "[password]" &&
+                    !isNavigationBackLabel(txt) &&
+                    !isVolatileNumericOrClock(txt) &&
                     !n.checkable &&
-                    lbl.length in 2..24
-            }.sortedWith(compareBy<ParsedSummaryNode> { it.bounds?.top ?: Int.MAX_VALUE }.thenBy { it.bounds?.left ?: Int.MAX_VALUE })
-            return topCandidates.firstOrNull()?.displayLabel.orEmpty()
+                    !n.editable &&
+                    txt.length in 2..24
+            }.sortedWith(
+                compareBy<ParsedSummaryNode> { !it.resourceId.contains("title", ignoreCase = true) }
+                    .thenBy { it.clickable }
+                    .thenBy { it.bounds?.top ?: Int.MAX_VALUE }
+                    .thenBy { it.bounds?.left ?: Int.MAX_VALUE },
+            )
+            return textTitles.firstOrNull()?.text?.trim().orEmpty()
         }
 
         /**
@@ -446,6 +454,10 @@ internal class PhoneAgentProgressTracker {
             val landmarks = nodes.mapNotNull { n ->
                 val lbl = n.displayLabel
                 val token = when {
+                    // Localized expressions ("86减 2") are mutable even when they contain words.
+                    // Some calculators remove empty formula/result views altogether.
+                    n.resourceId.substringAfterLast('/') in setOf("formula", "expression", "result") -> null
+                    n.editable || n.password -> n.resourceId.ifBlank { n.role }
                     !lbl.isNullOrBlank() && !isVolatileNumericOrClock(lbl) -> lbl.take(32)
                     n.resourceId.isNotBlank() -> n.resourceId.substringAfterLast('/').take(32)
                     else -> null
@@ -535,7 +547,10 @@ internal class PhoneAgentProgressTracker {
                 val prev = beforeMap[key] ?: return@forEachIndexed
                 val labelName = n.resourceId.substringAfterLast('/').ifBlank { n.role.substringAfterLast('.') }
                 if (isSystemClockNode(labelName, n.text)) return@forEachIndexed
-                if (prev.text != n.text) {
+                if (prev.password) return@forEachIndexed
+                if (prev.text != n.text && n.editable && labelName !in setOf("formula", "expression")) {
+                    changes += "$labelName: 已更新输入"
+                } else if (prev.text != n.text) {
                     changes += "$labelName: \"${prev.text.take(24)}\"→\"${n.text.take(24)}\""
                 } else if (prev.description != n.description) {
                     changes += "$labelName(desc): \"${prev.description.take(20)}\"→\"${n.description.take(20)}\""

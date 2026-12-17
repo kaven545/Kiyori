@@ -145,12 +145,18 @@ final class DisplaySemanticEngine {
         final String packageName;
         final String pageKey;
         final String hitSignature;
+        final boolean imeHit;
 
         LivePageIdentity(boolean available, int windowId, String packageName, String pageKey) {
             this(available, windowId, packageName, pageKey, "");
         }
 
         LivePageIdentity(boolean available, int windowId, String packageName, String pageKey, String hitSignature) {
+            this(available, windowId, packageName, pageKey, hitSignature, false);
+        }
+
+        LivePageIdentity(boolean available, int windowId, String packageName, String pageKey, String hitSignature, boolean imeHit) {
+            this.imeHit = imeHit;
             this.available = available;
             this.windowId = windowId;
             this.packageName = packageName != null ? packageName : "";
@@ -467,9 +473,9 @@ final class DisplaySemanticEngine {
                     } catch (Throwable ignored) {
                     }
                 }
-            } else if (SystemClock.uptimeMillis() >= deadline) {
-                break;
             }
+            // A window can survive with a null root throughout an IME transition.
+            if (SystemClock.uptimeMillis() >= deadline) break;
             SystemClock.sleep(TRANSITION_RETRY_INTERVAL_MS);
         }
 
@@ -534,7 +540,12 @@ final class DisplaySemanticEngine {
         if (automation == null) {
             return new LivePageIdentity(false, -1, "", "", "");
         }
-        AccessibilityWindowInfo win = selectTargetWindow(automation, displayId);
+        boolean[] imeHit = new boolean[1];
+        AccessibilityWindowInfo win = selectTargetWindow(automation, displayId, targetX, targetY, imeHit);
+        if (imeHit[0]) {
+            if (win != null) win.recycle();
+            return new LivePageIdentity(false, -1, "", "", "", true);
+        }
         if (win == null) {
             return new LivePageIdentity(false, -1, "", "", "");
         }
@@ -632,6 +643,11 @@ final class DisplaySemanticEngine {
 
     @SuppressWarnings("deprecation")
     private AccessibilityWindowInfo selectTargetWindow(UiAutomation automation, int displayId) {
+        return selectTargetWindow(automation, displayId, -1, -1, null);
+    }
+
+    @SuppressWarnings("deprecation")
+    private AccessibilityWindowInfo selectTargetWindow(UiAutomation automation, int displayId, int x, int y, boolean[] imeHit) {
         SparseArray<List<AccessibilityWindowInfo>> all = automation.getWindowsOnAllDisplays();
         if (all == null) return null;
         AccessibilityWindowInfo best = null;
@@ -642,6 +658,12 @@ final class DisplaySemanticEngine {
             if (list == null) continue;
             for (AccessibilityWindowInfo w : list) {
                 boolean keep = false;
+                if (imeHit != null && x >= 0 && y >= 0 && w.getDisplayId() == displayId
+                        && w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                    Rect keyboard = new Rect();
+                    w.getBoundsInScreen(keyboard);
+                    if (keyboard.contains(x, y)) imeHit[0] = true;
+                }
                 if (w.getDisplayId() == displayId && w.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
                     int score = w.getLayer() * 10
                             + (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? 1000 : 0)
@@ -805,7 +827,7 @@ final class DisplaySemanticEngine {
             Rect liveBounds = new Rect();
             node.getBoundsInScreen(liveBounds);
             String liveFp = computeLiveFingerprint(node, liveBounds);
-            if (!entry.fingerprint.startsWith(liveFp)) {
+            if (!entry.fingerprint.startsWith(liveFp + "|c=")) {
                 return new NodeActionOutcome(false, "NODE_DRIFTED", "目标控件位置或状态已变化，拒绝旧引用操作。", null);
             }
 
@@ -865,7 +887,7 @@ final class DisplaySemanticEngine {
     /**
      * 在当前虚拟屏上寻找唯一的非密码可编辑节点并执行无剪贴板文本写入（用于 Type 动作优先路径）。
      */
-    NodeActionOutcome performTypeOnUniqueEditableNode(String sessionHandle, int expectedDisplayId, String text, String textMode) {
+    NodeActionOutcome performTypeOnUniqueEditableNode(String sessionHandle, int expectedDisplayId, String snapshotId, String text, String textMode) {
         SessionNodeCache cache = sessionCaches.get(sessionHandle);
         if (cache == null) {
             return new NodeActionOutcome(false, "NO_SEMANTIC_CACHE", "未检测到当前语义树，无法安全定位输入框。", null);
@@ -874,11 +896,17 @@ final class DisplaySemanticEngine {
             if (cache.displayId != expectedDisplayId) {
                 return new NodeActionOutcome(false, "DISPLAY_MISMATCH", "语义缓存与目标屏幕不一致。", null);
             }
+            if (snapshotId == null || snapshotId.isEmpty() || !snapshotId.equals(cache.snapshotId)) {
+                return new NodeActionOutcome(false, "SNAPSHOT_STALE", "输入框快照已过期，请重新观察。", null);
+            }
             List<CachedNodeEntry> focusedEditable = new ArrayList<>();
             List<CachedNodeEntry> allEditable = new ArrayList<>();
             for (CachedNodeEntry entry : cache.entries.values()) {
                 AccessibilityNodeInfo n = entry.node;
-                if (!n.refresh()) continue;
+                if (!n.isEditable()) continue;
+                if (!n.refresh() || n.getWindowId() != cache.windowId) {
+                    return new NodeActionOutcome(false, "NODE_GONE", "输入框已变化，请重新观察。", null);
+                }
                 if (!n.isEditable() || !n.isEnabled() || !n.isVisibleToUser()) continue;
                 if (n.isPassword()) {
                     if (n.isFocused()) {
@@ -902,9 +930,12 @@ final class DisplaySemanticEngine {
                 return new NodeActionOutcome(false, "NO_EDITABLE_NODE", "当前页面未找到可编辑输入框。", null);
             }
 
-            boolean ok = performSafeSetText(target.node, text != null ? text : "", textMode);
             Rect bounds = new Rect();
             target.node.getBoundsInScreen(bounds);
+            if (!target.fingerprint.startsWith(computeLiveFingerprint(target.node, bounds) + "|c=")) {
+                return new NodeActionOutcome(false, "NODE_DRIFTED", "输入框状态已变化，请重新观察。", null);
+            }
+            boolean ok = performSafeSetText(target.node, text != null ? text : "", textMode);
             cache.clear();
             return ok
                     ? new NodeActionOutcome(true, null, "已通过无剪贴板语义通道完成文本写入。", bounds)

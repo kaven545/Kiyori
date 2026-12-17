@@ -28,6 +28,7 @@ public interface IShowerSessionV2 extends IInterface {
     long CAP_PER_DISPLAY_WAKELOCK = 1L << 7;
     long CAP_LOCAL_IME = 1L << 8;
     long CAP_MOVE_TASK_VERIFIED = 1L << 9;
+    long CAP_AUTOMATION_IME = 1L << 10;
 
     String openDisplay(int width, int height, int dpi, int bitrateKbps, String ownerKey) throws RemoteException;
 

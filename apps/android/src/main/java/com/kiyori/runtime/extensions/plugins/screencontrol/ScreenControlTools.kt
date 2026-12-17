@@ -15,8 +15,11 @@ import com.kiyori.platform.util.ImageOutputFormat
 import com.kiyori.platform.util.ImagePoolManager
 import com.kiyori.platform.util.ImageRegistrationOptions
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
+import com.kiyori.runtime.tools.agent.PhoneAgentProgressTracker
 import com.kiyori.runtime.tools.agent.ShowerController
+import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
+import com.kiyori.runtime.tools.agent.session.TypedUiAction
 import com.kiyori.runtime.tools.agent.session.ScreenLeaseManager
 import com.kiyori.runtime.tools.agent.session.ScreenTarget
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
@@ -33,6 +36,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 /**
  * AI 控屏原生工具执行器（纯 Kotlin 零 QuickJS 中转，直连 PhoneAgent + VirtualDisplayRegistry）。
@@ -115,7 +119,7 @@ internal object ScreenControlTools {
             ?: return ToolResult(tool.name, false, StringResultData(""), "缺少必填参数 intent（完整应用内任务目标）")
         val targetApp = tool.param("target_app")
         val launchMode = tool.param("launch_mode")
-        val maxSteps = tool.param("max_steps")
+        val maxSteps = tool.rawParam("max_steps")
         val rawMode = tool.rawParam("mode")
         val rawAgentId = tool.rawParam("agent_id")
 
@@ -149,7 +153,7 @@ internal object ScreenControlTools {
         if (!launchMode.isNullOrBlank()) {
             forwardParams += ToolParameter("launch_mode", launchMode)
         }
-        if (!maxSteps.isNullOrBlank()) {
+        if (maxSteps != null) {
             forwardParams += ToolParameter("max_steps", maxSteps)
         }
 
@@ -369,13 +373,28 @@ internal object ScreenControlTools {
             }
             val v2 = ShowerController.getV2Client(win.agentId)
                 ?: return ToolResult(tool.name, false, StringResultData(""), "小窗 #${win.displayId} 当前未连接扩展观察通道")
-            val obs = v2.observe(
-                includeScreenshot = includeScreenshot,
-                includeTree = true,
-                maxImageBytes = 4 * 1024 * 1024,
-                expectedGeometryRevision = 0L,
-                deadlineUptimeMs = SystemClock.uptimeMillis() + 5_000L,
-            ) ?: return ToolResult(tool.name, false, StringResultData(""), "观察小窗 #${win.displayId} 超时或连接中断")
+            if (v2.sessionHandle != win.sessionHandle || v2.displayId != win.displayId) {
+                return ToolResult(tool.name, false, StringResultData(""), "SESSION_LOST: 小窗已切换，请重新选择。")
+            }
+            val leaseId = "observe_hosted_${System.nanoTime()}"
+            val conflict = ScreenLeaseManager.acquireHostedStep(
+                win.agentId, ScreenTarget.Hosted(win.sessionHandle, v2.serverEpoch, win.displayId),
+                ScreenLeaseManager.LeaseHolder(leaseId, v2.boundOwnerKey, win.packageName, SystemClock.uptimeMillis()),
+            )
+            if (conflict != null) {
+                return ToolResult(tool.name, false, StringResultData(""), "WINDOW_BUSY_BY_ACTIVE_RUN: 小窗正在操作中。")
+            }
+            val obs = try {
+                v2.observe(
+                    includeScreenshot = includeScreenshot,
+                    includeTree = true,
+                    maxImageBytes = 4 * 1024 * 1024,
+                    expectedGeometryRevision = 0L,
+                    deadlineUptimeMs = SystemClock.uptimeMillis() + 5_000L,
+                )
+            } finally {
+                ScreenLeaseManager.releaseAll(leaseId)
+            } ?: return ToolResult(tool.name, false, StringResultData(""), "观察小窗 #${win.displayId} 超时或连接中断")
 
             val imageLink = if (includeScreenshot && !obs.imageBase64.isNullOrBlank()) {
                 withContext(Dispatchers.IO) {
@@ -626,8 +645,8 @@ internal object ScreenControlTools {
             serverEpoch = v2.serverEpoch,
             displayId = win.displayId,
         )
-        val leaseConflict = ScreenLeaseManager.bindPhysicalTarget(
-            hostedTarget,
+        val leaseConflict = ScreenLeaseManager.acquireHostedStep(
+            win.agentId, hostedTarget,
             ScreenLeaseManager.LeaseHolder(
                 runId = leaseRunId,
                 ownerKey = v2.boundOwnerKey.ifBlank { "screen_control_act" },
@@ -645,65 +664,56 @@ internal object ScreenControlTools {
         }
 
         try {
-            val handedOverEpoch = v2.handoverControlEpoch()
-                ?: return ToolResult(
-                    tool.name,
-                    false,
-                    StringResultData(""),
-                    "SMALL_WINDOW_HANDOVER_FAILED: 无法与小窗 #${win.displayId} 完成控制代次交接，已拒绝执行。",
+            val activeEpoch = v2.lastKnownControlEpoch
+            if (v2.sessionHandle != win.sessionHandle || v2.displayId != win.displayId) {
+                return ToolResult(tool.name, false, StringResultData(""), "SESSION_LOST: 小窗已切换，请重新选择。")
+            }
+            val nodeIdParam = tool.param("node_id")
+            val snapshotId = tool.param("snapshot_id")
+                ?: nodeIdParam?.takeIf { action == "click_element" || action == "set_text" }?.substringBeforeLast('/')
+            val observation = if (snapshotId != null) {
+                v2.lastObservation?.takeIf { it.snapshotId == snapshotId }
+            } else {
+                v2.observe(
+                    includeScreenshot = false, includeTree = true, maxImageBytes = 0,
+                    expectedGeometryRevision = 0L, deadlineUptimeMs = SystemClock.uptimeMillis() + 3_000L,
                 )
-
-            val explicitSnapshotId = tool.param("snapshot_id").orEmpty()
-            var boundSnapshotId = explicitSnapshotId
-            var boundGeometryRevision = 0L
-            var boundPackage = win.packageName.orEmpty()
-            var boundWindowId = -1
-            var boundPageKey = ""
-
-            // 对省略 snapshot_id 的坐标/按键单步动作，在短租约内先执行一次轻量只读观察绑定真实几何、窗口与服务端页面键
-            val needsAutoObserveBind = explicitSnapshotId.isBlank() &&
-                action in setOf("tap", "double_tap", "long_press", "swipe", "press_key")
-            if (needsAutoObserveBind) {
-                val quickObs = v2.observe(
-                    includeScreenshot = false,
-                    includeTree = true,
-                    maxImageBytes = 0,
-                    expectedGeometryRevision = 0L,
-                    deadlineUptimeMs = SystemClock.uptimeMillis() + 3_000L,
-                )
-                if (quickObs != null && quickObs.ok) {
-                    boundSnapshotId = quickObs.snapshotId
-                    boundGeometryRevision = quickObs.geometryRevision
-                    if (quickObs.packageName.isNotBlank()) boundPackage = quickObs.packageName
-                    if (quickObs.windowId > 0) boundWindowId = quickObs.windowId
-                    boundPageKey = quickObs.pageKey.trim()
-                }
+            }
+            if (observation == null || !observation.ok || observation.displayId != win.displayId ||
+                observation.snapshotId.isBlank() || !observation.boundsSettled || observation.windowFromCache ||
+                v2.sessionHandle != win.sessionHandle || activeEpoch != v2.lastKnownControlEpoch
+            ) {
+                return ToolResult(tool.name, false, StringResultData(""), "SNAPSHOT_STALE: 小窗画面或控制权已变化，请重新观察。")
             }
 
             suspend fun sendV2(actionJson: JSONObject): ToolResult {
+                val violation = singleStepRisk(observation.nodeSummary, actionJson)
+                if (violation != null) {
+                    return ToolResult(tool.name, false, StringResultData(""), "${violation.first}: ${violation.second}")
+                }
                 val reqId = "act_${System.nanoTime()}"
                 val ticket = JSONObject().apply {
                     put("requestId", reqId)
                     put("ownerKey", v2.boundOwnerKey)
                     put("serverEpoch", v2.serverEpoch)
-                    put("controlEpoch", handedOverEpoch)
+                    put("controlEpoch", activeEpoch)
                     put("expectedDisplayId", win.displayId)
-                    if (boundSnapshotId.isNotBlank()) put("snapshotId", boundSnapshotId)
-                    if (boundGeometryRevision > 0L) put("expectedGeometryRevision", boundGeometryRevision)
-                    if (boundPackage.isNotBlank()) put("expectedPackage", boundPackage)
-                    if (boundWindowId > 0) put("expectedWindowId", boundWindowId)
-                    if (boundPageKey.isNotBlank()) put("sourcePageKey", boundPageKey)
+                    put("snapshotId", observation.snapshotId)
+                    put("expectedGeometryRevision", observation.geometryRevision)
+                    put("expectedPackage", observation.packageName)
+                    put("expectedWindowId", observation.windowId)
+                    put("sourcePageKey", observation.pageKey)
                     put("deadlineUptimeMs", SystemClock.uptimeMillis() + 6_000L)
                 }
+                // A revoked action belongs to the old owner. Even zero sent events do not grant a new lease.
                 val raw = v2.perform(ticket, actionJson)
-                    ?: return ToolResult(tool.name, false, StringResultData(""), "OUTCOME_UNKNOWN: 小窗 #${win.displayId} 通信中断，无法确认操作结果，已禁止重试。")
-                val hasProto = raw.has("protocolVersion") && raw.optInt("protocolVersion", -1) >= 2
-                val returnedReqId = raw.optString("requestId", "").trim()
-                val status = if (hasProto && returnedReqId == reqId) {
-                    raw.optString("status", "OUTCOME_UNKNOWN")
-                } else {
-                    "OUTCOME_UNKNOWN"
+                if (raw == null || raw.optInt("protocolVersion") != 2 || raw.optString("requestId") != reqId ||
+                    raw.optString("sessionHandle") != win.sessionHandle || raw.optInt("boundDisplayId") != win.displayId ||
+                    (raw.optString("status") != "REVOKED" && raw.optLong("controlEpoch") != activeEpoch)
+                ) {
+                    return ToolResult(tool.name, false, StringResultData(""), "OUTCOME_UNKNOWN: 未收到匹配的小窗回执，已禁止重试。")
                 }
+                val status = raw.optString("status", "OUTCOME_UNKNOWN")
                 val ok = status == "ACCEPTED" || status == "EFFECT_OBSERVED"
                 val msg = raw.optString("humanMessage", "status=$status")
                 val reason = raw.optString("reasonCode").takeIf { it.isNotBlank() }
@@ -714,13 +724,37 @@ internal object ScreenControlTools {
 
             return when (action) {
                 "click_element" -> {
-                    val nodeId = tool.param("node_id")
-                        ?: return ToolResult(
-                            tool.name,
-                            false,
-                            StringResultData(""),
-                            "小窗 click_element 需要先调用 screen_control_observe(target=\"small_window\") 获取并传入 node_id 与 snapshot_id（拒绝隐式回退主屏）。",
+                    var nodeId = tool.param("node_id")
+                    if (nodeId.isNullOrBlank()) {
+                        val resIdQuery = tool.param("resource_id")
+                        val textQuery = tool.param("text")
+                        val descQuery = tool.param("content_desc")
+                        val partialMatch = tool.param("partial_match")?.equals("true", ignoreCase = true) == true
+                        if (resIdQuery == null && textQuery == null && descQuery == null) {
+                            return ToolResult(
+                                tool.name,
+                                false,
+                                StringResultData(""),
+                                "小窗 click_element 需要提供 node_id（来自 screen_control_observe），或提供 resource_id / text / content_desc（拒绝隐式回退主屏）。",
+                            )
+                        }
+                        val matched = resolveSmallWindowNodeBySelector(
+                            nodeSummary = observation.nodeSummary,
+                            resourceId = resIdQuery,
+                            text = textQuery,
+                            contentDesc = descQuery,
+                            partialMatch = partialMatch,
                         )
+                        if (matched == null) {
+                            return ToolResult(
+                                tool.name,
+                                false,
+                                StringResultData(""),
+                                "小窗 #${win.displayId} 未匹配到唯一可用节点，请重新观察并指定 node_id。",
+                            )
+                        }
+                        nodeId = matched.nodeId
+                    }
                     sendV2(JSONObject().apply {
                         put("action", "ClickNode")
                         put("nodeId", nodeId)
@@ -826,6 +860,53 @@ internal object ScreenControlTools {
         } finally {
             ScreenLeaseManager.releaseAll(leaseRunId)
         }
+    }
+
+    internal fun singleStepRisk(summary: String, action: JSONObject): Pair<String, String>? {
+        val nodeId = action.optString("nodeId")
+        val x = action.optDouble("x", 0.0).roundToInt()
+        val y = action.optDouble("y", 0.0).roundToInt()
+        val typed = when (action.optString("action")) {
+            "ClickNode" -> TypedUiAction.ClickNode(nodeId)
+            "Tap" -> TypedUiAction.Tap(x, y)
+            "Long Press" -> TypedUiAction.LongPress(x, y)
+            else -> return null
+        }
+        val description = if (typed is TypedUiAction.ClickNode) {
+            summary.lineSequence().firstOrNull { it.startsWith("$nodeId ") }
+                ?: return "SNAPSHOT_STALE" to "目标节点已失效，请重新观察。"
+        } else {
+            PhoneAgentProgressTracker.findHitNodeDescription(summary, x, y)
+        }
+        return PhoneActionPolicy.evaluateActionRisk(typed, isReadOnlyTask = false, targetNodeDescription = description)
+    }
+
+    internal fun resolveSmallWindowNodeBySelector(
+        nodeSummary: String,
+        resourceId: String? = null,
+        text: String? = null,
+        contentDesc: String? = null,
+        partialMatch: Boolean = false,
+    ): PhoneAgentProgressTracker.ParsedSummaryNode? {
+        val nodes = PhoneAgentProgressTracker.parseNodes(nodeSummary)
+        if (nodes.isEmpty()) return null
+        val resQ = resourceId?.trim()?.takeIf { it.isNotEmpty() }
+        val textQ = text?.trim()?.takeIf { it.isNotEmpty() }
+        val descQ = contentDesc?.trim()?.takeIf { it.isNotEmpty() }
+        if (resQ == null && textQ == null && descQ == null) return null
+        fun matchesStr(actual: String, query: String): Boolean {
+            if (actual.isEmpty()) return false
+            return if (partialMatch) actual.contains(query, ignoreCase = true) else actual.equals(query, ignoreCase = true)
+        }
+        val candidates = nodes.filter { n ->
+            val okRes = resQ == null ||
+                n.resourceId.equals(resQ, ignoreCase = true) ||
+                ('/' !in resQ && n.resourceId.substringAfterLast('/').equals(resQ, ignoreCase = true))
+            val okText = textQ == null || matchesStr(n.text, textQ)
+            val okDesc = descQ == null || matchesStr(n.description, descQ)
+            n.enabled && !n.password && okRes && okText && okDesc
+        }
+        return candidates.singleOrNull()
     }
 
     private fun parseAndroidKeyCode(raw: String): Int? {

@@ -53,18 +53,22 @@ internal class PhoneAgentLoopGuard(
         if (history.isEmpty()) return ""
         return history.takeLast(limit).joinToString(" -> ") { e ->
             val stepPrefix = if (e.stepNumber > 0) "#${e.stepNumber} " else ""
-            val tgt = if (e.targetKey.isNotBlank()) "(${e.targetKey.take(24)})" else ""
-            val eff = when {
-                e.deltaSummary.isNotBlank() -> e.deltaSummary.take(36)
+            val tgt = if (e.targetKey.isNotBlank() && e.targetKey != e.actionName) "(${e.targetKey.take(18)})" else ""
+            val rawEff = when {
+                e.deltaSummary.isNotBlank() -> e.deltaSummary
+                    .removePrefix("已证实语义内容变化：")
+                    .removePrefix("已证实状态变更：")
+                    .removePrefix("已证实页面切换至")
+                    .take(28)
                 e.progressChanged -> "CHANGED"
                 else -> "NO_EFFECT"
             }
             val pageFlag = if (e.sourcePageKey.isNotEmpty() && e.destPageKey.isNotEmpty() && e.sourcePageKey != e.destPageKey) {
-                "pageChanged"
+                "换页"
             } else {
-                "samePage"
+                "同页"
             }
-            "$stepPrefix${e.actionName}$tgt[$pageFlag,$eff]"
+            "$stepPrefix${e.actionName}$tgt[$pageFlag,$rawEff]"
         }
     }
 
@@ -113,9 +117,46 @@ internal class PhoneAgentLoopGuard(
             )
         }
 
-        // 2. 若已发生过一次 A->B->A 无进展往返，且当前又在页面 A 试图执行同一个重新进入动作：发前拦截！
+        // 1.5 发前拦截同页冗余清屏：若本页刚刚已经清过屏并紧接着输入了 1-2 步有效前缀（如 C -> 8 使 formula=""→"8"），
+        // 模型又拟再次点击 清除/C/AC 时，必须在发前直接拦截，保留当前输入并引导继续按下一位按键，杜绝 C→8→C→8 死循环。
         val normalizedPkg = packageName.orEmpty().trim()
         val curPage = currentPageKey.orEmpty()
+        val isClear = isClearResetIntent(actionName, targetHint)
+        if (isClear && curPage.isNotEmpty() && history.size >= 2) {
+            val recentTail = history.takeLast(3)
+            val lastEntry = recentTail.last()
+            if (lastEntry.packageName == normalizedPkg &&
+                lastEntry.sourcePageKey == curPage &&
+                lastEntry.destPageKey == curPage &&
+                !lastEntry.isClearIntent &&
+                !lastEntry.isBackIntent &&
+                lastEntry.progressChanged
+            ) {
+                val priorClearIndex = recentTail.indexOfLast {
+                    it.packageName == normalizedPkg &&
+                        it.sourcePageKey == curPage &&
+                        it.destPageKey == curPage &&
+                        it.isClearIntent
+                }
+                val stepsSinceClear = if (priorClearIndex >= 0) (recentTail.size - 1) - priorClearIndex else -1
+                if (stepsSinceClear in 1..2) {
+                    blockedReplanCount++
+                    if (blockedReplanCount >= 3) {
+                        val traceSuffix = formatRecentTrace(5).takeIf { it.isNotBlank() }?.let { "（最近轨迹：$it）" }.orEmpty()
+                        return PreDispatchVerdict.Stop(
+                            "模型在同页已清屏并输入前缀后多次试图重复清屏，已自动停止以避免无限循环。$traceSuffix",
+                        )
+                    }
+                    val enteredDesc = lastEntry.deltaSummary.ifBlank { lastEntry.targetKey }.take(40)
+                    return PreDispatchVerdict.BlockAndReplan(
+                        "PRE-DISPATCH BLOCKED: You ALREADY cleared the input on this page and just made valid input progress ($enteredDesc). " +
+                            "Do NOT press Clear/C/AC again—that would erase your own input! Keep the current screen content and press the NEXT key/character in the sequence.",
+                    )
+                }
+            }
+        }
+
+        // 2. 若已发生过一次 A->B->A 无进展往返，且当前又在页面 A 试图执行同一个重新进入动作：发前拦截！
         val isBack = isBackIntent(actionName, action.fields, targetHint)
         val targetKey = buildTargetKey(actionName, action.fields, targetHint, isBack)
         if (!isBack && backOscillationCount >= warnAfterCycles && curPage.isNotEmpty()) {
@@ -254,22 +295,25 @@ internal class PhoneAgentLoopGuard(
             sameActionStreak = 0
         }
 
-        // 3.5 同页清屏反复重试震荡检测（如 8 -> C -> 8 -> C 净状态归零）
+        // 3.5 同页清屏反复重试震荡检测（仅在冗余清屏动作本身抹掉已有输入时递增，绝不在清屏后的空屏首键输入上双倍计数误杀）
+        var redundantClearTriggered = false
         if (history.size >= 2) {
-            val twoBack = history[history.size - 2]
             val oneBack = history[history.size - 1]
-            val samePageCycle = srcPage.isNotEmpty() &&
-                twoBack.sourcePageKey == srcPage &&
-                oneBack.sourcePageKey == srcPage
-            val clearRetryPattern = samePageCycle && (
-                (oneBack.isClearIntent && !current.isClearIntent && twoBack.targetKey == current.targetKey) ||
-                    (current.isClearIntent && twoBack.isClearIntent && !oneBack.isClearIntent &&
-                        destStateDigest.isNotEmpty() && destStateDigest == twoBack.destStateDigest)
-                )
-            if (clearRetryPattern) {
+            val samePageClearCycle = current.isClearIntent &&
+                srcPage.isNotEmpty() &&
+                oneBack.sourcePageKey == srcPage &&
+                !oneBack.isClearIntent &&
+                history.takeLast(4).any { prev ->
+                    prev.sourcePageKey == srcPage &&
+                        prev.isClearIntent &&
+                        (destStateDigest.isEmpty() || prev.destStateDigest.isEmpty() || destStateDigest == prev.destStateDigest)
+                }
+            if (samePageClearCycle) {
+                redundantClearTriggered = true
                 clearRetryOscillationCount++
             } else if (progressChanged && !isClear && !oneBack.isClearIntent) {
                 clearRetryOscillationCount = 0
+                blockedReplanCount = 0
             }
         }
 
@@ -320,7 +364,7 @@ internal class PhoneAgentLoopGuard(
         history.addLast(current)
         while (history.size > 16) history.removeFirst()
 
-        val traceSuffix = formatRecentTrace(6).takeIf { it.isNotBlank() }?.let { "（最近轨迹：$it）" }.orEmpty()
+        val traceSuffix = formatRecentTrace(4).takeIf { it.isNotBlank() }?.let { "（最近轨迹：$it）" }.orEmpty()
 
         if (backOscillationCount >= stopAfterCycles) {
             return Verdict.Stop(
@@ -344,7 +388,7 @@ internal class PhoneAgentLoopGuard(
                     "leave the settings screen and proceed to the next uncompleted step, or call finish(message=\"...\") if the full goal is satisfied.",
             )
         }
-        if (clearRetryOscillationCount >= 1) {
+        if (redundantClearTriggered && clearRetryOscillationCount >= 1) {
             return Verdict.Warn(
                 "LOOP WARNING: You are repeatedly clearing (C/AC) and re-entering the same key on the same page. " +
                     "Do NOT press C/AC to reset unless the current formula is genuinely wrong! Continue entering the remaining expression or switch to Tap coordinates if ClickNode did not respond.",
@@ -415,11 +459,11 @@ internal class PhoneAgentLoopGuard(
                 val by = raw.getOrNull(1)?.trim()?.toIntOrNull()?.div(30)
                 if (bx != null && by != null) "$bx,$by" else fields["element"].orEmpty()
             }
-            "ClickNode", "LongClickNode", "SetNodeText" -> {
+            "ClickNode", "LongClickNode" -> {
                 val hint = targetHint?.trim()?.take(80).orEmpty()
                 if (hint.isNotEmpty()) hint else fields["node"].orEmpty().substringAfter('/', "")
             }
-            "Type" -> fields["text"].orEmpty().trim().take(60)
+            "SetNodeText", "Type" -> "[text]"
             else -> fields.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value.take(40)}" }
         }
     }

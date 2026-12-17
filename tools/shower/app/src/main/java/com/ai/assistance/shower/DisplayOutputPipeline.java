@@ -791,8 +791,7 @@ final class DisplayOutputPipeline {
     private static boolean configureLocalImePolicy(int displayId) {
         try {
             WindowManager wm = ServiceManager.getWindowManager();
-            wm.setDisplayImePolicy(displayId, WindowManager.DISPLAY_IME_POLICY_LOCAL);
-            return true;
+            return wm.setDisplayImePolicy(displayId, WindowManager.DISPLAY_IME_POLICY_LOCAL);
         } catch (Throwable t) {
             Main.logToFile("configureLocalImePolicy failed: " + t.getMessage(), null);
             return false;

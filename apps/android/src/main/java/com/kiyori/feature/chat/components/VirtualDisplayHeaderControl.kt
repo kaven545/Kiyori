@@ -50,7 +50,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -1332,13 +1332,13 @@ private fun ManagedVirtualDisplayCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceContainerLow,
+        color = colors.surfaceContainerLowest,
         border = BorderStroke(
-            width = if (isSwitchTarget || isVisibleNow) 1.1.dp else 0.75.dp,
+            width = if (isSwitchTarget || isVisibleNow) 1.dp else 0.75.dp,
             color = when {
                 isSwitchTarget -> colors.primary
-                isVisibleNow -> colors.primary.copy(alpha = 0.45f)
-                else -> colors.outlineVariant.copy(alpha = 0.75f)
+                isVisibleNow -> colors.primary.copy(alpha = 0.35f)
+                else -> colors.outlineVariant.copy(alpha = 0.7f)
             },
         ),
         modifier = Modifier.fillMaxWidth(),
@@ -1447,7 +1447,7 @@ private fun ManagedVirtualDisplayCard(
                     modifier = Modifier.weight(1f),
                 )
                 CompactCardActionButton(
-                    icon = Icons.Filled.OpenInNew,
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                     label = "移主屏",
                     onClick = onMoveToMain,
                     modifier = Modifier.weight(1f),
@@ -1499,20 +1499,16 @@ private fun CompactCardActionButton(
     destructive: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val bg = when {
-        destructive -> colors.errorContainer
-        highlighted -> colors.primaryContainer
-        else -> colors.surfaceContainerHigh
-    }
-    val fg = when {
-        destructive -> colors.onErrorContainer
-        highlighted -> colors.onPrimaryContainer
-        else -> colors.onSurface
+    val (bg, fg, borderColor) = when {
+        destructive -> Triple(colors.errorContainer.copy(alpha = 0.78f), colors.onErrorContainer, colors.error.copy(alpha = 0.2f))
+        highlighted -> Triple(colors.primaryContainer.copy(alpha = 0.85f), colors.onPrimaryContainer, colors.primary.copy(alpha = 0.25f))
+        else -> Triple(colors.surfaceContainerLow, colors.onSurface, colors.outlineVariant.copy(alpha = 0.6f))
     }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         color = bg,
+        border = BorderStroke(0.7.dp, borderColor),
         modifier = modifier.height(34.dp),
     ) {
         Row(
@@ -2099,31 +2095,38 @@ private fun ExpandableHistoryRecordCard(
     onCopy: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val isHosted = record.displayKind == "hosted"
     val modeLabel = if (isHosted) "小窗" else "主屏"
-    val modeBg = if (isHosted) {
-        colors.primaryContainer.copy(alpha = 0.8f)
-    } else {
-        if (isDark) Color(0xFF422A0D) else Color(0xFFFFF3E0)
+    val resolvedAppTitle = remember(record.targetApp) {
+        val raw = record.targetApp?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            raw == null -> "当前应用"
+            !raw.contains('.') -> raw
+            else -> runCatching {
+                val info = context.packageManager.getApplicationInfo(raw, 0)
+                context.packageManager.getApplicationLabel(info).toString().trim().takeIf { it.isNotEmpty() }
+            }.getOrNull() ?: raw
+        }
     }
-    val modeFg = if (isHosted) {
-        colors.onPrimaryContainer
-    } else {
-        if (isDark) Color(0xFFFFCA7A) else Color(0xFFB45309)
+    val appIconBmp = remember(record.targetApp) {
+        record.targetApp?.takeIf { it.contains('.') }?.let { pkg ->
+            VirtualDisplayAppCatalog.loadAppIconBitmap(context, pkg, 72)
+        }
     }
     val statusLabel = when (record.status) {
-        PhoneAutomationTaskStatus.VERIFIED -> "已完成"
+        PhoneAutomationTaskStatus.VERIFIED -> "已核验"
         PhoneAutomationTaskStatus.CANCELLED -> "已停止"
         PhoneAutomationTaskStatus.FAILED -> "失败"
         PhoneAutomationTaskStatus.RUNNING -> "运行中"
         else -> "未确认"
     }
-    val statusColor = when (record.status) {
-        PhoneAutomationTaskStatus.VERIFIED -> Color(0xFF10B981)
-        PhoneAutomationTaskStatus.FAILED -> colors.error
-        PhoneAutomationTaskStatus.RUNNING -> colors.primary
-        else -> colors.onSurfaceVariant
+    val (statusBg, statusColor) = when (record.status) {
+        PhoneAutomationTaskStatus.VERIFIED -> Pair(Color(0xFF10B981).copy(alpha = 0.14f), Color(0xFF10B981))
+        PhoneAutomationTaskStatus.FAILED -> Pair(colors.errorContainer.copy(alpha = 0.8f), colors.error)
+        PhoneAutomationTaskStatus.RUNNING -> Pair(colors.primaryContainer.copy(alpha = 0.8f), colors.primary)
+        else -> Pair(colors.surfaceContainerHigh, colors.onSurfaceVariant)
     }
     val timeText = remember(record.startedAtMs) {
         runCatching {
@@ -2135,8 +2138,8 @@ private fun ExpandableHistoryRecordCard(
     Surface(
         onClick = onToggleExpand,
         shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        color = colors.surfaceContainerLowest,
+        border = BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.68f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -2148,18 +2151,27 @@ private fun ExpandableHistoryRecordCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(shape = KiyoriUiShapes.pill, color = modeBg) {
-                    Text(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = modeFg,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.primaryContainer.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (appIconBmp != null) {
+                        Image(bitmap = appIconBmp, contentDescription = null, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Icon(
+                            imageVector = KiyoriSubagentIcons.ScreenControl,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = record.intent,
                         style = MaterialTheme.typography.bodySmall,
@@ -2169,19 +2181,22 @@ private fun ExpandableHistoryRecordCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${record.targetApp ?: "当前应用"} · ${record.executedSteps}/${record.maxSteps}步 · $durationSec · $timeText",
+                        text = "$resolvedAppTitle · $modeLabel · ${record.executedSteps} 步 · $durationSec · $timeText",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = statusLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = statusColor,
-                )
+                Surface(shape = KiyoriUiShapes.pill, color = statusBg) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = if (expanded) "收起详情" else "展开详情",

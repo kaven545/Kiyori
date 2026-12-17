@@ -93,26 +93,32 @@ class ShowerSessionV2Client {
             }
             cachedHandshake = null
 
+            suspend fun waitForLiveService(timeoutMs: Long): IShowerService? {
+                val deadline = android.os.SystemClock.uptimeMillis() + timeoutMs
+                while (android.os.SystemClock.uptimeMillis() <= deadline) {
+                    val svc = ShowerBinderRegistry.getService()
+                    if (svc?.asBinder()?.isBinderAlive == true) {
+                        return svc
+                    }
+                    delay(100)
+                }
+                return ShowerBinderRegistry.getService()?.takeIf { it.asBinder().isBinderAlive }
+            }
+
             var service: IShowerService? = ShowerBinderRegistry.getService()
             if (service?.asBinder()?.isBinderAlive != true) {
                 val started = ShowerServerManager.ensureServerStarted(context.applicationContext)
                 if (!started) return@withContext null
-                delay(150)
-                service = ShowerBinderRegistry.getService()
+                service = waitForLiveService(2_500L)
             }
             val liveService = service?.takeIf { it.asBinder().isBinderAlive } ?: return@withContext null
             try {
                 val bundle = liveService.openSessionV2(
-                    2,
-                    2,
-                    CLIENT_BUILD_TAG,
-                    ShowerServerManager.currentLaunchNonce(),
-                    ownerToken,
+                    2, 2, CLIENT_BUILD_TAG, ShowerServerManager.currentLaunchNonce(), ownerToken,
                 ) ?: return@withContext null
                 val negotiatedVersion = bundle.getInt("negotiatedVersion", 0)
-                val sessionBinder = bundle.getBinder("sessionBinder")
-                val session = IShowerSessionV2.Stub.asInterface(sessionBinder)
-                if (negotiatedVersion < 2 || session == null || !session.asBinder().isBinderAlive) {
+                val session = IShowerSessionV2.Stub.asInterface(bundle.getBinder("sessionBinder"))
+                if (negotiatedVersion != 2 || session == null || !session.asBinder().isBinderAlive) {
                     return@withContext null
                 }
                 ShowerV2Handshake(
@@ -125,7 +131,8 @@ class ShowerSessionV2Client {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ShowerLog.w(TAG, "Shower V2 negotiation unavailable (legacy server or security error): ${e.message}")
+                // A failed handshake grants no authority to tear down other hosted displays.
+                ShowerLog.w(TAG, "Shower V2 negotiation unavailable: ${e.javaClass.simpleName}")
                 null
             }
         }
@@ -273,6 +280,7 @@ class ShowerSessionV2Client {
             localImeConfigured = json.optBoolean("localImeConfigured", false)
             serverEpoch = json.optLong("serverEpoch", hs.serverEpoch)
             capabilitiesBitmask = json.optLong("capabilitiesBitmask", hs.capabilitiesBitmask)
+            knownControlEpoch.set(1L)
         }
         ShowerV2DisplayInfo(
             ok = ok && handle.isNotBlank() && id > 0,
@@ -320,6 +328,12 @@ class ShowerSessionV2Client {
         }
     }
 
+    // Keep only the latest semantic observation for explicit single-step references.
+    // Never retain screenshots or reinterpret an old node id against a new snapshot.
+    @Volatile
+    var lastObservation: ShowerV2ObservePayload? = null
+        private set
+
     suspend fun observe(
         includeScreenshot: Boolean = true,
         includeTree: Boolean = true,
@@ -329,6 +343,8 @@ class ShowerSessionV2Client {
     ): ShowerV2ObservePayload? = withContext(Dispatchers.IO) {
         val session = handshake?.session ?: return@withContext null
         val handle = sessionHandle ?: return@withContext null
+        lastObservation = null
+        val observedEpoch = lastKnownControlEpoch
         val pfd: ParcelFileDescriptor = try {
             session.observe(
                 handle,
@@ -422,7 +438,11 @@ class ShowerSessionV2Client {
             windowFromCache = json.optBoolean("windowFromCache", false),
             boundsSettled = json.optBoolean("boundsSettled", true),
             evidenceQuality = json.optString("evidenceQuality", "LIVE"),
-        )
+        ).also {
+            if (it.ok && it.displayId == displayId && observedEpoch == lastKnownControlEpoch) {
+                lastObservation = it.copy(imageBase64 = null)
+            }
+        }
     }
 
     suspend fun queryReceipt(requestId: String): JSONObject? = withContext(Dispatchers.IO) {
@@ -441,6 +461,7 @@ class ShowerSessionV2Client {
         val session = handshake?.session ?: return@withContext null
         val handle = sessionHandle ?: return@withContext null
         val raw = try {
+            lastObservation = null
             session.perform(handle, ticketJson.toString(), actionJson.toString())
         } catch (e: CancellationException) {
             throw e
@@ -448,13 +469,23 @@ class ShowerSessionV2Client {
             ShowerLog.e(TAG, "perform failed", e)
             return@withContext null
         }
-        runCatching { JSONObject(raw) }.getOrNull()
+        val parsed = runCatching { JSONObject(raw) }.getOrNull()
+        val returnedEpoch = parsed?.optLong("controlEpoch", -1L) ?: -1L
+        if (returnedEpoch > 0L && parsed != null &&
+            parsed.optInt("protocolVersion") == 2 && parsed.optString("sessionHandle") == handle &&
+            parsed.optInt("boundDisplayId") == displayId &&
+            parsed.optString("requestId") == ticketJson.optString("requestId")
+        ) {
+            syncControlEpochAtLeast(returnedEpoch)
+        }
+        parsed
     }
 
     suspend fun revoke(newControlEpoch: Long): JSONObject? = withContext(Dispatchers.IO) {
         val session = handshake?.session ?: return@withContext null
         val handle = sessionHandle ?: return@withContext null
         try {
+            lastObservation = null
             val json = JSONObject(session.revoke(handle, newControlEpoch))
             val bumped = json.optLong("revokedEpoch", -1L)
             if (bumped > 0L) {

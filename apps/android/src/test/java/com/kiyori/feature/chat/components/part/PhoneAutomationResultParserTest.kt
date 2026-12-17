@@ -82,6 +82,26 @@ class PhoneAutomationResultParserTest {
     }
 
     @Test
+    fun separatesBudgetRoundsFromAcceptedActionsIncludingOlderReports() {
+        val report = """
+            Execution Steps: 20
+            Automation V2:
+              status: unverified
+              stepsExecuted: 18
+              maxSteps: 20
+              reasonCode: budget_exhausted
+        """.trimIndent()
+        val old = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false, report))
+        assertEquals(20, old.roundsUsed)
+        assertEquals(18, old.stepsExecuted)
+        assertFalse(old.isVerified)
+        val json = """{"automationV2":{"roundsUsed":6,"stepsExecuted":2,"status":"unverified"}}"""
+        val recent = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false, json))
+        assertEquals(6, recent.roundsUsed)
+        assertEquals(2, recent.stepsExecuted)
+    }
+
+    @Test
     fun `ignores unrelated tool results`() {
         assertNull(parsePhoneAutomationToolResult("run_command", true, "OK"))
         assertNull(parsePhoneAutomationToolResult("web_search", true, "{\"results\":[]}"))

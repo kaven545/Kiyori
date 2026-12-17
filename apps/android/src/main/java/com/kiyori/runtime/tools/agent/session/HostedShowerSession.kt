@@ -282,6 +282,20 @@ class HostedShowerSession private constructor(
                     "protocol" to "兼容视觉通道模式（仅视觉坐标定位）",
                 ),
             )
+            VirtualDisplayRegistry.registerOrUpdate(
+                ManagedVirtualDisplay(
+                    agentId = normalizedAgentId,
+                    displayId = legacyDisplayId,
+                    sessionHandle = "legacy_$normalizedAgentId",
+                    serverEpoch = 0L,
+                    width = spec.width,
+                    height = spec.height,
+                    supportsSemanticTree = false,
+                    activeRunId = runId,
+                    isFocusedFloating = true,
+                    isDocked = false,
+                ),
+            )
             OpenOutcome(
                 session = HostedShowerSession(
                     context = context.applicationContext,
@@ -487,6 +501,38 @@ class HostedShowerSession private constructor(
             reasonCode = "LEGACY_FIRST_FRAME_TIMEOUT",
             message = "等待虚拟屏首帧超时，未向主屏发送任何操作。",
         )
+    }
+
+    @Volatile private var imeEpoch = 0L
+
+    // Only the multi-step owner acquires this policy. A manual preview and a read-only
+    // observation must not change the keyboard on this or any other display.
+    internal suspend fun prepareAutomationInput(epoch: Long): Boolean {
+        val client = v2Client ?: return true
+        if (!_capabilities.value.nodeSetText ||
+            (client.capabilitiesBitmask and IShowerSessionV2.CAP_AUTOMATION_IME) == 0L
+        ) return true
+        if (!arbiter.isEpochCurrent(epoch)) return false
+        if (imeEpoch == epoch) return true
+        imeEpoch = epoch // Also restore when the response is lost after a successful write.
+        return updateImePolicy(client, epoch, acquire = true)
+    }
+
+    private suspend fun updateImePolicy(client: ShowerSessionV2Client, epoch: Long, acquire: Boolean): Boolean {
+        val requestId = "ime_${runId}_${System.nanoTime()}"
+        val ticket = JSONObject().apply {
+            put("requestId", requestId)
+            put("ownerKey", owner.ownerKey)
+            put("serverEpoch", target.serverEpoch)
+            put("controlEpoch", epoch)
+            put("expectedDisplayId", target.displayId)
+            put("deadlineUptimeMs", SystemClock.uptimeMillis() + 3_000L)
+        }
+        val action = if (acquire) "AcquireAutomationIme" else "ReleaseAutomationIme"
+        val result = client.perform(ticket, JSONObject().put("action", action)) ?: return false
+        return result.optInt("protocolVersion") == 2 && result.optString("requestId") == requestId &&
+            result.optString("sessionHandle") == target.sessionHandle && result.optInt("boundDisplayId") == target.displayId &&
+            result.optLong("controlEpoch") == epoch && result.optString("status") == "ACCEPTED"
     }
 
     override suspend fun observe(request: ObservationRequest): ObservationBundle {
@@ -808,7 +854,7 @@ class HostedShowerSession private constructor(
             val parsedStatus = runCatching { ReceiptStatus.valueOf(rawStatusStr) }.getOrNull()
             val handleRequired = !v2Client.sessionHandle.isNullOrBlank()
             val handleMismatch = handleRequired && (returnedHandle.isEmpty() || returnedHandle != v2Client.sessionHandle)
-            val displayMismatch = returnedDisplayId > 0 && returnedDisplayId != target.displayId
+            val displayMismatch = returnedDisplayId != target.displayId
 
             if (!hasProto ||
                 returnedProto < 2 ||
@@ -961,7 +1007,9 @@ class HostedShowerSession private constructor(
         val hasProto = raw.has("protocolVersion")
         val returnedProto = raw.optInt("protocolVersion", -1)
         val parsedStatus = runCatching { ReceiptStatus.valueOf(raw.optString("status", "").trim()) }.getOrNull()
-        if (!hasProto || returnedProto < 2 || returnedReqId != requestId || parsedStatus == null) {
+        if (!hasProto || returnedProto != 2 || returnedReqId != requestId || parsedStatus == null ||
+            raw.optInt("boundDisplayId", -1) != target.displayId
+        ) {
             return null
         }
         if (!client.sessionHandle.isNullOrBlank() && returnedHandle != client.sessionHandle) {
@@ -986,13 +1034,15 @@ class HostedShowerSession private constructor(
         if (v2Client != null) {
             val res = v2Client.revoke(controlEpoch)
             if (res != null) {
-                val confirmedEpoch = res.optLong("revokedEpoch", controlEpoch)
+                val confirmedEpoch = res.optLong("revokedEpoch", -1L)
+                val restored = res.optBoolean("imeRestored", imeEpoch == 0L)
+                if (restored && confirmedEpoch > imeEpoch) imeEpoch = 0L
                 arbiter.syncEpochAtLeast(confirmedEpoch)
                 return DrainResult(
                     revokedEpoch = confirmedEpoch,
                     hadInFlightAction = res.optBoolean("hadInFlightAction", false),
                     pointersCancelled = res.optBoolean("pointersCancelled", false),
-                    confirmed = true,
+                    confirmed = restored && confirmedEpoch >= controlEpoch,
                 )
             }
             // V2 撤销无回执时不伪造“无在途动作”，明确标记未确认
@@ -1030,6 +1080,16 @@ class HostedShowerSession private constructor(
     }
 
     override suspend fun release(policy: ClosePolicy): ReleaseResult {
+        val epoch = imeEpoch
+        if (epoch > 0 && v2Client != null && policy != ClosePolicy.RELEASE_DISPLAY) {
+            val restored = withContext(kotlinx.coroutines.NonCancellable) {
+                updateImePolicy(v2Client, epoch, acquire = false)
+            }
+            if (!restored && imeEpoch == epoch) {
+                return ReleaseResult(CleanupState.FAILED, "未能确认小窗已恢复本地键盘。")
+            }
+            imeEpoch = 0L
+        }
         if (policy == ClosePolicy.KEEP_DISPLAY_IF_DRAFT) {
             return ReleaseResult(CleanupState.NOT_NEEDED, "小窗进入待命状态，可继续查看、移回主屏或手动销毁。")
         }

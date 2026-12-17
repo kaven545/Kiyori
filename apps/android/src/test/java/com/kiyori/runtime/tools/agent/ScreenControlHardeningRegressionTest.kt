@@ -15,6 +15,7 @@ import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import com.kiyori.runtime.tools.agent.session.ReceiptStatus
 import com.kiyori.runtime.tools.agent.session.SafeAutomationEvent
+import com.kiyori.runtime.tools.agent.session.ScreenLeaseManager
 import com.kiyori.runtime.tools.agent.session.ScreenTarget
 import com.kiyori.runtime.tools.agent.session.TypedUiAction
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayRegistry
@@ -477,14 +478,25 @@ class ScreenControlHardeningRegressionTest {
             prevState = curState
         }
 
-        // 反例：同页反复 8 -> C -> 8 -> C 清屏重试震荡必须被拦截并输出可观测轨迹
-        val clearGuard = PhoneAgentLoopGuard()
+        // 反例 1：发前拦截同页冗余清屏（C -> 8 后模型再拟点 清除 时，发前直接拦截并保留已输入的 8）
+        val preBlockGuard = PhoneAgentLoopGuard()
         val click8 = ParsedAgentAction("do", "ClickNode", mapOf("node" to "sv2/5"))
         val clickC = ParsedAgentAction("do", "ClickNode", mapOf("node" to "sv2/0"))
-        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, clearGuard.recordTransitionAndEvaluate("com.calc", click8, "8", "p1", "p1", true, true, 1, "s0", "s8", "formula: ->8"))
-        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, clearGuard.recordTransitionAndEvaluate("com.calc", clickC, "C", "p1", "p1", true, true, 2, "s8", "s0", "formula: 8->"))
-        assertTrue(clearGuard.recordTransitionAndEvaluate("com.calc", click8, "8", "p1", "p1", true, true, 3, "s0", "s8", "formula: ->8") is PhoneAgentLoopGuard.Verdict.Warn)
-        val stop = clearGuard.recordTransitionAndEvaluate("com.calc", clickC, "C", "p1", "p1", true, true, 4, "s8", "s0", "formula: 8->")
+        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, preBlockGuard.recordTransitionAndEvaluate("com.calc", clickC, "清除", "p1", "p1", true, true, 7, "s663", "s0", "formula: \"663\"→\"\""))
+        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, preBlockGuard.recordTransitionAndEvaluate("com.calc", click8, "8", "p1", "p1", true, true, 8, "s0", "s8", "formula: \"\"→\"8\""))
+        val preBlocked = preBlockGuard.evaluateBeforeDispatch("com.calc", clickC, "清除", "p1")
+        assertTrue(preBlocked is PhoneAgentLoopGuard.PreDispatchVerdict.BlockAndReplan)
+        assertTrue((preBlocked as PhoneAgentLoopGuard.PreDispatchVerdict.BlockAndReplan).guidance.contains("Do NOT press Clear/C/AC again"))
+
+        // 反例 2：后置检测只对冗余清屏本身计数，不在清屏后空屏首键（8）上双倍计数误杀
+        val clearGuard = PhoneAgentLoopGuard()
+        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, clearGuard.recordTransitionAndEvaluate("com.calc", clickC, "清除", "p1", "p1", true, true, 1, "s663", "s0", "formula: \"663\"→\"\""))
+        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, clearGuard.recordTransitionAndEvaluate("com.calc", click8, "8", "p1", "p1", true, true, 2, "s0", "s8", "formula: \"\"→\"8\""))
+        assertTrue(clearGuard.recordTransitionAndEvaluate("com.calc", clickC, "清除", "p1", "p1", true, true, 3, "s8", "s0", "formula: \"8\"→\"\"") is PhoneAgentLoopGuard.Verdict.Warn)
+        // 清屏后空屏重新输入 8 不得被提前误杀，留给模型继续输入 6、0
+        assertEquals(PhoneAgentLoopGuard.Verdict.Allow, clearGuard.recordTransitionAndEvaluate("com.calc", click8, "8", "p1", "p1", true, true, 4, "s0", "s8", "formula: \"\"→\"8\""))
+        // 再次冗余清屏才止损并附带精简最近轨迹
+        val stop = clearGuard.recordTransitionAndEvaluate("com.calc", clickC, "清除", "p1", "p1", true, true, 5, "s8", "s0", "formula: \"8\"→\"\"")
         assertTrue(stop is PhoneAgentLoopGuard.Verdict.Stop)
         assertTrue((stop as PhoneAgentLoopGuard.Verdict.Stop).reason.contains("最近轨迹"))
     }
@@ -604,5 +616,129 @@ class ScreenControlHardeningRegressionTest {
         } finally {
             VirtualDisplayRegistry.clearForTests()
         }
+    }
+
+    @Test
+    fun `case P - page title ignores top icon descriptions and small-window click selector matches resourceId or text`() {
+        val calcMainSummary = """
+            sv2_71_12/7 role=android.widget.ImageView id=android:id/icon1 bounds=[33,0][104,105] enabled=true click=true longClick=false edit=false scroll=false checkable=false checked=false selected=false focused=false text= description=历史记录
+            sv2_71_12/11 role=android.widget.ImageView id=android:id/icon2 bounds=[616,7][687,97] enabled=true click=true longClick=false edit=false scroll=false checkable=false checked=false selected=false focused=false text= description=计算器切换功能
+            sv2_71_12/24 role=android.widget.EditText id=com.hihonor.calculator:id/formula bounds=[105,105][675,307] enabled=true click=true longClick=true edit=true scroll=false checkable=false checked=false selected=false focused=true text=8 description=
+            sv2_71_12/31 role=android.widget.ImageView id=com.hihonor.calculator:id/op_clr bounds=[97,417][217,536] enabled=true click=true longClick=false edit=false scroll=false checkable=false checked=false selected=false focused=false text= description=清除
+        """.trimIndent()
+        val calcNodes = PhoneAgentProgressTracker.parseNodes(calcMainSummary)
+        // 绝不能把顶部图标按钮 icon1 的 description=历史记录 误当成计算器主界面标题
+        assertEquals("", PhoneAgentProgressTracker.extractPageTitle(calcNodes, 1120))
+
+        val settingsSubpageSummary = """
+            sv2_84_1/30 role=android.widget.ImageButton id= bounds=[33,0][104,105] enabled=true click=true longClick=false edit=false scroll=false checkable=false checked=false selected=false focused=false text= description=向上导航
+            sv2_84_1/33 role=android.widget.TextView id=android:id/action_bar_title bounds=[134,29][431,75] enabled=true click=false longClick=false edit=false scroll=false checkable=false checked=false selected=false focused=false text=百分数加减计算模式 description=
+        """.trimIndent()
+        val settingsNodes = PhoneAgentProgressTracker.parseNodes(settingsSubpageSummary)
+        assertEquals("百分数加减计算模式", PhoneAgentProgressTracker.extractPageTitle(settingsNodes, 1120))
+
+        // 小窗单步 click_element 按 resource_id / content_desc 解析节点
+        val matchedClr = ScreenControlTools.resolveSmallWindowNodeBySelector(
+            nodeSummary = calcMainSummary,
+            resourceId = "com.hihonor.calculator:id/op_clr",
+        )
+        assertEquals("sv2_71_12/31", matchedClr?.nodeId)
+
+        val matchedBack = ScreenControlTools.resolveSmallWindowNodeBySelector(
+            nodeSummary = settingsSubpageSummary,
+            contentDesc = "向上导航",
+        )
+        assertEquals("sv2_84_1/30", matchedBack?.nodeId)
+
+        // V2 客户端单调控制代次查询不触发 revoke 且保持单调递增
+        val client = com.ai.assistance.showerclient.ShowerSessionV2Client()
+        assertEquals(1L, client.lastKnownControlEpoch)
+        assertEquals(5L, client.syncControlEpochAtLeast(5L))
+        assertEquals(5L, client.lastKnownControlEpoch)
+        assertEquals(5L, client.syncControlEpochAtLeast(2L))
+    }
+
+    @Test
+    fun localizedFormulaBeforeKeypadTracksEveryKeyWithoutPageChanges() {
+        val goal = "先检查设置，依次输入 860 - 25% + 18 = ，核对结果"
+        val expression = "860-25%+18="
+        assertEquals(20 + expression.length, parsePhoneAgentMaxSteps(null, goal))
+        assertEquals(9, parsePhoneAgentMaxSteps("9", goal))
+        assertNull(KeypadSequence.requested("860-25%+18"))
+        assertNull(KeypadSequence.requested("12+3=，或 55-1="))
+        val tracker = PhoneAgentProgressTracker()
+        val keys = "0123456789-+%=C"
+        val spoken = mapOf('-' to "减", '+' to "加", '%' to "百分比符号", '=' to "等于", 'C' to "清除")
+        fun observe(i: Int, prefix: String): PhoneAgentProgressTracker.PageObservationState {
+            val summary = buildString {
+                val text = prefix.replace("-", "减 ").replace("+", "加 ")
+                appendLine("s$i/f role=EditText id=demo:id/formula bounds=[0,100][720,300] edit=true text=$text description=")
+                if ('%' in prefix) appendLine("s$i/r role=TextView id=demo:id/result text=645 description=")
+                for (key in keys) {
+                    val label = spoken[key] ?: key.toString()
+                    appendLine("s$i/$key role=Button id=demo:id/button enabled=true click=true text= description=$label")
+                }
+            }
+            return tracker.recordObservation(makeBundle("s$i", "demo", 42, summary, serverPageKey = "server$i"), i)
+        }
+        var state = observe(0, "")
+        for ((i, expected) in expression.withIndex()) {
+            val match = requireNotNull(KeypadSequence.match(goal, state.nodes))
+            assertEquals(expected, match.next)
+            assertEquals("s$i/$expected", match.nodeId)
+            assertFalse(match.conflictsWith(match.nodeId))
+            assertTrue(match.conflictsWith("s$i/C"))
+            if (i == 2) assertTrue(match.conflictsWith("s$i/-"))
+            if (i == 5) assertTrue(match.conflictsWith("s$i/%"))
+            val after = observe(i + 1, if (expected == '=') "663" else expression.take(i + 1))
+            val effect = tracker.settleTransition(state, after, "ClickNode")
+            assertFalse(effect.pageChanged)
+            assertTrue(effect.progressMade)
+            assertEquals("server${i + 1}", after.dispatchPageKey)
+            state = after
+        }
+        assertNull(KeypadSequence.match(goal, state.nodes))
+        assertNull(KeypadSequence.match(goal, observe(20, "86-2%5").nodes))
+    }
+
+    @Test
+    fun singleStepObservationExcludesHandoverAndReleasesBothKeys() {
+        val target = ScreenTarget.Hosted("session", 1L, 92)
+        val step = ScreenLeaseManager.LeaseHolder("step", "owner", null, 1L)
+        val run = step.copy(runId = "run")
+        try {
+            assertNull(ScreenLeaseManager.acquireHostedStep("demo", target, step))
+            assertEquals(step, ScreenLeaseManager.acquireAlias("hosted:demo", run))
+            assertEquals(step, ScreenLeaseManager.acquireHostedStep("alias", target, run))
+            assertNull(ScreenLeaseManager.findAliasHolder("hosted:alias"))
+            ScreenLeaseManager.releaseAll(step.runId)
+            assertNull(ScreenLeaseManager.findPhysicalHolder(target))
+            assertNull(ScreenLeaseManager.acquireAlias("hosted:demo", run))
+            assertEquals(run, ScreenLeaseManager.acquireHostedStep("demo", target, step))
+        } finally {
+            ScreenLeaseManager.releaseAll(step.runId)
+            ScreenLeaseManager.releaseAll(run.runId)
+        }
+    }
+
+    @Test
+    fun singleStepNodeAndCoordinatesBothRespectSensitiveFieldPolicy() {
+        val summary = "s/1 role=EditText bounds=[20,30][140,100] edit=true text=[password] description="
+        val click = org.json.JSONObject().put("action", "ClickNode").put("nodeId", "s/1")
+        val tap = org.json.JSONObject().put("action", "Tap").put("x", 50).put("y", 60)
+        assertEquals("SENSITIVE_PASSWORD_NODE", ScreenControlTools.singleStepRisk(summary, click)?.first)
+        assertEquals("SENSITIVE_PASSWORD_NODE", ScreenControlTools.singleStepRisk(summary, tap)?.first)
+        assertEquals("SNAPSHOT_STALE", ScreenControlTools.singleStepRisk("", click)?.first)
+        assertNull(ScreenControlTools.singleStepRisk(summary, tap.put("x", 200)))
+    }
+
+    @Test
+    fun singleStepSelectorsRejectAmbiguousDisabledAndForeignTargets() {
+        val node = "snap/1 role=Button id=demo:id/open enabled=true click=true text=打开 description="
+        assertNull(ScreenControlTools.resolveSmallWindowNodeBySelector(node, text = " "))
+        assertNull(ScreenControlTools.resolveSmallWindowNodeBySelector(node, resourceId = "other:id/open"))
+        assertNull(ScreenControlTools.resolveSmallWindowNodeBySelector(node.replace("enabled=true", "enabled=false"), text = "打开"))
+        assertNull(ScreenControlTools.resolveSmallWindowNodeBySelector(node + "\n" + node.replace("/1 ", "/2 "), text = "打开"))
+        assertEquals("snap/1", ScreenControlTools.resolveSmallWindowNodeBySelector(node, resourceId = "open")?.nodeId)
     }
 }

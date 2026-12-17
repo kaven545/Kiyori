@@ -388,6 +388,7 @@ data class AutomationV2Summary(
     val targetApp: String?,
     val stepsExecuted: Int,
     val maxSteps: Int,
+    val roundsUsed: Int = stepsExecuted,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("runId", runId)
@@ -400,13 +401,14 @@ data class AutomationV2Summary(
         put("cleanup", cleanup)
         if (!targetApp.isNullOrBlank()) put("targetApp", targetApp)
         put("stepsExecuted", stepsExecuted)
+        put("roundsUsed", roundsUsed)
         put("maxSteps", maxSteps)
     }
 
     fun toCompactPromptText(intentSummary: String, conclusion: String): String = buildString {
         appendLine("手机自动化执行结果：")
         appendLine("任务：$intentSummary")
-        appendLine("屏幕：$screen · 步数：$stepsExecuted/$maxSteps · 状态：$status")
+        appendLine("屏幕：$screen · 步数：$roundsUsed/$maxSteps · 已执行动作：$stepsExecuted · 状态：$status")
         if (!targetApp.isNullOrBlank()) appendLine("目标应用：$targetApp")
         appendLine("结论：$conclusion")
         if (!lastVerifiedFact.isNullOrBlank()) appendLine("可见依据：$lastVerifiedFact")
