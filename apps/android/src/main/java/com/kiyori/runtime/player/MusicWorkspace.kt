@@ -147,7 +147,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
 
     fun availablePlayQualities(track: MusicTrack): List<MusicQuality> {
         if (!sourceEnabled || track.localUri.isNotBlank()) return emptyList()
-        return musicDownloadQualities(sourceCapabilities, track.source, musicQualityBytes(JSONObject(track.info)))
+        return musicDownloadQualities(sourceCapabilities, track.source, musicQualityBytes(safeMusicInfoJson(track.info)))
     }
 
     fun flag(key: String, default: Boolean = true) = settings.optBoolean(key, default)

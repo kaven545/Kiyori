@@ -138,14 +138,14 @@ internal fun MusicDownloads(workspace: MusicWorkspace, tasks: List<BrowserDownlo
         }
     }
     tasks.firstOrNull { it.id == menuId }?.let { task ->
-        MusicDrawer(trackFor(task).title, onDismiss = { menuId = null }) { close ->
+        MusicDrawerEx(trackFor(task).title, onDismiss = { menuId = null }) { close, closeThen ->
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Text(musicDownloadStatus(task), Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
                 task.errorMessage?.let { Text(it, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 if (task.status == BrowserDownloadStatus.COMPLETED) {
                     MusicActionRow(if (musicDownloadTrack(task) != null) "播放歌曲" else "打开文件", Icons.Outlined.PlayArrow, enabled = !busy) { close(); open(task) }
                     if (musicDownloadTrack(task) != null) MusicActionRow("歌曲操作", Icons.Outlined.MusicNote, KiyoriSemanticTone.PURPLE,
-                        subtitle = "收藏、下一首播放、加入列表、评论", enabled = !busy) { close(); open(task, songMenu = true) }
+                        subtitle = "收藏、下一首播放、加入列表、评论", enabled = !busy) { closeThen { open(task, songMenu = true) } }
                 } else {
                     val action = when (task.status) {
                         BrowserDownloadStatus.FAILED -> BrowserDownloadAction.RETRY
@@ -159,7 +159,7 @@ internal fun MusicDownloads(workspace: MusicWorkspace, tasks: List<BrowserDownlo
                 }
                 if (task.status in setOf(BrowserDownloadStatus.COMPLETED, BrowserDownloadStatus.FAILED, BrowserDownloadStatus.CANCELED))
                     MusicActionRow("删除记录", Icons.Outlined.DeleteOutline, KiyoriSemanticTone.RED,
-                        subtitle = "保留已下载文件", enabled = !busy) { close(); deleteId = task.id }
+                        subtitle = "保留已下载文件", enabled = !busy) { closeThen { deleteId = task.id } }
             }
         }
     }

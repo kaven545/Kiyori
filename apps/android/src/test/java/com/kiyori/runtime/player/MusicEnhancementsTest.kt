@@ -71,4 +71,28 @@ class MusicEnhancementsTest {
         assertEquals(0, invokes)
         assertEquals("https://example.org/warm.mp3", result.getString("value"))
     }
+
+    @Test fun `playlist duplicate scanner groups normalized tracks and keeps first copy`() {
+        val tracks = listOf(
+            MusicTrack("1", "wy", "七里香", artist = "周杰伦", duration = 299.0),
+            MusicTrack("2", "tx", "七 里 香", artist = "周杰伦", duration = 300.0),
+            MusicTrack("3", "kg", "稻香", artist = "周杰伦", duration = 223.0),
+            MusicTrack("4", "kw", "七里香", artist = "周杰伦 ", duration = 299.0),
+        )
+        val groups = findMusicPlaylistDuplicates(tracks)
+        assertEquals(1, groups.size)
+        assertEquals("wy:1", groups.first().keep.key)
+        assertEquals(setOf("tx:2", "kw:4"), musicDuplicateRemovableKeys(groups))
+    }
+
+    @Test fun `quality badge and total duration summary handle malformed info safely`() {
+        assertEquals(0, safeMusicInfoJson("not-json").length())
+        assertNull(musicTrackQualityBadge(MusicTrack("1", "wy", "a", info = "bad")))
+        assertEquals("HR", musicTrackQualityBadge(MusicTrack("2", "wy", "b", info = """{"hr":{"size":45000000},"sq":{"size":25000000}}""")))
+        assertEquals("SQ", musicTrackQualityBadge(MusicTrack("3", "tx", "c", info = """{"file":{"size_flac":25000000,"size_320mp3":8000000}}""")))
+        assertEquals("HQ", musicTrackQualityBadge(MusicTrack("4", "wy", "d", info = """{"h":{"size":8000000}}""")))
+        assertEquals("SQ", musicTrackQualityBadge(MusicTrack("5", "local", "e", localUri = "file:///music/demo.flac")))
+        assertEquals("1小时5分钟", musicTotalDurationSummary(listOf(MusicTrack("1", "wy", "a", duration = 3900.0))))
+        assertEquals("4分钟", musicTotalDurationSummary(listOf(MusicTrack("1", "wy", "a", duration = 240.0))))
+    }
 }
