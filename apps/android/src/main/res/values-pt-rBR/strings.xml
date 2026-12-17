@@ -1037,10 +1037,6 @@
     <string name="tool_process_limit_remover_desc">Gerencie o número de processos fantasmas no Android 12+, permitindo mais processos filhos em segundo plano</string>
     <string name="tool_html_packager">Empacotador HTML</string>
     <string name="tool_html_packager_desc">Empacote URLs, HTML ou projetos frontend, visualize e exporte aplicativos Android, com exportação para Windows também disponível</string>
-    <string name="tool_autoglm_one_click">Configuração do AutoGLM com um clique</string>
-    <string name="tool_autoglm_one_click_desc">Configure o modelo autoglm-phone para controlador de UI e alterne o kit de ferramentas AutoGLM com um clique</string>
-    <string name="tool_autoglm_tool">Execução AutoGLM</string>
-    <string name="tool_autoglm_tool_desc">Tarefas passo a passo de automação telefônica usando o agente autoglm-phone</string>
     <string name="process_limit_subtitle">Gerenciando limite de processo fantasma no Android 12+</string>
     <string name="process_limit_info_title">Sobre limites de processos fantasmas</string>
     <string name="process_limit_what_is_desc">O Android 12+ introduz o mecanismo Phantom Processes para limitar o número de subprocessos em segundo plano e evitar que os aplicativos consumam recursos do sistema criando um grande número de subprocessos.</string>
@@ -1922,8 +1918,6 @@
     <string name="screen_title_tool_tester">Centro de testes de ferramentas</string>
     <string name="screen_title_text_to_speech">texto para fala</string>
     <string name="screen_title_speech_to_text">reconhecimento de fala</string>
-    <string name="screen_title_autoglm_one_click">Configuração do AutoGLM com um clique</string>
-    <string name="screen_title_autoglm_tool">execução automática</string>
     <string name="screen_title_default_assistant_guide">Configurações padrão do assistente</string>
     <string name="screen_title_skill_market">Mercado de habilidades</string>
     <string name="screen_title_skill_publish">Publicar habilidade</string>
@@ -3269,7 +3263,6 @@
     <string name="uidebugger_stop_monitoring">Pare de ouvir</string>
     <string name="uidebugger_start_monitoring">Comece a ouvir</string>
     <string name="uidebugger_clear">Claro</string>
-    <string name="autoglm_virtual_screen">Desta vez usando tela virtual</string>
     <string name="htmlpackager_select_folder">Selecione a pasta</string>
     <string name="htmlpackager_selected">Selecionado: %1$s</string>
     <string name="htmlpackager_main_html">Arquivo HTML principal</string>

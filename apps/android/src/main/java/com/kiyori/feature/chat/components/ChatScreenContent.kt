@@ -43,6 +43,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
+import com.kiyori.runtime.tools.agent.session.PreviewState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -399,7 +401,24 @@ fun ChatScreenContent(
         )
     }
 
-    Box(modifier = modifier.fillMaxSize().padding(paddingValues)) {
+    val phoneAutomationSessions by PhoneAutomationCoordinator.sessions.collectAsState()
+    var poppedOutTabletRunId by remember { mutableStateOf<String?>(null) }
+    val activeTabletHostedSession = remember(phoneAutomationSessions, currentChatId, poppedOutTabletRunId) {
+        if (currentChatId.isNullOrBlank()) null
+        else phoneAutomationSessions.values.firstOrNull {
+            it.isActive &&
+                it.isHostedDisplay &&
+                it.displayId != null &&
+                it.owner.callerChatId == currentChatId &&
+                it.runId != poppedOutTabletRunId &&
+                it.previewState != PreviewState.DOCKED
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize().padding(paddingValues)) {
+        val showTabletInlinePreview = maxWidth >= 840.dp && activeTabletHostedSession != null
+        Row(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
         if (chatHeaderOverlayMode && chatHeaderTransparent) {
             // 覆盖模式：Header + 进度胶囊浮动在ChatArea之上
             Box(modifier = Modifier.fillMaxSize()) {
@@ -437,6 +456,10 @@ fun ChatScreenContent(
                             }
                         },
                     )
+                    PhoneAutomationChatHeaderSection(
+                        currentChatId = currentChatId,
+                        onSwitchToChat = actualViewModel::switchChat,
+                    )
                 }
             }
         } else {
@@ -466,7 +489,19 @@ fun ChatScreenContent(
                         }
                     },
                 )
+                PhoneAutomationChatHeaderSection(
+                    currentChatId = currentChatId,
+                    onSwitchToChat = actualViewModel::switchChat,
+                )
                 renderChatArea(0.dp)
+            }
+        }
+            }
+            if (showTabletInlinePreview && activeTabletHostedSession != null) {
+                PhoneAutomationTabletPreviewPane(
+                    snapshot = activeTabletHostedSession,
+                    onPopOutToFloating = { poppedOutTabletRunId = activeTabletHostedSession.runId },
+                )
             }
         }
 

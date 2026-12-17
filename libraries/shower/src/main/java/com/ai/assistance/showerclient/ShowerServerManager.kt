@@ -3,6 +3,7 @@ package com.ai.assistance.showerclient
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
+import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -27,6 +28,17 @@ object ShowerServerManager {
 
     @Volatile
     private var activeHost: ShowerHostIdentity? = null
+
+    @Volatile
+    private var activeLaunchNonce: String = ""
+
+    fun currentLaunchNonce(): String = activeLaunchNonce
+
+    private fun generateLaunchNonce(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
 
     /**
      * Ensure the Shower server is started in the background.
@@ -90,8 +102,10 @@ object ShowerServerManager {
 
         // 4) Start app_process with CLASSPATH pointing to /data/local/tmp/shower-server.jar, in background.
         val targetPackagesArg = appContext.packageName
-        val startCmd = "CLASSPATH=$remoteJarPath app_process -Dkiyori.shower.log=$remoteLogPath / --nice-name=${host.processName} com.ai.assistance.shower.Main $targetPackagesArg &"
-        ShowerLog.d(TAG, "Starting Shower server with command: $startCmd")
+        val launchNonce = generateLaunchNonce()
+        activeLaunchNonce = launchNonce
+        val startCmd = "CLASSPATH=$remoteJarPath app_process -Dkiyori.shower.log=$remoteLogPath / --nice-name=${host.processName} com.ai.assistance.shower.Main $targetPackagesArg $launchNonce &"
+        ShowerLog.d(TAG, "Starting Shower server with V2 nonce handoff")
         val startResult = runner.run(startCmd, ShellIdentity.SHELL)
         if (!startResult.success) {
             ShowerLog.e(

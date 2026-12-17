@@ -10,6 +10,27 @@ object PhoneAgentJobRegistry {
     private const val TAG = "PhoneAgentJobRegistry"
 
     private val jobsByAgentId = ConcurrentHashMap<String, MutableSet<Job>>()
+    private val jobsByRunId = ConcurrentHashMap<String, Job>()
+
+    fun registerRun(runId: String, agentId: String, job: Job) {
+        jobsByRunId[runId] = job
+        job.invokeOnCompletion {
+            jobsByRunId.remove(runId, job)
+        }
+        register(agentId, job)
+    }
+
+    fun cancelRun(runId: String, reason: String = "User cancelled"): Boolean {
+        val job = jobsByRunId.remove(runId) ?: return false
+        AppLogger.d(TAG, "Cancelling PhoneAgent runId=$runId")
+        return try {
+            job.cancel(CancellationException(reason))
+            true
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Failed to cancel job for runId=$runId", e)
+            false
+        }
+    }
 
     fun register(agentId: String, job: Job) {
         val existing = jobsByAgentId[agentId]

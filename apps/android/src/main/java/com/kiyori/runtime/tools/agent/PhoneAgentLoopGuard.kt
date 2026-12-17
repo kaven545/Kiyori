@@ -23,18 +23,70 @@ internal class PhoneAgentLoopGuard(
     private val history = ArrayDeque<ActionSignature>()
     private var backOscillationCount = 0
     private var sameActionStreak = 0
+    private var consecutiveWaitCount = 0
+    private var consecutiveStaticScrollCount = 0
+    private var lastScrollDirectionKey: String? = null
+    private var lastScrollPageSignature: String? = null
 
     fun recordAndEvaluate(
         packageName: String?,
         action: ParsedAgentAction,
         targetHint: String? = null,
+        pageSignature: String? = null,
     ): Verdict {
         val actionName = action.actionName?.trim().orEmpty()
         if (action.metadata != "do" || actionName.isEmpty()) return Verdict.Allow
-        if (actionName in setOf("Wait", "Swipe", "ScrollNode")) {
+
+        // 补齐 Wait 无进展检测：连续 3 次等待给出纠偏警告，连续 4 次自动止损。
+        if (actionName == "Wait") {
             sameActionStreak = 0
+            consecutiveStaticScrollCount = 0
+            consecutiveWaitCount++
+            if (consecutiveWaitCount >= 4) {
+                return Verdict.Stop("连续多次等待后页面仍无预期进展，已自动停止。")
+            }
+            if (consecutiveWaitCount >= 3) {
+                return Verdict.Warn(
+                    "LOOP WARNING: You called Wait $consecutiveWaitCount times in a row without making progress. " +
+                        "Inspect the current screen: either take a concrete action, call finish if ready, or call Take_over if stuck.",
+                )
+            }
             return Verdict.Allow
         }
+        consecutiveWaitCount = 0
+
+        // 补齐 Swipe / ScrollNode 触底无变化检测：同一方向滚动且页面签名未变时止损。
+        if (actionName == "Swipe" || actionName == "ScrollNode") {
+            sameActionStreak = 0
+            val dirKey = if (actionName == "ScrollNode") {
+                "scroll:${action.fields["node"].orEmpty()}:${action.fields["direction"].orEmpty()}"
+            } else {
+                "swipe:${action.fields["start"].orEmpty()}->${action.fields["end"].orEmpty()}"
+            }
+            if (!pageSignature.isNullOrBlank() &&
+                dirKey == lastScrollDirectionKey &&
+                pageSignature == lastScrollPageSignature
+            ) {
+                consecutiveStaticScrollCount++
+                if (consecutiveStaticScrollCount >= 3) {
+                    return Verdict.Stop("连续沿同一方向滚动但页面内容未发生变化（可能已到底部），已自动停止。")
+                }
+                if (consecutiveStaticScrollCount >= 2) {
+                    return Verdict.Warn(
+                        "LOOP WARNING: Scrolling in the same direction produced no visible page change (likely reached the boundary). " +
+                            "Stop repeating this scroll; try another direction, check if the target is already visible, or use Take_over.",
+                    )
+                }
+            } else {
+                consecutiveStaticScrollCount = 0
+            }
+            lastScrollDirectionKey = dirKey
+            lastScrollPageSignature = pageSignature
+            return Verdict.Allow
+        }
+        consecutiveStaticScrollCount = 0
+        lastScrollDirectionKey = null
+        lastScrollPageSignature = null
 
         val normalizedPkg = packageName.orEmpty().trim()
         val targetKey = buildTargetKey(actionName, action.fields, targetHint)
@@ -97,6 +149,10 @@ internal class PhoneAgentLoopGuard(
         history.clear()
         backOscillationCount = 0
         sameActionStreak = 0
+        consecutiveWaitCount = 0
+        consecutiveStaticScrollCount = 0
+        lastScrollDirectionKey = null
+        lastScrollPageSignature = null
     }
 
     private fun buildTargetKey(

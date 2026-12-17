@@ -1161,10 +1161,6 @@
     <string name="tool_process_limit_remover_desc">Kelola batas jumlah proses phantom di Android 12+, izinkan lebih banyak proses latar belakang</string>
     <string name="tool_html_packager">Pengemas HTML</string>
     <string name="tool_html_packager_desc">Kemas URL, HTML, atau proyek frontend, pratinjau dan ekspor aplikasi Android, dengan ekspor Windows juga tersedia</string>
-    <string name="tool_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="tool_autoglm_one_click_desc">Konfigurasi model autoglm-phone untuk pengontrol UI dan alihkan toolkit AutoGLM dengan satu klik</string>
-    <string name="tool_autoglm_tool">Eksekusi AutoGLM</string>
-    <string name="tool_autoglm_tool_desc">Gunakan agen autoglm-phone untuk menjalankan tugas otomatisasi ponsel langkah demi langkah</string>
     <string name="process_limit_subtitle">Kelola batas jumlah proses phantom di Android 12+</string>
     <string name="process_limit_info_title">Tentang Batas Proses Phantom</string>
     <string name="process_limit_what_is_desc">Android 12+ memperkenalkan mekanisme proses phantom (Phantom Processes) untuk membatasi jumlah proses latar belakang, mencegah aplikasi mengonsumsi sumber daya sistem dengan membuat banyak proses anak.</string>
@@ -1884,8 +1880,6 @@
     <string name="screen_title_tool_tester">Pusat Pengujian Alat</string>
     <string name="screen_title_text_to_speech">Teks ke Ucapan</string>
     <string name="screen_title_speech_to_text">Pengenalan Ucapan</string>
-    <string name="screen_title_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="screen_title_autoglm_tool">Eksekusi autoglm</string>
     <string name="screen_title_default_assistant_guide">Pengaturan Asisten Default</string>
     <string name="screen_title_skill_market">Pasar Skill</string>
     <string name="screen_title_skill_publish">Publikasi Skill</string>
@@ -3421,7 +3415,6 @@
     <string name="uidebugger_stop_monitoring">Hentikan pemantauan</string>
     <string name="uidebugger_start_monitoring">Mulai pemantauan</string>
     <string name="uidebugger_clear">Hapus</string>
-    <string name="autoglm_virtual_screen">Menggunakan layar virtual untuk sesi ini</string>
     <string name="htmlpackager_select_folder">Pilih folder</string>
     <string name="htmlpackager_selected">Dipilih: %1$s</string>
     <string name="htmlpackager_main_html">File HTML utama</string>

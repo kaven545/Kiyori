@@ -180,6 +180,38 @@ for (const prefix of ['', 'asset:']) {
         const badMode = await host.invoke('run_task', { intent: 'inspect', launch_mode: 'bogus' });
         assert.equal(badMode.success, false);
         assert.equal(calls.length, 1);
+
+        // Phone Automation 2.0: B01 TARGET_CONFLICT & invalid boolean validation
+        const conflictDefaultVirtual = await host.invoke('run_task', {
+            intent: '打开设置',
+            agent_id: 'default',
+            virtual_screen: true,
+        });
+        assert.equal(conflictDefaultVirtual.success, false);
+        assert.match(conflictDefaultVirtual.message, /TARGET_CONFLICT/);
+
+        const conflictCustomMain = await host.invoke('run_task', {
+            intent: '打开设置',
+            agent_id: 'task_a',
+            virtual_screen: false,
+        });
+        assert.equal(conflictCustomMain.success, false);
+        assert.match(conflictCustomMain.message, /TARGET_CONFLICT/);
+
+        const blankAgentId = await host.invoke('run_task', {
+            intent: '打开设置',
+            agent_id: '   ',
+        });
+        assert.equal(blankAgentId.success, false);
+        assert.match(blankAgentId.message, /TARGET_CONFLICT/);
+
+        const badBool = await host.invoke('run_task', {
+            intent: '打开设置',
+            virtual_screen: 'maybe',
+        });
+        assert.equal(badBool.success, false);
+        assert.match(badBool.message, /TARGET_CONFLICT/);
+        assert.equal(calls.length, 1);
     });
 
     test(`${prefix || 'source:'} list_recent_apps parses JSON snapshot and app_launch forwards launch_mode/display_id`, async () => {

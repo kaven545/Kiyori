@@ -57,6 +57,9 @@ public class Main {
     private static final String EXTRA_BINDER_CONTAINER = "binder_container";
 
     private static volatile String sTargetPackageName;
+    private static volatile String sLaunchNonce;
+    private final long serverEpoch = System.currentTimeMillis();
+    private SessionManager sessionManagerV2;
 
     private static ArrayList<String> getTargetPackages() {
         ArrayList<String> packages = new ArrayList<>();
@@ -392,12 +395,14 @@ public class Main {
                     }
                     long now = System.currentTimeMillis();
                     // Check if *any* display has a sink
-                    boolean hasActiveSink = false;
-                    for (DisplaySession session : displays.values()) {
-                        synchronized(session.lock) {
-                            if (session.videoSink != null) {
-                                hasActiveSink = true;
-                                break;
+                    boolean hasActiveSink = sessionManagerV2 != null && sessionManagerV2.hasActiveSessions();
+                    if (!hasActiveSink) {
+                        for (DisplaySession session : displays.values()) {
+                            synchronized(session.lock) {
+                                if (session.videoSink != null) {
+                                    hasActiveSink = true;
+                                    break;
+                                }
                             }
                         }
                     }
@@ -432,6 +437,10 @@ public class Main {
         if (args != null && args.length > 0 && args[0] != null && !args[0].trim().isEmpty()) {
             sTargetPackageName = args[0].trim();
             logToFile("Using target package arg from args: " + sTargetPackageName, null);
+        }
+        if (args != null && args.length > 1 && args[1] != null && !args[1].trim().isEmpty()) {
+            sLaunchNonce = args[1].trim();
+            logToFile("Shower V2 launch nonce configured", null);
         }
         try {
             prepareMainLooper();
@@ -471,6 +480,15 @@ public class Main {
             logToFile("Failed to init main display InputController: " + t.getMessage(), t);
         }
         this.mainDisplayInputController = tmpMainInputController;
+        ArrayList<String> initialPkgs = getTargetPackages();
+        String primaryHostPkg = initialPkgs.isEmpty() ? "" : initialPkgs.get(0);
+        this.sessionManagerV2 = new SessionManager(
+                this.appContext,
+                primaryHostPkg,
+                this.serverEpoch,
+                sLaunchNonce,
+                this::markClientActive
+        );
 
         try {
             IShowerService service = new IShowerService.Stub() {
@@ -490,6 +508,9 @@ public class Main {
                 @Override
                 public void launchApp(String packageName, int displayId) {
                     markClientActive();
+                    if (sessionManagerV2 != null && sessionManagerV2.isDisplayLockedByV2(displayId)) {
+                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower V2 session");
+                    }
                     if (packageName != null && !packageName.isEmpty()) {
                         launchPackageOnVirtualDisplay(packageName, displayId);
                     }
@@ -498,6 +519,9 @@ public class Main {
                 @Override
                 public void tap(int displayId, float x, float y) {
                     markClientActive();
+                    if (sessionManagerV2 != null && sessionManagerV2.isDisplayLockedByV2(displayId)) {
+                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower V2 session");
+                    }
                     InputController controller = requireInputController(displayId);
                     controller.injectTap(x, y);
                     logToFile("Binder TAP injected: " + x + "," + y + " on " + displayId, null);
@@ -506,6 +530,9 @@ public class Main {
                 @Override
                 public void swipe(int displayId, float x1, float y1, float x2, float y2, long durationMs) {
                     markClientActive();
+                    if (sessionManagerV2 != null && sessionManagerV2.isDisplayLockedByV2(displayId)) {
+                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower V2 session");
+                    }
                     InputController controller = requireInputController(displayId);
                     controller.injectSwipe(x1, y1, x2, y2, durationMs);
                     logToFile("Binder SWIPE injected on " + displayId, null);
@@ -631,6 +658,27 @@ public class Main {
                     if (session != null) {
                         session.requestSyncFrame();
                     }
+                }
+
+                @Override
+                public android.os.Bundle openSessionV2(
+                        int minProtocolVersion,
+                        int maxProtocolVersion,
+                        String clientBuildTag,
+                        String launchNonce,
+                        IBinder ownerToken
+                ) {
+                    markClientActive();
+                    if (sessionManagerV2 == null) {
+                        return null;
+                    }
+                    return sessionManagerV2.negotiateAndBind(
+                            minProtocolVersion,
+                            maxProtocolVersion,
+                            clientBuildTag,
+                            launchNonce,
+                            ownerToken
+                    );
                 }
             };
             logToFile("Skip ServiceManager.addService by design (Shizuku-style binder handoff)", null);

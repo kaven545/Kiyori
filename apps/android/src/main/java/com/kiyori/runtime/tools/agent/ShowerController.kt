@@ -2,6 +2,8 @@ package com.kiyori.runtime.tools.agent
 
 import android.content.Context
 import com.ai.assistance.showerclient.ShowerController as ClientShowerController
+import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -15,6 +17,22 @@ import java.util.concurrent.ConcurrentHashMap
 object ShowerController {
 
     private val instances = ConcurrentHashMap<String, ClientShowerController>()
+    private val v2Clients = ConcurrentHashMap<String, ShowerSessionV2Client>()
+
+    fun registerV2Client(agentId: String, client: ShowerSessionV2Client) {
+        val key = agentId.ifBlank { "default" }
+        v2Clients[key] = client
+    }
+
+    fun getV2Client(agentId: String): ShowerSessionV2Client? {
+        val key = agentId.ifBlank { "default" }
+        return v2Clients[key]
+    }
+
+    fun removeV2Client(agentId: String): ShowerSessionV2Client? {
+        val key = agentId.ifBlank { "default" }
+        return v2Clients.remove(key)
+    }
 
     /** Gets or creates a controller instance for the given agentId. */
     fun getInstance(agentId: String): ClientShowerController {
@@ -25,12 +43,14 @@ object ShowerController {
     fun hasInstance(agentId: String): Boolean = instances.containsKey(agentId)
 
     /** Gets the display ID for a specific agent. */
-    fun getDisplayId(agentId: String): Int? = instances[agentId]?.getDisplayId()
+    fun getDisplayId(agentId: String): Int? =
+        v2Clients[agentId]?.displayId ?: instances[agentId]?.getDisplayId()
 
     fun getDisplayId(): Int? = getDisplayId("default")
 
     /** Gets the video size for a specific agent. */
-    fun getVideoSize(agentId: String): Pair<Int, Int>? = instances[agentId]?.getVideoSize()
+    fun getVideoSize(agentId: String): Pair<Int, Int>? =
+        v2Clients[agentId]?.displaySize ?: instances[agentId]?.getVideoSize()
 
     fun getVideoSize(): Pair<Int, Int>? = getVideoSize("default")
 
@@ -183,10 +203,15 @@ object ShowerController {
 
     /** Shuts down the virtual display and connection for the specified agent. */
     fun shutdown(agentId: String) {
+        v2Clients.remove(agentId)
         instances.remove(agentId)?.shutdown()
     }
 
-    fun shutdown() = shutdown("default")
+    fun shutdown() {
+        PhoneAutomationCoordinator.shutdownAllForAppExit()
+        v2Clients.clear()
+        shutdown("default")
+    }
 
     /** Injects a key event into the virtual display associated with the specified agent. */
     suspend fun key(agentId: String, keyCode: Int): Boolean =

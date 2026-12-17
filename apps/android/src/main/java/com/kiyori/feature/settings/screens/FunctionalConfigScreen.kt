@@ -348,7 +348,8 @@ fun FunctionConfigCard(
         if (
             functionType != FunctionType.IMAGE_RECOGNITION &&
             functionType != FunctionType.AUDIO_RECOGNITION &&
-            functionType != FunctionType.VIDEO_RECOGNITION
+            functionType != FunctionType.VIDEO_RECOGNITION &&
+            functionType != FunctionType.UI_CONTROLLER
         ) {
             return@LaunchedEffect
         }
@@ -366,16 +367,20 @@ fun FunctionConfigCard(
         }
 
         val isSupported = when (functionType) {
-            FunctionType.IMAGE_RECOGNITION -> fullConfig.enableDirectImageProcessing
+            FunctionType.IMAGE_RECOGNITION,
+            FunctionType.UI_CONTROLLER -> fullConfig.enableDirectImageProcessing
             FunctionType.AUDIO_RECOGNITION -> fullConfig.enableDirectAudioProcessing
             FunctionType.VIDEO_RECOGNITION -> fullConfig.enableDirectVideoProcessing
+            else -> true
         }
 
         if (!isSupported) {
             mediaSupportWarningResId = when (functionType) {
-                FunctionType.IMAGE_RECOGNITION -> R.string.functional_config_warning_image_unsupported
+                FunctionType.IMAGE_RECOGNITION,
+                FunctionType.UI_CONTROLLER -> R.string.functional_config_warning_image_unsupported
                 FunctionType.AUDIO_RECOGNITION -> R.string.functional_config_warning_audio_unsupported
                 FunctionType.VIDEO_RECOGNITION -> R.string.functional_config_warning_video_unsupported
+                else -> null
             }
         }
     }

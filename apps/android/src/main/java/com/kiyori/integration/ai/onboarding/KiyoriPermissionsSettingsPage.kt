@@ -580,11 +580,18 @@ private fun KiyoriActiveCapabilitiesCard(
                 )
             }
             HorizontalDivider(thickness = 0.6.dp, color = settingsColors.divider.copy(alpha = 0.7f))
+            val a11ySubtitle = when {
+                capabilities.legacyAccessibilityEnabled -> "检测到旧版无障碍服务冲突，请先在系统设置中停用旧服务"
+                a11yReady && Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "节点读取与点击已就绪；当前系统低于 Android 11，截屏需配合屏幕录制或 Shizuku"
+                a11yReady -> "主屏节点读取、精准点击、无剪贴板文本输入与手势操作已就绪"
+                capabilities.accessibilityEnabled -> "系统开关已开启但服务尚未绑定，请在系统无障碍页面关闭后重新开启"
+                else -> "开启后可在主屏执行精准节点读取、点击、文本输入与手势操作"
+            }
             CapabilityChannelRow(
                 icon = Icons.Default.AccessibilityNew,
                 iconTone = KiyoriSemanticTone.GREEN,
                 title = "内置无障碍",
-                subtitle = "屏幕节点读取、精准点击、文本输入与手势操作",
+                subtitle = a11ySubtitle,
                 statusText = a11yStatusText,
                 statusTone = a11yTone,
                 ready = a11yReady,
@@ -598,7 +605,7 @@ private fun KiyoriActiveCapabilitiesCard(
                 icon = Icons.Default.Android,
                 iconTone = KiyoriSemanticTone.BLUE,
                 title = "Shizuku / ADB",
-                subtitle = "ADB 级 Shell 命令、文件管理受限目录与虚拟屏",
+                subtitle = "ADB 级 Shell 命令、独立虚拟屏（支持后台语义定位）与受限目录访问",
                 statusText = shizukuStatusText,
                 statusTone = shizukuTone,
                 ready = shizukuReady,

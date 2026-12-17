@@ -91,8 +91,6 @@ private val presentations = mapOf(
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势", "配置系统默认数字助手与快捷手势唤起"),
     "toolbox.token_config" to ToolPresentation("模型服务商", ToolboxCategory.AI, "API 密钥 获取密钥 模型配置 用量 充值 官网", "常用模型服务商导航、密钥获取与用量充值入口"),
     "toolbox.network_proxy" to ToolPresentation("网络代理", ToolboxCategory.DEVICE, "网络 代理 VPN Mihomo Clash 订阅 分流", "应用内代理与系统 VPN 统一管理，支持节点订阅与规则分流"),
-    "toolbox.auto_glm_one_click" to ToolPresentation("手机自动化设置", ToolboxCategory.AI, "手机操作模型 执行器", "配置手机操作视觉模型、执行器与无障碍权限"),
-    "toolbox.auto_glm_tool" to ToolPresentation("手机自动化", ToolboxCategory.AI, "任务 模型配置 执行器 屏幕操作", "通过 AI 视觉与内置无障碍服务自动执行手机跨应用任务"),
     "toolbox.terminal" to ToolPresentation("命令终端", ToolboxCategory.DEVELOPMENT, "Linux Ubuntu", "内置 Ubuntu 终端与交互式 PTY 命令行环境"),
     "toolbox.shell_executor" to ToolPresentation("命令执行器", ToolboxCategory.DEVELOPMENT, "Shell", "快捷执行单条 Shell 命令并查看标准输出与退出码"),
     "toolbox.ui_debugger" to ToolPresentation("界面调试", ToolboxCategory.DEVELOPMENT, "UI 控件", "检查屏幕节点层级与控件属性，辅助手机自动化调试"),

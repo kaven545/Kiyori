@@ -87,6 +87,9 @@ import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.services.floating.applyIndicatorTouchPolicy
 import com.kiyori.platform.services.floating.nonBlockingIndicatorAlpha
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.tools.agent.session.ControlState
+import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -135,6 +138,13 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     private var isSupplementOpen by mutableStateOf(false)
     private var supplementDraft by mutableStateOf("")
     private var pausedBeforeSupplement: PauseState = PauseState.RUNNING
+    private var boundRunId by mutableStateOf<String?>(null)
+
+    fun bindRun(runId: String?) {
+        runOnMainThread {
+            boundRunId = runId
+        }
+    }
 
     private var cancelCallback: (() -> Unit)? = null
     private var takeOverToggleCallback: ((Boolean) -> Unit)? = null
@@ -187,6 +197,21 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                         val info = progressInfo
                         val currentPauseState = pauseState
                         val supplementOpen = isSupplementOpen
+                        val sessions by PhoneAutomationCoordinator.sessions.collectAsState()
+                        val coordSnapshot = boundRunId?.let { sessions[it] }
+                        val effectiveInfo = if (coordSnapshot != null) {
+                            ProgressInfo(
+                                currentStep = coordSnapshot.executedSteps,
+                                totalSteps = coordSnapshot.maxSteps,
+                                statusText = coordSnapshot.currentStatusText,
+                            )
+                        } else info
+                        val effectivePauseState = when (coordSnapshot?.controlState) {
+                            ControlState.HUMAN -> PauseState.TAKING_OVER
+                            ControlState.PAUSED, ControlState.REVOKING -> PauseState.PAUSED
+                            ControlState.AI -> PauseState.RUNNING
+                            else -> currentPauseState
+                        }
                         val draft = supplementDraft
                         val darkTheme = isSystemInDarkTheme()
                         MaterialTheme(
@@ -197,10 +222,10 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                             },
                         ) {
                             Box(modifier = Modifier.fillMaxWidth()) {
-                                if (info != null) {
+                                if (effectiveInfo != null) {
                                     AutomationBottomPillCard(
-                                        info = info,
-                                        pauseState = currentPauseState,
+                                        info = effectiveInfo,
+                                        pauseState = effectivePauseState,
                                         isSupplementOpen = supplementOpen,
                                         supplementDraft = draft,
                                         darkTheme = darkTheme,

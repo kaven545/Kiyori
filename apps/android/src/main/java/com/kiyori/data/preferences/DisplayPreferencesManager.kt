@@ -70,6 +70,8 @@ class DisplayPreferencesManager private constructor(private val context: Context
 
         // 虚拟屏幕相关设置的 Key
         private val KEY_VIRTUAL_DISPLAY_BITRATE_KBPS = intPreferencesKey("virtual_display_bitrate_kbps")
+        private val KEY_ENABLE_NATIVE_SURFACE_MIRROR = booleanPreferencesKey("enable_native_surface_mirror")
+        private val KEY_ENABLE_MULTI_WINDOW_AUTOMATION = booleanPreferencesKey("enable_multi_window_automation")
 
         // 工具折叠设置（多个只读工具 / 多个任意工具 / 全部工具）
         private val KEY_TOOL_COLLAPSE_MODE = stringPreferencesKey("tool_collapse_mode")
@@ -199,6 +201,18 @@ class DisplayPreferencesManager private constructor(private val context: Context
             preferences[KEY_VIRTUAL_DISPLAY_BITRATE_KBPS] ?: 3000
         }
 
+    /** M5 实验开关：API 31+ 虚拟屏宿主 Surface 零拷贝直投镜像（默认关闭，回退至 H.264 预览）。 */
+    val enableNativeSurfaceMirror: Flow<Boolean> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            preferences[KEY_ENABLE_NATIVE_SURFACE_MIRROR] ?: false
+        }
+
+    /** M6 实验开关：多窗口串行协同自动化（默认关闭）。 */
+    val enableMultiWindowAutomation: Flow<Boolean> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            preferences[KEY_ENABLE_MULTI_WINDOW_AUTOMATION] ?: false
+        }
+
     val toolCollapseMode: Flow<ToolCollapseMode> =
         context.displayPreferencesDataStore.data.map { preferences ->
             ToolCollapseMode.fromValue(preferences[KEY_TOOL_COLLAPSE_MODE])
@@ -226,6 +240,8 @@ class DisplayPreferencesManager private constructor(private val context: Context
         visitWebWaitSeconds: Int? = null,
         toolPkgHookTimeoutSeconds: Int? = null,
         virtualDisplayBitrateKbps: Int? = null,
+        enableNativeSurfaceMirror: Boolean? = null,
+        enableMultiWindowAutomation: Boolean? = null,
         toolCollapseMode: ToolCollapseMode? = null
     ) {
         context.displayPreferencesDataStore.edit { preferences ->
@@ -263,6 +279,8 @@ class DisplayPreferencesManager private constructor(private val context: Context
                 preferences[KEY_TOOLPKG_HOOK_TIMEOUT_SECONDS] = it.coerceIn(1, 60)
             }
             virtualDisplayBitrateKbps?.let { preferences[KEY_VIRTUAL_DISPLAY_BITRATE_KBPS] = it }
+            enableNativeSurfaceMirror?.let { preferences[KEY_ENABLE_NATIVE_SURFACE_MIRROR] = it }
+            enableMultiWindowAutomation?.let { preferences[KEY_ENABLE_MULTI_WINDOW_AUTOMATION] = it }
             toolCollapseMode?.let { preferences[KEY_TOOL_COLLAPSE_MODE] = it.value }
         }
     }
@@ -309,6 +327,18 @@ class DisplayPreferencesManager private constructor(private val context: Context
         }
     }
 
+    fun isNativeSurfaceMirrorEnabled(): Boolean {
+        return runBlocking {
+            enableNativeSurfaceMirror.first()
+        }
+    }
+
+    fun isMultiWindowAutomationEnabled(): Boolean {
+        return runBlocking {
+            enableMultiWindowAutomation.first()
+        }
+    }
+
     /**
      * 重置所有显示设置为默认值
      */
@@ -332,6 +362,8 @@ class DisplayPreferencesManager private constructor(private val context: Context
             preferences.remove(KEY_VISIT_WEB_WAIT_SECONDS)
             preferences.remove(KEY_TOOLPKG_HOOK_TIMEOUT_SECONDS)
             preferences.remove(KEY_VIRTUAL_DISPLAY_BITRATE_KBPS)
+            preferences.remove(KEY_ENABLE_NATIVE_SURFACE_MIRROR)
+            preferences.remove(KEY_ENABLE_MULTI_WINDOW_AUTOMATION)
             preferences.remove(KEY_TOOL_COLLAPSE_MODE)
         }
     }

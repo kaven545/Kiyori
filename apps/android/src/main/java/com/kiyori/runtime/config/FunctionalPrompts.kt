@@ -596,32 +596,68 @@ use its result to replan; do not repeat the same ineffective input. Never resume
         currentDate: String,
         useEnglish: Boolean,
         supportsNodeActions: Boolean = true,
+        allowedActions: Set<String>? = null,
+        isReadOnlyTask: Boolean = false,
+        isHostedDisplay: Boolean = false,
     ): String {
-        val observationModeHint = if (supportsNodeActions) {
-            " and optional ACCESSIBILITY nodes"
+        val effectiveNodes = allowedActions?.let {
+            "ClickNode" in it || "SetNodeText" in it || "ScrollNode" in it
+        } ?: supportsNodeActions
+        val observationModeHint = if (effectiveNodes) {
+            " and structured semantic UI nodes"
         } else {
-            " (visual-only mode; accessibility node actions are NOT available on this screen)"
+            " (visual-only mode; semantic node actions are NOT available on this screen)"
         }
-        val nodeActionGuidance = if (supportsNodeActions) {
-            "Prefer current semantic node actions over visual coordinates when the node supports the action.\n" +
-                "Node IDs expire; use only IDs in the current observation. A rejected action is not success.\n"
-        } else {
-            "Do NOT call ClickNode, LongClickNode, SetNodeText, or ScrollNode; they are unsupported on this channel. Use visual actions (Tap, Long Press, Swipe, Type) instead.\n"
-        }
-        val nodeActionsBlock = if (supportsNodeActions) {
-            """do(action="ClickNode", node="current node-id")
-do(action="LongClickNode", node="current node-id")
-do(action="SetNodeText", node="current node-id", text="text")
-do(action="ScrollNode", node="current node-id", direction="forward or backward")
-"""
+        val readOnlyNotice = if (isReadOnlyTask) {
+            "READ-ONLY TASK CONSTRAINT: Do NOT toggle switches, type, submit, delete, or alter any settings. Inspect and call finish(message=\"...\") as soon as the requested value is visibly confirmed.\n"
         } else {
             ""
         }
-        return uiAutomationAgentPrompt(useEnglish)
+        val hostedNotice = if (isHostedDisplay) {
+            "ISOLATED VIRTUAL DISPLAY: You are operating inside an isolated virtual display window while the user continues chatting on the main screen. Never assume main-screen state or use Home.\n"
+        } else {
+            ""
+        }
+        val nodeActionGuidance = buildString {
+            append(readOnlyNotice)
+            append(hostedNotice)
+            if (effectiveNodes) {
+                append("Prefer current semantic node actions over visual coordinates when the node supports the action.\n")
+                append("Node IDs expire when the page changes; use only IDs in the current observation. A rejected action is not success.\n")
+            } else {
+                append("Do NOT call ClickNode, LongClickNode, SetNodeText, or ScrollNode; they are unsupported on this channel. Use visual actions (Tap, Swipe, Type) instead.\n")
+            }
+        }
+        val nodeActionsBlock = buildString {
+            if (effectiveNodes) {
+                if (allowedActions == null || "ClickNode" in allowedActions) {
+                    append("do(action=\"ClickNode\", node=\"current node-id\")\n")
+                }
+                if (!isReadOnlyTask && (allowedActions == null || "LongClickNode" in allowedActions)) {
+                    append("do(action=\"LongClickNode\", node=\"current node-id\")\n")
+                }
+                if (!isReadOnlyTask && (allowedActions == null || "SetNodeText" in allowedActions)) {
+                    append("do(action=\"SetNodeText\", node=\"current node-id\", text=\"text\")\n")
+                }
+                if (allowedActions == null || "ScrollNode" in allowedActions) {
+                    append("do(action=\"ScrollNode\", node=\"current node-id\", direction=\"forward or backward\")\n")
+                }
+            }
+        }
+        var prompt = uiAutomationAgentPrompt(useEnglish)
             .replace("{{current_date}}", currentDate)
             .replace("{{observation_mode_hint}}", observationModeHint)
             .replace("{{node_action_guidance}}", nodeActionGuidance)
             .replace("{{node_actions_block}}", nodeActionsBlock)
+        if (isHostedDisplay) {
+            prompt = prompt.replace("do(action=\"Home\")\n", "")
+        }
+        if (isReadOnlyTask) {
+            prompt = prompt
+                .replace("do(action=\"Long Press\", element=[x,y])\n", "")
+                .replace("do(action=\"Type\", text=\"text\") -- requires an observed focused editable field\n", "")
+        }
+        return prompt
     }
 
     fun grepContextRefineWithReadPrompt(

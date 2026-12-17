@@ -37,3 +37,11 @@
 -keep class com.ai.assistance.shower.IShowerVideoSink {
     *;
 }
+
+-keep class com.ai.assistance.shower.IShowerSessionV2 {
+    *;
+}
+
+-keep class com.ai.assistance.shower.IShowerSessionV2$* {
+    *;
+}

@@ -1642,7 +1642,9 @@ data class AutomationExecutionResult(
     val executionMessage: String,
     val executionError: String?,
     val finalState: UIStateInfo?,
-    val executionSteps: Int
+    val executionSteps: Int,
+    val runId: String? = null,
+    val automationV2: Map<String, String>? = null,
 ) : ToolResultData() {
     
     @Serializable
@@ -1656,6 +1658,7 @@ data class AutomationExecutionResult(
         val sb = StringBuilder()
         sb.appendLine("Automation Execution Result:")
         sb.appendLine("Function Name: $functionName")
+        runId?.takeIf { it.isNotBlank() }?.let { sb.appendLine("RunId: $it") }
         agentId?.let { sb.appendLine("AgentId: $it") }
         sb.appendLine("Execution Status: ${if (executionSuccess) "Success" else "Failure"}")
         sb.appendLine("Execution Steps: $executionSteps")
@@ -1663,6 +1666,13 @@ data class AutomationExecutionResult(
 
         if (!executionError.isNullOrBlank()) {
             sb.appendLine("Error Message: $executionError")
+        }
+
+        if (!automationV2.isNullOrEmpty()) {
+            sb.appendLine("\nAutomation V2:")
+            automationV2.forEach { (key, value) ->
+                sb.appendLine("  $key: $value")
+            }
         }
 
         if (providedParameters.isNotEmpty()) {

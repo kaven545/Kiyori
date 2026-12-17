@@ -21,14 +21,14 @@ class ToolboxRouteRegistryTest {
         }
     }
 
-    @Test fun redundantDirectoryEntriesDisappearButExistingRoutesStillResolve() {
+    @Test fun redundantAndRetiredDirectoryEntriesDisappear() {
         val context = mock<Context>()
         whenever(context.getString(any())).thenReturn("工具")
         val ids = ScreenRouteRegistry.toolboxEntries(context).map { it.entryId }
-        assertEquals(19, ids.size)
+        assertEquals(18, ids.size)
         assertFalse(ids.contains("main.projects"))
         assertTrue(ids.contains("toolbox.image_editor"))
-        assertTrue(ids.contains("toolbox.auto_glm_tool"))
+        assertTrue(ids.contains("toolbox.ui_debugger"))
         listOf(
             "toolbox.image_stitch",
             "toolbox.image_compress",
@@ -36,14 +36,16 @@ class ToolboxRouteRegistryTest {
             "toolbox.default_assistant_guide",
             "toolbox.shell_executor",
             "toolbox.auto_glm_one_click",
+            "toolbox.auto_glm_tool",
         ).forEach { assertFalse(it, it in ids) }
+        assertNull(ScreenRouteRegistry.buildScreen("native.auto_glm_tool", emptyMap()))
+        assertNull(ScreenRouteRegistry.buildScreen("native.auto_glm_one_click", emptyMap()))
         for (screen in listOf(
             Screen.ImageStitch,
             Screen.ImageCompress,
             Screen.ImageUpscale,
             Screen.DefaultAssistantGuide,
             Screen.ShellExecutor,
-            Screen.AutoGlmOneClick,
         )) {
             assertEquals(screen, ScreenRouteRegistry.buildScreen(ScreenRouteRegistry.routeIdOf(screen), emptyMap()))
         }

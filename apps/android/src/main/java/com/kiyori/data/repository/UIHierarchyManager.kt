@@ -14,17 +14,37 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 
+enum class AccessibilityReadiness(val userMessage: String) {
+    READY("内置无障碍已连接就绪"),
+    NOT_ENABLED("内置无障碍服务尚未在系统设置中开启"),
+    ENABLED_NOT_BOUND("内置无障碍已开启，正在等待系统绑定连接"),
+    LEGACY_CONFLICT("检测到旧版辅助支持服务仍处于开启状态，请先在系统设置中停用"),
+    SCREENSHOT_UNSUPPORTED("当前 Android 版本低于 Android 11，无障碍节点可用但不支持无障碍截图"),
+}
+
 /** 既有工具的统一入口。只消费系统已经连接的内置服务，不安装或绑定另一个应用。 */
 object UIHierarchyManager {
     private fun service() = KiyoriAccessibilityService.connection.value
     val uiEvents = KiyoriAccessibilityService.uiEvents
 
     fun isServiceEnabled(context: Context): Boolean = KiyoriAccessibilityService.enabled(context)
+    fun isServiceConnected(): Boolean = service() != null
     fun hasLegacyServiceEnabled(context: Context): Boolean = KiyoriAccessibilityService.legacyServiceEnabled(context)
     fun openSettings(context: Context) = KiyoriAccessibilityService.openSettings(context)
 
+    fun inspectReadiness(context: Context): AccessibilityReadiness = when {
+        hasLegacyServiceEnabled(context) -> AccessibilityReadiness.LEGACY_CONFLICT
+        !isServiceEnabled(context) -> AccessibilityReadiness.NOT_ENABLED
+        service() == null -> AccessibilityReadiness.ENABLED_NOT_BOUND
+        android.os.Build.VERSION.SDK_INT < 30 -> AccessibilityReadiness.SCREENSHOT_UNSUPPORTED
+        else -> AccessibilityReadiness.READY
+    }
+
     suspend fun isAccessibilityServiceEnabled(context: Context): Boolean =
         isServiceEnabled(context) && !hasLegacyServiceEnabled(context) && service() != null
+
+    suspend fun isAccessibilityScreenshotSupported(context: Context): Boolean =
+        isAccessibilityServiceEnabled(context) && android.os.Build.VERSION.SDK_INT >= 30
 
     suspend fun observe(context: Context): AccessibilityObservation? =
         if (isAccessibilityServiceEnabled(context)) service()?.observe() else null

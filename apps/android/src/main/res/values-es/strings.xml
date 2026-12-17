@@ -1622,10 +1622,6 @@
     <string name="tool_process_limit_remover_desc">Gestionar el límite de procesos fantasma en Android 12+, permitiendo más procesos secundarios en segundo plano</string>
     <string name="tool_html_packager">Empaquetador HTML</string>
     <string name="tool_html_packager_desc">Empaqueta URL, HTML o proyectos frontend, previsualiza y exporta aplicaciones Android; también permite exportar a Windows</string>
-    <string name="tool_autoglm_one_click">Configuración con un clic de AutoGLM</string>
-    <string name="tool_autoglm_one_click_desc">Configura el modelo autoglm-phone para el controlador de UI con un clic y cambia al paquete de herramientas AutoGLM</string>
-    <string name="tool_autoglm_tool">Ejecución de AutoGLM</string>
-    <string name="tool_autoglm_tool_desc">Usa el agente autoglm-phone para ejecutar tareas de automatización del teléfono paso a paso</string>
     <string name="process_limit_subtitle">Gestionar el límite de procesos fantasma en Android 12+</string>
     <string name="process_limit_info_title">Acerca del límite de procesos fantasma</string>
     <string name="process_limit_what_is_desc">Android 12+ introdujo el mecanismo de procesos fantasma (Phantom Processes) para limitar la cantidad de procesos secundarios en segundo plano y evitar que las aplicaciones consuman recursos del sistema creando muchos procesos secundarios.</string>
@@ -1971,8 +1967,6 @@
     <string name="screen_title_tool_tester">Centro de pruebas de herramientas</string>
     <string name="screen_title_text_to_speech">Texto a voz</string>
     <string name="screen_title_speech_to_text">Reconocimiento de voz</string>
-    <string name="screen_title_autoglm_one_click">Configuración con un clic de AutoGLM</string>
-    <string name="screen_title_autoglm_tool">Ejecución de autoglm</string>
     <string name="screen_title_default_assistant_guide">Configuración del asistente predeterminado</string>
     <string name="screen_title_skill_market">Mercado de habilidades</string>
     <string name="screen_title_skill_publish">Publicar habilidad</string>
@@ -3627,7 +3621,6 @@
     <string name="uidebugger_stop_monitoring">Detener monitoreo</string>
     <string name="uidebugger_start_monitoring">Iniciar monitoreo</string>
     <string name="uidebugger_clear">Limpiar</string>
-    <string name="autoglm_virtual_screen">Usar pantalla virtual esta vez</string>
     <string name="htmlpackager_select_folder">Seleccionar carpeta</string>
     <string name="htmlpackager_selected">Seleccionado: %1$s</string>
     <string name="htmlpackager_main_html">Archivo HTML principal</string>

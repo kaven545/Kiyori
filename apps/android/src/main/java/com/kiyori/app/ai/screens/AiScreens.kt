@@ -95,8 +95,6 @@ import com.kiyori.feature.toolbox.screens.ShellExecutorToolScreen
 import com.kiyori.feature.toolbox.screens.StreamMarkdownDemoScreen
 import com.kiyori.feature.toolbox.screens.TerminalToolScreen
 import com.kiyori.feature.toolbox.screens.UIDebuggerToolScreen
-import com.kiyori.feature.toolbox.screens.autoglm.AutoGlmOneClickToolScreen
-import com.kiyori.feature.toolbox.screens.autoglm.AutoGlmToolScreen
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegToolboxScreen
 import com.kiyori.feature.toolbox.screens.questionbank.ui.QuestionBankScreen
 import com.kiyori.feature.toolbox.screens.htmlpackager.HtmlPackagerScreen
@@ -2016,36 +2014,6 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             com.kiyori.integration.webtoapp.WebToAppRoute(onBack = onGoBack)
-        }
-    }
-
-    data object AutoGlmOneClick : Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_autoglm_one_click) {
-        @Composable
-        override fun Content(
-                navController: NavController,
-                navigateTo: ScreenNavigationHandler,
-                onGoBack: () -> Unit,
-                hasBackgroundImage: Boolean,
-                onLoading: (Boolean) -> Unit,
-                onError: (String) -> Unit,
-                onGestureConsumed: (Boolean) -> Unit
-        ) {
-            AutoGlmOneClickToolScreen(navController, onNavigateToModelConfig = { navigateTo(ModelConfig) }, onBack = onGoBack)
-        }
-    }
-    
-    data object AutoGlmTool : Screen(navItem = NavItem.Toolbox, titleRes = R.string.screen_title_autoglm_tool) {
-        @Composable
-        override fun Content(
-                navController: NavController,
-                navigateTo: ScreenNavigationHandler,
-                onGoBack: () -> Unit,
-                hasBackgroundImage: Boolean,
-                onLoading: (Boolean) -> Unit,
-                onError: (String) -> Unit,
-                onGestureConsumed: (Boolean) -> Unit
-        ) {
-            AutoGlmToolScreen(onBack = onGoBack, onModelSettings = { navigateTo(ModelConfig) })
         }
     }
 

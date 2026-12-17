@@ -191,6 +191,7 @@ const UIAutomationTools = (function () {
         agentId?: string | null;
         displayId?: number | null;
         finalState?: unknown;
+        automationV2?: Record<string, unknown> | null;
     }
 
     function compactAutomationData(result: AutomationRunResult): Record<string, unknown> {
@@ -206,16 +207,22 @@ const UIAutomationTools = (function () {
         if (result.finalState !== undefined && result.finalState !== null) {
             summary.finalState = result.finalState;
         }
+        if (result.automationV2 && typeof result.automationV2 === 'object' && !Array.isArray(result.automationV2)) {
+            summary.automationV2 = result.automationV2;
+        }
         return summary;
     }
 
-    function parseBooleanFlag(raw: boolean | string | undefined): boolean {
+    function parseOptionalBooleanFlag(raw: boolean | string | undefined, fieldName: string): boolean | undefined {
+        if (raw === undefined) return undefined;
         if (typeof raw === 'boolean') return raw;
         if (typeof raw === 'string') {
             const normalized = raw.trim().toLowerCase();
-            return normalized === 'true' || normalized === '1' || normalized === 'yes';
+            if (normalized === '') return undefined;
+            if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+            if (normalized === 'false' || normalized === '0' || normalized === 'no') return false;
         }
-        return false;
+        throw new Error(`TARGET_CONFLICT: ${fieldName} 仅支持布尔值 true/false，收到: ${String(raw)}`);
     }
 
     function normalizeLaunchMode(raw: string | undefined): string | undefined {
@@ -279,10 +286,21 @@ const UIAutomationTools = (function () {
         if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 2147483647))
             throw new Error('max_steps 必须为有效正整数');
         const launchMode = normalizeLaunchMode(params.launch_mode);
-        const wantsVirtual = parseBooleanFlag(params.virtual_screen);
-        const resolvedAgentId = params.agent_id && params.agent_id.trim()
-            ? params.agent_id.trim()
-            : (wantsVirtual ? 'virtual_default' : params.agent_id);
+        const explicitVirtual = parseOptionalBooleanFlag(params.virtual_screen, 'virtual_screen');
+        const trimmedAgentId = typeof params.agent_id === 'string' ? params.agent_id.trim() : undefined;
+        if (params.agent_id !== undefined && trimmedAgentId === '') {
+            throw new Error('TARGET_CONFLICT: agent_id 不能为空白字符串，如需主屏请省略或传入 "default"');
+        }
+        // 在参数折算前严格拦截屏幕目标冲突，防止将虚拟屏请求静默落到主屏。
+        if (trimmedAgentId === 'default' && explicitVirtual === true) {
+            throw new Error('TARGET_CONFLICT: 不能同时指定 agent_id="default"（主屏）与 virtual_screen=true（虚拟屏）');
+        }
+        if (trimmedAgentId !== undefined && trimmedAgentId !== 'default' && explicitVirtual === false) {
+            throw new Error(`TARGET_CONFLICT: 不能同时指定自定义虚拟屏 agent_id="${trimmedAgentId}" 与 virtual_screen=false`);
+        }
+        const resolvedAgentId = trimmedAgentId !== undefined
+            ? trimmedAgentId
+            : (explicitVirtual === true ? 'virtual_default' : undefined);
         try {
             const result = launchMode !== undefined
                 ? await Tools.UI.runSubAgent(params.intent.trim(), limit, resolvedAgentId, params.target_app, launchMode)

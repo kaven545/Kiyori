@@ -48,12 +48,16 @@ data class PhoneAutomationTaskRecord(
     val status: PhoneAutomationTaskStatus,
     val finalMessage: String,
     val steps: List<PhoneAutomationTaskStepRecord>,
+    val displayKind: String = if (agentId == "default") "primary" else "hosted",
+    val reasonCode: String? = null,
+    val cleanupState: String? = null,
+    val lastVerifiedFact: String? = null,
 )
 
 /**
  * 手机自动化任务的唯一任务日志所有者。
- * 无论由聊天 `automatic_ui_base:run_task` 还是工具箱发起，均统一实时记录并持久化到此存储，
- * 同时将脱敏后的结构化执行事件写入 `KiyoriLogger("PhoneAutomation")` 供日志控制台检索。
+ * 统一记录聊天助手与工作流发起的自动化任务步骤、控制事件与最终核验结论（同时只读兼容历史 toolbox 记录），
+ * 并通过 SafeAutomationEvent 白名单脱敏后写入 `KiyoriLogger("PhoneAutomation")` 供日志控制台检索。
  */
 class PhoneAutomationTaskLogStore internal constructor(
     private val storageFile: File,
@@ -71,10 +75,21 @@ class PhoneAutomationTaskLogStore internal constructor(
             return instance ?: synchronized(this) {
                 instance ?: PhoneAutomationTaskLogStore(
                     storageFile = File(context.applicationContext.filesDir, "phone_automation/task_logs.json"),
-                ).also { instance = it }
+                ).also { store ->
+                    instance = store
+                    com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator.safeEventSink = { event ->
+                        store.emitSafeEvent(event)
+                    }
+                }
             }
         }
     }
+
+    fun emitSafeEvent(event: com.kiyori.runtime.tools.agent.session.SafeAutomationEvent) {
+        logSink(event.toLogLine())
+    }
+
+    fun findTask(taskId: String): PhoneAutomationTaskRecord? = _records.value.firstOrNull { it.id == taskId }
 
     private val lock = Any()
     private val _records = MutableStateFlow<List<PhoneAutomationTaskRecord>>(emptyList())
@@ -91,14 +106,18 @@ class PhoneAutomationTaskLogStore internal constructor(
         agentId: String,
         maxSteps: Int,
         startedAtMs: Long = System.currentTimeMillis(),
+        preferredTaskId: String? = null,
     ): String {
-        val taskId = UUID.randomUUID().toString()
+        val taskId = preferredTaskId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val safeIntent = com.kiyori.runtime.tools.agent.session.SafeAutomationEvent.redactSensitiveText(intent, MAX_TEXT_LENGTH)
+        val normalizedAgentId = agentId.ifBlank { "default" }
+        val displayKind = if (normalizedAgentId == "default") "primary" else "hosted"
         val record = PhoneAutomationTaskRecord(
             id = taskId,
-            source = source.ifBlank { "chat" },
-            intent = intent.trim().take(MAX_TEXT_LENGTH),
+            source = source.ifBlank { "unknown" },
+            intent = safeIntent.ifEmpty { "手机操作任务" },
             targetApp = targetApp?.trim()?.takeIf { it.isNotEmpty() }?.take(160),
-            agentId = agentId.ifBlank { "default" },
+            agentId = normalizedAgentId,
             maxSteps = maxSteps,
             executedSteps = 0,
             startedAtMs = startedAtMs,
@@ -107,15 +126,20 @@ class PhoneAutomationTaskLogStore internal constructor(
             status = PhoneAutomationTaskStatus.RUNNING,
             finalMessage = "正在执行自动化任务…",
             steps = emptyList(),
+            displayKind = displayKind,
         )
         synchronized(lock) {
             val updated = (listOf(record) + _records.value).take(MAX_TASKS)
             _records.value = updated
             persistLocked(updated)
         }
-        logSink(
-            "TASK_START id=${taskId.take(8)} source=${record.source} agent=${record.agentId} " +
-                "target=${record.targetApp ?: "current"} maxSteps=$maxSteps intent=${record.intent.take(120)}",
+        emitSafeEvent(
+            com.kiyori.runtime.tools.agent.session.SafeAutomationEvent(
+                runId = taskId,
+                stage = "TASK_START",
+                screenKind = displayKind,
+                backend = record.source,
+            ),
         )
         return taskId
     }
@@ -202,7 +226,14 @@ class PhoneAutomationTaskLogStore internal constructor(
         executedSteps: Int,
         finalMessage: String,
         finishedAtMs: Long = System.currentTimeMillis(),
+        reasonCode: String? = null,
+        cleanupState: String? = null,
+        lastVerifiedFact: String? = null,
     ) {
+        val safeFinal = com.kiyori.runtime.tools.agent.session.SafeAutomationEvent.redactSensitiveText(finalMessage, MAX_TEXT_LENGTH)
+        val safeFact = lastVerifiedFact?.let {
+            com.kiyori.runtime.tools.agent.session.SafeAutomationEvent.redactSensitiveText(it, 320)
+        }?.takeIf { it.isNotBlank() }
         synchronized(lock) {
             val current = _records.value
             val index = current.indexOfFirst { it.id == taskId }
@@ -214,14 +245,25 @@ class PhoneAutomationTaskLogStore internal constructor(
                 finishedAtMs = finishedAtMs,
                 durationMs = duration,
                 status = status,
-                finalMessage = finalMessage.trim().take(MAX_TEXT_LENGTH),
+                finalMessage = safeFinal,
+                reasonCode = reasonCode ?: target.reasonCode,
+                cleanupState = cleanupState ?: target.cleanupState,
+                lastVerifiedFact = safeFact ?: target.lastVerifiedFact,
             )
             val updatedList = current.toMutableList().apply { set(index, updatedRecord) }
             _records.value = updatedList
             persistLocked(updatedList)
-            logSink(
-                "TASK_FINISH id=${taskId.take(8)} status=${status.wireValue} steps=${updatedRecord.executedSteps}/${target.maxSteps} " +
-                    "durationMs=$duration message=${updatedRecord.finalMessage.take(200)}",
+            emitSafeEvent(
+                com.kiyori.runtime.tools.agent.session.SafeAutomationEvent(
+                    runId = taskId,
+                    stage = "TASK_FINISH",
+                    screenKind = target.displayKind,
+                    backend = target.source,
+                    step = updatedRecord.executedSteps,
+                    reasonCode = updatedRecord.reasonCode,
+                    elapsedMs = duration,
+                    outcome = status.wireValue,
+                ),
             )
         }
     }
@@ -333,6 +375,10 @@ class PhoneAutomationTaskLogStore internal constructor(
         put("durationMs", record.durationMs)
         put("status", record.status.wireValue)
         put("finalMessage", record.finalMessage)
+        put("displayKind", record.displayKind)
+        if (!record.reasonCode.isNullOrBlank()) put("reasonCode", record.reasonCode)
+        if (!record.cleanupState.isNullOrBlank()) put("cleanupState", record.cleanupState)
+        if (!record.lastVerifiedFact.isNullOrBlank()) put("lastVerifiedFact", record.lastVerifiedFact)
         put("steps", JSONArray().apply {
             record.steps.forEach { step ->
                 put(JSONObject().apply {
@@ -387,6 +433,11 @@ class PhoneAutomationTaskLogStore internal constructor(
             status = PhoneAutomationTaskStatus.fromWire(obj.optString("status")),
             finalMessage = obj.optString("finalMessage"),
             steps = steps,
+            displayKind = obj.optString("displayKind").takeIf { it.isNotBlank() }
+                ?: if (obj.optString("agentId", "default") == "default") "primary" else "hosted",
+            reasonCode = obj.optString("reasonCode").takeIf { it.isNotBlank() },
+            cleanupState = obj.optString("cleanupState").takeIf { it.isNotBlank() },
+            lastVerifiedFact = obj.optString("lastVerifiedFact").takeIf { it.isNotBlank() },
         )
     }
 }

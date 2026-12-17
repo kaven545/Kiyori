@@ -42,6 +42,8 @@ class InputController {
     private int displayId;
     private boolean touchActive;
     private long touchDownTime;
+    private float lastTouchX;
+    private float lastTouchY;
 
     InputController() {
         try {
@@ -399,6 +401,8 @@ class InputController {
         long now = SystemClock.uptimeMillis();
         touchDownTime = now;
         touchActive = true;
+        lastTouchX = x;
+        lastTouchY = y;
         MotionEvent down = MotionEvent.obtain(
                 touchDownTime,
                 now,
@@ -498,5 +502,74 @@ class InputController {
         up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         inject(up);
         touchActive = false;
+    }
+
+    /**
+     * 完整多指触控直转（保留 pointerId、压力、历史样本与取消事件），严格限定到本控制器绑定的 displayId。
+     */
+    boolean injectRawMotionEvent(MotionEvent original) {
+        if (original == null) {
+            return false;
+        }
+        MotionEvent copy = MotionEvent.obtain(original);
+        try {
+            copy.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            int action = copy.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                touchActive = true;
+                touchDownTime = copy.getDownTime();
+                lastTouchX = copy.getX(0);
+                lastTouchY = copy.getY(0);
+            } else if (action == MotionEvent.ACTION_MOVE && copy.getPointerCount() > 0) {
+                lastTouchX = copy.getX(0);
+                lastTouchY = copy.getY(0);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                touchActive = false;
+            }
+            int currentDisplayId = displayId;
+            if (setDisplayIdMethod != null && currentDisplayId != 0) {
+                setDisplayIdMethod.invoke(copy, currentDisplayId);
+            }
+            Object result = injectInputEventMethod.invoke(inputManager, copy, 0);
+            return Boolean.TRUE.equals(result);
+        } catch (Throwable t) {
+            Main.logToFile("InputController.injectRawMotionEvent failed: " + t.getMessage(), t);
+            return false;
+        } finally {
+            copy.recycle();
+        }
+    }
+
+    /**
+     * 在暂停/接管/停止撤销路径中释放尚未抬起的触点，防止在目标应用内残留按下状态。
+     */
+    boolean cancelActiveTouch() {
+        if (!touchActive) {
+            return false;
+        }
+        touchActive = false;
+        long now = SystemClock.uptimeMillis();
+        long dt = touchDownTime > 0 ? touchDownTime : now;
+        MotionEvent cancel = MotionEvent.obtain(
+                dt,
+                Math.max(dt, now),
+                MotionEvent.ACTION_CANCEL,
+                lastTouchX,
+                lastTouchY,
+                0f,
+                0f,
+                0,
+                1.0f,
+                1.0f,
+                0,
+                0
+        );
+        try {
+            cancel.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            inject(cancel);
+            return true;
+        } finally {
+            cancel.recycle();
+        }
     }
 }

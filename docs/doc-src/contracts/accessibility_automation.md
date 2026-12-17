@@ -73,44 +73,20 @@ Android 8–10 的无障碍截图返回不支持，不隐式改用 MediaProjecti
 旧ID不能重新导入/注册；初始化移除其启用、禁用与活动偏好，不删除用户文件或改写工作流、角色白名单。
 旧工作流需显式改用 `automatic_ui_base:run_task`，不自动重定向或扩展授权。
 主屏省略 `agent_id` 或使用 `default`；设置 `virtual_screen=true` 或传入非 `default` 的 `agent_id`
-进入独立虚拟屏小窗会话，同一屏幕仍只允许一个执行循环。虚拟屏通过 Shower 服务创建按比例缩放、
-16 像素对齐的独立逻辑显示屏，并以 `VirtualDisplayOverlay`（基于 `ShowerTextureView` 的圆角 PiP 悬浮小窗）
-默认可见呈现，支持拖动、右下角缩放、小窗与全屏直接触摸转发、AI 点击/滑动轨迹实时反馈、贴边收起、
-补充/接管/暂停/虚拟返回/停止以及一键移回主屏。虚拟屏截图与操作期间绝不隐藏、遮挡或干扰主屏
-`FloatingChatService` 与用户当前主屏操作；Shower 服务端缓存并重放 H.264 `csd-0`/`csd-1` 参数集、
-客户端拆分合包的 Annex-B SPS/PPS NAL 单元，输入注入优先使用 Android 14+ `InputManagerGlobal`
-并按真实时长节拍分发滑动与长按事件。
-工具箱“手机自动化”是同一运行时的任务/设置页面；旧路由身份和已有模型配置保留。
+进入独立虚拟屏小窗会话，冲突参数组合（如 `agent_id="default"` + `virtual_screen=true`、自定义 `agent_id` + `virtual_screen=false`、空白 `agent_id` 或非法布尔值）在脚本与宿主双端直接返回 `TARGET_CONFLICT`。
+虚拟屏通过 Shower V2（`IShowerSessionV2`，保留 V1 `+0..+15` 兼容）创建常驻 GPU `ImageFormat.PRIVATE` 消费管线、按比例缩放并 16 像素对齐的独立逻辑显示屏，提供 API 34+ `captureDisplay` / API 31–33 `mirrorDisplay + captureLayers` 零抖动静态截屏、独立 `DisplaySemanticEngine` 逐屏语义树（`FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`，不压制主屏无障碍服务）、零剪贴板 `SetNodeText` 与独立快速 `revoke`。
+预览按需启停 H.264 编码流（支持 API 31+ 实验性 `ShowerNativeMirrorView` 原生零编码镜像），模块化 `VirtualDisplayOverlay` 与平板 `>= 840dp` 双栏内嵌预览严格通过 `PreviewState` 互斥，收起时自动停流且绝不销毁虚拟屏。
+工具箱“手机自动化”（`toolbox.auto_glm_tool` / `toolbox.auto_glm_one_click`）已永久退役；AI 对话是唯一用户入口（顶栏实时卡片、跨对话状态条与消息流只读终态结果卡片），`UI_CONTROLLER` 模型在“设置 → 功能模型”绑定并保留 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore`。
 模型由 `UI_CONTROLLER` 绑定决定，不要求 AutoGLM；候选视觉模型必须能遵守当前单动作协议，
 不能据支持图片输入推断已经通过手机任务验收。模型供应商、密钥、参数和执行权限不自动替换。
 
 ### 定位、执行与证据
 
-主屏幕任务共用一个规划循环租约；不同虚拟屏幕保持独立。节点观察只用于实际主屏幕无障碍
-通道，不把主屏幕节点用于 Shower 虚拟屏幕。主屏 `target_app` 在所有执行模式均先启动，
-不以 Shower 可用为前提。截屏前隐藏操作浮层，安静等待超时后仍采集截图；随后读取最新节点
-并检查时效。图像与结构是先后采样，不承诺动态页面原子一致；失效结构不交付模型，已有
-截图保留并附诊断，无当前无障碍观察时节点和坐标输入保持阻止。模型需根据新观察重新规划。
-内容/文字变化与窗口切换、滚动、人工触摸等硬失效分别记录。坐标继续要求完整快照有效；
-节点动作在同一会话、窗口签名和60秒界限内刷新原目标，比较含子树的文字、语义属性、位置和状态摘要。
-目标或子树变化、不可见/禁用/密码节点、截断子树或硬失效均拒绝；其他区域刷新可在目标重验后执行。
-摘要仅保存在内存，不搜索替代节点、不自动改用坐标，也不重放旧动作。
-只有结构而没有真实截图及有效尺寸时，节点操作仍可依照当前引用执行，Tap/Swipe 坐标输入拒绝。
-长按同样要求视觉帧与有效观察；支持 `Long Press`，不在提示中列出执行器不支持的其他动作。
-视觉坐标统一为每轴0..1000的整数，1000映射到最后一个物理像素；截图实际尺寸决定映射，
-不使用Activity可用尺寸、图片缩放比例或设备density代替。节点bounds仍是物理像素，不混用。
-已明确启动外部目标后，若观察回到宿主聊天界面，拒绝输入/点击并终止，不能把聊天输入框当作目标应用。
-真正动作拒绝仍以连续三次为界；需要重新观察使用独立的连续八次预算，每次重新采集并请求模型规划，
-不执行或重放旧坐标。成功动作重置预算；总步数仍受 `max_steps` 限制。同时通过 `PhoneAgentLoopGuard`
-检测“返回后重复点击同一目标”等往返震荡循环：首轮警告纠偏，再次震荡自动止损。虚拟屏无法清空焦点输入时
-明确失败，不再盲发200次删除。无障碍启动已观察到目标时不再额外固定等待一秒。
-非交互提示边框与操作视觉反馈（`UIOperationOverlay`）使用系统遮挡透明度阈值以内的窗口 alpha，
-覆盖层通过实时窗口屏幕原点换算物理像素，消除状态栏/挖孔偏移；截图/动作时独立隐藏卡片、边框与残留波纹，
-包括卡片尚未存在的边界。底部进度卡片支持显示每步自然语言标题，以及实时补充指令、人工接管、暂停/继续与停止。
-不通过关闭 Android 触摸遮挡保护实现穿透，参见
-[Android 12触摸遮挡规则](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events)。
-选定虚拟屏后截图失败不能改拿主屏图片。完全无图像/结构时报告所选执行器的实际错误。
-聊天与工具箱发起的所有自动化任务统一由 `PhoneAutomationTaskLogStore` 持久化并同步写入 `KiyoriLogger`。
+主屏幕与每个虚拟屏幕经 `ScreenLeaseManager` 严格隔离；执行层拆分为 `PrimaryAccessibilitySession` 与 `HostedShowerSession`，绝不允许虚拟屏断连后回退抓取或操作主屏（立报 `SESSION_LOST`）。
+所有控制命令（暂停、接管、补充、交还、停止、移回主屏）统一经 `PhoneAutomationCoordinator` 与 `ControlArbiter` 仲裁并递增 `controlEpoch`：规划或核验流式返回期间一旦发生代数变更，旧提案立即作废重观；从人工接管态提交补充仅保存文本并保持人工控制。
+终态经 Write-Once 锁提交，停止与核验竞态只提交一次，且清理失败只记入 `cleanupState` 绝不覆写已核验完成结果。
+动作前由 `PhoneActionPolicy` 执行只读任务守卫与密码/支付敏感节点拦截；`PhoneAgentLoopGuard` 同时检测往返震荡、连续重复、连续无进展 `Wait` 与静态 `Swipe`/`ScrollNode` 触底死循环。
+任务结束后仅向主对话回传脱敏紧凑的 `AutomationV2Summary`（不再回灌多轮原始 `<think>` 文本），所有日志事件经 `SafeAutomationEvent` 白名单脱敏后由 `PhoneAutomationTaskLogStore` 持久化并写入 `KiyoriLogger`。
 
 “最新”等排序任务必须核对可见作者、日期和排序，不能把最新发布静默收窄为最新正式投稿；
 类别和日期冲突无法消除时请求人工澄清，不自行重定义用户目标。

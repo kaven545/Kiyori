@@ -8,6 +8,7 @@ import android.view.Surface
 import android.view.TextureView
 import com.ai.assistance.showerclient.ShowerController
 import com.ai.assistance.showerclient.ShowerLog
+import com.ai.assistance.showerclient.ShowerSessionV2Client
 import com.ai.assistance.showerclient.ShowerVideoRenderer
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,8 @@ open class ShowerTextureView @JvmOverloads constructor(
     private var attachJob: Job? = null
     private val renderer = ShowerVideoRenderer()
     private var controller: ShowerController? = null
+    private var sessionV2Client: ShowerSessionV2Client? = null
+    private var previewEpoch: Long = 0L
     @Volatile
     private var attachedSurface: Surface? = null
     @Volatile
@@ -47,10 +50,24 @@ open class ShowerTextureView @JvmOverloads constructor(
     }
 
     fun bindController(controller: ShowerController) {
-        val changed = this.controller !== controller
+        val changed = this.controller !== controller || this.sessionV2Client != null
+        this.sessionV2Client = null
         this.controller = controller
         if (changed && isAvailable) {
             surfaceTexture?.let { startAttach(it) }
+        }
+    }
+
+    /**
+     * 绑定 Shower V2 按需 H.264 预览会话：挂载时通知服务端启动编码，销毁时仅 detachPreview 停编而不销毁虚拟屏。
+     */
+    fun bindSessionV2(client: ShowerSessionV2Client, epoch: Long) {
+        val changed = this.sessionV2Client !== client || this.previewEpoch != epoch
+        this.controller = null
+        this.sessionV2Client = client
+        this.previewEpoch = epoch
+        if (changed && isAvailable) {
+            surfaceTexture?.let { startAttachV2(it, client, epoch) }
         }
     }
 
@@ -58,7 +75,40 @@ open class ShowerTextureView @JvmOverloads constructor(
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         ShowerLog.d(TAG, "onSurfaceTextureAvailable: ${width}x${height}")
-        startAttach(surface)
+        val v2 = sessionV2Client
+        if (v2 != null) {
+            startAttachV2(surface, v2, previewEpoch)
+        } else {
+            startAttach(surface)
+        }
+    }
+
+    private fun startAttachV2(texture: SurfaceTexture, client: ShowerSessionV2Client, epoch: Long) {
+        attachJob?.cancel()
+        attachJob = CoroutineScope(Dispatchers.Main).launch {
+            var size: Pair<Int, Int>? = null
+            for (i in 0 until 40) {
+                size = client.displaySize
+                if (size != null) break
+                delay(100)
+            }
+            if (size == null) {
+                ShowerLog.e(TAG, "V2 failed to obtain display size after retries")
+                return@launch
+            }
+            val (w, h) = size
+            videoSize = size
+            try {
+                texture.setDefaultBufferSize(w, h)
+            } catch (_: Exception) {
+            }
+            attachedSurface?.release()
+            val surface = Surface(texture)
+            attachedSurface = surface
+            renderer.attach(surface, w, h)
+            client.setBinaryHandler { data -> renderer.onFrame(data) }
+            client.attachH264Preview(epoch)
+        }
     }
 
     private fun startAttach(texture: SurfaceTexture) {
@@ -106,13 +156,25 @@ open class ShowerTextureView @JvmOverloads constructor(
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
         ShowerLog.d(TAG, "onSurfaceTextureDestroyed")
+        detachPreview()
+        return true
+    }
+
+    fun detachPreview() {
         attachJob?.cancel()
         attachJob = null
         controller?.setBinaryHandler(null)
+        val v2 = sessionV2Client
+        val epoch = previewEpoch
+        if (v2 != null) {
+            v2.setBinaryHandler(null)
+            CoroutineScope(Dispatchers.IO).launch {
+                v2.detachPreview(epoch)
+            }
+        }
         renderer.detach()
         attachedSurface?.release()
         attachedSurface = null
-        return true
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit

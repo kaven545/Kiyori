@@ -1032,18 +1032,6 @@
     {
       "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
-      "import": "com.kiyori.feature.toolbox.screens.autoglm.AutoGlmOneClickToolScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
-      "import": "com.kiyori.feature.toolbox.screens.autoglm.AutoGlmToolScreen",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
       "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegToolboxScreen",
       "count": 1
     },

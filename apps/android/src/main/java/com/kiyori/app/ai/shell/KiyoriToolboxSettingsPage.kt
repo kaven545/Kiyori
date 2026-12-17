@@ -264,9 +264,6 @@ internal fun KiyoriToolboxSettingsPage(
         }
 
         val devAndDeviceEntries = listOfNotNull(
-            toolsById["toolbox.auto_glm_one_click"]?.entry?.let {
-                Triple("手机自动化设置", "配置操作模型与自动化执行通道", Icons.Outlined.SmartToy to KiyoriSemanticTone.PURPLE) to "toolbox.auto_glm_one_click"
-            },
             toolsById["toolbox.token_config"]?.entry?.let {
                 Triple("模型服务商", "获取 API 密钥、管理额度与服务商页面", Icons.Outlined.Key to KiyoriSemanticTone.ORANGE) to "toolbox.token_config"
             },

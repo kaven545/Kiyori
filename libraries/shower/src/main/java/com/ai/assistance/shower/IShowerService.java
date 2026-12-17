@@ -1,6 +1,7 @@
 package com.ai.assistance.shower;
 
 import android.os.Binder;
+import android.os.Bundle;
 import android.os.IBinder;
 import android.os.IInterface;
 import android.os.Parcel;
@@ -54,6 +55,14 @@ public interface IShowerService extends IInterface {
 
     void requestSyncFrame(int displayId) throws RemoteException;
 
+    Bundle openSessionV2(
+            int minProtocolVersion,
+            int maxProtocolVersion,
+            String clientBuildTag,
+            String launchNonce,
+            IBinder ownerToken
+    ) throws RemoteException;
+
     abstract class Stub extends Binder implements IShowerService {
 
         private static final String DESCRIPTOR = "com.ai.assistance.shower.IShowerService";
@@ -73,6 +82,7 @@ public interface IShowerService extends IInterface {
         static final int TRANSACTION_moveTaskToFront = IBinder.FIRST_CALL_TRANSACTION + 13;
         static final int TRANSACTION_moveTaskToDisplay = IBinder.FIRST_CALL_TRANSACTION + 14;
         static final int TRANSACTION_requestSyncFrame = IBinder.FIRST_CALL_TRANSACTION + 15;
+        static final int TRANSACTION_openSessionV2 = IBinder.FIRST_CALL_TRANSACTION + 16;
 
         public Stub() {
             attachInterface(this, DESCRIPTOR);
@@ -263,6 +273,27 @@ public interface IShowerService extends IInterface {
                     int displayId = data.readInt();
                     requestSyncFrame(displayId);
                     reply.writeNoException();
+                    return true;
+                }
+                case TRANSACTION_openSessionV2: {
+                    data.enforceInterface(DESCRIPTOR);
+                    int minVer = data.readInt();
+                    int maxVer = data.readInt();
+                    String clientBuildTag = data.readString();
+                    String launchNonce = data.readString();
+                    IBinder ownerToken = data.readStrongBinder();
+                    Bundle result = openSessionV2(minVer, maxVer, clientBuildTag, launchNonce, ownerToken);
+                    reply.writeNoException();
+                    if (result != null) {
+                        reply.writeInt(1);
+                        reply.writeInt(result.getInt("negotiatedVersion", 0));
+                        reply.writeLong(result.getLong("serverEpoch", 0L));
+                        reply.writeString(result.getString("serverBuildTag"));
+                        reply.writeLong(result.getLong("capabilitiesBitmask", 0L));
+                        reply.writeStrongBinder(result.getBinder("sessionBinder"));
+                    } else {
+                        reply.writeInt(0);
+                    }
                     return true;
                 }
             }
@@ -568,6 +599,44 @@ public interface IShowerService extends IInterface {
                     data.writeInt(displayId);
                     remote.transact(TRANSACTION_requestSyncFrame, data, reply, 0);
                     reply.readException();
+                } finally {
+                    reply.recycle();
+                    data.recycle();
+                }
+            }
+
+            @Override
+            public Bundle openSessionV2(
+                    int minProtocolVersion,
+                    int maxProtocolVersion,
+                    String clientBuildTag,
+                    String launchNonce,
+                    IBinder ownerToken
+            ) throws RemoteException {
+                Parcel data = Parcel.obtain();
+                Parcel reply = Parcel.obtain();
+                try {
+                    data.writeInterfaceToken(DESCRIPTOR);
+                    data.writeInt(minProtocolVersion);
+                    data.writeInt(maxProtocolVersion);
+                    data.writeString(clientBuildTag);
+                    data.writeString(launchNonce);
+                    data.writeStrongBinder(ownerToken);
+                    boolean handled = remote.transact(TRANSACTION_openSessionV2, data, reply, 0);
+                    if (!handled) {
+                        return null;
+                    }
+                    reply.readException();
+                    if (reply.readInt() == 0) {
+                        return null;
+                    }
+                    Bundle out = new Bundle();
+                    out.putInt("negotiatedVersion", reply.readInt());
+                    out.putLong("serverEpoch", reply.readLong());
+                    out.putString("serverBuildTag", reply.readString());
+                    out.putLong("capabilitiesBitmask", reply.readLong());
+                    out.putBinder("sessionBinder", reply.readStrongBinder());
+                    return out;
                 } finally {
                     reply.recycle();
                     data.recycle();

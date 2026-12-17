@@ -580,6 +580,18 @@ export interface AutomationExecutionResultData {
     } | null;
     /** Number of steps executed */
     executionSteps: number;
+    /** Optional structured Phone Automation 2.0 summary metadata */
+    automationV2?: {
+        runId?: string;
+        status?: string;
+        screen?: string;
+        effect?: string;
+        lastVerifiedFact?: string;
+        reasonCode?: string;
+        nextAction?: string;
+        cleanup?: string;
+        targetApp?: string;
+    } | null;
     toString(): string;
 }
 

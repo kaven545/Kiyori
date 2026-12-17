@@ -195,8 +195,8 @@ status: in_progress
 | 文件 | 页面或容器声明 | 行内弹层调用数 | 状态 |
 | --- | --- | --- | --- |
 | [AppPermissionsScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/apppermissions/AppPermissionsScreen.kt) | `AppPermissionsScreen`、`extractSectionContent` | 1 | 待查 |
-| [AutoGlmOneClickToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/autoglm/AutoGlmOneClickToolScreen.kt) | `AutoGlmOneClickToolScreen`、`AutoGlmOneClickScreen` | 0 | 待查 |
-| [AutoGlmToolScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/autoglm/AutoGlmToolScreen.kt) | `AutoGlmToolScreen`、`AutoGlmToolContent` | 0 | 待查 |
+| `AutoGlmOneClickToolScreen.kt`（已随手机自动化 2.0 退役移除） | `AutoGlmOneClickToolScreen`、`AutoGlmOneClickScreen` | 0 | 已移除 |
+| `AutoGlmToolScreen.kt`（已随手机自动化 2.0 退役移除） | `AutoGlmToolScreen`、`AutoGlmToolContent` | 0 | 已移除 |
 | [DefaultAssistantGuideScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/defaultassistant/DefaultAssistantGuideScreen.kt) | `DefaultAssistantGuideScreen`、`DefaultAssistantGuideContent` | 0 | 待查 |
 | [FFmpegToolboxScreen.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt) | `FFmpegToolboxScreen` | 0 | 待查 |
 | [FileContextMenu.kt](../../../apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt) | `FileContextMenu` | 1 | 待查 |

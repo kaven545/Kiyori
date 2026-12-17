@@ -1079,10 +1079,6 @@
     <string name="tool_process_limit_remover_desc">Android 12+의 팬텀 프로세스 수 제한을 관리하여 더 많은 백그라운드 하위 프로세스를 허용합니다</string>
     <string name="tool_html_packager">HTML 패키저</string>
     <string name="tool_html_packager_desc">URL, HTML 또는 프런트엔드 프로젝트를 패키징하고 미리 본 후 Android 앱으로 내보냅니다. Windows 내보내기도 지원합니다</string>
-    <string name="tool_autoglm_one_click">AutoGLM 원클릭 구성</string>
-    <string name="tool_autoglm_one_click_desc">한 번의 클릭으로 UI 컨트롤러용 autoglm-phone 모델을 구성하고 AutoGLM 툴킷으로 전환</string>
-    <string name="tool_autoglm_tool">AutoGLM 실행</string>
-    <string name="tool_autoglm_tool_desc">autoglm-phone 에이전트를 사용하여 모바일 자동화 작업을 단계별로 실행</string>
     <string name="process_limit_subtitle">Android 12 이상 팬텀 프로세스 수 제한 관리</string>
     <string name="process_limit_info_title">팬텀 프로세스 제한 정보</string>
     <string name="process_limit_what_is_desc">Android 12 이상에서는 백그라운드 하위 프로세스 수를 제한하는 팬텀 프로세스 메커니즘을 도입하여 앱이 과도한 하위 프로세스를 생성하여 시스템 리소스를 소비하는 것을 방지했습니다.</string>
@@ -2004,8 +2000,6 @@
     <string name="screen_title_tool_tester">도구 테스트 센터</string>
     <string name="screen_title_text_to_speech">텍스트 음성 변환</string>
     <string name="screen_title_speech_to_text">음성 인식</string>
-    <string name="screen_title_autoglm_one_click">AutoGLM 원클릭 구성</string>
-    <string name="screen_title_autoglm_tool">AutoGLM 실행</string>
     <string name="screen_title_default_assistant_guide">기본 보조자 설정</string>
     <string name="screen_title_skill_market">스킬 마켓</string>
     <string name="screen_title_skill_publish">스킬 게시</string>
@@ -3531,7 +3525,6 @@
     <string name="uidebugger_stop_monitoring">모니터링 중지</string>
     <string name="uidebugger_start_monitoring">모니터링 시작</string>
     <string name="uidebugger_clear">지우기</string>
-    <string name="autoglm_virtual_screen">이번에는 가상 화면</string>
     <string name="htmlpackager_select_folder">폴더 선택</string>
     <string name="htmlpackager_selected">선택됨: %1$s</string>
     <string name="htmlpackager_main_html">기본 HTML 파일</string>

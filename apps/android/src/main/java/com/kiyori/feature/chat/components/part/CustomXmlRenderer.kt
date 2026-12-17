@@ -1004,6 +1004,9 @@ class CustomXmlRenderer(
         val subagentCard = remember(toolName, renderState.resultContent, renderState.isSuccess) {
             parseSubagentToolCard(toolName, renderState.resultContent, renderState.isSuccess)
         }
+        val phoneAutomationCard = remember(toolName, renderState.resultContent, renderState.isSuccess) {
+            parsePhoneAutomationToolResult(toolName, renderState.isSuccess, renderState.resultContent)
+        }
 
         // 检查结果是否为 file-diff
         if (webSearchParseResult is OpenAIHostedWebSearchEvidenceParseResult.Parsed) {
@@ -1034,6 +1037,11 @@ class CustomXmlRenderer(
                         .getCore(com.kiyori.runtime.api.chat.ChatRuntimeSlot.MAIN)
                         .switchChat(targetChatId)
                 },
+                modifier = modifier,
+            )
+        } else if (phoneAutomationCard != null) {
+            PhoneAutomationResultCard(
+                data = phoneAutomationCard,
                 modifier = modifier,
             )
         } else if ((toolName == "apply_file" || toolName == "create_file" || toolName == "edit_file") &&

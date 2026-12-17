@@ -1378,10 +1378,6 @@
     <string name="tool_html_packager">应用工坊</string>
     <string name="tool_html_packager_desc">打包网址、HTML 或前端项目，预览并导出 Android 应用，也可导出 Windows 应用</string>
 
-    <string name="tool_autoglm_one_click">手机自动化设置</string>
-    <string name="tool_autoglm_one_click_desc">选择手机操作模型并检查屏幕执行器</string>
-    <string name="tool_autoglm_tool">手机自动化</string>
-    <string name="tool_autoglm_tool_desc">任务执行、模型配置与过程日志</string>
 
     <!-- AutoGLM One-Click Configuration -->
 
@@ -2531,8 +2527,6 @@
     <string name="screen_title_tool_tester">工具测试中心</string>
     <string name="screen_title_text_to_speech">文本转语音</string>
     <string name="screen_title_speech_to_text">语音转文本</string>
-    <string name="screen_title_autoglm_one_click">手机自动化设置</string>
-    <string name="screen_title_autoglm_tool">手机自动化</string>
     <string name="screen_title_default_assistant_guide">默认助手设置</string>
     <string name="screen_title_skill_market">Skill 市场</string>
     <string name="screen_title_skill_publish">发布 Skill</string>
@@ -4493,7 +4487,6 @@
     <string name="uidebugger_clear">清除</string>
 
     <!-- Auto GLM Tool Screen -->
-    <string name="autoglm_virtual_screen">本次使用虚拟屏幕</string>
 
     <!-- HTML Packager Screen -->
     <string name="htmlpackager_select_folder">选择文件夹</string>

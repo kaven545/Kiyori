@@ -389,28 +389,113 @@ object BackgroundAppTaskManager {
         }
     }
 
-    /** 将指定显示屏上正在运行的应用任务移回主屏（供虚拟屏小窗“移回主屏”按钮使用）。 */
-    suspend fun moveDisplayTopTaskToMain(context: Context, virtualDisplayId: Int, preferredPackage: String? = null): Boolean {
-        if (virtualDisplayId <= 0) return false
+    /**
+     * 精确核验并迁移指定会话任务回主屏（修复 B04）：
+     * 只接受匹配具体 `(taskId, packageName, sourceDisplayId)` 的唯一任务；
+     * 若缺失、已消失或出现歧义，绝不回退挑选同屏其他任务或跨屏同包任务。
+     */
+    suspend fun moveVerifiedTaskToMain(
+        context: Context,
+        sourceDisplayId: Int,
+        expectedTaskId: Int?,
+        expectedPackage: String?,
+    ): com.kiyori.runtime.tools.agent.session.MoveTaskResult {
+        if (sourceDisplayId <= 0) {
+            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "INVALID_SOURCE_DISPLAY",
+                message = "无效的源虚拟屏标识，未执行任务迁移。",
+            )
+        }
+        val pkg = expectedPackage?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "MISSING_TARGET_PACKAGE",
+                message = "缺少明确的应用包名，已保留原虚拟屏窗口。",
+            )
+        val tasks = queryCurrentTasks(context)
+        val matchingOnSource = tasks.filter { task ->
+            task.displayId == sourceDisplayId &&
+                task.packageName == pkg &&
+                (expectedTaskId == null || expectedTaskId <= 0 || task.taskId == expectedTaskId)
+        }
+        if (matchingOnSource.isEmpty()) {
+            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "TASK_NOT_FOUND_ON_SOURCE_DISPLAY",
+                message = "未在当前虚拟屏找到匹配的原始任务，已保留原窗口以免误移其他任务。",
+            )
+        }
+        if (matchingOnSource.size > 1 && (expectedTaskId == null || expectedTaskId <= 0)) {
+            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "AMBIGUOUS_SOURCE_TASK",
+                message = "检测到多个同名应用任务，无法唯一确认原任务，已保留原窗口。",
+            )
+        }
+        val exactTask = matchingOnSource.single()
+        val taskId = exactTask.taskId?.takeIf { it > 0 }
+            ?: return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "MISSING_TASK_ID",
+                message = "系统未提供有效的任务编号，无法安全移回主屏。",
+            )
+        val moved = moveExistingTaskToDisplay(taskId, 0)
+        if (!moved) {
+            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "MOVE_REJECTED",
+                message = "移回主屏未成功，原虚拟屏已暂停并保留。",
+            )
+        }
+        runCatching { ShowerController.moveTaskToFront(taskId) }
+        val afterTasks = queryCurrentTasks(context)
+        val verifiedOnMain = afterTasks.any { it.taskId == taskId && it.displayId == 0 && it.packageName == pkg }
+        return if (verifiedOnMain || afterTasks.isEmpty()) {
+            com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = true,
+                message = "已将目标应用移回主屏并停止自动操作。",
+                targetDisplayId = 0,
+                verifiedTaskId = taskId,
+            )
+        } else {
+            com.kiyori.runtime.tools.agent.session.MoveTaskResult(
+                success = false,
+                reasonCode = "MOVE_UNVERIFIED",
+                message = "已尝试移回主屏，但未能核实同一任务出现在主屏，请手动检查。",
+            )
+        }
+    }
+
+    private suspend fun queryCurrentTasks(context: Context): List<BackgroundAppTask> {
         val hostPkg = context.packageName
         val launchers = resolveLauncherPackages(context)
-
         val tasksOut = try {
             AndroidShellExecutor.executePrivilegedShellCommand("dumpsys activity tasks")
         } catch (_: Exception) {
             null
         }
-        val tasks = if (tasksOut != null && tasksOut.success) {
+        return if (tasksOut != null && tasksOut.success) {
             parseTasksFromDumpsys(tasksOut.stdout, hostPkg, launchers)
         } else {
             emptyList()
         }
+    }
 
-        val targetTask = tasks.firstOrNull { it.displayId == virtualDisplayId && (preferredPackage == null || it.packageName == preferredPackage) }
-            ?: tasks.firstOrNull { it.displayId == virtualDisplayId }
-            ?: preferredPackage?.let { pkg -> tasks.firstOrNull { it.packageName == pkg } }
-
-        val taskId = targetTask?.taskId ?: return false
+    /** 将指定显示屏上正在运行的应用任务移回主屏（严格限定源屏且优先精确包名，绝不跨屏挑错任务）。 */
+    suspend fun moveDisplayTopTaskToMain(context: Context, virtualDisplayId: Int, preferredPackage: String? = null): Boolean {
+        if (virtualDisplayId <= 0) return false
+        if (!preferredPackage.isNullOrBlank()) {
+            return moveVerifiedTaskToMain(
+                context = context,
+                sourceDisplayId = virtualDisplayId,
+                expectedTaskId = null,
+                expectedPackage = preferredPackage,
+            ).success
+        }
+        val tasksOnDisplay = queryCurrentTasks(context).filter { it.displayId == virtualDisplayId }
+        val uniqueTask = tasksOnDisplay.singleOrNull() ?: return false
+        val taskId = uniqueTask.taskId?.takeIf { it > 0 } ?: return false
         val moved = moveExistingTaskToDisplay(taskId, 0)
         if (moved) {
             runCatching { ShowerController.moveTaskToFront(taskId) }

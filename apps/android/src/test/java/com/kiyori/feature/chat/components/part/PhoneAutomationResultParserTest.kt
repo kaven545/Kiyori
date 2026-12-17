@@ -1,0 +1,84 @@
+package com.kiyori.feature.chat.components.part
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PhoneAutomationResultParserTest {
+
+    @Test
+    fun `parses V2 structured JSON payload from automatic_ui_base run_task`() {
+        val raw = """
+            {
+              "success": true,
+              "message": "手机自动化执行结果：\n结论：已打开哔哩哔哩热榜",
+              "data": {
+                "runId": "run-123",
+                "steps": 4,
+                "automationV2": {
+                  "runId": "run-123",
+                  "status": "verified",
+                  "screen": "独立虚拟屏 (virtual_default, display=3)",
+                  "targetApp": "tv.danmaku.bili",
+                  "intent": "打开B站热榜",
+                  "conclusion": "已核验打开哔哩哔哩热榜页面",
+                  "lastVerifiedFact": "页面顶部显示热门榜单列表",
+                  "cleanup": "released",
+                  "stepsExecuted": "4",
+                  "maxSteps": "20"
+                }
+              }
+            }
+        """.trimIndent()
+
+        val parsed = parsePhoneAutomationToolResult("automatic_ui_base:run_task", true, raw)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isVerified)
+        assertEquals("run-123", parsed.runId)
+        assertEquals("tv.danmaku.bili", parsed.targetApp)
+        assertEquals(4, parsed.stepsExecuted)
+        assertEquals(20, parsed.maxSteps)
+        assertEquals("页面顶部显示热门榜单列表", parsed.lastVerifiedFact)
+        assertEquals("released", parsed.cleanup)
+    }
+
+    @Test
+    fun `parses AutomationExecutionResult text representation and legacy summaries`() {
+        val text = """
+            Automation Execution Result:
+            Function Name: UIAutomationSubAgent
+            RunId: run-789
+            AgentId: default
+            Execution Status: Failure
+            Execution Steps: 3
+            Result Message: 手机自动化执行结果：
+
+            Automation V2:
+              runId: run-789
+              status: cancelled
+              screen: 主屏
+              conclusion: 已停止，已经执行的操作不会撤销。
+              reasonCode: user_stopped
+              stepsExecuted: 3
+              maxSteps: 15
+        """.trimIndent()
+
+        val parsed = parsePhoneAutomationToolResult("run_ui_subagent", false, text)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isCancelled)
+        assertFalse(parsed.isVerified)
+        assertEquals("run-789", parsed.runId)
+        assertEquals("user_stopped", parsed.reasonCode)
+        assertEquals(3, parsed.stepsExecuted)
+        assertEquals(15, parsed.maxSteps)
+    }
+
+    @Test
+    fun `ignores unrelated tool results`() {
+        assertNull(parsePhoneAutomationToolResult("run_command", true, "OK"))
+        assertNull(parsePhoneAutomationToolResult("web_search", true, "{\"results\":[]}"))
+    }
+}

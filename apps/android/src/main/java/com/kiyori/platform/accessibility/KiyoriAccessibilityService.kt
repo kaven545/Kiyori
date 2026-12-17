@@ -190,93 +190,199 @@ class KiyoriAccessibilityService : AccessibilityService() {
 
     private fun isUsable(): Boolean = connected.value === this && !legacyServiceEnabled(this)
 
-    suspend fun observe(): AccessibilityObservation? = withContext(Dispatchers.Main.immediate) {
-        if (!isUsable() || gestureInFlight) return@withContext null
-        clearNodes()
-        currentObservation = null
-        val root = applicationRoot() ?: return@withContext null
-        val window = root.windowId
-        val token = guard.capture(window)
-        observedWindows = windowSignature()
-        val output = StringWriter()
-        val xml = Xml.newSerializer()
-        xml.setOutput(output)
-        xml.startDocument("UTF-8", true)
-        xml.startTag(null, "hierarchy")
-        xml.attribute(null, "snapshot", token)
-        xml.attribute(null, "window-id", window.toString())
-        val packageName = root.packageName?.toString().orEmpty()
-        var count = 0
-        val summary = StringBuilder()
-        fun writeNode(node: AccessibilityNodeInfo, depth: Int): String? {
-            if (count >= MAX_NODES || depth > MAX_DEPTH) {
-                @Suppress("DEPRECATION")
-                node.recycle()
-                return null
+    private data class SnapshotNodeDto(
+        val id: String,
+        val packageName: String,
+        val className: String,
+        val resourceId: String,
+        val text: String,
+        val contentDesc: String,
+        val bounds: Rect,
+        val clickable: Boolean,
+        val longClickable: Boolean,
+        val scrollable: Boolean,
+        val editable: Boolean,
+        val enabled: Boolean,
+        val focused: Boolean,
+        val selected: Boolean,
+        val checkable: Boolean,
+        val checked: Boolean,
+        val password: Boolean,
+        val visibleToUser: Boolean,
+        val children: List<SnapshotNodeDto>,
+    )
+
+    private data class CapturedTreeDraft(
+        val token: String,
+        val windowId: Int,
+        val packageName: String,
+        val capturedAt: Long,
+        val nodeCount: Int,
+        val rootDto: SnapshotNodeDto,
+    )
+
+    suspend fun observe(): AccessibilityObservation? {
+        // 仅在主线程做轻量 AccessibilityNodeInfo 遍历并提取不可变脱敏 DTO，
+        // 将 XML 序列化与摘要拼装卸载到 Dispatchers.Default，降低主线程卡顿风险。
+        val draft = withContext(Dispatchers.Main.immediate) {
+            if (!isUsable() || gestureInFlight) return@withContext null
+            clearNodes()
+            currentObservation = null
+            val root = applicationRoot() ?: return@withContext null
+            val window = root.windowId
+            val token = guard.capture(window)
+            observedWindows = windowSignature()
+            val packageName = root.packageName?.toString().orEmpty()
+            var count = 0
+
+            fun captureNode(node: AccessibilityNodeInfo, depth: Int): Pair<SnapshotNodeDto, String?>? {
+                if (count >= MAX_NODES || depth > MAX_DEPTH) {
+                    @Suppress("DEPRECATION")
+                    node.recycle()
+                    return null
+                }
+                val id = "$token/${count++}"
+                nodes[id] = node
+                val bounds = Rect().also(node::getBoundsInScreen)
+                val isPwd = node.isPassword
+                val safeTextVal = if (isPwd) "" else safeText(node.text?.toString(), MAX_TEXT)
+                val safeDescVal = if (isPwd) "" else safeText(node.contentDescription?.toString(), MAX_TEXT)
+                val childDtos = mutableListOf<SnapshotNodeDto>()
+                val childFingerprints = mutableListOf<String?>()
+                for (index in 0 until node.childCount) {
+                    if (count >= MAX_NODES) break
+                    val child = node.getChild(index) ?: continue
+                    val captured = captureNode(child, depth + 1)
+                    if (captured != null) {
+                        childDtos += captured.first
+                        childFingerprints += captured.second
+                    }
+                }
+                val fp = targetFingerprint(node, childFingerprints)
+                nodeFingerprints[id] = fp
+                val dto = SnapshotNodeDto(
+                    id = id,
+                    packageName = safeText(node.packageName?.toString(), MAX_TEXT),
+                    className = safeText(node.className?.toString(), MAX_TEXT),
+                    resourceId = safeText(node.viewIdResourceName, MAX_TEXT),
+                    text = safeTextVal,
+                    contentDesc = safeDescVal,
+                    bounds = bounds,
+                    clickable = node.isClickable,
+                    longClickable = node.isLongClickable,
+                    scrollable = node.isScrollable,
+                    editable = node.isEditable,
+                    enabled = node.isEnabled,
+                    focused = node.isFocused,
+                    selected = node.isSelected,
+                    checkable = node.isCheckable,
+                    checked = node.isChecked,
+                    password = isPwd,
+                    visibleToUser = node.isVisibleToUser,
+                    children = childDtos,
+                )
+                return dto to fp
             }
-            val id = "$token/${count++}"
-            nodes[id] = node
-            val bounds = Rect().also(node::getBoundsInScreen)
-            xml.startTag(null, "node")
-            fun attr(name: String, value: Any?) {
-                xml.attribute(null, name, safeText(value?.toString(), MAX_TEXT))
+
+            try {
+                val rootCaptured = captureNode(root, 0) ?: return@withContext null
+                if (packageName.isNotBlank()) {
+                    recordExternalPackageIfApplicable(packageName)
+                }
+                CapturedTreeDraft(
+                    token = token,
+                    windowId = window,
+                    packageName = packageName,
+                    capturedAt = SystemClock.uptimeMillis(),
+                    nodeCount = count,
+                    rootDto = rootCaptured.first,
+                )
+            } catch (error: Exception) {
+                clearNodes()
+                KiyoriLogger.e(TAG, "Unable to capture accessibility hierarchy", error)
+                null
             }
-            attr("node-id", id)
-            attr("package", node.packageName)
-            attr("class", node.className)
-            attr("resource-id", node.viewIdResourceName)
-            attr("text", if (node.isPassword) "" else node.text)
-            attr("content-desc", if (node.isPassword) "" else node.contentDescription)
-            attr("bounds", "[${bounds.left},${bounds.top}][${bounds.right},${bounds.bottom}]")
-            attr("clickable", node.isClickable)
-            attr("long-clickable", node.isLongClickable)
-            attr("scrollable", node.isScrollable)
-            attr("editable", node.isEditable)
-            attr("enabled", node.isEnabled)
-            attr("focused", node.isFocused)
-            attr("selected", node.isSelected)
-            attr("checked", node.isChecked)
-            attr("password", node.isPassword)
-            attr("visible-to-user", node.isVisibleToUser)
-            if (node.isVisibleToUser && bounds.width() > 0 && bounds.height() > 0 && summary.length < 24_000 &&
-                (node.isClickable || node.isLongClickable || node.isEditable || node.isScrollable || !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank())) {
-                summary.append(id).append(" role=").append(safeText(node.className?.toString(), 160))
-                    .append(" id=").append(safeText(node.viewIdResourceName, 160))
-                    .append(" bounds=").append(bounds.toShortString())
-                    .append(" enabled=").append(node.isEnabled)
-                    .append(" click=").append(node.isClickable)
-                    .append(" longClick=").append(node.isLongClickable)
-                    .append(" edit=").append(node.isEditable)
-                    .append(" scroll=").append(node.isScrollable)
-                    .append(" checkable=").append(node.isCheckable)
-                    .append(" checked=").append(node.isChecked)
-                    .append(" selected=").append(node.isSelected)
-                    .append(" focused=").append(node.isFocused)
-                    .append(" text=").append(if (node.isPassword) "[password]" else safeText(node.text?.toString(), 160))
-                    .append(" description=").append(if (node.isPassword) "" else safeText(node.contentDescription?.toString(), 160))
-                    .append('\n')
+        } ?: return null
+
+        fun buildObservation(): AccessibilityObservation {
+            val output = StringWriter()
+            val xml = Xml.newSerializer()
+            xml.setOutput(output)
+            xml.startDocument("UTF-8", true)
+            xml.startTag(null, "hierarchy")
+            xml.attribute(null, "snapshot", draft.token)
+            xml.attribute(null, "window-id", draft.windowId.toString())
+            val summary = StringBuilder()
+
+            fun emitDto(dto: SnapshotNodeDto) {
+                xml.startTag(null, "node")
+                xml.attribute(null, "node-id", dto.id)
+                xml.attribute(null, "package", dto.packageName)
+                xml.attribute(null, "class", dto.className)
+                xml.attribute(null, "resource-id", dto.resourceId)
+                xml.attribute(null, "text", dto.text)
+                xml.attribute(null, "content-desc", dto.contentDesc)
+                xml.attribute(null, "bounds", "[${dto.bounds.left},${dto.bounds.top}][${dto.bounds.right},${dto.bounds.bottom}]")
+                xml.attribute(null, "clickable", dto.clickable.toString())
+                xml.attribute(null, "long-clickable", dto.longClickable.toString())
+                xml.attribute(null, "scrollable", dto.scrollable.toString())
+                xml.attribute(null, "editable", dto.editable.toString())
+                xml.attribute(null, "enabled", dto.enabled.toString())
+                xml.attribute(null, "focused", dto.focused.toString())
+                xml.attribute(null, "selected", dto.selected.toString())
+                xml.attribute(null, "checked", dto.checked.toString())
+                xml.attribute(null, "password", dto.password.toString())
+                xml.attribute(null, "visible-to-user", dto.visibleToUser.toString())
+                if (dto.visibleToUser && dto.bounds.width() > 0 && dto.bounds.height() > 0 && summary.length < 24_000 &&
+                    (dto.clickable || dto.longClickable || dto.editable || dto.scrollable ||
+                        dto.text.isNotBlank() || dto.contentDesc.isNotBlank())
+                ) {
+                    summary.append(dto.id).append(" role=").append(dto.className.take(160))
+                        .append(" id=").append(dto.resourceId.take(160))
+                        .append(" bounds=").append(dto.bounds.toShortString())
+                        .append(" enabled=").append(dto.enabled)
+                        .append(" click=").append(dto.clickable)
+                        .append(" longClick=").append(dto.longClickable)
+                        .append(" edit=").append(dto.editable)
+                        .append(" scroll=").append(dto.scrollable)
+                        .append(" checkable=").append(dto.checkable)
+                        .append(" checked=").append(dto.checked)
+                        .append(" selected=").append(dto.selected)
+                        .append(" focused=").append(dto.focused)
+                        .append(" text=").append(if (dto.password) "[password]" else dto.text.take(160))
+                        .append(" description=").append(if (dto.password) "" else dto.contentDesc.take(160))
+                        .append('\n')
+                }
+                for (child in dto.children) {
+                    emitDto(child)
+                }
+                xml.endTag(null, "node")
             }
-            val childFingerprints = mutableListOf<String?>()
-            for (index in 0 until node.childCount) {
-                if (count >= MAX_NODES) break
-                childFingerprints += node.getChild(index)?.let { writeNode(it, depth + 1) }
-            }
-            xml.endTag(null, "node")
-            return targetFingerprint(node, childFingerprints).also { nodeFingerprints[id] = it }
-        }
-        try {
-            writeNode(root, 0)
+
+            emitDto(draft.rootDto)
             xml.endTag(null, "hierarchy")
             xml.endDocument()
-            if (packageName.isNotBlank()) {
-                recordExternalPackageIfApplicable(packageName)
-            }
-            AccessibilityObservation(token, window, packageName, SystemClock.uptimeMillis(), output.toString(), summary.toString())
-                .also { currentObservation = it }
-        } catch (error: Exception) {
-            clearNodes()
-            KiyoriLogger.e(TAG, "Unable to capture accessibility hierarchy", error)
-            null
+            return AccessibilityObservation(
+                token = draft.token,
+                windowId = draft.windowId,
+                packageName = draft.packageName,
+                capturedAt = draft.capturedAt,
+                xml = output.toString(),
+                agentSummary = summary.toString(),
+            )
+        }
+
+        // 大树（>32 节点）卸载到 Dispatchers.Default 避免阻塞主线程；小树/测试场景直接内联零切线程开销。
+        val serialized = if (draft.nodeCount > 32) {
+            withContext(Dispatchers.Default) { buildObservation() }
+        } else {
+            buildObservation()
+        }
+
+        return withContext(Dispatchers.Main.immediate) {
+            if (!isUsable()) return@withContext null
+            currentObservation = serialized
+            serialized
         }
     }
 
@@ -334,7 +440,19 @@ class KiyoriAccessibilityService : AccessibilityService() {
                 if (!node.isFocused) {
                     node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 }
-                node.performAction(action, args)
+                val setOk = node.performAction(action, args)
+                if (setOk) {
+                    // 写入后将光标定位到末尾，避免后续编辑位置错乱。
+                    val finalLen = text.orEmpty().length
+                    if (node.refresh()) {
+                        val selArgs = Bundle().apply {
+                            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, finalLen)
+                            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, finalLen)
+                        }
+                        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+                    }
+                }
+                setOk
             }
             AccessibilityNodeInfo.ACTION_CLICK,
             AccessibilityNodeInfo.ACTION_LONG_CLICK,

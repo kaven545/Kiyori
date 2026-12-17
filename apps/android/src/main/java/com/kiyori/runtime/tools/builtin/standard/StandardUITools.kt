@@ -32,6 +32,14 @@ import com.kiyori.runtime.tools.agent.PhoneAutomationTaskStatus
 import com.kiyori.runtime.tools.agent.parsePhoneAgentMaxSteps
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.ToolImplementations
+import com.kiyori.runtime.tools.agent.session.AutomationSource
+import com.kiyori.runtime.tools.agent.session.AutomationV2Summary
+import com.kiyori.runtime.tools.agent.session.OutcomeState
+import com.kiyori.runtime.tools.agent.session.OwnerIdentity
+import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
+import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
+import com.kiyori.runtime.tools.agent.session.SafeAutomationEvent
+import com.kiyori.runtime.tools.agent.session.UiCapabilities
 import com.kiyori.runtime.tools.builtin.ToolGetter
 import com.kiyori.runtime.tools.system.MediaProjectionCaptureManager
 import com.kiyori.runtime.tools.system.MediaProjectionHolder
@@ -448,30 +456,52 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             )
         }
 
-        val wantsVirtualScreen = rawVirtualScreen?.trim()?.lowercase(Locale.US) in setOf("true", "1", "yes")
-        val agentId = when {
-            !requestedAgentId.isNullOrBlank() -> requestedAgentId.trim()
-            wantsVirtualScreen -> "virtual_default"
-            else -> "default"
+        // B01 宿主侧二次参数冲突校验：拒绝 default + virtual_screen=true、自定义 agent_id + virtual_screen=false 等冲突组合
+        val targetSpec = when (val resolved = PhoneActionPolicy.resolveTargetSpec(requestedAgentId, rawVirtualScreen)) {
+            is PhoneActionPolicy.TargetResolution.Valid -> resolved.spec
+            is PhoneActionPolicy.TargetResolution.Conflict -> {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = resolved.message,
+                )
+            }
         }
-        val source = if (ToolExecutionManager.currentToolRuntimeContext()?.callerChatId != null) "chat" else "toolbox"
+        val agentId = targetSpec.agentId
+        val wantsVirtualScreen = targetSpec.isHostedVirtual
+
+        val runtimeCtx = ToolExecutionManager.currentToolRuntimeContext()
+        val automationSource = AutomationSource.fromCaller(runtimeCtx?.callerChatId)
+        val owner = OwnerIdentity(
+            ownerKey = runtimeCtx?.callerChatId?.let { "chat:$it" } ?: "agent:$agentId",
+            source = automationSource,
+            callerChatId = runtimeCtx?.callerChatId,
+            callerTurnId = null,
+            legacyAgentId = agentId,
+        )
+        val runId = PhoneAutomationCoordinator.newRunId()
         val taskLogStore = PhoneAutomationTaskLogStore.getInstance(context)
         val taskLogId = taskLogStore.startTask(
-            source = source,
+            source = automationSource.wireValue,
             intent = intent,
             targetApp = targetApp,
             agentId = agentId,
             maxSteps = maxSteps,
+            preferredTaskId = runId,
         )
         val startedMonoMs = android.os.SystemClock.elapsedRealtime()
         var loggedSteps = 0
 
         return try {
-            // 获取专用于 UI_CONTROLLER 的 AIService 实例
             val uiService = EnhancedAIService.getAIServiceForFunction(context, FunctionType.UI_CONTROLLER)
-            // 仅在主屏且内置无障碍已启用时开放语义节点动作，避免虚拟屏或纯 Shizuku 通道浪费步骤调用 ClickNode。
-            val supportsNodeActions = agentId == "default" && UIHierarchyManager.isAccessibilityServiceEnabled(context)
-            val systemPrompt = buildUiAutomationSystemPrompt(supportsNodeActions)
+            val fallbackSupportsNodeActions = !wantsVirtualScreen && UIHierarchyManager.isServiceConnected()
+            val fallbackPrompt = buildUiAutomationSystemPrompt(
+                supportsNodeActions = fallbackSupportsNodeActions,
+                allowedActions = null,
+                isReadOnlyTask = PhoneActionPolicy.isReadOnlyIntent(intent),
+                isHostedDisplay = wantsVirtualScreen,
+            )
 
             val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
             val (screenWidth, screenHeight) = if (wm != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
@@ -487,25 +517,39 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 context = context,
                 screenWidth = screenWidth,
                 screenHeight = screenHeight,
-                toolImplementations = this
+                toolImplementations = this,
             )
 
             val agent = PhoneAgent(
                 context = context,
                 config = agentConfig,
-                uiService = uiService, // 传递专用的 AIService
+                uiService = uiService,
                 actionHandler = actionHandler,
                 agentId = agentId,
                 cleanupOnFinish = false,
                 taskLogStore = taskLogStore,
                 taskLogId = taskLogId,
+                ownerIdentity = owner,
+                runId = runId,
+                systemPromptFactory = { caps: UiCapabilities, readOnly: Boolean ->
+                    buildUiAutomationSystemPrompt(
+                        supportsNodeActions = caps.supportsNodeActions,
+                        allowedActions = caps.allowedActionNames(
+                            hasVisualFrame = caps.captureStill,
+                            isHostedDisplay = wantsVirtualScreen,
+                            isReadOnlyTask = readOnly,
+                        ),
+                        isReadOnlyTask = readOnly,
+                        isHostedDisplay = wantsVirtualScreen,
+                    )
+                },
             )
 
             val pausedState = MutableStateFlow(false)
 
             val finalMessage = agent.run(
                 task = intent,
-                systemPrompt = systemPrompt,
+                systemPrompt = fallbackPrompt,
                 isPausedFlow = pausedState,
                 targetApp = targetApp,
                 launchMode = launchMode,
@@ -527,42 +571,81 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 },
             )
 
-            val displayId = try {
-                ShowerController.getDisplayId(agentId)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                null
-            }
+            val displayId = agent.activeDisplayId ?: runCatching {
+                if (wantsVirtualScreen) ShowerController.getDisplayId(agentId) else 0
+            }.getOrNull()
 
             val success = agent.completionVerified
+            val outcome = agent.lastOutcomeState
+            val logStatus = when (outcome) {
+                OutcomeState.VERIFIED -> PhoneAutomationTaskStatus.VERIFIED
+                OutcomeState.CANCELLED -> PhoneAutomationTaskStatus.CANCELLED
+                OutcomeState.FAILED -> PhoneAutomationTaskStatus.FAILED
+                else -> if (success) PhoneAutomationTaskStatus.VERIFIED else PhoneAutomationTaskStatus.UNVERIFIED
+            }
             taskLogStore.finishTask(
                 taskId = taskLogId,
-                status = if (success) PhoneAutomationTaskStatus.VERIFIED else PhoneAutomationTaskStatus.UNVERIFIED,
+                status = logStatus,
                 executedSteps = agent.stepCount,
                 finalMessage = finalMessage,
+                reasonCode = agent.lastReasonCode,
+                cleanupState = agent.lastCleanupState.wireValue,
+                lastVerifiedFact = agent.lastVerifiedFact,
             )
 
-            val executionMessage = buildString {
-                appendLine("UI automation subagent run summary:")
-                appendLine("Intent: $intent")
-                appendLine("Screen: ${if (agentId == "default") "main" else "virtual ($agentId, display=$displayId)"}; launch_mode=${launchMode.wireValue}")
-                appendLine("Steps executed: ${agent.stepCount} / ${agentConfig.maxSteps}")
-                appendLine("Finished: $success (agent loop stopped; no background actions remain)")
-                appendLine("Final message: $finalMessage")
-                val turns = agent.contextHistory.filter { it.first != "system" }
-                if (turns.isNotEmpty()) {
-                    appendLine()
-                    appendLine("Recent steps:")
-                    turns.takeLast(12).forEach { (role, content) ->
-                        appendLine("[$role]: ${content.replace('\n', ' ').take(180)}")
-                    }
-                }
+            val screenLabel = if (!wantsVirtualScreen) "主屏" else "独立虚拟屏 ($agentId, display=${displayId ?: "-"})"
+            val nextActionHint = when {
+                success -> null
+                outcome == OutcomeState.CANCELLED -> "任务已由你停止，可根据需要重新发起。"
+                agent.lastReasonCode == "SESSION_LOST" -> "虚拟屏连接已断开，请检查 Shizuku/Root 服务后重试。"
+                agent.lastReasonCode?.startsWith("SENSITIVE_") == true || agent.lastReasonCode == "TAKE_OVER_REQUESTED" ->
+                    "请在设备上完成敏感确认或登录操作后继续。"
+                else -> "可查看执行步骤详情，或调整指令后再试。"
+            }
+            val safeIntent = SafeAutomationEvent.redactSensitiveText(intent, 140)
+            val safeConclusion = SafeAutomationEvent.redactSensitiveText(finalMessage, 240)
+            val safeFact = agent.lastVerifiedFact?.let { SafeAutomationEvent.redactSensitiveText(it, 240) }
+            val resolvedTargetLabel = agent.lastObservedPackage ?: targetApp
+
+            val v2Summary = AutomationV2Summary(
+                runId = runId,
+                status = outcome.wireValue,
+                screen = screenLabel,
+                effect = if (agent.stepCount > 0) "executed" else "none",
+                lastVerifiedFact = safeFact,
+                reasonCode = agent.lastReasonCode,
+                nextAction = nextActionHint,
+                cleanup = agent.lastCleanupState.wireValue,
+                targetApp = resolvedTargetLabel,
+                stepsExecuted = agent.stepCount,
+                maxSteps = agentConfig.maxSteps,
+            )
+
+            // B06 根治：仅回传精简、脱敏的受控结构化摘要，绝不把 12 轮原始 LLM <think>/页面文本灌回主聊天上下文
+            val executionMessage = v2Summary.toCompactPromptText(
+                intentSummary = safeIntent,
+                conclusion = safeConclusion,
+            )
+            val v2Map = buildMap<String, String> {
+                put("runId", v2Summary.runId)
+                put("status", v2Summary.status)
+                put("screen", v2Summary.screen)
+                put("effect", v2Summary.effect)
+                put("cleanup", v2Summary.cleanup)
+                put("stepsExecuted", v2Summary.stepsExecuted.toString())
+                put("maxSteps", v2Summary.maxSteps.toString())
+                put("conclusion", safeConclusion)
+                put("intent", safeIntent)
+                v2Summary.targetApp?.takeIf { it.isNotBlank() }?.let { put("targetApp", it) }
+                v2Summary.lastVerifiedFact?.takeIf { it.isNotBlank() }?.let { put("lastVerifiedFact", it) }
+                v2Summary.reasonCode?.takeIf { it.isNotBlank() }?.let { put("reasonCode", it) }
+                v2Summary.nextAction?.takeIf { it.isNotBlank() }?.let { put("nextAction", it) }
             }
 
             val resultData = AutomationExecutionResult(
                 functionName = "UIAutomationSubAgent",
                 providedParameters = buildMap {
-                    put("intent", intent)
+                    put("intent", safeIntent)
                     put("max_steps", maxSteps.toString())
                     put("launch_mode", launchMode.wireValue)
                     if (!targetApp.isNullOrBlank()) {
@@ -579,48 +662,56 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 displayId = displayId,
                 executionSuccess = success,
                 executionMessage = executionMessage,
-                executionError = if (!success) finalMessage else null,
-                finalState = null,
-                executionSteps = agent.stepCount
+                executionError = if (!success) safeConclusion else null,
+                finalState = agent.lastObservedPackage?.takeIf { it.isNotBlank() }?.let { pkg ->
+                    AutomationExecutionResult.UIStateInfo(
+                        nodeId = "",
+                        packageName = pkg,
+                        activityName = "",
+                    )
+                },
+                executionSteps = agent.stepCount,
+                runId = runId,
+                automationV2 = v2Map,
             )
 
-            ToolResult(toolName = tool.name, success = success, result = resultData, error = if (success) "" else finalMessage)
+            ToolResult(toolName = tool.name, success = success, result = resultData, error = if (success) "" else safeConclusion)
         } catch (e: CancellationException) {
             taskLogStore.finishTask(
                 taskId = taskLogId,
                 status = PhoneAutomationTaskStatus.CANCELLED,
                 executedSteps = loggedSteps,
                 finalMessage = e.message?.takeIf { it.isNotBlank() } ?: "任务已取消，已执行的设备操作不会撤销。",
+                reasonCode = "user_stopped",
             )
             AppLogger.e(TAG, "UI subagent cancelled", e)
             throw e
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            val errMsg = "执行失败: ${e.message ?: e.javaClass.simpleName}"
             taskLogStore.finishTask(
                 taskId = taskLogId,
                 status = PhoneAutomationTaskStatus.FAILED,
                 executedSteps = loggedSteps,
-                finalMessage = "执行失败: ${e.message ?: e.javaClass.simpleName}",
+                finalMessage = errMsg,
+                reasonCode = "UNHANDLED_EXCEPTION",
             )
             AppLogger.e(TAG, "Error running UI subagent", e)
             ToolResult(
                 toolName = tool.name,
                 success = false,
                 result = StringResultData(""),
-                error = "Error running UI subagent: ${e.message}"
+                error = "Error running UI subagent: ${e.message}",
             )
         }
     }
 
-    /**
-     * Default screenshot implementation for the UI subagent.
-     *
-     * It captures the current screen to /sdcard/Download/Kiyori/cleanOnExit for file-based tools.
-     * AI screenshot paths can separately consume a raw bitmap and hand compression options to ImagePoolManager.
-     *
-     * Subclasses can override this method if they have a more specialized screenshot pipeline.
-     */
-    private fun buildUiAutomationSystemPrompt(supportsNodeActions: Boolean): String {
+    private fun buildUiAutomationSystemPrompt(
+        supportsNodeActions: Boolean,
+        allowedActions: Set<String>? = null,
+        isReadOnlyTask: Boolean = false,
+        isHostedDisplay: Boolean = false,
+    ): String {
         val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
         val formattedDate =
             if (useEnglish) {
@@ -646,6 +737,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             currentDate = formattedDate,
             useEnglish = useEnglish,
             supportsNodeActions = supportsNodeActions,
+            allowedActions = allowedActions,
+            isReadOnlyTask = isReadOnlyTask,
+            isHostedDisplay = isHostedDisplay,
         )
     }
 

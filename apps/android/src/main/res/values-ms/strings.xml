@@ -1075,10 +1075,6 @@
     <string name="tool_process_limit_remover_desc">Urus had bilangan proses hantu Android 12+, benarkan lebih banyak proses latar belakang</string>
     <string name="tool_html_packager">Pengepak HTML</string>
     <string name="tool_html_packager_desc">Bungkus URL, HTML atau projek frontend, pratonton dan eksport aplikasi Android; eksport Windows juga tersedia</string>
-    <string name="tool_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="tool_autoglm_one_click_desc">Konfigurasikan model autoglm-phone untuk pengawal UI dan tukar kit alat AutoGLM dengan satu klik</string>
-    <string name="tool_autoglm_tool">Pelaksanaan AutoGLM</string>
-    <string name="tool_autoglm_tool_desc">Gunakan proksi autoglm-phone untuk melaksanakan tugas automasi telefon mengikut langkah</string>
     <string name="process_limit_subtitle">Urus had bilangan proses hantu Android 12+</string>
 
     <string name="tool_speech_recognition">Pengecaman Pertuturan</string>
@@ -1999,8 +1995,6 @@
     <string name="range_format">Julat: %1$s - %2$s</string>
 
     <string name="screen_title_speech_to_text">Pengecaman Suara</string>
-    <string name="screen_title_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="screen_title_autoglm_tool">Pelaksanaan autoglm</string>
     <string name="screen_title_default_assistant_guide">Tetapan Pembantu Lalai</string>
     <string name="screen_title_skill_market">Pasaran Skill</string>
     <string name="screen_title_skill_publish">Terbit Skill</string>
@@ -3312,7 +3306,6 @@
     <string name="uidebugger_stop_monitoring">Hentikan Pemantauan</string>
     <string name="uidebugger_start_monitoring">Mula Pemantauan</string>
     <string name="uidebugger_clear">Kosongkan</string>
-    <string name="autoglm_virtual_screen">Menggunakan Skrin Maya Kali Ini</string>
     <string name="htmlpackager_select_folder">Pilih Folder</string>
     <string name="htmlpackager_selected">Dipilih: %1$s</string>
     <string name="htmlpackager_main_html">Fail HTML Utama</string>
