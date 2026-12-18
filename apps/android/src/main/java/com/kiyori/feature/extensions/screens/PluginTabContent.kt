@@ -261,21 +261,31 @@ fun PluginTabContent(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
+                                        val categoryVisual = resolvePackageCategoryVisual(details.category)
+                                        val categoryColors = categoryVisual.resolveColors()
                                         PluginMetaChip(
-                                            text = stringResource(R.string.plugin_subpackage_count, details.subpackages.size),
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = localizedPackageCategoryLabel(details.category),
+                                            containerColor = categoryColors.container,
+                                            contentColor = categoryColors.icon
                                         )
-                                        if (details.version.isNotBlank()) {
+                                        if (details.subpackages.isNotEmpty()) {
                                             PluginMetaChip(
-                                                text = "v${details.version.removePrefix("v")}",
+                                                text = stringResource(R.string.plugin_subpackage_count, details.subpackages.size),
                                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        if (details.apiVersion.isNotBlank()) {
-                                            val isV2Api = details.apiVersion.trim().startsWith("2.")
-                                            val apiTone = if (isV2Api) KiyoriSemanticTone.GREEN.resolveColors() else pluginColors
+                                        if (details.uiModuleCount > 0) {
+                                            val toolboxColors = KiyoriSemanticTone.CYAN.resolveColors()
+                                            PluginMetaChip(
+                                                text = stringResource(R.string.pkg_plugin_capability_toolbox),
+                                                containerColor = toolboxColors.container,
+                                                contentColor = toolboxColors.icon
+                                            )
+                                        }
+                                        val isV2Api = details.apiVersion.trim().startsWith("2.")
+                                        if (isV2Api) {
+                                            val apiTone = KiyoriSemanticTone.GREEN.resolveColors()
                                             PluginMetaChip(
                                                 text = "API ${details.apiVersion}",
                                                 containerColor = apiTone.container,

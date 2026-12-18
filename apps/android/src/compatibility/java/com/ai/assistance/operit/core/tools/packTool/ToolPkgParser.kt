@@ -5,6 +5,7 @@ import android.provider.DocumentsContract
 import com.ai.assistance.operit.core.tools.EnvVar
 import com.ai.assistance.operit.core.tools.EnvVarConsumer
 import com.ai.assistance.operit.core.tools.EnvVarScope
+import com.ai.assistance.operit.core.tools.CategoryStringSerializer
 import com.ai.assistance.operit.core.tools.LocalizedText
 import com.ai.assistance.operit.core.tools.StringOrStringListSerializer
 import com.ai.assistance.operit.core.tools.ToolPackage
@@ -259,6 +260,7 @@ internal data class ToolPkgManifest(
     @SerialName("workspace_templates")
     val workspaceTemplates: List<ToolPkgManifestWorkspaceTemplate> = emptyList(),
     val distribution: ToolPkgManifestDistribution? = null,
+    @Serializable(with = CategoryStringSerializer::class)
     val category: String = "",
     @SerialName("public_api") val publicApi: String? = null,
     val themes: List<JsonElement> = emptyList(),

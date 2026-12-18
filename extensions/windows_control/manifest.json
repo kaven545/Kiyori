@@ -3,15 +3,15 @@
   "toolpkg_id": "com.kiyori.windows_bundle",
   "version": "1.0.0",
   "api_version": "1.0.0",
-  "category": "System",
+  "category": "Network",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "Windows 工具包",
-    "en": "Windows Toolkit"
+    "zh": "Windows 远程控制",
+    "en": "Windows Remote Control"
   },
   "description": {
-    "zh": "连接局域网或 FRP 中的 Windows 电脑，让 AI 管理文件、编辑内容并运行命令与持续进程。",
-    "en": "Connect to a Windows PC over LAN or FRP for AI file management, editing, commands and persistent processes."
+    "zh": "通过 Kiyori PC Agent 局域网/FRP 安全连接 Windows 电脑，提供远程终端、文件系统读写与桌面状态管理。",
+    "en": "Securely connect to Windows PCs via Kiyori PC Agent over LAN or FRP for remote shell execution, file operations, and host management."
   },
   "enabled_by_default": false,
   "subpackages": [

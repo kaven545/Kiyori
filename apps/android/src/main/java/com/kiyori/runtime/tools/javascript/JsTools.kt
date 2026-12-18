@@ -661,6 +661,56 @@ fun getJsToolsDefinition(): String {
                 sleep: (milliseconds) => toolCall("sleep", { duration_ms: parseInt(milliseconds) }),
                 getSetting: (setting, namespace) => toolCall("get_system_setting", { setting, namespace }),
                 setSetting: (setting, value, namespace) => toolCall("modify_system_setting", { setting, value, namespace }),
+                controlFlashlight: (options = {}) => {
+                    const params = {};
+                    if (typeof options === "string") {
+                        params.action = options;
+                    } else if (typeof options === "boolean") {
+                        params.action = options ? "on" : "off";
+                    } else if (options && typeof options === "object") {
+                        if (options.action !== undefined) params.action = String(options.action);
+                        if (options.state !== undefined) params.state = String(options.state);
+                        if (options.strength !== undefined && options.strength !== null) params.strength = String(options.strength);
+                        if (options.strength_percent !== undefined && options.strength_percent !== null) params.strength_percent = String(options.strength_percent);
+                        if (options.strengthPercent !== undefined && options.strengthPercent !== null) params.strength_percent = String(options.strengthPercent);
+                    }
+                    return toolCall("control_flashlight", params);
+                },
+                setFlashlight: (enabled, strength) => {
+                    const params = {
+                        action: typeof enabled === "string" ? enabled : (enabled ? "on" : "off")
+                    };
+                    if (strength !== undefined && strength !== null) {
+                        params.strength = String(strength);
+                    }
+                    return toolCall("control_flashlight", params);
+                },
+                getFlashlightState: () => toolCall("control_flashlight", { action: "status" }),
+                controlVolume: (options = {}) => {
+                    const params = {};
+                    if (options && typeof options === "object") {
+                        if (options.action !== undefined) params.action = String(options.action);
+                        if (options.stream !== undefined) params.stream = String(options.stream);
+                        if (options.count !== undefined && options.count !== null) params.count = String(options.count);
+                        if (options.steps !== undefined && options.steps !== null) params.steps = String(options.steps);
+                        if (options.percent !== undefined && options.percent !== null) params.percent = String(options.percent);
+                        if (options.level !== undefined && options.level !== null) params.level = String(options.level);
+                        if (options.showUi !== undefined) params.show_ui = !!options.showUi;
+                        if (options.show_ui !== undefined) params.show_ui = !!options.show_ui;
+                    }
+                    return toolCall("control_volume", params);
+                },
+                getVolume: (stream = "media") => toolCall("control_volume", { action: "get", stream: String(stream || "media") }),
+                controlBrightness: (options = {}) => {
+                    const params = {};
+                    if (options && typeof options === "object") {
+                        if (options.action !== undefined) params.action = String(options.action);
+                        if (options.percent !== undefined && options.percent !== null) params.percent = String(options.percent);
+                        if (options.level !== undefined && options.level !== null) params.level = String(options.level);
+                    }
+                    return toolCall("control_brightness", params);
+                },
+                getBrightness: () => toolCall("control_brightness", { action: "get" }),
                 getDeviceInfo: () => toolCall("device_info"),
                 toast: (message) => toolCall("toast", { message: String(message ?? "") }),
                 sendNotification: (message, title) => {

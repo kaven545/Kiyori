@@ -20,8 +20,8 @@ class PackageEnvironmentVariablesPolicyTest {
 
         assertEquals(
             listOf(
-                PackageEnvironmentVariableCategory("chat", "Chat", 1),
                 PackageEnvironmentVariableCategory("draw", "Draw", 2),
+                PackageEnvironmentVariableCategory("chat", "Chat", 1),
                 PackageEnvironmentVariableCategory("other", "Other", 1),
             ),
             buildPackageEnvironmentCategories(groups),
@@ -40,7 +40,7 @@ class PackageEnvironmentVariablesPolicyTest {
             )
 
         assertEquals(
-            listOf("ali", "baidu", "byte", "openai", "tavily"),
+            listOf("tavily", "openai", "ali", "baidu", "byte"),
             sortPackageEnvironmentVariableGroups(groups).map { group -> group.packageName },
         )
     }

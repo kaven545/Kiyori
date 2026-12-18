@@ -6,12 +6,12 @@
   "category": "Media",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "哔哩哔哩工具包",
+    "zh": "哔哩哔哩助手",
     "en": "Bilibili Toolkit"
   },
   "description": {
-    "zh": "面向 AI 对话的 Bilibili 只读检索、内容导出、媒体下载与内置 FFmpeg 处理工具。",
-    "en": "Read-only Bilibili research, export, media download, and built-in FFmpeg tools for AI chat."
+    "zh": "复用 Kiyori 哔哩哔哩账号提供 16 项 B 站工具：视频/番剧/UP 主搜索、详情解析、弹幕与评论获取、字幕及媒体流抓取。",
+    "en": "16 Bilibili tools reusing your Kiyori Bilibili account: search videos/bangumi/creators, fetch metadata, danmaku, comments, subtitles, and media streams."
   },
   "enabled_by_default": false,
   "environment": [

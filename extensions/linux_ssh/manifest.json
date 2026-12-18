@@ -6,12 +6,12 @@
   "category": "Development",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "Linux SSH 工具包",
-    "en": "Linux SSH Toolkit"
+    "zh": "Linux SSH 远程终端",
+    "en": "Linux SSH Terminal"
   },
   "description": {
-    "zh": "通过 terminal 集成建立 Linux SSH 连接、管理 tmux 长任务并操作远程文件。",
-    "en": "Use terminal integration for Linux SSH connections, tmux long-running jobs, and remote file operations."
+    "zh": "管理远端 Linux SSH 服务器连接、交互式终端会话与 SFTP 远程文件挂载，支持工具箱配置页与 AI 协同运维。",
+    "en": "Manage remote Linux SSH connections, interactive shell sessions, and remote file access with a dedicated Toolbox manager."
   },
   "enabled_by_default": false,
   "subpackages": [

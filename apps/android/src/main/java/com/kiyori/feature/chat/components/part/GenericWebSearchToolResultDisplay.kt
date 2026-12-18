@@ -87,6 +87,14 @@ internal object GenericWebSearchEvidenceParser {
             "tavily_search:search",
             "tavily_search:extract",
             "zhipu_search:search",
+            "duckduckgo_search:search",
+            "various_search:search_bing",
+            "various_search:search_baidu",
+            "various_search:search_sogou",
+            "various_search:search_quark",
+            "various_search:combined_search",
+            "various_search:search",
+            "various_search:search_web",
         )
 
     fun isSupportedTool(toolName: String?): Boolean =
@@ -96,6 +104,9 @@ internal object GenericWebSearchEvidenceParser {
         val normalizedTool = toolName.trim()
         if (normalizedTool !in SUPPORTED_TOOLS) return null
         val trimmed = resultContent.trim()
+        if (normalizedTool.startsWith("various_search:")) {
+            return parseVariousSearch(trimmed)
+        }
         if (!trimmed.startsWith("{")) return null
         val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
         if (!root.optBoolean("success", false)) return null
@@ -116,6 +127,7 @@ internal object GenericWebSearchEvidenceParser {
             "tavily_search:search",
             "tavily_search:extract" -> parseTavily(normalizedTool, data, durationMs)
             "zhipu_search:search" -> parseZhipu(data, durationMs)
+            "duckduckgo_search:search" -> parseDuckDuckGo(data, durationMs)
             else -> null
         }
     }
@@ -390,6 +402,102 @@ internal object GenericWebSearchEvidenceParser {
             query = query,
             directAnswer = null,
             durationMs = durationMs,
+            results = items,
+        )
+    }
+
+    private fun parseDuckDuckGo(
+        data: JSONObject,
+        durationMs: Long?,
+    ): GenericWebSearchEvidence? {
+        val query = data.optString("query", "").trim().ifEmpty { null }
+        val array = data.optJSONArray("results") ?: return null
+        val items = mutableListOf<GenericWebSearchResultItem>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val url = obj.optString("url", "").trim().ifEmpty { obj.optString("link", "").trim() }
+            if (url.isEmpty()) continue
+            items +=
+                GenericWebSearchResultItem(
+                    rank = obj.optInt("rank", items.size + 1),
+                    title = obj.optString("title", "").trim().ifEmpty { displayHost(url) },
+                    url = url,
+                    snippet = obj.optString("snippet", "").trim(),
+                    siteName = displayHost(url),
+                    date = null,
+                )
+        }
+        if (items.isEmpty()) return null
+        return GenericWebSearchEvidence(
+            providerKey = "duckduckgo",
+            providerTitleZh = "DuckDuckGo 搜索",
+            providerTitleEn = "DuckDuckGo Search",
+            modeBadge = null,
+            query = query,
+            directAnswer = null,
+            durationMs = durationMs,
+            results = items,
+        )
+    }
+
+    private fun parseVariousSearch(trimmed: String): GenericWebSearchEvidence? {
+        val entries: List<JSONObject> =
+            when {
+                trimmed.startsWith("[") -> {
+                    val arr = runCatching { JSONArray(trimmed) }.getOrNull() ?: return null
+                    (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                }
+                trimmed.startsWith("{") -> {
+                    val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
+                    listOf(obj)
+                }
+                else -> return null
+            }
+
+        val platforms = mutableListOf<String>()
+        val items = mutableListOf<GenericWebSearchResultItem>()
+        var totalDuration = 0L
+        var hasDuration = false
+        val seenUrls = hashSetOf<String>()
+
+        entries.forEach { entry ->
+            if (!entry.optBoolean("success", false)) return@forEach
+            val platform = entry.optString("platform", "").trim()
+            if (platform.isNotEmpty() && platform !in platforms) platforms += platform
+            if (entry.has("durationMs") && !entry.isNull("durationMs")) {
+                val dur = entry.optLong("durationMs", -1L)
+                if (dur >= 0L) {
+                    totalDuration = maxOf(totalDuration, dur)
+                    hasDuration = true
+                }
+            }
+            val structured = entry.optJSONArray("items")
+            if (structured != null) {
+                for (i in 0 until structured.length()) {
+                    val obj = structured.optJSONObject(i) ?: continue
+                    val url = obj.optString("url", "").trim()
+                    if (url.isEmpty() || !seenUrls.add(url)) continue
+                    items +=
+                        GenericWebSearchResultItem(
+                            rank = items.size + 1,
+                            title = obj.optString("title", "").trim().ifEmpty { displayHost(url) },
+                            url = url,
+                            snippet = obj.optString("snippet", "").trim(),
+                            siteName = platform.ifEmpty { displayHost(url) },
+                            date = null,
+                        )
+                }
+            }
+        }
+        if (items.isEmpty()) return null
+        return GenericWebSearchEvidence(
+            providerKey = "various",
+            providerTitleZh = "多引擎搜索",
+            providerTitleEn = "Multi-Engine Search",
+            modeBadge = platforms.take(3).joinToString(" · ").ifEmpty { null },
+            query = null,
+            directAnswer = null,
+            durationMs = totalDuration.takeIf { hasDuration },
             results = items,
         )
     }

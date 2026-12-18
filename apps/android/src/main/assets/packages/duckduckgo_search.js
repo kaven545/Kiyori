@@ -3,13 +3,14 @@
 METADATA
 {
     "name": "duckduckgo_search",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
         "zh": "DuckDuckGo 搜索",
         "en": "DuckDuckGo Search"
     },
-    "description": { "zh": "无需 API Key 搜索 DuckDuckGo 网页结果，或抓取指定结果页面的可读正文。", "en": "Search DuckDuckGo web results without an API key, or fetch readable content from a selected result page." },
+    "description": { "zh": "免 API Key 国际网页搜索首选：通过 DuckDuckGo 搜索全球网页结果并提取指定页面纯净正文。无需配置密钥，开箱即用。", "en": "Zero-key global web search via DuckDuckGo with clean webpage content extraction. Ready out of the box with no API key required." },
     "enabledByDefault": true,
     "category": "Search",
     "tools": [
@@ -131,7 +132,7 @@ const duckduckgo = (function () {
         return /anomaly-modal|bots use duckduckgo|select all squares|challenge-form/i.test(html);
     }
     /**
-     * Search DuckDuckGo and return formatted results.
+     * Search DuckDuckGo and return structured results (renders as rich search card in chat).
      */
     async function search(params) {
         const query = typeof params?.query === 'string' ? params.query.trim() : '';
@@ -189,15 +190,22 @@ const duckduckgo = (function () {
             if (rawLink.includes('y.js') || rawLink.includes('ad_domain=')) {
                 continue; // Skip ads
             }
-            const link = unwrapDuckDuckGoRedirect(rawLink);
+            const url = unwrapDuckDuckGoRedirect(rawLink);
             const title = decodeHtmlEntities(match[2].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
             const snippet = decodeHtmlEntities(match[3].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim());
             if (!title && !snippet)
                 continue;
-            results.push({ title, link, snippet, position: results.length + 1 });
+            results.push({ rank: results.length + 1, title, url, snippet });
         }
         console.log(`成功找到 ${results.length} 个结果`);
-        return format_results_for_llm(results);
+        return {
+            query,
+            region: region || 'wt-wt',
+            time_range: df || null,
+            result_count: results.length,
+            results,
+            formatted: format_results_for_llm(results)
+        };
     }
     /**
      * Fetch and parse content from a webpage URL.
@@ -242,7 +250,7 @@ const duckduckgo = (function () {
         if (!results || results.length === 0) {
             return "没有为您的搜索查询找到结果。这可能是由于DuckDuckGo的机器人检测或查询没有匹配项。请尝试重新措辞您的搜索或在几分钟后重试。";
         }
-        const output = results.map(r => `${r.position}. ${r.title}\n   URL: ${r.link}\n   摘要: ${r.snippet}`);
+        const output = results.map(r => `${r.rank}. ${r.title}\n   URL: ${r.url}\n   摘要: ${r.snippet}`);
         return `找到 ${results.length} 个搜索结果:\n\n${output.join('\n\n')}`;
     }
     async function duckduckgo_wrap(func, params, successMessage, failMessage) {

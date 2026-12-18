@@ -18,6 +18,9 @@ fun packageMatchesSearch(
             add(toolPackage.displayName.resolve(context))
             add(toolPackage.description.resolve(context))
             add(toolPackage.category)
+            val (zhCat, enCat) = resolvePackageCategoryBilingualLabels(toolPackage.category)
+            add(zhCat)
+            add(enCat)
             addAll(toolPackage.author)
             toolPackage.tools.forEach { tool ->
                 addPackageToolSearchText(context, tool)
@@ -45,6 +48,9 @@ fun pluginMatchesSearch(
             add(details.displayName)
             add(details.description)
             add(details.category)
+            val (zhCat, enCat) = resolvePackageCategoryBilingualLabels(details.category)
+            add(zhCat)
+            add(enCat)
             add(details.version)
             add(details.apiVersion)
             details.requires.forEach { requirement ->

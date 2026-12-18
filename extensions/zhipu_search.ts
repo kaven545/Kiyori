@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "zhipu_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "智谱 搜索",
-    "en": "Zhipu Search"
-  },
-  "description": {
-    "zh": "需要智谱独立 Web Search API 的结构化全网搜索、多引擎选择或意图识别时使用。",
-    "en": "Use for structured web search, engine selection, or intent detection through Zhipu's standalone Web Search API."
-  },
+        "zh": "智谱联网搜索",
+        "en": "Zhipu Web Search"
+    },
+  "description": { "zh": "通过智谱官方 Web Search API（默认 search_pro_quark 引擎）执行高准确率中文实时联网检索（需配置智谱 API Key）。", "en": "Run high-accuracy real-time Chinese & global web search via Zhipu Web Search API using search_pro_quark by default (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

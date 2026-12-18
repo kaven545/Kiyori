@@ -2,6 +2,8 @@
 /* METADATA
 {
   "name": "pptx",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "PowerPoint 演示",
     "en": "PowerPoint Decks"

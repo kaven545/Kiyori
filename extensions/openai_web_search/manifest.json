@@ -6,12 +6,12 @@
   "category": "Search",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "OpenAI 搜索",
-    "en": "OpenAI Search"
+    "zh": "OpenAI 联网搜索",
+    "en": "OpenAI Web Search"
   },
   "description": {
-    "zh": "通过 Kiyori 宿主调用 OpenAI Responses hosted web_search，供主聊天模型检索最新网页并返回引用。",
-    "en": "Invoke OpenAI Responses hosted web_search through Kiyori to return current web facts and citations to the primary chat model."
+    "zh": "独立托管的 OpenAI Responses 联网搜索插件（支持官方与兼容中转站自动端点适配），返回带原生 URL 引用区间的结构化搜索卡片。",
+    "en": "Standalone OpenAI Responses hosted web search plugin (official & compatible relays with auto endpoint normalization) returning structured citation evidence cards."
   },
   "enabled_by_default": false,
   "environment": [

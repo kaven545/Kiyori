@@ -6,12 +6,12 @@
   "category": "Memory",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "世界书",
-    "en": "World Book"
+    "zh": "世界书知识库",
+    "en": "Worldbook Lore"
   },
   "description": {
-    "zh": "创建和管理世界书条目，并按关键词、正则或常驻规则将匹配内容注入系统提示词或用户消息。",
-    "en": "Create and manage world-book entries, then inject matching content into system prompts or user messages by keyword, regex, or always-active rules."
+    "zh": "按关键词触发动态注入角色背景、世界观设定与领域术语知识条目，兼容 SillyTavern 世界书工作流并内置可视化管理页。",
+    "en": "Keyword-triggered lorebook & character knowledge injection compatible with SillyTavern workflows, with built-in management UI."
   },
   "enabled_by_default": false,
   "subpackages": [

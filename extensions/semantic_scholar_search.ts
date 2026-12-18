@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "semantic_scholar_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "Semantic Scholar 学术搜索",
-    "en": "Semantic Scholar Academic Search"
-  },
-  "description": {
-    "zh": "通过 Semantic Scholar 官方 Academic Graph API 搜索论文并获取论文详情、引用统计和开放访问字段。",
-    "en": "Search papers and retrieve paper details, citation metrics, and open-access fields through the official Semantic Scholar Academic Graph API."
-  },
+        "zh": "Semantic Scholar 论文",
+        "en": "Semantic Scholar Papers"
+    },
+  "description": { "zh": "检索 Semantic Scholar 学术论文库，获取语义相关论文、TL;DR 摘要、被引数、引用关系与开放 PDF 链接。", "en": "Search Semantic Scholar for semantically relevant academic papers, TL;DR summaries, citation counts, and open-access PDFs." },
   "env": [
     {
       "name": "SEMANTIC_SCHOLAR_API_KEY",

@@ -56,6 +56,8 @@ fun PackageTabContent(
     onPackageClick: (String) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onPackageLongClick: (String) -> Unit = {},
+    missingRequiredEnvPackages: Set<String> = emptySet(),
+    onConfigureEnv: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -116,9 +118,11 @@ fun PackageTabContent(
                             entries = packagesInCategory,
                             enabledCount = enabledInCategory,
                             enabledPackageNames = enabledPackageNameSet,
+                            missingRequiredEnvPackages = missingRequiredEnvPackages,
                             onPackageClick = onPackageClick,
                             onPackageLongClick = onPackageLongClick,
                             onTogglePackage = onTogglePackage,
+                            onConfigureEnv = onConfigureEnv,
                         )
                     }
                 }
@@ -144,11 +148,14 @@ private fun ScriptCategoryGroupCard(
     entries: List<ScriptPackageCatalogEntry>,
     enabledCount: Int,
     enabledPackageNames: Set<String>,
+    missingRequiredEnvPackages: Set<String>,
     onPackageClick: (String) -> Unit,
     onPackageLongClick: (String) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
+    onConfigureEnv: ((String) -> Unit)?,
 ) {
     val categoryColors = categoryVisual.resolveColors()
+    val localizedCategoryName = localizedPackageCategoryLabel(category)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -166,7 +173,7 @@ private fun ScriptCategoryGroupCard(
                 modifier = Modifier.size(15.dp),
             )
             Text(
-                text = category,
+                text = localizedCategoryName,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
@@ -199,10 +206,12 @@ private fun ScriptCategoryGroupCard(
                     ScriptPackageRow(
                         packageEntry = entry,
                         isImported = entry.packageName in enabledPackageNames,
+                        hasMissingRequiredEnv = entry.packageName in missingRequiredEnvPackages,
                         categoryVisual = categoryVisual,
                         onPackageClick = { onPackageClick(entry.packageName) },
                         onPackageLongClick = { onPackageLongClick(entry.packageName) },
-                        onToggleImport = { isChecked -> onTogglePackage(entry.packageName, isChecked) }
+                        onToggleImport = { isChecked -> onTogglePackage(entry.packageName, isChecked) },
+                        onConfigureEnv = onConfigureEnv?.let { callback -> { callback(entry.packageName) } },
                     )
                     if (index != entries.lastIndex) {
                         HorizontalDivider(
@@ -222,10 +231,12 @@ private fun ScriptCategoryGroupCard(
 private fun ScriptPackageRow(
     packageEntry: ScriptPackageCatalogEntry,
     isImported: Boolean,
+    hasMissingRequiredEnv: Boolean,
     categoryVisual: PackageCategoryVisual,
     onPackageClick: () -> Unit,
     onPackageLongClick: () -> Unit,
-    onToggleImport: (Boolean) -> Unit
+    onToggleImport: (Boolean) -> Unit,
+    onConfigureEnv: (() -> Unit)?,
 ) {
     Row(
         modifier =
@@ -283,21 +294,26 @@ private fun ScriptPackageRow(
                     }
                     if (packageEntry.toolCount > 0) {
                         ScriptMetaBadge(
-                            text = "${packageEntry.toolCount} 工具",
+                            text = stringResource(R.string.pkg_tool_count, packageEntry.toolCount),
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (packageEntry.envCount > 0) {
-                        val envColors = if (packageEntry.hasRequiredEnv) {
-                            KiyoriSemanticTone.ORANGE.resolveColors()
-                        } else {
-                            KiyoriSemanticTone.CYAN.resolveColors()
-                        }
+                        val (envText, envColors) =
+                            when {
+                                hasMissingRequiredEnv ->
+                                    stringResource(R.string.pkg_env_setup_needed) to KiyoriSemanticTone.ORANGE.resolveColors()
+                                packageEntry.hasRequiredEnv ->
+                                    stringResource(R.string.pkg_env_ready) to KiyoriSemanticTone.GREEN.resolveColors()
+                                else ->
+                                    stringResource(R.string.pkg_env_var_count, packageEntry.envCount) to KiyoriSemanticTone.CYAN.resolveColors()
+                            }
                         ScriptMetaBadge(
-                            text = "ENV ${packageEntry.envCount}",
+                            text = envText,
                             containerColor = envColors.container,
-                            contentColor = envColors.icon
+                            contentColor = envColors.icon,
+                            onClick = onConfigureEnv,
                         )
                     }
                     if (!packageEntry.isBuiltIn) {
@@ -322,19 +338,38 @@ private fun ScriptPackageRow(
 private fun ScriptMetaBadge(
     text: String,
     containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color
+    contentColor: androidx.compose.ui.graphics.Color,
+    onClick: (() -> Unit)? = null,
 ) {
-    Surface(
-        shape = KiyoriUiShapes.small,
-        color = containerColor
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = KiyoriUiShapes.small,
+            color = containerColor
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    } else {
+        Surface(
+            shape = KiyoriUiShapes.small,
+            color = containerColor
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

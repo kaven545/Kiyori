@@ -6,12 +6,12 @@
   "category": "Development",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "APK 逆向工具包",
+    "zh": "APK 逆向分析",
     "en": "APK Reverse Toolkit"
   },
   "description": {
-    "zh": "基于内置 dex-jar 运行时的 APK 逆向工具包，提供 inspect/decode/jadx/build/sign/search 等直调能力。",
-    "en": "APK reverse toolkit backed by bundled dex-jar runtimes, providing direct inspect/decode/jadx/build/sign/search capabilities."
+    "zh": "集成 Apktool / JADX 等工具对 Android APK 进行解包、资源反编译、Smali/Java 分析与重新打包签名。",
+    "en": "Decompile, inspect resources/Smali/Java code, and repackage Android APKs with integrated reverse-engineering tools."
   },
   "enabled_by_default": false,
   "subpackages": [

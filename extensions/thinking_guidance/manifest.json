@@ -6,12 +6,12 @@
   "category": "Chat",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "思考引导",
+    "zh": "深度思考引导",
     "en": "Thinking Guidance"
   },
   "description": {
-    "zh": "通过输入菜单开关，为非思考模型注入 <think> 思考过程引导。",
-    "en": "Adds an input-menu toggle that injects <think> thinking guidance for non-reasoning models."
+    "zh": "在对话输入菜单提供思考模式开关，动态注入结构化推理与分步反思提示词以提升复杂任务准确率。",
+    "en": "Add a thinking-mode toggle in chat input to inject structured reasoning and step-by-step reflection prompts for complex tasks."
   },
   "enabled_by_default": true,
   "subpackages": []

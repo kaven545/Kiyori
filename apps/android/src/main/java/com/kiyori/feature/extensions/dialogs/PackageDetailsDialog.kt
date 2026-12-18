@@ -30,6 +30,9 @@ import com.ai.assistance.operit.core.tools.PackageTool
 import com.ai.assistance.operit.core.tools.ToolPackage
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.feature.extensions.screens.localizedPackageCategoryLabel
+import com.kiyori.feature.extensions.screens.resolveColors
+import com.kiyori.feature.extensions.screens.resolvePackageCategoryVisual
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.ui.common.icons.rememberLogoPainter
@@ -56,7 +59,8 @@ fun PackageDetailsDialog(
         onRunScript: (String, PackageTool) -> Unit,
         onOpenToolPkgPluginConfig: (String, String, String, Boolean) -> Unit,
         onDismiss: () -> Unit,
-        onPackageDeleted: () -> Unit
+        onPackageDeleted: () -> Unit,
+        onConfigureEnv: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -287,7 +291,7 @@ fun PackageDetailsDialog(
                         )
                         if (resolvedAuthors.isNotEmpty()) {
                             Text(
-                                text = "作者：${resolvedAuthors.joinToString(", ")}",
+                                text = stringResource(R.string.pkg_author_prefix, resolvedAuthors.joinToString(", ")),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -297,7 +301,10 @@ fun PackageDetailsDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Surface(
                                 color = if (metaPackage?.isBuiltIn == true) 
                                     MaterialTheme.colorScheme.primaryContainer 
@@ -315,8 +322,23 @@ fun PackageDetailsDialog(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
+                            val rawCat = toolPkgDetails?.category?.takeIf { it.isNotBlank() } ?: metaPackage?.category.orEmpty()
+                            if (rawCat.isNotBlank()) {
+                                val catVisual = resolvePackageCategoryVisual(rawCat)
+                                val catColors = catVisual.resolveColors()
+                                Surface(
+                                    color = catColors.container,
+                                    shape = KiyoriUiShapes.extraSmall
+                                ) {
+                                    Text(
+                                        text = localizedPackageCategoryLabel(rawCat),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = catColors.icon,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             if (!isToolPkgContainer && metaPackage != null) {
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Surface(
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     shape = KiyoriUiShapes.extraSmall
@@ -724,6 +746,23 @@ fun PackageDetailsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (metaPackage != null && metaPackage.env.isNotEmpty() && onConfigureEnv != null) {
+                        OutlinedButton(
+                            onClick = { onConfigureEnv(packageName) },
+                            enabled = !deleting && !togglePending,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.pkg_configure_env))
+                        }
+                    }
+
                     if (metaPackage != null && !metaPackage.isBuiltIn) {
                         OutlinedButton(
                             onClick = { deleteFailed = false; showDeleteConfirmDialog = true },
@@ -1030,7 +1069,11 @@ private fun ToolCard(
 ) {
     val context = LocalContext.current
     val fullToolId = if (toolIdPrefix.isBlank()) tool.name else "$toolIdPrefix:${tool.name}"
+    var expanded by remember(fullToolId) { mutableStateOf(false) }
+    val resolvedDescription = remember(tool, context) { tool.description.resolve(context).trim() }
+
     Card(
+        onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(
@@ -1048,29 +1091,33 @@ private fun ToolCard(
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
-                
+
                 Spacer(modifier = Modifier.width(8.dp))
-                
+
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tool.name,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium
                     )
-                    Text(
-                        text = tool.description.resolve(context),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (resolvedDescription.isNotBlank()) {
+                        Text(
+                            text = resolvedDescription,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (expanded) Int.MAX_VALUE else 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = "ID: $fullToolId",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                
+
+                Spacer(modifier = Modifier.width(8.dp))
+
                 FilledTonalButton(
                     onClick = { onExecute(tool) },
                     shape = KiyoriUiShapes.control,
@@ -1083,43 +1130,105 @@ private fun ToolCard(
                     )
                 }
             }
-            
-            // 参数信息
+
             if (tool.parameters.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        Icons.Outlined.Settings,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                    tool.parameters.take(3).forEach { param ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                            shape = KiyoriUiShapes.extraSmall
-                        ) {
+                if (!expanded) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                        tool.parameters.take(4).forEach { param ->
+                            Surface(
+                                color =
+                                    if (param.required) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                                    },
+                                shape = KiyoriUiShapes.extraSmall
+                            ) {
+                                Text(
+                                    text = if (param.required) "${param.name}*" else param.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color =
+                                        if (param.required) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        if (tool.parameters.size > 4) {
                             Text(
-                                text = param.name,
+                                text = "+${tool.parameters.size - 4}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
                         }
                     }
-                    if (tool.parameters.size > 3) {
-                        Text(
-                            text = "+${tool.parameters.size - 3}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
+                } else {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tool.parameters.forEach { param ->
+                            val paramDesc = param.description.resolve(context).trim()
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = param.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = KiyoriUiShapes.extraSmall
+                                    ) {
+                                        Text(
+                                            text = param.type,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = if (param.required) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        shape = KiyoriUiShapes.extraSmall
+                                    ) {
+                                        Text(
+                                            text = stringResource(if (param.required) R.string.pkg_env_required else R.string.pkg_env_optional),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (param.required) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                                if (paramDesc.isNotBlank()) {
+                                    Text(
+                                        text = paramDesc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

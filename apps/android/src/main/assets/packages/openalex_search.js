@@ -2,15 +2,13 @@
 /* METADATA
 {
   "name": "openalex_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "OpenAlex 学术搜索",
-    "en": "OpenAlex Academic Search"
-  },
-  "description": {
-    "zh": "通过 OpenAlex 官方 API 搜索开放学术索引中的 works，并获取作品、作者和开放访问元数据。",
-    "en": "Search works in the OpenAlex scholarly index and retrieve work, author, and open-access metadata through the official API."
-  },
+        "zh": "OpenAlex 学术图谱",
+        "en": "OpenAlex Scholarly Graph"
+    },
+  "description": { "zh": "检索 OpenAlex 全球开放学术图谱中的论文、作者、机构、开放获取链接与被引数据（可选配置邮箱/Key 提升配额）。", "en": "Search OpenAlex open scholarly graph for works, authors, institutions, open-access PDFs, and citation metrics." },
   "env": [
     {
       "name": "OPENALEX_API_KEY",

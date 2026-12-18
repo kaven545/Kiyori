@@ -2,16 +2,14 @@
 /* METADATA
 {
     "name": "file_converter",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "文件转换器",
-        "en": "File Converter"
+        "zh": "格式转换器",
+        "en": "File Format Converter"
     },
-    "description": {
-        "zh": "在音视频、图像和文档格式之间转换本地文件；根据输入和输出扩展名选择 FFmpeg、ImageMagick 或 Pandoc，并返回输出路径。",
-        "en": "Convert local audio/video, image, and document files by selecting FFmpeg, ImageMagick, or Pandoc from the input and output extensions, then return the output path."
-    },
+    "description": { "zh": "基于本地 Linux 环境（Pandoc/ImageMagick/LibreOffice）批量转换文档、图片与压缩包格式（精细编辑 Word/PPT/Excel/PDF 请优先用 office_suite）。", "en": "Convert documents, images, and archives via local Linux tools (Pandoc/ImageMagick/LibreOffice). Prefer office_suite for structured Word/PPT/Excel/PDF authoring." },
     "enabledByDefault": true,
     "category": "File",
     "tools": [

@@ -6,12 +6,12 @@
   "category": "Chat",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "上下文限制器",
-    "en": "Context Limiter"
+    "zh": "上下文窗口控制",
+    "en": "Context Window Limiter"
   },
   "description": {
-    "zh": "按需保留系统消息和最近对话层数，减少无缓存模型的上下文长度。",
-    "en": "Keep system messages and the latest conversation turns to reduce context for uncached models."
+    "zh": "按自定义轮次上限动态裁剪发送给模型的对话历史，在长对话中节省 Token 成本并保持聚焦。",
+    "en": "Dynamically cap conversation turns sent to the model to control token usage and keep long chats focused."
   },
   "enabled_by_default": false,
   "subpackages": [

@@ -1,15 +1,13 @@
 /* METADATA
 {
     "name": "12306_ticket",
+    "version": "1.0.0",
     "api_version": "1.0.0",
     "display_name": {
-        "zh": "12306 火车票",
-        "en": "12306 Train Tickets"
+        "zh": "12306 铁路出行",
+        "en": "12306 Rail Tickets"
     },
-    "description": {
-        "zh": "查询 12306 车站编码、直达或中转余票及列车经停站；相对日期查询前可先获取上海时区当前日期。",
-        "en": "Query 12306 station codes, direct or transfer ticket availability, and train stops; resolve relative dates against the current Asia/Shanghai date first."
-    },
+    "description": { "zh": "查询中国铁路 12306 实时余票、直达与中转方案、列车经停站及城市车站电报码。建议先查站码再查余票。", "en": "Query China Railway 12306 real-time ticket availability, direct and transfer routes, train stops, and station telecodes. Resolve station codes before querying tickets." },
     "enabledByDefault": true,
     "category": "Life",
     "tools": [

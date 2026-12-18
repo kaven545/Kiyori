@@ -2,16 +2,14 @@
 /* METADATA
 {
   "name": "qwen_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
 
   "display_name": {
-      "zh": "Qwen 图像生成",
-      "en": "Qwen Image Generation"
-  },
-  "description": {
-    "zh": "通过阿里云百炼/DashScope 生成图片，支持文生图和 1–3 张 URL 或本地参考图编辑；结果保存到 Kiyori 绘图目录并返回 Markdown 图片引用。",
-    "en": "Generate images via DashScope, or edit 1–3 URL/local reference images. Saves results to the Kiyori drawing directory and returns Markdown image references."
-  },
+        "zh": "通义千问图像生成",
+        "en": "Qwen Image Gen"
+    },
+  "description": { "zh": "通过阿里云通义万相 / Qwen Image API 生成中英文提示词图像，保存本地并返回图片引用（需配置 DashScope API Key）。", "en": "Generate images via Alibaba Qwen / Wanx Image API with strong Chinese & English prompt support, save locally, and return an image reference (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

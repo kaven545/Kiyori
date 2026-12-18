@@ -95,7 +95,7 @@ internal fun PackageCategoryFilterRow(
         )
         categories.forEach { category ->
             PackageCategoryFilterChip(
-                label = category.label,
+                label = localizedPackageCategoryLabel(category.label),
                 packageCount = category.packageCount,
                 visual = resolvePackageCategoryVisual(category.label),
                 selected = selectedCategoryKey == category.key,

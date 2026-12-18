@@ -2,15 +2,13 @@
 /* METADATA
 {
   "name": "pubmed_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "PubMed 文献搜索",
-    "en": "PubMed Literature Search"
-  },
-  "description": {
-    "zh": "通过 NCBI 官方 E-utilities 搜索 PubMed 医学文献并获取文章摘要元数据。",
-    "en": "Search PubMed medical literature and retrieve article summary metadata through the official NCBI E-utilities."
-  },
+        "zh": "PubMed 生物医学文献",
+        "en": "PubMed Biomedical"
+    },
+  "description": { "zh": "检索 NCBI PubMed 生物医学与临床医学文献数据库，获取 PMID、期刊、作者、DOI 与结构化摘要。", "en": "Search NCBI PubMed biomedical and clinical literature and retrieve full abstracts, PMIDs, journals, and DOIs." },
   "env": [
     {
       "name": "PUBMED_API_KEY",

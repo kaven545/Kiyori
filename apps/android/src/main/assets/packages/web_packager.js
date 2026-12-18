@@ -2,15 +2,13 @@
 /* METADATA
 {
     "name": "web_packager",
+    "version": "1.0.0",
     "api_version": "1.0.0",
     "display_name": {
-        "zh": "应用工坊",
-        "en": "Kiyori App Studio"
+        "zh": "应用打包工坊",
+        "en": "App Packager Studio"
     },
-    "description": {
-        "zh": "与 Kiyori 工具箱「应用工坊」共用同一项目库与签名构建引擎，全程后台运行：支持一步打包网址、多网页或本地/内联 HTML 应用，预检，导出签名 APK 或 Windows 应用，并直达工坊界面。",
-        "en": "Use Kiyori App Studio to manage web projects, package URLs or local/inline HTML, run preflight checks, build and export signed Android APKs or Windows apps, inspect service health, and open the studio UI. Relative workspace paths are supported."
-    },
+    "description": { "zh": "操作 Kiyori 网页打包器（WebToApp）：将网址、HTML 或前端项目一键诊断、配置并封装构建为独立 Android APK 或 Windows 应用。", "en": "Drive Kiyori WebToApp Packager to configure, diagnose, and build standalone Android APKs or Windows apps from URLs, HTML, or web projects." },
     "enabledByDefault": true,
     "category": "Development",
     "tools": [

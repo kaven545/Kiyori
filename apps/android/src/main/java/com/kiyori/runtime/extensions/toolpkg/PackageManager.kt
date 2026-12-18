@@ -97,10 +97,14 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             "plan_mode_tools",
             "com.kiyori.plan_mode_bundle",
         )
+        private val RETIRED_SEARCH_PACKAGES = setOf(
+            "google_search",
+        )
         private fun isRetiredPackageName(name: String): Boolean {
             val normalized = name.trim().lowercase()
             return normalized in RETIRED_UI_PACKAGES ||
                 normalized in RETIRED_PLAN_MODE_PACKAGES ||
+                normalized in RETIRED_SEARCH_PACKAGES ||
                 normalized.endsWith(".plan_mode_bundle")
         }
         private const val TOOLPKG_SUBPACKAGE_STATES_KEY = "toolpkg_subpackage_states"

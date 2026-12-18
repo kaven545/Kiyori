@@ -1,6 +1,8 @@
 /* METADATA
 {
     "name": "ctx_limiter_c",
+    "version": "1.0.0",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "上下文限制器",
         "en": "Context Limiter"

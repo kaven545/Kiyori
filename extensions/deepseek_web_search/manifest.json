@@ -6,12 +6,12 @@
   "category": "Search",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "DeepSeek 搜索",
-    "en": "DeepSeek Search"
+    "zh": "DeepSeek 联网搜索",
+    "en": "DeepSeek Web Search"
   },
   "description": {
-    "zh": "通过 Kiyori 宿主调用 DeepSeek 官方或第三方兼容 Search API，返回结构化网页搜索结果供主聊天模型检索与引用。",
-    "en": "Invoke the official or third-party compatible DeepSeek Search API through Kiyori and return structured web search results for the primary chat model."
+    "zh": "独立托管的 DeepSeek 官方工具搜索插件（/v1/tools/search），支持长查询词与可选正文抓取，返回结构化网页证据卡片。",
+    "en": "Standalone DeepSeek official web search plugin (/v1/tools/search) with long query support, optional page content fetch, and structured result cards."
   },
   "enabled_by_default": false,
   "environment": [

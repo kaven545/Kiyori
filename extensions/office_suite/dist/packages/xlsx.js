@@ -2,6 +2,8 @@
 /* METADATA
 {
   "name": "xlsx",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "Excel 工作簿",
     "en": "Excel Workbooks"

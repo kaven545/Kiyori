@@ -614,7 +614,7 @@ private fun PackageEnvironmentVariableGroupCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         PackageEnvironmentStatusChip(
-                            text = group.categoryLabel,
+                            text = localizedPackageCategoryLabel(group.categoryLabel),
                             containerColor = colors.container,
                             contentColor = colors.icon,
                         )

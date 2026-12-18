@@ -2,10 +2,11 @@
 /* METADATA
 {
     "name": "extended_file_tools",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "增强文件工具",
+        "zh": "增强文件管理",
         "en": "Extended File Tools"
     },
     "description": {

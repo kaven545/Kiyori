@@ -2,19 +2,17 @@
 /* METADATA
 {
   name: "kiyori_editor",
+  "version": "1.0.0",
   api_version: "1.0.0",
   display_name: {
-    zh: "Kiyori 平台编辑器"
-    en: "Kiyori Platform Editor"
-  }
-  description: {
-    zh: '''读取或修改 Kiyori 的 MCP、Skill、Sandbox Package、功能模型、模型参数、上下文总结及 TTS/STT 配置。'''
-    en: '''Read or modify Kiyori MCP, Skill, Sandbox Package, function-model, model-parameter, context-summary, and TTS/STT settings.'''
-  }
+        "zh": "扩展与平台编辑器",
+        "en": "Extension & Platform Editor"
+    }
+  description: { "zh": "读取和修改 Kiyori 平台配置、模型与功能绑定、沙箱脚本启停与外部包管理，面向高级配置自动化与自扩展开发。", "en": "Inspect and modify Kiyori platform settings, model bindings, sandbox package states, and external extension files." }
 
   enabledByDefault: true
 
-  "category": "Chat",
+  "category": "Development",
   tools: [
     {
       name: "kiyori_editor"

@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "crossref_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "Crossref 学术搜索",
-    "en": "Crossref Academic Search"
-  },
-  "description": {
-    "zh": "通过 Crossref 官方 REST API 查询 DOI、关键词、作者、标题、期刊 ISSN 和作品元数据。",
-    "en": "Query DOI, keyword, author, title, journal ISSN, and scholarly work metadata through the official Crossref REST API."
-  },
+        "zh": "Crossref 文献与 DOI",
+        "en": "Crossref DOI & Metadata"
+    },
+  "description": { "zh": "通过 Crossref 官方 API 按 DOI、关键词、作者、标题或期刊 ISSN 精确检索学术出版物元数据与参考文献。", "en": "Query scholarly publication metadata, citations, and references via Crossref API by DOI, keyword, author, title, or ISSN." },
   "category": "Academic",
   "enabledByDefault": true,
   "tools": [

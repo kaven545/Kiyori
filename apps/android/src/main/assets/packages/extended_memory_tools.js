@@ -2,11 +2,12 @@
 /* METADATA
 {
     "name": "extended_memory_tools",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "增强记忆工具",
-        "en": "Extended Memory Tools"
+        "zh": "长期记忆管理",
+        "en": "Long-Term Memory Tools"
     },
     "description": {
         "zh": "创建、查询、修改和关联记忆，整理记忆目录并更新用户偏好。先查询既有条目，再对明确目标进行写入或删除。",

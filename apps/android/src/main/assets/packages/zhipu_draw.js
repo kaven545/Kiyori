@@ -2,15 +2,13 @@
 /* METADATA
 {
   "name": "zhipu_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "智谱 图像生成",
-    "en": "Zhipu Image Generation"
-  },
-  "description": {
-    "zh": "使用智谱AI图像生成API根据提示词画图（当前官方云端接口仅支持文生图，不支持传入参考图）。将图片保存到本地 /sdcard/Download/Kiyori/plugins/draw/zhipu_draw/draws/ 目录，并返回 Markdown 图片提示。",
-    "en": "Generate images via Zhipu AI image generation API from a prompt (the official cloud API currently supports text-to-image only, not image-to-image). Saves to /sdcard/Download/Kiyori/plugins/draw/zhipu_draw/draws/ and returns a Markdown image reference."
-  },
+        "zh": "智谱图像生成",
+        "en": "Zhipu Image Gen"
+    },
+  "description": { "zh": "通过智谱 CogView API 生成中英文提示词图像，保存本地并返回图片引用（需配置智谱 API Key）。", "en": "Generate images via Zhipu CogView API, save locally, and return an inline image reference (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

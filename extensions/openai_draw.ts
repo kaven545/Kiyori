@@ -1,16 +1,14 @@
 /* METADATA
 {
   "name": "openai_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
 
   "display_name": {
-      "zh": "OpenAI 图像生成",
-      "en": "OpenAI Image Generation"
-  },
-  "description": {
-    "zh": "使用 OpenAI 格式图像接口生成或编辑图片，支持 GPT Image 2.6 GIF 动图。支持公网 URL 和本地参考图，保存原始图片或动图到 /sdcard/Download/Kiyori/plugins/draw/openai_draw/draws/，并返回 Markdown 图片提示。",
-    "en": "Generate or edit images with an OpenAI-compatible API, including GPT Image 2.6 GIF options. Accepts URL/local references, saves original image or animation bytes to the Kiyori drawing directory, and returns Markdown image references."
-  },
+        "zh": "OpenAI 图像生成",
+        "en": "OpenAI Image Gen"
+    },
+  "description": { "zh": "通过 OpenAI Images API（及兼容中转）生成图像，支持尺寸、画质与风格控制，保存本地并返回图片引用（需配置 API Key）。", "en": "Generate images via OpenAI Images API (or compatible relays) with size and quality controls, save locally, and return an inline image reference (API key required)." },
   "category": "Draw",
   "enabledByDefault": false,
   "env": [

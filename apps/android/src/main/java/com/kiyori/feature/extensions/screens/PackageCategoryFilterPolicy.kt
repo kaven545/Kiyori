@@ -25,9 +25,9 @@ internal fun filterScriptPackagesByCategory(
     if (categoryKey == null) packages
     else packages.filterValues { packageCategoryKey(normalizePackageCategoryLabel(it.category)) == categoryKey }
 
-// 插件用途来自容器 manifest，不能用技术类型 ToolPkg 或首个子脚本代替。
+// 插件用途来自容器 manifest，缺失时统一归一化为规范分类 Other（UI 层跟随语言显示“其他 / Other”）。
 private fun pluginCategoryLabel(category: String): String =
-    if (category.isBlank()) "未分类" else normalizePackageCategoryLabel(category)
+    normalizePackageCategoryLabel(category)
 
 internal fun buildPluginCategories(
     plugins: Map<String, PackageManager.ToolPkgContainerDetails>,

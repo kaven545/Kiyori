@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "xai_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "xAI 图片与视频",
-    "en": "xAI Images and Video"
-  },
-  "description": {
-    "zh": "使用 xAI 接口生成图片和视频，并保存到本地。图片支持文生图和图生图：可传公网参考图 URL，或本地图片路径（本地图会转成 data URI，不必先上传图床）。",
-    "en": "Generate images and videos with the xAI APIs and save them locally. Images support text-to-image and image-to-image via public reference URLs or local file paths (local files are sent as data URIs, no image host required)."
-  },
+        "zh": "xAI 图像与视频",
+        "en": "xAI Image & Video"
+    },
+  "description": { "zh": "通过 xAI Grok Imagine API 生成或编辑图像与短视频（支持自定义官方/兼容 API 基址），保存本地并返回媒体引用（需配置 API Key）。", "en": "Generate or edit images and short videos via xAI Grok Imagine API (supports custom base URL), save locally, and return media references (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

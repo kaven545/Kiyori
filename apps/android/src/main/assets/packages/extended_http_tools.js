@@ -2,11 +2,12 @@
 /* METADATA
 {
     "name": "extended_http_tools",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "增强 HTTP 工具",
-        "en": "Extended HTTP Tools"
+        "zh": "HTTP 网络请求",
+        "en": "HTTP Request Tools"
     },
     "description": {
         "zh": "发送 HTTP 请求、上传文件并管理 Cookie。返回响应状态与正文；大型正文保存到文件后按需读取。",

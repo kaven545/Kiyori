@@ -1,6 +1,8 @@
 /* METADATA
 {
     "name": "linux_ssh",
+    "version": "1.0.0",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "Linux SSH",
         "en": "Linux SSH"
@@ -10,7 +12,7 @@
         "en": "Save with configure and test_connection first. Use exec for short commands and tmux_run then capture for long jobs. Independent of the terminal SSH toggle; follows app tool routing. After timeout/disconnect inspect remote state before repeating mutations."
     },
     "enabledByDefault": false,
-    "category": "Network",
+    "category": "Development",
     "env": [
         {
             "name": "LINUX_SSH_HOST",

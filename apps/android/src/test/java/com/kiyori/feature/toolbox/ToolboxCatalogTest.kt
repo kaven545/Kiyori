@@ -21,9 +21,20 @@ class ToolboxCatalogTest {
         assertNull(toolboxRouteTitle(tools, "unknown:child"))
     }
     @Test fun bundledPluginsUseExplicitOwnerAndPreserveUserGrouping() {
-        val packages = mapOf("linux_ssh" to ToolboxCategory.DEVICE, "windows_control" to ToolboxCategory.DEVICE,
-            "remote_kiyori" to ToolboxCategory.DEVICE, "message_insert" to ToolboxCategory.AI,
-            "qqbot" to ToolboxCategory.AI, "worldbook" to ToolboxCategory.AI)
+        val packages = mapOf(
+            "linux_ssh" to ToolboxCategory.DEVICE,
+            "com.kiyori.linux_ssh_bundle" to ToolboxCategory.DEVICE,
+            "windows_control" to ToolboxCategory.DEVICE,
+            "com.kiyori.windows_bundle" to ToolboxCategory.DEVICE,
+            "remote_kiyori" to ToolboxCategory.DEVICE,
+            "com.kiyori.remote_kiyori_bundle" to ToolboxCategory.DEVICE,
+            "message_insert" to ToolboxCategory.AI,
+            "com.kiyori.message_insert_bundle" to ToolboxCategory.AI,
+            "qqbot" to ToolboxCategory.AI,
+            "com.kiyori.qqbot_bundle" to ToolboxCategory.AI,
+            "worldbook" to ToolboxCategory.AI,
+            "com.kiyori.worldbook" to ToolboxCategory.AI,
+        )
         for ((name, category) in packages) {
             val source = entry("toolpkg:$name:module").copy(ownerPackageName = name)
             val tool = buildToolboxCatalog(listOf(source)).last()

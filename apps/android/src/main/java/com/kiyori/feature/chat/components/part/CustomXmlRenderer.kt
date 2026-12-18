@@ -1001,6 +1001,29 @@ class CustomXmlRenderer(
                 }
             }
 
+        val academicSearchEvidence =
+            remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
+                if (renderState.isSuccess) {
+                    AcademicSearchEvidenceParser.parse(
+                        toolName = renderState.toolName,
+                        resultContent = renderState.resultContent,
+                    )
+                } else {
+                    null
+                }
+            }
+        val deviceActionCard =
+            remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
+                if (renderState.isSuccess) {
+                    DeviceActionResultParser.parse(
+                        toolName = renderState.toolName,
+                        resultContent = renderState.resultContent,
+                    )
+                } else {
+                    null
+                }
+            }
+
         val subagentCard = remember(toolName, renderState.resultContent, renderState.isSuccess) {
             parseSubagentToolCard(toolName, renderState.resultContent, renderState.isSuccess)
         }
@@ -1025,6 +1048,17 @@ class CustomXmlRenderer(
             GenericWebSearchToolResultDisplay(
                 evidence = genericWebSearchEvidence,
                 renderInstanceKey = renderInstanceKey,
+                modifier = modifier,
+            )
+        } else if (academicSearchEvidence != null) {
+            AcademicSearchToolResultDisplay(
+                evidence = academicSearchEvidence,
+                renderInstanceKey = renderInstanceKey,
+                modifier = modifier,
+            )
+        } else if (deviceActionCard != null) {
+            DeviceActionToolResultDisplay(
+                data = deviceActionCard,
                 modifier = modifier,
             )
         } else if (subagentCard != null) {
@@ -1062,9 +1096,11 @@ class CustomXmlRenderer(
                         path,
                         details,
                         diffContent
-                            .replace("<", "<")
-                            .replace(">", ">")
-                            .replace("&", "&"),
+                            .replace("&lt;", "<")
+                            .replace("&gt;", ">")
+                            .replace("&quot;", "\"")
+                            .replace("&apos;", "'")
+                            .replace("&amp;", "&"),
                     )
                 }
 
@@ -1161,10 +1197,12 @@ class CustomXmlRenderer(
                     } else {
                         ""
                     }
+                val completedText = stringResource(R.string.chat_status_task_completed)
+                val readyAssistText = stringResource(R.string.chat_status_ready_assist)
                 val statusText =
                     when (statusType) {
-                        "completion", "complete" -> "✓ Task completed"
-                        "wait_for_user_need" -> "✓ Ready for further assistance"
+                        "completion", "complete" -> completedText
+                        "wait_for_user_need" -> readyAssistText
                         else -> statusContent
                     }
 

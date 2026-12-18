@@ -2,15 +2,13 @@
 /* METADATA
 {
     "name": "media_studio",
+    "version": "1.0.0",
     "api_version": "1.0.0",
     "display_name": {
-        "zh": "剪辑工作台",
-        "en": "Kiyori Video Editor"
+        "zh": "视频剪辑工作台",
+        "en": "Video Studio Editor"
     },
-    "description": {
-        "zh": "与用户共用 Kiyori 原生多轨音视频剪辑工作台：完整读取与编辑时间轴、导入视频/图片/配乐、帧精度裁剪分割、曲线变速、关键帧、蒙版与混合模式、八通道调色滤镜、转场、文字与 SRT 字幕、多轨音频与动态闪避、智能分析及渲染导出。",
-        "en": "Edit Kiyori's shared multi-track timeline with clip import, trim/split, speed curves, keyframes, masks, color grading, transitions, text/SRT subtitles, audio ducking, analysis, and render export."
-    },
+    "description": { "zh": "人机协同操作 Kiyori 多轨视频剪辑工作台：创建/打开工程、导入视频/画中画/音轨、精剪分段、调色/关键帧/文字字幕、撤销与导出渲染。", "en": "Collaboratively edit projects in Kiyori multi-track Video Studio: manage clips, PiP overlays, audio, color grading, keyframes, text/SRT subtitles, undo, and export." },
     "enabledByDefault": true,
     "category": "Media",
     "tools": [

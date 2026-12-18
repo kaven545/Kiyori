@@ -7,11 +7,11 @@
   "main": "dist/main.js",
   "display_name": {
     "zh": "办公文档套件",
-    "en": "Office Suite"
+    "en": "Office Document Suite"
   },
   "description": {
-    "zh": "创建、读取、编辑、转换和预览 Word、Excel、PowerPoint 与 PDF 文档。先检查 Linux 办公环境，交付前验证结构并预览页面。",
-    "en": "Create, read, edit, convert, and preview Word, Excel, PowerPoint, and PDF documents. Check the Linux office environment first, then validate structure and preview pages before delivery."
+    "zh": "专业办公文档全能套件（Word DOCX / PowerPoint PPTX / Excel XLSX / PDF 创建、增量编辑、格式转换与高清页面视觉预览）。",
+    "en": "Full-featured Office document suite for creating, editing, converting, and visually previewing DOCX, PPTX, XLSX, and PDF files."
   },
   "enabled_by_default": false,
   "distribution": {

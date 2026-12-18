@@ -71,6 +71,8 @@ class StandardIntentToolExecutor(private val context: Context) {
         val extras = tool.parameters.find { it.name == "extras" }?.value
         val componentName = tool.parameters.find { it.name == "component" }?.value
         val type = tool.parameters.find { it.name == "type" }?.value ?: TYPE_ACTIVITY
+        val explicitMimeType = tool.parameters.find { it.name == "mime_type" }?.value?.trim()?.takeIf { it.isNotEmpty() }
+        val explicitCategories = tool.parameters.find { it.name == "categories" }?.value?.trim()?.takeIf { it.isNotEmpty() }
 
         if (AndroidShellExecutor.isPrivilegedExecutionConfiguredOrAvailable()) {
             return invokePrivileged(
@@ -94,10 +96,52 @@ class StandardIntentToolExecutor(private val context: Context) {
                 intent.action = action
             }
 
-            // Set data URI if provided
-            if (!uri.isNullOrBlank()) {
-                intent.data = Uri.parse(uri)
+            // 预解析 AndroidUtils.js 通过 extras 透传的 MIME type 与 categories，
+            // 避免把它们误写入普通 extra，并防止 setData/setType 互相清空对方。
+            var resolvedMimeType: String? = explicitMimeType
+            val resolvedCategories = linkedSetOf<String>()
+            if (!explicitCategories.isNullOrBlank()) {
+                runCatching {
+                    val arr = JSONArray(explicitCategories)
+                    for (i in 0 until arr.length()) {
+                        arr.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let(resolvedCategories::add)
+                    }
+                }.onFailure {
+                    explicitCategories.split(",").map(String::trim).filter(String::isNotEmpty).forEach(resolvedCategories::add)
+                }
             }
+            val parsedExtrasJson: JSONObject? =
+                if (!extras.isNullOrBlank()) {
+                    runCatching { JSONObject(extras) }.onFailure { e ->
+                        if (e is CancellationException) throw e
+                        AppLogger.e(TAG, "Error parsing extras", e)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+            if (parsedExtrasJson != null) {
+                if (resolvedMimeType == null && parsedExtrasJson.has("type")) {
+                    val extraType = parsedExtrasJson.optString("type", "").trim()
+                    if (extraType.contains('/')) {
+                        resolvedMimeType = extraType
+                    }
+                }
+                val extraCategories = parsedExtrasJson.optJSONArray("categories")
+                if (extraCategories != null) {
+                    for (i in 0 until extraCategories.length()) {
+                        extraCategories.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let(resolvedCategories::add)
+                    }
+                }
+            }
+
+            // Set data URI and/or MIME type safely (setData and setType clear each other on Android)
+            val parsedUri = uri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+            when {
+                parsedUri != null && resolvedMimeType != null -> intent.setDataAndType(parsedUri, resolvedMimeType)
+                parsedUri != null -> intent.data = parsedUri
+                resolvedMimeType != null -> intent.type = resolvedMimeType
+            }
+            resolvedCategories.forEach { category -> intent.addCategory(category) }
 
             // Set package if provided
             if (!packageName.isNullOrBlank()) {
@@ -111,35 +155,25 @@ class StandardIntentToolExecutor(private val context: Context) {
 
             // Set flags if provided
             if (!flags.isNullOrBlank()) {
-                try {
-                    val flagsJson = JSONArray(flags)
-                    var combinedFlags = 0
-                    for (i in 0 until flagsJson.length()) {
-                        val flag = flagsJson.getInt(i)
-                        combinedFlags = combinedFlags or flag
-                    }
+                val combinedFlags = parseIntentFlags(flags)
+                if (combinedFlags != 0) {
                     intent.flags = combinedFlags
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    AppLogger.e(TAG, "Error parsing flags", e)
-                    // Try to parse as a single integer value
-                    try {
-                        intent.flags = flags.toInt()
-                    } catch (e2: Exception) {
-                        if (e2 is CancellationException) throw e2
-                        AppLogger.e(TAG, "Error parsing flags as integer", e2)
-                    }
                 }
             }
 
             // Set extras if provided
-            if (!extras.isNullOrBlank()) {
+            if (parsedExtrasJson != null) {
                 try {
-                    val extrasJson = JSONObject(extras)
-                    val keys = extrasJson.keys()
+                    val keys = parsedExtrasJson.keys()
                     while (keys.hasNext()) {
                         val key = keys.next()
-                        val value = extrasJson.get(key)
+                        if (key == "categories" && parsedExtrasJson.optJSONArray(key) != null) {
+                            continue
+                        }
+                        if (key == "type" && resolvedMimeType != null && parsedExtrasJson.optString(key, "").trim() == resolvedMimeType) {
+                            continue
+                        }
+                        val value = parsedExtrasJson.get(key)
 
                         when (value) {
                             is String -> intent.putExtra(key, value)
@@ -163,11 +197,21 @@ class StandardIntentToolExecutor(private val context: Context) {
                                                 intent.putExtra(key, stringArray)
                                             }
                                             is Int -> {
-                                                val intArray =
-                                                        IntArray(value.length()) { i ->
-                                                            value.getInt(i)
-                                                        }
-                                                intent.putExtra(key, intArray)
+                                                // Android AlarmClock.EXTRA_DAYS 严格要求 ArrayList<Integer> 而非 int[]，
+                                                // 否则系统时钟会静默丢弃重复闹钟星期设置。
+                                                if (key == "android.intent.extra.alarm.DAYS") {
+                                                    val intArrayList = ArrayList<Int>(value.length())
+                                                    for (i in 0 until value.length()) {
+                                                        intArrayList.add(value.getInt(i))
+                                                    }
+                                                    intent.putIntegerArrayListExtra(key, intArrayList)
+                                                } else {
+                                                    val intArray =
+                                                            IntArray(value.length()) { i ->
+                                                                value.getInt(i)
+                                                            }
+                                                    intent.putExtra(key, intArray)
+                                                }
                                             }
                                             else -> {
                                                 // Convert to string if type is unsupported
@@ -384,5 +428,42 @@ class StandardIntentToolExecutor(private val context: Context) {
         }
 
         return ToolValidationResult(valid = true)
+    }
+
+    private fun parseIntentFlags(rawFlags: String): Int {
+        fun resolveFlag(token: Any?): Int {
+            return when (token) {
+                is Number -> token.toInt()
+                is String -> {
+                    val trimmed = token.trim()
+                    trimmed.toIntOrNull()
+                        ?: trimmed.removePrefix("0x").removePrefix("0X").takeIf { trimmed.startsWith("0x", true) }?.toIntOrNull(16)
+                        ?: when (trimmed.uppercase().removePrefix("FLAG_")) {
+                            "ACTIVITY_NEW_TASK" -> Intent.FLAG_ACTIVITY_NEW_TASK
+                            "ACTIVITY_CLEAR_TOP" -> Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            "ACTIVITY_SINGLE_TOP" -> Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            "ACTIVITY_CLEAR_TASK" -> Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            "ACTIVITY_NO_HISTORY" -> Intent.FLAG_ACTIVITY_NO_HISTORY
+                            "GRANT_READ_URI_PERMISSION" -> Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            "GRANT_WRITE_URI_PERMISSION" -> Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            else -> 0
+                        }
+                }
+                else -> 0
+            }
+        }
+
+        val trimmed = rawFlags.trim()
+        if (trimmed.startsWith("[")) {
+            return runCatching {
+                val flagsJson = JSONArray(trimmed)
+                var combined = 0
+                for (i in 0 until flagsJson.length()) {
+                    combined = combined or resolveFlag(flagsJson.opt(i))
+                }
+                combined
+            }.getOrDefault(0)
+        }
+        return resolveFlag(trimmed)
     }
 }

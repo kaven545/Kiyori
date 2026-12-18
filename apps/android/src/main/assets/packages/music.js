@@ -2,15 +2,13 @@
 /* METADATA
 {
     "name": "music",
+    "version": "1.0.0",
     "api_version": "2.0.0",
     "display_name": {
-        "zh": "内置音乐助手",
-        "en": "Kiyori Music"
+        "zh": "音乐播放助手",
+        "en": "Music Assistant"
     },
-    "description": {
-        "zh": "调用 Kiyori 内置音乐播放器：多平台聚合/单源搜索（歌曲/歌单/专辑/歌手）、探索排行榜与推荐歌单、播放与队列管理、倍速与睡眠定时、读取原文/译文/罗马音歌词与热门评论、管理收藏与自建歌单。首次阅读 help；复用用户音源，不向 AI 暴露密钥。",
-        "en": "Search songs/playlists/albums/artists across platforms, explore charts and featured playlists, control playback/queue/speed/sleep timer, read original/translated/romanized lyrics and public comments, and manage favorites/playlists via Kiyori's shared music player without exposing credentials."
-    },
+    "description": { "zh": "控制 Kiyori 内置音乐工作台与播放器：全网/本地搜歌、歌单榜单发现、曲库收藏管理、播控切歌、队列管理及歌词/评论查看。", "en": "Control Kiyori built-in music workspace and player: search tracks, explore charts/playlists, manage library, playback queue, lyrics, and comments." },
     "enabledByDefault": true,
     "category": "Media",
     "tools": [

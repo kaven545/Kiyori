@@ -2,15 +2,13 @@
 /* METADATA
 {
   "name": "minimax_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "MiniMax 图像生成",
-    "en": "MiniMax Image Generation"
-  },
-  "description": {
-    "zh": "通过 MiniMax 官方接口进行文生图或参考图生成，保存结果到本地并返回 Markdown 图片引用。",
-    "en": "Generate images from text or a reference through the official MiniMax API, save results locally, and return Markdown image references."
-  },
+        "zh": "MiniMax 图像生成",
+        "en": "MiniMax Image Gen"
+    },
+  "description": { "zh": "通过 MiniMax Image API 生成高质量文生图作品，自动保存到本地并返回图片引用（需配置 MiniMax API Key）。", "en": "Generate text-to-image artwork via MiniMax Image API, save locally, and return an inline image reference (API key required)." },
   "category": "Draw",
   "enabledByDefault": false,
   "env": [

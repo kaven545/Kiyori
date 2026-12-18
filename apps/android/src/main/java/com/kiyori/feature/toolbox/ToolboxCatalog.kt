@@ -46,16 +46,92 @@ internal data class ToolboxItem(
     }
 }
 
-private data class ToolPresentation(val title: String?, val category: ToolboxCategory, val keywords: String = "",
-    val description: String? = null, val icon: ImageVector? = null)
-private val pluginPresentations = mapOf(
-    "linux_ssh" to ToolPresentation("SSH 连接", ToolboxCategory.DEVICE, "Linux SSH 远程 tmux", "管理 SSH 连接与远程终端会话", Icons.Outlined.Dns),
-    "windows_control" to ToolPresentation("连接电脑", ToolboxCategory.DEVICE, "Windows PC Agent", "连接 Windows、检查状态与管理授权", Icons.Outlined.Computer),
-    "remote_kiyori" to ToolPresentation("连接 Kiyori", ToolboxCategory.DEVICE, "远程 Android 手机", "连接另一台运行 Kiyori 的设备", Icons.Outlined.Devices),
-    "message_insert" to ToolPresentation("对话上下文", ToolboxCategory.AI, "额外信息注入 时间 天气 通知 记忆", "选择在对话中提供的设备信息与记忆", Icons.Outlined.Tune),
-    "qqbot" to ToolPresentation("QQ 机器人", ToolboxCategory.AI, "QQ Bot 自动回复", "管理机器人连接、监听与自动回复", Icons.Outlined.Forum),
-    "worldbook" to ToolPresentation("世界书", ToolboxCategory.AI, "世界书管理 角色 关键词", "整理角色知识、触发词与注入规则", Icons.Outlined.Book),
+private data class ToolPresentation(
+    val title: String?,
+    val category: ToolboxCategory,
+    val keywords: String = "",
+    val description: String? = null,
+    val icon: ImageVector? = null,
+    val titleEn: String? = null,
+    val descriptionEn: String? = null,
 )
+
+private val pluginPresentations = mapOf(
+    "linux_ssh" to ToolPresentation(
+        title = "SSH 连接",
+        category = ToolboxCategory.DEVICE,
+        keywords = "Linux SSH 远程 tmux terminal remote",
+        description = "管理 SSH 连接与远程终端会话",
+        icon = Icons.Outlined.Dns,
+        titleEn = "SSH Terminal",
+        descriptionEn = "Manage remote Linux SSH connections and terminal sessions",
+    ),
+    "windows_control" to ToolPresentation(
+        title = "连接电脑",
+        category = ToolboxCategory.DEVICE,
+        keywords = "Windows PC Agent remote desktop",
+        description = "连接 Windows、检查状态与管理授权",
+        icon = Icons.Outlined.Computer,
+        titleEn = "Windows Remote",
+        descriptionEn = "Connect to Windows PC Agent, check status, and manage authorization",
+    ),
+    "remote_kiyori" to ToolPresentation(
+        title = "连接 Kiyori",
+        category = ToolboxCategory.DEVICE,
+        keywords = "远程 Android 手机 remote kiyori",
+        description = "连接另一台运行 Kiyori 的设备",
+        icon = Icons.Outlined.Devices,
+        titleEn = "Remote Kiyori",
+        descriptionEn = "Connect to another Android device running Kiyori",
+    ),
+    "message_insert" to ToolPresentation(
+        title = "对话上下文",
+        category = ToolboxCategory.AI,
+        keywords = "额外信息注入 时间 天气 通知 记忆 context injection",
+        description = "选择在对话中提供的设备信息与记忆",
+        icon = Icons.Outlined.Tune,
+        titleEn = "Context Injection",
+        descriptionEn = "Choose live device info and context snippets injected into chat",
+    ),
+    "qqbot" to ToolPresentation(
+        title = "QQ 机器人",
+        category = ToolboxCategory.AI,
+        keywords = "QQ Bot 自动回复 onebot",
+        description = "管理机器人连接、监听与自动回复",
+        icon = Icons.Outlined.Forum,
+        titleEn = "QQ Bot",
+        descriptionEn = "Manage OneBot/QQ Bot connection, listeners, and auto-replies",
+    ),
+    "worldbook" to ToolPresentation(
+        title = "世界书",
+        category = ToolboxCategory.AI,
+        keywords = "世界书管理 角色 关键词 worldbook lorebook",
+        description = "整理角色知识、触发词与注入规则",
+        icon = Icons.Outlined.Book,
+        titleEn = "Worldbook",
+        descriptionEn = "Organize character lore, trigger keywords, and injection rules",
+    ),
+)
+
+/** 规范化内置与 Operit 插件容器 ID（兼容 com.kiyori.*_bundle、com.operit.* 及短名）。 */
+private fun resolvePluginPresentation(ownerPackageName: String?): ToolPresentation? {
+    val raw = ownerPackageName?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+    val withoutPrefix = raw
+        .removePrefix("com.kiyori.")
+        .removePrefix("com.operit.")
+    val withoutBundle = withoutPrefix.removeSuffix("_bundle")
+    val canonicalKey =
+        when (withoutBundle) {
+            "windows", "windows_control" -> "windows_control"
+            "linux_ssh" -> "linux_ssh"
+            "remote_kiyori" -> "remote_kiyori"
+            "message_insert" -> "message_insert"
+            "qqbot" -> "qqbot"
+            "worldbook" -> "worldbook"
+            else -> withoutBundle
+        }
+    return pluginPresentations[canonicalKey] ?: pluginPresentations[withoutPrefix]
+}
 private val presentations = mapOf(
     "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "Nightmare Mobile 节点 工作流 本地图片生成 Anima SD1.5 SDXL Z-Image FLUX Qwen LoRA ControlNet 视频 生图 本地 离线 NPU 骁龙 天玑 CPU GPU 模型", "原版 Nightmare Mobile 本地图片与视频创作工作台"),
     "toolbox.image_editor" to ToolPresentation(
@@ -109,21 +185,62 @@ internal fun toolboxRouteTitle(items: List<ToolboxItem>, routeId: String, args: 
     items.firstOrNull { it.entry?.matchesRoot(routeId, args) == true }?.title
 
 /** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
-internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> =
-    listOf(ToolboxItem(DOCUMENT_TOOL_ID, "文档", "Office 办公文档阅读、编辑与文本工作台", Icons.Outlined.Description,
-        ToolboxCategory.CONTENT, keywords = "Word Excel PPT PDF Markdown 文档工作台 办公"),
-        ToolboxItem(MUSIC_TOOL_ID, "音乐", "本地音乐、直链播放与队列", Icons.Outlined.MusicNote,
-            ToolboxCategory.CONTENT, keywords = "音乐播放器 播放 音频 music"),
-        ToolboxItem(READING_TOOL_ID, "阅读", "Legado MD3 书源、小说、漫画与有声书", Icons.Outlined.Book,
-            ToolboxCategory.CONTENT, keywords = "TXT EPUB 电子书 书架 书源 订阅 朗读 legado md3 小说 漫画 有声书"),
-        ToolboxItem(WEATHER_TOOL_ID, "天气", "实时天气、24 小时曲线、空气质量、预警与多城市预报", Icons.Outlined.WbSunny,
-            ToolboxCategory.CONTENT, keywords = "天气 预报 空气质量 AQI 预警 和风 温度 降雨 降水 紫外线 weather")) +
+internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> {
+    val useEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
+    return listOf(
+        ToolboxItem(
+            DOCUMENT_TOOL_ID,
+            if (useEnglish) "Documents" else "文档",
+            if (useEnglish) "Office documents & text workbench" else "Office 办公文档阅读、编辑与文本工作台",
+            Icons.Outlined.Description,
+            ToolboxCategory.CONTENT,
+            keywords = "Word Excel PPT PDF Markdown 文档工作台 办公 document"
+        ),
+        ToolboxItem(
+            MUSIC_TOOL_ID,
+            if (useEnglish) "Music" else "音乐",
+            if (useEnglish) "Local music, streaming & playback queue" else "本地音乐、直链播放与队列",
+            Icons.Outlined.MusicNote,
+            ToolboxCategory.CONTENT,
+            keywords = "音乐播放器 播放 音频 music"
+        ),
+        ToolboxItem(
+            READING_TOOL_ID,
+            if (useEnglish) "Reader" else "阅读",
+            if (useEnglish) "Legado MD3 books, comics & audiobooks" else "Legado MD3 书源、小说、漫画与有声书",
+            Icons.Outlined.Book,
+            ToolboxCategory.CONTENT,
+            keywords = "TXT EPUB 电子书 书架 书源 订阅 朗读 legado md3 小说 漫画 有声书 reading"
+        ),
+        ToolboxItem(
+            WEATHER_TOOL_ID,
+            if (useEnglish) "Weather" else "天气",
+            if (useEnglish) "Live weather, 24h curve, AQI, alerts & multi-city forecasts" else "实时天气、24 小时曲线、空气质量、预警与多城市预报",
+            Icons.Outlined.WbSunny,
+            ToolboxCategory.CONTENT,
+            keywords = "天气 预报 空气质量 AQI 预警 和风 温度 降雨 降水 紫外线 weather"
+        )
+    ) +
         entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID) }
             .distinctBy { it.entryId }.map { entry ->
-                val presentation = presentations[entry.entryId] ?: pluginPresentations[entry.ownerPackageName?.removePrefix("com.kiyori.")]
-                ToolboxItem(entry.entryId, presentation?.title ?: entry.title, presentation?.description ?: entry.description.orEmpty(), presentation?.icon ?: entry.icon,
-                    presentation?.category ?: declaredToolboxCategory(entry.category), entry, presentation?.keywords.orEmpty())
+                val presentation = presentations[entry.entryId] ?: resolvePluginPresentation(entry.ownerPackageName)
+                val resolvedTitle =
+                    if (useEnglish) presentation?.titleEn ?: presentation?.title ?: entry.title
+                    else presentation?.title ?: entry.title
+                val resolvedDesc =
+                    if (useEnglish) presentation?.descriptionEn ?: presentation?.description ?: entry.description.orEmpty()
+                    else presentation?.description ?: entry.description.orEmpty()
+                ToolboxItem(
+                    entry.entryId,
+                    resolvedTitle,
+                    resolvedDesc,
+                    presentation?.icon ?: entry.icon,
+                    presentation?.category ?: declaredToolboxCategory(entry.category),
+                    entry,
+                    presentation?.keywords.orEmpty()
+                )
             }
+}
 
 /** 仅接受明确的用途声明；未知标签不猜测归属，也不自动创建用户分组。 */
 internal fun declaredToolboxCategory(category: String): ToolboxCategory = when (category.trim().lowercase(Locale.ROOT)) {

@@ -2,17 +2,17 @@
 /* METADATA
 {
   name: "workflow"
-,
-  api_version: "1.0.0",
+  version: "1.0.0"
+  api_version: "1.0.0"
   display_name: {
-    zh: "工作流管理"
-    en: "Workflow Management"
+    zh: "自动化工作流"
+    en: "Automation Workflows"
   }
   description: {
-    zh: '''工作流管理工具：创建/查询/更新/启用/禁用/删除/触发执行；支持 on_success/on_error 分支；支持语音触发（speech）。'''
-    en: '''Workflow management tools for creating/querying/updating/enabling/disabling/deleting workflows, triggering execution, and branching via on_success/on_error. Supports speech trigger (speech).'''
+    zh: "查询、创建、更新、启停、删除与触发 Kiyori 自动化工作流（支持定时/事件/语音触发、on_success/on_error 条件分支与多工具编排）。"
+    en: "Inspect, create, update, enable/disable, delete, and trigger Kiyori automation workflows (schedule/event/speech triggers, on_success/on_error branching, and chained tool actions)."
   }
-  "category": "Workflow",
+  category: "Automation"
   enabledByDefault: true
 
   tools: [

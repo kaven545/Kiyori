@@ -1,6 +1,8 @@
 /* METADATA
 {
   "name": "pdf",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "PDF 文档",
     "en": "PDF Documents"

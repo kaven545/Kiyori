@@ -14,9 +14,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -53,6 +57,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,6 +73,606 @@ open class StandardSystemOperationTools(private val context: Context) {
 
         private const val AI_REPLY_CHANNEL_ID = "AI_REPLY_CHANNEL"
         private const val AI_REPLY_CHANNEL_NAME = "Chat Completion Reminder"
+
+        // 进程级共享手电筒硬件状态缓存，由 CameraManager.TorchCallback 实时刷新，
+        // 避免在无特权状态下误用已失效的厂商 Settings.System 键值。
+        private val torchCallbackRegistered = AtomicBoolean(false)
+        private val torchStatesByCameraId = ConcurrentHashMap<String, Boolean>()
+        private val torchStrengthByCameraId = ConcurrentHashMap<String, Int>()
+    }
+
+    private fun ensureTorchCallbackRegistered(cameraManager: CameraManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        if (!torchCallbackRegistered.compareAndSet(false, true)) return
+        try {
+            cameraManager.registerTorchCallback(
+                object : CameraManager.TorchCallback() {
+                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                        torchStatesByCameraId[cameraId] = enabled
+                        if (!enabled) {
+                            torchStrengthByCameraId.remove(cameraId)
+                        }
+                    }
+
+                    override fun onTorchModeUnavailable(cameraId: String) {
+                        torchStatesByCameraId.remove(cameraId)
+                        torchStrengthByCameraId.remove(cameraId)
+                    }
+
+                    override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
+                        torchStrengthByCameraId[cameraId] = newStrengthLevel
+                    }
+                },
+                Handler(Looper.getMainLooper())
+            )
+        } catch (e: Exception) {
+            torchCallbackRegistered.set(false)
+            AppLogger.w(TAG, "Failed to register TorchCallback: ${e.message}")
+        }
+    }
+
+    private fun findFlashCamera(cameraManager: CameraManager): Pair<String, CameraCharacteristics>? {
+        var fallback: Pair<String, CameraCharacteristics>? = null
+        for (cameraId in cameraManager.cameraIdList) {
+            val characteristics = runCatching {
+                cameraManager.getCameraCharacteristics(cameraId)
+            }.getOrNull() ?: continue
+            val hasFlash = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            if (!hasFlash) continue
+            val lensFacing = characteristics.get(CameraCharacteristics.LENS_FACING)
+            if (lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+                return cameraId to characteristics
+            }
+            if (fallback == null) {
+                fallback = cameraId to characteristics
+            }
+        }
+        return fallback
+    }
+
+    /** 使用标准 Android CameraManager 控制设备手电筒（API 23+ 无需特殊权限，API 33+ 支持亮度档位）。 */
+    open suspend fun controlFlashlight(tool: AITool): ToolResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Flashlight control requires Android 6.0 (API 23) or higher"
+            )
+        }
+
+        val rawAction =
+            (tool.parameters.find { it.name == "action" }?.value
+                ?: tool.parameters.find { it.name == "state" }?.value
+                ?: "status")
+                .trim()
+                .lowercase(Locale.ROOT)
+        val rawStrength = tool.parameters.find { it.name == "strength" }?.value?.trim()
+        val rawStrengthPercent = tool.parameters.find { it.name == "strength_percent" }?.value?.trim()
+
+        val cameraManager =
+            context.applicationContext.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+                ?: return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "CameraManager service is unavailable on this device"
+                )
+
+        ensureTorchCallbackRegistered(cameraManager)
+
+        return try {
+            val (cameraId, characteristics) =
+                findFlashCamera(cameraManager)
+                    ?: return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "No flashlight hardware available on this device (NO_FLASHLIGHT_HARDWARE)"
+                    )
+
+            val maxStrength =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    (characteristics.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1)
+                        .coerceAtLeast(1)
+                } else {
+                    1
+                }
+            val supportsStrength =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && maxStrength > 1
+
+            val normalizedAction =
+                when (rawAction) {
+                    "on", "true", "1", "enable", "open" -> "on"
+                    "off", "false", "0", "disable", "close" -> "off"
+                    "toggle" -> "toggle"
+                    "status", "get", "state", "" -> "status"
+                    else -> {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "Invalid flashlight state/action '$rawAction'. Expected 'on', 'off', 'toggle', or 'status'."
+                        )
+                    }
+                }
+
+            if (normalizedAction == "status") {
+                val knownEnabled = torchStatesByCameraId[cameraId]
+                val currentStrength =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && knownEnabled == true) {
+                        runCatching { cameraManager.getTorchStrengthLevel(cameraId) }
+                            .getOrNull()
+                            ?: torchStrengthByCameraId[cameraId]
+                    } else {
+                        torchStrengthByCameraId[cameraId]
+                    }
+                val payload =
+                    JSONObject()
+                        .put("camera_id", cameraId)
+                        .put("available", true)
+                        .put("enabled", knownEnabled ?: JSONObject.NULL)
+                        .put("state", when (knownEnabled) {
+                            true -> "on"
+                            false -> "off"
+                            null -> "unknown"
+                        })
+                        .put("supports_strength", supportsStrength)
+                        .put("max_strength", maxStrength)
+                        .put("strength", currentStrength ?: JSONObject.NULL)
+                return ToolResult(
+                    toolName = tool.name,
+                    success = true,
+                    result = StringResultData(payload.toString())
+                )
+            }
+
+            val targetEnabled =
+                when (normalizedAction) {
+                    "on" -> true
+                    "off" -> false
+                    "toggle" -> !(torchStatesByCameraId[cameraId] ?: false)
+                    else -> false
+                }
+
+            var appliedStrength: Int? = null
+            if (targetEnabled) {
+                val requestedStrength: Int? =
+                    when {
+                        !rawStrength.isNullOrEmpty() -> {
+                            val parsed = rawStrength.toIntOrNull()
+                                ?: return ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Invalid strength '$rawStrength': must be an integer between 1 and $maxStrength"
+                                )
+                            parsed.coerceIn(1, maxStrength)
+                        }
+                        !rawStrengthPercent.isNullOrEmpty() -> {
+                            val pct = rawStrengthPercent.toDoubleOrNull()
+                                ?: return ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Invalid strength_percent '$rawStrengthPercent': must be a number between 1 and 100"
+                                )
+                            val clampedPct = pct.coerceIn(1.0, 100.0)
+                            ((clampedPct / 100.0) * maxStrength).roundToInt().coerceIn(1, maxStrength)
+                        }
+                        else -> null
+                    }
+
+                if (supportsStrength && requestedStrength != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    cameraManager.turnOnTorchWithStrengthLevel(cameraId, requestedStrength)
+                    appliedStrength = requestedStrength
+                    torchStrengthByCameraId[cameraId] = requestedStrength
+                } else {
+                    cameraManager.setTorchMode(cameraId, true)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        appliedStrength = runCatching { cameraManager.getTorchStrengthLevel(cameraId) }.getOrNull()
+                    }
+                }
+            } else {
+                cameraManager.setTorchMode(cameraId, false)
+                torchStrengthByCameraId.remove(cameraId)
+            }
+            torchStatesByCameraId[cameraId] = targetEnabled
+
+            val payload =
+                JSONObject()
+                    .put("camera_id", cameraId)
+                    .put("enabled", targetEnabled)
+                    .put("state", if (targetEnabled) "on" else "off")
+                    .put("supports_strength", supportsStrength)
+                    .put("max_strength", maxStrength)
+                    .put("strength", appliedStrength ?: JSONObject.NULL)
+                    .put(
+                        "message",
+                        if (targetEnabled) "Flashlight turned on" else "Flashlight turned off"
+                    )
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = StringResultData(payload.toString())
+            )
+        } catch (e: CameraAccessException) {
+            val reason =
+                when (e.reason) {
+                    CameraAccessException.CAMERA_IN_USE -> "CAMERA_IN_USE (camera is currently occupied by another app)"
+                    CameraAccessException.MAX_CAMERAS_IN_USE -> "MAX_CAMERAS_IN_USE (too many active camera devices)"
+                    CameraAccessException.CAMERA_DISABLED -> "CAMERA_DISABLED (camera is disabled by device policy)"
+                    CameraAccessException.CAMERA_DISCONNECTED -> "CAMERA_DISCONNECTED (camera device is unavailable)"
+                    else -> "CAMERA_ERROR (code=${e.reason})"
+                }
+            AppLogger.e(TAG, "CameraAccessException toggling flashlight: $reason", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Flashlight control failed: $reason - ${e.message}"
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "Failed to control flashlight", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Flashlight control failed: ${e.message}"
+            )
+        }
+    }
+
+    /** 使用标准 Android AudioManager 读取或调节系统音量（无需无障碍/Root/Shizuku 特权）。 */
+    open suspend fun controlVolume(tool: AITool): ToolResult {
+        val audioManager =
+            context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                ?: return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "AudioManager service is unavailable on this device"
+                )
+
+        val streamName =
+            (tool.parameters.find { it.name == "stream" }?.value ?: "media")
+                .trim()
+                .lowercase(Locale.ROOT)
+        val streamType =
+            when (streamName) {
+                "media", "music", "" -> AudioManager.STREAM_MUSIC
+                "ring", "ringer" -> AudioManager.STREAM_RING
+                "alarm" -> AudioManager.STREAM_ALARM
+                "notification", "notify" -> AudioManager.STREAM_NOTIFICATION
+                "call", "voice", "voice_call" -> AudioManager.STREAM_VOICE_CALL
+                "system" -> AudioManager.STREAM_SYSTEM
+                else -> {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Unsupported stream '$streamName'. Expected: media, ring, alarm, notification, call, or system."
+                    )
+                }
+            }
+        val canonicalStream =
+            when (streamType) {
+                AudioManager.STREAM_MUSIC -> "media"
+                AudioManager.STREAM_RING -> "ring"
+                AudioManager.STREAM_ALARM -> "alarm"
+                AudioManager.STREAM_NOTIFICATION -> "notification"
+                AudioManager.STREAM_VOICE_CALL -> "call"
+                AudioManager.STREAM_SYSTEM -> "system"
+                else -> "media"
+            }
+
+        val action =
+            (tool.parameters.find { it.name == "action" }?.value ?: "get")
+                .trim()
+                .lowercase(Locale.ROOT)
+        val showUi =
+            tool.parameters.find { it.name == "show_ui" }?.value?.trim()?.equals("true", ignoreCase = true) == true
+        val flags = if (showUi) AudioManager.FLAG_SHOW_UI else 0
+
+        return try {
+            val maxVol = audioManager.getStreamMaxVolume(streamType).coerceAtLeast(1)
+            val minVol =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    audioManager.getStreamMinVolume(streamType).coerceAtLeast(0)
+                } else {
+                    0
+                }
+
+            when (action) {
+                "get", "status", "" -> Unit
+                "up", "raise", "increase" -> {
+                    val count =
+                        (tool.parameters.find { it.name == "count" }?.value
+                            ?: tool.parameters.find { it.name == "steps" }?.value
+                            ?: "1")
+                            .trim()
+                            .toIntOrNull()
+                            ?.coerceIn(1, 20)
+                            ?: return ToolResult(
+                                toolName = tool.name,
+                                success = false,
+                                result = StringResultData(""),
+                                error = "Invalid count parameter: must be an integer between 1 and 20"
+                            )
+                    repeat(count) {
+                        audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_RAISE, flags)
+                    }
+                }
+                "down", "lower", "decrease" -> {
+                    val count =
+                        (tool.parameters.find { it.name == "count" }?.value
+                            ?: tool.parameters.find { it.name == "steps" }?.value
+                            ?: "1")
+                            .trim()
+                            .toIntOrNull()
+                            ?.coerceIn(1, 20)
+                            ?: return ToolResult(
+                                toolName = tool.name,
+                                success = false,
+                                result = StringResultData(""),
+                                error = "Invalid count parameter: must be an integer between 1 and 20"
+                            )
+                    repeat(count) {
+                        audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_LOWER, flags)
+                    }
+                }
+                "mute" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_MUTE, flags)
+                    } else {
+                        audioManager.setStreamVolume(streamType, minVol, flags)
+                    }
+                }
+                "unmute" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_UNMUTE, flags)
+                    }
+                }
+                "toggle_mute" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_TOGGLE_MUTE, flags)
+                    }
+                }
+                "set" -> {
+                    val rawPercent = tool.parameters.find { it.name == "percent" }?.value?.trim()
+                    val rawLevel = tool.parameters.find { it.name == "level" }?.value?.trim()
+                    val targetLevel =
+                        when {
+                            !rawPercent.isNullOrEmpty() -> {
+                                val pct = rawPercent.toDoubleOrNull()
+                                    ?: return ToolResult(
+                                        toolName = tool.name,
+                                        success = false,
+                                        result = StringResultData(""),
+                                        error = "Invalid percent '$rawPercent': must be a number between 0 and 100"
+                                    )
+                                val clamped = pct.coerceIn(0.0, 100.0)
+                                (minVol + ((maxVol - minVol) * (clamped / 100.0))).roundToInt()
+                                    .coerceIn(minVol, maxVol)
+                            }
+                            !rawLevel.isNullOrEmpty() -> {
+                                val parsed = rawLevel.toIntOrNull()
+                                    ?: return ToolResult(
+                                        toolName = tool.name,
+                                        success = false,
+                                        result = StringResultData(""),
+                                        error = "Invalid level '$rawLevel': must be an integer between $minVol and $maxVol"
+                                    )
+                                parsed.coerceIn(minVol, maxVol)
+                            }
+                            else -> {
+                                return ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Action 'set' requires either 'percent' (0-100) or 'level' ($minVol-$maxVol)"
+                                )
+                            }
+                        }
+                    audioManager.setStreamVolume(streamType, targetLevel, flags)
+                }
+                else -> {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Invalid volume action '$action'. Expected: get, up, down, set, mute, unmute, or toggle_mute."
+                    )
+                }
+            }
+
+            val currentVol = audioManager.getStreamVolume(streamType)
+            val isMuted =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    audioManager.isStreamMute(streamType)
+                } else {
+                    currentVol <= minVol
+                }
+            val percent =
+                if (maxVol > minVol) {
+                    (((currentVol - minVol).toDouble() / (maxVol - minVol).toDouble()) * 100.0).roundToInt()
+                        .coerceIn(0, 100)
+                } else {
+                    0
+                }
+            val ringerMode =
+                when (audioManager.ringerMode) {
+                    AudioManager.RINGER_MODE_SILENT -> "silent"
+                    AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+                    else -> "normal"
+                }
+
+            val payload =
+                JSONObject()
+                    .put("stream", canonicalStream)
+                    .put("action", action)
+                    .put("level", currentVol)
+                    .put("min_level", minVol)
+                    .put("max_level", maxVol)
+                    .put("percent", percent)
+                    .put("muted", isMuted)
+                    .put("ringer_mode", ringerMode)
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = StringResultData(payload.toString())
+            )
+        } catch (e: SecurityException) {
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Volume adjustment blocked by Android Do Not Disturb policy (NOTIFICATION_POLICY_ACCESS required for ring/notification mute): ${e.message}"
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "Failed to control volume", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Volume control failed: ${e.message}"
+            )
+        }
+    }
+
+    /** 读取或调节屏幕亮度（写入需 WRITE_SETTINGS 权限，缺权限时明确返回错误而非静默假成功）。 */
+    open suspend fun controlBrightness(tool: AITool): ToolResult {
+        val action =
+            (tool.parameters.find { it.name == "action" }?.value ?: "get")
+                .trim()
+                .lowercase(Locale.ROOT)
+        val resolver = context.contentResolver
+
+        return try {
+            fun readSnapshot(): JSONObject {
+                val currentLevel =
+                    Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+                val modeInt =
+                    Settings.System.getInt(
+                        resolver,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                    )
+                val mode =
+                    if (modeInt == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) "auto" else "manual"
+                val percent =
+                    if (currentLevel >= 0) {
+                        ((currentLevel.coerceIn(0, 255) / 255.0) * 100.0).roundToInt()
+                    } else {
+                        -1
+                    }
+                return JSONObject()
+                    .put("level", currentLevel)
+                    .put("max_level", 255)
+                    .put("percent", percent)
+                    .put("mode", mode)
+            }
+
+            if (action == "get" || action == "status" || action.isEmpty()) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = true,
+                    result = StringResultData(readSnapshot().toString())
+                )
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "WRITE_SETTINGS permission is required to modify screen brightness. Please grant 'Modify system settings' for Kiyori in Android Settings."
+                )
+            }
+
+            when (action) {
+                "auto" -> {
+                    Settings.System.putInt(
+                        resolver,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                    )
+                }
+                "manual" -> {
+                    Settings.System.putInt(
+                        resolver,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                    )
+                }
+                "set" -> {
+                    val rawPercent = tool.parameters.find { it.name == "percent" }?.value?.trim()
+                    val rawLevel = tool.parameters.find { it.name == "level" }?.value?.trim()
+                    val targetLevel =
+                        when {
+                            !rawPercent.isNullOrEmpty() -> {
+                                val pct = rawPercent.toDoubleOrNull()
+                                    ?: return ToolResult(
+                                        toolName = tool.name,
+                                        success = false,
+                                        result = StringResultData(""),
+                                        error = "Invalid percent '$rawPercent': must be a number between 0 and 100"
+                                    )
+                                ((pct.coerceIn(0.0, 100.0) / 100.0) * 255.0).roundToInt().coerceIn(0, 255)
+                            }
+                            !rawLevel.isNullOrEmpty() -> {
+                                val parsed = rawLevel.toIntOrNull()
+                                    ?: return ToolResult(
+                                        toolName = tool.name,
+                                        success = false,
+                                        result = StringResultData(""),
+                                        error = "Invalid level '$rawLevel': must be an integer between 0 and 255"
+                                    )
+                                parsed.coerceIn(0, 255)
+                            }
+                            else -> {
+                                return ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Action 'set' requires 'percent' (0-100) or 'level' (0-255)"
+                                )
+                            }
+                        }
+                    Settings.System.putInt(
+                        resolver,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                    )
+                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, targetLevel)
+                }
+                else -> {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Invalid brightness action '$action'. Expected: get, set, auto, or manual."
+                    )
+                }
+            }
+
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = StringResultData(readSnapshot().toString())
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "Failed to control brightness", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Brightness control failed: ${e.message}"
+            )
+        }
     }
 
     private fun isOperitInternalPath(path: String): Boolean {

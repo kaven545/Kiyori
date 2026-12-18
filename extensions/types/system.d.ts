@@ -40,6 +40,60 @@ export namespace System {
     function setSetting(setting: string, value: string, namespace?: string): Promise<SystemSettingData>;
 
     /**
+     * Control or query device flashlight via standard Android CameraManager (API 33+ supports torch strength)
+     */
+    function controlFlashlight(options?: string | boolean | {
+      action?: 'on' | 'off' | 'toggle' | 'status';
+      state?: 'on' | 'off' | 'toggle' | 'status';
+      strength?: number;
+      strength_percent?: number;
+      strengthPercent?: number;
+    }): Promise<any>;
+
+    /**
+     * Turn device flashlight on or off (optional torch strength on Android 13+)
+     */
+    function setFlashlight(enabled: boolean | 'on' | 'off' | 'toggle', strength?: number): Promise<any>;
+
+    /**
+     * Query current device flashlight hardware and state
+     */
+    function getFlashlightState(): Promise<any>;
+
+    /**
+     * Read or adjust system audio stream volume via standard Android AudioManager
+     */
+    function controlVolume(options?: {
+      action?: 'get' | 'status' | 'up' | 'down' | 'set' | 'mute' | 'unmute' | 'toggle_mute';
+      stream?: 'media' | 'music' | 'ring' | 'alarm' | 'notification' | 'call' | 'system';
+      count?: number;
+      steps?: number;
+      percent?: number;
+      level?: number;
+      showUi?: boolean;
+      show_ui?: boolean;
+    }): Promise<any>;
+
+    /**
+     * Read current volume for the specified audio stream
+     */
+    function getVolume(stream?: string): Promise<any>;
+
+    /**
+     * Read or set screen brightness (writes require WRITE_SETTINGS permission)
+     */
+    function controlBrightness(options?: {
+      action?: 'get' | 'status' | 'set' | 'auto' | 'manual';
+      percent?: number;
+      level?: number;
+    }): Promise<any>;
+
+    /**
+     * Read current screen brightness and brightness mode
+     */
+    function getBrightness(): Promise<any>;
+
+    /**
      * Get device information
      */
     function getDeviceInfo(): Promise<DeviceInfoResultData>;

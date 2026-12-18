@@ -10,7 +10,6 @@ extended_http_tools.js
 extended_file_tools.js
 ffmpeg.js
 file_converter.js
-google_search.js
 github.js
 extended_chat.js
 nanobanana_draw.js

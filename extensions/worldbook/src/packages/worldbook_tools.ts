@@ -1,6 +1,8 @@
 /* METADATA
 {
   "name": "worldbook_tools",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "世界书工具",
     "en": "World Book Tools"
@@ -10,7 +12,7 @@
     "zh": "世界书条目的增删改查工具，支持关键词匹配、正则表达式和常驻激活。",
     "en": "CRUD tools for world book entries with keyword matching, regex support, and always-active mode."
   },
-  "category": "Utility",
+  "category": "Memory",
   "tools": [
     {
       "name": "list_entries",

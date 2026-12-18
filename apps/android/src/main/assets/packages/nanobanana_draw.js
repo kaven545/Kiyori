@@ -2,16 +2,14 @@
 /* METADATA
 {
   "name": "nanobanana_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
 
   "display_name": {
-      "zh": "Nano Banana 图像生成",
-      "en": "Nano Banana Image Generation"
-  },
-  "description": {
-    "zh": "通过 Grsai Nano Banana API 生成或参考图片编辑图像；本地参考图会先上传，结果保存到本地并返回 Markdown 图片引用。",
-    "en": "Generate or edit images from references through the Grsai Nano Banana API; local references are uploaded first, and results are saved locally with a Markdown image reference."
-  },
+        "zh": "Nano Banana 图像生成",
+        "en": "Nano Banana Image Gen"
+    },
+  "description": { "zh": "通过 Nano Banana API 生成或参考图编辑图像（支持文生图与多图参考图生图），保存到本地并返回图片引用（需配置 API Key）。", "en": "Generate or edit images from text or reference photos via Nano Banana API, save locally, and return an inline image reference (API key required)." },
   "enabledByDefault": false,
   "env": [
     "NANOBANANA_API_KEY",

@@ -1,6 +1,8 @@
 /* METADATA
 {
     "name": "windows_control",
+    "version": "1.0.0",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "Windows 控制",
         "en": "Windows Control"
@@ -10,7 +12,7 @@
         "en": "Connect to Windows: use windows_list/stat to locate files, read/edit/write to edit them, and windows_mkdir/copy/move to organize paths. Commands and persistent processes are also supported. Prefer absolute PC paths."
     },
     "enabledByDefault": false,
-    "category": "System",
+    "category": "Network",
     "env": [
         {
             "name": "WINDOWS_AGENT_BASE_URL",

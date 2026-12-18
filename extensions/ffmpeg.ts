@@ -1,16 +1,14 @@
 /* METADATA
 {
     "name": "ffmpeg",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "FFmpeg 媒体工具",
-        "en": "FFmpeg Media Tools"
+        "zh": "FFmpeg 音视频处理",
+        "en": "FFmpeg Media Engine"
     },
-    "description": {
-        "zh": "使用 Kiyori 内置 FFmpeg 和 FFprobe 检查、转换与处理手机上的音视频文件。执行参数不是 Shell 命令；需使用 Android 可访问的路径。",
-        "en": "Inspect, convert, and process media files using Kiyori’s built-in FFmpeg and FFprobe. Supply FFmpeg arguments rather than shell commands, and use Android-accessible paths."
-    },
+    "description": { "zh": "调用底层 FFmpeg 引擎探测音视频流信息、执行转码/压缩/抽帧/裁剪/音轨分离等命令行处理（多轨工程剪辑请优先使用 media_studio）。", "en": "Run low-level FFmpeg media probing, transcoding, compression, frame extraction, and audio/video conversion (use media_studio for multi-track timeline editing)." },
     "enabledByDefault": true,
     "category": "Media",
     "tools": [

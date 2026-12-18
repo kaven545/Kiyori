@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "arxiv_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "arXiv 学术搜索",
-    "en": "arXiv Academic Search"
-  },
-  "description": {
-    "zh": "通过 arXiv 官方 Atom API 搜索预印本并按 arXiv ID 获取论文元数据。",
-    "en": "Search preprints and retrieve paper metadata through the official arXiv Atom API."
-  },
+        "zh": "arXiv 预印本搜索",
+        "en": "arXiv Preprints"
+    },
+  "description": { "zh": "检索 arXiv 物理、计算机、数学与 AI 预印本论文，按相关度/时间排序并获取论文详情与 PDF 链接。", "en": "Search arXiv preprints in CS, AI, physics, and mathematics, and fetch full paper metadata and PDF links by arXiv ID." },
   "category": "Academic",
   "enabledByDefault": true,
   "tools": [

@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "serpapi_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "SerpApi 搜索",
-    "en": "SerpApi Search"
-  },
-  "description": {
-    "zh": "需要调用 SerpApi 任意搜索引擎、读取搜索归档、查询地点或账户额度时使用。engine 与 params 直接对应官方参数。",
-    "en": "Use for any SerpApi search engine, search archives, locations, or account usage. engine and params map directly to official parameters."
-  },
+        "zh": "SerpApi 聚合搜索",
+        "en": "SerpApi Search"
+    },
+  "description": { "zh": "通过 SerpApi 获取 Google、Google Scholar、Bing、新闻、购物等真实搜索引擎结构化 SERP 数据与知识图谱（需配置 API Key）。", "en": "Fetch structured SERP data, answer boxes, and knowledge graphs from Google, Google Scholar, Bing, News, and Shopping via SerpApi (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

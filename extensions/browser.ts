@@ -1,17 +1,15 @@
 /* METADATA
 {
     "name": "browser",
+    "version": "1.0.0",
     "api_version": "1.0.0",
     "display_name": {
         "zh": "浏览器自动化",
         "en": "Browser Automation"
     },
-    "description": {
-        "zh": "操作 Kiyori 当前共享浏览器会话：读取页面快照、定位元素、填写表单和执行网页操作。run_code 支持范围以 help 返回的 Page 子集为准。",
-        "en": "Operate the current shared Kiyori browser session: inspect snapshots, locate elements, fill forms, and interact with pages. Check help for the supported run_code Page subset."
-    },
+    "description": { "zh": "驱动 Kiyori 内置真实浏览器进行网页导航、DOM 快照检查、点击/输入/表单填写、多标签管理、JS 执行、网络/控制台抓包与整页截图。", "en": "Drive Kiyori built-in real browser for page navigation, DOM snapshots, clicks/typing/forms, tab management, JS evaluation, network/console inspection, and screenshots." },
     "enabledByDefault": true,
-    "category": "Automatic",
+    "category": "Automation",
     "tools": [
         {
             "name": "screenshot",

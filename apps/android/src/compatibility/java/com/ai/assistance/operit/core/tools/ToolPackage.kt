@@ -200,6 +200,38 @@ object StringOrStringListSerializer : KSerializer<List<String>> {
         }
     }
 }
+
+/**
+ * 兼容 Operit 1.x / 2.x 与第三方包在 category 字段中传入纯字符串或 { zh, en } 对象。
+ */
+object CategoryStringSerializer : KSerializer<String> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("CategoryString") {
+            element<String>("default", isOptional = true)
+        }
+
+    override fun deserialize(decoder: Decoder): String {
+        val jsonDecoder = decoder as? JsonDecoder
+            ?: return decoder.decodeString().trim()
+        val element = jsonDecoder.decodeJsonElement()
+        return when (element) {
+            is JsonPrimitive -> element.content.trim()
+            is JsonObject -> {
+                val map = element.entries.mapNotNull { (k, v) ->
+                    val text = (v as? JsonPrimitive)?.content?.trim()
+                        ?: runCatching { v.jsonPrimitive.content.trim() }.getOrNull()
+                    if (text.isNullOrEmpty()) null else k.lowercase(Locale.ROOT) to text
+                }.toMap()
+                map["en"] ?: map["default"] ?: map["zh"] ?: map.values.firstOrNull().orEmpty()
+            }
+            else -> ""
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: String) {
+        encoder.encodeString(value)
+    }
+}
  
 enum class EnvVarScope(val wireValue: String) {
     GLOBAL("global"),
@@ -521,6 +553,7 @@ data class ToolPackage(
     val enabledByDefault: Boolean = false,
     @JsonNames("display_name")
     val displayName: LocalizedText = LocalizedText.of(""),
+    @Serializable(with = CategoryStringSerializer::class)
     val category: String = "Other",
     @Serializable(with = StringOrStringListSerializer::class)
     val author: List<String> = emptyList(),

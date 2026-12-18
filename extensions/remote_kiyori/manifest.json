@@ -6,12 +6,12 @@
   "category": "Network",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "远程 Kiyori 工具包",
-    "en": "Remote Kiyori Toolkit"
+    "zh": "远程 Kiyori 互联",
+    "en": "Remote Kiyori Link"
   },
   "description": {
-    "zh": "让当前 Kiyori 通过局域网 HTTP API 调用另一台设备上的 Kiyori。",
-    "en": "Let the current Kiyori call another Kiyori device over the LAN HTTP API."
+    "zh": "跨设备连接另一台运行 Kiyori 的 Android 手机，实现多机协同工具调用与远程状态查询。",
+    "en": "Connect to another Android device running Kiyori for cross-device tool delegation and remote collaboration."
   },
   "enabled_by_default": false,
   "subpackages": [

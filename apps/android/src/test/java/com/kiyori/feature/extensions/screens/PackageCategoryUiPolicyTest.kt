@@ -24,24 +24,19 @@ class PackageCategoryUiPolicyTest {
     fun `preset category icons match their semantic type`() {
         val expectedIcons =
             mapOf(
-                "Academic" to PackageCategoryIcon.MENU_BOOK,
-                "Automatic" to PackageCategoryIcon.AUTO_MODE,
-                "Chat" to PackageCategoryIcon.FORUM,
-                "Development" to PackageCategoryIcon.CODE,
-                "Draw" to PackageCategoryIcon.PALETTE,
-                "Experimental" to PackageCategoryIcon.SCIENCE,
-                "File" to PackageCategoryIcon.FOLDER,
+                "Search" to PackageCategoryIcon.SEARCH,
                 "Life" to PackageCategoryIcon.FAVORITE,
+                "File" to PackageCategoryIcon.FOLDER,
                 "Media" to PackageCategoryIcon.PLAY_CIRCLE,
+                "Draw" to PackageCategoryIcon.PALETTE,
+                "Academic" to PackageCategoryIcon.MENU_BOOK,
+                "Development" to PackageCategoryIcon.CODE,
+                "Automation" to PackageCategoryIcon.AUTO_MODE,
+                "Chat" to PackageCategoryIcon.FORUM,
                 "Memory" to PackageCategoryIcon.MEMORY,
                 "Network" to PackageCategoryIcon.LANGUAGE,
-                "Other" to PackageCategoryIcon.WIDGETS,
-                "Search" to PackageCategoryIcon.SEARCH,
                 "System" to PackageCategoryIcon.SETTINGS,
-                "ToolPkg" to PackageCategoryIcon.EXTENSION,
-                "UI_AUTOMATION" to PackageCategoryIcon.SMART_TOY,
-                "Utility" to PackageCategoryIcon.TUNE,
-                "Workflow" to PackageCategoryIcon.ACCOUNT_TREE,
+                "Other" to PackageCategoryIcon.WIDGETS,
             )
 
         assertEquals(
@@ -50,6 +45,21 @@ class PackageCategoryUiPolicyTest {
                 resolvePackageCategoryVisual(category).icon
             },
         )
+    }
+
+    @Test
+    fun `legacy operit category aliases normalize to canonical bilingual categories`() {
+        assertEquals("Automation", normalizePackageCategoryLabel("Automatic"))
+        assertEquals("Automation", normalizePackageCategoryLabel("Workflow"))
+        assertEquals("Automation", normalizePackageCategoryLabel("UI_AUTOMATION"))
+        assertEquals("Other", normalizePackageCategoryLabel("Utility"))
+        assertEquals("Other", normalizePackageCategoryLabel("ToolPkg"))
+        assertEquals("Other", normalizePackageCategoryLabel("Experimental"))
+        assertEquals("Other", normalizePackageCategoryLabel("未分类"))
+        assertEquals("Search", normalizePackageCategoryLabel("联网搜索"))
+        assertEquals("AI 创作" to "AI Creation", resolvePackageCategoryBilingualLabels("Draw"))
+        assertEquals("联网搜索", resolvePackageCategoryDisplayLabel("Search", isChinese = true))
+        assertEquals("Web Search", resolvePackageCategoryDisplayLabel("Search", isChinese = false))
     }
 
     @Test
@@ -75,13 +85,13 @@ class PackageCategoryUiPolicyTest {
     }
 
     @Test
-    fun `category labels sort from A to Z without manual priority`() {
+    fun `category labels sort by ergonomic priority with Other last`() {
         val categories =
-            listOf("workflow", "Draw", "automatic", "Search", "chat", "Other")
+            listOf("Other", "chat", "workflow", "Draw", "Search", "CustomCat")
                 .sortedWith(packageCategoryComparator())
 
         assertEquals(
-            listOf("automatic", "chat", "Draw", "Other", "Search", "workflow"),
+            listOf("Search", "Draw", "workflow", "chat", "CustomCat", "Other"),
             categories,
         )
     }

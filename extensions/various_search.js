@@ -6,11 +6,11 @@
   api_version: "1.0.0"
 
   display_name: {
-    zh: "多平台搜索"
-    en: "Multi-Platform Search"
+    zh: "国内多引擎搜索"
+    en: "CN Multi-Engine Search"
   }
   category: "Search"
-  description: { zh: "提供多平台搜索功能（含图片搜索），支持从必应、百度、搜狗、夸克等平台获取搜索结果。", en: "Multi-platform search tools (including image search) that fetch results from Bing, Baidu, Sogou, Quark, and more." }
+  description: { zh: "免 API Key 中文多平台搜索（必应、百度、搜狗、夸克）及图库搜索（Bing/Wikimedia/Pexels/Pixabay）；默认推荐调用 combined_search 聚合检索。", en: "Zero-key Chinese multi-engine web search (Bing, Baidu, Sogou, Quark) and stock image search (Bing/Wikimedia/Pexels/Pixabay). Prefer combined_search by default." }
   enabledByDefault: true
   
   tools: [
@@ -800,10 +800,27 @@ const various_search = (function () {
                     : String(response.content);
                 parts.push(String(contentText));
             }
+            const structuredItems = [];
+            if (response.links && Array.isArray(response.links) && response.links.length > 0) {
+                const seen = new Set();
+                for (const link of response.links) {
+                    if (structuredItems.length >= 10)
+                        break;
+                    const rawHref = normalizeUrl(link?.url, url);
+                    if (!rawHref || seen.has(rawHref) || looksLikeSearchLandingUrl(rawHref, url))
+                        continue;
+                    const title = getLinkText(link);
+                    if (!title || looksLikeUiText(title))
+                        continue;
+                    seen.add(rawHref);
+                    structuredItems.push({ title, url: rawHref });
+                }
+            }
             return {
                 platform,
                 success: true,
                 durationMs: Date.now() - startedAt,
+                items: structuredItems,
                 content: parts.join('\n')
             };
         }

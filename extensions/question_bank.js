@@ -2,17 +2,15 @@
 /* METADATA
 {
     "name": "question_bank",
+    "version": "1.0.0",
     "api_version": "1.0.0",
     "display_name": {
-        "zh": "题库助手",
-        "en": "Kiyori Question Bank"
+        "zh": "题库学习助手",
+        "en": "Question Bank Assistant"
     },
-    "description": {
-        "zh": "调用 Kiyori 内置「题库」工具：浏览多学科题库目录、关键词/语义/混合搜题（遵守测试保密边界）、互动抽题测验与错题归档、导入本地多格式题库（SQLite/XLSX/DOCX/JSON/CSV/ZIP）、自建题集与文件夹整理、复盘练习会话与一键归档、薄弱点诊断、智能组卷、每日目标与索引优化管理。",
-        "en": "Browse and search Kiyori's question libraries with test secrecy, run quizzes, review mistakes and practice sessions, organize collections, import/export files, diagnose weak points, assemble exams, manage goals, and maintain indexes."
-    },
+    "description": { "zh": "查询与检索 Kiyori 本地题库统计、科目与题集目录、搜题与错题复盘（严格遵守测试模式保密边界）。", "en": "Query Kiyori local question bank stats, collections, outlines, search questions, and review mistakes while enforcing exam-mode spoiler boundaries." },
     "enabledByDefault": true,
-    "category": "Utility",
+    "category": "Academic",
     "tools": [
         {
             "name": "help",

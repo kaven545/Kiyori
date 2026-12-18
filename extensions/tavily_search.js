@@ -2,15 +2,13 @@
 /* METADATA
 {
   "name": "tavily_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "Tavily 搜索",
-    "en": "Tavily Search"
-  },
-  "description": {
-    "zh": "需要 Tavily 的搜索、网页提取、站点爬取/映射、Research 或用量审计时使用。覆盖 Tavily 官方 REST API。",
-    "en": "Use for Tavily search, extraction, crawl/map, Research, or usage auditing. Covers the official Tavily REST API."
-  },
+        "zh": "Tavily 研究搜索",
+        "en": "Tavily Research Search"
+    },
+  "description": { "zh": "专为 AI Agent 优化的 Tavily 联网搜索、网页正文抽取、整站爬取/站点地图与深度研究任务（需配置 API Key）。", "en": "AI-native web search, clean URL extraction, site crawling/mapping, and deep research workflows via Tavily API (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

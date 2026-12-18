@@ -1,16 +1,14 @@
 /* METADATA
 {
     "name": "extended_chat",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "增强对话",
-        "en": "Extended Chat"
+        "zh": "多会话管理",
+        "en": "Multi-Chat Management"
     },
-    "description": {
-        "zh": "对话工具包：列出/查找/重命名/删除对话、跨话题读取消息、绑定角色卡对话并发送消息。",
-        "en": "Chat toolkit: list/find/rename/delete chats, read messages across chats, bind character cards and send messages."
-    },
+    "description": { "zh": "查询、搜索、读取、重命名或删除历史对话，查看角色卡列表并向其他角色/智能体会话发送跨会话消息。", "en": "List, search, read, rename, or delete conversations, inspect character cards, and message other agent sessions." },
     "enabledByDefault": true,
     "category": "Chat",
     "tools": [

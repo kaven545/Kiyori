@@ -2,6 +2,8 @@
 /* METADATA
 {
   "name": "deepseek_web_search",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "DeepSeek 搜索",
     "en": "DeepSeek Search"

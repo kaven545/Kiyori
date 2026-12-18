@@ -1,6 +1,8 @@
 /* METADATA
 {
     "name": "qqbot",
+    "version": "1.0.0",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "QQ Bot",
         "en": "QQ Bot"
@@ -10,7 +12,7 @@
         "en": "Expose Tencent QQ Bot configuration, background Gateway WebSocket receive service, queued inbound events, and C2C/group messaging as Kiyori tools."
     },
     "enabledByDefault": false,
-    "category": "Network",
+    "category": "Chat",
     "env": [
         {
             "name": "QQBOT_APP_ID",

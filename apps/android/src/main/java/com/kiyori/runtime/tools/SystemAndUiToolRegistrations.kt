@@ -386,6 +386,30 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             }
     )
 
+    // 控制手电筒（CameraManager 标准硬件接口）
+    handler.registerSuspendTool(
+            name = "control_flashlight",
+            executor = { tool ->
+                currentSystemOperationTools().controlFlashlight(tool)
+            }
+    )
+
+    // 控制设备音量（AudioManager 标准系统接口）
+    handler.registerSuspendTool(
+            name = "control_volume",
+            executor = { tool ->
+                currentSystemOperationTools().controlVolume(tool)
+            }
+    )
+
+    // 读取/调节屏幕亮度
+    handler.registerSuspendTool(
+            name = "control_brightness",
+            executor = { tool ->
+                currentSystemOperationTools().controlBrightness(tool)
+            }
+    )
+
     // 安装应用
     handler.registerSuspendTool(
             name = "install_app",

@@ -19,12 +19,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import org.json.JSONArray
+import org.json.JSONObject
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.chat.components.compactDialogHeightWhenShort
 import com.kiyori.feature.chat.components.rememberCompactDialogMetrics
@@ -199,7 +202,18 @@ private fun ToolResultDetailDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // 结果内容
+                // 结果内容（自动识别 JSON 并美化缩进，同时保留原文复制）
+                val (formattedResult, isPrettyJson) =
+                    remember(result) {
+                        val trimmed = result.trim()
+                        val pretty =
+                            when {
+                                trimmed.startsWith("{") -> runCatching { JSONObject(trimmed).toString(2) }.getOrNull()
+                                trimmed.startsWith("[") -> runCatching { JSONArray(trimmed).toString(2) }.getOrNull()
+                                else -> null
+                            }
+                        if (pretty != null) pretty to true else result to false
+                    }
                 Box(
                         modifier =
                                 Modifier.fillMaxWidth()
@@ -222,8 +236,13 @@ private fun ToolResultDetailDialog(
                                         .padding(12.dp)
                 ) {
                     Text(
-                            text = result,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = formattedResult,
+                            style =
+                                    if (isPrettyJson) {
+                                        MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                                    } else {
+                                        MaterialTheme.typography.bodyMedium
+                                    },
                             color = MaterialTheme.colorScheme.onSurface
                     )
                 }

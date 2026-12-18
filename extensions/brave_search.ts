@@ -1,15 +1,13 @@
 /* METADATA
 {
   "name": "brave_search",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "Brave 搜索",
-    "en": "Brave Search"
-  },
-  "description": {
-    "zh": "需要 Brave 官方网页/LLM/新闻/视频/图片/地点/富结果、Summarizer、Answers、联想词或拼写检查时使用。",
-    "en": "Use for official Brave web/LLM/news/video/image/place/rich search, Summarizer, Answers, suggestions, or spellcheck."
-  },
+        "zh": "Brave 搜索",
+        "en": "Brave Search"
+    },
+  "description": { "zh": "通过 Brave Search API 执行全球网页、新闻、视频、图片、地点、LLM Grounding 上下文与 AI Answers 问答检索（需配置 API Key）。", "en": "Run global web, news, video, image, local POI, LLM grounding context, and AI Answers queries via Brave Search API (API key required)." },
   "enabledByDefault": false,
   "env": [
     {

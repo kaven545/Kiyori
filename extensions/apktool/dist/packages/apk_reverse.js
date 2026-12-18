@@ -3,6 +3,8 @@
 /* METADATA
 {
     "name": "apk_reverse",
+    "version": "1.0.0",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "APK 逆向工具包",
         "en": "APK Reverse Toolkit"
@@ -12,7 +14,7 @@
         "en": "APK reverse toolkit backed by bundled dex-jar runtimes, providing inspect/decode/jadx/build/sign/search capabilities."
     },
     "enabledByDefault": true,
-    "category": "System",
+    "category": "Development",
     "tools": [
         {
             "name": "usage_advice",

@@ -2,15 +2,13 @@
 /* METADATA
 {
   "name": "siliconflow_draw",
+  "version": "1.0.0",
   "api_version": "1.0.0",
   "display_name": {
-    "zh": "SiliconFlow 图像与视频",
-    "en": "SiliconFlow Images and Video"
-  },
-  "description": {
-    "zh": "通过 SiliconFlow 接口生成图片与视频，支持 URL 或本地参考图编辑；自动轮询视频任务并下载生成结果到 Kiyori 绘图目录。",
-    "en": "Generate images and videos through SiliconFlow, including edits with URL/local reference images. Polls video tasks and downloads results to the Kiyori drawing directory."
-  },
+        "zh": "硅基流动图像与视频",
+        "en": "SiliconFlow Image & Video"
+    },
+  "description": { "zh": "通过硅基流动 SiliconFlow API 调用开源绘图与视频模型生成图像及短视频，保存本地并返回媒体引用（需配置 API Key）。", "en": "Generate images and short videos using open models via SiliconFlow API, save locally, and return media references (API key required)." },
   "category": "Draw",
   "enabledByDefault": false,
   "env": [

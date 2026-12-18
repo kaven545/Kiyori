@@ -23,7 +23,7 @@ class PackageCategoryFilterPolicyTest {
         val categories = buildPluginCategories(plugins)
         assertEquals(3, categories.sumOf { it.packageCount })
         assertEquals(2, categories.first { it.key == packageCategoryKey("content") }.packageCount)
-        assertEquals(1, categories.first { it.label == "未分类" }.packageCount)
+        assertEquals(1, categories.first { it.label == "Other" }.packageCount)
         val result = filterPluginsByCategory(plugins, packageCategoryKey("content"))
         assertEquals(listOf("first", "second"), result.keys.toList())
         assertSame(first, result["first"])
@@ -45,8 +45,8 @@ class PackageCategoryFilterPolicyTest {
             "other" to script("other", "  "),
             "academic" to script("academic", "Academic"),
         ))
-        assertEquals(listOf("Academic", "Draw", "Other"), categories.map { it.label })
-        assertEquals(listOf(1, 2, 1), categories.map { it.packageCount })
+        assertEquals(listOf("Draw", "Academic", "Other"), categories.map { it.label })
+        assertEquals(listOf(2, 1, 1), categories.map { it.packageCount })
         assertEquals(3, categories.map { it.key }.distinct().size)
     }
 

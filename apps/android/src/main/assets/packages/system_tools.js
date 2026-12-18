@@ -2,11 +2,12 @@
 /* METADATA
 {
     "name": "system_tools",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "系统工具",
-        "en": "System Tools"
+        "zh": "系统与蓝牙工具",
+        "en": "System & Bluetooth Tools"
     },
     "description": {
         "zh": "提供系统级操作工具，包括设置管理、应用安装卸载与启动、通知获取、位置服务、设备信息查询，以及 Intent/广播调用。",

@@ -2,6 +2,8 @@
 /* METADATA
 {
   "name": "office",
+  "version": "1.0.0",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "办公通用",
     "en": "Office Common"

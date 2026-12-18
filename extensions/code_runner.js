@@ -5,10 +5,10 @@
   version: "1.0.0"
   api_version: "1.0.0"
   display_name: {
-    zh: "代码运行器"
-    en: "Code Runner"
-  }
-  description: { zh: "执行 JavaScript、Python、Ruby、Go、Rust、C 或 C++ 代码字符串和本地文件，并返回标准输出、错误输出与运行结果。", en: "Execute JavaScript, Python, Ruby, Go, Rust, C, or C++ source strings and local files, returning stdout, stderr, and execution results." }
+        "zh": "多语言代码运行器",
+        "en": "Code Runner"
+    }
+  description: { "zh": "在本地运行 JavaScript、Python、Ruby、Go、Rust、C、C++ 代码片段或脚本文件，并对本地 Canvas/HTML 网页做确定性冒烟测试。", "en": "Execute JavaScript, Python, Ruby, Go, Rust, C, or C++ snippets and files locally, plus run deterministic smoke tests on local Canvas/HTML web apps." }
   enabledByDefault: true
   
   category: "Development"

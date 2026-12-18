@@ -2,13 +2,14 @@
 /* METADATA
 {
   "name": "github",
+  "version": "1.0.0",
   "api_version": "1.0.0",
 
   "display_name": {
-      "zh": "GitHub 工具",
-      "en": "GitHub Tools"
+      "zh": "GitHub 仓库协作",
+      "en": "GitHub Workspace"
   },
-  "description": { "zh": "通过 GitHub REST API 查询和管理仓库、Issue、Pull Request、分支与文件提交，并提供本地克隆和终端协作。写入操作需明确目标仓库与授权。", "en": "Query and manage repositories, issues, pull requests, branches, and file commits through the GitHub REST API, with local cloning and terminal support. Confirm the target repository and authorization before writes." },
+  "description": { "zh": "检索 GitHub 仓库与文件，管理 Issue/PR（创建、评论、审查、合并）并直接读写或局部补丁提交仓库代码（需配置 Token）。", "en": "Search repositories, read/patch/commit files, and manage GitHub issues and pull requests (GitHub token required)." },
   "category": "Development",
   "env": [
     {

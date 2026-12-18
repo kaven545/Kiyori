@@ -1,6 +1,8 @@
 /* METADATA
 {
     "name": "remote_kiyori",
+    "version": "1.0.0",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "远程 Kiyori",
         "en": "Remote Kiyori"

@@ -8,9 +8,22 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Train
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -532,39 +545,105 @@ private fun extractParamPayloadsForSize(params: String): List<String> {
 }
 
 private fun buildParamsHeadPreview(params: String, maxChars: Int = 120): String {
-    val firstParamRegex = "<param.*?>([^<]*)<\\/param>".toRegex()
-    val matched = firstParamRegex.find(params)?.groupValues?.get(1)?.trim()
-    val cleaned = (matched?.takeIf { it.isNotEmpty() } ?: params)
-        .replace("\n", " ")
-        .trim()
+    val paramRegex = """<param\s+name="([^"]+)">([^<]*)</param>""".toRegex()
+    val pairs =
+        paramRegex
+            .findAll(params)
+            .mapNotNull { match ->
+                val key = match.groupValues[1].trim()
+                val value = match.groupValues[2].replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+                if (key.isEmpty() || value.isEmpty()) null else "$key: $value"
+            }
+            .take(3)
+            .toList()
+    val cleaned =
+        if (pairs.isNotEmpty()) {
+            pairs.joinToString(" · ")
+        } else {
+            params.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+        }
     return if (cleaned.length <= maxChars) cleaned else cleaned.take(maxChars) + "..."
 }
 
 /** 工具参数详情弹窗 美观的弹窗显示完整的工具参数内容 */
 
-/** 根据工具名称选择合适的图标 */
+/** 根据工具名称选择合适的全领域语义图标 */
 private fun getToolIcon(toolName: String): ImageVector {
+    val lower = toolName.lowercase()
     return when {
+        // 手电筒 / 硬件开关
+        lower.contains("flashlight") || lower.contains("torch") -> Icons.Default.FlashlightOn
+
+        // 音量
+        lower.contains("volume") -> Icons.Default.VolumeUp
+
+        // 天气 / 气象
+        lower.contains("weather") || lower.contains("qweather") -> Icons.Default.WbSunny
+
+        // 时间 / 闹钟 / 提醒
+        lower.contains("time") || lower.contains("alarm") || lower.contains("reminder") || lower.contains("schedule") ->
+                Icons.Default.Schedule
+
+        // 铁路 / 12306
+        lower.contains("12306") || lower.contains("ticket") || lower.contains("train") || lower.contains("station") ->
+                Icons.Default.Train
+
+        // 音乐
+        lower.contains("music") || lower.contains("lyric") -> Icons.Default.MusicNote
+
+        // 视频 / 剪辑 / B站 / FFmpeg
+        lower.contains("media_studio") || lower.contains("bilibili") || lower.contains("ffmpeg") || lower.contains("video") ->
+                Icons.Default.Movie
+
+        // AI 图像创作
+        lower.contains("draw") || lower.contains("image") -> Icons.Default.Palette
+
+        // 学术 / 文献 / 题库
+        lower.contains("arxiv") ||
+                lower.contains("crossref") ||
+                lower.contains("openalex") ||
+                lower.contains("pubmed") ||
+                lower.contains("semantic_scholar") ||
+                lower.contains("question_bank") -> Icons.AutoMirrored.Filled.MenuBook
+
+        // 办公文档
+        lower.contains("office") || lower.contains("docx") || lower.contains("pptx") || lower.contains("xlsx") || lower.contains("pdf") ->
+                Icons.Default.Description
+
+        // 记忆 / 世界书
+        lower.contains("memory") || lower.contains("diary") || lower.contains("worldbook") ->
+                Icons.Default.Memory
+
+        // 对话 / 机器人
+        lower.contains("chat") || lower.contains("qqbot") || lower.contains("wechat") ->
+                Icons.Default.Forum
+
+        // 命令行 / SSH / 终端
+        lower.contains("terminal") ||
+                lower.contains("exec") ||
+                lower.contains("command") ||
+                lower.contains("shell") ||
+                lower.contains("ssh") -> Icons.Default.Terminal
+
         // 文件工具
-        toolName.contains("file") || toolName.contains("read") || toolName.contains("write") ->
+        lower.contains("file") || lower.contains("read") || lower.contains("write") || lower.contains("dir") ->
                 Icons.Default.FileOpen
 
         // 搜索工具
-        toolName.contains("search") || toolName.contains("find") || toolName.contains("query") ->
+        lower.contains("search") || lower.contains("find") || lower.contains("query") || lower.contains("grep") ->
                 Icons.Outlined.Search
 
-        // 命令行工具
-        toolName.contains("terminal") ||
-                toolName.contains("exec") ||
-                toolName.contains("command") ||
-                toolName.contains("shell") -> Icons.Default.Terminal
+        // 代码 / GitHub / 开发
+        lower.contains("code") || lower.contains("github") || lower.contains("apk") || lower.contains("packager") ->
+                Icons.Default.Code
 
-        // 代码工具
-        toolName.contains("code") || toolName.contains("ffmpeg") -> Icons.Default.Code
-
-        // 网络工具
-        toolName.contains("http") || toolName.contains("web") || toolName.contains("visit") ->
+        // 浏览器 / 网络
+        lower.contains("browser") || lower.contains("http") || lower.contains("web") || lower.contains("visit") ->
                 Icons.Default.Web
+
+        // 设备 / 系统 / 控屏 / 蓝牙
+        lower.contains("device") || lower.contains("screen_control") || lower.contains("bluetooth") || lower.contains("brightness") || lower.contains("wifi") ->
+                Icons.Default.Smartphone
 
         // 默认图标
         else -> Icons.AutoMirrored.Filled.ArrowForward

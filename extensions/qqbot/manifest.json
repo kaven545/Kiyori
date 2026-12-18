@@ -6,12 +6,12 @@
   "category": "Chat",
   "main": "dist/main.js",
   "display_name": {
-    "zh": "QQ Bot 工具包",
-    "en": "QQ Bot Toolkit"
+    "zh": "QQ 机器人连接",
+    "en": "QQ Bot Connector"
   },
   "description": {
-    "zh": "将腾讯 QQ Bot 的配置、后台 Gateway WebSocket 收消息服务、消息队列读取以及 C2C/群发消息整理成 Kiyori 工具。",
-    "en": "Expose Tencent QQ Bot configuration, background Gateway WebSocket receive service, queued inbound events, and C2C/group messaging as Kiyori tools."
+    "zh": "连接 OneBot / QQ 机器人协议端，支持消息监听、群聊/私聊自动回复及 AI 工具主动发送消息。",
+    "en": "Connect OneBot / QQ Bot endpoints for message listening, automated replies, and AI-driven messaging."
   },
   "enabled_by_default": false,
   "subpackages": [

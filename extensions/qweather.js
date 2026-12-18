@@ -1,9 +1,14 @@
+"use strict";
 /* METADATA
 {
   "name": "qweather",
+  "version": "1.0.0",
   "api_version": "2.0.0",
-  "display_name": { "zh": "天气与和风天气", "en": "Kiyori Weather & QWeather" },
-  "description": { "zh": "调用 Kiyori 统一原生天气引擎（与工具箱「天气」及首页共用缓存、定位和代理）：免配置即可查询全球城市实况、逐小时与多日预报及空气质量；配置和风天气专属 API Host 与 Key 后自动升级为官方高精度实况、站点级 AQI、灾害预警、生活指数及中国 2 小时分钟降水，并支持管理天气城市列表。", "en": "Query Kiyori's unified native weather engine (sharing cache, location and proxy with Toolbox Weather): works out-of-the-box via free sources (Open-Meteo / MET Norway) and automatically upgrades to QWeather v1/v7 (site-level AQI, official alerts, lifestyle indices, China 2h minutely rain) when dedicated Host & Key are configured." },
+  "display_name": {
+        "zh": "天气与和风气象",
+        "en": "Weather & QWeather"
+    },
+  "description": { "zh": "首选气象工具：复用 Kiyori 统一多源天气引擎（免费 Open-Meteo/MET Norway 与可选和风天气），提供实况、逐小时、1–30 日预报、AQI、灾害预警、分钟降水与多城市管理。", "en": "Primary weather suite powered by Kiyori unified weather engine (free Open-Meteo/MET Norway + optional QWeather): live conditions, hourly, 1-30d forecasts, AQI, alerts, minutely rain, and city management." },
   "enabledByDefault": true,
   "category": "Life",
   "env": [
@@ -64,9 +69,10 @@ const QWeather = (function () {
         if (!params || typeof params !== "object" || Array.isArray(params))
             return {};
         const out = {};
-        for (const key of Object.keys(params)) {
-            if (!key.startsWith("__operit_") && params[key] !== undefined && params[key] !== null) {
-                out[key] = params[key];
+        const source = params;
+        for (const key of Object.keys(source)) {
+            if (!key.startsWith("__operit_") && source[key] !== undefined && source[key] !== null) {
+                out[key] = source[key];
             }
         }
         return out;

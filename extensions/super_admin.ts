@@ -2,13 +2,14 @@
 METADATA
 {
     "name": "super_admin",
+    "version": "1.0.0",
     "api_version": "1.0.0",
 
     "display_name": {
-        "zh": "超级管理员",
-        "en": "Super Admin"
+        "zh": "终端与 Shell 执行",
+        "en": "Terminal & Shell Admin"
     },
-    "description": { "zh": "在已挂载 Android 存储的 Ubuntu 终端中运行命令，或经 Shizuku/Root 执行 Android Shell；用于明确授权的系统管理任务。", "en": "Run commands in an Ubuntu terminal with Android storage mounted, or execute Android shell commands through Shizuku/Root for explicitly authorized system administration." },
+    "description": { "zh": "操作内置本地 Ubuntu PTY 终端会话（创建、执行、等待输出、读取屏幕、交互输入）及特权 Android Shell 命令。", "en": "Operate local Ubuntu PTY terminal sessions (exec, wait, read screen, send input) and privileged Android shell commands." },
     "enabledByDefault": true,
     "category": "System",
     "tools": [

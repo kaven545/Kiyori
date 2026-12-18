@@ -211,6 +211,7 @@ fun PackageManagerScreen(
 
     // Environment variables drawer state
     var showEnvSheet by remember { mutableStateOf(false) }
+    var envSnapshotRevision by remember { mutableIntStateOf(0) }
     var envVariables by
         remember {
             mutableStateOf<Map<PackageEnvironmentVariableKey, String>>(emptyMap())
@@ -979,6 +980,59 @@ fun PackageManagerScreen(
                                         onClick = { showPackageLoadErrorsDialog = true },
                                     )
                                 }
+                                val missingRequiredEnvPackages =
+                                    remember(availablePackages.value, envSnapshotRevision, showEnvSheet) {
+                                        availablePackages.value.values
+                                            .filter { pkg ->
+                                                pkg.env.any { envVar ->
+                                                    if (!envVar.required) return@any false
+                                                    val currentVal =
+                                                        when (envVar.scope) {
+                                                            EnvVarScope.GLOBAL -> envPreferences.getEnv(envVar.name)
+                                                            EnvVarScope.PACKAGE ->
+                                                                toolPkgHostEnvironmentRepository.getValue(
+                                                                    containerPackageName = pkg.name,
+                                                                    variableName = envVar.name,
+                                                                )
+                                                        }
+                                                    currentVal.isNullOrBlank()
+                                                }
+                                            }
+                                            .mapTo(mutableSetOf()) { it.name }
+                                    }
+                                fun openPackageEnvEditor(targetPackageName: String) {
+                                    val targetPkg =
+                                        allAvailablePackages.value[targetPackageName]
+                                            ?.takeIf { it.env.isNotEmpty() }
+                                            ?: return
+                                    requestedEnvironmentPackageName = targetPackageName
+                                    envVariables =
+                                        targetPkg.env.associate { envVar ->
+                                            val key =
+                                                when (envVar.scope) {
+                                                    EnvVarScope.GLOBAL ->
+                                                        PackageEnvironmentVariableKey.global(envVar.name)
+                                                    EnvVarScope.PACKAGE ->
+                                                        PackageEnvironmentVariableKey.packageScoped(
+                                                            packageName = targetPkg.name,
+                                                            variableName = envVar.name,
+                                                        )
+                                                }
+                                            key to
+                                                when (key.scope) {
+                                                    EnvVarScope.GLOBAL ->
+                                                        envPreferences.getEnv(key.variableName).orEmpty()
+                                                    EnvVarScope.PACKAGE ->
+                                                        toolPkgHostEnvironmentRepository
+                                                            .getValue(
+                                                                containerPackageName = requireNotNull(key.ownerPackageName),
+                                                                variableName = key.variableName,
+                                                            )
+                                                            .orEmpty()
+                                                }
+                                        }
+                                    showEnvSheet = true
+                                }
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                     PackageTabContent(
                                         packages = remember(
@@ -1048,6 +1102,8 @@ fun PackageManagerScreen(
                                         onPackageLongClick = { packageName ->
                                             pendingScriptProxyPackageName = packageName
                                         },
+                                        missingRequiredEnvPackages = missingRequiredEnvPackages,
+                                        onConfigureEnv = { packageName -> openPackageEnvEditor(packageName) },
                                     )
                                 }
                             }
@@ -1125,7 +1181,42 @@ fun PackageManagerScreen(
                                     snackbarHostState.showSnackbar(resources.getString(R.string.pkg_details_deleted))
                                 }
                             }
-                        }
+                        },
+                        onConfigureEnv = { targetPackageName ->
+                            val targetPkg =
+                                allAvailablePackages.value[targetPackageName]
+                                    ?.takeIf { it.env.isNotEmpty() }
+                            if (targetPkg != null) {
+                                showDetails = false
+                                requestedEnvironmentPackageName = targetPackageName
+                                envVariables =
+                                    targetPkg.env.associate { envVar ->
+                                        val key =
+                                            when (envVar.scope) {
+                                                EnvVarScope.GLOBAL ->
+                                                    PackageEnvironmentVariableKey.global(envVar.name)
+                                                EnvVarScope.PACKAGE ->
+                                                    PackageEnvironmentVariableKey.packageScoped(
+                                                        packageName = targetPkg.name,
+                                                        variableName = envVar.name,
+                                                    )
+                                            }
+                                        key to
+                                            when (key.scope) {
+                                                EnvVarScope.GLOBAL ->
+                                                    envPreferences.getEnv(key.variableName).orEmpty()
+                                                EnvVarScope.PACKAGE ->
+                                                    toolPkgHostEnvironmentRepository
+                                                        .getValue(
+                                                            containerPackageName = requireNotNull(key.ownerPackageName),
+                                                            variableName = key.variableName,
+                                                        )
+                                                        .orEmpty()
+                                            }
+                                    }
+                                showEnvSheet = true
+                            }
+                        },
                     )
                 }
             }
@@ -1170,6 +1261,7 @@ fun PackageManagerScreen(
                             )
                         }
                         envVariables = envVariables + edits.mapValues { it.value.value }
+                        envSnapshotRevision++
                     }
                 )
             }
