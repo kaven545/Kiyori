@@ -14,11 +14,14 @@ import {
   LockIcon,
   PersonIcon,
   PlusIcon,
+  QueueAddIcon,
   SaveIcon,
   SendIcon,
   StopIcon,
   TuneIcon
 } from '../../../../util/chatIcons';
+import { SimpleLinearProgressIndicator } from '../../../SimpleLinearProgressIndicator';
+import { isSubmitEnterKeyEvent } from '../../../../viewmodel/UiStateDelegate';
 import {
   clampThinkingQualityLevel,
   MAX_THINKING_QUALITY_LEVEL
@@ -29,6 +32,8 @@ import { PendingMessageQueuePanel } from '../common/PendingMessageQueuePanel';
 import type {
   InputProcessingStage,
   PendingQueueMessageItem,
+  WebChatSummary,
+  WebDraftUploadItem,
   WebInputSettingsState,
   WebMemorySelectorState,
   WebModelSelectorConfig,
@@ -661,7 +666,9 @@ export function AgentChatInputSection({
   onCancelMessage,
   onUploadFiles,
   pendingUploads,
+  draftUploads,
   onRemovePendingUpload,
+  onRetryPendingUpload,
   isLoading,
   inputProcessingStage,
   showInputProcessingStatus,
@@ -689,7 +696,9 @@ export function AgentChatInputSection({
   onCancelMessage: () => void;
   onUploadFiles: (files: FileList | File[]) => Promise<void>;
   pendingUploads: WebUploadedAttachment[];
+  draftUploads: WebDraftUploadItem[];
   onRemovePendingUpload: (attachmentId: string) => void;
+  onRetryPendingUpload: (localId: string) => Promise<void>;
   isLoading: boolean;
   inputProcessingStage: InputProcessingStage;
   showInputProcessingStatus: boolean;
@@ -699,7 +708,7 @@ export function AgentChatInputSection({
   isPendingQueueExpanded: boolean;
   onPendingQueueExpandedChange: (value: boolean) => void;
   onDeletePendingQueueMessage: (id: number) => void;
-  onEditPendingQueueMessage: (id: number) => void;
+  onEditPendingQueueMessage: (id: number, nextText: string) => void;
   onSendPendingQueueMessage: (id: number) => Promise<void>;
   modelSelector: WebModelSelectorState | null;
   modelSelectorLoading: boolean;
@@ -738,12 +747,18 @@ export function AgentChatInputSection({
   const [showDisableSettingsDropdown, setShowDisableSettingsDropdown] = useState(false);
   const [infoPopupContent, setInfoPopupContent] = useState<InfoContent | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const canSendMessage = messageInput.trim().length > 0 || pendingUploads.length > 0;
-  const showQueueAction = isLoading && messageInput.trim().length > 0;
+  const hasUploadingOrBrokenAttachments = draftUploads.some(
+    (item) => item.status === 'uploading' || item.status === 'failed' || item.status === 'expired'
+  );
+  const canSendMessage =
+    !hasUploadingOrBrokenAttachments &&
+    (messageInput.trim().length > 0 || pendingUploads.length > 0);
+  const showQueueAction =
+    isLoading &&
+    !hasUploadingOrBrokenAttachments &&
+    (messageInput.trim().length > 0 || pendingUploads.length > 0);
   const showCancelAction = isLoading && !showQueueAction;
   const showProcessingStatus = showInputProcessingStatus && inputProcessingStage !== 'idle';
-  const processingProgress =
-    inputProcessingStage === 'streaming' ? 0.82 : inputProcessingStage === 'uploading' ? 0.56 : 0.4;
   const modelLabel = (() => {
     const currentModelName = modelSelector?.current_model_name?.trim();
     if (!currentModelName) {
@@ -751,9 +766,6 @@ export function AgentChatInputSection({
     }
     return currentModelName.length > 26 ? `${currentModelName.slice(0, 26)}...` : currentModelName;
   })();
-  const progressRadius = 18;
-  const circumference = 2 * Math.PI * progressRadius;
-  const dashOffset = circumference - processingProgress * circumference;
   const thinkingEnabled = inputSettings?.enable_thinking_mode ?? false;
   const thinkingQuality = inputSettings
     ? {
@@ -805,10 +817,22 @@ export function AgentChatInputSection({
     }
   }
 
+  /** WEB-11：Enter 仅负责发送或入队，绝不触发停止生成。 */
+  function submitFromKeyboard() {
+    if (showQueueAction) {
+      onQueueMessage();
+      return;
+    }
+    if (!isLoading && canSendMessage) {
+      void onSendMessage();
+    }
+  }
+
   return (
     <div className="agent-chat-input-section">
       <PendingMessageQueuePanel
         expanded={isPendingQueueExpanded}
+        isStreaming={isLoading}
         onDeleteMessage={onDeletePendingQueueMessage}
         onEditMessage={onEditPendingQueueMessage}
         onExpandedChange={onPendingQueueExpandedChange}
@@ -820,20 +844,60 @@ export function AgentChatInputSection({
 
       {showProcessingStatus ? (
         <div className="input-processing-status is-agent">
+          <SimpleLinearProgressIndicator progress={null} />
           <div className="input-processing-status-message">{processingLabel(inputProcessingStage)}</div>
         </div>
       ) : null}
 
-      {pendingUploads.length ? (
+      {draftUploads.length ? (
         <div className="composer-attachment-strip is-agent">
-          {pendingUploads.map((upload) => (
-            <AttachmentChip
-              attachment={uploadedAttachmentToMessageAttachment(upload)}
-              key={upload.attachment_id}
-              onRemove={onRemovePendingUpload}
-              removable
-            />
-          ))}
+          {draftUploads.map((item) =>
+            item.status === 'ready' && item.attachmentId ? (
+              <AttachmentChip
+                attachment={uploadedAttachmentToMessageAttachment({
+                  attachment_id: item.attachmentId,
+                  file_name: item.fileName,
+                  mime_type: item.mimeType,
+                  file_size: item.fileSize,
+                  expires_at: item.expiresAt ?? null
+                })}
+                key={item.localId}
+                onRemove={() => onRemovePendingUpload(item.localId)}
+                removable
+              />
+            ) : (
+              <div className={`composer-upload-status-chip is-${item.status}`} key={item.localId}>
+                <span>
+                  {item.fileName}（
+                  {item.status === 'uploading'
+                    ? '上传中…'
+                    : item.status === 'expired'
+                      ? '已过期'
+                      : '上传失败'}
+                  ）
+                </span>
+                {item.status !== 'uploading' && item.sourceFile ? (
+                  <button
+                    className="composer-upload-chip-action"
+                    onClick={() => {
+                      void onRetryPendingUpload(item.localId);
+                    }}
+                    type="button"
+                  >
+                    重试
+                  </button>
+                ) : null}
+                <button
+                  aria-label={`移除附件 ${item.fileName}`}
+                  className="composer-upload-chip-action"
+                  onClick={() => onRemovePendingUpload(item.localId)}
+                  type="button"
+                >
+                  移除
+                </button>
+              </div>
+            )
+          )}
         </div>
       ) : null}
 
@@ -842,9 +906,9 @@ export function AgentChatInputSection({
           <textarea
             onChange={(event) => onMessageInputChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (isSubmitEnterKeyEvent(event)) {
                 event.preventDefault();
-                submitCurrentAction();
+                submitFromKeyboard();
               }
             }}
             placeholder="请输入您的问题..."
@@ -852,7 +916,13 @@ export function AgentChatInputSection({
             rows={1}
             value={messageInput}
           />
-          <button className="agent-input-fullscreen" onClick={() => setFullscreenOpen(true)} type="button">
+          <button
+            aria-label="全屏编辑输入"
+            className="agent-input-fullscreen"
+            onClick={() => setFullscreenOpen(true)}
+            title="全屏编辑"
+            type="button"
+          >
             <FullscreenIcon size={16} />
           </button>
         </label>
@@ -875,6 +945,7 @@ export function AgentChatInputSection({
           </div>
 
           <button
+            aria-label="设置选项"
             className={`agent-icon-button ${showExtraSettings ? 'is-active' : ''}`}
             onClick={() => {
               onAttachmentPanelChange(false);
@@ -888,6 +959,7 @@ export function AgentChatInputSection({
           </button>
 
           <button
+            aria-label="添加附件"
             className={`agent-icon-button ${attachmentPanelOpen ? 'is-active' : ''}`}
             onClick={() => {
               setShowModelSelector(false);
@@ -900,21 +972,27 @@ export function AgentChatInputSection({
             <PlusIcon size={24} />
           </button>
 
-          <div className="agent-action-orb-shell">
-            {showProcessingStatus ? (
-              <svg className="agent-action-progress" viewBox="0 0 44 44">
-                <circle className="agent-action-progress-track" cx="22" cy="22" r={progressRadius} />
-                <circle
-                  className="agent-action-progress-value"
-                  cx="22"
-                  cy="22"
-                  r={progressRadius}
-                  strokeDasharray={circumference}
-                  strokeDashoffset={dashOffset}
-                />
-              </svg>
-            ) : null}
+          {showQueueAction ? (
             <button
+              aria-label="停止当前回答"
+              className="composer-secondary-stop-button"
+              onClick={onCancelMessage}
+              title="停止当前回答"
+              type="button"
+            >
+              <StopIcon size={16} />
+            </button>
+          ) : null}
+
+          <div className="agent-action-orb-shell">
+            <button
+              aria-label={
+                showCancelAction
+                  ? '停止当前回答'
+                  : showQueueAction
+                    ? '加入待发送队列'
+                    : '发送消息'
+              }
               className={[
                 'agent-action-orb',
                 showQueueAction ? 'is-queue' : '',
@@ -922,11 +1000,23 @@ export function AgentChatInputSection({
               ]
                 .filter(Boolean)
                 .join(' ')}
+              disabled={!showCancelAction && !showQueueAction && !canSendMessage}
               onClick={submitCurrentAction}
+              title={
+                showCancelAction
+                  ? '停止当前回答'
+                  : showQueueAction
+                    ? '加入待发送队列'
+                    : hasUploadingOrBrokenAttachments
+                      ? '请先等待附件上传完成或移除失败附件'
+                      : '发送消息'
+              }
               type="button"
             >
               {showCancelAction ? (
                 <StopIcon size={18} />
+              ) : showQueueAction ? (
+                <QueueAddIcon size={18} />
               ) : (
                 <SendIcon size={18} />
               )}

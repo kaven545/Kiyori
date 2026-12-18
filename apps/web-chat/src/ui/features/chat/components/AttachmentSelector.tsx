@@ -1,18 +1,15 @@
 import { useRef, type ChangeEvent, type ReactNode } from 'react';
 import {
-  DataObjectIcon,
   DescriptionAttachmentIcon,
-  ImageAttachmentIcon,
-  PlusIcon,
-  ScreenshotMonitorIcon
+  ImageAttachmentIcon
 } from '../util/chatIcons';
 import { InputOverlayPopup } from './style/input/common/InputOverlayPopup';
 
 type AttachmentSelectorMode = 'classic' | 'agent';
 type AttachmentSelectorItem = {
   title: string;
-  disabled?: boolean;
-  onClick?: () => void;
+  description: string;
+  onClick: () => void;
   icon: (props: { size?: number }) => ReactNode;
 };
 
@@ -20,20 +17,21 @@ function AttachmentSelectorButton({
   mode,
   icon: Icon,
   title,
-  disabled,
+  description,
   onClick
 }: {
   mode: AttachmentSelectorMode;
   icon: (props: { size?: number }) => ReactNode;
   title: string;
-  disabled?: boolean;
-  onClick?: () => void;
+  description: string;
+  onClick: () => void;
 }) {
   return (
     <button
-      className={`attachment-selector-button ${disabled ? 'is-disabled' : ''}`}
-      disabled={disabled}
+      aria-label={`${title}：${description}`}
+      className="attachment-selector-button"
       onClick={onClick}
+      title={description}
       type="button"
     >
       <span className="attachment-selector-icon">
@@ -44,6 +42,10 @@ function AttachmentSelectorButton({
   );
 }
 
+/**
+ * WEB-14：网页端仅展示真正可用的「选择照片」与「选择文件」入口，辅以一行说明提示手机端独有能力，
+ * 避免六个长期不可点击的灰置按钮误导用户。
+ */
 export function AttachmentSelector({
   mode,
   visible,
@@ -72,14 +74,18 @@ export function AttachmentSelector({
   }
 
   const selectorItems: AttachmentSelectorItem[] = [
-    { title: '照片', onClick: () => imageInputRef.current?.click(), icon: ImageAttachmentIcon },
-    { title: '拍照', disabled: true, icon: PlusIcon },
-    { title: '记忆', disabled: true, icon: DataObjectIcon },
-    { title: '文件', onClick: () => fileInputRef.current?.click(), icon: DescriptionAttachmentIcon },
-    { title: '屏幕内容', disabled: true, icon: ScreenshotMonitorIcon },
-    { title: '通知', disabled: true, icon: PlusIcon },
-    { title: '定位', disabled: true, icon: PlusIcon },
-    { title: '包', disabled: true, icon: PlusIcon }
+    {
+      title: '选择照片',
+      description: '上传图片文件（支持多选）',
+      onClick: () => imageInputRef.current?.click(),
+      icon: ImageAttachmentIcon
+    },
+    {
+      title: '选择文件',
+      description: '上传文档、代码或数据文件（支持多选）',
+      onClick: () => fileInputRef.current?.click(),
+      icon: DescriptionAttachmentIcon
+    }
   ];
 
   const fileInputs = (
@@ -102,6 +108,12 @@ export function AttachmentSelector({
     </>
   );
 
+  const webHelpNote = (
+    <p className="attachment-selector-note">
+      网页端支持图片与文件上传；拍照、屏幕内容、定位、通知、记忆与包请在手机端使用。
+    </p>
+  );
+
   if (mode === 'classic') {
     return (
       <div className="attachment-selector-sheet">
@@ -109,7 +121,7 @@ export function AttachmentSelector({
         <div className="attachment-selector-grid">
           {selectorItems.map((item) => (
             <AttachmentSelectorButton
-              disabled={item.disabled}
+              description={item.description}
               icon={item.icon}
               key={item.title}
               mode={mode}
@@ -118,6 +130,7 @@ export function AttachmentSelector({
             />
           ))}
         </div>
+        {webHelpNote}
         {fileInputs}
       </div>
     );
@@ -128,7 +141,7 @@ export function AttachmentSelector({
       <div className="attachment-selector-list">
         {selectorItems.map((item) => (
           <AttachmentSelectorButton
-            disabled={item.disabled}
+            description={item.description}
             icon={item.icon}
             key={item.title}
             mode={mode}
@@ -137,6 +150,7 @@ export function AttachmentSelector({
           />
         ))}
       </div>
+      {webHelpNote}
       {fileInputs}
     </InputOverlayPopup>
   );

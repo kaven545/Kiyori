@@ -479,6 +479,24 @@ class ChatServiceCore(
         chatHistoryDelegate.switchChat(chatId)
     }
 
+    /** BRIDGE-03：直接复用委托的可等待切换，取消等待不会遗留静默轮询。 */
+    suspend fun switchChatAwait(
+        chatId: String,
+        syncToGlobal: Boolean = true,
+        stillRequested: () -> Boolean = { true },
+    ): Boolean {
+        return chatHistoryDelegate.switchChatAwait(
+            chatId = chatId,
+            syncToGlobal = syncToGlobal,
+            stillRequested = stillRequested,
+        )
+    }
+
+    /** BRIDGE-04：统一走完整删除与会话释放流程。 */
+    suspend fun deleteChatHistoryAwait(chatId: String): Boolean {
+        return chatHistoryDelegate.deleteChatHistoryAwait(chatId)
+    }
+
     /**
      * 切换聊天（仅切换本地状态，不写回全局 currentChatId）。
      * 悬浮窗可用此方法在窗口内切换会话，但不影响主界面。

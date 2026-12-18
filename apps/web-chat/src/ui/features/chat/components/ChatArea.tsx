@@ -228,7 +228,9 @@ export function ChatArea({
         >
           {hasMoreHistoryBefore ? (
             <button
+              aria-busy={isLoadingHistoryBefore}
               className="chat-pagination-button"
+              disabled={isLoadingHistoryBefore}
               onClick={() => {
                 onAutoScrollToBottomChange(false);
                 if (!isLoadingHistoryBefore) {
@@ -237,7 +239,7 @@ export function ChatArea({
               }}
               type="button"
             >
-              点击加载更早的历史记录
+              {isLoadingHistoryBefore ? '正在加载更早的历史记录…' : '点击加载更早的历史记录'}
             </button>
           ) : null}
 
@@ -276,7 +278,9 @@ export function ChatArea({
 
           {hasMoreHistoryAfter ? (
             <button
+              aria-busy={isLoadingHistoryAfter}
               className="chat-pagination-button"
+              disabled={isLoadingHistoryAfter}
               onClick={() => {
                 if (!isLoadingHistoryAfter) {
                   void onLoadNewer();
@@ -284,7 +288,7 @@ export function ChatArea({
               }}
               type="button"
             >
-              点击加载较新的消息
+              {isLoadingHistoryAfter ? '正在加载较新的消息…' : '点击加载较新的消息'}
             </button>
           ) : null}
 

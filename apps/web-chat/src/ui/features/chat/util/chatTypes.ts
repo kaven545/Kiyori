@@ -228,6 +228,35 @@ export interface WebUploadedAttachment {
   file_name: string;
   mime_type: string;
   file_size: number;
+  expires_at?: number | null;
+}
+
+export type WebDraftUploadStatus = 'uploading' | 'ready' | 'failed' | 'expired';
+
+export interface WebDraftUploadItem {
+  localId: string;
+  status: WebDraftUploadStatus;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  attachmentId?: string;
+  expiresAt?: number | null;
+  error?: string;
+  sourceFile?: File;
+}
+
+export interface WebActionResponse {
+  success: boolean;
+  chat_id?: string | null;
+  deleted?: boolean | null;
+  status?: string | null;
+  message?: string | null;
+}
+
+export interface WebSendStatusNotice {
+  kind: 'rejected' | 'unknown' | 'info';
+  message: string;
+  chatId: string | null;
 }
 
 export type WebActivePromptType = 'character_card' | 'character_group';
@@ -312,15 +341,25 @@ export interface WebChatStreamEvent {
   error?: string | null;
 }
 
+export type PendingQueueItemStatus = 'queued' | 'submitting' | 'failed' | 'unconfirmed';
+
 export interface PendingQueueMessageItem {
   id: number;
   text: string;
+  targetChatId: string | null;
+  attachments: WebUploadedAttachment[];
+  status: PendingQueueItemStatus;
+  statusNote?: string;
 }
 
 export interface ContextStatsSnapshot {
   currentValue: number;
+  usedContextValue: number;
+  draftEstimatedValue: number;
   maxValue: number;
   percent: number;
+  hasUnmeasuredAttachments: boolean;
+  isOverLimit: boolean;
 }
 
 export interface WebInputSettingsState {

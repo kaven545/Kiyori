@@ -402,7 +402,9 @@ data class WebUploadedAttachment(
     @SerialName("mime_type")
     val mimeType: String,
     @SerialName("file_size")
-    val fileSize: Long
+    val fileSize: Long,
+    @SerialName("expires_at")
+    val expiresAt: Long? = null
 )
 
 @Serializable
@@ -540,7 +542,21 @@ data class WebCreateChatRequest(
     @SerialName("character_group_id")
     val characterGroupId: String? = null,
     @SerialName("set_current")
-    val setCurrent: Boolean = true
+    val setCurrent: Boolean = true,
+    @SerialName("sync_active_prompt")
+    val syncActivePrompt: Boolean = true
+)
+
+@Serializable
+data class WebSelectChatRequest(
+    @SerialName("sync_active_prompt")
+    val syncActivePrompt: Boolean = true
+)
+
+@Serializable
+data class WebChatActionRequest(
+    @SerialName("chat_id")
+    val chatId: String? = null
 )
 
 @Serializable
@@ -722,11 +738,17 @@ data class WebActionResponse(
     @SerialName("chat_id")
     val chatId: String? = null,
     @SerialName("deleted")
-    val deleted: Boolean? = null
+    val deleted: Boolean? = null,
+    @SerialName("status")
+    val status: String? = null,
+    @SerialName("message")
+    val message: String? = null
 )
 
 @Serializable
 data class WebErrorResponse(
     @SerialName("error")
-    val error: String
+    val error: String,
+    @SerialName("expired_attachment_ids")
+    val expiredAttachmentIds: List<String>? = null
 )

@@ -30,6 +30,7 @@ import com.ai.assistance.operit.integrations.http.WebBootstrapResponse
 import com.ai.assistance.operit.integrations.http.WebBubbleImageTheme
 import com.ai.assistance.operit.integrations.http.WebBubbleTheme
 import com.ai.assistance.operit.integrations.http.WebCapabilities
+import com.ai.assistance.operit.integrations.http.WebChatActionRequest
 import com.ai.assistance.operit.integrations.http.WebCharacterCardSelectorItem
 import com.ai.assistance.operit.integrations.http.WebCharacterGroupSelectorItem
 import com.ai.assistance.operit.integrations.http.WebCharacterSelectorResponse
@@ -54,6 +55,7 @@ import com.ai.assistance.operit.integrations.http.WebRenameGroupRequest
 import com.ai.assistance.operit.integrations.http.WebReorderChatsRequest
 import com.ai.assistance.operit.integrations.http.WebReplyPreview
 import com.ai.assistance.operit.integrations.http.WebRevealMessageRequest
+import com.ai.assistance.operit.integrations.http.WebSelectChatRequest
 import com.ai.assistance.operit.integrations.http.WebSelectMemoryProfileRequest
 import com.ai.assistance.operit.integrations.http.WebSelectModelRequest
 import com.ai.assistance.operit.integrations.http.WebSelectModelResponse
@@ -115,10 +117,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -146,6 +152,8 @@ class WebChatHttpBridge(
         WebChatManagementBridge(core, chatHistoryManager, activePromptManager)
     private val assetIdBySource = ConcurrentHashMap<String, String>()
     private val assetsById = ConcurrentHashMap<String, RegisteredAsset>()
+    private val switchRequestSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lastAssetCleanupAtMs = java.util.concurrent.atomic.AtomicLong(0L)
     // R2-21: 使用进程级唯一上传配额与缓存 owner，确保并发原子预留且 HTTP 监听重建不丢失既有磁盘占用统计。
     private val uploadQuotaStore = WebChatUploadQuotaStore.getSharedInstance(appContext)
 
@@ -205,10 +213,10 @@ class WebChatHttpBridge(
                 handleUpdateInputSettings(session)
 
             session.uri == MANUAL_MEMORY_UPDATE_PATH && session.method == NanoHTTPD.Method.POST ->
-                handleManualMemoryUpdate()
+                handleManualMemoryUpdate(session)
 
             session.uri == MANUAL_CONVERSATION_SUMMARY_PATH && session.method == NanoHTTPD.Method.POST ->
-                handleManualConversationSummary()
+                handleManualConversationSummary(session)
 
             session.uri == CHATS_PATH && session.method == NanoHTTPD.Method.GET ->
                 handleListChats()
@@ -238,6 +246,7 @@ class WebChatHttpBridge(
             chatIdFrom(session.uri, "$CHATS_PATH/", "/select") != null &&
                 session.method == NanoHTTPD.Method.POST ->
                 handleSelectChat(
+                    session,
                     requireNotNull(chatIdFrom(session.uri, "$CHATS_PATH/", "/select"))
                 )
 
@@ -538,7 +547,13 @@ class WebChatHttpBridge(
                 chatHistoryManager.updateChatTitle(newChat.id, normalizedTitle)
             }
             if (request.setCurrent) {
-                switchAppChatContext(newChat.id)
+                val switched = switchAppChatContext(
+                    chatId = newChat.id,
+                    syncActivePromptFromBinding = request.syncActivePrompt,
+                )
+                if (!switched) {
+                    AppLogger.w(TAG, "Created chat ${newChat.id}, but switching app context did not complete immediately")
+                }
             }
             val updatedChat = currentChatMeta(newChat.id) ?: newChat
             buildChatSummary(updatedChat)
@@ -582,24 +597,60 @@ class WebChatHttpBridge(
         return jsonResponse(NanoHTTPD.Response.Status.OK, updated)
     }
 
-    private fun handleManualMemoryUpdate(): NanoHTTPD.Response {
-        actionBridge.manuallyUpdateMemory()
+    private fun parseOptionalJsonRequestChatId(session: NanoHTTPD.IHTTPSession): String? {
+        val rawBody = readRequestBody(session).body?.trim().orEmpty()
+        if (rawBody.isBlank()) return null
+        return runCatching {
+            json.decodeFromString<WebChatActionRequest>(rawBody).chatId?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    private fun handleManualMemoryUpdate(session: NanoHTTPD.IHTTPSession): NanoHTTPD.Response {
+        val requestedChatId = parseOptionalJsonRequestChatId(session)
+        if (requestedChatId != null && !runBlocking { chatHistoryManager.chatExists(requestedChatId) }) {
+            return jsonResponse(
+                NanoHTTPD.Response.Status.NOT_FOUND,
+                WebErrorResponse("Chat not found")
+            )
+        }
+        val result = actionBridge.manuallyUpdateMemory(requestedChatId)
+        val httpStatus = when (result.status) {
+            "accepted" -> NanoHTTPD.Response.Status.OK
+            "busy" -> NanoHTTPD.Response.Status.CONFLICT
+            else -> NanoHTTPD.Response.Status.BAD_REQUEST
+        }
         return jsonResponse(
-            NanoHTTPD.Response.Status.OK,
+            httpStatus,
             WebActionResponse(
-                success = true,
-                chatId = core.currentChatId.value
+                success = result.status == "accepted",
+                chatId = result.chatId,
+                status = result.status,
+                message = result.message,
             )
         )
     }
 
-    private fun handleManualConversationSummary(): NanoHTTPD.Response {
-        actionBridge.manuallySummarizeConversation()
+    private fun handleManualConversationSummary(session: NanoHTTPD.IHTTPSession): NanoHTTPD.Response {
+        val requestedChatId = parseOptionalJsonRequestChatId(session)
+        if (requestedChatId != null && !runBlocking { chatHistoryManager.chatExists(requestedChatId) }) {
+            return jsonResponse(
+                NanoHTTPD.Response.Status.NOT_FOUND,
+                WebErrorResponse("Chat not found")
+            )
+        }
+        val result = actionBridge.manuallySummarizeConversation(requestedChatId)
+        val httpStatus = when (result.status) {
+            "accepted" -> NanoHTTPD.Response.Status.OK
+            "busy" -> NanoHTTPD.Response.Status.CONFLICT
+            else -> NanoHTTPD.Response.Status.BAD_REQUEST
+        }
         return jsonResponse(
-            NanoHTTPD.Response.Status.OK,
+            httpStatus,
             WebActionResponse(
-                success = true,
-                chatId = core.currentChatId.value
+                success = result.status == "accepted",
+                chatId = result.chatId,
+                status = result.status,
+                message = result.message,
             )
         )
     }
@@ -738,19 +789,26 @@ class WebChatHttpBridge(
         )
     }
 
-    private fun handleSelectChat(chatId: String): NanoHTTPD.Response {
+    private fun handleSelectChat(session: NanoHTTPD.IHTTPSession, chatId: String): NanoHTTPD.Response {
         if (!runBlocking { chatHistoryManager.chatExists(chatId) }) {
             return jsonResponse(
                 NanoHTTPD.Response.Status.NOT_FOUND,
                 WebErrorResponse("Chat not found")
             )
         }
+        // BRIDGE-01：允许客户端显式传入 sync_active_prompt=false，兼容无请求体的旧调用方（默认 true）。
+        val rawBody = readRequestBody(session).body?.trim().orEmpty()
+        val syncActivePrompt = if (rawBody.isNotBlank()) {
+            runCatching { json.decodeFromString<WebSelectChatRequest>(rawBody).syncActivePrompt }.getOrDefault(true)
+        } else {
+            session.parameters["sync_active_prompt"]?.firstOrNull()?.toBooleanStrictOrNull() ?: true
+        }
 
-        val switched = runBlocking { switchAppChatContext(chatId) }
+        val switched = runBlocking { switchAppChatContext(chatId, syncActivePromptFromBinding = syncActivePrompt) }
         return if (switched) {
             jsonResponse(
                 NanoHTTPD.Response.Status.OK,
-                WebActionResponse(success = true, chatId = chatId)
+                WebActionResponse(success = true, chatId = chatId, status = "selected")
             )
         } else {
             jsonResponse(
@@ -761,35 +819,42 @@ class WebChatHttpBridge(
     }
 
     private fun handleDeleteChat(chatId: String): NanoHTTPD.Response {
-        if (!runBlocking { chatHistoryManager.chatExists(chatId) }) {
-            return jsonResponse(
+        // BRIDGE-04：先完成整棵子智能体树的锁预检，再通过 core.deleteChatHistoryAwait 统一取消/移出/删除/释放会话。
+        val blockReason = runBlocking { chatHistoryManager.inspectChatDeletionBlockReason(chatId) }
+        when (blockReason) {
+            "not_found" -> return jsonResponse(
                 NanoHTTPD.Response.Status.NOT_FOUND,
                 WebErrorResponse("Chat not found")
             )
-        }
-
-        if (!runBlocking { chatHistoryManager.canDeleteChatHistory(chatId) }) {
-            return jsonResponse(
+            "chat_locked" -> return jsonResponse(
                 NanoHTTPD.Response.Status.CONFLICT,
                 WebErrorResponse("Chat is locked and cannot be deleted")
             )
+            "descendant_locked" -> return jsonResponse(
+                NanoHTTPD.Response.Status.CONFLICT,
+                WebErrorResponse("A child subagent chat is locked and cannot be deleted")
+            )
         }
 
-        if (core.activeStreamingChatIds.value.contains(chatId)) {
-            runBlocking { core.cancelMessageForDestructiveMutation(chatId) }
-        }
-
-        val deleted = runBlocking { chatHistoryManager.deleteChatHistory(chatId) }
+        val deleted = runBlocking { core.deleteChatHistoryAwait(chatId) }
         return if (deleted) {
             jsonResponse(
                 NanoHTTPD.Response.Status.OK,
                 WebActionResponse(success = true, chatId = chatId, deleted = true)
             )
         } else {
-            jsonResponse(
-                NanoHTTPD.Response.Status.INTERNAL_ERROR,
-                WebErrorResponse("Failed to delete chat")
-            )
+            val postReason = runBlocking { chatHistoryManager.inspectChatDeletionBlockReason(chatId) }
+            val status = if (postReason == "chat_locked" || postReason == "descendant_locked") {
+                NanoHTTPD.Response.Status.CONFLICT
+            } else {
+                NanoHTTPD.Response.Status.INTERNAL_ERROR
+            }
+            val msg = when (postReason) {
+                "chat_locked" -> "Chat is locked and cannot be deleted"
+                "descendant_locked" -> "A child subagent chat is locked and cannot be deleted"
+                else -> "Failed to delete chat"
+            }
+            jsonResponse(status, WebErrorResponse(msg))
         }
     }
 
@@ -826,7 +891,7 @@ class WebChatHttpBridge(
             val structuredRenderPreferences = resolveStructuredRenderPreferences()
             when {
                 beforeTimestamp != null -> {
-                    val fetchedMessages = chatHistoryManager.loadOlderChatMessages(
+                    val fetchedMessages = chatHistoryManager.loadOlderChatMessagesStrict(
                         chatId = chatId,
                         beforeTimestampExclusive = beforeTimestamp,
                         limit = limit + 1
@@ -848,7 +913,7 @@ class WebChatHttpBridge(
                 }
 
                 afterTimestamp != null -> {
-                    val fetchedMessages = chatHistoryManager.loadChatMessagesAscAfter(
+                    val fetchedMessages = chatHistoryManager.loadChatMessagesAscAfterStrict(
                         chatId = chatId,
                         afterTimestampExclusive = afterTimestamp,
                         limit = limit + 1
@@ -870,7 +935,7 @@ class WebChatHttpBridge(
                 }
 
                 else -> {
-                    val fetchedMessagesDesc = chatHistoryManager.loadChatMessagesDesc(
+                    val fetchedMessagesDesc = chatHistoryManager.loadChatMessagesDescStrict(
                         chatId = chatId,
                         limit = limit + 1
                     )
@@ -1108,20 +1173,27 @@ class WebChatHttpBridge(
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?: "upload_${System.currentTimeMillis()}"
-            val safeName = sanitizeFilename(originalName)
-            val mimeType = guessMimeType(safeName)
+            // BRIDGE-06 / BRIDGE-07：分离 Unicode 显示名与不透明磁盘文件名，并在响应中返回统一到期时间。
+            val displayName = WebChatUploadQuotaStore.sanitizeDisplayFilename(
+                originalName,
+                fallback = "upload_${System.currentTimeMillis()}",
+            )
+            val safeExt = WebChatUploadQuotaStore.sanitizeStorageExtension(displayName)
+            val mimeType = guessMimeType(displayName)
             val attachmentId = UUID.randomUUID().toString()
             val targetDir = File(appContext.cacheDir, "external_http_uploads")
             if (!targetDir.exists()) {
                 targetDir.mkdirs()
             }
-            val storedFile = File(targetDir, "${attachmentId}_$safeName")
+            val storedFile = File(targetDir, "$attachmentId$safeExt")
             uncommittedStoredFile = storedFile
             tempFile.copyTo(storedFile, overwrite = true)
 
+            val createdAtMs = System.currentTimeMillis()
+            val expiresAtMs = createdAtMs + uploadQuotaStore.uploadTtlMs
             val attachmentInfo = AttachmentInfo(
                 filePath = storedFile.absolutePath,
-                fileName = safeName,
+                fileName = displayName,
                 mimeType = mimeType,
                 fileSize = storedFile.length()
             )
@@ -1131,7 +1203,8 @@ class WebChatHttpBridge(
                 record = UploadedAttachmentRecord(
                     attachment = attachmentInfo,
                     storedFile = storedFile,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = createdAtMs,
+                    expiresAtMs = expiresAtMs,
                 )
             )
             if (!committed) {
@@ -1146,9 +1219,10 @@ class WebChatHttpBridge(
                 NanoHTTPD.Response.Status.OK,
                 WebUploadedAttachment(
                     attachmentId = attachmentId,
-                    fileName = safeName,
+                    fileName = displayName,
                     mimeType = mimeType,
-                    fileSize = storedFile.length()
+                    fileSize = storedFile.length(),
+                    expiresAt = expiresAtMs,
                 )
             )
         } catch (e: Exception) {
@@ -1192,18 +1266,23 @@ class WebChatHttpBridge(
             )
         }
 
-        // R3-14: 原子获取附件消费租约，防止接近 TTL 提交或长回合期间被无关上传/配额清理删除文件。
-        val uploadLease = uploadQuotaStore.acquireForConsumption(request.attachmentIds)
-            ?: return jsonResponse(
+        // R3-14 / BRIDGE-05 / BRIDGE-07: 原子获取附件消费租约，失效时精确返回过期 attachment_id 清单。
+        val uploadLease = when (val acquire = uploadQuotaStore.acquireForConsumptionDetailed(request.attachmentIds)) {
+            is UploadLeaseAcquireResult.Acquired -> acquire.lease
+            is UploadLeaseAcquireResult.InvalidOrExpired -> return jsonResponse(
                 NanoHTTPD.Response.Status.BAD_REQUEST,
-                WebErrorResponse("One or more attachment_ids are invalid or expired")
+                WebErrorResponse(
+                    error = "One or more uploaded attachments are invalid or expired",
+                    expiredAttachmentIds = acquire.missingIds,
+                )
             )
-        val durableAttachments = try {
+        }
+        val durableBatch = try {
             if (uploadLease.attachments.isNotEmpty()) {
                 val durableDir = File(appContext.filesDir, "webchat_turn_attachments")
-                uploadQuotaStore.promoteLeaseToDurableDir(uploadLease, durableDir)
+                uploadQuotaStore.promoteLeaseToDurableBatch(uploadLease, durableDir)
             } else {
-                emptyList()
+                DurableTurnAttachmentBatch(emptyList(), emptyList())
             }
         } catch (e: Exception) {
             uploadQuotaStore.releaseLease(uploadLease)
@@ -1218,237 +1297,275 @@ class WebChatHttpBridge(
         val activeChatId = AtomicReference(chatId)
         val boundTurnId = java.util.concurrent.atomic.AtomicLong(0L)
         val terminalDelivered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val clientDisconnected = java.util.concurrent.atomic.AtomicBoolean(false)
+        val turnAccepted = java.util.concurrent.atomic.AtomicBoolean(false)
         val streamJob: Job = serviceScope.launch(Dispatchers.IO) {
             val writer = pipeOutput.bufferedWriter(StandardCharsets.UTF_8)
             try {
-                    val structuredRenderPreferences = resolveStructuredRenderPreferences()
-                    // 冻结发送输入快照，严禁修改手机端共享输入草稿、共享附件栏或全局当前会话。
-                    val frozenAttachments = durableAttachments.toList()
+                val structuredRenderPreferences = resolveStructuredRenderPreferences()
+                // 冻结发送输入快照，严禁修改手机端共享输入草稿、共享附件栏或全局当前会话。
+                val frozenAttachments = durableBatch.attachments.toList()
 
-                    // R2-15: 由回合 owner 原子受理并返回专属 receipt，绝不靠轮询全局 stream 变化猜测身份。
-                    val submission = core.submitUserMessage(
-                        chatIdOverride = chatId,
-                        messageTextOverride = messageText,
-                        attachmentsOverride = frozenAttachments,
-                        preferActiveRoleCard = true
-                    ).await()
+                // BRIDGE-08：即使客户端在受理返回前关闭连接，仍在 NonCancellable 中认领本次提交回执；
+                // 若返回 Accepted 且客户端已断开，立即精确取消该 turnId，不遗留无人接管的后台生成。
+                val submissionDeferred = core.submitUserMessage(
+                    chatIdOverride = chatId,
+                    messageTextOverride = messageText,
+                    attachmentsOverride = frozenAttachments,
+                    preferActiveRoleCard = true
+                )
+                val submission = withContext(NonCancellable) { submissionDeferred.await() }
 
-                    val receipt = when (submission) {
-                        is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted -> submission.receipt
-                        is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Busy -> {
-                            writeSseEvent(
-                                writer,
-                                WebChatStreamEvent(
-                                    event = STREAM_EVENT_ERROR,
-                                    chatId = chatId,
-                                    error = "Conversation is busy processing another turn"
-                                )
-                            )
-                            terminalDelivered.set(true)
+                val receipt = when (submission) {
+                    is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted -> {
+                        turnAccepted.set(true)
+                        boundTurnId.set(submission.receipt.turnId)
+                        if (clientDisconnected.get() || !currentCoroutineContext().isActive) {
+                            core.cancelMessage(chatId, submission.receipt.turnId)
                             return@launch
                         }
-                        is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Rejected -> {
-                            writeSseEvent(
-                                writer,
-                                WebChatStreamEvent(
-                                    event = STREAM_EVENT_ERROR,
-                                    chatId = chatId,
-                                    error = submission.reason
-                                )
-                            )
-                            terminalDelivered.set(true)
-                            return@launch
-                        }
+                        submission.receipt
                     }
-
-                    // 立即将本 SSE 流绑定到专属 receipt.turnId，保证后续取消绝不误杀并发/新回合。
-                    boundTurnId.set(receipt.turnId)
-
-                    val optimisticTimestamp = System.currentTimeMillis()
-                    val optimisticUserMessage = WebChatMessage(
-                        id = "$chatId:user:$optimisticTimestamp",
-                        sender = "user",
-                        contentRaw = messageText,
-                        timestamp = optimisticTimestamp,
-                        displayContent = messageText,
-                        attachments = frozenAttachments.map { attachment ->
-                            WebMessageAttachment(
-                                id = attachment.filePath,
-                                fileName = attachment.fileName,
-                                mimeType = attachment.mimeType,
-                                fileSize = attachment.fileSize,
-                                assetUrl = registerAsset(attachment.filePath, attachment.mimeType)
-                            )
-                        }
-                    )
-
-                    writeSseEvent(
-                        writer,
-                        WebChatStreamEvent(
-                            event = STREAM_EVENT_START,
-                            chatId = chatId
-                        )
-                    )
-                    writeSseEvent(
-                        writer,
-                        WebChatStreamEvent(
-                            event = STREAM_EVENT_USER_MESSAGE,
-                            chatId = chatId,
-                            message = optimisticUserMessage
-                        )
-                    )
-
-                    val responseStream: SharedStream<String>? =
-                        withTimeoutOrNull(STREAM_READY_TIMEOUT_MS) {
-                            receipt.streamDeferred.await()
-                        }
-
-                    if (responseStream == null) {
-                        val earlyTerminal = if (receipt.terminalStateDeferred.isCompleted) {
-                            receipt.terminalStateDeferred.getCompleted()
-                        } else {
-                            null
-                        }
-                        val errorText = (earlyTerminal as? InputProcessingState.Error)?.message
-                            ?: "Timed out while waiting for response stream"
+                    is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Busy -> {
+                        durableBatch.cleanupUnacceptedFiles()
                         writeSseEvent(
                             writer,
                             WebChatStreamEvent(
                                 event = STREAM_EVENT_ERROR,
                                 chatId = chatId,
-                                error = errorText
+                                error = "Conversation is busy processing another turn"
                             )
                         )
                         terminalDelivered.set(true)
                         return@launch
                     }
-
-                    val streamToCollect = ExternalChatResponseSanitizer.sanitizeStream(
-                        responseStream,
-                        request.returnToolStatus
-                    )
-                    val assistantContent = StringBuilder()
-                    val streamingAssistantTimestamp = System.currentTimeMillis() + 1
-                    var lastStructuredSnapshotAtMs = 0L
-                    var hasStructuredMarkup = false
-                    streamToCollect.collect { chunk ->
-                        if (chunk.isEmpty()) {
-                            return@collect
-                        }
-                        assistantContent.append(chunk)
-                        if (!hasStructuredMarkup && (chunk.contains('<') || chunk.contains("[tool"))) {
-                            hasStructuredMarkup = true
-                        }
-                        // 默认只发送 O(1) 增量 delta，消除长回复每块全量序列化与解析的 O(N^2) 开销；
-                        // 仅当包含结构化标签且未超限长时按节流节奏（>=350ms）附带结构化投影，终态仍发完整权威快照。
-                        val now = System.currentTimeMillis()
-                        val shouldAttachStructuredSnapshot = hasStructuredMarkup &&
-                            assistantContent.length <= MAX_STREAMING_STRUCTURED_PARSE_CHARS &&
-                            (now - lastStructuredSnapshotAtMs >= STREAMING_STRUCTURED_SNAPSHOT_INTERVAL_MS)
-                        val partialSnapshot = if (shouldAttachStructuredSnapshot) {
-                            lastStructuredSnapshotAtMs = now
-                            buildStreamingAssistantMessage(
-                                chatId = chatId,
-                                timestamp = streamingAssistantTimestamp,
-                                content = assistantContent.toString(),
-                                structuredRenderPreferences = structuredRenderPreferences
-                            )
-                        } else {
-                            null
-                        }
-                        writeSseEvent(
-                            writer,
-                            WebChatStreamEvent(
-                                event = STREAM_EVENT_ASSISTANT_DELTA,
-                                chatId = chatId,
-                                delta = chunk,
-                                message = partialSnapshot
-                            )
-                        )
-                    }
-
-                    // R3-08: 终态和最终消息严格从本次专属 receipt 读取，绝不回退全局状态或查“最新 AI 消息”。
-                    val finalState = withTimeoutOrNull(30_000L) {
-                        receipt.terminalStateDeferred.await()
-                    }
-                    when (finalState) {
-                        null -> {
-                            writeSseEvent(
-                                writer,
-                                WebChatStreamEvent(
-                                    event = STREAM_EVENT_ERROR,
-                                    chatId = chatId,
-                                    error = "Timed out confirming terminal state for turn ${receipt.turnId}"
-                                )
-                            )
-                            terminalDelivered.set(true)
-                        }
-
-                        is InputProcessingState.Error -> {
-                            writeSseEvent(
-                                writer,
-                                WebChatStreamEvent(
-                                    event = STREAM_EVENT_ERROR,
-                                    chatId = chatId,
-                                    error = finalState.message
-                                )
-                            )
-                            terminalDelivered.set(true)
-                        }
-
-                        else -> {
-                            val ownedAssistantMessage = withTimeoutOrNull(5_000L) {
-                                receipt.finalAssistantMessageDeferred.await()
-                            }
-                            val finalMessage = projectReceiptAssistantMessage(
-                                chatId = chatId,
-                                ownedMessage = ownedAssistantMessage,
-                                fallbackStreamedContent = assistantContent.toString(),
-                                fallbackTimestamp = streamingAssistantTimestamp,
-                                returnToolStatus = request.returnToolStatus,
-                                structuredRenderPreferences = structuredRenderPreferences
-                            )
-                            writeSseEvent(
-                                writer,
-                                WebChatStreamEvent(
-                                    event = STREAM_EVENT_ASSISTANT_DONE,
-                                    chatId = chatId,
-                                    message = finalMessage
-                                )
-                            )
-                            terminalDelivered.set(true)
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    val turn = boundTurnId.get()
-                    if (!terminalDelivered.get() && turn > 0L) {
-                        core.cancelMessage(activeChatId.get(), turn)
-                    }
-                    throw e
-                } catch (e: IOException) {
-                    AppLogger.i(TAG, "Web SSE client disconnected for chatId=$chatId")
-                    val turn = boundTurnId.get()
-                    if (!terminalDelivered.get() && turn > 0L) {
-                        core.cancelMessage(activeChatId.get(), turn)
-                    }
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "Web SSE stream failed for chatId=$chatId", e)
-                    runCatching {
+                    is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Rejected -> {
+                        durableBatch.cleanupUnacceptedFiles()
                         writeSseEvent(
                             writer,
                             WebChatStreamEvent(
                                 event = STREAM_EVENT_ERROR,
                                 chatId = chatId,
-                                error = e.message ?: "Unknown error"
+                                error = submission.reason
+                            )
+                        )
+                        terminalDelivered.set(true)
+                        return@launch
+                    }
+                }
+
+                val optimisticTimestamp = System.currentTimeMillis()
+                val optimisticUserMessage = WebChatMessage(
+                    id = "$chatId:user:$optimisticTimestamp",
+                    sender = "user",
+                    contentRaw = messageText,
+                    timestamp = optimisticTimestamp,
+                    displayContent = messageText,
+                    attachments = frozenAttachments.map { attachment ->
+                        WebMessageAttachment(
+                            id = attachment.filePath,
+                            fileName = attachment.fileName,
+                            mimeType = attachment.mimeType,
+                            fileSize = attachment.fileSize,
+                            assetUrl = registerAsset(attachment.filePath, attachment.mimeType)
+                        )
+                    }
+                )
+
+                writeSseEvent(
+                    writer,
+                    WebChatStreamEvent(
+                        event = STREAM_EVENT_START,
+                        chatId = chatId
+                    )
+                )
+                writeSseEvent(
+                    writer,
+                    WebChatStreamEvent(
+                        event = STREAM_EVENT_USER_MESSAGE,
+                        chatId = chatId,
+                        message = optimisticUserMessage
+                    )
+                )
+
+                val responseStream: SharedStream<String>? =
+                    withTimeoutOrNull(STREAM_READY_TIMEOUT_MS) {
+                        receipt.streamDeferred.await()
+                    }
+
+                if (responseStream == null) {
+                    val earlyTerminal = if (receipt.terminalStateDeferred.isCompleted) {
+                        receipt.terminalStateDeferred.getCompleted()
+                    } else {
+                        null
+                    }
+                    // BRIDGE-09：等待响应流超时且回合未自然终结时，精确取消该回合避免客户端报失败而后台继续生成。
+                    if (earlyTerminal == null) {
+                        core.cancelMessage(chatId, receipt.turnId)
+                    }
+                    val errorText = when (earlyTerminal) {
+                        is InputProcessingState.Error -> earlyTerminal.message
+                        is InputProcessingState.Idle -> "Generation was cancelled before response stream started"
+                        else -> "Timed out while waiting for response stream (turn ${receipt.turnId} cancelled)"
+                    }
+                    writeSseEvent(
+                        writer,
+                        WebChatStreamEvent(
+                            event = STREAM_EVENT_ERROR,
+                            chatId = chatId,
+                            error = errorText
+                        )
+                    )
+                    terminalDelivered.set(true)
+                    return@launch
+                }
+
+                val streamToCollect = ExternalChatResponseSanitizer.sanitizeStream(
+                    responseStream,
+                    request.returnToolStatus
+                )
+                val assistantContent = StringBuilder()
+                val streamingAssistantTimestamp = System.currentTimeMillis() + 1
+                var lastStructuredSnapshotAtMs = 0L
+                var hasStructuredMarkup = false
+                streamToCollect.collect { chunk ->
+                    if (chunk.isEmpty()) {
+                        return@collect
+                    }
+                    assistantContent.append(chunk)
+                    if (!hasStructuredMarkup && (chunk.contains('<') || chunk.contains("[tool"))) {
+                        hasStructuredMarkup = true
+                    }
+                    // 默认只发送 O(1) 增量 delta，消除长回复每块全量序列化与解析的 O(N^2) 开销；
+                    // 仅当包含结构化标签且未超限长时按节流节奏（>=350ms）附带结构化投影，终态仍发完整权威快照。
+                    val now = System.currentTimeMillis()
+                    val shouldAttachStructuredSnapshot = hasStructuredMarkup &&
+                        assistantContent.length <= MAX_STREAMING_STRUCTURED_PARSE_CHARS &&
+                        (now - lastStructuredSnapshotAtMs >= STREAMING_STRUCTURED_SNAPSHOT_INTERVAL_MS)
+                    val partialSnapshot = if (shouldAttachStructuredSnapshot) {
+                        lastStructuredSnapshotAtMs = now
+                        buildStreamingAssistantMessage(
+                            chatId = chatId,
+                            timestamp = streamingAssistantTimestamp,
+                            content = assistantContent.toString(),
+                            structuredRenderPreferences = structuredRenderPreferences
+                        )
+                    } else {
+                        null
+                    }
+                    writeSseEvent(
+                        writer,
+                        WebChatStreamEvent(
+                            event = STREAM_EVENT_ASSISTANT_DELTA,
+                            chatId = chatId,
+                            delta = chunk,
+                            message = partialSnapshot
+                        )
+                    )
+                }
+
+                // R3-08 / BRIDGE-09: 终态严格从本次专属 receipt 读取，绝不把取消产生的 Idle 伪装成 assistant_done。
+                val finalState = withTimeoutOrNull(30_000L) {
+                    receipt.terminalStateDeferred.await()
+                }
+                when (finalState) {
+                    null -> {
+                        writeSseEvent(
+                            writer,
+                            WebChatStreamEvent(
+                                event = STREAM_EVENT_ERROR,
+                                chatId = chatId,
+                                error = "Timed out confirming terminal state for turn ${receipt.turnId}; refresh chat history before retrying"
                             )
                         )
                         terminalDelivered.set(true)
                     }
-                    val turn = boundTurnId.get()
-                    if (turn > 0L) {
-                        core.cancelMessage(activeChatId.get(), turn)
+
+                    is InputProcessingState.Error -> {
+                        writeSseEvent(
+                            writer,
+                            WebChatStreamEvent(
+                                event = STREAM_EVENT_ERROR,
+                                chatId = chatId,
+                                error = finalState.message
+                            )
+                        )
+                        terminalDelivered.set(true)
                     }
+
+                    is InputProcessingState.Idle -> {
+                        writeSseEvent(
+                            writer,
+                            WebChatStreamEvent(
+                                event = STREAM_EVENT_ERROR,
+                                chatId = chatId,
+                                error = "Generation was cancelled"
+                            )
+                        )
+                        terminalDelivered.set(true)
+                    }
+
+                    else -> {
+                        val ownedAssistantMessage = withTimeoutOrNull(5_000L) {
+                            receipt.finalAssistantMessageDeferred.await()
+                        }
+                        val finalMessage = projectReceiptAssistantMessage(
+                            chatId = chatId,
+                            ownedMessage = ownedAssistantMessage,
+                            fallbackStreamedContent = assistantContent.toString(),
+                            fallbackTimestamp = streamingAssistantTimestamp,
+                            returnToolStatus = request.returnToolStatus,
+                            structuredRenderPreferences = structuredRenderPreferences
+                        )
+                        writeSseEvent(
+                            writer,
+                            WebChatStreamEvent(
+                                event = STREAM_EVENT_ASSISTANT_DONE,
+                                chatId = chatId,
+                                message = finalMessage
+                            )
+                        )
+                        terminalDelivered.set(true)
+                    }
+                }
+            } catch (e: CancellationException) {
+                clientDisconnected.set(true)
+                val turn = boundTurnId.get()
+                if (!terminalDelivered.get() && turn > 0L) {
+                    core.cancelMessage(activeChatId.get(), turn)
+                }
+                throw e
+            } catch (e: IOException) {
+                clientDisconnected.set(true)
+                AppLogger.i(TAG, "Web SSE client disconnected for chatId=$chatId")
+                val turn = boundTurnId.get()
+                if (!terminalDelivered.get() && turn > 0L) {
+                    core.cancelMessage(activeChatId.get(), turn)
+                }
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Web SSE stream failed for chatId=$chatId", e)
+                if (!turnAccepted.get()) {
+                    durableBatch.cleanupUnacceptedFiles()
+                }
+                runCatching {
+                    writeSseEvent(
+                        writer,
+                        WebChatStreamEvent(
+                            event = STREAM_EVENT_ERROR,
+                            chatId = chatId,
+                            error = e.message ?: "Unknown error"
+                        )
+                    )
+                    terminalDelivered.set(true)
+                }
+                val turn = boundTurnId.get()
+                if (turn > 0L) {
+                    core.cancelMessage(activeChatId.get(), turn)
+                }
             } finally {
+                if (!turnAccepted.get()) {
+                    durableBatch.cleanupUnacceptedFiles()
+                }
                 uploadQuotaStore.releaseLease(uploadLease)
                 closeSseWriter(writer, "chatId=$chatId")
             }
@@ -1456,6 +1573,7 @@ class WebChatHttpBridge(
 
         val responseInput = object : FilterInputStream(pipeInput) {
             override fun close() {
+                clientDisconnected.set(true)
                 try {
                     super.close()
                 } finally {
@@ -1502,13 +1620,24 @@ class WebChatHttpBridge(
                 NanoHTTPD.Response.Status.NOT_FOUND,
                 WebErrorResponse("Asset not found")
             )
-        // 令牌轮换或重置后，旧代际签发的附件能力 URL 必须立即失效。
+        // BRIDGE-11：读取时即时校验令牌代际与 TTL，失效时 O(1) 条件删除反向索引。
         if (entry.tokenGeneration != currentGeneration) {
-            assetsById.remove(assetId)
-            assetIdBySource.entries.removeIf { it.value == assetId }
+            assetsById.remove(assetId, entry)
+            assetIdBySource.remove(entry.sourceKey, assetId)
             return jsonResponse(
                 NanoHTTPD.Response.Status.UNAUTHORIZED,
                 WebErrorResponse("Asset access revoked")
+            ).apply {
+                addHeader("Cache-Control", "no-store")
+            }
+        }
+        val now = System.currentTimeMillis()
+        if (now - entry.createdAt > ASSET_TTL_MS) {
+            assetsById.remove(assetId, entry)
+            assetIdBySource.remove(entry.sourceKey, assetId)
+            return jsonResponse(
+                NanoHTTPD.Response.Status.NOT_FOUND,
+                WebErrorResponse("Asset link expired")
             ).apply {
                 addHeader("Cache-Control", "no-store")
             }
@@ -2605,26 +2734,26 @@ class WebChatHttpBridge(
         return chatHistoryManager.chatHistoriesFlow.first().firstOrNull { it.id == chatId && !it.isSubagent }
     }
 
+    /**
+     * BRIDGE-01 / BRIDGE-03：直接复用 `core.switchChatAwait` 与单调请求序列，
+     * 取消/新请求覆盖时不留下旧切换，且仅在本次请求仍最新、会话已切达并显式允许时才同步角色卡。
+     */
     private suspend fun switchAppChatContext(
         chatId: String,
         syncActivePromptFromBinding: Boolean = true
     ): Boolean {
         val chatMeta = currentChatMeta(chatId) ?: return false
-        val chatChanged = core.currentChatId.value != chatId
-        if (chatChanged) {
-            core.switchChat(chatId)
-        }
-        val switched = if (chatChanged) {
-            withTimeoutOrNull(CHAT_SWITCH_TIMEOUT_MS) {
-                while (core.currentChatId.value != chatId) {
-                    delay(40)
-                }
-                true
-            } ?: false
+        val requestSeq = switchRequestSeq.incrementAndGet()
+        val switched = if (core.currentChatId.value != chatId) {
+            core.switchChatAwait(
+                chatId = chatId,
+                syncToGlobal = true,
+                stillRequested = { switchRequestSeq.get() == requestSeq },
+            )
         } else {
             true
         }
-        if (!switched) {
+        if (!switched || switchRequestSeq.get() != requestSeq || core.currentChatId.value != chatId) {
             return false
         }
         if (syncActivePromptFromBinding) {
@@ -2685,6 +2814,7 @@ class WebChatHttpBridge(
         assetIdBySource[cacheKey] = assetId
         assetsById[assetId] = RegisteredAsset(
             source = normalizedSource,
+            sourceKey = cacheKey,
             mimeTypeHint = mimeTypeHint,
             tokenGeneration = currentGeneration,
             createdAt = System.currentTimeMillis()
@@ -2852,19 +2982,27 @@ class WebChatHttpBridge(
         }
     }
 
+    /** BRIDGE-11：节流周期清理 + O(1) 反向键条件移除；单次访问时仍同步即时校验代际与 TTL。 */
     private fun cleanupExpiredEntries() {
         val now = System.currentTimeMillis()
+        val lastCleanup = lastAssetCleanupAtMs.get()
+        if (now - lastCleanup < ASSET_CLEANUP_INTERVAL_MS && assetsById.size <= ASSET_CLEANUP_HIGH_WATERMARK) {
+            return
+        }
+        if (!lastAssetCleanupAtMs.compareAndSet(lastCleanup, now)) {
+            return
+        }
         val currentGeneration = preferences.getTokenGeneration()
-
-        val expiredAssets = assetsById.entries.filter {
-            now - it.value.createdAt > ASSET_TTL_MS || it.value.tokenGeneration != currentGeneration
+        val iterator = assetsById.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val value = entry.value
+            if (now - value.createdAt > ASSET_TTL_MS || value.tokenGeneration != currentGeneration) {
+                if (assetsById.remove(entry.key, value)) {
+                    assetIdBySource.remove(value.sourceKey, entry.key)
+                }
+            }
         }
-        expiredAssets.forEach { entry ->
-            assetsById.remove(entry.key)
-            assetIdBySource.entries.removeIf { it.value == entry.key }
-        }
-
-        // 过期上传清理统一由进程级 WebChatUploadQuotaStore 维护。
         uploadQuotaStore.currentOccupiedCount()
     }
 
@@ -3138,7 +3276,8 @@ class WebChatHttpBridge(
         private const val MAX_ACTIVE_UPLOADS = 64
         private const val MAX_TOTAL_UPLOAD_BYTES = 128L * 1024L * 1024L
         private const val ASSET_TTL_MS = 6L * 60L * 60L * 1000L
-        private const val UPLOAD_TTL_MS = 2L * 60L * 60L * 1000L
+        private const val ASSET_CLEANUP_INTERVAL_MS = 30_000L
+        private const val ASSET_CLEANUP_HIGH_WATERMARK = 512
         private const val STREAM_EVENT_START = "start"
         private const val STREAM_EVENT_USER_MESSAGE = "user_message"
         private const val STREAM_EVENT_ASSISTANT_DELTA = "assistant_delta"
@@ -3155,6 +3294,7 @@ class WebChatHttpBridge(
 
 private data class RegisteredAsset(
     val source: String,
+    val sourceKey: String,
     val mimeTypeHint: String? = null,
     val tokenGeneration: Long,
     @Volatile

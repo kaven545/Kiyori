@@ -7,13 +7,16 @@ import { SimpleLinearProgressIndicator } from '../../../SimpleLinearProgressIndi
 import {
   FullscreenIcon,
   PlusIcon,
+  QueueAddIcon,
   SendIcon,
   StopIcon
 } from '../../../../util/chatIcons';
+import { isSubmitEnterKeyEvent } from '../../../../viewmodel/UiStateDelegate';
 import { PendingMessageQueuePanel } from '../common/PendingMessageQueuePanel';
 import type {
   InputProcessingStage,
   PendingQueueMessageItem,
+  WebDraftUploadItem,
   WebThemeSnapshot,
   WebUploadedAttachment
 } from '../../../../util/chatTypes';
@@ -33,7 +36,9 @@ export function ClassicChatInputSection({
   onCancelMessage,
   onUploadFiles,
   pendingUploads,
+  draftUploads,
   onRemovePendingUpload,
+  onRetryPendingUpload,
   isLoading,
   inputProcessingStage,
   showInputProcessingStatus,
@@ -53,7 +58,9 @@ export function ClassicChatInputSection({
   onCancelMessage: () => void;
   onUploadFiles: (files: FileList | File[]) => Promise<void>;
   pendingUploads: WebUploadedAttachment[];
+  draftUploads: WebDraftUploadItem[];
   onRemovePendingUpload: (attachmentId: string) => void;
+  onRetryPendingUpload: (localId: string) => Promise<void>;
   isLoading: boolean;
   inputProcessingStage: InputProcessingStage;
   showInputProcessingStatus: boolean;
@@ -63,18 +70,24 @@ export function ClassicChatInputSection({
   isPendingQueueExpanded: boolean;
   onPendingQueueExpandedChange: (value: boolean) => void;
   onDeletePendingQueueMessage: (id: number) => void;
-  onEditPendingQueueMessage: (id: number) => void;
+  onEditPendingQueueMessage: (id: number, nextText: string) => void;
   onSendPendingQueueMessage: (id: number) => Promise<void>;
   theme: WebThemeSnapshot | null;
 }) {
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const canSendMessage = messageInput.trim().length > 0 || pendingUploads.length > 0;
-  const showQueueAction = isLoading && messageInput.trim().length > 0;
+  const hasUploadingOrBrokenAttachments = draftUploads.some(
+    (item) => item.status === 'uploading' || item.status === 'failed' || item.status === 'expired'
+  );
+  const canSendMessage =
+    !hasUploadingOrBrokenAttachments &&
+    (messageInput.trim().length > 0 || pendingUploads.length > 0);
+  const showQueueAction =
+    isLoading &&
+    !hasUploadingOrBrokenAttachments &&
+    (messageInput.trim().length > 0 || pendingUploads.length > 0);
   const showCancelAction = isLoading && !showQueueAction;
   const showProcessingStatus = showInputProcessingStatus && inputProcessingStage !== 'idle';
-  const processingProgress =
-    inputProcessingStage === 'streaming' ? 0.76 : inputProcessingStage === 'uploading' ? 0.52 : 0.38;
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -99,10 +112,22 @@ export function ClassicChatInputSection({
     }
   }
 
+  /** WEB-11：Enter 仅负责发送或入队，绝不触发停止生成。 */
+  function submitFromKeyboard() {
+    if (showQueueAction) {
+      onQueueMessage();
+      return;
+    }
+    if (!isLoading && canSendMessage) {
+      void onSendMessage();
+    }
+  }
+
   return (
     <div className="classic-chat-input-section">
       <PendingMessageQueuePanel
         expanded={isPendingQueueExpanded}
+        isStreaming={isLoading}
         onDeleteMessage={onDeletePendingQueueMessage}
         onEditMessage={onEditPendingQueueMessage}
         onExpandedChange={onPendingQueueExpandedChange}
@@ -114,21 +139,60 @@ export function ClassicChatInputSection({
 
       {showProcessingStatus ? (
         <div className="input-processing-status is-classic">
-          <SimpleLinearProgressIndicator progress={processingProgress} />
+          <SimpleLinearProgressIndicator progress={null} />
           <div className="input-processing-status-message">{processingLabel(inputProcessingStage)}</div>
         </div>
       ) : null}
 
-      {pendingUploads.length ? (
+      {draftUploads.length ? (
         <div className="composer-attachment-strip is-classic">
-          {pendingUploads.map((upload) => (
-            <AttachmentChip
-              attachment={uploadedAttachmentToMessageAttachment(upload)}
-              key={upload.attachment_id}
-              onRemove={onRemovePendingUpload}
-              removable
-            />
-          ))}
+          {draftUploads.map((item) =>
+            item.status === 'ready' && item.attachmentId ? (
+              <AttachmentChip
+                attachment={uploadedAttachmentToMessageAttachment({
+                  attachment_id: item.attachmentId,
+                  file_name: item.fileName,
+                  mime_type: item.mimeType,
+                  file_size: item.fileSize,
+                  expires_at: item.expiresAt ?? null
+                })}
+                key={item.localId}
+                onRemove={() => onRemovePendingUpload(item.localId)}
+                removable
+              />
+            ) : (
+              <div className={`composer-upload-status-chip is-${item.status}`} key={item.localId}>
+                <span>
+                  {item.fileName}（
+                  {item.status === 'uploading'
+                    ? '上传中…'
+                    : item.status === 'expired'
+                      ? '已过期'
+                      : '上传失败'}
+                  ）
+                </span>
+                {item.status !== 'uploading' && item.sourceFile ? (
+                  <button
+                    className="composer-upload-chip-action"
+                    onClick={() => {
+                      void onRetryPendingUpload(item.localId);
+                    }}
+                    type="button"
+                  >
+                    重试
+                  </button>
+                ) : null}
+                <button
+                  aria-label={`移除附件 ${item.fileName}`}
+                  className="composer-upload-chip-action"
+                  onClick={() => onRemovePendingUpload(item.localId)}
+                  type="button"
+                >
+                  移除
+                </button>
+              </div>
+            )
+          )}
         </div>
       ) : null}
 
@@ -137,9 +201,9 @@ export function ClassicChatInputSection({
           <textarea
             onChange={(event) => onMessageInputChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (isSubmitEnterKeyEvent(event)) {
                 event.preventDefault();
-                submitCurrentAction();
+                submitFromKeyboard();
               }
             }}
             placeholder="发消息给当前会话..."
@@ -147,12 +211,19 @@ export function ClassicChatInputSection({
             rows={1}
             value={messageInput}
           />
-          <button className="classic-input-fullscreen" onClick={() => setFullscreenOpen(true)} type="button">
+          <button
+            aria-label="全屏编辑输入"
+            className="classic-input-fullscreen"
+            onClick={() => setFullscreenOpen(true)}
+            title="全屏编辑"
+            type="button"
+          >
             <FullscreenIcon size={16} />
           </button>
         </label>
 
         <button
+          aria-label="添加附件"
           className={`classic-input-circle ${attachmentPanelOpen ? 'is-active' : ''}`}
           onClick={() => {
             onAttachmentPanelChange(!attachmentPanelOpen);
@@ -163,7 +234,26 @@ export function ClassicChatInputSection({
           <PlusIcon size={18} />
         </button>
 
+        {showQueueAction ? (
+          <button
+            aria-label="停止当前回答"
+            className="composer-secondary-stop-button"
+            onClick={onCancelMessage}
+            title="停止当前回答"
+            type="button"
+          >
+            <StopIcon size={16} />
+          </button>
+        ) : null}
+
         <button
+          aria-label={
+            showCancelAction
+              ? '停止当前回答'
+              : showQueueAction
+                ? '加入待发送队列'
+                : '发送消息'
+          }
           className={[
             'classic-input-circle',
             'primary',
@@ -172,10 +262,26 @@ export function ClassicChatInputSection({
           ]
             .filter(Boolean)
             .join(' ')}
+          disabled={!showCancelAction && !showQueueAction && !canSendMessage}
           onClick={submitCurrentAction}
+          title={
+            showCancelAction
+              ? '停止当前回答'
+              : showQueueAction
+                ? '加入待发送队列'
+                : hasUploadingOrBrokenAttachments
+                  ? '请先等待附件上传完成或移除失败附件'
+                  : '发送消息'
+          }
           type="button"
         >
-          {showCancelAction ? <StopIcon size={18} /> : <SendIcon size={18} />}
+          {showCancelAction ? (
+            <StopIcon size={18} />
+          ) : showQueueAction ? (
+            <QueueAddIcon size={18} />
+          ) : (
+            <SendIcon size={18} />
+          )}
         </button>
       </div>
 

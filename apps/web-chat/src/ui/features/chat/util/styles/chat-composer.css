@@ -157,30 +157,219 @@
 }
 
 .pending-message-queue-item {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 8px;
+  gap: 8px;
+  padding: 8px 10px;
   border-radius: 12px;
   background: var(--chat-queue-item-bg);
 }
 
-.pending-message-queue-item p {
-  margin: 0;
+.pending-message-queue-body {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pending-message-queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.pending-queue-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--chat-text-soft);
+}
+
+.pending-queue-badge.is-failed,
+.pending-queue-badge.is-unconfirmed {
+  background: rgba(217, 72, 72, 0.16);
+  color: #d94848;
+}
+
+.pending-queue-attachment-count,
+.pending-queue-status-note {
+  color: var(--chat-text-soft);
+}
+
+.pending-message-queue-text-toggle {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pending-message-queue-text-toggle.is-expanded {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: visible;
+}
+
+.pending-message-queue-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pending-message-queue-editor textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.pending-message-queue-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pending-queue-text-button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pending-queue-text-button.is-primary {
+  background: var(--chat-primary, #4b7bec);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.pending-message-queue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .pending-message-queue-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
   background: transparent;
   color: var(--chat-text-soft);
+}
+
+.pending-message-queue-actions button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.attachment-selector-note {
+  margin: 8px 4px 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--chat-text-soft);
+}
+
+.simple-linear-progress.is-indeterminate {
+  overflow: hidden;
+  position: relative;
+}
+
+.simple-linear-progress-bar.is-indeterminate {
+  width: 38%;
+  animation: kiyoriIndeterminateSlide 1.3s ease-in-out infinite;
+}
+
+@keyframes kiyoriIndeterminateSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.composer-upload-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.composer-upload-status-chip.is-failed,
+.composer-upload-status-chip.is-expired {
+  background: rgba(217, 72, 72, 0.14);
+  color: #d94848;
+}
+
+.composer-upload-chip-action {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.composer-secondary-stop-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 72, 72, 0.4);
+  background: rgba(217, 72, 72, 0.12);
+  color: #d94848;
+  cursor: pointer;
+}
+
+.chat-send-status-notice {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(217, 119, 6, 0.14);
+  color: inherit;
+}
+
+.chat-send-status-notice.is-rejected {
+  background: rgba(217, 72, 72, 0.14);
+}
+
+.chat-send-status-notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 6px;
 }
 
 .input-processing-status {

@@ -1,4 +1,5 @@
 import type {
+  WebActionResponse,
   WebActivePromptTarget,
   WebBootstrapResponse,
   WebChatReorderItem,
@@ -19,11 +20,13 @@ type JsonRequestBody = object;
 
 export class ApiError extends Error {
   status: number;
+  expiredAttachmentIds: string[];
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, expiredAttachmentIds: string[] = []) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.expiredAttachmentIds = expiredAttachmentIds;
   }
 }
 
@@ -49,18 +52,34 @@ function authHeaders(token: string, extra?: Record<string, string>) {
   };
 }
 
+interface ErrorPayloadShape {
+  error?: string;
+  message?: string;
+  expired_attachment_ids?: string[];
+}
+
 async function parseJsonResponse<T>(response: Response): Promise<T> {
   const contentType = response.headers.get('content-type') ?? '';
   const text = await response.text();
   const payload = contentType.includes('application/json') && text
-    ? (JSON.parse(text) as T & { error?: string })
-    : ({} as T & { error?: string });
+    ? (JSON.parse(text) as T & ErrorPayloadShape)
+    : ({} as T & ErrorPayloadShape);
 
   if (!response.ok) {
-    const message = typeof payload === 'object' && payload && 'error' in payload && payload.error
-      ? String(payload.error)
-      : `HTTP ${response.status}`;
-    throw new ApiError(message, response.status);
+    const rawError = typeof payload === 'object' && payload !== null
+      ? (typeof payload.error === 'string' && payload.error.length > 0
+          ? payload.error
+          : typeof payload.message === 'string' && payload.message.length > 0
+            ? payload.message
+            : null)
+      : null;
+    const expiredIds =
+      typeof payload === 'object' &&
+      payload !== null &&
+      Array.isArray(payload.expired_attachment_ids)
+        ? payload.expired_attachment_ids.filter((item): item is string => typeof item === 'string')
+        : [];
+    throw new ApiError(rawError ?? `HTTP ${response.status}`, response.status, expiredIds);
   }
 
   return payload as T;
@@ -163,9 +182,16 @@ export async function createChat(
     character_card_name?: string | null;
     character_group_id?: string | null;
     set_current?: boolean;
-  }
+    sync_active_prompt?: boolean;
+  },
+  signal?: AbortSignal
 ): Promise<WebChatSummary> {
-  return requestJson<WebChatSummary>('/api/web/chats', token, { method: 'POST' }, payload ?? {});
+  return requestJson<WebChatSummary>(
+    '/api/web/chats',
+    token,
+    { method: 'POST', signal },
+    payload ?? {}
+  );
 }
 
 export async function renameChat(
@@ -206,10 +232,19 @@ export async function deleteChat(token: string, chatId: string): Promise<void> {
   });
 }
 
-export async function selectChat(token: string, chatId: string): Promise<void> {
-  await requestJson(`/api/web/chats/${encodeURIComponent(chatId)}/select`, token, {
-    method: 'POST'
-  });
+export async function selectChat(
+  token: string,
+  chatId: string,
+  options?: { syncActivePrompt?: boolean }
+): Promise<void> {
+  await requestJson(
+    `/api/web/chats/${encodeURIComponent(chatId)}/select`,
+    token,
+    { method: 'POST' },
+    options?.syncActivePrompt !== undefined
+      ? { sync_active_prompt: options.syncActivePrompt }
+      : undefined
+  );
 }
 
 export async function getMessages(
@@ -353,12 +388,28 @@ export async function updateInputSettings(
   );
 }
 
-export async function runManualMemoryUpdate(token: string): Promise<void> {
-  await requestJson('/api/web/actions/manual-memory-update', token, { method: 'POST' });
+export async function runManualMemoryUpdate(
+  token: string,
+  chatId?: string | null
+): Promise<WebActionResponse> {
+  return requestJson<WebActionResponse>(
+    '/api/web/actions/manual-memory-update',
+    token,
+    { method: 'POST' },
+    chatId ? { chat_id: chatId } : undefined
+  );
 }
 
-export async function runManualConversationSummary(token: string): Promise<void> {
-  await requestJson('/api/web/actions/manual-conversation-summary', token, { method: 'POST' });
+export async function runManualConversationSummary(
+  token: string,
+  chatId?: string | null
+): Promise<WebActionResponse> {
+  return requestJson<WebActionResponse>(
+    '/api/web/actions/manual-conversation-summary',
+    token,
+    { method: 'POST' },
+    chatId ? { chat_id: chatId } : undefined
+  );
 }
 
 export async function getTheme(
@@ -415,7 +466,10 @@ export async function streamMessage(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  let pendingFrame = '';
+  // WEB-10：增量扫描分块并仅在分隔符闭合帧时合并分片，回看最多 3 字符尾缀以匹配跨块 \r\n\r\n，消除 O(N^2) 全前缀重扫。
+  let pendingChunks: string[] = [];
+  let pendingTotalChars = 0;
+  let carryTail = '';
   let receivedTerminal = false;
   let streamEndedNaturally = false;
 
@@ -443,54 +497,91 @@ export async function streamMessage(
     return null;
   };
 
+  const dispatchRawFrame = (rawBlock: string) => {
+    if (rawBlock.length > MAX_SSE_SINGLE_EVENT_CHARS) {
+      throw new StreamInterruptedError('单个 SSE 事件超出最大缓冲上限，连接已中止');
+    }
+    const trimmed = rawBlock.trim();
+    if (!trimmed) {
+      return;
+    }
+    const event = parseSseBlock(trimmed);
+    if (!event) {
+      return;
+    }
+    if (event.event === 'assistant_done' || event.event === 'error') {
+      receivedTerminal = true;
+    }
+    callbacks.onEvent(event);
+  };
+
   const ingestText = (chunkText: string) => {
     if (!chunkText || receivedTerminal) {
       return;
     }
-    let cursor = 0;
-    while (cursor < chunkText.length && !receivedTerminal) {
-      // 将当前未闭合帧与新数据拼接，逐帧消费后再继续，确保协议行为与网络分块边界完全无关。
-      const sliceBudget = MAX_SSE_SINGLE_EVENT_CHARS - pendingFrame.length + 4;
-      const takeEnd = Math.min(chunkText.length, cursor + Math.max(sliceBudget, 64 * 1024));
-      const piece = chunkText.slice(cursor, takeEnd);
-      cursor = takeEnd;
+    const windowText = carryTail + chunkText;
+    const carryLen = carryTail.length;
+    let scanPos = 0;
 
-      const combined = pendingFrame + piece;
-      let scanPos = 0;
-      while (!receivedTerminal) {
-        const delim = findNextDelimiter(combined, scanPos);
-        if (!delim) {
-          break;
-        }
-        const rawBlock = combined.slice(scanPos, delim.index);
-        scanPos = delim.index + delim.length;
-        if (rawBlock.length > MAX_SSE_SINGLE_EVENT_CHARS) {
-          throw new StreamInterruptedError('单个 SSE 事件超出最大缓冲上限，连接已中止');
-        }
-        const trimmed = rawBlock.trim();
-        if (!trimmed) {
-          continue;
-        }
-        const event = parseSseBlock(trimmed);
-        if (!event) {
-          continue;
-        }
-        if (event.event === 'assistant_done' || event.event === 'error') {
-          receivedTerminal = true;
-        }
-        callbacks.onEvent(event);
+    while (!receivedTerminal) {
+      const delim = findNextDelimiter(windowText, scanPos);
+      if (!delim) {
+        break;
       }
 
-      if (receivedTerminal) {
-        pendingFrame = '';
-        return;
+      const prefixBeforeDelim = windowText.slice(scanPos, delim.index);
+      let rawBlock: string;
+      if (scanPos === 0 && pendingChunks.length > 0) {
+        // 先前分片已经包含 carryTail，剥离末尾 carryLen 个重复字符后再拼接本段前缀。
+        const lastIdx = pendingChunks.length - 1;
+        const lastChunk = pendingChunks[lastIdx] ?? '';
+        let toStrip = carryLen;
+        while (toStrip > 0 && pendingChunks.length > 0) {
+          const tailIdx = pendingChunks.length - 1;
+          const tailStr = pendingChunks[tailIdx] ?? '';
+          if (tailStr.length <= toStrip) {
+            pendingChunks.pop();
+            toStrip -= tailStr.length;
+          } else {
+            pendingChunks[tailIdx] = tailStr.slice(0, tailStr.length - toStrip);
+            toStrip = 0;
+          }
+        }
+        if (lastChunk.length >= 0) {
+          pendingChunks.push(prefixBeforeDelim);
+        }
+        rawBlock = pendingChunks.join('');
+        pendingChunks = [];
+        pendingTotalChars = 0;
+      } else {
+        rawBlock = prefixBeforeDelim;
       }
 
-      pendingFrame = combined.slice(scanPos);
-      if (pendingFrame.length > MAX_SSE_SINGLE_EVENT_CHARS) {
-        throw new StreamInterruptedError('SSE 未闭合事件缓冲超出上限，连接已中止');
-      }
+      scanPos = delim.index + delim.length;
+      dispatchRawFrame(rawBlock);
     }
+
+    if (receivedTerminal) {
+      pendingChunks = [];
+      pendingTotalChars = 0;
+      carryTail = '';
+      return;
+    }
+
+    if (scanPos === 0) {
+      pendingChunks.push(chunkText);
+      pendingTotalChars += chunkText.length;
+    } else {
+      const remainder = windowText.slice(scanPos);
+      pendingChunks = remainder.length > 0 ? [remainder] : [];
+      pendingTotalChars = remainder.length;
+    }
+
+    if (pendingTotalChars > MAX_SSE_SINGLE_EVENT_CHARS) {
+      throw new StreamInterruptedError('SSE 未闭合事件缓冲超出上限，连接已中止');
+    }
+
+    carryTail = windowText.length >= 3 ? windowText.slice(windowText.length - 3) : windowText;
   };
 
   try {

@@ -36,6 +36,19 @@ export function HistoryIcon(props: IconProps) {
   );
 }
 
+/** WEB-12：与 SendIcon 明确区分的“加入队列”图标。 */
+export function QueueAddIcon(props: IconProps) {
+  return (
+    <IconBase data-icon-role="queue-add" {...props}>
+      <path d="M4 6h10" />
+      <path d="M4 12h8" />
+      <path d="M4 18h6" />
+      <path d="M17 11v8" />
+      <path d="M13 15h8" />
+    </IconBase>
+  );
+}
+
 export function LinkIcon(props: IconProps) {
   return (
     <IconBase data-icon-role="link" {...props}>

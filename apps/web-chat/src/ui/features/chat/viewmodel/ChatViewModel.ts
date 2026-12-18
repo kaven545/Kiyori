@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ApiError,
+  StreamInterruptedError,
   bootstrap,
   createChat,
   deleteChat,
@@ -47,10 +49,12 @@ import type {
   WebChatReorderItem,
   WebCharacterSelectorResponse,
   WebChatSummary,
+  WebDraftUploadItem,
   WebInputSettingsState,
   WebMemorySelectorState,
   WebModelSelectorState,
   WebSelectModelResponse,
+  WebSendStatusNotice,
   WebThemeSnapshot,
   WebUploadedAttachment
 } from '../util/chatTypes';
@@ -320,15 +324,27 @@ function makeUploadsFileNamesUnique(
   });
 }
 
+/**
+ * WEB-08：仅当最新页与当前已显示窗口存在真实交集时才拼接保留更早消息；
+ * 若两段历史不相邻，直接采用权威的最新连续窗口，避免把中间几十条静默跳过且两头翻页都补不齐。
+ */
 function mergeLatestConversationPage(
   existingMessages: WebChatMessage[],
   latestMessages: WebChatMessage[]
-) {
+): WebChatMessage[] {
   if (!latestMessages.length) {
     return existingMessages;
   }
+  if (!existingMessages.length) {
+    return latestMessages;
+  }
 
   const latestIds = new Set(latestMessages.map((message) => message.id));
+  const hasOverlap = existingMessages.some((message) => latestIds.has(message.id));
+  if (!hasOverlap) {
+    return latestMessages;
+  }
+
   const oldestLatestTimestamp = latestMessages[0]?.timestamp ?? Number.NEGATIVE_INFINITY;
   const preservedOlderMessages = existingMessages.filter(
     (message) => !latestIds.has(message.id) && message.timestamp < oldestLatestTimestamp
@@ -387,6 +403,8 @@ function appendStreamingAssistantDelta(
     found = true;
     const nextRaw = partialMessage?.content_raw ?? message.content_raw + delta;
     let nextBlocks = partialMessage?.content_blocks ?? message.content_blocks;
+    // WEB-09：当结构化块末尾是工具或思考块而非 text 块时，安全追加尾部纯文本块（过滤明显未闭合协议前缀），
+    // 保证工具结束后模型继续输出的正文立即可见；后续权威快照或终态到达时会整体替换，不会产生重复。
     if (!partialMessage && nextBlocks && nextBlocks.length > 0 && delta) {
       const last = nextBlocks[nextBlocks.length - 1];
       if (last && last.kind === 'text') {
@@ -395,6 +413,14 @@ function appendStreamingAssistantDelta(
           {
             ...last,
             content: (last.content ?? '') + delta
+          }
+        ];
+      } else if (!delta.trimStart().startsWith('<')) {
+        nextBlocks = [
+          ...nextBlocks,
+          {
+            kind: 'text',
+            content: delta
           }
         ];
       }
@@ -485,12 +511,17 @@ export interface ChatViewModelState {
   messageInput: string;
   search: string;
   pendingUploads: WebUploadedAttachment[];
+  draftUploads: WebDraftUploadItem[];
   pendingQueueMessages: PendingQueueMessageItem[];
   isPendingQueueExpanded: boolean;
   error: string | null;
+  sendStatusNotice: WebSendStatusNotice | null;
   isConnecting: boolean;
   isBusy: boolean;
   isStreaming: boolean;
+  activeStreamChatId: string | null;
+  isCurrentChatStreaming: boolean;
+  returnAnchorTimestamp: number | null;
   historyOpen: boolean;
   historyLoading: boolean;
   hasMoreHistoryBefore: boolean;
@@ -524,7 +555,10 @@ export interface ChatViewModelActions {
   setMessageInput: (value: string) => void;
   setSearch: (value: string) => void;
   uploadFiles: (files: FileList | File[]) => Promise<void>;
-  removePendingUpload: (attachmentId: string) => void;
+  removePendingUpload: (attachmentOrLocalId: string) => void;
+  retryPendingUpload: (localId: string) => Promise<void>;
+  dismissSendStatusNotice: () => void;
+  returnToPreviousAnchor: () => Promise<void>;
   sendMessage: () => Promise<void>;
   cancelCurrentMessage: () => void;
   setHistoryOpen: (value: boolean) => void;
@@ -542,7 +576,7 @@ export interface ChatViewModelActions {
   queueDraftMessage: () => void;
   setPendingQueueExpanded: (value: boolean) => void;
   deletePendingQueueMessage: (id: number) => void;
-  editPendingQueueMessage: (id: number) => void;
+  editPendingQueueMessage: (id: number, nextText: string) => void;
   sendPendingQueueMessage: (id: number) => Promise<void>;
   setAutoScrollToBottom: (value: boolean) => void;
   setHistoryDisplayMode: (value: HistoryDisplayMode) => void;
@@ -609,13 +643,16 @@ export function useChatViewModel(): ChatViewModel {
   const [messages, setMessages] = useState<WebChatMessage[]>([]);
   const [messageInput, setMessageInput] = useState('');
   const [search, setSearch] = useState('');
-  const [pendingUploads, setPendingUploads] = useState<WebUploadedAttachment[]>([]);
+  const [draftUploads, setDraftUploads] = useState<WebDraftUploadItem[]>([]);
   const [pendingQueueMessages, setPendingQueueMessages] = useState<PendingQueueMessageItem[]>([]);
   const [isPendingQueueExpanded, setPendingQueueExpanded] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sendStatusNotice, setSendStatusNotice] = useState<WebSendStatusNotice | null>(null);
   const [isConnecting, setConnecting] = useState(Boolean(token));
   const [isBusy, setBusy] = useState(false);
   const [isStreaming, setStreaming] = useState(false);
+  const [activeStreamChatId, setActiveStreamChatId] = useState<string | null>(null);
+  const [returnAnchorTimestamp, setReturnAnchorTimestamp] = useState<number | null>(null);
   const [historyOpen, setHistoryOpenState] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -650,33 +687,82 @@ export function useChatViewModel(): ChatViewModel {
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const queueIdRef = useRef(1);
+  const uploadLocalIdRef = useRef(1);
   const skipNextConversationLoadRef = useRef(false);
   const selectedChatIdRef = useRef<string | null>(null);
+  const isStreamingRef = useRef(false);
+  isStreamingRef.current = isStreaming;
+  const activeStreamChatIdRef = useRef<string | null>(null);
+  activeStreamChatIdRef.current = activeStreamChatId;
   const messageInputRef = useRef('');
-  const messageDraftsByChatIdRef = useRef<Record<string, string>>({});
+  const draftUploadsRef = useRef<WebDraftUploadItem[]>([]);
+  draftUploadsRef.current = draftUploads;
+  const pendingQueueRef = useRef<PendingQueueMessageItem[]>([]);
+  pendingQueueRef.current = pendingQueueMessages;
 
-  function saveMessageDraft(chatId: string, value: string) {
-    if (value.length === 0) {
-      delete messageDraftsByChatIdRef.current[chatId];
-      return;
+  // WEB-02：正文、附件上传项与待发送队列统一按会话草稿桶隔离，切换会话原子保存和恢复。
+  type ChatComposerDraft = {
+    text: string;
+    uploads: WebDraftUploadItem[];
+    queue: PendingQueueMessageItem[];
+  };
+  const NEW_CHAT_DRAFT_KEY = '__new_chat__';
+  const draftsByChatKeyRef = useRef<Record<string, ChatComposerDraft>>({});
+
+  function draftKeyFor(chatId: string | null): string {
+    return chatId ?? NEW_CHAT_DRAFT_KEY;
+  }
+
+  function readDraftBucket(chatId: string | null): ChatComposerDraft {
+    const key = draftKeyFor(chatId);
+    const existing = draftsByChatKeyRef.current[key];
+    if (existing) {
+      return existing;
     }
+    return { text: '', uploads: [], queue: [] };
+  }
 
-    messageDraftsByChatIdRef.current[chatId] = value;
+  function writeDraftBucket(chatId: string | null, nextDraft: ChatComposerDraft) {
+    const key = draftKeyFor(chatId);
+    if (
+      nextDraft.text.length === 0 &&
+      nextDraft.uploads.length === 0 &&
+      nextDraft.queue.length === 0
+    ) {
+      delete draftsByChatKeyRef.current[key];
+    } else {
+      draftsByChatKeyRef.current[key] = nextDraft;
+    }
+    if (draftKeyFor(selectedChatIdRef.current) === key) {
+      messageInputRef.current = nextDraft.text;
+      draftUploadsRef.current = nextDraft.uploads;
+      pendingQueueRef.current = nextDraft.queue;
+      setMessageInput(nextDraft.text);
+      setDraftUploads(nextDraft.uploads);
+      setPendingQueueMessages(nextDraft.queue);
+    }
+  }
+
+  function mutateDraftBucket(
+    chatId: string | null,
+    updater: (current: ChatComposerDraft) => ChatComposerDraft
+  ) {
+    const current = readDraftBucket(chatId);
+    const next = updater(current);
+    writeDraftBucket(chatId, next);
   }
 
   function clearMessageDraft(chatId: string | null) {
     if (chatId != null) {
-      delete messageDraftsByChatIdRef.current[chatId];
+      delete draftsByChatKeyRef.current[chatId];
     }
   }
 
   function updateMessageInput(value: string) {
-    messageInputRef.current = value;
-    setMessageInput(value);
-    const chatId = selectedChatIdRef.current;
-    if (chatId != null) {
-      saveMessageDraft(chatId, value);
-    }
+    mutateDraftBucket(selectedChatIdRef.current, (current) => ({
+      ...current,
+      text: value
+    }));
   }
 
   function activateChat(chatId: string | null, saveCurrentDraft = true) {
@@ -686,29 +772,48 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
-    if (previousChatId != null && saveCurrentDraft) {
-      saveMessageDraft(previousChatId, messageInputRef.current);
+    if (saveCurrentDraft) {
+      writeDraftBucket(previousChatId, {
+        text: messageInputRef.current,
+        uploads: draftUploadsRef.current,
+        queue: pendingQueueRef.current
+      });
     }
 
     selectedChatIdRef.current = chatId;
+    // WEB-07：切换会话时立即推进代际并显式复位两个方向的分页加载标志，避免旧请求被作废后按钮永久卡死。
     paginationGenRef.current += 1;
     newerPaginationGenRef.current += 1;
     promptSyncGenRef.current += 1;
+    setLoadingHistoryBefore(false);
+    setLoadingHistoryAfter(false);
+    setReturnAnchorTimestamp(null);
     setSelectedChatId(chatId);
-    const nextInput = chatId != null ? messageDraftsByChatIdRef.current[chatId] ?? '' : '';
-    messageInputRef.current = nextInput;
-    setMessageInput(nextInput);
+    const nextDraft = readDraftBucket(chatId);
+    messageInputRef.current = nextDraft.text;
+    draftUploadsRef.current = nextDraft.uploads;
+    pendingQueueRef.current = nextDraft.queue;
+    setMessageInput(nextDraft.text);
+    setDraftUploads(nextDraft.uploads);
+    setPendingQueueMessages(nextDraft.queue);
   }
 
   function resetChatDrafts() {
-    messageDraftsByChatIdRef.current = {};
+    draftsByChatKeyRef.current = {};
     selectedChatIdRef.current = null;
     paginationGenRef.current += 1;
     newerPaginationGenRef.current += 1;
     promptSyncGenRef.current += 1;
+    setLoadingHistoryBefore(false);
+    setLoadingHistoryAfter(false);
+    setReturnAnchorTimestamp(null);
     messageInputRef.current = '';
+    draftUploadsRef.current = [];
+    pendingQueueRef.current = [];
     setSelectedChatId(null);
     setMessageInput('');
+    setDraftUploads([]);
+    setPendingQueueMessages([]);
   }
 
   function isAbortError(error: unknown): boolean {
@@ -822,7 +927,8 @@ export function useChatViewModel(): ChatViewModel {
   async function loadConversation(
     currentToken: string,
     chatId: string,
-    mode: 'replace' | 'merge-latest' = 'replace'
+    mode: 'replace' | 'merge-latest' | 'replace-latest' = 'replace',
+    preserveErrorBanner = false
   ) {
     conversationAbortRef.current?.abort();
     const controller = new AbortController();
@@ -830,11 +936,14 @@ export function useChatViewModel(): ChatViewModel {
     const requestGen = ++conversationGenRef.current;
 
     setConnecting(true);
-    setInputProcessingStage((currentStage) => (isStreaming ? currentStage : 'connecting'));
+    setInputProcessingStage((currentStage) => (isStreamingRef.current ? currentStage : 'connecting'));
 
     try {
       if (mode === 'replace') {
-        await selectChatOnServer(currentToken, chatId);
+        // BRIDGE-01：显式将“切换聊天时同步角色卡”开关传给服务端，由服务端原子执行，避免竞态二次写入。
+        await selectChatOnServer(currentToken, chatId, {
+          syncActivePrompt: autoSwitchCharacterCard
+        });
       }
       if (
         conversationGenRef.current !== requestGen ||
@@ -869,7 +978,9 @@ export function useChatViewModel(): ChatViewModel {
       );
       setHasMoreHistoryBefore(messagePage.has_more_before);
       setHasMoreHistoryAfter(messagePage.has_more_after);
-      setError(null);
+      if (!preserveErrorBanner) {
+        setError(null);
+      }
     } finally {
       if (
         conversationGenRef.current === requestGen &&
@@ -877,7 +988,7 @@ export function useChatViewModel(): ChatViewModel {
         selectedChatIdRef.current === chatId
       ) {
         setConnecting(false);
-        setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+        setInputProcessingStage(isStreamingRef.current ? 'streaming' : 'idle');
       }
     }
   }
@@ -905,8 +1016,9 @@ export function useChatViewModel(): ChatViewModel {
       setChats([]);
       resetChatDrafts();
       setMessages([]);
-      setPendingUploads([]);
-      setPendingQueueMessages([]);
+      setSendStatusNotice(null);
+      setActiveStreamChatId(null);
+      setStreaming(false);
       setConnecting(false);
       setHistoryLoaded(false);
       setHistoryLoading(false);
@@ -966,6 +1078,7 @@ export function useChatViewModel(): ChatViewModel {
     const activeChatId = selectedChatId;
     const pageGen = ++paginationGenRef.current;
     newerPaginationGenRef.current += 1;
+    setLoadingHistoryAfter(false);
     setLoadingHistoryBefore(true);
     try {
       const page = await getMessages(activeToken, activeChatId, {
@@ -1005,6 +1118,7 @@ export function useChatViewModel(): ChatViewModel {
     const activeChatId = selectedChatId;
     const pageGen = ++newerPaginationGenRef.current;
     paginationGenRef.current += 1;
+    setLoadingHistoryBefore(false);
     setLoadingHistoryAfter(true);
     try {
       const page = await getMessages(activeToken, activeChatId, {
@@ -1034,23 +1148,38 @@ export function useChatViewModel(): ChatViewModel {
     if (!token || !selectedChatId) {
       return;
     }
-    await loadConversation(token, selectedChatId, 'merge-latest');
+    // WEB-08：从早期历史锚点跳到最新时采用独立连续最新窗口，并记住原定位时间戳便于一键返回。
+    if (hasMoreHistoryAfter && messages.length > 0) {
+      const anchor = messages[Math.floor(messages.length / 2)]?.timestamp ?? messages[0]?.timestamp ?? null;
+      setReturnAnchorTimestamp(anchor);
+    }
+    await loadConversation(token, selectedChatId, 'replace-latest');
     setAutoScrollToBottom(true);
   }
 
-  function shouldConfirmContextLimit(outgoingText: string) {
+  async function returnToPreviousAnchor() {
+    if (returnAnchorTimestamp === null) {
+      return;
+    }
+    const target = returnAnchorTimestamp;
+    setReturnAnchorTimestamp(null);
+    await revealMessageForCurrentChat(target);
+  }
+
+  function shouldConfirmContextLimit(outgoingText: string, attachmentCount = 0) {
     if (!inputSettings || inputSettings.max_window_tokens <= 0) {
       return true;
     }
-    const projectedTokens = inputSettings.current_window_tokens + outgoingText.trim().length;
-    if (projectedTokens <= inputSettings.max_window_tokens) {
+    const stats = buildContextStats(messages, outgoingText, inputSettings, attachmentCount);
+    if (!stats.isOverLimit) {
       return true;
     }
     if (typeof window === 'undefined') {
       return true;
     }
+    const attachmentHint = stats.hasUnmeasuredAttachments ? '（另含尚未计入的附件用量）' : '';
     return window.confirm(
-      `当前消息可能超过上下文上限（${projectedTokens} / ${inputSettings.max_window_tokens}）。仍要发送吗？`
+      `当前消息估算已超上下文上限（已用 ${stats.usedContextValue} + 本次约 ${stats.draftEstimatedValue} / 上限 ${stats.maxValue}，${stats.percent}%）${attachmentHint}。仍要发送吗？`
     );
   }
 
@@ -1106,31 +1235,70 @@ export function useChatViewModel(): ChatViewModel {
     return true;
   }
 
-  async function sendPreparedMessage(text: string, uploadsSnapshot: WebUploadedAttachment[]) {
-    if (!token || isStreaming || (!text.trim() && uploadsSnapshot.length === 0)) {
-      return;
+  type PreparedSendResult = 'accepted' | 'rejected' | 'unknown' | 'aborted';
+
+  async function sendPreparedMessage(
+    text: string,
+    uploadsSnapshot: WebUploadedAttachment[],
+    options?: {
+      onAccepted?: () => void;
+      onRejected?: (reason: string, expiredIds: string[]) => void;
+      onUnknown?: (reason: string) => void;
+      explicitTargetChatId?: string | null;
+    }
+  ): Promise<PreparedSendResult> {
+    if (!token || isStreamingRef.current || (!text.trim() && uploadsSnapshot.length === 0)) {
+      return 'rejected';
     }
     const activeToken = token;
     const sendGen = ++sendGenRef.current;
     const abortController = new AbortController();
+    // WEB-04：早于首次异步操作（包括 createChat）登记 AbortController 与归属会话，确保创建阶段也能立即停止。
+    streamAbortRef.current = abortController;
+    let targetChatId =
+      options?.explicitTargetChatId !== undefined
+        ? options.explicitTargetChatId
+        : selectedChatIdRef.current;
+    setActiveStreamChatId(targetChatId);
     setBusy(true);
     setStreaming(true);
     setError(null);
+    setSendStatusNotice(null);
     setInputProcessingStage('streaming');
-    let targetChatId = selectedChatId;
+
+    let serverAccepted = false;
+    let explicitServerError: string | null = null;
+    let unknownOutcomeError: string | null = null;
+    let expiredIdsFromError: string[] = [];
+    let optimisticUserId: string | null = null;
+    let optimisticAssistantId: string | null = null;
 
     try {
       if (!targetChatId) {
-        const chat = await createChat(activeToken, {
-          ...buildCreateChatBinding(characterSelector?.active_prompt ?? null),
-          set_current: true
-        });
-        if (sendGenRef.current !== sendGen || tokenRef.current !== activeToken) {
-          return;
+        const chat = await createChat(
+          activeToken,
+          {
+            ...buildCreateChatBinding(characterSelector?.active_prompt ?? null),
+            set_current: true,
+            sync_active_prompt: autoSwitchCharacterCard
+          },
+          abortController.signal
+        );
+        if (
+          abortController.signal.aborted ||
+          sendGenRef.current !== sendGen ||
+          tokenRef.current !== activeToken
+        ) {
+          return 'aborted';
         }
+        // 将未建聊草稿桶迁移到新创建的会话 ID。
+        const newDraft = readDraftBucket(null);
+        delete draftsByChatKeyRef.current[NEW_CHAT_DRAFT_KEY];
         targetChatId = chat.id;
+        setActiveStreamChatId(chat.id);
         skipNextConversationLoadRef.current = true;
-        activateChat(chat.id);
+        activateChat(chat.id, false);
+        writeDraftBucket(chat.id, newDraft);
         if (historyLoaded) {
           setChats((currentChats) => [chat, ...currentChats.filter((item) => item.id !== chat.id)]);
         }
@@ -1140,31 +1308,37 @@ export function useChatViewModel(): ChatViewModel {
         throw new Error('无法创建会话');
       }
 
+      const nowMs = Date.now();
+      optimisticUserId = `local-user-${nowMs}-${sendGen}`;
+      optimisticAssistantId = `local-assistant-${nowMs + 1}-${sendGen}`;
       const optimisticUserMessage: WebChatMessage = {
-        id: `local-user-${Date.now()}`,
+        id: optimisticUserId,
         sender: 'user',
         content_raw: text.trim(),
         display_content: text.trim(),
-        timestamp: Date.now(),
+        timestamp: nowMs,
         attachments: formatOutgoingAttachments(uploadsSnapshot)
       };
 
       const optimisticAssistantMessage: WebChatMessage = {
-        id: `local-assistant-${Date.now()}`,
+        id: optimisticAssistantId,
         sender: 'assistant',
         content_raw: '',
-        timestamp: Date.now() + 1,
+        timestamp: nowMs + 1,
         attachments: [],
         streaming: true
       };
 
-      setMessages((currentMessages) =>
-        currentMessages.concat(optimisticUserMessage, optimisticAssistantMessage)
-      );
-      setAutoScrollToBottom(true);
-      streamAbortRef.current = abortController;
+      if (selectedChatIdRef.current === targetChatId) {
+        setMessages((currentMessages) =>
+          currentMessages.concat(optimisticUserMessage, optimisticAssistantMessage)
+        );
+        setAutoScrollToBottom(true);
+      }
 
       const boundTargetChatId = targetChatId;
+      const boundUserId = optimisticUserId;
+      const boundAssistantId = optimisticAssistantId;
 
       await streamMessage(
         activeToken,
@@ -1176,17 +1350,22 @@ export function useChatViewModel(): ChatViewModel {
         },
         {
           onEvent: (event) => {
-            if (
-              sendGenRef.current !== sendGen ||
-              tokenRef.current !== activeToken ||
-              selectedChatIdRef.current !== boundTargetChatId
-            ) {
+            if (sendGenRef.current !== sendGen || tokenRef.current !== activeToken) {
+              return;
+            }
+            if (event.event === 'start' || event.event === 'user_message') {
+              if (!serverAccepted) {
+                serverAccepted = true;
+                options?.onAccepted?.();
+              }
+            }
+            if (selectedChatIdRef.current !== boundTargetChatId) {
               return;
             }
             if (event.event === 'user_message' && event.message) {
               setMessages((currentMessages) =>
                 currentMessages.map((item) =>
-                  item.id === optimisticUserMessage.id ? event.message ?? item : item
+                  item.id === boundUserId ? event.message ?? item : item
                 )
               );
             }
@@ -1195,7 +1374,7 @@ export function useChatViewModel(): ChatViewModel {
               setMessages((currentMessages) =>
                 appendStreamingAssistantDelta(
                   currentMessages,
-                  optimisticAssistantMessage.id,
+                  boundAssistantId,
                   event.delta ?? '',
                   event.message
                 )
@@ -1203,29 +1382,103 @@ export function useChatViewModel(): ChatViewModel {
             }
 
             if (event.event === 'assistant_done') {
+              if (!serverAccepted) {
+                serverAccepted = true;
+                options?.onAccepted?.();
+              }
               setMessages((currentMessages) =>
                 finalizeStreamingAssistantMessage(
                   currentMessages,
-                  optimisticAssistantMessage.id,
+                  boundAssistantId,
                   event.message
                 )
               );
             }
 
             if (event.event === 'error' && event.error) {
-              setMessages((currentMessages) =>
-                finalizeStreamingAssistantMessage(currentMessages, optimisticAssistantMessage.id)
-              );
-              setError(event.error);
+              explicitServerError = event.error;
+              if (!serverAccepted) {
+                // WEB-03：明确未受理时移除乐观气泡，避免空会话里残留假已发气泡。
+                setMessages((currentMessages) =>
+                  currentMessages.filter(
+                    (item) => item.id !== boundUserId && item.id !== boundAssistantId
+                  )
+                );
+              } else {
+                setMessages((currentMessages) =>
+                  finalizeStreamingAssistantMessage(currentMessages, boundAssistantId)
+                );
+              }
             }
           }
         },
         abortController.signal
       );
-    } catch (sendError: unknown) {
-      if (!isAbortError(sendError) && sendGenRef.current === sendGen) {
-        handleApiFailure(sendError, activeToken);
+
+      if (explicitServerError !== null) {
+        if (!serverAccepted) {
+          options?.onRejected?.(explicitServerError, []);
+          setSendStatusNotice({
+            kind: 'rejected',
+            message: `未发送，内容已保留：${explicitServerError}`,
+            chatId: targetChatId
+          });
+          return 'rejected';
+        }
+        setSendStatusNotice({
+          kind: 'unknown',
+          message: `发送中发生错误：${explicitServerError}`,
+          chatId: targetChatId
+        });
+        return 'unknown';
       }
+
+      return 'accepted';
+    } catch (sendError: unknown) {
+      if (isAbortError(sendError)) {
+        if (!serverAccepted && optimisticUserId !== null && optimisticAssistantId !== null) {
+          const rmUser = optimisticUserId;
+          const rmAssistant = optimisticAssistantId;
+          setMessages((currentMessages) =>
+            currentMessages.filter((item) => item.id !== rmUser && item.id !== rmAssistant)
+          );
+        }
+        return 'aborted';
+      }
+
+      if (sendGenRef.current === sendGen) {
+        const messageText = normalizeError(sendError);
+        if (sendError instanceof StreamInterruptedError || serverAccepted) {
+          unknownOutcomeError = messageText;
+          options?.onUnknown?.(messageText);
+          setSendStatusNotice({
+            kind: 'unknown',
+            message: `连接已断开，发送结果待确认：${messageText}`,
+            chatId: targetChatId
+          });
+          return 'unknown';
+        }
+        if (sendError instanceof ApiError) {
+          expiredIdsFromError = sendError.expiredAttachmentIds;
+        }
+        explicitServerError = messageText;
+        if (optimisticUserId !== null && optimisticAssistantId !== null) {
+          const rmUser = optimisticUserId;
+          const rmAssistant = optimisticAssistantId;
+          setMessages((currentMessages) =>
+            currentMessages.filter((item) => item.id !== rmUser && item.id !== rmAssistant)
+          );
+        }
+        options?.onRejected?.(messageText, expiredIdsFromError);
+        setSendStatusNotice({
+          kind: 'rejected',
+          message: `未发送，内容已保留：${messageText}`,
+          chatId: targetChatId
+        });
+        handleApiFailure(sendError, activeToken);
+        return 'rejected';
+      }
+      return 'aborted';
     } finally {
       if (streamAbortRef.current === abortController) {
         streamAbortRef.current = null;
@@ -1233,17 +1486,23 @@ export function useChatViewModel(): ChatViewModel {
       if (sendGenRef.current === sendGen) {
         setBusy(false);
         setStreaming(false);
+        setActiveStreamChatId(null);
         setInputProcessingStage('idle');
         setAttachmentPanelOpen(false);
+        const keepErrorBanner = explicitServerError !== null || unknownOutcomeError !== null;
         if (
           activeToken &&
           targetChatId &&
           tokenRef.current === activeToken &&
-          selectedChatIdRef.current === targetChatId
+          selectedChatIdRef.current === targetChatId &&
+          (serverAccepted || unknownOutcomeError !== null)
         ) {
-          await loadConversation(activeToken, targetChatId, 'merge-latest').catch((refreshError: unknown) => {
-            handleApiFailure(refreshError, activeToken);
-          });
+          // WEB-03：刷新状态与发送状态独立，保留发送失败/待确认横幅，不被刷新成功静默抹掉。
+          await loadConversation(activeToken, targetChatId, 'merge-latest', keepErrorBanner).catch(
+            (refreshError: unknown) => {
+              handleApiFailure(refreshError, activeToken);
+            }
+          );
           if (historyLoaded && tokenRef.current === activeToken) {
             await ensureChatsLoaded(activeToken, true);
           }
@@ -1391,20 +1650,72 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
-    const targetChat = chats.find((item) => item.id === chatId) ?? null;
     setMessages([]);
     setTheme(null);
     setHasMoreHistoryBefore(false);
     setHasMoreHistoryAfter(false);
     setHistoryOpenState(false);
     setAutoScrollToBottom(true);
+    // BRIDGE-01：不再另发竞态 syncActivePromptForChat，由 loadConversation -> selectChatOnServer 单请求原子同步。
     activateChat(chatId);
+  }
 
-    if (token && targetChat) {
-      const activeToken = token;
-      void syncActivePromptForChat(activeToken, targetChat).catch((actionError: unknown) => {
-        handleApiFailure(actionError, activeToken);
+  /** WEB-05：选中文件立即写入原会话草稿并逐个上传更新状态，不因单个失败丢失其他成功文件，也不跨会话漂移。 */
+  async function uploadSingleDraftItem(
+    activeToken: string,
+    originChatId: string | null,
+    localId: string,
+    file: File
+  ) {
+    try {
+      const result = await uploadAttachment(activeToken, file);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
+      mutateDraftBucket(originChatId, (current) => {
+        const usedNames = new Set(
+          current.uploads
+            .filter((item) => item.localId !== localId && item.status === 'ready')
+            .map((item) => item.fileName)
+        );
+        const dedupedName = uniqueUploadFileName(result.file_name, usedNames);
+        return {
+          ...current,
+          uploads: current.uploads.map((item) =>
+            item.localId === localId
+              ? {
+                  ...item,
+                  status: 'ready',
+                  fileName: dedupedName,
+                  mimeType: result.mime_type,
+                  fileSize: result.file_size,
+                  attachmentId: result.attachment_id,
+                  expiresAt: result.expires_at ?? null,
+                  error: undefined
+                }
+              : item
+          )
+        };
       });
+    } catch (uploadError: unknown) {
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
+      const errText = normalizeError(uploadError);
+      console.error('Web attachment upload failed:', errText);
+      mutateDraftBucket(originChatId, (current) => ({
+        ...current,
+        uploads: current.uploads.map((item) =>
+          item.localId === localId
+            ? {
+                ...item,
+                status: 'failed',
+                error: errText
+              }
+            : item
+        )
+      }));
+      handleApiFailure(uploadError, activeToken);
     }
   }
 
@@ -1419,58 +1730,202 @@ export function useChatViewModel(): ChatViewModel {
     }
 
     const activeToken = token;
-    const uploadGen = ++uploadGenRef.current;
+    const originChatId = selectedChatIdRef.current;
+    const batchItems: WebDraftUploadItem[] = normalizedFiles.map((file) => {
+      const localId = `upload-${uploadLocalIdRef.current++}-${Date.now()}`;
+      return {
+        localId,
+        status: 'uploading',
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        fileSize: file.size,
+        sourceFile: file
+      };
+    });
+
+    mutateDraftBucket(originChatId, (current) => ({
+      ...current,
+      uploads: current.uploads.concat(batchItems)
+    }));
+    setAttachmentPanelOpen(false);
     setBusy(true);
-    setInputProcessingStage('uploading');
+    if (!isStreamingRef.current) {
+      setInputProcessingStage('uploading');
+    }
 
     try {
-      const uploaded: WebUploadedAttachment[] = [];
-      for (const file of normalizedFiles) {
-        const result = await uploadAttachment(activeToken, file);
-        if (uploadGenRef.current !== uploadGen || tokenRef.current !== activeToken) {
+      for (const item of batchItems) {
+        if (tokenRef.current !== activeToken) {
           return;
         }
-        uploaded.push(result);
-      }
-      if (uploadGenRef.current !== uploadGen || tokenRef.current !== activeToken) {
-        return;
-      }
-      setPendingUploads((currentUploads) =>
-        currentUploads.concat(makeUploadsFileNamesUnique(currentUploads, uploaded))
-      );
-      setAttachmentPanelOpen(false);
-    } catch (uploadError: unknown) {
-      if (uploadGenRef.current === uploadGen) {
-        handleApiFailure(uploadError, activeToken);
+        if (item.sourceFile) {
+          await uploadSingleDraftItem(activeToken, originChatId, item.localId, item.sourceFile);
+        }
       }
     } finally {
-      if (uploadGenRef.current === uploadGen) {
-        setBusy(false);
-        setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      if (tokenRef.current === activeToken) {
+        const stillUploading = Object.values(draftsByChatKeyRef.current).some((draft) =>
+          draft.uploads.some((item) => item.status === 'uploading')
+        );
+        if (!stillUploading) {
+          setBusy(false);
+          setInputProcessingStage(isStreamingRef.current ? 'streaming' : 'idle');
+        }
       }
     }
   }
 
-  function removePendingUpload(attachmentId: string) {
-    setPendingUploads((currentUploads) =>
-      currentUploads.filter((item) => item.attachment_id !== attachmentId)
-    );
+  async function retryPendingUpload(localId: string) {
+    if (!token) {
+      return;
+    }
+    const originChatId = selectedChatIdRef.current;
+    const target = readDraftBucket(originChatId).uploads.find((item) => item.localId === localId);
+    if (!target || !target.sourceFile) {
+      return;
+    }
+    mutateDraftBucket(originChatId, (current) => ({
+      ...current,
+      uploads: current.uploads.map((item) =>
+        item.localId === localId ? { ...item, status: 'uploading', error: undefined } : item
+      )
+    }));
+    await uploadSingleDraftItem(token, originChatId, localId, target.sourceFile);
+  }
+
+  function removePendingUpload(attachmentOrLocalId: string) {
+    mutateDraftBucket(selectedChatIdRef.current, (current) => ({
+      ...current,
+      uploads: current.uploads.filter(
+        (item) => item.localId !== attachmentOrLocalId && item.attachmentId !== attachmentOrLocalId
+      )
+    }));
+  }
+
+  function validateAndCollectReadyUploads(chatId: string | null): WebUploadedAttachment[] | null {
+    const nowMs = Date.now();
+    const bucket = readDraftBucket(chatId);
+    if (bucket.uploads.some((item) => item.status === 'uploading')) {
+      setSendStatusNotice({
+        kind: 'rejected',
+        message: '附件仍在上传中，请等待上传完成后再发送。',
+        chatId
+      });
+      return null;
+    }
+
+    let foundExpired = false;
+    const checkedUploads = bucket.uploads.map((item) => {
+      if (
+        item.status === 'ready' &&
+        typeof item.expiresAt === 'number' &&
+        item.expiresAt > 0 &&
+        item.expiresAt <= nowMs
+      ) {
+        foundExpired = true;
+        return {
+          ...item,
+          status: 'expired' as const,
+          error: '临时上传已过期，请重传或移除'
+        };
+      }
+      return item;
+    });
+
+    if (foundExpired) {
+      mutateDraftBucket(chatId, (current) => ({ ...current, uploads: checkedUploads }));
+      setSendStatusNotice({
+        kind: 'rejected',
+        message: '部分附件已过期，已保留当前正文，请重传或移除过期附件后再发。',
+        chatId
+      });
+      return null;
+    }
+
+    if (checkedUploads.some((item) => item.status === 'failed' || item.status === 'expired')) {
+      setSendStatusNotice({
+        kind: 'rejected',
+        message: '存在上传失败或已过期的附件，请重试或移除后再发送。',
+        chatId
+      });
+      return null;
+    }
+
+    const ready: WebUploadedAttachment[] = [];
+    for (const item of checkedUploads) {
+      if (item.status === 'ready' && item.attachmentId) {
+        ready.push({
+          attachment_id: item.attachmentId,
+          file_name: item.fileName,
+          mime_type: item.mimeType,
+          file_size: item.fileSize,
+          expires_at: item.expiresAt ?? null
+        });
+      }
+    }
+    return ready;
+  }
+
+  function markExpiredAttachmentsInDraft(chatId: string | null, expiredIds: string[]) {
+    if (!expiredIds.length) {
+      return;
+    }
+    const expiredSet = new Set(expiredIds);
+    mutateDraftBucket(chatId, (current) => ({
+      ...current,
+      uploads: current.uploads.map((item) =>
+        item.attachmentId && expiredSet.has(item.attachmentId)
+          ? {
+              ...item,
+              status: 'expired',
+              error: '附件已过期，请重传或移除'
+            }
+          : item
+      )
+    }));
   }
 
   async function sendMessage() {
+    const originChatId = selectedChatIdRef.current;
     const outgoingText = messageInputRef.current.trim();
-    const uploadsSnapshot = [...pendingUploads];
-    if (!shouldConfirmContextLimit(outgoingText)) {
+    const readyUploads = validateAndCollectReadyUploads(originChatId);
+    if (readyUploads === null) {
       return;
     }
-    updateMessageInput('');
-    setPendingUploads([]);
-    await sendPreparedMessage(outgoingText, uploadsSnapshot);
+    if (!outgoingText && readyUploads.length === 0) {
+      return;
+    }
+    if (!shouldConfirmContextLimit(outgoingText, readyUploads.length)) {
+      return;
+    }
+    const frozenDraftUploads = [...readDraftBucket(originChatId).uploads];
+    // WEB-03：仅在服务端确认受理后清空已提交草稿与附件；若明确拒绝则保留/恢复草稿并标注过期附件。
+    await sendPreparedMessage(outgoingText, readyUploads, {
+      explicitTargetChatId: originChatId,
+      onAccepted: () => {
+        const resolvedChatId = activeStreamChatIdRef.current ?? originChatId;
+        mutateDraftBucket(resolvedChatId, (current) => ({
+          ...current,
+          text: current.text.trim() === outgoingText ? '' : current.text,
+          uploads: current.uploads.filter(
+            (u) => !frozenDraftUploads.some((frozen) => frozen.localId === u.localId)
+          )
+        }));
+      },
+      onRejected: (_reason, expiredIds) => {
+        markExpiredAttachmentsInDraft(originChatId, expiredIds);
+      }
+    });
   }
 
   function cancelCurrentMessage() {
+    // WEB-04：使进行中的 sendGen（含建聊阶段）立即失效并中断控制器。
+    sendGenRef.current += 1;
     streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
     setStreaming(false);
+    setActiveStreamChatId(null);
+    setBusy(false);
     setInputProcessingStage('idle');
   }
 
@@ -1541,47 +1996,125 @@ export function useChatViewModel(): ChatViewModel {
   }
 
   function queueDraftMessage() {
+    const originChatId = selectedChatIdRef.current;
     const draftText = messageInputRef.current.trim();
-    if (!draftText) {
+    const readyUploads = validateAndCollectReadyUploads(originChatId);
+    if (readyUploads === null) {
+      return;
+    }
+    if (!draftText && readyUploads.length === 0) {
       return;
     }
 
     const nextItem: PendingQueueMessageItem = {
       id: queueIdRef.current,
-      text: draftText
+      text: draftText,
+      targetChatId: originChatId,
+      attachments: readyUploads,
+      status: 'queued'
     };
 
     queueIdRef.current += 1;
-    setPendingQueueMessages((currentQueue) => currentQueue.concat(nextItem));
+    // WEB-02：入队同步冻结并清空当前会话草稿文字与就绪附件，严格归属原会话。
+    mutateDraftBucket(originChatId, (current) => ({
+      ...current,
+      text: '',
+      uploads: [],
+      queue: current.queue.concat(nextItem)
+    }));
     setPendingQueueExpanded(true);
-    updateMessageInput('');
   }
 
   function deletePendingQueueMessage(id: number) {
-    setPendingQueueMessages((currentQueue) => currentQueue.filter((item) => item.id !== id));
+    mutateDraftBucket(selectedChatIdRef.current, (current) => ({
+      ...current,
+      queue: current.queue.filter((item) => item.id !== id)
+    }));
   }
 
-  function editPendingQueueMessage(id: number) {
-    setPendingQueueMessages((currentQueue) => {
-      const target = currentQueue.find((item) => item.id === id);
-      if (target) {
-        updateMessageInput(target.text);
-      }
-      return currentQueue.filter((item) => item.id !== id);
-    });
+  // WEB-06：纯更新队列项正文，绝不覆盖主输入框草稿。
+  function editPendingQueueMessage(id: number, nextText: string) {
+    mutateDraftBucket(selectedChatIdRef.current, (current) => ({
+      ...current,
+      queue: current.queue.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              text: nextText,
+              status: item.status === 'failed' ? 'queued' : item.status,
+              statusNote: item.status === 'failed' ? undefined : item.statusNote
+            }
+          : item
+      )
+    }));
   }
 
+  // WEB-01：流式回答期间阻止提前删项；仅在服务端确认受理后移除队列项，拒绝/断流则保留并标注明确状态。
   async function sendPendingQueueMessage(id: number) {
-    const target = pendingQueueMessages.find((item) => item.id === id);
-    if (!target) {
+    if (isStreamingRef.current) {
+      setSendStatusNotice({
+        kind: 'info',
+        message: '上一条回答结束后可发送队列消息。',
+        chatId: selectedChatIdRef.current
+      });
+      return;
+    }
+    const originChatId = selectedChatIdRef.current;
+    const target = readDraftBucket(originChatId).queue.find((item) => item.id === id);
+    if (!target || target.status === 'submitting') {
+      return;
+    }
+    if (!shouldConfirmContextLimit(target.text, target.attachments.length)) {
       return;
     }
 
-    if (!shouldConfirmContextLimit(target.text)) {
-      return;
+    mutateDraftBucket(originChatId, (current) => ({
+      ...current,
+      queue: current.queue.map((item) =>
+        item.id === id ? { ...item, status: 'submitting', statusNote: undefined } : item
+      )
+    }));
+
+    const outcome = await sendPreparedMessage(target.text, target.attachments, {
+      explicitTargetChatId: target.targetChatId ?? originChatId,
+      onAccepted: () => {
+        mutateDraftBucket(originChatId, (current) => ({
+          ...current,
+          queue: current.queue.filter((item) => item.id !== id)
+        }));
+      },
+      onRejected: (reason) => {
+        mutateDraftBucket(originChatId, (current) => ({
+          ...current,
+          queue: current.queue.map((item) =>
+            item.id === id
+              ? { ...item, status: 'failed', statusNote: reason }
+              : item
+          )
+        }));
+      },
+      onUnknown: (reason) => {
+        mutateDraftBucket(originChatId, (current) => ({
+          ...current,
+          queue: current.queue.map((item) =>
+            item.id === id
+              ? { ...item, status: 'unconfirmed', statusNote: reason }
+              : item
+          )
+        }));
+      }
+    });
+
+    if (outcome === 'aborted') {
+      mutateDraftBucket(originChatId, (current) => ({
+        ...current,
+        queue: current.queue.map((item) =>
+          item.id === id && item.status === 'submitting'
+            ? { ...item, status: 'queued', statusNote: '已取消提交' }
+            : item
+        )
+      }));
     }
-    setPendingQueueMessages((currentQueue) => currentQueue.filter((item) => item.id !== id));
-    await sendPreparedMessage(target.text, []);
   }
 
   function setHistoryDisplayMode(value: HistoryDisplayMode) {
@@ -1794,12 +2327,30 @@ export function useChatViewModel(): ChatViewModel {
     if (!token) {
       return;
     }
+    const targetChatId = selectedChatIdRef.current;
+    if (!targetChatId) {
+      setSendStatusNotice({
+        kind: 'rejected',
+        message: '请先选择要更新记忆的会话。',
+        chatId: null
+      });
+      return;
+    }
 
     const activeToken = token;
+    const targetTitle = chats.find((item) => item.id === targetChatId)?.title ?? targetChatId;
     try {
-      await runManualMemoryUpdateOnServer(activeToken);
+      const result = await runManualMemoryUpdateOnServer(activeToken, targetChatId);
       if (tokenRef.current === activeToken) {
         setError(null);
+        setSendStatusNotice({
+          kind: 'info',
+          message:
+            result.status === 'accepted'
+              ? `已受理「${targetTitle}」的记忆更新请求，正在后台处理。`
+              : result.message ?? `记忆更新状态：${result.status ?? 'unknown'}`,
+          chatId: targetChatId
+        });
       }
     } catch (actionError: unknown) {
       handleApiFailure(actionError, activeToken);
@@ -1810,12 +2361,30 @@ export function useChatViewModel(): ChatViewModel {
     if (!token) {
       return;
     }
+    const targetChatId = selectedChatIdRef.current;
+    if (!targetChatId) {
+      setSendStatusNotice({
+        kind: 'rejected',
+        message: '请先选择要生成总结的会话。',
+        chatId: null
+      });
+      return;
+    }
 
     const activeToken = token;
+    const targetTitle = chats.find((item) => item.id === targetChatId)?.title ?? targetChatId;
     try {
-      await runManualConversationSummaryOnServer(activeToken);
+      const result = await runManualConversationSummaryOnServer(activeToken, targetChatId);
       if (tokenRef.current === activeToken) {
         setError(null);
+        setSendStatusNotice({
+          kind: 'info',
+          message:
+            result.status === 'accepted'
+              ? `已受理「${targetTitle}」的对话总结请求，正在后台生成。`
+              : result.message ?? `对话总结状态：${result.status ?? 'unknown'}`,
+          chatId: targetChatId
+        });
       }
     } catch (actionError: unknown) {
       handleApiFailure(actionError, activeToken);
@@ -1842,12 +2411,13 @@ export function useChatViewModel(): ChatViewModel {
       return false;
     }
 
-    // R3-09: 与分页/切换会话共享同一代际、会话和令牌上下文守卫，
-    // 防止晚返回的旧定位结果覆盖新会话，或旧令牌 401 注销新令牌。
+    // R3-09 / WEB-07: 定位窗口同时重置两方向分页加载态，避免被作废的旧分页请求锁死按钮。
     const activeToken = token;
     const activeChatId = selectedChatId;
     const windowGen = ++newerPaginationGenRef.current;
     const olderGen = ++paginationGenRef.current;
+    setLoadingHistoryBefore(false);
+    setLoadingHistoryAfter(false);
     try {
       const page = await revealMessageWindow(activeToken, activeChatId, targetTimestamp);
       if (
@@ -1903,9 +2473,31 @@ export function useChatViewModel(): ChatViewModel {
     [chats]
   );
 
+  const pendingUploads = useMemo<WebUploadedAttachment[]>(() => {
+    const ready: WebUploadedAttachment[] = [];
+    for (const item of draftUploads) {
+      if (item.status === 'ready' && item.attachmentId) {
+        ready.push({
+          attachment_id: item.attachmentId,
+          file_name: item.fileName,
+          mime_type: item.mimeType,
+          file_size: item.fileSize,
+          expires_at: item.expiresAt ?? null
+        });
+      }
+    }
+    return ready;
+  }, [draftUploads]);
+
+  const isCurrentChatStreaming = isStreaming && activeStreamChatId === selectedChatId;
+
   const contextStats = useMemo<ContextStatsSnapshot>(() => {
-    return buildContextStats(messages, messageInput, inputSettings);
-  }, [inputSettings, messageInput, messages]);
+    return buildContextStats(messages, messageInput, inputSettings, draftUploads.length);
+  }, [draftUploads.length, inputSettings, messageInput, messages]);
+
+  function dismissSendStatusNotice() {
+    setSendStatusNotice(null);
+  }
 
   async function selectModelConfig(
     configId: string,
@@ -1956,12 +2548,17 @@ export function useChatViewModel(): ChatViewModel {
     messageInput,
     search,
     pendingUploads,
+    draftUploads,
     pendingQueueMessages,
     isPendingQueueExpanded,
     error,
+    sendStatusNotice,
     isConnecting,
     isBusy,
     isStreaming,
+    activeStreamChatId,
+    isCurrentChatStreaming,
+    returnAnchorTimestamp,
     historyOpen,
     historyLoading,
     hasMoreHistoryBefore,
@@ -1993,6 +2590,9 @@ export function useChatViewModel(): ChatViewModel {
     setSearch,
     uploadFiles,
     removePendingUpload,
+    retryPendingUpload,
+    dismissSendStatusNotice,
+    returnToPreviousAnchor,
     sendMessage,
     cancelCurrentMessage,
     setHistoryOpen,

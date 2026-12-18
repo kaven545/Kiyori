@@ -125,9 +125,10 @@ export function ChatScreenContent({
       contextPercent={viewModel.contextStats.percent}
       contextCurrentValue={viewModel.contextStats.currentValue}
       contextMaxValue={viewModel.contextStats.maxValue}
+      draftUploads={viewModel.draftUploads}
       inputSettings={viewModel.inputSettings}
       inputProcessingStage={viewModel.inputProcessingStage}
-      isLoading={viewModel.isStreaming || viewModel.isConnecting}
+      isLoading={viewModel.isCurrentChatStreaming}
       isPendingQueueExpanded={viewModel.isPendingQueueExpanded}
       memorySelector={viewModel.memorySelector}
       messageInput={viewModel.messageInput}
@@ -141,6 +142,7 @@ export function ChatScreenContent({
       onPendingQueueExpandedChange={viewModel.setPendingQueueExpanded}
       onQueueMessage={viewModel.queueDraftMessage}
       onRemovePendingUpload={viewModel.removePendingUpload}
+      onRetryPendingUpload={viewModel.retryPendingUpload}
       onRunManualMemoryUpdate={viewModel.runManualMemoryUpdate}
       onSelectModelConfig={viewModel.selectModelConfig}
       onSelectMemoryProfile={viewModel.selectMemoryProfile}
@@ -156,8 +158,9 @@ export function ChatScreenContent({
   ) : (
     <ClassicChatInputSection
       attachmentPanelOpen={viewModel.attachmentPanelOpen}
+      draftUploads={viewModel.draftUploads}
       inputProcessingStage={viewModel.inputProcessingStage}
-      isLoading={viewModel.isStreaming || viewModel.isConnecting}
+      isLoading={viewModel.isCurrentChatStreaming}
       isPendingQueueExpanded={viewModel.isPendingQueueExpanded}
       messageInput={viewModel.messageInput}
       onAttachmentPanelChange={(value) => {
@@ -171,6 +174,7 @@ export function ChatScreenContent({
       onPendingQueueExpandedChange={viewModel.setPendingQueueExpanded}
       onQueueMessage={viewModel.queueDraftMessage}
       onRemovePendingUpload={viewModel.removePendingUpload}
+      onRetryPendingUpload={viewModel.retryPendingUpload}
       onSendMessage={viewModel.sendMessage}
       onSendPendingQueueMessage={viewModel.sendPendingQueueMessage}
       onUploadFiles={viewModel.uploadFiles}
@@ -309,6 +313,44 @@ export function ChatScreenContent({
           ref={composerHostRef}
         >
           {composer}
+          {viewModel.returnAnchorTimestamp !== null ? (
+            <div className="chat-send-status-notice">
+              <span>已切换至最新连续消息窗口</span>
+              <button
+                onClick={() => {
+                  void viewModel.returnToPreviousAnchor();
+                }}
+                type="button"
+              >
+                返回原定位
+              </button>
+            </div>
+          ) : null}
+          {viewModel.isStreaming &&
+          viewModel.activeStreamChatId !== null &&
+          viewModel.activeStreamChatId !== viewModel.selectedChatId ? (
+            <div className="chat-send-status-notice">
+              <span>另一个会话正在生成回答中</span>
+              <button
+                onClick={() => {
+                  if (viewModel.activeStreamChatId) {
+                    viewModel.selectChat(viewModel.activeStreamChatId);
+                  }
+                }}
+                type="button"
+              >
+                切回查看
+              </button>
+            </div>
+          ) : null}
+          {viewModel.sendStatusNotice ? (
+            <div className={`chat-send-status-notice is-${viewModel.sendStatusNotice.kind}`}>
+              <span>{viewModel.sendStatusNotice.message}</span>
+              <button onClick={viewModel.dismissSendStatusNotice} type="button">
+                知道了
+              </button>
+            </div>
+          ) : null}
           {viewModel.error ? <div className="chat-inline-error">{viewModel.error}</div> : null}
         </div>
       </div>

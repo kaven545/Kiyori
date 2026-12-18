@@ -2124,21 +2124,47 @@ class MessageCoordinationDelegate(
     /**
      * 手动更新记忆
      */
+    data class ManualActionDispatchResult(
+        val status: String,
+        val chatId: String?,
+        val message: String,
+    )
+
     fun manuallyUpdateMemory() {
-        if (_isUpdatingMemory.value) {
+        val result = manuallyUpdateMemoryForChat(chatHistoryDelegate.currentChatId.value)
+        if (result.status == "busy") {
             uiStateDelegate.showToast(context.getString(R.string.chat_summarizing_memory))
-            return
+        }
+    }
+
+    /** BRIDGE-02：按调用方显式固定的 chatId 受理手动记忆更新，明确返回 accepted/busy/no_chat 状态。 */
+    fun manuallyUpdateMemoryForChat(targetChatId: String?): ManualActionDispatchResult {
+        val normalizedChatId = targetChatId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ManualActionDispatchResult(
+                status = "no_chat",
+                chatId = null,
+                message = context.getString(R.string.chat_history_empty_no_update),
+            )
+        if (_isUpdatingMemory.value) {
+            return ManualActionDispatchResult(
+                status = "busy",
+                chatId = normalizedChatId,
+                message = context.getString(R.string.chat_summarizing_memory),
+            )
         }
         coroutineScope.launch {
-            val currentChatId = chatHistoryDelegate.currentChatId.value
-            val runtimeHistory =
-                currentChatId?.let { chatHistoryDelegate.getRuntimeChatHistory(it) }.orEmpty()
+            val runtimeHistory = chatHistoryDelegate.getRuntimeChatHistory(normalizedChatId)
             saveMessagesToMemory(
                 sourceMessages = runtimeHistory,
-                currentChatId = currentChatId,
+                currentChatId = normalizedChatId,
                 emptyToastMessage = context.getString(R.string.chat_history_empty_no_update)
             )
         }
+        return ManualActionDispatchResult(
+            status = "accepted",
+            chatId = normalizedChatId,
+            message = "Memory update started",
+        )
     }
 
     fun enqueueSelectedMessagesForMemoryAutoSave(selectedMessages: List<ChatMessage>) {
@@ -2266,22 +2292,43 @@ class MessageCoordinationDelegate(
      * 手动触发对话总结
      */
     fun manuallySummarizeConversation() {
-        if (_isSummarizing.value || compactionMutex.isLocked) {
+        val result = manuallySummarizeConversationForChat(chatHistoryDelegate.currentChatId.value)
+        if (result.status == "busy") {
             uiStateDelegate.showToast(context.getString(R.string.chat_summarizing_please_wait))
-            return
+        }
+    }
+
+    /** BRIDGE-02：按调用方显式固定的 chatId 受理手动对话总结，明确返回 accepted/busy/no_chat 状态。 */
+    fun manuallySummarizeConversationForChat(targetChatId: String?): ManualActionDispatchResult {
+        val normalizedChatId = targetChatId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return ManualActionDispatchResult(
+                status = "no_chat",
+                chatId = null,
+                message = context.getString(R.string.chat_history_empty_no_update),
+            )
+        if (_isSummarizing.value || compactionMutex.isLocked) {
+            return ManualActionDispatchResult(
+                status = "busy",
+                chatId = normalizedChatId,
+                message = context.getString(R.string.chat_summarizing_please_wait),
+            )
         }
         coroutineScope.launch {
-            val currentChatId = chatHistoryDelegate.currentChatId.value
             val success =
                 summarizeHistory(
                     autoContinue = false,
-                    chatIdOverride = currentChatId,
-                    isGroupChat = isGroupChatSession(currentChatId)
+                    chatIdOverride = normalizedChatId,
+                    isGroupChat = isGroupChatSession(normalizedChatId)
                 )
             if (success) {
                 uiStateDelegate.showToast(context.getString(R.string.chat_conversation_summary_generated))
             }
         }
+        return ManualActionDispatchResult(
+            status = "accepted",
+            chatId = normalizedChatId,
+            message = "Conversation summary started",
+        )
     }
 
     private suspend fun repairAssistantReplayHistoryBeforeBoundary(

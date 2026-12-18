@@ -2710,12 +2710,29 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
-    suspend fun canDeleteChatHistory(chatId: String): Boolean {
+    /** BRIDGE-04：返回整棵子智能体树不可删除的精确原因（null 表示当前可删）。 */
+    suspend fun inspectChatDeletionBlockReason(chatId: String): String? {
         return withContext(Dispatchers.IO) {
-            // 读取失败和取消不是“聊天已锁定”；交给调用方保留真实失败状态。
-            val chat = chatDao.getChatById(chatId)
-            chat != null && chat.locked != true
+            val chat = chatDao.getChatById(chatId) ?: return@withContext "not_found"
+            if (chat.locked) return@withContext "chat_locked"
+            val sessionDao = database.subagentSessionDao()
+            val self = sessionDao.getByChildChatId(chatId)
+            val rootId = self?.rootChatId ?: chatId
+            val descendantIds = com.kiyori.data.agent.collectDescendantSubagentIds(
+                chatId,
+                sessionDao.getByRootChatId(rootId),
+            )
+            for (descId in descendantIds) {
+                if (chatDao.getChatById(descId)?.locked == true) {
+                    return@withContext "descendant_locked"
+                }
+            }
+            null
         }
+    }
+
+    suspend fun canDeleteChatHistory(chatId: String): Boolean {
+        return inspectChatDeletionBlockReason(chatId) == null
     }
 
     // 删除聊天历史：任何后代被锁定时整棵树拒绝删除；否则先取消在途执行，再由深到浅原子删除。
@@ -4362,6 +4379,56 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 emptyList()
             }
         }
+    }
+
+    /** BRIDGE-10：严格分页读取，底层数据库异常直接抛出而不伪装成空页。 */
+    suspend fun loadChatMessagesAscAfterStrict(
+        chatId: String,
+        afterTimestampExclusive: Long,
+        limit: Int,
+    ): List<ChatMessage> = withContext(Dispatchers.IO) {
+        val messageEntities =
+            chatContentDao.getMessagesForChatAfterTimestampExclusiveAsc(
+                chatId,
+                afterTimestampExclusive,
+                limit,
+            )
+        hydrateMessages(chatId, messageEntities)
+    }
+
+    /** BRIDGE-10：严格向前分页读取，底层数据库异常直接抛出而不伪装成“没有更早消息”。 */
+    suspend fun loadOlderChatMessagesStrict(
+        chatId: String,
+        beforeTimestampExclusive: Long,
+        limit: Int,
+    ): List<ChatMessage> = withContext(Dispatchers.IO) {
+        val messageEntities =
+            chatContentDao
+                .getMessagesForChatBeforeTimestampExclusiveDesc(
+                    chatId,
+                    beforeTimestampExclusive,
+                    limit,
+                ).asReversed()
+        hydrateMessages(chatId, messageEntities)
+    }
+
+    /** BRIDGE-10：严格倒序分页读取，底层数据库异常直接抛出。 */
+    suspend fun loadChatMessagesDescStrict(
+        chatId: String,
+        limit: Int,
+        beforeTimestampExclusive: Long? = null,
+    ): List<ChatMessage> = withContext(Dispatchers.IO) {
+        val messageEntities =
+            if (beforeTimestampExclusive != null) {
+                chatContentDao.getMessagesForChatBeforeTimestampExclusiveDesc(
+                    chatId,
+                    beforeTimestampExclusive,
+                    limit,
+                )
+            } else {
+                chatContentDao.getMessagesForChatDesc(chatId, limit)
+            }
+        hydrateMessages(chatId, messageEntities)
     }
 
     suspend fun loadChatMessagesAscAfter(
