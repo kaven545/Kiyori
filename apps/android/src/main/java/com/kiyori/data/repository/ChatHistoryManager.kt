@@ -3162,6 +3162,86 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * CHAT-13：按时间倒序分页构建历史对话引用正文，避免全量加载万条历史与变体常驻内存；
+     * 显式向上传播数据库读取异常，由调用方区分“读取失败”与“确实无可引用内容”。
+     */
+    suspend fun buildConversationReferencePaged(
+        chatId: String,
+        title: String,
+        maxChars: Int = 16_000,
+        pageSize: Int = 128,
+    ): String? = withContext(Dispatchers.IO) {
+        val safeId = com.kiyori.platform.services.core.AttachmentMarkupCodec.escapeAttribute(chatId)
+        val safeTitle = com.kiyori.platform.services.core.AttachmentMarkupCodec.escapeAttribute(
+            title.ifBlank { chatId }.take(256).trimEnd { it.isHighSurrogate() }
+        )
+        val prefix = "<referenced_conversation id=\"$safeId\" title=\"$safeTitle\" message_count=\""
+        val suffix = "\n</referenced_conversation>"
+        val entries = ArrayDeque<String>()
+        var count = 0
+        var used = 0
+        var full = false
+        var cursorTimestamp: Long? = null
+        val normalizedPageSize = pageSize.coerceIn(16, 512)
+
+        while (true) {
+            val pageEntities = if (cursorTimestamp == null) {
+                chatContentDao.getMessagesForChatDesc(chatId, normalizedPageSize)
+            } else {
+                chatContentDao.getMessagesForChatBeforeTimestampExclusiveDesc(
+                    chatId = chatId,
+                    beforeTimestampExclusive = cursorTimestamp,
+                    limit = normalizedPageSize,
+                )
+            }
+            if (pageEntities.isEmpty()) break
+            val hydrated = hydrateMessages(chatId, pageEntities)
+            for (msg in hydrated) {
+                val role = when (msg.sender.trim().lowercase(java.util.Locale.ROOT)) {
+                    "user" -> "User"
+                    "ai", "assistant" -> "Assistant"
+                    else -> continue
+                }
+                val body = com.kiyori.platform.util.ChatUtils.removeThinkingContent(msg.content)
+                if (body.isBlank()) continue
+                count++
+                if (full) continue
+                val escaped = body.takeLast(maxChars.coerceAtLeast(0)).replace("<", "&lt;")
+                val entry = "[$role]\n$escaped"
+                if (entries.isNotEmpty() && used + 2 + entry.length > maxChars) {
+                    full = true
+                    continue
+                }
+                if (entries.isNotEmpty()) used += 2
+                entries.addFirst(entry)
+                used += entry.length
+            }
+            val oldestInPage = pageEntities.last().timestamp
+            if (pageEntities.size < normalizedPageSize || oldestInPage == cursorTimestamp) break
+            cursorTimestamp = oldestInPage
+        }
+
+        if (entries.isEmpty()) return@withContext null
+        val header = "$prefix$count\">\n"
+        val budget = maxChars - header.length - suffix.length
+        while (entries.isNotEmpty()) {
+            val omitted = count - entries.size
+            val notice = if (omitted > 0) "[... $omitted earlier messages omitted ...]\n\n" else ""
+            val remaining = budget - notice.length
+            if (used <= remaining) return@withContext header + notice + entries.joinToString("\n\n") + suffix
+            if (entries.size == 1) {
+                val latest = entries.first()
+                val label = latest.substringBefore('\n') + "\n…"
+                if (remaining <= label.length) return@withContext null
+                val tail = latest.takeLast(remaining - label.length).trimStart { it.isLowSurrogate() }
+                return@withContext header + notice + label + tail + suffix
+            }
+            used -= entries.removeFirst().length + 2
+        }
+        null
+    }
+
     suspend fun loadChatMessages(
         chatId: String,
         order: String? = null,

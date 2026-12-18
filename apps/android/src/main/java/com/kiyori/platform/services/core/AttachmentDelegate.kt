@@ -249,23 +249,121 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         }
     }
 
-    // State for attachments
+    // State for attachments（CHAT-01：按 chatId 隔离草稿附件，与正文草稿同步切换投影）
     private val _attachments = MutableStateFlow<List<AttachmentInfo>>(emptyList())
     val attachments: StateFlow<List<AttachmentInfo>> = _attachments
     private val attachmentListLock = Any()
+    private var activeDraftChatId: String? = null
+    private val attachmentsByChatId = mutableMapOf<String, List<AttachmentInfo>>()
+    private val unboundDraftAttachments = mutableListOf<AttachmentInfo>()
+
+    fun setActiveDraftChat(chatId: String?) {
+        synchronized(attachmentListLock) {
+            val previousChatId = activeDraftChatId
+            if (previousChatId == chatId) {
+                return
+            }
+            val currentList = _attachments.value
+            if (previousChatId != null) {
+                if (currentList.isEmpty()) attachmentsByChatId.remove(previousChatId)
+                else attachmentsByChatId[previousChatId] = currentList
+            } else {
+                unboundDraftAttachments.clear()
+                unboundDraftAttachments.addAll(currentList)
+            }
+
+            activeDraftChatId = chatId
+            if (chatId == null) {
+                _attachments.value = unboundDraftAttachments.toList()
+                return
+            }
+
+            val saved = attachmentsByChatId[chatId]
+            if (saved != null) {
+                _attachments.value = saved
+                return
+            }
+
+            if (previousChatId == null && unboundDraftAttachments.isNotEmpty()) {
+                val migrated = unboundDraftAttachments.toList()
+                unboundDraftAttachments.clear()
+                attachmentsByChatId[chatId] = migrated
+                _attachments.value = migrated
+                return
+            }
+
+            _attachments.value = emptyList()
+        }
+    }
+
+    fun getAttachmentsForChat(chatId: String?): List<AttachmentInfo> {
+        synchronized(attachmentListLock) {
+            if (chatId == null) return unboundDraftAttachments.toList()
+            return if (activeDraftChatId == chatId) _attachments.value
+            else attachmentsByChatId[chatId].orEmpty()
+        }
+    }
+
+    fun clearDraftForChat(chatId: String) {
+        synchronized(attachmentListLock) {
+            attachmentsByChatId.remove(chatId)
+            if (activeDraftChatId == chatId) {
+                _attachments.value = emptyList()
+            }
+        }
+    }
+
+    fun clearAttachmentsForChat(chatId: String, expectedAttachments: List<AttachmentInfo>? = null): Boolean {
+        synchronized(attachmentListLock) {
+            val current = if (activeDraftChatId == chatId) _attachments.value else attachmentsByChatId[chatId].orEmpty()
+            if (expectedAttachments != null && current != expectedAttachments) {
+                return false
+            }
+            attachmentsByChatId.remove(chatId)
+            if (activeDraftChatId == chatId) {
+                _attachments.value = emptyList()
+            }
+            return true
+        }
+    }
+
+    private fun updateListForChatLocked(
+        targetChatId: String?,
+        transform: (List<AttachmentInfo>) -> List<AttachmentInfo>,
+    ): List<AttachmentInfo> {
+        val effectiveChatId = targetChatId ?: activeDraftChatId
+        val current = when {
+            effectiveChatId == activeDraftChatId -> _attachments.value
+            effectiveChatId != null -> attachmentsByChatId[effectiveChatId].orEmpty()
+            else -> unboundDraftAttachments.toList()
+        }
+        val next = transform(current)
+        if (effectiveChatId != null) {
+            if (next.isEmpty()) attachmentsByChatId.remove(effectiveChatId)
+            else attachmentsByChatId[effectiveChatId] = next
+        } else {
+            unboundDraftAttachments.clear()
+            unboundDraftAttachments.addAll(next)
+        }
+        if (effectiveChatId == activeDraftChatId) {
+            _attachments.value = next
+        }
+        return next
+    }
 
     // Events
     private val _toastEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val toastEvent: SharedFlow<String> = _toastEvent
 
     /** Adds multiple attachments in one shot (dedup by filePath) */
-    fun addAttachments(attachments: List<AttachmentInfo>): List<AttachmentInfo> {
+    fun addAttachments(attachments: List<AttachmentInfo>, targetChatId: String? = null): List<AttachmentInfo> {
         if (attachments.isEmpty()) return emptyList()
         synchronized(attachmentListLock) {
-            val currentList = _attachments.value
-            val existingPaths = currentList.mapTo(mutableSetOf()) { it.filePath }
-            val usedFileNames = currentList.mapTo(mutableSetOf()) { it.fileName }
-            val toAdd =
+            var added: List<AttachmentInfo> = emptyList()
+            updateListForChatLocked(targetChatId) { currentList ->
+                val existingPaths = currentList.mapTo(mutableSetOf()) { it.filePath }
+                val usedFileNames = currentList.mapTo(mutableSetOf()) { it.fileName }
+                val toAdd =
                     attachments.mapNotNull { incoming ->
                         if (!existingPaths.add(incoming.filePath)) {
                             null
@@ -279,41 +377,45 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                             }
                         }
                     }
-            if (toAdd.isNotEmpty()) {
-                _attachments.value = currentList + toAdd
+                added = toAdd
+                if (toAdd.isNotEmpty()) currentList + toAdd else currentList
             }
-            return toAdd
+            return added
         }
     }
 
-    private fun appendAttachment(attachment: AttachmentInfo): AttachmentInfo {
+    private fun appendAttachment(attachment: AttachmentInfo, targetChatId: String? = null): AttachmentInfo {
         synchronized(attachmentListLock) {
-            val currentList = _attachments.value
-            val usedFileNames = currentList.mapTo(mutableSetOf()) { it.fileName }
-            val uniqueFileName = uniqueAttachmentFileName(attachment.fileName, usedFileNames)
-            val attachmentToAdd =
+            lateinit var result: AttachmentInfo
+            updateListForChatLocked(targetChatId) { currentList ->
+                val usedFileNames = currentList.mapTo(mutableSetOf()) { it.fileName }
+                val uniqueFileName = uniqueAttachmentFileName(attachment.fileName, usedFileNames)
+                result =
                     if (uniqueFileName == attachment.fileName) {
                         attachment
                     } else {
                         attachment.copy(fileName = uniqueFileName)
                     }
-            _attachments.value = currentList + attachmentToAdd
-            return attachmentToAdd
+                currentList + result
+            }
+            return result
         }
     }
 
-    private fun replaceAttachmentByPath(attachment: AttachmentInfo) {
+    private fun replaceAttachmentByPath(attachment: AttachmentInfo, targetChatId: String? = null) {
         synchronized(attachmentListLock) {
-            val currentList = _attachments.value.filterNot { it.filePath == attachment.filePath }
-            val usedFileNames = currentList.mapTo(mutableSetOf()) { it.fileName }
-            val uniqueFileName = uniqueAttachmentFileName(attachment.fileName, usedFileNames)
-            val attachmentToAdd =
+            updateListForChatLocked(targetChatId) { currentList ->
+                val filtered = currentList.filterNot { it.filePath == attachment.filePath }
+                val usedFileNames = filtered.mapTo(mutableSetOf()) { it.fileName }
+                val uniqueFileName = uniqueAttachmentFileName(attachment.fileName, usedFileNames)
+                val attachmentToAdd =
                     if (uniqueFileName == attachment.fileName) {
                         attachment
                     } else {
                         attachment.copy(fileName = uniqueFileName)
                     }
-            _attachments.value = currentList + attachmentToAdd
+                filtered + attachmentToAdd
+            }
         }
     }
 
@@ -394,9 +496,14 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     suspend fun attachPackage(packageName: String) =
             withContext(Dispatchers.IO) { attachPackageInternal(packageName) }
 
-    /** Handles a file or image attachment selected by the user 确保在IO线程执行所有文件操作 */
-    suspend fun handleAttachment(filePath: String) =
+    /** Handles a file or image attachment selected by the user 确保在IO线程执行所有文件操作（CHAT-04：绑定目标草稿归属并清理失效临时文件） */
+    suspend fun handleAttachment(
+        filePath: String,
+        targetChatId: String? = null,
+        isChatStillValid: () -> Boolean = { true },
+    ) =
             withContext(Dispatchers.IO) {
+                var createdTempFile: File? = null
                 try {
                     when {
                         filePath == "screen_capture" -> {
@@ -456,9 +563,15 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
 
                     AppLogger.d(TAG, "Copying attachment source to a local temporary file: $resolvedUri")
                     val tempFile = createTempFileFromUri(resolvedUri, resolvedFileName, resolvedMimeType)
+                    createdTempFile = tempFile
                     if (tempFile == null || !tempFile.exists()) {
                         AppLogger.e(TAG, "Failed to create temp file from source: $resolvedUri")
                         _toastEvent.emit(context.getString(R.string.attachment_cannot_attach, resolvedFileName))
+                        return@withContext
+                    }
+
+                    if (!isChatStillValid()) {
+                        runCatching { tempFile.delete() }
                         return@withContext
                     }
 
@@ -469,10 +582,18 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                                     mimeType = resolvedMimeType,
                                     fileSize = tempFile.length()
                             )
-                    val addedAttachment = appendAttachment(attachmentInfo)
+                    val addedAttachment = appendAttachment(attachmentInfo, targetChatId = targetChatId)
+                    createdTempFile = null
 
-                    _toastEvent.emit(context.getString(R.string.attachment_added, addedAttachment.fileName))
+                    val isForActiveChat = targetChatId == null || synchronized(attachmentListLock) { activeDraftChatId == targetChatId }
+                    if (isForActiveChat) {
+                        _toastEvent.emit(context.getString(R.string.attachment_added, addedAttachment.fileName))
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    createdTempFile?.let { runCatching { it.delete() } }
+                    throw e
                 } catch (e: Exception) {
+                    createdTempFile?.let { runCatching { it.delete() } }
                     _toastEvent.emit(context.getString(R.string.attachment_add_failed, e.message ?: ""))
                     AppLogger.e(TAG, "Error adding attachment", e)
                 }
@@ -709,6 +830,23 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         val formatted = withContext(Dispatchers.Default) {
             buildConversationReferenceContent(chatId, cleanTitle, messages)
         }
+        return attachFormattedConversationReference(
+            chatId = chatId,
+            title = cleanTitle,
+            formatted = formatted,
+            targetChatId = null,
+            stillValid = stillValid,
+        )
+    }
+
+    suspend fun attachFormattedConversationReference(
+        chatId: String,
+        title: String,
+        formatted: String?,
+        targetChatId: String? = null,
+        stillValid: () -> Boolean,
+    ): Boolean {
+        val cleanTitle = title.trim().ifBlank { chatId }
         if (!stillValid()) return false
         if (formatted == null) {
             _toastEvent.emit(context.getString(R.string.chat_reference_empty))
@@ -721,7 +859,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
             fileSize = formatted.toByteArray(Charsets.UTF_8).size.toLong(),
             content = formatted,
         )
-        replaceAttachmentByPath(attachment)
+        replaceAttachmentByPath(attachment, targetChatId = targetChatId)
         _toastEvent.emit(context.getString(R.string.chat_reference_added, cleanTitle))
         return true
     }
@@ -865,23 +1003,23 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     }
 
     /** Removes an attachment by its file path */
-    fun removeAttachment(filePath: String) {
+    fun removeAttachment(filePath: String, targetChatId: String? = null) {
         synchronized(attachmentListLock) {
-            _attachments.value = _attachments.value.filter { it.filePath != filePath }
+            updateListForChatLocked(targetChatId) { current -> current.filter { it.filePath != filePath } }
         }
     }
 
     /** Clear all attachments */
-    fun clearAttachments() {
+    fun clearAttachments(targetChatId: String? = null) {
         synchronized(attachmentListLock) {
-            _attachments.value = emptyList()
+            updateListForChatLocked(targetChatId) { emptyList() }
         }
     }
 
     /** Update attachments with a new list */
-    fun updateAttachments(newAttachments: List<AttachmentInfo>) {
+    fun updateAttachments(newAttachments: List<AttachmentInfo>, targetChatId: String? = null) {
         synchronized(attachmentListLock) {
-            _attachments.value = newAttachments
+            updateListForChatLocked(targetChatId) { newAttachments }
         }
     }
 

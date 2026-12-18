@@ -66,6 +66,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -113,6 +114,8 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AiReference
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
+import com.kiyori.ui.common.markdown.LocalXmlRenderHostContext
+import com.kiyori.ui.common.markdown.XmlRenderHostContext
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
 import com.ai.assistance.operit.data.model.messageTokenStatistics
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
@@ -1050,61 +1053,72 @@ private fun MessageItem(
                     onExitSelection = { onExitTextSelection?.invoke() },
                 )
             } else {
-                when (chatStyle) {
-                    ChatStyle.CURSOR -> {
-                        CursorStyleChatMessage(
-                            message = message,
-                            userMessageColor = userMessageColor,
-                            userMessageLiquidGlassEnabled = cursorUserBubbleLiquidGlass,
-                            userMessageWaterGlassEnabled = cursorUserBubbleWaterGlass,
-                            aiMessageColor = aiMessageColor,
-                            userTextColor = userTextColor,
-                            aiTextColor = aiTextColor,
-                            systemMessageColor = systemMessageColor,
-                            systemTextColor = systemTextColor,
-                            thinkingBackgroundColor = thinkingBackgroundColor,
-                            thinkingTextColor = thinkingTextColor,
-                            supportToolMarkup = true,
-                            initialThinkingExpanded = false,
-                            onDeleteMessage = onDeleteMessage,
-                            index = index,
-                            enableDialogs = enableDialogs,
-                            onEditSummary = { summaryMessage ->
-                                onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
-                            }
-                        )
-                    }
+                val hostContext = remember(currentChatId, message.timestamp, message.selectedVariantIndex) {
+                    XmlRenderHostContext(
+                        runtimeSlot = "MAIN",
+                        chatId = currentChatId,
+                        messageId = message.timestamp,
+                        messageRevision = message.selectedVariantIndex,
+                        readOnly = currentChatId.isBlank(),
+                    )
+                }
+                CompositionLocalProvider(LocalXmlRenderHostContext provides hostContext) {
+                    when (chatStyle) {
+                        ChatStyle.CURSOR -> {
+                            CursorStyleChatMessage(
+                                message = message,
+                                userMessageColor = userMessageColor,
+                                userMessageLiquidGlassEnabled = cursorUserBubbleLiquidGlass,
+                                userMessageWaterGlassEnabled = cursorUserBubbleWaterGlass,
+                                aiMessageColor = aiMessageColor,
+                                userTextColor = userTextColor,
+                                aiTextColor = aiTextColor,
+                                systemMessageColor = systemMessageColor,
+                                systemTextColor = systemTextColor,
+                                thinkingBackgroundColor = thinkingBackgroundColor,
+                                thinkingTextColor = thinkingTextColor,
+                                supportToolMarkup = true,
+                                initialThinkingExpanded = false,
+                                onDeleteMessage = onDeleteMessage,
+                                index = index,
+                                enableDialogs = enableDialogs,
+                                onEditSummary = { summaryMessage ->
+                                    onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                                }
+                            )
+                        }
 
-                    ChatStyle.BUBBLE -> {
-                        BubbleStyleChatMessage(
-                            message = message,
-                            userMessageColor = userMessageColor,
-                            aiMessageColor = aiMessageColor,
-                            userTextColor = userTextColor,
-                            aiTextColor = aiTextColor,
-                            systemMessageColor = systemMessageColor,
-                            systemTextColor = systemTextColor,
-                            userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
-                            userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
-                            aiMessageLiquidGlassEnabled = bubbleAiBubbleLiquidGlass,
-                            aiMessageWaterGlassEnabled = bubbleAiBubbleWaterGlass,
-                            userBubbleImageStyle = bubbleUserImageStyle,
-                            aiBubbleImageStyle = bubbleAiImageStyle,
-                            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                            isHidden = isHidden,
-                            onDeleteMessage = onDeleteMessage,
-                            index = index,
-                            enableDialogs = enableDialogs,
-                            onRoleAvatarLongPress = onMentionRoleFromAvatar,
-                            onEditSummary = { summaryMessage ->
-                                onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
-                            }
-                        )
+                        ChatStyle.BUBBLE -> {
+                            BubbleStyleChatMessage(
+                                message = message,
+                                userMessageColor = userMessageColor,
+                                aiMessageColor = aiMessageColor,
+                                userTextColor = userTextColor,
+                                aiTextColor = aiTextColor,
+                                systemMessageColor = systemMessageColor,
+                                systemTextColor = systemTextColor,
+                                userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
+                                userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
+                                aiMessageLiquidGlassEnabled = bubbleAiBubbleLiquidGlass,
+                                aiMessageWaterGlassEnabled = bubbleAiBubbleWaterGlass,
+                                userBubbleImageStyle = bubbleUserImageStyle,
+                                aiBubbleImageStyle = bubbleAiImageStyle,
+                                bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+                                bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
+                                bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+                                bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+                                bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
+                                bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
+                                isHidden = isHidden,
+                                onDeleteMessage = onDeleteMessage,
+                                index = index,
+                                enableDialogs = enableDialogs,
+                                onRoleAvatarLongPress = onMentionRoleFromAvatar,
+                                onEditSummary = { summaryMessage ->
+                                    onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                                }
+                            )
+                        }
                     }
                 }
             }

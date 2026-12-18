@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableLongStateOf
+
+/**
+ * 结构化消息渲染宿主来源（PLAN-01 / PLAN-03）：
+ * 由聊天列表宿主（主界面 MAIN / 悬浮窗 FLOATING）在消息渲染边界注入，
+ * 避免原生 XML 卡片回调二次查询全局“当前聊天”造成跨会话错投或跨对话串态。
+ */
+data class XmlRenderHostContext(
+    val runtimeSlot: String,
+    val chatId: String,
+    val messageId: Long,
+    val messageRevision: Int = 0,
+    val readOnly: Boolean = false,
+)
+
+val LocalXmlRenderHostContext = compositionLocalOf<XmlRenderHostContext?> { null }
+val LocalXmlRenderInstanceKey = compositionLocalOf<Any?> { null }
 
 sealed class XmlRenderResult {
     data class ComposableRender(
@@ -179,7 +196,9 @@ object XmlRenderPluginRegistry {
 
         return when (val resolved = result) {
             is XmlRenderResult.ComposableRender -> {
-                resolved.render(modifier, textColor, xmlStream)
+                CompositionLocalProvider(LocalXmlRenderInstanceKey provides renderInstanceKey) {
+                    resolved.render(modifier, textColor, xmlStream)
+                }
                 true
             }
             is XmlRenderResult.Text -> {

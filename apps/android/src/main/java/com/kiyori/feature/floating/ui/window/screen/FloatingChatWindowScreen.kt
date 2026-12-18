@@ -77,6 +77,8 @@ import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.ScrollToBottomButton
 import com.kiyori.feature.chat.components.rememberChatMessageHeightMemory
 import com.kiyori.feature.chat.components.style.cursor.CursorStyleChatMessage
+import com.kiyori.ui.common.markdown.LocalXmlRenderHostContext
+import com.kiyori.ui.common.markdown.XmlRenderHostContext
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.feature.floating.ui.window.components.*
@@ -867,21 +869,33 @@ private fun ChatMessagesView(
                                 (if (showLoadingIndicator) 1 else 0)
                         val displayIndex = renderIndex - messageListOffset
                         val actualIndex = messagesCount - 1 - displayIndex
+                        val floatingChatId = chatCore?.currentChatId?.value.orEmpty()
+                        val hostContext = remember(floatingChatId, item.timestamp, item.selectedVariantIndex) {
+                            XmlRenderHostContext(
+                                runtimeSlot = "FLOATING",
+                                chatId = floatingChatId,
+                                messageId = item.timestamp,
+                                messageRevision = item.selectedVariantIndex,
+                                readOnly = floatingChatId.isBlank(),
+                            )
+                        }
 
-                        FloatingMessageItem(
-                            index = actualIndex,
-                            message = item,
-                            userMessageColor = userMessageColor,
-                            aiMessageColor = aiMessageColor,
-                            userTextColor = userTextColor,
-                            aiTextColor = aiTextColor,
-                            systemMessageColor = systemMessageColor,
-                            systemTextColor = systemTextColor,
-                            thinkingBackgroundColor = thinkingBackgroundColor,
-                            thinkingTextColor = thinkingTextColor,
-                            heightMemory = messageHeightMemory,
-                            onSelectMessageToEdit = null,
-                        )
+                        CompositionLocalProvider(LocalXmlRenderHostContext provides hostContext) {
+                            FloatingMessageItem(
+                                index = actualIndex,
+                                message = item,
+                                userMessageColor = userMessageColor,
+                                aiMessageColor = aiMessageColor,
+                                userTextColor = userTextColor,
+                                aiTextColor = aiTextColor,
+                                systemMessageColor = systemMessageColor,
+                                systemTextColor = systemTextColor,
+                                thinkingBackgroundColor = thinkingBackgroundColor,
+                                thinkingTextColor = thinkingTextColor,
+                                heightMemory = messageHeightMemory,
+                                onSelectMessageToEdit = null,
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                     }
 

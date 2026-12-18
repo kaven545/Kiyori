@@ -135,6 +135,7 @@ fun ClassicChatInputSection(
     onPendingQueueExpandedChange: (Boolean) -> Unit = {},
     onDeletePendingQueueMessage: (Long) -> Unit = {},
     onEditPendingQueueMessage: (Long) -> Unit = {},
+    onUpdatePendingQueueMessage: ((Long, String) -> Unit)? = null,
     onSendPendingQueueMessage: (Long) -> Unit = {}
 ) {
     val showTokenLimitDialog = remember { mutableStateOf(false) }
@@ -204,7 +205,7 @@ fun ClassicChatInputSection(
 
     val hasDraftText = userMessage.text.isNotBlank()
     val canSendMessage = hasDraftText || attachments.isNotEmpty()
-    val showQueueAction = isProcessing && hasDraftText
+    val showQueueAction = isProcessing && canSendMessage
     val showCancelAction = isProcessing && !showQueueAction
     val sendButtonEnabled =
         when {
@@ -404,6 +405,7 @@ fun ClassicChatInputSection(
                 onExpandedChange = onPendingQueueExpandedChange,
                 onDeleteMessage = onDeletePendingQueueMessage,
                 onEditMessage = onEditPendingQueueMessage,
+                onUpdateMessage = onUpdatePendingQueueMessage,
                 onSendMessage = onSendPendingQueueMessage,
                 containerColor = queueContainerColor,
                 itemColor = queueItemColor,

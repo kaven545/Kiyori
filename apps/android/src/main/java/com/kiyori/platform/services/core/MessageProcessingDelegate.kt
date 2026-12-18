@@ -896,6 +896,15 @@ class MessageProcessingDelegate(
         setUserMessageDraft(value)
     }
 
+    /** CHAT-11：按真实目标 chatId 定向写入草稿，不依赖当前 UI 选择是否已切换。 */
+    fun setDraftForChat(chatId: String, value: TextFieldValue) {
+        if (chatId.isBlank()) return
+        saveUserMessageDraft(chatId, value)
+        if (activeDraftChatId == chatId) {
+            _userMessage.value = value
+        }
+    }
+
     private fun setUserMessageDraft(value: TextFieldValue) {
         _userMessage.value = value
         val chatId = activeDraftChatId
@@ -1067,8 +1076,8 @@ class MessageProcessingDelegate(
             groupParticipantNamesText: String? = null,
             turnOptions: ChatTurnOptions = ChatTurnOptions()
     ): ChatTurnSubmissionResult {
-        require(persistedGroupInput == null || (isGroupOrchestrationTurn && suppressUserMessageInHistory)) {
-            "Persisted group input is only valid for an already stored group turn"
+        require(persistedGroupInput == null || suppressUserMessageInHistory) {
+            "Persisted user input requires suppressUserMessageInHistory=true"
         }
         val rawMessageText = messageTextOverride ?: _userMessage.value.text
         // 群组编排模式下，允许空消息（后续成员不需要用户消息）
@@ -1751,7 +1760,7 @@ class MessageProcessingDelegate(
         val loadChatHistoryStartTime = messageTimingNow()
         state.chatHistory = historyWithoutCurrentGroupInput(
             getRuntimeChatHistory(state.activeChatId),
-            if (state.isGroupOrchestrationTurn && (state.userMessageAdded || state.persistedGroupInput != null)) {
+            if (state.persistedGroupInput != null || (state.isGroupOrchestrationTurn && state.userMessageAdded)) {
                 state.userMessage
             } else null,
         )

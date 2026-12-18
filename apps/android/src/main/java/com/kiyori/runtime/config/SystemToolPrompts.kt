@@ -49,19 +49,19 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "manage_conversation_plan",
-                description = "Manage the current conversation's single Goal and AI-planned task checklist (similar to Codex Goal + live step list). Use this for multi-step work to break the goal into ordered tasks and keep statuses updated in real time.",
+                description = "Manage the current conversation's single Goal and AI-planned task checklist (similar to Codex Goal + live step list). Omit tasks when updating only the goal; do not combine clear_goal with goal fields or clear_tasks with tasks/update_status/append.",
                 parametersStructured = listOf(
-                    ToolParameterSchema(name = "mode", type = "string", description = "Optional: replace (default, replaces full task list), append, update_status (update one task by 1-based index or title), or get (read current project/goal/tasks)", required = false),
-                    ToolParameterSchema(name = "goal", type = "string", description = "Optional: set or update the single conversation goal title", required = false),
+                    ToolParameterSchema(name = "mode", type = "string", description = "Optional: replace (default, replaces full task list), append, update_status (update one task by 1-based index or title), or get (read-only)", required = false),
+                    ToolParameterSchema(name = "goal", type = "string", description = "Optional: set or update the single conversation goal title (mutually exclusive with clear_goal=true)", required = false),
                     ToolParameterSchema(name = "goal_details", type = "string", description = "Optional: concise supplementary notes or acceptance details for the goal", required = false),
                     ToolParameterSchema(name = "goal_status", type = "string", description = "Optional: active | completed | paused", required = false),
-                    ToolParameterSchema(name = "clear_goal", type = "boolean", description = "Optional: true to clear the current goal", required = false),
-                    ToolParameterSchema(name = "tasks", type = "string", description = "Optional JSON array of ordered task objects: [{\"title\":\"...\",\"status\":\"pending|in_progress|done|blocked|skipped\",\"note\":\"...\"}]", required = false),
-                    ToolParameterSchema(name = "index", type = "integer", description = "For mode=update_status: 1-based task index", required = false),
-                    ToolParameterSchema(name = "title", type = "string", description = "For mode=update_status: matching task title when index is omitted", required = false),
-                    ToolParameterSchema(name = "status", type = "string", description = "For mode=update_status: pending | in_progress | done | blocked | skipped", required = false),
-                    ToolParameterSchema(name = "note", type = "string", description = "For mode=update_status: optional short progress note", required = false),
-                    ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "Optional: true to clear all tasks in this conversation", required = false)
+                    ToolParameterSchema(name = "clear_goal", type = "boolean", description = "Optional: true to clear the current goal (cannot be combined with goal/goal_details/goal_status)", required = false),
+                    ToolParameterSchema(name = "tasks", type = "string", description = "Optional non-empty JSON array of ordered task objects: [{\"title\":\"...\",\"status\":\"pending|in_progress|done|blocked|skipped\",\"note\":\"...\"}]. Omit when updating only the goal; use clear_tasks=true to clear tasks.", required = false),
+                    ToolParameterSchema(name = "index", type = "integer", description = "For mode=update_status only: 1-based task index", required = false),
+                    ToolParameterSchema(name = "title", type = "string", description = "For mode=update_status only: matching task title when index is omitted", required = false),
+                    ToolParameterSchema(name = "status", type = "string", description = "For mode=update_status only: pending | in_progress | done | blocked | skipped", required = false),
+                    ToolParameterSchema(name = "note", type = "string", description = "For mode=update_status only: optional short progress note", required = false),
+                    ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "Optional: true to clear all tasks in this conversation (mutually exclusive with tasks, append, and update_status)", required = false)
                 )
             ),
             ToolPrompt(
@@ -89,19 +89,19 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "manage_conversation_plan",
-                description = "管理当前对话的唯一目标（Goal）与由 AI 自主规划的任务清单。推进多步骤需求时，应主动将目标拆解为有序任务并实时更新状态，让用户在顶部进度条和工作台直观看到进展。",
+                description = "管理当前对话的唯一目标（Goal）与由 AI 自主规划的任务清单。仅更新目标时请省略 tasks；禁止将 clear_goal 与目标字段混用，禁止将 clear_tasks 与 tasks、append 或 update_status 混用。",
                 parametersStructured = listOf(
-                    ToolParameterSchema(name = "mode", type = "string", description = "可选：replace（默认，整体替换有序任务列表）| append（追加任务）| update_status（按 1-based index 或 title 更新单项状态）| get（查看当前项目、目标与任务）", required = false),
-                    ToolParameterSchema(name = "goal", type = "string", description = "可选：设置或更新当前对话唯一的 Goal 标题", required = false),
+                    ToolParameterSchema(name = "mode", type = "string", description = "可选：replace（默认，整体替换有序任务列表）| append（追加任务）| update_status（按 1-based index 或 title 更新单项状态）| get（只读查看当前项目、目标与任务）", required = false),
+                    ToolParameterSchema(name = "goal", type = "string", description = "可选：设置或更新当前对话唯一的 Goal 标题（与 clear_goal=true 互斥）", required = false),
                     ToolParameterSchema(name = "goal_details", type = "string", description = "可选：目标补充说明", required = false),
                     ToolParameterSchema(name = "goal_status", type = "string", description = "可选：active | completed | paused", required = false),
-                    ToolParameterSchema(name = "clear_goal", type = "boolean", description = "可选：传 true 清空当前目标", required = false),
-                    ToolParameterSchema(name = "tasks", type = "string", description = "可选：JSON 数组，形如 [{\"title\":\"...\",\"status\":\"pending|in_progress|done|blocked|skipped\",\"note\":\"...\"}]", required = false),
-                    ToolParameterSchema(name = "index", type = "integer", description = "mode=update_status 时使用：1-based 任务序号", required = false),
-                    ToolParameterSchema(name = "title", type = "string", description = "mode=update_status 时使用：匹配的任务标题", required = false),
-                    ToolParameterSchema(name = "status", type = "string", description = "mode=update_status 时使用：pending | in_progress | done | blocked | skipped", required = false),
-                    ToolParameterSchema(name = "note", type = "string", description = "mode=update_status 时使用：可选的简短进度备注", required = false),
-                    ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "可选：传 true 清空当前对话所有任务", required = false)
+                    ToolParameterSchema(name = "clear_goal", type = "boolean", description = "可选：传 true 清空当前目标（不可与 goal/goal_details/goal_status 同时传入）", required = false),
+                    ToolParameterSchema(name = "tasks", type = "string", description = "可选：非空 JSON 数组，形如 [{\"title\":\"...\",\"status\":\"pending|in_progress|done|blocked|skipped\",\"note\":\"...\"}]；仅更新目标时省略此参数，清空任务请使用 clear_tasks=true", required = false),
+                    ToolParameterSchema(name = "index", type = "integer", description = "仅 mode=update_status 可用：1-based 任务序号", required = false),
+                    ToolParameterSchema(name = "title", type = "string", description = "仅 mode=update_status 可用：匹配的任务标题", required = false),
+                    ToolParameterSchema(name = "status", type = "string", description = "仅 mode=update_status 可用：pending | in_progress | done | blocked | skipped", required = false),
+                    ToolParameterSchema(name = "note", type = "string", description = "仅 mode=update_status 可用：可选的简短进度备注", required = false),
+                    ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "可选：传 true 清空当前对话所有任务（不可与 tasks、append 或 update_status 混用）", required = false)
                 )
             ),
             ToolPrompt(

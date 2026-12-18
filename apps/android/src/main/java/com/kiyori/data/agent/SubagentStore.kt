@@ -779,8 +779,8 @@ class SubagentRepository(
     fun observeSubagentModeEnabled(chatId: String): Flow<Boolean> =
         chatDao.observeChatSubagentModeEnabled(chatId).map { it == true }.flowOn(Dispatchers.IO)
 
-    suspend fun setSubagentModeEnabled(chatId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
-        chatDao.updateChatSubagentMode(chatId, enabled)
+    suspend fun setSubagentModeEnabled(chatId: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        chatDao.updateChatSubagentMode(chatId, enabled) == 1
     }
 
     suspend fun getSubagent(childChatId: String): SubagentSessionEntity? = withContext(Dispatchers.IO) {

@@ -44,30 +44,82 @@ internal object ConversationPlanTools {
         chatId: String,
         tool: AITool,
     ): ToolResult {
-        val mode = tool.param("mode")?.lowercase()?.ifBlank { "replace" } ?: "replace"
+        val rawMode = tool.param("mode")?.lowercase()?.ifBlank { null }
+        val mode = rawMode ?: "replace"
         return try {
+            val clearGoal = tool.flag("clear_goal")
+            val clearTasks = tool.flag("clear_tasks")
+            val goalParam = tool.param("goal")
+            val goalDetailsParam = tool.param("goal_details")
+            val goalStatusParam = tool.param("goal_status")
+            val tasksParam = tool.param("tasks")
+            val indexParam = tool.param("index")
+            val titleParam = tool.param("title")
+            val statusParam = tool.param("status")
+            val noteParam = tool.param("note")
+
+            val previousTaskCount = repo.getPlan(chatId).totalTasks
+
             val snapshot = if (mode == "get") {
+                val hasWriteParam = clearGoal || clearTasks ||
+                    !goalParam.isNullOrBlank() || !goalDetailsParam.isNullOrBlank() || !goalStatusParam.isNullOrBlank() ||
+                    !tasksParam.isNullOrBlank() || !indexParam.isNullOrBlank() || !titleParam.isNullOrBlank() ||
+                    !statusParam.isNullOrBlank() || !noteParam.isNullOrBlank()
+                require(!hasWriteParam) {
+                    "mode=get is read-only and cannot be combined with goal or task modification parameters."
+                }
                 repo.getPlan(chatId)
             } else {
                 require(mode == "replace" || mode == "append" || mode == "update_status") {
                     "Invalid mode. Use replace, append, update_status or get."
                 }
-                val explicitGoalStatus = tool.param("goal_status")?.takeIf { it.isNotBlank() }?.let {
+                // PLAN-08：明确拒绝互斥意图，防止静默覆盖或误删。
+                if (clearGoal) {
+                    require(goalParam.isNullOrBlank() && goalDetailsParam.isNullOrBlank() && goalStatusParam.isNullOrBlank()) {
+                        "Cannot combine clear_goal=true with goal, goal_details, or goal_status."
+                    }
+                }
+                val hasUpdateStatusParams = !indexParam.isNullOrBlank() || !titleParam.isNullOrBlank() ||
+                    !statusParam.isNullOrBlank() || !noteParam.isNullOrBlank()
+                if (clearTasks) {
+                    require(rawMode == null || rawMode == "replace") {
+                        "Cannot combine clear_tasks=true with mode=$mode."
+                    }
+                    require(tasksParam.isNullOrBlank()) {
+                        "Cannot combine clear_tasks=true with tasks."
+                    }
+                    require(!hasUpdateStatusParams) {
+                        "Cannot combine clear_tasks=true with index, title, status, or note."
+                    }
+                }
+                if (mode == "update_status") {
+                    require(tasksParam.isNullOrBlank()) {
+                        "Cannot pass tasks when mode=update_status."
+                    }
+                } else {
+                    require(!hasUpdateStatusParams) {
+                        "Parameters index, title, status, and note are only valid when mode=update_status."
+                    }
+                }
+
+                val explicitGoalStatus = goalStatusParam?.takeIf { it.isNotBlank() }?.let {
                     requireNotNull(GoalStatus.parseOrNull(it)) { "Invalid goal_status." }
                 }
-                val tasksJson = tool.param("tasks")
                 val taskMutation = when {
-                    tool.flag("clear_tasks") -> PlanTaskMutation.Clear
+                    clearTasks -> PlanTaskMutation.Clear
                     mode == "update_status" -> PlanTaskMutation.UpdateStatus(
-                        index = tool.param("index")?.takeIf { it.isNotBlank() }?.let {
+                        index = indexParam?.takeIf { it.isNotBlank() }?.let {
                             requireNotNull(it.toIntOrNull()) { "Invalid task index." }
                         },
-                        title = tool.param("title").orEmpty(),
-                        status = parseStatus(tool.param("status")),
-                        note = tool.param("note"),
+                        title = titleParam.orEmpty(),
+                        status = parseStatus(statusParam),
+                        note = noteParam,
                     )
-                    !tasksJson.isNullOrBlank() -> {
-                        val drafts = parseTaskDrafts(tasksJson)
+                    !tasksParam.isNullOrBlank() -> {
+                        val drafts = parseTaskDrafts(tasksParam)
+                        require(drafts.isNotEmpty()) {
+                            "tasks array cannot be empty. Omit tasks to update only the goal, or set clear_tasks=true to clear tasks."
+                        }
                         if (mode == "append") PlanTaskMutation.Append(drafts)
                         else PlanTaskMutation.Replace(drafts)
                     }
@@ -75,16 +127,16 @@ internal object ConversationPlanTools {
                 }
                 repo.applyPlanUpdate(
                     chatId = chatId,
-                    clearGoal = tool.flag("clear_goal"),
-                    goalTitle = tool.param("goal"),
-                    goalDetails = tool.param("goal_details"),
+                    clearGoal = clearGoal,
+                    goalTitle = goalParam,
+                    goalDetails = goalDetailsParam,
                     explicitGoalStatus = explicitGoalStatus,
                     taskMutation = taskMutation,
                     author = PlanAuthor.AI,
                 )
             }
 
-            val payload = buildSnapshotJson(repo, chatId, snapshot)
+            val payload = buildSnapshotJson(repo, chatId, snapshot, previousTaskCount)
             ToolResult(
                 toolName = tool.name,
                 success = true,
@@ -168,6 +220,7 @@ internal object ConversationPlanTools {
         repo: ConversationWorkspaceRepository,
         chatId: String,
         plan: ChatPlanSnapshot,
+        previousTaskCount: Int = plan.totalTasks,
     ): JSONObject {
         val projectWithFolders = repo.projects.getProjectForChatWithFolders(chatId)
         val root = JSONObject()
@@ -208,6 +261,8 @@ internal object ConversationPlanTools {
         root.put("resolvedCount", plan.resolvedTasks)
         root.put("blockedCount", plan.blockedCount)
         root.put("totalCount", plan.totalTasks)
+        root.put("previousTaskCount", previousTaskCount)
+        root.put("taskCountDelta", plan.totalTasks - previousTaskCount)
         return root
     }
 }

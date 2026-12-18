@@ -187,9 +187,19 @@ class ChatViewModel(
     // 添加自动朗读状态 - Now managed by ApiConfigDelegate
     val isAutoReadEnabled: StateFlow<Boolean> by lazy { apiConfigDelegate.enableAutoRead }
 
-    // 添加回复相关状态
+    // 添加回复相关状态（CHAT-01：按 chatId 隔离回复目标，切换对话时整份切换投影）
+    private val replyToMessageLock = Any()
+    private val replyToMessageByChatId = mutableMapOf<String, ChatMessage>()
     private val _replyToMessage = MutableStateFlow<ChatMessage?>(null)
     val replyToMessage: StateFlow<ChatMessage?> = _replyToMessage.asStateFlow()
+
+    // CHAT-04：按 chatId 统计并发附件导入任务数，避免先完成的任务提前清除忙碌状态
+    private val pendingAttachmentOpsByChatId = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+
+    // CHAT-09：由 ViewModel 按 chatId 持有 Waifu 合并批次（有序已落库用户消息），跨页面旋转/切换不丢失且绝不先删后发
+    private val waifuMergeLock = Any()
+    private val _waifuMergeBatchesByChatId = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
+    internal val waifuMergeBatchesByChatId: StateFlow<Map<String, List<ChatMessage>>> = _waifuMergeBatchesByChatId.asStateFlow()
 
     // API服务
     private var enhancedAiService: EnhancedAIService? = null
@@ -574,6 +584,13 @@ class ChatViewModel(
         // Setup additional components
         setupPermissionSystemCollection()
         setupAttachmentDelegateToastCollection()
+        viewModelScope.launch {
+            currentChatId.collect { activeChatId ->
+                synchronized(replyToMessageLock) {
+                    _replyToMessage.value = activeChatId?.let { replyToMessageByChatId[it] }
+                }
+            }
+        }
 
         // 初始化语音服务
         initializeVoiceService()
@@ -783,20 +800,47 @@ class ChatViewModel(
     fun createNewChatWithDraft(draft: String) {
         val trimmedDraft = draft.trim()
         if (trimmedDraft.isBlank()) return
+        createNewChatWithDraft(
+            com.kiyori.app.ai.PendingChatDraftRequest(
+                source = "direct",
+                text = trimmedDraft,
+            )
+        )
+    }
+
+    /** CHAT-11：直接获取新建对话真实 ID 后定向写入草稿并 compare-and-clear 原请求，避免盲等任意新 ID 导致错投。 */
+    fun createNewChatWithDraft(request: com.kiyori.app.ai.PendingChatDraftRequest) {
+        val trimmedDraft = request.text.trim()
+        if (trimmedDraft.isBlank()) {
+            com.kiyori.app.ai.PendingChatDraftHandler.clearPendingDraftIfMatches(request.requestId)
+            return
+        }
 
         viewModelScope.launch {
-            showChatHistorySelector(false)
-            val previousChatId = chatHistoryDelegate.currentChatId.value
-            chatHistoryDelegate.createNewChat()
-            chatHistoryDelegate.currentChatId
-                .filter { chatId -> chatId != null && chatId != previousChatId }
-                .first()
-            messageProcessingDelegate.updateUserMessage(
-                TextFieldValue(
-                    text = trimmedDraft,
-                    selection = TextRange(trimmedDraft.length)
+            try {
+                showChatHistorySelector(false)
+                val createdChatId = chatHistoryDelegate.createNewChatAndReturnId()
+                if (createdChatId.isBlank()) {
+                    uiStateDelegate.showToast(context.getString(R.string.chat_cannot_create_new))
+                    return@launch
+                }
+                messageProcessingDelegate.setDraftForChat(
+                    createdChatId,
+                    TextFieldValue(
+                        text = trimmedDraft,
+                        selection = TextRange(trimmedDraft.length)
+                    )
                 )
-            )
+                com.kiyori.app.ai.PendingChatDraftHandler.clearPendingDraftIfMatches(request.requestId)
+                if (chatHistoryDelegate.currentChatId.value != createdChatId) {
+                    uiStateDelegate.showToast("已为该内容创建新对话并保留草稿")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e(TAG, "createNewChatWithDraft failed", error)
+                uiStateDelegate.showToast(context.getString(R.string.chat_cannot_create_new))
+            }
         }
     }
 
@@ -1667,6 +1711,60 @@ class ChatViewModel(
         }
     }
 
+    /** CHAT-02 / CHAT-06：以不可变冻结草稿提交并返回真实受理回执，避免挂起期间重读共享输入区。 */
+    suspend fun submitComposerMessage(
+        frozen: com.kiyori.platform.services.core.FrozenComposerSubmission,
+        promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+    ): com.kiyori.platform.services.core.ChatTurnSubmissionResult {
+        hideMentionSuggestionPanel()
+        return messageCoordinationDelegate.submitUserMessage(
+            promptFunctionType = promptFunctionType,
+            preferActiveRoleCard = true,
+            chatIdOverride = frozen.chatId,
+            frozenComposerSubmission = frozen,
+        ).await()
+    }
+
+    /** CHAT-05 / CHAT-06：队列项携冻结文本、附件与回复提交并返回真实受理回执。 */
+    suspend fun submitQueuedMessage(
+        chatId: String,
+        text: String,
+        attachments: List<AttachmentInfo>,
+        replyToMessage: ChatMessage?,
+        promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+    ): com.kiyori.platform.services.core.ChatTurnSubmissionResult {
+        hideMentionSuggestionPanel()
+        return messageCoordinationDelegate.submitUserMessage(
+            promptFunctionType = promptFunctionType,
+            preferActiveRoleCard = true,
+            chatIdOverride = chatId,
+            frozenComposerSubmission = com.kiyori.platform.services.core.FrozenComposerSubmission(
+                chatId = chatId,
+                text = text,
+                attachments = attachments,
+                replyToMessage = replyToMessage,
+                consumeComposerDraftOnAccept = false,
+            ),
+        ).await()
+    }
+
+    /** CHAT-09：以已持久化用户消息启动合并回合，不再删除最后一条可见消息后重发。 */
+    suspend fun submitPersistedMergedMessage(
+        chatId: String,
+        lastMessage: ChatMessage,
+        promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+    ): com.kiyori.platform.services.core.ChatTurnSubmissionResult {
+        hideMentionSuggestionPanel()
+        return messageCoordinationDelegate.submitUserMessage(
+            promptFunctionType = promptFunctionType,
+            preferActiveRoleCard = true,
+            chatIdOverride = chatId,
+            messageTextOverride = lastMessage.content,
+            persistedUserMessage = lastMessage,
+            suppressUserMessageInHistory = true,
+        ).await()
+    }
+
     fun sendTextMessage(text: String, promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT) {
         hideMentionSuggestionPanel()
         viewModelScope.launch {
@@ -1693,8 +1791,20 @@ class ChatViewModel(
         }
     }
 
-    fun enqueuePendingQueueMessage(chatId: String, text: String, isQueueBlocked: Boolean) {
-        pendingMessageQueueStore.enqueue(chatId, text, isQueueBlocked)
+    fun enqueuePendingQueueMessage(
+        chatId: String,
+        text: String,
+        isQueueBlocked: Boolean,
+        attachments: List<AttachmentInfo> = emptyList(),
+        replyToMessage: ChatMessage? = null,
+    ) {
+        pendingMessageQueueStore.enqueue(
+            chatId = chatId,
+            text = text,
+            isQueueBlocked = isQueueBlocked,
+            attachments = attachments,
+            replyToMessage = replyToMessage,
+        )
     }
 
     fun removePendingQueueMessage(
@@ -1702,13 +1812,31 @@ class ChatViewModel(
         messageId: Long
     ): PendingQueueMessageItem? = pendingMessageQueueStore.remove(chatId, messageId)
 
-    fun restorePendingQueueMessage(chatId: String, message: PendingQueueMessageItem) {
-        pendingMessageQueueStore.restore(chatId, message)
+    fun updatePendingQueueMessageText(chatId: String, messageId: Long, newText: String): Boolean =
+        pendingMessageQueueStore.updateText(chatId, messageId, newText)
+
+    fun restorePendingQueueMessage(
+        chatId: String,
+        message: PendingQueueMessageItem,
+        status: com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus =
+            com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.QUEUED,
+        statusMessage: String? = null,
+    ) {
+        pendingMessageQueueStore.restore(chatId, message, status, statusMessage)
     }
 
     fun setPendingQueueExpanded(chatId: String, expanded: Boolean) {
         pendingMessageQueueStore.setExpanded(chatId, expanded)
     }
+
+    fun syncPendingQueueAutoDequeueEligibility(chatId: String, isQueueBlocked: Boolean): Boolean =
+        pendingMessageQueueStore.syncAutoDequeueEligibility(chatId, isQueueBlocked)
+
+    fun claimHeadPendingQueueMessageForAutoDequeue(
+        chatId: String,
+        isQueueBlocked: Boolean,
+    ): PendingQueueMessageItem? =
+        pendingMessageQueueStore.claimHeadForAutoDequeue(chatId, isQueueBlocked)
 
     fun consumePendingQueueAutoDequeueSignal(
         chatId: String,
@@ -1719,43 +1847,49 @@ class ChatViewModel(
         pendingMessageQueueStore.suppressNextAutoDequeue(chatId)
     }
 
-    suspend fun removeLastVisibleUserMessageFromCurrentChat(text: String): Boolean {
-        val chatId = currentChatId.value ?: return false
-        val messageText = text.trim()
-        if (messageText.isBlank()) return false
-
-        val lastMessage = chatHistory.value.lastOrNull() ?: return false
-        if (lastMessage.sender != "user" || lastMessage.content != messageText) {
-            AppLogger.w(
-                TAG,
-                "Waifu merge send expected last visible user message, but found sender=${lastMessage.sender}, contentLength=${lastMessage.content.length}"
-            )
-            return false
+    fun appendWaifuMergeMessage(chatId: String, message: ChatMessage) {
+        synchronized(waifuMergeLock) {
+            val current = _waifuMergeBatchesByChatId.value[chatId].orEmpty()
+            _waifuMergeBatchesByChatId.value = _waifuMergeBatchesByChatId.value + (chatId to (current + message))
         }
-
-        chatHistoryDelegate.deleteMessagesByTimestamps(chatId, listOf(lastMessage.timestamp))
-        return true
     }
 
-    suspend fun addVisibleUserMessageToCurrentChat(text: String) {
-        val messageText = text.trim()
-        if (messageText.isBlank()) return
+    fun peekWaifuMergeBatch(chatId: String): List<ChatMessage> =
+        synchronized(waifuMergeLock) { _waifuMergeBatchesByChatId.value[chatId].orEmpty() }
 
-        val chatId = currentChatId.value ?: return
+    fun consumeWaifuMergeBatchIfMatches(chatId: String, expectedLastTimestamp: Long): List<ChatMessage>? =
+        synchronized(waifuMergeLock) {
+            val current = _waifuMergeBatchesByChatId.value[chatId].orEmpty()
+            if (current.isEmpty() || current.last().timestamp != expectedLastTimestamp) return@synchronized null
+            _waifuMergeBatchesByChatId.value = _waifuMergeBatchesByChatId.value - chatId
+            current
+        }
+
+    fun clearWaifuMergeBatch(chatId: String): List<ChatMessage> =
+        synchronized(waifuMergeLock) {
+            val existing = _waifuMergeBatchesByChatId.value[chatId].orEmpty()
+            if (existing.isNotEmpty()) {
+                _waifuMergeBatchesByChatId.value = _waifuMergeBatchesByChatId.value - chatId
+            }
+            existing
+        }
+
+    suspend fun addVisibleUserMessageToChat(chatId: String, text: String): ChatMessage? {
+        val messageText = text.trim()
+        if (messageText.isBlank() || chatId.isBlank()) return null
+
         val isFirstMessage = !chatHistoryDelegate.hasUserMessage(chatId)
         val fallbackTitle = if (isFirstMessage) {
             context.getString(R.string.new_conversation).also { chatHistoryDelegate.updateChatTitle(chatId, it) }
         } else {
             null
         }
-        chatHistoryDelegate.addMessageToChat(
-            ChatMessage(
-                sender = "user",
-                content = messageText,
-                roleName = context.getString(R.string.message_role_user)
-            ),
-            chatId
+        val persisted = ChatMessage(
+            sender = "user",
+            content = messageText,
+            roleName = context.getString(R.string.message_role_user)
         )
+        chatHistoryDelegate.addMessageToChat(persisted, chatId)
         fallbackTitle?.let { titleToPreserve ->
             viewModelScope.launch(Dispatchers.IO) {
                 try {
@@ -1766,11 +1900,19 @@ class ChatViewModel(
                     if (generatedTitle.isNotBlank() && currentTitle == titleToPreserve) {
                         chatHistoryDelegate.updateChatTitle(chatId, generatedTitle)
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "生成可见用户消息对话标题失败", e)
                 }
             }
         }
+        return persisted
+    }
+
+    suspend fun addVisibleUserMessageToCurrentChat(text: String): ChatMessage? {
+        val chatId = currentChatId.value ?: return null
+        return addVisibleUserMessageToChat(chatId, text)
     }
 
     private fun normalizeMentionDeletion(
@@ -1940,32 +2082,38 @@ class ChatViewModel(
     }
 
     // 附件相关方法
-    /** Handles a file or image attachment selected by the user */
+    /** Handles a file or image attachment selected by the user（CHAT-04：绑定目标 chatId + 并发任务计数 + 异常/取消安全清理） */
     fun handleAttachment(filePath: String) {
+        val targetChatId = chatHistoryDelegate.currentChatId.value ?: return
         viewModelScope.launch {
+            val counter = pendingAttachmentOpsByChatId.computeIfAbsent(targetChatId) {
+                java.util.concurrent.atomic.AtomicInteger(0)
+            }
+            counter.incrementAndGet()
+            messageProcessingDelegate.setInputProcessingStateForChat(
+                targetChatId,
+                InputProcessingState.Processing(context.getString(R.string.chat_processing_attachment))
+            )
             try {
-                // 获取当前会话ID并绑定
-                val currentChatId = chatHistoryDelegate.currentChatId.value
-                if (currentChatId == null) return@launch
-                
-                // 显示附件处理进度
-                messageProcessingDelegate.setInputProcessingStateForChat(
-                    currentChatId,
-                    InputProcessingState.Processing(context.getString(R.string.chat_processing_attachment))
+                attachmentDelegate.handleAttachment(
+                    filePath = filePath,
+                    targetChatId = targetChatId,
+                    isChatStillValid = {
+                        chatHistoryDelegate.chatHistories.value.any { it.id == targetChatId } ||
+                            chatHistoryDelegate.currentChatId.value == targetChatId
+                    },
                 )
-
-                attachmentDelegate.handleAttachment(filePath)
-
-                // 清除附件处理进度显示
-                messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, InputProcessingState.Idle)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                AppLogger.e(TAG, "处理附件失败", e)
-                // 修改: 使用错误弹窗而不是 Toast 显示附件处理错误
-                uiStateDelegate.showErrorMessage(context.getString(R.string.chat_attachment_processing_failed, e.message ?: ""))
-                // 发生错误时也需要清除进度显示
-                val currentChatId = chatHistoryDelegate.currentChatId.value
-                if (currentChatId != null) {
-                    messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, InputProcessingState.Idle)
+                AppLogger.e(TAG, "处理附件失败: targetChatId=$targetChatId", e)
+                uiStateDelegate.showErrorMessage(
+                    context.getString(R.string.chat_attachment_processing_failed, e.message ?: e.javaClass.simpleName)
+                )
+            } finally {
+                if (counter.decrementAndGet() <= 0) {
+                    pendingAttachmentOpsByChatId.remove(targetChatId, counter)
+                    messageProcessingDelegate.setInputProcessingStateForChat(targetChatId, InputProcessingState.Idle)
                 }
             }
         }
@@ -1987,30 +2135,32 @@ class ChatViewModel(
         }
     }
 
-    /** Attaches another conversation's cleaned transcript as a structured reference chip. */
+    /** Attaches another conversation's cleaned transcript as a structured reference chip（CHAT-13：倒序分页读取，严格区分读取失败与无内容）. */
     fun attachConversationReference(chatId: String, fallbackTitle: String? = null) {
         if (chatId.isBlank()) return
         val targetChatId = currentChatId.value
         viewModelScope.launch {
             try {
                 val manager = com.kiyori.data.repository.ChatHistoryManager.getInstance(context)
-                val messages = manager.loadChatMessages(chatId)
                 val resolvedTitle = chatHistoryDelegate.chatHistories.value
                     .firstOrNull { it.id == chatId }
                     ?.title
                     ?.takeIf { it.isNotBlank() }
                     ?: fallbackTitle?.takeIf { it.isNotBlank() }
                     ?: chatId
-                attachmentDelegate.attachConversationReference(chatId, resolvedTitle, messages) {
-                    currentChatId.value == targetChatId
-                }
+                val formatted = manager.buildConversationReferencePaged(chatId, resolvedTitle)
+                attachmentDelegate.attachFormattedConversationReference(
+                    chatId = chatId,
+                    title = resolvedTitle,
+                    formatted = formatted,
+                    targetChatId = targetChatId,
+                    stillValid = { currentChatId.value == targetChatId },
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "引用对话失败", e)
-                uiStateDelegate.showToast(
-                    context.getString(R.string.chat_attachment_processing_failed, e.message ?: "")
-                )
+                uiStateDelegate.showToast("暂时无法读取这段对话")
             }
         }
     }
@@ -3955,15 +4105,31 @@ class ChatViewModel(
         speakMessage(content)
     }
 
-    /** 设置回复目标消息 */
+    /** 设置回复目标消息（CHAT-01：绑定到当前对话，切换对话自动隔离） */
     fun setReplyToMessage(message: ChatMessage) {
-        _replyToMessage.value = message
+        val activeChatId = currentChatId.value
+        synchronized(replyToMessageLock) {
+            if (activeChatId != null) {
+                replyToMessageByChatId[activeChatId] = message
+            }
+            _replyToMessage.value = message
+        }
     }
 
     /** 清除回复状态 */
-    fun clearReplyToMessage() {
-        _replyToMessage.value = null
+    fun clearReplyToMessage(chatId: String? = currentChatId.value) {
+        synchronized(replyToMessageLock) {
+            if (chatId != null) {
+                replyToMessageByChatId.remove(chatId)
+            }
+            if (chatId == null || chatId == currentChatId.value) {
+                _replyToMessage.value = null
+            }
+        }
     }
+
+    fun clearAttachmentsForChat(chatId: String, expectedAttachments: List<AttachmentInfo>? = null): Boolean =
+        attachmentDelegate.clearAttachmentsForChat(chatId, expectedAttachments)
 
     fun manuallyUpdateMemory() {
         messageCoordinationDelegate.manuallyUpdateMemory()

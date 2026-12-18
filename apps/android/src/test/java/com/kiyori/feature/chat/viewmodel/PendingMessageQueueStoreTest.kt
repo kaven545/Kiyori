@@ -52,4 +52,52 @@ class PendingMessageQueueStoreTest {
         assertFalse(store.consumeAutoDequeueSignal(chatId = "chat-a", isQueueBlocked = false))
         assertFalse(store.consumeAutoDequeueSignal(chatId = "chat-a", isQueueBlocked = false))
     }
+
+    @Test
+    fun autoDequeueEligibilitySurvivesHeadRemovalAndClaimsAtomically() {
+        val store = PendingMessageQueueStore()
+        val first = store.enqueue(chatId = "chat-a", text = "first", isQueueBlocked = true)
+        val second = store.enqueue(chatId = "chat-a", text = "second", isQueueBlocked = true)
+
+        assertTrue(store.syncAutoDequeueEligibility("chat-a", isQueueBlocked = false))
+        // 去抖等待期间删除首项后，资格保留，后续可领取第二项
+        assertEquals(first, store.remove("chat-a", first.id))
+        assertTrue(store.syncAutoDequeueEligibility("chat-a", isQueueBlocked = false))
+
+        val claimed = store.claimHeadForAutoDequeue("chat-a", isQueueBlocked = false)
+        assertEquals(second.id, claimed?.id)
+        // 领取后自动出队资格消耗，不重复出队
+        assertEquals(null, store.claimHeadForAutoDequeue("chat-a", isQueueBlocked = false))
+    }
+
+    @Test
+    fun inPlaceEditPreservesIdOrderAttachmentsAndUnconfirmedIsNotAutoClaimed() {
+        val store = PendingMessageQueueStore()
+        val attachment = com.ai.assistance.operit.data.model.AttachmentInfo(
+            filePath = "/tmp/demo.txt",
+            fileName = "demo.txt",
+            mimeType = "text/plain",
+            fileSize = 12L,
+        )
+        val item = store.enqueue(
+            chatId = "chat-a",
+            text = "original",
+            isQueueBlocked = true,
+            attachments = listOf(attachment),
+        )
+        assertTrue(store.updateText("chat-a", item.id, "edited"))
+        val updated = store.states.value.getValue("chat-a").messages.single()
+        assertEquals(item.id, updated.id)
+        assertEquals("edited", updated.text)
+        assertEquals(listOf(attachment), updated.attachments)
+
+        store.remove("chat-a", item.id)
+        store.restore(
+            "chat-a",
+            updated,
+            status = com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.UNCONFIRMED,
+            statusMessage = "unconfirmed",
+        )
+        assertFalse(store.syncAutoDequeueEligibility("chat-a", isQueueBlocked = false))
+    }
 }

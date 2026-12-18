@@ -261,6 +261,7 @@ fun AgentChatInputSection(
     onPendingQueueExpandedChange: (Boolean) -> Unit = {},
     onDeletePendingQueueMessage: (Long) -> Unit = {},
     onEditPendingQueueMessage: (Long) -> Unit = {},
+    onUpdatePendingQueueMessage: ((Long, String) -> Unit)? = null,
     onSendPendingQueueMessage: (Long) -> Unit = {},
 ) {
     val showTokenLimitDialog = remember { mutableStateOf(false) }
@@ -455,7 +456,7 @@ fun AgentChatInputSection(
 
     val hasDraftText = userMessage.text.isNotBlank()
     val canSendMessage = hasDraftText || attachments.isNotEmpty()
-    val showQueueAction = isProcessing && hasDraftText
+    val showQueueAction = isProcessing && canSendMessage
     val showCancelAction = isProcessing && !showQueueAction
     val sendButtonEnabled = true
     val tokenLimitWarning: @Composable () -> Unit = {
@@ -772,6 +773,7 @@ fun AgentChatInputSection(
                 onExpandedChange = onPendingQueueExpandedChange,
                 onDeleteMessage = onDeletePendingQueueMessage,
                 onEditMessage = onEditPendingQueueMessage,
+                onUpdateMessage = onUpdatePendingQueueMessage,
                 onSendMessage = onSendPendingQueueMessage,
                 containerColor = queueContainerColor,
                 itemColor = queueItemColor,

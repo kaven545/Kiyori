@@ -30,6 +30,19 @@ internal const val TASK_TITLE_LIMIT = 200
 internal const val TASK_NOTE_LIMIT = 600
 internal const val MAX_TASKS_PER_CHAT = 40
 
+/**
+ * 在不超过 [maxChars] 个 UTF-16 码元的前提下安全截断字符串，避免切在代理对（如 emoji）中间。
+ */
+internal fun safeTakeChars(text: String, maxChars: Int): String {
+    if (maxChars <= 0 || text.isEmpty()) return ""
+    if (text.length <= maxChars) return text
+    var end = maxChars
+    if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
+        end -= 1
+    }
+    return text.substring(0, end)
+}
+
 enum class GoalStatus {
     ACTIVE,
     COMPLETED,
@@ -356,9 +369,10 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
         explicitGoalStatus: GoalStatus? = null,
         taskMutation: PlanTaskMutation = PlanTaskMutation.None,
         author: PlanAuthor = PlanAuthor.AI,
+        reuseExistingTaskIds: Boolean = true,
+        now: Long = System.currentTimeMillis(),
     ): ChatPlanSnapshot = database.withTransaction {
         requireNotNull(database.chatDao().getChatById(chatId)) { "Chat not found: $chatId" }
-        val now = System.currentTimeMillis()
         val existing = dao.getGoal(chatId)
         val goal = when {
             clearGoal -> {
@@ -398,17 +412,17 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
                 dao.upsertTask(
                     task.copy(
                         status = taskMutation.status?.name ?: task.status,
-                        note = taskMutation.note?.trim()?.take(TASK_NOTE_LIMIT) ?: task.note,
+                        note = taskMutation.note?.trim()?.let { safeTakeChars(it, TASK_NOTE_LIMIT) } ?: task.note,
                         updatedAt = now,
                     )
                 )
             }
             is PlanTaskMutation.Append -> {
-                val tasks = buildTasks(chatId, taskMutation.drafts, previous, false, author, now)
+                val tasks = buildTasks(chatId, taskMutation.drafts, previous, false, author, now, reuseExistingTaskIds = false)
                 if (tasks.isNotEmpty()) dao.upsertTasks(tasks)
             }
             is PlanTaskMutation.Replace -> {
-                val tasks = buildTasks(chatId, taskMutation.drafts, previous, true, author, now)
+                val tasks = buildTasks(chatId, taskMutation.drafts, previous, true, author, now, reuseExistingTaskIds = reuseExistingTaskIds)
                 dao.clearTasks(chatId)
                 if (tasks.isNotEmpty()) dao.upsertTasks(tasks)
             }
@@ -439,22 +453,24 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
         replace: Boolean,
         author: PlanAuthor,
         now: Long,
+        reuseExistingTaskIds: Boolean = true,
     ): List<ChatTask> {
         val available = if (replace) MAX_TASKS_PER_CHAT else (MAX_TASKS_PER_CHAT - previous.size).coerceAtLeast(0)
         require(drafts.size <= available) { "Maximum $MAX_TASKS_PER_CHAT tasks per chat" }
         require(drafts.all { it.title.isNotBlank() }) { "Task title cannot be empty" }
         val firstOrder = if (replace) 0 else (previous.maxOfOrNull { it.sortOrder } ?: -1) + 1
         // 同名步骤按原顺序一对一复用，重复使用一个主键会被 Room 的 REPLACE 吞掉前一项。
-        val reusable = if (replace) previous.toMutableList() else mutableListOf<ChatTask>()
+        val reusable = if (replace && reuseExistingTaskIds) previous.toMutableList() else mutableListOf<ChatTask>()
         return drafts.mapIndexed { index, draft ->
-            val title = draft.title.trim().take(TASK_TITLE_LIMIT)
+            val title = safeTakeChars(draft.title.trim(), TASK_TITLE_LIMIT)
             val match = reusable.indexOfFirst { it.title == title }
             val reused = if (match >= 0) reusable.removeAt(match) else null
+            val cleanNote = safeTakeChars(draft.note.trim(), TASK_NOTE_LIMIT)
             ChatTask(
                 taskId = reused?.taskId ?: UUID.randomUUID().toString(),
                 chatId = chatId,
                 title = title,
-                note = draft.note.trim().take(TASK_NOTE_LIMIT),
+                note = cleanNote.ifEmpty { reused?.note.orEmpty() },
                 status = draft.status.name,
                 sortOrder = firstOrder + index,
                 createdBy = reused?.createdBy ?: author.name,
@@ -596,8 +612,11 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
     }
 
     /**
-     * 将 `<plantodo>` 实施计划原子性写入当前对话的 Goal + Tasks，
-     * 使顶部进度胶囊与工作台立即接管执行进度；保持用户的计划模式偏好不被静默关闭。
+     * 将 `<plantodo>` 实施计划原子性写入当前对话的 Goal + Tasks（统一复用 [applyPlanUpdate] 事务规则）：
+     * - 同名步骤按同目标一对一复用 taskId、创建时间、作者与备注；
+     * - 事务内直接返回提交快照，避免并发写者插队；
+     * - 全任务已勾选时由 [syncGoalCompletionInTransaction] 自动同步目标完成态，不再无条件写 ACTIVE；
+     * - 零步骤场景由调用方显式决定 [clearTasksWhenEmpty]（false=仅更新目标，true=清空旧步骤）。
      */
     suspend fun approvePlanToConversation(
         chatId: String,
@@ -605,52 +624,49 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
         goalDetails: String,
         taskDrafts: List<ChatTaskDraft>,
         now: Long = System.currentTimeMillis(),
+        clearTasksWhenEmpty: Boolean = false,
+        author: PlanAuthor = PlanAuthor.AI,
+        explicitGoalStatus: GoalStatus? = null,
     ): ChatPlanSnapshot = withContext(Dispatchers.IO) {
-        val cleanGoalTitle = goalTitle.trim().take(GOAL_TITLE_LIMIT).ifBlank { "执行当前计划" }
-        val cleanGoalDetails = goalDetails.trim().take(GOAL_DETAILS_LIMIT)
+        val cleanGoalTitle = safeTakeChars(goalTitle.trim(), GOAL_TITLE_LIMIT).ifBlank { "执行当前计划" }
+        val cleanGoalDetails = safeTakeChars(goalDetails.trim(), GOAL_DETAILS_LIMIT)
         val cleanDrafts = taskDrafts
             .mapNotNull { draft ->
-                val t = draft.title.trim().take(TASK_TITLE_LIMIT)
+                val t = safeTakeChars(draft.title.trim(), TASK_TITLE_LIMIT)
                 if (t.isEmpty()) null
                 else ChatTaskDraft(
                     title = t,
                     status = draft.status,
-                    note = draft.note.trim().take(TASK_NOTE_LIMIT),
+                    note = safeTakeChars(draft.note.trim(), TASK_NOTE_LIMIT),
                 )
             }
             .take(MAX_TASKS_PER_CHAT)
 
-        database.withTransaction {
-            val existingGoal = dao.getGoal(chatId)
-            val goal = ChatGoal(
-                chatId = chatId,
-                title = cleanGoalTitle,
-                details = cleanGoalDetails,
-                status = GoalStatus.ACTIVE.name,
-                updatedBy = PlanAuthor.AI.name,
-                createdAt = existingGoal?.createdAt ?: now,
-                updatedAt = now,
-            )
-            dao.upsertGoal(goal)
-            if (cleanDrafts.isNotEmpty()) {
-                dao.clearTasks(chatId)
-                val entities = cleanDrafts.mapIndexed { index, draft ->
-                    ChatTask(
-                        taskId = UUID.randomUUID().toString(),
-                        chatId = chatId,
-                        title = draft.title,
-                        note = draft.note,
-                        status = draft.status.name,
-                        sortOrder = index,
-                        createdBy = PlanAuthor.AI.name,
-                        createdAt = now + index,
-                        updatedAt = now + index,
-                    )
-                }
-                dao.upsertTasks(entities)
-            }
+        val taskMutation = when {
+            cleanDrafts.isNotEmpty() -> PlanTaskMutation.Replace(cleanDrafts)
+            clearTasksWhenEmpty -> PlanTaskMutation.Clear
+            else -> PlanTaskMutation.None
         }
-        getPlan(chatId)
+        val existingGoal = dao.getGoal(chatId)
+        val sameGoalFamily = existingGoal != null && existingGoal.title.equals(cleanGoalTitle, ignoreCase = true)
+        val resolvedExplicitStatus = explicitGoalStatus ?: when {
+            cleanDrafts.isNotEmpty() && cleanDrafts.all {
+                it.status == ChatTaskStatus.DONE || it.status == ChatTaskStatus.SKIPPED
+            } -> GoalStatus.COMPLETED
+            existingGoal?.goalStatus == GoalStatus.PAUSED && cleanDrafts.isEmpty() -> GoalStatus.PAUSED
+            else -> null
+        }
+
+        applyPlanUpdate(
+            chatId = chatId,
+            goalTitle = cleanGoalTitle,
+            goalDetails = cleanGoalDetails,
+            explicitGoalStatus = resolvedExplicitStatus,
+            taskMutation = taskMutation,
+            author = author,
+            reuseExistingTaskIds = sameGoalFamily,
+            now = now,
+        )
     }
 
     /**

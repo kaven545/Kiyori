@@ -23,9 +23,15 @@ import com.kiyori.design.theme.KiyoriTheme
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.extensions.plugins.planmode.NativePlanAskCard
+import com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
+import com.kiyori.runtime.extensions.plugins.planmode.PlanCardIdentity
+import com.kiyori.runtime.extensions.plugins.planmode.PlanDispatchOutcome
+import com.kiyori.runtime.extensions.plugins.planmode.PlanTodoCardState
+import com.kiyori.runtime.extensions.plugins.planmode.buildPlanAskReplyMessage
 import com.kiyori.runtime.extensions.plugins.planmode.extractPlanGoalAndTasks
 import com.kiyori.runtime.extensions.plugins.planmode.parsePlanAskXml
 import com.kiyori.runtime.extensions.plugins.planmode.parsePlanTodoXml
+import com.kiyori.ui.common.markdown.XmlRenderHostContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -143,9 +149,18 @@ class NativePlanModeAndChangesTest {
                 ) {
                     NativePlanAskCard(
                         parsed = parsed,
+                        hostContextOverride = XmlRenderHostContext(
+                            runtimeSlot = "MAIN",
+                            chatId = "chat-ask-1",
+                            messageId = 1001L,
+                        ),
                         onDispatchMessage = { msg ->
                             dispatched = msg
-                            true
+                            PlanDispatchOutcome.Accepted(
+                                chatId = "chat-ask-1",
+                                turnId = 1L,
+                                submissionId = "sub-1",
+                            )
                         },
                     )
                 }
@@ -157,6 +172,140 @@ class NativePlanModeAndChangesTest {
         compose.waitForIdle()
 
         assertTrue(dispatched.orEmpty().contains("联动重构相关子页面"))
+    }
+
+    @Test
+    fun planCardIdentityIsolatesIdenticalCardsAcrossChatsAndClearsOnChatEviction() {
+        NativePlanModePlugin.clearAllCardStateForTest()
+        val cardA = PlanCardIdentity("MAIN", "chat-a", 100L, 0, "plantodo:0")
+        val cardB = PlanCardIdentity("MAIN", "chat-b", 100L, 0, "plantodo:0")
+        NativePlanModePlugin.putPlanCardState(
+            cardA,
+            contentVersion = "v1",
+            state = PlanTodoCardState.Saved("chat-a", "目标", 2),
+        )
+        NativePlanModePlugin.putAskDraftSelection(cardA, "v1", "q1", "opt_a")
+        NativePlanModePlugin.putAskDraftCustomAnswer(cardA, "v1", "不要覆盖原件")
+
+        assertTrue(NativePlanModePlugin.getPlanCardState(cardA, "v1") is PlanTodoCardState.Saved)
+        assertEquals(PlanTodoCardState.Idle, NativePlanModePlugin.getPlanCardState(cardB, "v1"))
+        assertEquals(emptyMap<String, String>(), NativePlanModePlugin.getAskDraft(cardB, "v1").selections)
+        assertEquals("不要覆盖原件", NativePlanModePlugin.getAskDraft(cardA, "v1").customAnswer)
+        // 内容版本变化时旧草稿自动失效
+        assertEquals("", NativePlanModePlugin.getAskDraft(cardA, "v2").customAnswer)
+
+        NativePlanModePlugin.clearCachedState("chat-a")
+        assertEquals(PlanTodoCardState.Idle, NativePlanModePlugin.getPlanCardState(cardA, "v1"))
+        assertEquals("", NativePlanModePlugin.getAskDraft(cardA, "v1").customAnswer)
+    }
+
+    @Test
+    fun planAskReplyBuilderPreservesSelectionsAndCustomNotesWhenLettingAiSuggestRemaining() {
+        val askXml = """
+            <planask>
+              <title>策略确认</title>
+              <question id="q1">
+                <title>原件处理</title>
+                <option id="keep">保留原件</option>
+                <option id="replace">直接覆盖</option>
+              </question>
+              <question id="q2">
+                <title>输出格式</title>
+                <option id="md">Markdown</option>
+                <option id="json">JSON</option>
+              </question>
+            </planask>
+        """.trimIndent()
+        val parsed = parsePlanAskXml(askXml)
+        val reply = buildPlanAskReplyMessage(
+            parsed = parsed,
+            selections = mapOf("q1" to "keep"),
+            customAnswer = "先别覆盖原件",
+            letAiSuggestRemaining = true,
+            english = false,
+        )
+        assertTrue(reply.contains("原件处理 -> 保留原件"))
+        assertTrue(reply.contains("输出格式 -> 未指定，请由 AI 给出推荐建议"))
+        assertTrue(reply.contains("补充说明：先别覆盖原件"))
+        assertFalse(reply.contains("立刻按步骤执行"))
+    }
+
+    @Test
+    fun extractPlanGoalAndTasksSkipsCodeFencesAndReportsOverflowAndSurrogateSafeTruncation() {
+        val longEmojiStep = "检查边界 " + "😀".repeat(120)
+        val markdown = buildString {
+            appendLine("# 核对账单")
+            appendLine("```markdown")
+            appendLine("# 示例代码标题不应成为目标")
+            appendLine("- 示例代码中的步骤不应入库")
+            appendLine("1. 示例代码中的编号不应入库")
+            appendLine("```")
+            appendLine("1. $longEmojiStep")
+            for (i in 2..42) {
+                appendLine("$i. 真实步骤 $i")
+            }
+        }
+        val doc = extractPlanGoalAndTasks(markdown)
+        assertEquals("核对账单", doc.goalTitle)
+        assertEquals(40, doc.tasks.size)
+        assertEquals(2, doc.overflowTaskCount)
+        assertTrue(doc.inCodeFenceSkippedCount >= 3)
+        assertTrue(doc.truncatedFields.any { it.field == "task_title" && it.stepIndex == 1 })
+        val firstTitle = doc.tasks.first().title
+        assertTrue(firstTitle.length <= 200)
+        assertFalse(Character.isHighSurrogate(firstTitle.last()))
+    }
+
+    @Test
+    fun approvePlanUnifiedWithApplyPlanUpdateCompletesAllDonePlanAndRespectsZeroStepPolicy() {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val now = System.currentTimeMillis()
+            val repo = ConversationWorkspaceRepository(db)
+            runBlocking {
+                db.chatDao().insertChat(ChatEntity(id = "plan-uni", title = "统一规则", createdAt = now, updatedAt = now))
+                val initial = repo.approvePlanToConversation(
+                    chatId = "plan-uni",
+                    goalTitle = "导出账单",
+                    goalDetails = "v1",
+                    taskDrafts = listOf(
+                        ChatTaskDraft("步骤 A", ChatTaskStatus.DONE, note = "已有备注"),
+                        ChatTaskDraft("步骤 B", ChatTaskStatus.DONE),
+                    ),
+                )
+                assertEquals(GoalStatus.COMPLETED, initial.goal?.goalStatus)
+
+                // 同目标重复采纳复用 taskId 与原备注
+                val reapplied = repo.approvePlanToConversation(
+                    chatId = "plan-uni",
+                    goalTitle = "导出账单",
+                    goalDetails = "v2",
+                    taskDrafts = listOf(
+                        ChatTaskDraft("步骤 A", ChatTaskStatus.DONE),
+                        ChatTaskDraft("步骤 B", ChatTaskStatus.PENDING),
+                    ),
+                )
+                assertEquals(initial.tasks[0].taskId, reapplied.tasks[0].taskId)
+                assertEquals("已有备注", reapplied.tasks[0].note)
+                assertEquals(GoalStatus.ACTIVE, reapplied.goal?.goalStatus)
+
+                // 零步骤且显式清空旧步骤
+                val cleared = repo.approvePlanToConversation(
+                    chatId = "plan-uni",
+                    goalTitle = "仅核对余额",
+                    goalDetails = "",
+                    taskDrafts = emptyList(),
+                    clearTasksWhenEmpty = true,
+                )
+                assertEquals("仅核对余额", cleared.goal?.title)
+                assertTrue(cleared.tasks.isEmpty())
+            }
+        } finally {
+            db.close()
+        }
     }
 
     @Test

@@ -465,8 +465,8 @@
     <string name="workbench_workspace_change_action">切换工作区</string>
     <string name="workbench_workspace_status_ready">目录就绪</string>
     <string name="workbench_workspace_status_missing">目录不存在</string>
-    <string name="workbench_plan_mode_title">计划模式</string>
-    <string name="workbench_plan_mode_desc">开启后 AI 先规划目标与任务并按步推进，遇关键歧义再向你确认</string>
+    <string name="workbench_plan_mode_title">先规划再执行</string>
+    <string name="workbench_plan_mode_desc">AI 会先列出目标与步骤并按权限执行；如需先看方案再动手，请在消息中说明</string>
     <string name="workbench_tasks_filter_active">仅看未完成</string>
     <string name="workbench_tasks_filter_all">全部任务</string>
     <string name="screen_control_sequence_unverified">本次按键任务未通过核验，已停止自动输入。请先查看屏幕和操作记录，避免重复提交。</string>

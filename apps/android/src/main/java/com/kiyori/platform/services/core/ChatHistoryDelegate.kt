@@ -413,6 +413,10 @@ class ChatHistoryDelegate(
     suspend fun getRuntimeChatHistory(chatId: String): List<ChatMessage> =
         chatHistoryManager.loadRuntimeChatMessages(chatId)
 
+    /** CHAT-12：凡用于构造真实模型请求的历史读取一律走严格异常传播入口，不把数据库错误伪装为空历史。 */
+    suspend fun getRuntimeChatHistoryStrict(chatId: String): List<ChatMessage> =
+        chatHistoryManager.loadRuntimeChatMessagesForCompaction(chatId)
+
     suspend fun getRuntimeChatHistoryForCompaction(chatId: String): List<ChatMessage> =
         chatHistoryManager.loadRuntimeChatMessagesForCompaction(chatId)
 
@@ -1050,14 +1054,22 @@ class ChatHistoryDelegate(
 
         val shouldSyncCurrentChatToGlobal =
             selectionMode == ChatSelectionMode.FOLLOW_GLOBAL && setAsCurrentChat
+        val originChatId = _currentChatId.value
+        val persistedOrigin =
+            if (shouldSyncCurrentChatToGlobal) {
+                chatHistoryManager.readPersistedCurrentChatId()
+            } else {
+                null
+            }
 
-        // 创建新对话，如果有当前对话则继承其分组，并绑定角色卡
+        // CHAT-10：创建只落库并返回稳定 ID，不在开场白和等待之前提前改写全局选择；
+        // 统一由下方单一提交点在 selectionMutex + CAS 下提交选择，保证用户后续切换优先。
         val newChat = chatHistoryManager.createNewChat(
             group = group,
             inheritGroupFromChatId = inheritGroupFromChatId,
             characterCardName = effectiveCharacterCardName,
             characterGroupId = characterGroupId,
-            setAsCurrentChat = shouldSyncCurrentChatToGlobal,
+            setAsCurrentChat = false,
             projectId = projectId,
         )
 
@@ -1084,21 +1096,44 @@ class ChatHistoryDelegate(
         }
 
         if (setAsCurrentChat) {
-            if (selectionMode == ChatSelectionMode.FOLLOW_GLOBAL) {
-                // FOLLOW_GLOBAL 由 currentChatId 的 collector 负责驱动切换与加载。
-                chatHistoryManager.setCurrentChatId(newChat.id)
-            } else {
-                // LOCAL_ONLY 不写回全局 currentChatId，只切换悬浮窗自己的本地会话。
-                currentChatWindow.selectChat(newChat.id)
-                loadChatMessages(newChat.id)
+            selectionMutex.withLock {
+                // 若用户在建库/开场白期间已主动切到另一对话，保持用户最新选择，绝不抢回或覆盖其统计。
+                if (_currentChatId.value != originChatId) {
+                    return@withLock
+                }
+                if (selectionMode == ChatSelectionMode.FOLLOW_GLOBAL) {
+                    val committed = chatHistoryManager.compareAndSetCurrentChatId(persistedOrigin, newChat.id)
+                    if (!committed) {
+                        return@withLock
+                    }
+                    withTimeoutOrNull(5_000) {
+                        combine(this@ChatHistoryDelegate.currentChatId, currentChatSelectionReadState) { id, state -> id to state }
+                            .first { (id, state) ->
+                                id == newChat.id || id != originChatId || state is ChatSelectionReadState.Failed
+                            }
+                    }
+                    if (_currentChatId.value == newChat.id) {
+                        onTokenStatisticsLoaded(
+                            newChat.id,
+                            0,
+                            0,
+                            0,
+                            newChat.toProviderUsageAggregate(),
+                        )
+                    }
+                } else {
+                    // LOCAL_ONLY 不写回全局 currentChatId，只切换悬浮窗自己的本地会话。
+                    currentChatWindow.selectChat(newChat.id)
+                    loadChatMessages(newChat.id)
+                    onTokenStatisticsLoaded(
+                        newChat.id,
+                        0,
+                        0,
+                        0,
+                        newChat.toProviderUsageAggregate(),
+                    )
+                }
             }
-            onTokenStatisticsLoaded(
-                newChat.id,
-                0,
-                0,
-                0,
-                newChat.toProviderUsageAggregate(),
-            )
         }
         return newChat.id
     }

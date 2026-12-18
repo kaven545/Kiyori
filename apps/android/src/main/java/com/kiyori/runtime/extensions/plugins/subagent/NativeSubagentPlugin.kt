@@ -17,12 +17,16 @@ import com.kiyori.runtime.extensions.plugins.OperitPlugin
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 原生子智能体模式（Subagent Mode）插件：
@@ -40,6 +44,9 @@ object NativeSubagentPlugin : OperitPlugin {
 
     private val installed = AtomicBoolean(false)
     private val stateCache = ConcurrentHashMap<String, Boolean>()
+    private val toggleGenerations = ConcurrentHashMap<String, AtomicLong>()
+    private val chatToggleMutexes = ConcurrentHashMap<String, Mutex>()
+    private val prefetchInFlight = ConcurrentHashMap.newKeySet<String>()
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
@@ -118,46 +125,124 @@ object NativeSubagentPlugin : OperitPlugin {
         notifyStateChanged()
     }
 
+    fun clearCachedState(chatId: String) {
+        if (chatId.isBlank()) return
+        stateCache.remove(chatId)
+        toggleGenerations.remove(chatId)
+        chatToggleMutexes.remove(chatId)
+        notifyStateChanged()
+    }
+
+    fun getCachedSubagentModeEnabled(chatId: String?): Boolean? {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return null
+        return stateCache[cid]
+    }
+
+    fun prefetchSubagentModeEnabledAsync(context: Context?, chatId: String?) {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return
+        if (stateCache.containsKey(cid)) return
+        val resolvedContext = context?.applicationContext ?: appContext ?: return
+        if (!prefetchInFlight.add(cid)) return
+        pluginScope.launch {
+            try {
+                val enabled = SubagentRepository(AppDatabase.getDatabase(resolvedContext))
+                    .isSubagentModeEnabled(cid)
+                stateCache.putIfAbsent(cid, enabled)
+                notifyStateChanged()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                KiyoriLogger.w(TAG, "Failed to prefetch subagent mode for $cid: ${error.message}")
+            } finally {
+                prefetchInFlight.remove(cid)
+            }
+        }
+    }
+
     fun isSubagentModeEnabledSync(context: Context?, chatId: String?): Boolean {
         val cid = chatId?.takeIf { it.isNotBlank() } ?: return false
         stateCache[cid]?.let { return it }
         val resolvedContext = context?.applicationContext ?: appContext ?: return false
-        return runCatching {
+        return try {
             val enabled = runBlocking(Dispatchers.IO) {
                 SubagentRepository(AppDatabase.getDatabase(resolvedContext))
                     .isSubagentModeEnabled(cid)
             }
             stateCache[cid] = enabled
             enabled
-        }.getOrDefault(false)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            KiyoriLogger.e(TAG, "Failed to read subagent mode for $cid", error)
+            false
+        }
     }
 
     suspend fun setSubagentModeEnabled(context: Context, chatId: String, enabled: Boolean): Boolean {
         attachContext(context)
         val appCtx = context.applicationContext
-        val repo = SubagentRepository(AppDatabase.getDatabase(appCtx))
-        repo.setSubagentModeEnabled(chatId, enabled)
-        runCatching {
-            ApiPreferences.getInstance(appCtx).saveLastSubagentModeEnabled(enabled)
+        val generation = toggleGenerations.computeIfAbsent(chatId) { AtomicLong(0L) }.incrementAndGet()
+        val mutex = chatToggleMutexes.computeIfAbsent(chatId) { Mutex() }
+        return mutex.withLock {
+            val repo = SubagentRepository(AppDatabase.getDatabase(appCtx))
+            val ok = repo.setSubagentModeEnabled(chatId, enabled)
+            val isLatest = toggleGenerations[chatId]?.get() == generation
+            if (ok) {
+                if (isLatest) {
+                    stateCache[chatId] = enabled
+                    notifyStateChanged()
+                }
+                // 新对话默认偏好与当前对话持久化分离，偏好写入失败不回滚已入库的对话开关。
+                runCatching {
+                    ApiPreferences.getInstance(appCtx).saveLastSubagentModeEnabled(enabled)
+                }.onFailure { prefError ->
+                    KiyoriLogger.w(TAG, "Saved subagent mode to Room but failed to update default preference: ${prefError.message}")
+                }
+            } else if (isLatest) {
+                val persisted = runCatching { repo.isSubagentModeEnabled(chatId) }.getOrNull()
+                if (persisted != null) stateCache[chatId] = persisted else stateCache.remove(chatId)
+                notifyStateChanged()
+            }
+            ok
         }
-        stateCache[chatId] = enabled
-        notifyStateChanged()
-        return true
     }
 
     fun toggleSubagentModeAsync(context: Context, chatId: String) {
         attachContext(context)
-        val current = isSubagentModeEnabledSync(context, chatId)
+        val current = stateCache[chatId] ?: return
         val next = !current
+        val generation = toggleGenerations.computeIfAbsent(chatId) { AtomicLong(0L) }.incrementAndGet()
         stateCache[chatId] = next
         notifyStateChanged()
+        val appCtx = context.applicationContext
         pluginScope.launch {
-            runCatching {
-                setSubagentModeEnabled(context, chatId, next)
-            }.onFailure { error ->
-                KiyoriLogger.e(TAG, "Failed to persist subagent mode toggle", error)
-                stateCache[chatId] = current
-                notifyStateChanged()
+            val mutex = chatToggleMutexes.computeIfAbsent(chatId) { Mutex() }
+            mutex.withLock {
+                val repo = SubagentRepository(AppDatabase.getDatabase(appCtx))
+                val ok = try {
+                    repo.setSubagentModeEnabled(chatId, next)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    KiyoriLogger.e(TAG, "Failed to persist subagent mode toggle", error)
+                    false
+                }
+                val isLatest = toggleGenerations[chatId]?.get() == generation
+                if (ok) {
+                    runCatching {
+                        ApiPreferences.getInstance(appCtx).saveLastSubagentModeEnabled(next)
+                    }.onFailure { prefError ->
+                        KiyoriLogger.w(TAG, "Saved subagent mode to Room but failed to update default preference: ${prefError.message}")
+                    }
+                    if (isLatest && stateCache[chatId] != next) {
+                        stateCache[chatId] = next
+                        notifyStateChanged()
+                    }
+                } else if (isLatest) {
+                    val persisted = runCatching { repo.isSubagentModeEnabled(chatId) }.getOrNull()
+                    if (persisted != null) stateCache[chatId] = persisted else stateCache[chatId] = current
+                    notifyStateChanged()
+                }
             }
         }
     }

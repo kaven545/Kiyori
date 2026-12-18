@@ -370,9 +370,19 @@ class AgentProjectTest {
             listOf("tasks" to """["A"] trailing"""),
             listOf("mode" to "append", "tasks" to List(MAX_TASKS_PER_CHAT) { "step" }.joinToString("\n")),
             listOf("tasks" to """[{"title":"A","status":"typo"}]"""),
+            // PLAN-08：互斥参数与空数组拒绝
+            listOf("mode" to "update_status", "clear_tasks" to "true", "index" to "99", "status" to "done"),
+            listOf("mode" to "append", "clear_tasks" to "true"),
+            listOf("clear_goal" to "true", "goal" to "冲突目标"),
+            listOf("mode" to "replace", "tasks" to "[]"),
+            listOf("mode" to "get", "clear_tasks" to "true"),
         )
         for (params in invalidInputs) {
-            val result = runPlanTool(repo, "goal" to "不可提交", *params.toTypedArray())
+            val result = if (params.any { it.first == "clear_goal" }) {
+                runPlanTool(repo, *params.toTypedArray())
+            } else {
+                runPlanTool(repo, "goal" to "不可提交", *params.toTypedArray())
+            }
             assertFalse("Invalid input accepted: $params", result.success)
             assertEquals(initial, repo.getPlan("chat-b"))
         }

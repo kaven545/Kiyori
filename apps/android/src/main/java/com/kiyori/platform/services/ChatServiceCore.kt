@@ -174,6 +174,9 @@ class ChatServiceCore(
                 if (::messageProcessingDelegate.isInitialized) {
                     messageProcessingDelegate.setActiveDraftChat(chatId)
                 }
+                if (::attachmentDelegate.isInitialized) {
+                    attachmentDelegate.setActiveDraftChat(chatId)
+                }
                 if (chatId != null) {
                     tokenStatisticsDelegate.bindChatService(
                         chatId,
@@ -220,7 +223,7 @@ class ChatServiceCore(
             coroutineScope = coroutineScope,
             getEnhancedAiService = { enhancedAiService },
             getFullChatHistory = { chatId -> chatHistoryDelegate.getChatHistory(chatId) },
-            getRuntimeChatHistory = { chatId -> chatHistoryDelegate.getRuntimeChatHistory(chatId) },
+            getRuntimeChatHistory = { chatId -> chatHistoryDelegate.getRuntimeChatHistoryStrict(chatId) },
             hasUserMessage = { chatId -> chatHistoryDelegate.hasUserMessage(chatId) },
             addMessageToChat = { chatId, message ->
                 chatHistoryDelegate.addMessageToChat(message, chatId)
@@ -292,6 +295,7 @@ class ChatServiceCore(
             }
         )
         messageProcessingDelegate.setActiveDraftChat(chatHistoryDelegate.currentChatId.value)
+        attachmentDelegate.setActiveDraftChat(chatHistoryDelegate.currentChatId.value)
 
         // 初始化消息协调委托
         messageCoordinationDelegate = MessageCoordinationDelegate(
@@ -327,6 +331,10 @@ class ChatServiceCore(
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
         attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
+        replyToMessageOverride: ChatMessage? = null,
+        persistedUserMessage: ChatMessage? = null,
+        suppressUserMessageInHistory: Boolean = false,
+        frozenComposerSubmission: com.kiyori.platform.services.core.FrozenComposerSubmission? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -341,6 +349,10 @@ class ChatServiceCore(
             chatIdOverride = chatIdOverride,
             messageTextOverride = messageTextOverride,
             attachmentsOverride = attachmentsOverride,
+            replyToMessageOverride = replyToMessageOverride,
+            persistedUserMessage = persistedUserMessage,
+            suppressUserMessageInHistory = suppressUserMessageInHistory,
+            frozenComposerSubmission = frozenComposerSubmission,
             proxySenderNameOverride = proxySenderNameOverride,
             chatModelConfigIdOverride = chatModelConfigIdOverride,
             chatModelIndexOverride = chatModelIndexOverride,

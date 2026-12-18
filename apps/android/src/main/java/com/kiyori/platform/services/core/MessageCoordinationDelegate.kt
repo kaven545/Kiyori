@@ -86,6 +86,18 @@ internal class FailedCompactionRetry {
  * 消息协调委托类
  * 负责消息发送、自动总结、附件清理等核心协调逻辑
  */
+/**
+ * CHAT-02：手动发送或队列提交前冻结的不可变草稿快照，防止历史修复或压缩挂起前后
+ * 重新读取共享输入框导致旧正文配新附件或跨对话错配。
+ */
+data class FrozenComposerSubmission(
+    val chatId: String,
+    val text: String,
+    val attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo> = emptyList(),
+    val replyToMessage: ChatMessage? = null,
+    val consumeComposerDraftOnAccept: Boolean = true,
+)
+
 class MessageCoordinationDelegate(
     private val context: Context,
     private val coroutineScope: CoroutineScope,
@@ -424,6 +436,10 @@ class MessageCoordinationDelegate(
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
         attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
+        replyToMessageOverride: ChatMessage? = null,
+        persistedUserMessage: ChatMessage? = null,
+        suppressUserMessageInHistory: Boolean = false,
+        frozenComposerSubmission: FrozenComposerSubmission? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -431,7 +447,8 @@ class MessageCoordinationDelegate(
         allowBackgroundSummary: Boolean = false,
     ): kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult> {
         val deferred = kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>()
-        if (chatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
+        val effectiveChatIdOverride = frozenComposerSubmission?.chatId?.takeIf { it.isNotBlank() } ?: chatIdOverride
+        if (effectiveChatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
             coroutineScope.launch {
                 val createdChatId = runCatching { chatHistoryDelegate.createNewChatAndReturnId() }.getOrNull()
                 if (createdChatId.isNullOrBlank()) {
@@ -447,6 +464,10 @@ class MessageCoordinationDelegate(
                         chatIdOverride = createdChatId,
                         messageTextOverride = messageTextOverride,
                         attachmentsOverride = attachmentsOverride,
+                        replyToMessageOverride = replyToMessageOverride,
+                        persistedGroupInput = persistedUserMessage,
+                        suppressUserMessageInHistory = suppressUserMessageInHistory,
+                        frozenComposerSubmission = frozenComposerSubmission?.copy(chatId = createdChatId),
                         proxySenderNameOverride = proxySenderNameOverride,
                         chatModelConfigIdOverride = chatModelConfigIdOverride,
                         chatModelIndexOverride = chatModelIndexOverride,
@@ -457,14 +478,18 @@ class MessageCoordinationDelegate(
                 }
             }
         } else {
-            launchSendMessageInternal(deferred, chatIdOverride) {
+            launchSendMessageInternal(deferred, effectiveChatIdOverride) {
                 sendMessageInternal(
                     promptFunctionType = promptFunctionType,
                     roleCardIdOverride = roleCardIdOverride,
                     preferActiveRoleCard = preferActiveRoleCard,
-                    chatIdOverride = chatIdOverride,
+                    chatIdOverride = effectiveChatIdOverride,
                     messageTextOverride = messageTextOverride,
                     attachmentsOverride = attachmentsOverride,
+                    replyToMessageOverride = replyToMessageOverride,
+                    persistedGroupInput = persistedUserMessage,
+                    suppressUserMessageInHistory = suppressUserMessageInHistory,
+                    frozenComposerSubmission = frozenComposerSubmission,
                     proxySenderNameOverride = proxySenderNameOverride,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
@@ -525,40 +550,26 @@ class MessageCoordinationDelegate(
         chatModelIndexOverride: Int? = null,
         turnOptions: ChatTurnOptions = ChatTurnOptions()
     ) {
-        // 仅在没有指定 chatId 的情况下，才需要确保有当前对话
+        // 仅在没有指定 chatId 的情况下，才需要确保有当前对话（CHAT-11：直接等待真实创建结果，不再轮询猜测）
         if (chatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
             AppLogger.d(TAG, "当前没有活跃对话，自动创建新对话")
 
-            // 使用 coroutineScope 启动协程
             coroutineScope.launch {
-                // 使用现有的createNewChat方法创建新对话
-                chatHistoryDelegate.createNewChat()
-
-                // 等待对话ID更新
-                var waitCount = 0
-                while (chatHistoryDelegate.currentChatId.value == null && waitCount < 10) {
-                    delay(100) // 短暂延迟等待对话创建完成
-                    waitCount++
-                }
-
-                if (chatHistoryDelegate.currentChatId.value == null) {
-                    AppLogger.e(TAG, "创建新对话超时，无法发送消息")
+                val createdChatId = runCatching { chatHistoryDelegate.createNewChatAndReturnId() }.getOrNull()
+                if (createdChatId.isNullOrBlank()) {
+                    AppLogger.e(TAG, "创建新对话失败，无法发送消息")
                     uiStateDelegate.showErrorMessage(context.getString(R.string.chat_cannot_create_new))
                     return@launch
                 }
 
-                AppLogger.d(
-                    TAG,
-                    "新对话创建完成，ID: ${chatHistoryDelegate.currentChatId.value}，现在发送消息"
-                )
+                AppLogger.d(TAG, "新对话创建完成，ID: $createdChatId，现在发送消息")
 
-                // 对话创建完成后，发送消息
-                launchSendMessageInternal(null, chatIdOverride) {
+                launchSendMessageInternal(null, createdChatId) {
                     sendMessageInternal(
                         promptFunctionType,
                         roleCardIdOverride = roleCardIdOverride,
                         preferActiveRoleCard = preferActiveRoleCard,
-                        chatIdOverride = chatIdOverride,
+                        chatIdOverride = createdChatId,
                         messageTextOverride = messageTextOverride,
                         attachmentsOverride = attachmentsOverride,
                         proxySenderNameOverride = proxySenderNameOverride,
@@ -741,7 +752,9 @@ class MessageCoordinationDelegate(
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
         attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
+        replyToMessageOverride: ChatMessage? = null,
         persistedGroupInput: ChatMessage? = null,
+        frozenComposerSubmission: FrozenComposerSubmission? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -759,20 +772,41 @@ class MessageCoordinationDelegate(
         if (!isAutoContinuation) {
             currentPromptFunctionType = promptFunctionType
         }
+        val effectiveChatIdOverride = frozenComposerSubmission?.chatId?.takeIf { it.isNotBlank() } ?: chatIdOverride
         val isBackgroundSend =
-            !chatIdOverride.isNullOrBlank() && chatIdOverride != chatHistoryDelegate.currentChatId.value
+            !effectiveChatIdOverride.isNullOrBlank() && effectiveChatIdOverride != chatHistoryDelegate.currentChatId.value
         val hasExplicitSubmission = attachmentsOverride != null || messageTextOverride != null
-        // 自动续聊或显式冻结请求（如 WebChat/外部提交）不能消费或清空用户界面编辑器中的共享草稿/附件。
-        val shouldReadComposerState = !isBackgroundSend && !isAutoContinuation && !hasExplicitSubmission
-        val effectiveMessageTextOverride = if (isAutoContinuation) "" else messageTextOverride
-            ?: if (shouldReadComposerState) messageProcessingDelegate.userMessage.value.text else null
-        val replyForSend = if (shouldReadComposerState) uiBridge.getReplyToMessage() else null
+        // CHAT-02：冻结草稿快照把正文、附件和回复锁定在同一时刻；若无冻结快照则沿用原逻辑在挂起前一次性快照读取。
+        val shouldReadComposerState =
+            frozenComposerSubmission == null && !isBackgroundSend && !isAutoContinuation && !hasExplicitSubmission
+        val shouldConsumeComposerDraftOnAccept =
+            (frozenComposerSubmission?.consumeComposerDraftOnAccept == true) || shouldReadComposerState
+        val effectiveMessageTextOverride = when {
+            isAutoContinuation -> ""
+            frozenComposerSubmission != null -> frozenComposerSubmission.text
+            messageTextOverride != null -> messageTextOverride
+            shouldReadComposerState -> messageProcessingDelegate.userMessage.value.text
+            else -> null
+        }
+        val replyForSend = when {
+            frozenComposerSubmission != null -> frozenComposerSubmission.replyToMessage
+            replyToMessageOverride != null -> replyToMessageOverride
+            shouldReadComposerState -> uiBridge.getReplyToMessage()
+            else -> null
+        }
         // 获取当前聊天ID和工作区路径
-        val chatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value
+        val chatId = effectiveChatIdOverride ?: chatHistoryDelegate.currentChatId.value
         if (chatId == null) {
             uiStateDelegate.showErrorMessage(context.getString(R.string.chat_no_active_conversation))
             submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected("", "No active conversation"))
             return
+        }
+        // CHAT-02：在任何挂起操作（repairAssistantReplayHistory 等）之前冻结附件快照，防止旧正文配新附件。
+        val frozenAttachmentsSnapshot = when {
+            frozenComposerSubmission != null -> frozenComposerSubmission.attachments
+            attachmentsOverride != null -> attachmentsOverride
+            shouldReadComposerState -> attachmentDelegate.getAttachmentsForChat(chatId)
+            else -> emptyList()
         }
         if (messageProcessingDelegate.isChatLoading(chatId) ||
             compactionMutex.isLocked ||
@@ -818,8 +852,8 @@ class MessageCoordinationDelegate(
                 skipSummaryCheck = skipSummaryCheck,
                 roleCardIdOverride = roleCardIdOverride,
                 proxySenderNameOverride = proxySenderNameOverride,
-                messageTextOverride = messageTextOverride,
-                chatIdOverride = chatIdOverride
+                messageTextOverride = if (frozenComposerSubmission != null) null else messageTextOverride,
+                chatIdOverride = if (frozenComposerSubmission != null) null else effectiveChatIdOverride
             )
         ) {
             coroutineScope.launch {
@@ -846,10 +880,12 @@ class MessageCoordinationDelegate(
                             isAutoContinuation = isAutoContinuation,
                             roleCardIdOverride = roleCardIdOverride,
                             preferActiveRoleCard = preferActiveRoleCard,
-                            chatIdOverride = chatIdOverride,
+                            chatIdOverride = effectiveChatIdOverride,
                             messageTextOverride = messageTextOverride,
                             attachmentsOverride = attachmentsOverride,
+                            replyToMessageOverride = replyToMessageOverride,
                             persistedGroupInput = persistedGroupInput,
+                            frozenComposerSubmission = frozenComposerSubmission,
                             proxySenderNameOverride = proxySenderNameOverride,
                             chatModelConfigIdOverride = chatModelConfigIdOverride,
                             chatModelIndexOverride = chatModelIndexOverride,
@@ -900,9 +936,8 @@ class MessageCoordinationDelegate(
             uiBridge.updateWebServerForCurrentChat(chatId)
         }
 
-        // 获取当前附件列表：显式冻结附件优先，绝不污染共享 UI 附件区
-        val currentAttachments =
-            attachmentsOverride ?: if (shouldReadComposerState) attachmentDelegate.attachments.value else emptyList()
+        // 使用挂起前已冻结的附件快照，不再二次读取共享 UI 附件列表（CHAT-02）
+        val currentAttachments = frozenAttachmentsSnapshot
         // 角色卡和群组地位相等，都可以为 null，优先使用 override，否则使用当前活跃的角色卡（可能为 null）
         // 手动发送必须与选择器一致；后台和定向消息仍由窗口绑定决定角色卡。
         val roleCardId =
@@ -994,7 +1029,7 @@ class MessageCoordinationDelegate(
                 attachments = currentAttachments,
                 chatId = chatId,
                 messageTextOverride = effectiveMessageTextOverride,
-                consumeComposerDraft = shouldReadComposerState,
+                consumeComposerDraft = shouldConsumeComposerDraftOnAccept,
                 persistedGroupInput = persistedGroupInput,
                 proxySenderNameOverride = proxySenderName,
                 workspacePath = workspacePath,
@@ -1019,27 +1054,50 @@ class MessageCoordinationDelegate(
             )
             submissionDeferred?.complete(result)
 
-            // 只有在用户界面主动发送（未传入冻结附件）且受理成功时才清空附件和UI状态
+            // 只有在用户界面主动发送（含冻结草稿快照）且受理成功时才按 chatId 消费匹配的附件和回复目标
             if (result is ChatTurnSubmissionResult.Accepted &&
-                attachmentsOverride == null &&
-                shouldReadComposerState &&
-                !isBackgroundSend &&
-                !isContinuation &&
-                chatHistoryDelegate.currentChatId.value == chatId
+                shouldConsumeComposerDraftOnAccept &&
+                !isContinuation
             ) {
-                // 压缩等待期间新编辑的附件和回复引用属于下一次发送。
-                if (attachmentDelegate.attachments.value == currentAttachments) {
-                    if (currentAttachments.isNotEmpty()) attachmentDelegate.clearAttachments()
+                // 压缩等待期间新编辑的附件和回复引用属于下一次发送，只消费等于冻结版本的附件与回复。
+                if (currentAttachments.isNotEmpty()) {
+                    if (attachmentDelegate.clearAttachmentsForChat(chatId, currentAttachments) &&
+                        chatHistoryDelegate.currentChatId.value == chatId
+                    ) {
+                        uiBridge.resetAttachmentPanelState()
+                    }
+                } else if (chatHistoryDelegate.currentChatId.value == chatId) {
                     uiBridge.resetAttachmentPanelState()
                 }
-                if (uiBridge.getReplyToMessage() == replyForSend) uiBridge.clearReplyToMessage()
+                if (replyForSend != null &&
+                    chatHistoryDelegate.currentChatId.value == chatId &&
+                    uiBridge.getReplyToMessage() == replyForSend
+                ) {
+                    uiBridge.clearReplyToMessage()
+                }
             }
         }
 
-        // 如果不是续写，检查是否需要总结
+        // 如果不是续写，检查是否需要总结（CHAT-03：严格按目标 chatId 读取，绝不重读当前窗口的 _currentChatId）
         if (turnOptions.persistTurn && !forceDisableSummary &&
             !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
-            val currentMessages = chatHistoryDelegate.getCurrentRuntimeChatHistorySnapshot()
+            val currentMessages = try {
+                chatHistoryDelegate.getRuntimeChatHistoryForCompaction(chatId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e(TAG, "自动摘要前读取目标对话历史失败: chatId=$chatId", error)
+                uiStateDelegate.showErrorMessage(
+                    context.getString(
+                        R.string.message_send_failed,
+                        error.message ?: error::class.java.simpleName,
+                    )
+                )
+                submissionDeferred?.complete(
+                    ChatTurnSubmissionResult.Rejected(chatId, error.message ?: error::class.java.simpleName)
+                )
+                return
+            }
             val windowTokens = tokenStatsDelegate.getLastCurrentWindowSize(chatId)
             val currentTokens = (windowTokens + pendingInputTokens)
                 .coerceAtMost(Int.MAX_VALUE.toLong())
@@ -1065,7 +1123,7 @@ class MessageCoordinationDelegate(
                         preserveLatestTurn = true,
                     )
                 if (compactionPlan != null) {
-                    val manualSend = shouldReadComposerState && submissionDeferred == null &&
+                    val manualSend = shouldConsumeComposerDraftOnAccept &&
                         !isGroupOrchestrationTurn && proxySenderName == null
                     val skipFailedSummary = failedCompactionRetry.consume(
                         snapshot = compactionPlan.snapshot,

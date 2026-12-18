@@ -352,7 +352,7 @@ fun QuestionBankScreen(
                                                     q.options.forEach { append("${it.label}. ${it.text}\n") }
                                                 }
                                             }
-                                            PendingChatDraftHandler.setPendingDraft(prompt)
+                                            PendingChatDraftHandler.setPendingDraft(prompt, source = "question_bank")
                                             switchToTab(QuestionBankTab.AI)
                                         },
                                     )

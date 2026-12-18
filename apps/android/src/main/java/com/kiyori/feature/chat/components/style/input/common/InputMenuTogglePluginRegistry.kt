@@ -122,7 +122,13 @@ object InputMenuTogglePluginRegistry {
         val english = params.context.resources.configuration.locales[0].language
             .lowercase(java.util.Locale.ROOT)
             .startsWith("en")
-        val checked = chatId != null && plugin.isSubagentModeEnabledSync(params.context, chatId)
+        // PLAN-09：禁止在 Compose 主线程同步阻塞 Room；缓存未就绪时触发后台预加载并保持开关禁用态。
+        val cachedState = if (chatId != null) plugin.getCachedSubagentModeEnabled(chatId) else null
+        if (chatId != null && cachedState == null) {
+            plugin.prefetchSubagentModeEnabledAsync(params.context, chatId)
+        }
+        val loading = chatId != null && cachedState == null
+        val checked = cachedState == true
         return InputMenuToggleDefinition(
             id = plugin.TOGGLE_ID,
             title = if (english) "Subagent Mode" else "子智能体模式",
@@ -130,6 +136,9 @@ object InputMenuTogglePluginRegistry {
                 chatId == null ->
                     if (english) "Select or create a chat to enable Subagent Mode."
                     else "请先选择或创建对话以开启子智能体模式。"
+                loading ->
+                    if (english) "Loading conversation state…"
+                    else "正在读取当前对话状态…"
                 checked ->
                     if (english) "Active: AI can spawn parallel subagents, fork context, and coordinate subtasks."
                     else "已开启：AI 可并行派发子智能体、分叉上下文并协同拆解复杂任务。"
@@ -139,10 +148,10 @@ object InputMenuTogglePluginRegistry {
             },
             icon = "account_tree",
             isChecked = checked,
-            isEnabled = chatId != null,
+            isEnabled = chatId != null && !loading,
             slot = InputMenuToggleSlots.GENERAL,
             onToggle = {
-                if (chatId != null) {
+                if (chatId != null && !loading) {
                     plugin.toggleSubagentModeAsync(params.context, chatId)
                 }
             },
@@ -156,27 +165,36 @@ object InputMenuTogglePluginRegistry {
         val english = params.context.resources.configuration.locales[0].language
             .lowercase(java.util.Locale.ROOT)
             .startsWith("en")
-        val checked = chatId != null && plugin.isPlanModeEnabledSync(params.context, chatId)
+        // PLAN-09：无阻塞读取 Room 投影缓存，缺失时异步预加载并展示加载态。
+        val cachedState = if (chatId != null) plugin.getCachedPlanModeEnabled(chatId) else null
+        if (chatId != null && cachedState == null) {
+            plugin.prefetchPlanModeEnabledAsync(params.context, chatId)
+        }
+        val loading = chatId != null && cachedState == null
+        val checked = cachedState == true
         return InputMenuToggleDefinition(
             id = plugin.TOGGLE_ID,
-            title = if (english) "Plan Mode" else "计划模式",
+            title = if (english) "Plan First" else "先规划再执行",
             description = when {
                 chatId == null ->
-                    if (english) "Select or create a chat to enable Plan Mode."
-                    else "请先选择或创建对话以开启计划模式。"
+                    if (english) "Select or create a chat to enable Plan First."
+                    else "请先选择或创建对话以开启先规划再执行。"
+                loading ->
+                    if (english) "Loading conversation state…"
+                    else "正在读取当前对话状态…"
                 checked ->
-                    if (english) "Active: AI sets Goal & Tasks first and executes step by step, asking only on key decisions."
-                    else "已开启：AI 会先规划目标与任务并按步自主推进，仅遇关键歧义时再向你确认。"
+                    if (english) "Active: AI lists Goal & steps and executes under tool permissions. Say so in chat if you want to review first."
+                    else "已开启：AI 会列出步骤并按权限执行。需要先看方案，请在消息中说明。"
                 else ->
-                    if (english) "Have AI plan Goal & Tasks first and track live step progress automatically."
-                    else "开启后 AI 会先明确目标、拆解任务并按步推进，自动维护实时进度。"
+                    if (english) "AI lists Goal & steps and executes under tool permissions. Say so if you want to review before changes."
+                    else "AI 会列出步骤并按权限执行。需要先看方案，请在消息中说明。"
             },
             icon = "fact_check",
             isChecked = checked,
-            isEnabled = chatId != null,
+            isEnabled = chatId != null && !loading,
             slot = InputMenuToggleSlots.GENERAL,
             onToggle = {
-                if (chatId != null) {
+                if (chatId != null && !loading) {
                     plugin.togglePlanModeAsync(params.context, chatId)
                 }
             },

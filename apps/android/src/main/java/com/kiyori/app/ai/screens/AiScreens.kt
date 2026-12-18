@@ -240,7 +240,7 @@ sealed class Screen(
                     navigateTo(Market(initialTab = MarketHomeTab.ALL, initialArtifactType = type))
                 },
                 onStartPluginCreation = { intent ->
-                    PendingChatDraftHandler.setPendingDraft(intent.toPrompt(context))
+                    PendingChatDraftHandler.setPendingDraft(intent.toPrompt(context), source = "plugin_creation")
                     navigateTo(AiChat)
                 },
                 onOpenToolPkgPluginConfig = { containerPackageName, uiModuleId, title, keepAlive ->

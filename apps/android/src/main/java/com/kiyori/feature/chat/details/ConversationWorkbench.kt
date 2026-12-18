@@ -71,6 +71,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -195,6 +196,12 @@ internal fun ConversationWorkbench(
         if (chatId.isNullOrBlank() || repository == null) flowOf(false)
         else repository.observePlanModeEnabled(chatId).catch { emit(false) }
     }.collectAsState(initial = false)
+    LaunchedEffect(chatId, planModeEnabled) {
+        if (!chatId.isNullOrBlank()) {
+            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
+                .updateCachedState(chatId, planModeEnabled)
+        }
+    }
 
     fun runMutation(block: suspend () -> Unit) {
         if (busy) return

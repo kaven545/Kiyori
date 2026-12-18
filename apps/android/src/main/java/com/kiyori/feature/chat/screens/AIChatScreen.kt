@@ -561,14 +561,16 @@ private fun AIChatScreenContent(
         onClearSharedText = SharedFileHandler::clearSharedText
     )
 
-    val pendingChatDraft by PendingChatDraftHandler.pendingDraft.collectAsState()
-    LaunchedEffect(pendingChatDraft, isCurrentScreen) {
+    val pendingChatDraftRequest by PendingChatDraftHandler.pendingRequest.collectAsState()
+    LaunchedEffect(pendingChatDraftRequest?.requestId, isCurrentScreen) {
         if (!isCurrentScreen) return@LaunchedEffect
-        val draft = pendingChatDraft?.trim().orEmpty()
-        if (draft.isBlank()) return@LaunchedEffect
-
-        actualViewModel.createNewChatWithDraft(draft)
-        PendingChatDraftHandler.clearPendingDraft()
+        val request = pendingChatDraftRequest ?: return@LaunchedEffect
+        if (request.text.isBlank()) {
+            PendingChatDraftHandler.clearPendingDraftIfMatches(request.requestId)
+            return@LaunchedEffect
+        }
+        // CHAT-11：交由 ViewModel 拿到真实新建 ID 后定向写入草稿并 compare-and-clear 原请求。
+        actualViewModel.createNewChatWithDraft(request)
     }
 
     // 添加WebView刷新相关状态
@@ -2069,7 +2071,8 @@ private fun ChatInputBottomBar(
             ?: PendingMessageQueueState()
     val pendingQueueMessages = pendingQueueState.messages
     val isPendingQueueExpanded = pendingQueueState.isExpanded
-    val waifuMergeBuffer = remember(currentChatId) { mutableStateListOf<String>() }
+    val waifuMergeBatches by actualViewModel.waifuMergeBatchesByChatId.collectAsState()
+    val currentWaifuMergeBatch = currentChatId?.let { waifuMergeBatches[it] }.orEmpty()
     val latestQueueBlocked = rememberUpdatedState(isQueueBlocked)
     val latestCurrentChatId = rememberUpdatedState(currentChatId)
     var submitHookJob by remember(currentChatId) { mutableStateOf<Job?>(null) }
@@ -2088,10 +2091,12 @@ private fun ChatInputBottomBar(
         selectionEnd: Int = userMessage.selection.end,
         source: String = inputStyle,
         submitSource: String = "",
-        chatId: String? = currentChatId
+        chatId: String? = currentChatId,
+        attachmentCountOverride: Int? = null,
     ): ChatInputHookContext {
         val normalizedSelectionStart = selectionStart.coerceIn(0, text.length)
         val normalizedSelectionEnd = selectionEnd.coerceIn(0, text.length)
+        val effectiveAttachmentCount = attachmentCountOverride ?: attachments.size
         return ChatInputHookContext(
             context = context,
             eventName = eventName,
@@ -2099,8 +2104,8 @@ private fun ChatInputBottomBar(
             text = text,
             selectionStart = normalizedSelectionStart,
             selectionEnd = normalizedSelectionEnd,
-            hasAttachments = attachments.isNotEmpty(),
-            attachmentCount = attachments.size,
+            hasAttachments = effectiveAttachmentCount > 0,
+            attachmentCount = effectiveAttachmentCount,
             isProcessing = isMessageProcessing,
             inputStyle = inputStyle,
             source = source,
@@ -2153,60 +2158,69 @@ private fun ChatInputBottomBar(
 
     LaunchedEffect(
         currentChatId,
-        waifuMergeBuffer.size,
+        currentWaifuMergeBatch.lastOrNull()?.timestamp,
         isWaifuModeEnabled,
         isWaifuMergeSendEnabled,
         waifuMergeSendDelayMs
     ) {
+        val chatId = currentChatId ?: return@LaunchedEffect
         if (!isWaifuModeEnabled || !isWaifuMergeSendEnabled) {
-            waifuMergeBuffer.clear()
+            // CHAT-09：关闭合并功能时若仍有待提交消息，立即尝试以已落库末条提交或明示用户，不静默丢弃状态。
+            val pending = actualViewModel.clearWaifuMergeBatch(chatId)
+            if (pending.isNotEmpty()) {
+                actualViewModel.showToast("已关闭合并发送，此前 ${pending.size} 条消息已保留在对话历史中")
+            }
             return@LaunchedEffect
         }
-        if (waifuMergeBuffer.isEmpty()) {
-            return@LaunchedEffect
-        }
+        val expectedLastTimestamp = currentWaifuMergeBatch.lastOrNull()?.timestamp ?: return@LaunchedEffect
 
         delay(waifuMergeSendDelayMs.toLong())
         snapshotFlow { latestQueueBlocked.value }.first { blocked -> !blocked }
 
-        val messages = waifuMergeBuffer.toList()
-        if (messages.isEmpty()) {
-            return@LaunchedEffect
-        }
-
-        val chatId = latestCurrentChatId.value
-        if (chatId.isNullOrBlank()) {
-            actualViewModel.showToast(
-                observableResources.getString(R.string.chat_please_create_new_chat)
-            )
-            return@LaunchedEffect
-        }
-
-        val triggerText = messages.last()
-        val removedVisibleMessage =
-            actualViewModel.removeLastVisibleUserMessageFromCurrentChat(triggerText)
-        if (!removedVisibleMessage) {
-            return@LaunchedEffect
-        }
-        waifuMergeBuffer.clear()
+        val batch = actualViewModel.consumeWaifuMergeBatchIfMatches(chatId, expectedLastTimestamp)
+            ?: return@LaunchedEffect
+        val triggerMessage = batch.last()
 
         focusManager.clearFocus()
-        actualViewModel.sendTextMessage(triggerText)
-        onRequestAutoScrollToBottom()
-        ChatInputHookRegistry.dispatchNotification(
-            buildChatInputHookContext(
-                eventName = ChatInputEvents.SUBMITTED,
-                text = triggerText,
-                selectionStart = triggerText.length,
-                selectionEnd = triggerText.length,
-                source = "waifu_merge",
-                submitSource = "waifu_merge"
+        // CHAT-09：不再删除最后一条可见用户消息，而是直接将已持久化的 triggerMessage 交给本轮受理。
+        val submission = actualViewModel.submitPersistedMergedMessage(chatId, triggerMessage)
+        if (submission is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted) {
+            if (latestCurrentChatId.value == chatId) {
+                onRequestAutoScrollToBottom()
+            }
+            ChatInputHookRegistry.dispatchNotification(
+                buildChatInputHookContext(
+                    eventName = ChatInputEvents.SUBMITTED,
+                    text = triggerMessage.content,
+                    selectionStart = triggerMessage.content.length,
+                    selectionEnd = triggerMessage.content.length,
+                    source = "waifu_merge",
+                    submitSource = "waifu_merge",
+                    chatId = chatId,
+                    attachmentCountOverride = 0,
+                )
             )
-        )
+        } else {
+            // 明确未受理时保留已入库消息（历史零丢失），提示用户手动重试或继续发送。
+            val reason = when (submission) {
+                is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Busy -> "上一轮仍在进行，合并消息已保留在历史中"
+                is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Rejected -> "合并发送未受理：${submission.reason}"
+                else -> ""
+            }
+            if (reason.isNotBlank() && latestCurrentChatId.value == chatId) {
+                actualViewModel.showToast(reason)
+            }
+        }
     }
 
-    fun restorePendingQueueItem(chatId: String, item: PendingQueueMessageItem) {
-        actualViewModel.restorePendingQueueMessage(chatId, item)
+    fun restorePendingQueueItem(
+        chatId: String,
+        item: PendingQueueMessageItem,
+        status: com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus =
+            com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.QUEUED,
+        statusMessage: String? = null,
+    ) {
+        actualViewModel.restorePendingQueueMessage(chatId, item, status, statusMessage)
     }
 
     fun removePendingQueueMessageById(id: Long): PendingQueueMessageItem? {
@@ -2221,6 +2235,15 @@ private fun ChatInputBottomBar(
                 restore = { restorePendingQueueItem(queueChatId, item) },
                 onFailure = { failure, dispatched ->
                     AppLogger.e("AIChatScreen", "Queued submission failed (dispatched=$dispatched): ${failure.javaClass.simpleName}")
+                    if (dispatched) {
+                        // CHAT-06：已越过派发边界发生异常，保留为 UNCONFIRMED 待核对记录，禁止自动重发。
+                        restorePendingQueueItem(
+                            queueChatId,
+                            item,
+                            status = com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.UNCONFIRMED,
+                            statusMessage = observableResources.getString(R.string.chat_queue_dispatch_result_unconfirmed),
+                        )
+                    }
                     if (latestCurrentChatId.value == queueChatId) {
                         actualViewModel.showToast(observableResources.getString(
                             if (dispatched) R.string.chat_queue_dispatch_result_unconfirmed
@@ -2230,6 +2253,30 @@ private fun ChatInputBottomBar(
                 },
             ) { markDispatched ->
                 if (latestCurrentChatId.value != queueChatId) return@launchPendingQueueSubmission
+                // CHAT-05：校验冻结附件的本地文件是否仍有效，失效时明确退回并提示重新选择文件。
+                val missingLocalAttachment = item.attachments.firstOrNull { attachment ->
+                    val path = attachment.filePath
+                    !path.startsWith("conversation_ref:") &&
+                        !path.startsWith("package:") &&
+                        !path.startsWith("workspace_mention:") &&
+                        !path.startsWith("content://") &&
+                        attachment.content.isNullOrEmpty() &&
+                        !java.io.File(path).exists()
+                }
+                if (missingLocalAttachment != null) {
+                    markDispatched()
+                    restorePendingQueueItem(
+                        queueChatId,
+                        item,
+                        status = com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.REJECTED,
+                        statusMessage = "附件「${missingLocalAttachment.fileName}」已失效，请重新选择文件",
+                    )
+                    if (latestCurrentChatId.value == queueChatId) {
+                        actualViewModel.showToast("附件已失效，请重新选择文件")
+                    }
+                    return@launchPendingQueueSubmission
+                }
+                // CHAT-05：Hook 看到的是队列项自身冻结的附件数，而非当前输入区的共享附件数。
                 val submitDecision =
                     ChatInputHookRegistry.dispatchSubmitRequested(
                         buildChatInputHookContext(
@@ -2239,7 +2286,8 @@ private fun ChatInputBottomBar(
                             selectionEnd = item.text.length,
                             source = "queue",
                             submitSource = "queue",
-                            chatId = queueChatId
+                            chatId = queueChatId,
+                            attachmentCountOverride = item.attachments.size,
                         )
                     )
                 currentCoroutineContext().ensureActive()
@@ -2272,51 +2320,92 @@ private fun ChatInputBottomBar(
                 if (latestCurrentChatId.value != queueChatId) return@launchPendingQueueSubmission
                 focusManager.clearFocus()
                 markDispatched()
-                actualViewModel.sendTextMessage(finalText, chatId = queueChatId)
-                if (latestCurrentChatId.value == queueChatId) {
-                    onRequestAutoScrollToBottom()
-                }
-                ChatInputHookRegistry.dispatchNotification(
-                    buildChatInputHookContext(
-                        eventName = ChatInputEvents.SUBMITTED,
-                        text = finalText,
-                        selectionStart = finalText.length,
-                        selectionEnd = finalText.length,
-                        source = "queue",
-                        submitSource = "queue",
-                        chatId = queueChatId
-                    )
+                // CHAT-06：走真实受理回执，明确未执行（Busy / Rejected）时保留原 ID 与状态提示供用户处理。
+                val result = actualViewModel.submitQueuedMessage(
+                    chatId = queueChatId,
+                    text = finalText,
+                    attachments = item.attachments,
+                    replyToMessage = item.replyToMessage,
                 )
+                when (result) {
+                    is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted -> {
+                        if (latestCurrentChatId.value == queueChatId) {
+                            onRequestAutoScrollToBottom()
+                        }
+                        ChatInputHookRegistry.dispatchNotification(
+                            buildChatInputHookContext(
+                                eventName = ChatInputEvents.SUBMITTED,
+                                text = finalText,
+                                selectionStart = finalText.length,
+                                selectionEnd = finalText.length,
+                                source = "queue",
+                                submitSource = "queue",
+                                chatId = queueChatId,
+                                attachmentCountOverride = item.attachments.size,
+                            )
+                        )
+                    }
+                    is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Busy -> {
+                        restorePendingQueueItem(
+                            queueChatId,
+                            item.copy(text = finalText),
+                            status = com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.REJECTED,
+                            statusMessage = "上一轮仍在进行，尚未发送，可稍后重试",
+                        )
+                    }
+                    is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Rejected -> {
+                        restorePendingQueueItem(
+                            queueChatId,
+                            item.copy(text = finalText),
+                            status = com.kiyori.feature.chat.components.style.input.common.PendingQueueItemStatus.REJECTED,
+                            statusMessage = "未能发送：${result.reason}",
+                        )
+                    }
+                }
             }
             queuedSubmitJobs.add(job)
             job.invokeOnCompletion { queuedSubmitJobs.remove(job) }
         }
 
+    // CHAT-07：去抖期间保留自动出队资格，真正领取时由 store 原子校验并出队，避免 250ms 内改队列/切页导致永久停滞。
     LaunchedEffect(isQueueBlocked, pendingQueueMessages.size, currentChatId) {
         val queueChatId = currentChatId ?: return@LaunchedEffect
-        if (actualViewModel.consumePendingQueueAutoDequeueSignal(queueChatId, isQueueBlocked)) {
+        if (actualViewModel.syncPendingQueueAutoDequeueEligibility(queueChatId, isQueueBlocked)) {
             delay(250)
-            val nextMessage = pendingQueueMessages.firstOrNull()
-            if (!latestQueueBlocked.value && nextMessage != null) {
-                actualViewModel.removePendingQueueMessage(queueChatId, nextMessage.id)?.let { item ->
+            if (latestCurrentChatId.value == queueChatId && !latestQueueBlocked.value) {
+                actualViewModel.claimHeadPendingQueueMessageForAutoDequeue(
+                    chatId = queueChatId,
+                    isQueueBlocked = latestQueueBlocked.value,
+                )?.let { item ->
                     sendQueuedItemNow(queueChatId, item, false)
                 }
             }
         }
-
     }
 
     fun enqueueDraftToPendingQueue() {
         val draftText = userMessage.text.trim()
-        if (draftText.isBlank()) return
+        val draftAttachments = attachments.toList()
+        val draftReply = replyToMessage
+        if (draftText.isBlank() && draftAttachments.isEmpty()) return
         val chatId = currentChatId ?: return
 
+        // CHAT-05：入队冻结完整输入（正文 + 附件 + 回复引用），并同步消费该会话的当前草稿。
         actualViewModel.enqueuePendingQueueMessage(
             chatId = chatId,
             text = draftText,
-            isQueueBlocked = isQueueBlocked
+            isQueueBlocked = isQueueBlocked,
+            attachments = draftAttachments,
+            replyToMessage = draftReply,
         )
         actualViewModel.updateUserMessage(TextFieldValue(""))
+        if (draftAttachments.isNotEmpty()) {
+            actualViewModel.clearAttachmentsForChat(chatId, draftAttachments)
+            actualViewModel.resetAttachmentPanelState()
+        }
+        if (draftReply != null) {
+            actualViewModel.clearReplyToMessage(chatId)
+        }
         actualViewModel.showToast(observableResources.getString(R.string.chat_queue_added))
     }
 
@@ -2329,7 +2418,7 @@ private fun ChatInputBottomBar(
         val submittedReply = actualViewModel.replyToMessage.value
         if (submittedDraft.isBlank() && submittedAttachments.isEmpty()) return@send
         submitHookJob = coroutineScope.launch {
-            if (currentChatId.isNullOrBlank()) {
+            if (submittedChatId.isNullOrBlank()) {
                 actualViewModel.showToast(
                     observableResources.getString(R.string.chat_please_create_new_chat)
                 )
@@ -2342,7 +2431,8 @@ private fun ChatInputBottomBar(
                         eventName = ChatInputEvents.SUBMIT_REQUESTED,
                         text = submittedDraft,
                         chatId = submittedChatId,
-                        submitSource = "send"
+                        submitSource = "send",
+                        attachmentCountOverride = submittedAttachments.size,
                     )
                 )
             } catch (cancelled: CancellationException) {
@@ -2377,8 +2467,8 @@ private fun ChatInputBottomBar(
             }
             showChatInputHookMessage(submitDecision.noticeMessage)
 
-            val finalText = submitDecision.text ?: userMessage.text
-            if (finalText != userMessage.text) {
+            val finalText = submitDecision.text ?: submittedDraft
+            if (finalText != submittedDraft) {
                 actualViewModel.updateUserMessage(
                     TextFieldValue(
                         text = finalText,
@@ -2389,32 +2479,46 @@ private fun ChatInputBottomBar(
             val shouldUseWaifuMergeSend =
                 isWaifuModeEnabled &&
                     isWaifuMergeSendEnabled &&
-                    attachments.isEmpty() &&
-                    replyToMessage == null &&
+                    submittedAttachments.isEmpty() &&
+                    submittedReply == null &&
                     finalText.isNotBlank()
             if (shouldUseWaifuMergeSend) {
                 val visibleText = finalText.trim()
-                waifuMergeBuffer.add(visibleText)
-                actualViewModel.addVisibleUserMessageToCurrentChat(visibleText)
-                actualViewModel.updateUserMessage(TextFieldValue(""))
-                actualViewModel.resetAttachmentPanelState()
-                focusManager.clearFocus()
-                onRequestAutoScrollToBottom()
+                val persistedMessage = actualViewModel.addVisibleUserMessageToChat(submittedChatId, visibleText)
+                if (persistedMessage != null) {
+                    actualViewModel.appendWaifuMergeMessage(submittedChatId, persistedMessage)
+                    actualViewModel.updateUserMessage(TextFieldValue(""))
+                    actualViewModel.resetAttachmentPanelState()
+                    focusManager.clearFocus()
+                    onRequestAutoScrollToBottom()
+                }
                 return@launch
             }
             focusManager.clearFocus()
-            actualViewModel.sendUserMessage()
-            actualViewModel.resetAttachmentPanelState()
-            onRequestAutoScrollToBottom()
-            ChatInputHookRegistry.dispatchNotification(
-                buildChatInputHookContext(
-                    eventName = ChatInputEvents.SUBMITTED,
-                    text = finalText,
-                    selectionStart = finalText.length,
-                    selectionEnd = finalText.length,
-                    submitSource = "send"
-                )
+            // CHAT-02 / CHAT-06：以不可变冻结快照提交并等待真实受理回执后再通知 SUBMITTED。
+            val frozenSubmission = com.kiyori.platform.services.core.FrozenComposerSubmission(
+                chatId = submittedChatId,
+                text = finalText,
+                attachments = submittedAttachments,
+                replyToMessage = submittedReply,
+                consumeComposerDraftOnAccept = true,
             )
+            val result = actualViewModel.submitComposerMessage(frozenSubmission)
+            if (result is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted) {
+                actualViewModel.resetAttachmentPanelState()
+                onRequestAutoScrollToBottom()
+                ChatInputHookRegistry.dispatchNotification(
+                    buildChatInputHookContext(
+                        eventName = ChatInputEvents.SUBMITTED,
+                        text = finalText,
+                        selectionStart = finalText.length,
+                        selectionEnd = finalText.length,
+                        submitSource = "send",
+                        chatId = submittedChatId,
+                        attachmentCountOverride = submittedAttachments.size,
+                    )
+                )
+            }
         }
     }
 
@@ -2508,15 +2612,9 @@ private fun ChatInputBottomBar(
                 onDeletePendingQueueMessage = { id ->
                     removePendingQueueMessageById(id)
                 },
-                onEditPendingQueueMessage = { id ->
-                    removePendingQueueMessageById(id)?.let { queueItem ->
-                        val text = queueItem.text
-                        actualViewModel.updateUserMessage(
-                            TextFieldValue(
-                                text = text,
-                                selection = TextRange(text.length),
-                            ),
-                        )
+                onUpdatePendingQueueMessage = { id, newText ->
+                    currentChatId?.let { chatId ->
+                        actualViewModel.updatePendingQueueMessageText(chatId, id, newText)
                     }
                 },
                 onSendPendingQueueMessage = { id ->
@@ -2586,15 +2684,9 @@ private fun ChatInputBottomBar(
                 onDeletePendingQueueMessage = { id ->
                     removePendingQueueMessageById(id)
                 },
-                onEditPendingQueueMessage = { id ->
-                    removePendingQueueMessageById(id)?.let { queueItem ->
-                        val text = queueItem.text
-                        actualViewModel.updateUserMessage(
-                            TextFieldValue(
-                                text = text,
-                                selection = TextRange(text.length),
-                            ),
-                        )
+                onUpdatePendingQueueMessage = { id, newText ->
+                    currentChatId?.let { chatId ->
+                        actualViewModel.updatePendingQueueMessageText(chatId, id, newText)
                     }
                 },
                 onSendPendingQueueMessage = { id ->
