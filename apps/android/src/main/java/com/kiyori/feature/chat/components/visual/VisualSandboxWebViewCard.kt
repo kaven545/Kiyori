@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -64,6 +65,7 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -113,8 +115,9 @@ fun VisualSandboxWebViewCard(
         }
     }
 
+    val isDarkTheme = colorScheme.background.luminance() < 0.5f
     val sandboxDocument =
-        remember(htmlBody, textColor, colorScheme, allowInlineScripts) {
+        remember(htmlBody, textColor, colorScheme, isDarkTheme, allowInlineScripts) {
             buildHardenedSandboxHtmlDocument(
                 bodyContent = htmlBody,
                 textColor = textColor,
@@ -124,15 +127,22 @@ fun VisualSandboxWebViewCard(
                 onSurfaceVariantColor = colorScheme.onSurfaceVariant,
                 outlineVariantColor = colorScheme.outlineVariant,
                 errorColor = colorScheme.error,
+                isDark = isDarkTheme,
                 allowInlineScripts = allowInlineScripts,
             )
         }
 
+    val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
+
     Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .ownAiContentInteractiveSurface(horizontalGestureOwner, enabled = true),
         shape = KiyoriUiShapes.card,
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        color = colorScheme.surfaceContainerLowest,
+        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             if (enableDialogs || title.isNotBlank()) {
@@ -365,7 +375,8 @@ private fun HardenedSandboxWebView(
                     }
                 }
 
-            // 智能手势仲裁：普通竖向滑动交还外层聊天列表，仅水平手势超过阈值才独占。
+            // 智能手势仲裁：DOWN 时先保护 WebView 内的点击与横向滑块/画布不被外层 Pager 截胡；
+            // 一旦识别出明确的竖向滑动（|dy| > touchSlop && |dy| > |dx| * 1.2），立即交还外层聊天列表顺滑滚动。
             setOnTouchListener { view, event ->
                 horizontalGestureOwner.updateFromMotionEvent(event)
                 when (event.actionMasked) {
@@ -373,15 +384,15 @@ private fun HardenedSandboxWebView(
                         downX = event.x
                         downY = event.y
                         horizontalLocked = false
-                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = abs(event.x - downX)
                         val dy = abs(event.y - downY)
-                        if (!horizontalLocked && dx > touchSlop && dx > dy * 1.25f) {
+                        if (!horizontalLocked && dx > touchSlop && dx >= dy) {
                             horizontalLocked = true
                             view.parent?.requestDisallowInterceptTouchEvent(true)
-                        } else if (!horizontalLocked && dy > touchSlop) {
+                        } else if (!horizontalLocked && dy > touchSlop && dy > dx * 1.2f) {
                             view.parent?.requestDisallowInterceptTouchEvent(false)
                         }
                     }
@@ -441,11 +452,12 @@ internal fun buildHardenedSandboxHtmlDocument(
     onSurfaceVariantColor: Color,
     outlineVariantColor: Color,
     errorColor: Color,
+    isDark: Boolean = false,
     allowInlineScripts: Boolean,
 ): String {
     fun Color.toHex(): String = String.format(Locale.ROOT, "#%06X", 0xFFFFFF and toArgb())
 
-    // 静态安全模式禁用所有脚本；即使允许内联脚本也彻底封锁一切网络/外链/弹窗/框架源。
+    // 离线沙箱 CSP：完全封锁外网/外链/弹窗/框架源；内联脚本仅在离线零权限沙箱内运行。
     val csp =
         if (allowInlineScripts) {
             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;"
@@ -486,15 +498,66 @@ internal fun buildHardenedSandboxHtmlDocument(
             ""
         }
 
+    val themeAttr = if (isDark) "dark" else "light"
+    val bgHex = if (isDark) "#181818" else "#FFFFFF"
+    val fgHex = if (isDark) "#FFFFFF" else "#1A1C1F"
+    val cardHex = if (isDark) "#232323" else "#F4F5F7"
+    val primaryHex = if (isDark) "#83C3FF" else "#339CFF"
+    val primaryFgHex = if (isDark) "#0D0D0D" else "#FFFFFF"
+    val accentHex = if (isDark) "#0D273F" else "#E5F2FF"
+    val mutedFgRgba = if (isDark) "rgba(255,255,255,0.52)" else "rgba(26,28,31,0.50)"
+    val borderRgba = if (isDark) "rgba(255,255,255,0.09)" else "rgba(26,28,31,0.08)"
+    val inputRgba = if (isDark) "rgba(255,255,255,0.14)" else "rgba(26,28,31,0.12)"
+    val series2Hex = if (isDark) "#F59A56" else "#F3883B"
+    val series3Hex = if (isDark) "#74D58B" else "#5DC977"
+    val series4Hex = if (isDark) "#F08FC0" else "#EB77B1"
+    val series5Hex = if (isDark) "#AA91EF" else "#9B79EC"
+    val series6Hex = if (isDark) "#5ACBC2" else "#3AB9B1"
+
     return """
         <!DOCTYPE html>
-        <html>
+        <html data-theme="$themeAttr">
         <head>
             <meta charset="UTF-8">
             <meta http-equiv="Content-Security-Policy" content="$csp">
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
             <style>
                 :root {
+                    color-scheme: $themeAttr;
+                    --background: $bgHex;
+                    --foreground: $fgHex;
+                    --card: $cardHex;
+                    --card-foreground: $fgHex;
+                    --primary: $primaryHex;
+                    --primary-foreground: $primaryFgHex;
+                    --secondary: ${if (isDark) "rgba(54,54,54,0.96)" else "rgba(255,255,255,0.96)"};
+                    --secondary-foreground: $fgHex;
+                    --muted: ${if (isDark) "rgba(255,255,255,0.10)" else "rgba(26,28,31,0.08)"};
+                    --muted-foreground: $mutedFgRgba;
+                    --accent: $accentHex;
+                    --accent-foreground: $primaryHex;
+                    --destructive: ${if (isDark) "#FF8549" else "#E25507"};
+                    --border: $borderRgba;
+                    --input: $inputRgba;
+                    --ring: $primaryHex;
+                    --blue: #339CFF;
+                    --orange: ${if (isDark) "#FB6A22" else "#E25507"};
+                    --green: ${if (isDark) "#40C977" else "#00A240"};
+                    --red: ${if (isDark) "#FF6764" else "#E02E2A"};
+                    --purple: ${if (isDark) "#AD7BF9" else "#924FF7"};
+                    --yellow: ${if (isDark) "#FFD240" else "#FFC300"};
+                    --viz-series-1: $primaryHex;
+                    --viz-series-2: $series2Hex;
+                    --viz-series-3: $series3Hex;
+                    --viz-series-4: $series4Hex;
+                    --viz-series-5: $series5Hex;
+                    --viz-series-6: $series6Hex;
+                    --radius: 8px;
+                    --radius-sm: 4px;
+                    --radius-md: 6px;
+                    --radius-lg: 8px;
+                    --radius-2xl: 16px;
+                    --radius-full: 9999px;
                     --k-text: ${textColor.toHex()};
                     --k-surface: ${surfaceColor.toHex()};
                     --k-primary: ${primaryColor.toHex()};
@@ -502,57 +565,78 @@ internal fun buildHardenedSandboxHtmlDocument(
                     --k-muted: ${onSurfaceVariantColor.toHex()};
                     --k-outline: ${outlineVariantColor.toHex()};
                     --k-error: ${errorColor.toHex()};
-                    --k-radius: 12px;
+                    --k-radius: 14px;
                 }
-                * { margin: 0; padding: 0; box-sizing: border-box; }
+                * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
                 body {
                     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans CJK SC', sans-serif;
-                    font-size: 14px;
-                    line-height: 1.5;
-                    color: var(--k-text);
+                    font-size: 15px;
+                    line-height: 1.55;
+                    color: var(--foreground);
                     background: transparent;
-                    padding: 10px 12px;
+                    padding: 12px 14px;
                     word-wrap: break-word;
                     overflow-x: auto;
+                    -webkit-font-smoothing: antialiased;
                 }
-                a { color: var(--k-primary); text-decoration: underline; }
+                a { color: var(--primary); text-decoration: none; }
+                .tabular-nums { font-variant-numeric: tabular-nums; }
+                .text-muted { color: var(--muted-foreground); }
                 .material-symbols-rounded, .material-icons {
-                    display: inline-block;
-                    font-style: normal;
-                    font-weight: 600;
-                    font-size: 15px;
-                    color: var(--k-primary);
-                    vertical-align: middle;
+                    display: inline-block; font-style: normal; font-weight: 600; font-size: 15px;
+                    color: var(--primary); vertical-align: middle;
                 }
-                .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-                .metric-card, .card {
-                    border: 1px solid var(--k-outline);
-                    border-radius: var(--k-radius);
-                    padding: 10px 12px;
-                    background: var(--k-surface);
+                .viz-grid, .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+                .card, .metric-card {
+                    border: 0; border-radius: var(--radius-2xl); padding: 12px 14px;
+                    background: var(--card); color: var(--card-foreground);
                 }
-                .badge {
-                    display: inline-block;
-                    padding: 2px 8px;
-                    border-radius: 999px;
-                    font-size: 11px;
-                    font-weight: 600;
-                    background: var(--k-primary);
-                    color: var(--k-on-primary);
+                .widget {
+                    border-radius: var(--radius-lg); box-shadow: 0 0 0 0.75px var(--border);
+                    background: var(--background); color: var(--foreground); overflow: hidden;
+                }
+                .btn {
+                    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+                    min-height: 36px; padding: 0 14px; border-radius: var(--radius-full);
+                    border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground);
+                    font: inherit; font-size: 14px; cursor: pointer; touch-action: manipulation;
+                }
+                .btn-primary {
+                    background: var(--foreground); color: var(--primary-foreground); border-color: transparent;
+                }
+                .nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+                .nav-link {
+                    display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px;
+                    border-radius: var(--radius-full); border: 0; background: transparent;
+                    color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer;
+                }
+                .nav-link.active { background: var(--primary); color: #FFFFFF; font-weight: 500; }
+                input[type="range"], .form-range {
+                    appearance: none; -webkit-appearance: none; width: 100%; height: 36px;
+                    background: transparent; outline: none; touch-action: pan-x;
+                }
+                input[type="range"]::-webkit-slider-runnable-track {
+                    height: 2px; border-radius: 9999px; background: var(--input);
+                }
+                input[type="range"]::-webkit-slider-thumb {
+                    -webkit-appearance: none; width: 20px; height: 20px; margin-top: -9px;
+                    border-radius: 9999px; background: var(--foreground); border: 0;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.18);
+                }
+                .badge, .viz-badge {
+                    display: inline-flex; align-items: center; padding: 3px 8px;
+                    border-radius: var(--radius-sm); font-size: 12px; font-weight: 500;
+                    background: var(--muted); color: var(--foreground);
                 }
                 .progress {
-                    width: 100%;
-                    height: 6px;
-                    border-radius: 999px;
-                    background: var(--k-outline);
-                    overflow: hidden;
+                    width: 100%; height: 8px; border-radius: 9999px;
+                    background: var(--muted); overflow: hidden;
                 }
-                .progress > div {
-                    height: 100%;
-                    background: var(--k-primary);
-                }
-                table { width: 100%; border-collapse: collapse; margin: 6px 0; }
-                th, td { border: 1px solid var(--k-outline); padding: 6px 8px; text-align: left; }
+                .progress > div, .progress-bar { height: 100%; background: var(--viz-series-1); border-radius: 9999px; }
+                table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 6px 0; font-size: 14px; }
+                th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; }
+                thead th { font-weight: 600; border-bottom-color: var(--input); }
+                tbody tr:last-child td { border-bottom: 0; }
             </style>
         </head>
         <body>

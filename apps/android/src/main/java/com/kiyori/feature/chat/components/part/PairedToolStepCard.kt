@@ -110,15 +110,15 @@ internal fun ExecutionTraceSummaryPill(
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = "$headlineText, $expandSemantic" },
         shape = KiyoriUiShapes.control,
-        color = colorScheme.surfaceContainerLow,
+        color = colorScheme.surfaceContainerLowest,
         border =
             BorderStroke(
                 width = 0.75.dp,
                 color =
                     when {
-                        summary.failedCount > 0 -> colorScheme.error.copy(alpha = 0.42f)
-                        isActive -> colorScheme.primary.copy(alpha = 0.40f)
-                        else -> colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        summary.failedCount > 0 -> colorScheme.error.copy(alpha = 0.35f)
+                        isActive -> colorScheme.primary.copy(alpha = 0.35f)
+                        else -> colorScheme.outlineVariant.copy(alpha = 0.32f)
                     },
             ),
     ) {

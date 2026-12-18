@@ -7,13 +7,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,28 +63,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSemanticAccentColor
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerParseOutcome
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerParser
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerSpec
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+import com.kiyori.runtime.extensions.plugins.visualanswer.VisualBasis
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualBody
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.ownAiContentHorizontalGestureOnTouch
+import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import kotlinx.coroutines.delay
 
@@ -136,31 +140,32 @@ fun KiyoriVisualAnswerBlock(
     enableDialogs: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val palette = rememberVisualEditorialPalette()
     val context = LocalContext.current
+    val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
 
-    // 1. Streaming unclosed block -> calm native placeholder (never streams raw JSON!)
+    // 1. Streaming unclosed block -> calm editorial placeholder (never streams raw JSON!)
     if (!isClosed) {
         Surface(
-            modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
-            shape = KiyoriUiShapes.card,
-            color = colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
+            shape = EditorialCardShape,
+            color = palette.card,
+            border = BorderStroke(0.75.dp, palette.hairlineBorder),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
-                    color = colorScheme.primary,
+                    color = palette.primaryBlue,
                 )
                 Text(
                     text = stringResource(R.string.visual_preparing_chart),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
+                    color = palette.mutedForeground,
                 )
             }
         }
@@ -210,63 +215,45 @@ fun KiyoriVisualAnswerBlock(
                 }
             }
 
+            // Airy OpenAI Codex / ChatGPT editorial container with full gesture isolation from Home Pager!
             Surface(
-                modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
-                shape = KiyoriUiShapes.card,
-                color = colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .ownAiContentInteractiveSurface(
+                            owner = horizontalGestureOwner,
+                            enabled = true,
+                        ),
+                shape = EditorialCardShape,
+                color = palette.canvas,
+                border = BorderStroke(0.75.dp, palette.hairlineBorder),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Header row: title + provenance badge + view switch / copy / fullscreen
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Minimal editorial header: crisp title left, unobtrusive monochrome controls right
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
+                        Text(
+                            text = spec.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.foreground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AutoGraph,
-                                    contentDescription = null,
-                                    tint = colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = spec.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Surface(
-                                    shape = KiyoriUiShapes.pill,
-                                    color = colorScheme.surfaceContainerHighest,
-                                ) {
-                                    Text(
-                                        text = spec.basis.zhLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                        }
+                        )
 
                         if (enableDialogs) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                            ) {
                                 IconButton(
                                     onClick = {
                                         viewMode =
@@ -276,7 +263,7 @@ fun KiyoriVisualAnswerBlock(
                                                 VisualViewMode.SUMMARY -> VisualViewMode.VISUAL
                                             }
                                     },
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
                                         imageVector =
@@ -286,8 +273,8 @@ fun KiyoriVisualAnswerBlock(
                                                 VisualViewMode.SUMMARY -> Icons.Outlined.AutoGraph
                                             },
                                         contentDescription = stringResource(R.string.visual_switch_view),
-                                        tint = if (viewMode != VisualViewMode.VISUAL) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
+                                        tint = if (viewMode != VisualViewMode.VISUAL) palette.primaryBlue else palette.mutedForeground,
+                                        modifier = Modifier.size(17.dp),
                                     )
                                 }
                                 IconButton(
@@ -300,23 +287,23 @@ fun KiyoriVisualAnswerBlock(
                                         context.copyPlainTextToClipboard("Kiyori visual data", readable)
                                         copiedFeedback = true
                                     },
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
                                         imageVector = if (copiedFeedback) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
                                         contentDescription = stringResource(R.string.copy),
-                                        tint = if (copiedFeedback) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(17.dp),
+                                        tint = if (copiedFeedback) palette.green else palette.mutedForeground,
+                                        modifier = Modifier.size(16.dp),
                                     )
                                 }
                                 IconButton(
                                     onClick = { showFullscreen = true },
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Fullscreen,
                                         contentDescription = stringResource(R.string.visual_fullscreen),
-                                        tint = colorScheme.onSurfaceVariant,
+                                        tint = palette.mutedForeground,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -324,60 +311,81 @@ fun KiyoriVisualAnswerBlock(
                         }
                     }
 
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    )
-
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    ) {
-                        when (viewMode) {
-                            VisualViewMode.VISUAL -> {
-                                RenderVisualBody(
-                                    nodeKey = nodeKey,
-                                    spec = spec,
-                                    isFullscreen = false,
-                                )
-                            }
-                            VisualViewMode.DATA -> {
-                                val readable =
-                                    remember(rawJson) {
-                                        VisualAnswerTextExtractor.formatVisualFenceAsReadableText(
-                                            rawJson = rawJson,
-                                            markdownTables = true,
-                                        ).ifBlank { spec.summary }
-                                    }
+                    // Main interactive visual body
+                    when (viewMode) {
+                        VisualViewMode.VISUAL -> {
+                            RenderVisualBody(
+                                nodeKey = nodeKey,
+                                spec = spec,
+                                isFullscreen = false,
+                            )
+                        }
+                        VisualViewMode.DATA -> {
+                            val readable =
+                                remember(rawJson) {
+                                    VisualAnswerTextExtractor.formatVisualFenceAsReadableText(
+                                        rawJson = rawJson,
+                                        markdownTables = true,
+                                    ).ifBlank { spec.summary }
+                                }
+                            Surface(
+                                shape = EditorialInnerCardShape,
+                                color = palette.card,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
                                 SelectionContainer {
                                     Text(
                                         text = readable,
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = colorScheme.onSurface,
+                                        color = palette.foreground,
+                                        modifier = Modifier.padding(12.dp),
                                     )
                                 }
                             }
-                            VisualViewMode.SUMMARY -> {
+                        }
+                        VisualViewMode.SUMMARY -> {
+                            Surface(
+                                shape = EditorialInnerCardShape,
+                                color = palette.card,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
                                 SelectionContainer {
                                     Text(
                                         text = spec.summary.ifBlank { spec.title },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = colorScheme.onSurface,
+                                        color = palette.foreground,
+                                        modifier = Modifier.padding(12.dp),
                                     )
                                 }
                             }
                         }
                     }
 
-                    if (spec.summary.isNotBlank() && viewMode == VisualViewMode.VISUAL && spec.body !is VisualBody.CalloutCard) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = 0.35f),
-                        )
+                    // Subtle provenance & summary caption (zero heavy divider clutter)
+                    val footerText =
+                        remember(spec.summary, spec.basis, viewMode, spec.body) {
+                            val showSummary =
+                                spec.summary.isNotBlank() &&
+                                    viewMode == VisualViewMode.VISUAL &&
+                                    spec.body !is VisualBody.CalloutCard
+                            val basisNote =
+                                if (spec.basis == VisualBasis.SIMULATED || spec.basis == VisualBasis.ILLUSTRATIVE) {
+                                    spec.basis.zhLabel
+                                } else {
+                                    ""
+                                }
+                            when {
+                                showSummary && basisNote.isNotEmpty() -> "$basisNote · ${spec.summary}"
+                                showSummary -> spec.summary
+                                basisNote.isNotEmpty() -> basisNote
+                                else -> ""
+                            }
+                        }
+                    if (footerText.isNotBlank()) {
                         Text(
-                            text = spec.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            text = footerText,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                            color = palette.mutedForeground,
                         )
                     }
                 }
@@ -388,7 +396,7 @@ fun KiyoriVisualAnswerBlock(
                     onDismissRequest = { showFullscreen = false },
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                 ) {
-                    Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.surface) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = palette.canvas) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             Row(
                                 modifier = Modifier
@@ -401,29 +409,30 @@ fun KiyoriVisualAnswerBlock(
                                         text = spec.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = colorScheme.onSurface,
+                                        color = palette.foreground,
                                     )
                                     Text(
                                         text = spec.basis.zhLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
+                                        color = palette.mutedForeground,
                                     )
                                 }
                                 IconButton(onClick = { showFullscreen = false }) {
                                     Icon(
                                         imageVector = Icons.Outlined.Close,
                                         contentDescription = stringResource(R.string.close),
+                                        tint = palette.foreground,
                                     )
                                 }
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = colorScheme.outlineVariant)
+                            HorizontalDivider(thickness = 0.75.dp, color = palette.hairlineBorder)
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 RenderVisualBody(
                                     nodeKey = "$nodeKey-fs",
@@ -434,7 +443,7 @@ fun KiyoriVisualAnswerBlock(
                                     Text(
                                         text = spec.summary,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = colorScheme.onSurfaceVariant,
+                                        color = palette.mutedForeground,
                                     )
                                 }
                             }
@@ -458,6 +467,7 @@ private fun RenderVisualBody(
         is VisualBody.TradeoffCard -> TradeoffCardView(body)
         is VisualBody.ChecklistCard -> ChecklistCardView(nodeKey = "$nodeKey-${spec.id}", body = body)
         is VisualBody.CalloutCard -> CalloutCardView(body)
+        is VisualBody.ReviewPrototype -> ReviewPrototypeView(nodeKey = "$nodeKey-${spec.id}", body = body)
         is VisualBody.Timeline -> {
             if (body.spans.isNotEmpty()) {
                 TimelineSpansChartView(body)
@@ -483,34 +493,34 @@ private fun VisualDisabledSummaryCard(
     spec: VisualAnswerSpec,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val palette = rememberVisualEditorialPalette()
     Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.control,
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = EditorialInnerCardShape,
+        color = palette.card,
+        border = BorderStroke(0.75.dp, palette.hairlineBorder),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = "${spec.title} · ${spec.basis.zhLabel}",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurface,
+                color = palette.foreground,
             )
             if (spec.summary.isNotBlank()) {
                 Text(
                     text = spec.summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = palette.mutedForeground,
                 )
             }
             Text(
                 text = stringResource(R.string.visual_disabled_hint),
                 style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                color = palette.mutedForeground.copy(alpha = 0.75f),
             )
         }
     }
@@ -524,17 +534,17 @@ private fun VisualFallbackCard(
     enableDialogs: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val palette = rememberVisualEditorialPalette()
     var showRaw by remember { mutableStateOf(false) }
 
     Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.control,
-        color = colorScheme.errorContainer.copy(alpha = 0.22f),
-        border = BorderStroke(0.75.dp, colorScheme.error.copy(alpha = 0.35f)),
+        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = EditorialInnerCardShape,
+        color = palette.redSoft,
+        border = BorderStroke(0.75.dp, palette.red.copy(alpha = 0.30f)),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
@@ -544,14 +554,14 @@ private fun VisualFallbackCard(
                 Icon(
                     imageVector = Icons.Outlined.ErrorOutline,
                     contentDescription = null,
-                    tint = colorScheme.error,
+                    tint = palette.red,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
-                    color = colorScheme.error,
+                    color = palette.red,
                     modifier = Modifier.weight(1f),
                 )
                 if (enableDialogs && rawJson.isNotBlank()) {
@@ -566,18 +576,18 @@ private fun VisualFallbackCard(
             Text(
                 text = reason,
                 style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.onSurfaceVariant,
+                color = palette.mutedForeground,
             )
             if (showRaw) {
                 SelectionContainer {
                     Text(
                         text = rawJson.take(4096),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = colorScheme.onSurface,
+                        color = palette.foreground,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(colorScheme.surface, KiyoriUiShapes.small)
-                            .padding(8.dp),
+                            .background(palette.canvas, EditorialTileShape)
+                            .padding(10.dp),
                     )
                 }
             }
@@ -585,63 +595,64 @@ private fun VisualFallbackCard(
     }
 }
 
-// ========== Structured Native Cards ==========
+// ========== Structured Native Cards (OpenAI Codex visualize.css aesthetic) ==========
 
 @Composable
 private fun MetricsGridView(body: VisualBody.MetricsGrid) {
-    val colorScheme = MaterialTheme.colorScheme
-    val positiveColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
+    val palette = rememberVisualEditorialPalette()
     val rows = body.items.chunked(2)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 row.forEach { item ->
-                    val deltaColor =
+                    val (deltaFg, deltaBg) =
                         when (item.tone) {
-                            "positive", "up", "good" -> positiveColor
-                            "negative", "down", "bad" -> colorScheme.error
-                            else -> colorScheme.onSurfaceVariant
+                            "positive", "up", "good" -> palette.green to palette.greenSoft
+                            "negative", "down", "bad" -> palette.red to palette.redSoft
+                            else -> palette.mutedForeground to palette.softTile
                         }
                     Surface(
                         modifier = Modifier.weight(1f),
-                        shape = KiyoriUiShapes.control,
-                        color = colorScheme.surface,
-                        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        shape = EditorialInnerCardShape,
+                        color = palette.card,
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colorScheme.onSurfaceVariant,
+                                color = palette.mutedForeground,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = item.value,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 21.sp,
+                                    fontFeatureSettings = "tnum",
+                                ),
                                 fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onSurface,
+                                color = palette.foreground,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (!item.delta.isNullOrBlank()) {
                                 Surface(
                                     shape = KiyoriUiShapes.pill,
-                                    color = deltaColor.copy(alpha = 0.14f),
+                                    color = deltaBg,
                                 ) {
                                     Text(
                                         text = item.delta,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Medium,
-                                        color = deltaColor,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        color = deltaFg,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     )
                                 }
                             }
@@ -658,7 +669,7 @@ private fun MetricsGridView(body: VisualBody.MetricsGrid) {
 
 @Composable
 private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
-    val colorScheme = MaterialTheme.colorScheme
+    val palette = rememberVisualEditorialPalette()
     val hScroll = rememberScrollState()
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
 
@@ -672,30 +683,28 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
                 )
                 .horizontalScroll(hScroll),
         ) {
-            // Header Row
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(modifier = Modifier.width(96.dp).padding(vertical = 8.dp, horizontal = 6.dp)) {
+            // Header Row (clean Codex `.table` hairline style)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.width(96.dp).padding(vertical = 8.dp, horizontal = 4.dp)) {
                     Text(
                         text = stringResource(R.string.visual_comparison_metric),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurfaceVariant,
+                        color = palette.mutedForeground,
                     )
                 }
                 body.columns.forEachIndexed { colIdx, colName ->
                     val isRec = body.recommendedColumn == colIdx
                     Surface(
-                        modifier = Modifier.width(116.dp),
-                        shape = KiyoriUiShapes.small,
-                        color = if (isRec) colorScheme.primaryContainer.copy(alpha = 0.72f) else colorScheme.surface,
-                        border =
-                            BorderStroke(
-                                width = if (isRec) 1.dp else 0.75.dp,
-                                color = if (isRec) colorScheme.primary.copy(alpha = 0.55f) else colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            ),
+                        modifier = Modifier.width(120.dp),
+                        shape = EditorialTileShape,
+                        color = if (isRec) palette.primaryBlueSoft else Color.Transparent,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -703,7 +712,7 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
                                 Icon(
                                     imageVector = Icons.Outlined.Star,
                                     contentDescription = null,
-                                    tint = colorScheme.primary,
+                                    tint = palette.primaryBlue,
                                     modifier = Modifier.size(13.dp),
                                 )
                             }
@@ -711,7 +720,7 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
                                 text = colName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isRec) colorScheme.onPrimaryContainer else colorScheme.onSurface,
+                                color = if (isRec) palette.primaryBlue else palette.foreground,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -720,43 +729,42 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(thickness = 0.75.dp, color = palette.strongBorder)
 
             body.rows.forEachIndexed { rowIdx, row ->
                 Row(
-                    modifier = Modifier.padding(vertical = 2.dp),
+                    modifier = Modifier.padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.width(96.dp).padding(horizontal = 6.dp, vertical = 6.dp)) {
+                    Box(modifier = Modifier.width(96.dp).padding(horizontal = 4.dp, vertical = 4.dp)) {
                         Text(
                             text = row.metric,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
-                            color = colorScheme.onSurfaceVariant,
+                            color = palette.mutedForeground,
                         )
                     }
                     row.values.forEachIndexed { colIdx, cellVal ->
                         val isRec = body.recommendedColumn == colIdx
-                        Surface(
-                            modifier = Modifier.width(116.dp),
-                            shape = KiyoriUiShapes.extraSmall,
-                            color =
-                                when {
-                                    isRec -> colorScheme.primaryContainer.copy(alpha = 0.25f)
-                                    rowIdx % 2 == 0 -> colorScheme.surface
-                                    else -> colorScheme.surfaceContainerLowest
-                                },
+                        Box(
+                            modifier = Modifier
+                                .width(120.dp)
+                                .clip(EditorialTileShape)
+                                .background(if (isRec) palette.primaryBlueSoft.copy(alpha = 0.5f) else Color.Transparent)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = cellVal,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = if (isRec) FontWeight.Medium else FontWeight.Normal,
-                                color = colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                color = palette.foreground,
                             )
                         }
                     }
+                }
+                if (rowIdx < body.rows.lastIndex) {
+                    HorizontalDivider(thickness = 0.5.dp, color = palette.hairlineBorder)
                 }
             }
         }
@@ -764,15 +772,258 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
         if (!body.verdict.isNullOrBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                color = colorScheme.primaryContainer.copy(alpha = 0.45f),
+                shape = EditorialInnerCardShape,
+                color = palette.primaryBlueSoft,
             ) {
                 Text(
                     text = body.verdict,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = palette.foreground,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Interactive UI Prototype / Diff Review card directly modeled after the ChatGPT reference video
+ * (00:01–00:02: breadcrumb + status pill, 3-tab segmented switcher, A/B diff rows, live progress
+ * counter, and cobalt blue primary CTA button).
+ */
+@Composable
+private fun ReviewPrototypeView(
+    nodeKey: String,
+    body: VisualBody.ReviewPrototype,
+) {
+    val palette = rememberVisualEditorialPalette()
+    val haptic = LocalHapticFeedback.current
+    var selectedTabIndex by remember(nodeKey, body) { mutableIntStateOf(0) }
+    val verifiedMap = remember(nodeKey, body) {
+        mutableStateMapOf<String, Boolean>().apply {
+            body.tabs.forEach { tab ->
+                tab.items.forEach { item -> put(item.id, item.initialVerified) }
+            }
+        }
+    }
+
+    val safeTabIdx = selectedTabIndex.coerceIn(0, body.tabs.lastIndex)
+    val activeTab = body.tabs[safeTabIdx]
+    val allItems = remember(body) { body.tabs.flatMap { it.items } }
+    val verifiedCount = allItems.count { verifiedMap[it.id] == true }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (body.breadcrumb.isNotBlank() || body.statusBadge.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (body.breadcrumb.isNotBlank()) {
+                    Text(
+                        text = body.breadcrumb,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.primaryBlue,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (body.statusBadge.isNotBlank()) {
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = palette.card,
+                    ) {
+                        Text(
+                            text = body.statusBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.mutedForeground,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Full-width segmented tabs matching ChatGPT video (`变化 | 相同 | 待确认`)
+        if (body.tabs.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                body.tabs.forEachIndexed { idx, tab ->
+                    val isSelected = idx == safeTabIdx
+                    Surface(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 40.dp)
+                                .clip(EditorialTileShape)
+                                .clickable(role = Role.Tab) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    selectedTabIndex = idx
+                                },
+                        shape = EditorialTileShape,
+                        color = if (isSelected) palette.primaryBlueSoft else palette.card,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) palette.primaryBlue else palette.mutedForeground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Active tab's review item cards
+        if (activeTab.items.isEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = EditorialInnerCardShape,
+                color = palette.card,
+            ) {
+                Text(
+                    text = "当前分组暂无条目",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.mutedForeground,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else {
+            activeTab.items.forEach { item ->
+                val isVerified = verifiedMap[item.id] == true
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = EditorialInnerCardShape,
+                    color = palette.card,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primaryBlue,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text =
+                                    when {
+                                        isVerified -> "已核对"
+                                        item.statusLabel.isNotBlank() -> item.statusLabel
+                                        else -> "未核对"
+                                    },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isVerified) palette.green else palette.mutedForeground,
+                            )
+                        }
+
+                        item.entries.forEach { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(28.dp),
+                                    shape = CircleShape,
+                                    color = palette.canvas,
+                                    border = BorderStroke(0.75.dp, palette.hairlineBorder),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = entry.badge,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.mutedForeground,
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (entry.source.isNotBlank()) {
+                                        Text(
+                                            text = entry.source,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.mutedForeground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.content,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.foreground,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Per-item quick toggle footer when multiple items exist in tab
+                        if (activeTab.items.size > 1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                EditorialPillButton(
+                                    text = if (isVerified) "取消核对" else body.actionLabel,
+                                    primary = !isVerified,
+                                    useBlueAccent = !isVerified,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        verifiedMap[item.id] = !isVerified
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom summary bar matching ChatGPT video (`已核对 2 / 3 项` + solid Cobalt Blue CTA)
+        val primaryItem = activeTab.items.firstOrNull()
+        val primaryVerified = primaryItem?.let { verifiedMap[it.id] == true } == true
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "已核对 $verifiedCount / ${allItems.size} 项",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = palette.mutedForeground,
+            )
+            if (primaryItem != null && activeTab.items.size == 1) {
+                EditorialPillButton(
+                    text = if (primaryVerified) "已核对 ✓" else body.actionLabel,
+                    primary = !primaryVerified,
+                    useBlueAccent = !primaryVerified,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        verifiedMap[primaryItem.id] = !primaryVerified
+                    },
                 )
             }
         }
@@ -781,20 +1032,17 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
 
 @Composable
 private fun TradeoffCardView(body: VisualBody.TradeoffCard) {
-    val colorScheme = MaterialTheme.colorScheme
-    val proColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
-    val conColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.ORANGE)
+    val palette = rememberVisualEditorialPalette()
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (body.pros.isNotEmpty()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                color = proColor.copy(alpha = 0.10f),
-                border = BorderStroke(0.75.dp, proColor.copy(alpha = 0.30f)),
+                shape = EditorialInnerCardShape,
+                color = palette.greenSoft,
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -804,21 +1052,21 @@ private fun TradeoffCardView(body: VisualBody.TradeoffCard) {
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = proColor,
+                            tint = palette.green,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = stringResource(R.string.visual_tradeoff_pros),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = proColor,
+                            color = palette.green,
                         )
                     }
                     body.pros.forEach { pro ->
                         Text(
                             text = "• $pro",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                            color = palette.foreground,
                         )
                     }
                 }
@@ -827,12 +1075,11 @@ private fun TradeoffCardView(body: VisualBody.TradeoffCard) {
         if (body.cons.isNotEmpty()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                color = conColor.copy(alpha = 0.10f),
-                border = BorderStroke(0.75.dp, conColor.copy(alpha = 0.30f)),
+                shape = EditorialInnerCardShape,
+                color = palette.orangeSoft,
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -842,21 +1089,21 @@ private fun TradeoffCardView(body: VisualBody.TradeoffCard) {
                         Icon(
                             imageVector = Icons.Outlined.WarningAmber,
                             contentDescription = null,
-                            tint = conColor,
+                            tint = palette.orange,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = stringResource(R.string.visual_tradeoff_cons),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = conColor,
+                            color = palette.orange,
                         )
                     }
                     body.cons.forEach { con ->
                         Text(
                             text = "• $con",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                            color = palette.foreground,
                         )
                     }
                 }
@@ -865,16 +1112,15 @@ private fun TradeoffCardView(body: VisualBody.TradeoffCard) {
         if (!body.verdict.isNullOrBlank()) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                color = colorScheme.surface,
-                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                shape = EditorialInnerCardShape,
+                color = palette.card,
             ) {
                 Text(
                     text = body.verdict,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface,
-                    modifier = Modifier.padding(12.dp),
+                    color = palette.foreground,
+                    modifier = Modifier.padding(14.dp),
                 )
             }
         }
@@ -886,7 +1132,8 @@ private fun ChecklistCardView(
     nodeKey: String,
     body: VisualBody.ChecklistCard,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val palette = rememberVisualEditorialPalette()
+    val haptic = LocalHapticFeedback.current
     val checkedMap = remember(nodeKey) {
         mutableStateMapOf<String, Boolean>().apply {
             body.items.forEach { put(it.id, it.initialChecked) }
@@ -895,52 +1142,65 @@ private fun ChecklistCardView(
     val completed = body.items.count { checkedMap[it.id] == true }
     val progress = if (body.items.isNotEmpty()) completed.toFloat() / body.items.size.toFloat() else 0f
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.visual_checklist_progress, completed, body.items.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "${(progress * 100).toInt()}%",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colorScheme.primary,
-            )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EditorialReadoutRow(
+            leading = stringResource(R.string.visual_checklist_progress, completed, body.items.size),
+            trailing = "${(progress * 100).toInt()}%",
+        )
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.pill),
+            color = palette.primaryBlue,
+            trackColor = palette.softTile,
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        body.items.forEach { item ->
-            val isChecked = checkedMap[item.id] == true
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 44.dp)
-                        .clip(KiyoriUiShapes.small)
-                        .clickable { checkedMap[item.id] = !isChecked }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = isChecked,
-                    onCheckedChange = null,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = item.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textDecoration = if (isChecked) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (isChecked) colorScheme.onSurfaceVariant else colorScheme.onSurface,
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            body.items.forEach { item ->
+                val isChecked = checkedMap[item.id] == true
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 44.dp)
+                            .clip(EditorialTileShape)
+                            .background(if (isChecked) palette.card.copy(alpha = 0.55f) else Color.Transparent)
+                            .clickable(role = Role.Checkbox) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                checkedMap[item.id] = !isChecked
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(20.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isChecked) palette.foreground else Color.Transparent)
+                                .border(
+                                    width = if (isChecked) 0.dp else 1.25.dp,
+                                    color = if (isChecked) Color.Transparent else palette.strongBorder,
+                                    shape = RoundedCornerShape(6.dp),
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isChecked) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = palette.inkButtonFg,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textDecoration = if (isChecked) TextDecoration.LineThrough else TextDecoration.None,
+                        color = if (isChecked) palette.mutedForeground else palette.foreground,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -948,19 +1208,20 @@ private fun ChecklistCardView(
 
 @Composable
 private fun CalloutCardView(body: VisualBody.CalloutCard) {
-    val colorScheme = MaterialTheme.colorScheme
-    val (accent, icon) =
+    val palette = rememberVisualEditorialPalette()
+    val (accent, bg, icon) =
         when (body.tone) {
-            "success" -> kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN) to Icons.Outlined.CheckCircle
-            "warning" -> kiyoriSemanticAccentColor(KiyoriSemanticTone.ORANGE) to Icons.Outlined.WarningAmber
-            "tip" -> kiyoriSemanticAccentColor(KiyoriSemanticTone.PURPLE) to Icons.Outlined.Lightbulb
-            else -> colorScheme.primary to Icons.Outlined.Info
+            "success" -> Triple(palette.green, palette.greenSoft, Icons.Outlined.CheckCircle)
+            "warning" -> Triple(palette.orange, palette.orangeSoft, Icons.Outlined.WarningAmber)
+            "tip" -> Triple(palette.purple, palette.card, Icons.Outlined.Lightbulb)
+            else -> Triple(palette.primaryBlue, palette.primaryBlueSoft, Icons.Outlined.Info)
         }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(accent.copy(alpha = 0.08f), KiyoriUiShapes.control)
-            .padding(12.dp),
+            .clip(EditorialInnerCardShape)
+            .background(bg)
+            .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -973,8 +1234,8 @@ private fun CalloutCardView(body: VisualBody.CalloutCard) {
         SelectionContainer {
             Text(
                 text = body.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                color = palette.foreground,
             )
         }
     }
@@ -982,54 +1243,52 @@ private fun CalloutCardView(body: VisualBody.CalloutCard) {
 
 @Composable
 private fun TimelineStepsView(body: VisualBody.Timeline) {
-    val colorScheme = MaterialTheme.colorScheme
+    val palette = rememberVisualEditorialPalette()
     val reducedMotion = rememberKiyoriReducedMotion()
-    val doneColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         body.steps.forEachIndexed { idx, step ->
             var expanded by remember(idx) { mutableStateOf(step.status == "active" || idx == 0) }
             val dotColor =
                 when (step.status) {
-                    "done", "completed" -> doneColor
-                    "active", "current" -> colorScheme.primary
-                    else -> colorScheme.outlineVariant
+                    "done", "completed" -> palette.green
+                    "active", "current" -> palette.primaryBlue
+                    else -> palette.strongBorder
                 }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(KiyoriUiShapes.control)
+                    .clip(EditorialInnerCardShape)
                     .clickable(enabled = step.detail.isNotBlank()) { expanded = !expanded },
-                shape = KiyoriUiShapes.control,
-                color = colorScheme.surface,
-                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                shape = EditorialInnerCardShape,
+                color = palette.card,
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(modifier = Modifier.size(10.dp).background(dotColor, CircleShape))
+                        Box(modifier = Modifier.size(9.dp).background(dotColor, CircleShape))
                         Surface(
-                            shape = KiyoriUiShapes.extraSmall,
+                            shape = KiyoriUiShapes.pill,
                             color = dotColor.copy(alpha = 0.14f),
                         ) {
                             Text(
                                 text = step.badge,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = dotColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                color = if (step.status == "upcoming") palette.mutedForeground else dotColor,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }
                         Text(
                             text = step.title,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = colorScheme.onSurface,
+                            color = palette.foreground,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1037,8 +1296,8 @@ private fun TimelineStepsView(body: VisualBody.Timeline) {
                         Text(
                             text = step.subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 18.dp),
+                            color = palette.mutedForeground,
+                            modifier = Modifier.padding(start = 17.dp),
                         )
                     }
                     if (step.detail.isNotBlank()) {
@@ -1049,9 +1308,9 @@ private fun TimelineStepsView(body: VisualBody.Timeline) {
                         ) {
                             Text(
                                 text = step.detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurface.copy(alpha = 0.85f),
-                                modifier = Modifier.padding(start = 18.dp, top = 4.dp),
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                color = palette.foreground.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(start = 17.dp, top = 4.dp),
                             )
                         }
                     }

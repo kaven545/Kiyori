@@ -193,10 +193,11 @@ object NativeVisualAnswerPlugin : OperitPlugin {
             - `donut` / `pie`: {"unit":"","slices":[{"label":"","value":40}]}
             - `scatter`: {"xUnit":"","yUnit":"","points":[{"x":1,"y":2,"label":"A"}]}
             - `heatmap`: {"rows":["R1"],"columns":["C1"],"unit":"","values":[[1]]}
-            - `timeline`: {"unit":"ms","spans":[{"id":"a","label":"","start":0,"duration":500,"lane":"L1"}]} OR {"steps":[{"badge":"Step 1","title":"","subtitle":"","detail":"","status":"done|active|upcoming"}]}
+            - `timeline`: {"unit":"s","spans":[{"id":"a","label":"","start":0,"duration":12,"lane":"Serial|Parallel"}]} OR {"steps":[{"badge":"Step 1","title":"","subtitle":"","detail":"","status":"done|active|upcoming"}]}
             - `tradeoff`: {"pros":[""],"cons":[""],"verdict":""}
             - `checklist`: {"items":[{"label":"","checked":false}]}
-            - `graph`: {"nodes":[{"id":"a","label":""}],"edges":[{"from":"a","to":"b","label":"","directed":true}]}
+            - `review`: {"breadcrumb":"Project / Space","statusBadge":"Draft","actionLabel":"Mark Verified","tabs":[{"label":"Changed","items":[{"title":"","status":"Pending","entries":[{"badge":"A","source":"v1","content":""}],"verified":false}]}]}
+            - `graph`: {"nodes":[{"id":"a","label":""}],"edges":[{"from":"a","to":"b","label":"","directed":false,"style":"solid|dashed|dotted"}]}
             - `calculator`: {"template":"weighted_mix_v1","coldMl":300,"hotMl":200,"coldC":20,"hotC":80} OR {"inputs":[{"id":"x","label":"","min":0,"max":100,"step":1,"default":10,"unit":""}],"outputs":[{"label":"","expr":"x * 2","unit":"","decimals":2}]}
             - `geometry`: {"template":"cube_slice_v1","edgeCm":2,"normal":"face|diagonal|body","offset":0,"yawDeg":18}
             - `grid`: {"template":"shortest_path_v1","rows":4,"cols":5,"start":[0,0],"end":[3,4],"walls":[[1,1]]}
@@ -219,10 +220,11 @@ object NativeVisualAnswerPlugin : OperitPlugin {
             - `donut` / `pie` 环形图：{"unit":"","slices":[{"label":"","value":40}]}
             - `scatter` 散点图：{"xUnit":"","yUnit":"","points":[{"x":1,"y":2,"label":"A"}]}
             - `heatmap` 热力图：{"rows":["上"],"columns":["左"],"unit":"","values":[[1]]}
-            - `timeline` 时间轴：{"unit":"ms","spans":[{"id":"a","label":"","start":0,"duration":500,"lane":"轨道"}]} 或 {"steps":[{"badge":"第1步","title":"","subtitle":"","detail":"","status":"done|active|upcoming"}]}
+            - `timeline` 时间轴：{"unit":"秒","spans":[{"id":"a","label":"","start":0,"duration":12,"lane":"串行执行|并行执行"}]} 或 {"steps":[{"badge":"第1步","title":"","subtitle":"","detail":"","status":"done|active|upcoming"}]}
             - `tradeoff` 利弊权衡：{"pros":[""],"cons":[""],"verdict":""}
             - `checklist` 可勾选清单：{"items":[{"label":"","checked":false}]}
-            - `graph` 关系网络：{"nodes":[{"id":"a","label":""}],"edges":[{"from":"a","to":"b","label":"","directed":true}]}
+            - `review` 交互对照原型：{"breadcrumb":"项目 / 空间","statusBadge":"草稿","actionLabel":"标记已核对","tabs":[{"label":"变化","items":[{"title":"","status":"未核对","entries":[{"badge":"A","source":"v1.md","content":""}],"verified":false}]}]}
+            - `graph` 关系网络：{"nodes":[{"id":"a","label":""}],"edges":[{"from":"a","to":"b","label":"","directed":false,"style":"solid|dashed|dotted"}]}
             - `calculator` 交互计算器：{"template":"weighted_mix_v1","coldMl":300,"hotMl":200,"coldC":20,"hotC":80} 或 {"inputs":[{"id":"x","label":"","min":0,"max":100,"step":1,"default":10,"unit":""}],"outputs":[{"label":"","expr":"x * 2","unit":"","decimals":2}]}
             - `geometry` 三维正方体截面：{"template":"cube_slice_v1","edgeCm":2,"normal":"face|diagonal|body","offset":0,"yawDeg":18}
             - `grid` 网格最短路演练：{"template":"shortest_path_v1","rows":4,"cols":5,"start":[0,0],"end":[3,4],"walls":[[1,1]]}

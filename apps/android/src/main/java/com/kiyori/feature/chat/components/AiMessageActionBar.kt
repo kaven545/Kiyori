@@ -123,6 +123,7 @@ internal fun AiMessageActionBar(
                 horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 // 1. One-tap Copy (long-press opens Copy Preview sheet)
+                val quickCopyDescription = stringResource(R.string.chat_menu_quick_copy)
                 val copyTint by animateColorAsState(
                     targetValue =
                         when {
@@ -152,7 +153,7 @@ internal fun AiMessageActionBar(
                             )
                             .semantics {
                                 role = Role.Button
-                                contentDescription = ""
+                                contentDescription = quickCopyDescription
                             },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -163,7 +164,7 @@ internal fun AiMessageActionBar(
                     ) { isCopied ->
                         Icon(
                             imageVector = if (isCopied) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = stringResource(R.string.chat_menu_quick_copy),
+                            contentDescription = null,
                             tint = copyTint,
                             modifier = Modifier.size(17.dp),
                         )

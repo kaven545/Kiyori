@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -39,6 +40,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -76,8 +78,14 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     // 检测是否为HTML代码
     val isHtml = language.equals("html", ignoreCase = true) || language.equals("htm", ignoreCase = true)
 
-    // Mermaid渲染状态
-    var showRenderedMermaid by remember { mutableStateOf(false) }
+    // Mermaid渲染状态：流式结束后默认呈现图表预览（仿 ChatGPT/Codex 体验），用户随时可一键切回源码
+    var showRenderedMermaid by remember(isMermaid) { mutableStateOf(isMermaid && !preferStreamingBody) }
+    var mermaidUserToggled by remember(isMermaid) { mutableStateOf(false) }
+    LaunchedEffect(isMermaid, preferStreamingBody) {
+        if (isMermaid && !preferStreamingBody && !mermaidUserToggled) {
+            showRenderedMermaid = true
+        }
+    }
 
     // HTML预览状态
     var showRenderedHtml by remember { mutableStateOf(false) }
@@ -89,6 +97,8 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val maxScrollableHeight = (windowHeight * 0.5f).coerceIn(240.dp, 560.dp)
 
     val isPreviewMode = (isMermaid && showRenderedMermaid) || (isHtml && showRenderedHtml)
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val useLightEditorialCard = isMermaid && !isDarkTheme
 
     // 处理复制事件
     val handleCopy: () -> Unit = {
@@ -101,15 +111,19 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     }
 
     // 处理Mermaid渲染切换
-    val handleToggleMermaid: () -> Unit = { showRenderedMermaid = !showRenderedMermaid }
+    val handleToggleMermaid: () -> Unit = {
+        mermaidUserToggled = true
+        showRenderedMermaid = !showRenderedMermaid
+    }
 
     // 处理HTML预览切换
     val handleToggleHtml: () -> Unit = { showRenderedHtml = !showRenderedHtml }
 
-    // 现代深邃代码画布色板（slate-dark）
-    val codeBlockBackground = Color(0xFF14161A)
-    val toolbarBackground = Color(0xFF1B1E24)
-    val codeBlockBorder = Color(0xFF2B303B)
+    // Mermaid 卡片在浅色模式下采用 ChatGPT/Codex 柔灰卡片风格；普通代码保持深邃画布
+    val codeBlockBackground = if (useLightEditorialCard) Color(0xFFF7F8FA) else Color(0xFF14161A)
+    val toolbarBackground = if (useLightEditorialCard) Color(0xFFF7F8FA) else Color(0xFF1B1E24)
+    val codeBlockBorder = if (useLightEditorialCard) Color(0x181A1C1F) else Color(0xFF2B303B)
+    val toolbarContentTint = if (useLightEditorialCard) Color(0xFF525866) else Color(0xFFAAAAAA)
 
     // 直接从 `code` prop 派生行列表。
     // 这种方法比使用 LaunchedEffect 和 mutableStateListOf 更稳定，
@@ -161,23 +175,23 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                 // 语言标记（如果有）
                 if (language.isNotEmpty()) {
                     Text(
-                        text = language,
+                        text = if (isMermaid) "Mermaid" else language,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFAAAAAA),
-                        modifier = Modifier.padding(start = 8.dp)
+                        color = toolbarContentTint,
+                        modifier = Modifier.padding(start = 10.dp)
                     )
                 }
 
                 // 工具栏按钮
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     // Mermaid渲染按钮（如果是Mermaid图表则显示）
                     if (isMermaid) {
                         IconButton(
                             onClick = handleToggleMermaid,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(38.dp),
                             enabled = !preferStreamingBody,
                         ) {
                             Icon(
@@ -186,10 +200,10 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                                     if (showRenderedMermaid) stringResource(R.string.common_show_code) else stringResource(R.string.common_render_mermaid),
                                 tint =
                                     if (preferStreamingBody)
-                                        Color(0xFF666666)
+                                        toolbarContentTint.copy(alpha = 0.45f)
                                     else if (showRenderedMermaid)
                                         MaterialTheme.colorScheme.primary
-                                    else Color(0xFFAAAAAA),
+                                    else toolbarContentTint,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -199,7 +213,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                     if (isHtml) {
                         IconButton(
                             onClick = handleToggleHtml,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(38.dp),
                             enabled = !preferStreamingBody,
                         ) {
                             Icon(
@@ -207,10 +221,10 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                                 contentDescription = if (showRenderedHtml) stringResource(R.string.common_show_code) else stringResource(R.string.common_preview_html),
                                 tint =
                                     if (preferStreamingBody)
-                                        Color(0xFF666666)
+                                        toolbarContentTint.copy(alpha = 0.45f)
                                     else if (showRenderedHtml)
                                         MaterialTheme.colorScheme.primary
-                                    else Color(0xFFAAAAAA),
+                                    else toolbarContentTint,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -229,38 +243,37 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                                     showFullscreenPreview = true
                                 }
                             },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(38.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Fullscreen,
                                 contentDescription = stringResource(R.string.common_fullscreen_preview),
-                                tint = Color(0xFFAAAAAA),
+                                tint = toolbarContentTint,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
 
-                    IconButton(
-                        onClick = { autoWrapEnabled = !autoWrapEnabled },
-                        modifier = Modifier.size(40.dp),
-                        enabled = !isPreviewMode
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SwapHoriz,
-                            contentDescription = if (autoWrapEnabled) stringResource(R.string.common_disable_autowrap) else stringResource(R.string.common_enable_autowrap),
-                            tint = if (!autoWrapEnabled) MaterialTheme.colorScheme.primary else Color(
-                                0xFFAAAAAA
-                            ),
-                            modifier = Modifier.size(16.dp)
-                        )
+                    if (!isPreviewMode) {
+                        IconButton(
+                            onClick = { autoWrapEnabled = !autoWrapEnabled },
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = if (autoWrapEnabled) stringResource(R.string.common_disable_autowrap) else stringResource(R.string.common_enable_autowrap),
+                                tint = if (!autoWrapEnabled) MaterialTheme.colorScheme.primary else toolbarContentTint,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
 
                     // 复制按钮（带 1.5s 绿勾微动效反馈）
-                    IconButton(onClick = handleCopy, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = handleCopy, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = if (showCopiedToast) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
                             contentDescription = stringResource(R.string.common_copy_code),
-                            tint = if (showCopiedToast) Color(0xFF4CAF50) else Color(0xFFAAAAAA),
+                            tint = if (showCopiedToast) Color(0xFF0E9F57) else toolbarContentTint,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -419,11 +432,53 @@ internal fun quoteMermaidSourceForJavaScript(source: String): String {
     }
 }
 
-internal fun buildMermaidPreviewHtml(code: String): String {
+internal fun buildMermaidPreviewHtml(code: String, isDark: Boolean = true): String {
     // The caller supplies the already-normalized fenced payload.  Preserve its
     // leading/trailing whitespace so Mermaid receives exactly the same source as
     // the code card and copy action.
     val quotedSource = quoteMermaidSourceForJavaScript(code)
+    val bgHex = if (isDark) "#14161A" else "#F7F8FA"
+    val btnBg = if (isDark) "#2B303B" else "#FFFFFF"
+    val btnFg = if (isDark) "#E6E1E5" else "#1A1C1F"
+    val ctrlBg = if (isDark) "rgba(20, 22, 26, 0.80)" else "rgba(255, 255, 255, 0.88)"
+    val mermaidInit =
+        if (isDark) {
+            """
+                mermaid.initialize({
+                    startOnLoad: false,
+                    theme: 'dark',
+                    securityLevel: 'loose',
+                    flowchart: {
+                        htmlLabels: true,
+                        useMaxWidth: false,
+                        curve: 'basis'
+                    }
+                });
+            """.trimIndent()
+        } else {
+            """
+                mermaid.initialize({
+                    startOnLoad: false,
+                    theme: 'base',
+                    themeVariables: {
+                        background: '#F7F8FA',
+                        primaryColor: '#E8F3FF',
+                        primaryTextColor: '#1A1C1F',
+                        primaryBorderColor: '#9BC5FA',
+                        lineColor: '#64748B',
+                        secondaryColor: '#F1F5F9',
+                        tertiaryColor: '#FFFFFF',
+                        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+                    },
+                    securityLevel: 'loose',
+                    flowchart: {
+                        htmlLabels: true,
+                        useMaxWidth: false,
+                        curve: 'basis'
+                    }
+                });
+            """.trimIndent()
+        }
     return """
         <!DOCTYPE html>
         <html>
@@ -438,7 +493,7 @@ internal fun buildMermaidPreviewHtml(code: String): String {
                     height: 100%;
                     margin: 0;
                     overflow: hidden;
-                    background: #1E1E1E;
+                    background: $bgHex;
                 }
                 #diagram-viewport {
                     position: absolute;
@@ -457,7 +512,7 @@ internal fun buildMermaidPreviewHtml(code: String): String {
                     position: absolute;
                     display: block;
                     transform-origin: 0 0;
-                    font-family: 'Courier New', Courier, monospace;
+                    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
                     font-size: 14px;
                 }
                 #diagram svg {
@@ -467,7 +522,7 @@ internal fun buildMermaidPreviewHtml(code: String): String {
                 #render-error {
                     box-sizing: border-box;
                     padding: 16px;
-                    color: #FFB4AB;
+                    color: #E03E36;
                     white-space: pre-wrap;
                     overflow-wrap: anywhere;
                 }
@@ -479,22 +534,23 @@ internal fun buildMermaidPreviewHtml(code: String): String {
                     display: flex;
                     flex-direction: column;
                     padding: 4px;
-                    border-radius: 4px;
-                    background: rgba(30, 30, 30, 0.78);
+                    border-radius: 10px;
+                    background: $ctrlBg;
+                    box-shadow: 0 1px 4px rgba(0,0,0,0.10);
                     touch-action: manipulation;
                 }
                 .zoom-btn {
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    width: 30px;
-                    height: 30px;
+                    width: 28px;
+                    height: 28px;
                     margin: 2px;
                     border: 0;
-                    border-radius: 3px;
-                    background: #383838;
-                    color: #E6E1E5;
-                    font-size: 18px;
+                    border-radius: 6px;
+                    background: $btnBg;
+                    color: $btnFg;
+                    font-size: 16px;
                 }
             </style>
         </head>
@@ -596,15 +652,7 @@ internal fun buildMermaidPreviewHtml(code: String): String {
                     console.error(error);
                 }
 
-                mermaid.initialize({
-                    startOnLoad: false,
-                    theme: 'dark',
-                    securityLevel: 'loose',
-                    flowchart: {
-                        htmlLabels: true,
-                        useMaxWidth: false
-                    }
-                });
+                $mermaidInit
                 diagram.textContent = diagramSource;
                 mermaid.run({ nodes: [diagram] })
                     .then(function() {
@@ -656,8 +704,9 @@ internal fun buildMermaidPreviewHtml(code: String): String {
 @Composable
 fun MermaidRenderer(code: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
-    val htmlContent = remember(code) { buildMermaidPreviewHtml(code) }
+    val htmlContent = remember(code, isDark) { buildMermaidPreviewHtml(code, isDark = isDark) }
 
     // 记住WebView实例以便重用
     val webView = remember(context, horizontalGestureOwner) {
@@ -717,8 +766,8 @@ fun MermaidRenderer(code: String, modifier: Modifier = Modifier) {
                 false
             }
 
-            // 设置背景颜色
-            setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
+            // 设置背景颜色（跟随浅色/深色主题）
+            setBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#14161A" else "#F7F8FA"))
         }
     }
 
@@ -748,7 +797,10 @@ fun MermaidRenderer(code: String, modifier: Modifier = Modifier) {
 
     AndroidView(
         factory = { webView },
-        modifier = modifier
+        update = { view ->
+            view.setBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#14161A" else "#F7F8FA"))
+        },
+        modifier = modifier.ownAiContentInteractiveSurface(horizontalGestureOwner, enabled = true)
     )
 }
 
@@ -768,7 +820,8 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
         var horizontalLocked = false
 
         WebView(context).apply {
-            settings.javaScriptEnabled = false
+            // 用户主动开启 HTML 预览时，在严格离线沙箱（零外网/零存储/零文件/零弹窗）下允许内联交互脚本
+            settings.javaScriptEnabled = true
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.domStorageEnabled = false
             settings.allowFileAccess = false
@@ -820,15 +873,15 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
                         downX = event.x
                         downY = event.y
                         horizontalLocked = false
-                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = kotlin.math.abs(event.x - downX)
                         val dy = kotlin.math.abs(event.y - downY)
-                        if (!horizontalLocked && dx > touchSlop && dx > dy * 1.25f) {
+                        if (!horizontalLocked && dx > touchSlop && dx >= dy) {
                             horizontalLocked = true
                             v.parent?.requestDisallowInterceptTouchEvent(true)
-                        } else if (!horizontalLocked && dy > touchSlop) {
+                        } else if (!horizontalLocked && dy > touchSlop && dy > dx * 1.2f) {
                             v.parent?.requestDisallowInterceptTouchEvent(false)
                         }
                     }
@@ -867,7 +920,7 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
 
     AndroidView(
         factory = { webView },
-        modifier = modifier
+        modifier = modifier.ownAiContentInteractiveSurface(horizontalGestureOwner, enabled = true)
     )
 }
 

@@ -16,18 +16,29 @@ class EmbeddedChartGestureContractTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/feature/chat/components/part/CustomXmlRenderer.kt",
             ).readText()
+        val sandboxWebViewSource =
+            repositoryFile(
+                "apps/android/src/main/java/com/kiyori/feature/chat/components/visual/VisualSandboxWebViewCard.kt",
+            ).readText()
+        val nativeVisualSource =
+            repositoryFile(
+                "apps/android/src/main/java/com/kiyori/feature/chat/components/visual/NativeVisualCardRenderer.kt",
+            ).readText()
 
         assertTrue(codeBlockSource.contains("horizontalGestureOwner.updateFromMotionEvent(event)"))
-        assertTrue(xmlRendererSource.contains("horizontalGestureOwner.updateFromMotionEvent(event)"))
+        assertTrue(sandboxWebViewSource.contains("horizontalGestureOwner.updateFromMotionEvent(event)"))
         assertTrue(
-            xmlRendererSource.contains(
-                "view.parent.requestDisallowInterceptTouchEvent(true)",
+            sandboxWebViewSource.contains(
+                "view.parent?.requestDisallowInterceptTouchEvent(true)",
             ),
         )
+        assertTrue(nativeVisualSource.contains("ownAiContentInteractiveSurface"))
         assertFalse(codeBlockSource.contains("rememberNestedScrollInteropConnection"))
         assertFalse(xmlRendererSource.contains("rememberNestedScrollInteropConnection"))
+        assertFalse(sandboxWebViewSource.contains("rememberNestedScrollInteropConnection"))
         assertFalse(codeBlockSource.contains(".nestedScroll(nestedScrollInterop)"))
         assertFalse(xmlRendererSource.contains(".nestedScroll(nestedScrollInterop)"))
+        assertFalse(sandboxWebViewSource.contains(".nestedScroll(nestedScrollInterop)"))
     }
 
     private fun repositoryFile(relativePath: String): File {

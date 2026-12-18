@@ -55,6 +55,8 @@ object VisualAnswerGeometryEngine {
 
     data class Vec2(val x: Double, val y: Double)
 
+    data class Projected3dPoint(val x: Double, val y: Double, val depth: Double)
+
     enum class CubeNormalMode(val wireName: String) {
         FACE("face"),
         DIAGONAL("diagonal"),
@@ -215,10 +217,31 @@ object VisualAnswerGeometryEngine {
     }
 
     /**
-     * Simple orthographic projection with horizontal yaw and mild pitch for 3D wireframe preview.
-     * Note: yaw affects projection only, never the computed area.
+     * Exact perpendicular distance from the cube center along the active normal for UI readouts.
      */
-    fun project3dPoint(p: Vec3, yawDeg: Double, pitchDeg: Double = 24.0): Vec2 {
+    fun computeCubeSliceDistanceCm(
+        edgeCm: Double,
+        normalMode: CubeNormalMode,
+        offsetRatio: Double,
+    ): Double {
+        val edge = edgeCm.coerceIn(0.1, 100.0)
+        val clampedOffset = offsetRatio.coerceIn(-1.0, 1.0)
+        val rawNormal =
+            when (normalMode) {
+                CubeNormalMode.FACE -> Vec3(0.0, 1.0, 0.0)
+                CubeNormalMode.DIAGONAL -> Vec3(1.0, 0.0, 1.0)
+                CubeNormalMode.BODY -> Vec3(1.0, 1.0, 1.0)
+            }
+        val n = rawNormal.normalized()
+        val maxDist = (edge * 0.5) * (abs(n.x) + abs(n.y) + abs(n.z))
+        return clampedOffset * maxDist
+    }
+
+    /**
+     * Orthographic projection returning 2D screen coordinates plus view-space depth
+     * (higher depth = closer to viewer) so hidden back edges can be drawn dashed.
+     */
+    fun project3dPointWithDepth(p: Vec3, yawDeg: Double, pitchDeg: Double = 24.0): Projected3dPoint {
         val yaw = Math.toRadians(yawDeg)
         val pitch = Math.toRadians(pitchDeg)
         val cosY = cos(yaw)
@@ -228,7 +251,17 @@ object VisualAnswerGeometryEngine {
         val cosP = cos(pitch)
         val sinP = sin(pitch)
         val y2 = p.y * cosP - z1 * sinP
-        return Vec2(x1, -y2)
+        val depth = p.y * sinP + z1 * cosP
+        return Projected3dPoint(x = x1, y = -y2, depth = depth)
+    }
+
+    /**
+     * Simple orthographic projection with horizontal yaw and mild pitch for 3D wireframe preview.
+     * Note: yaw affects projection only, never the computed area.
+     */
+    fun project3dPoint(p: Vec3, yawDeg: Double, pitchDeg: Double = 24.0): Vec2 {
+        val projected = project3dPointWithDepth(p, yawDeg, pitchDeg)
+        return Vec2(projected.x, projected.y)
     }
 
     // ========== 3. Grid Shortest Path (shortest_path_v1) ==========

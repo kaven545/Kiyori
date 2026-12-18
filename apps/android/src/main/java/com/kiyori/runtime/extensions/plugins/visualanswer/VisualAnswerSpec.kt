@@ -139,7 +139,34 @@ sealed interface VisualBody {
         val tone: String,
         val body: String,
     ) : VisualBody
+
+    data class ReviewPrototype(
+        val breadcrumb: String,
+        val statusBadge: String,
+        val tabs: List<ReviewTabSpec>,
+        val actionLabel: String,
+    ) : VisualBody
 }
+
+data class ReviewTabSpec(
+    val id: String,
+    val label: String,
+    val items: List<ReviewCardItem>,
+)
+
+data class ReviewCardItem(
+    val id: String,
+    val title: String,
+    val statusLabel: String,
+    val entries: List<ReviewCompareEntry>,
+    val initialVerified: Boolean,
+)
+
+data class ReviewCompareEntry(
+    val badge: String,
+    val source: String,
+    val content: String,
+)
 
 data class NamedSeries(val name: String, val values: List<Double>)
 data class NullableNamedSeries(val name: String, val values: List<Double?>)
@@ -148,7 +175,13 @@ data class ScatterPoint(val x: Double, val y: Double, val label: String)
 data class TimelineSpan(val id: String, val label: String, val start: Double, val duration: Double, val lane: String?)
 data class TimelineStepItem(val badge: String, val title: String, val subtitle: String, val detail: String, val status: String)
 data class GraphNode(val id: String, val label: String)
-data class GraphEdge(val from: String, val to: String, val label: String, val directed: Boolean)
+data class GraphEdge(
+    val from: String,
+    val to: String,
+    val label: String,
+    val directed: Boolean,
+    val style: String = "",
+)
 data class CalculatorInputSpec(
     val id: String,
     val label: String,
@@ -239,6 +272,7 @@ object VisualAnswerParser {
                     "tradeoff" -> parseTradeoff(data)
                     "checklist" -> parseChecklist(data)
                     "callout" -> parseCallout(data, fallbackSummary = summary)
+                    "review", "prototype" -> parseReviewPrototype(data)
                     else -> return VisualAnswerParseOutcome.Invalid("不支持的图表类型: $kind")
                 }
             } catch (e: IllegalArgumentException) {
@@ -461,6 +495,7 @@ object VisualAnswerParser {
                     to = to,
                     label = obj.optString("label", "").trim().take(40),
                     directed = obj.optBoolean("directed", true),
+                    style = obj.optString("style", obj.optString("type", "")).trim().lowercase().take(16),
                 )
             }
         return VisualBody.Graph(nodes, edges)
@@ -639,6 +674,68 @@ object VisualAnswerParser {
         val body = data.optString("body", fallbackSummary).trim().take(480)
         require(body.isNotEmpty()) { "callout 缺少正文" }
         return VisualBody.CalloutCard(tone, body)
+    }
+
+    private fun parseReviewPrototype(data: JSONObject): VisualBody.ReviewPrototype {
+        val breadcrumb = data.optString("breadcrumb", "").trim().take(60)
+        val statusBadge = data.optString("statusBadge", "").trim().take(36)
+        val actionLabel = data.optString("actionLabel", "标记已核对").trim().ifEmpty { "标记已核对" }.take(24)
+        val tabsArr = data.optJSONArray("tabs") ?: throw IllegalArgumentException("review 缺少 tabs")
+        require(tabsArr.length() in 1..6) { "review tabs 数量应在 1..6" }
+
+        var totalItems = 0
+        val tabs =
+            (0 until tabsArr.length()).map { tIdx ->
+                val tabObj = tabsArr.optJSONObject(tIdx) ?: throw IllegalArgumentException("review tab 格式错误")
+                val tabId = tabObj.optString("id", "tab_$tIdx").trim().take(24)
+                val tabLabel = tabObj.optString("label", "分组 ${tIdx + 1}").trim().take(24)
+                val itemsArr = tabObj.optJSONArray("items")
+                val items =
+                    if (itemsArr != null) {
+                        (0 until itemsArr.length().coerceAtMost(12)).mapNotNull { iIdx ->
+                            val itemObj = itemsArr.optJSONObject(iIdx) ?: return@mapNotNull null
+                            val itemTitle = itemObj.optString("title", "").trim().take(60)
+                            if (itemTitle.isEmpty()) return@mapNotNull null
+                            val itemId = itemObj.optString("id", "${tabId}_$iIdx").trim().take(32)
+                            val statusLabel = itemObj.optString("status", "").trim().take(24)
+                            val verified = itemObj.optBoolean("verified", itemObj.optBoolean("checked", false))
+                            val entriesArr = itemObj.optJSONArray("entries")
+                            val entries =
+                                if (entriesArr != null) {
+                                    (0 until entriesArr.length().coerceAtMost(6)).mapNotNull { eIdx ->
+                                        val eObj = entriesArr.optJSONObject(eIdx) ?: return@mapNotNull null
+                                        val content = eObj.optString("content", eObj.optString("text", "")).trim().take(160)
+                                        if (content.isEmpty()) return@mapNotNull null
+                                        ReviewCompareEntry(
+                                            badge = eObj.optString("badge", ('A' + eIdx).toString()).trim().take(6),
+                                            source = eObj.optString("source", "").trim().take(60),
+                                            content = content,
+                                        )
+                                    }
+                                } else {
+                                    emptyList()
+                                }
+                            totalItems++
+                            ReviewCardItem(
+                                id = itemId,
+                                title = itemTitle,
+                                statusLabel = statusLabel,
+                                entries = entries,
+                                initialVerified = verified,
+                            )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                ReviewTabSpec(id = tabId, label = tabLabel, items = items)
+            }
+        require(totalItems > 0) { "review 至少需要 1 个核对条目" }
+        return VisualBody.ReviewPrototype(
+            breadcrumb = breadcrumb,
+            statusBadge = statusBadge,
+            tabs = tabs,
+            actionLabel = actionLabel,
+        )
     }
 
     private fun readFiniteDouble(arr: JSONArray, index: Int): Double {

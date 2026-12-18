@@ -180,5 +180,40 @@ class VisualAnswerEngineTest {
                 ),
             )
         assertFalse(blocked.reachable)
+
+        // 4. Depth projection & signed slice distance
+        val distCm =
+            VisualAnswerGeometryEngine.computeCubeSliceDistanceCm(
+                edgeCm = 2.0,
+                normalMode = VisualAnswerGeometryEngine.CubeNormalMode.FACE,
+                offsetRatio = -0.5,
+            )
+        assertEquals(-0.5, distCm, 1e-6)
+        val front = VisualAnswerGeometryEngine.project3dPointWithDepth(VisualAnswerGeometryEngine.Vec3(0.0, 0.0, 1.0), yawDeg = 0.0)
+        val back = VisualAnswerGeometryEngine.project3dPointWithDepth(VisualAnswerGeometryEngine.Vec3(0.0, 0.0, -1.0), yawDeg = 0.0)
+        assertTrue(front.depth > back.depth)
+    }
+
+    @Test
+    fun parserAndExtractor_supportReviewPrototypeAndGraphEdgeStyles() {
+        val reviewJson =
+            """{"v":1,"id":"doc_diff","kind":"review","title":"资料对照","summary":"核对三处变更。","basis":"illustrative","data":{"breadcrumb":"Kiyori / 项目空间","statusBadge":"发布计划 · 草稿","actionLabel":"标记已核对","tabs":[{"label":"变化","items":[{"title":"负责人一致","status":"未核对","entries":[{"badge":"A","source":"plan-v1.md · 第2行","content":"负责人为林夏"}],"verified":false}]},{"label":"相同","items":[{"title":"版本号一致","status":"已核对","entries":[{"badge":"A","source":"plan-v1.md","content":"0.1.0"}],"verified":true}]}]}}"""
+        val reviewOutcome = VisualAnswerParser.parse(reviewJson)
+        assertTrue(reviewOutcome is VisualAnswerParseOutcome.Ready)
+        val review = (reviewOutcome as VisualAnswerParseOutcome.Ready).spec.body as VisualBody.ReviewPrototype
+        assertEquals(2, review.tabs.size)
+        assertEquals("Kiyori / 项目空间", review.breadcrumb)
+
+        val readable = VisualAnswerTextExtractor.formatVisualFenceAsReadableText(reviewJson, markdownTables = true)
+        assertTrue(readable.contains("资料对照"))
+        assertTrue(readable.contains("- [ ] 负责人一致"))
+        assertTrue(readable.contains("- [x] 版本号一致"))
+
+        val styledGraphJson =
+            """{"v":1,"id":"factions","kind":"graph","title":"势力关系","summary":"三类外交关系","basis":"illustrative","data":{"nodes":[{"id":"a","label":"人族"},{"id":"b","label":"精灵"}],"edges":[{"from":"a","to":"b","label":"盟约","directed":false,"style":"dashed"}]}}"""
+        val graphOutcome = VisualAnswerParser.parse(styledGraphJson)
+        assertTrue(graphOutcome is VisualAnswerParseOutcome.Ready)
+        val graph = (graphOutcome as VisualAnswerParseOutcome.Ready).spec.body as VisualBody.Graph
+        assertEquals("dashed", graph.edges.first().style)
     }
 }

@@ -165,6 +165,7 @@ object VisualAnswerTextExtractor {
                 "bar", "line" -> appendSeriesTableMarkdown(sb, kind, data)
                 "tradeoff" -> appendTradeoffMarkdown(sb, data)
                 "checklist" -> appendChecklistMarkdown(sb, data)
+                "review", "prototype" -> appendReviewMarkdown(sb, data)
                 "callout" -> {
                     val body = data.optString("body", "").trim()
                     if (body.isNotEmpty() && body != summary) sb.append(body).append('\n')
@@ -274,6 +275,24 @@ object VisualAnswerTextExtractor {
         val verdict = data.optString("verdict", "").trim()
         if (verdict.isNotEmpty()) {
             sb.append("> ").append(verdict).append('\n')
+        }
+    }
+
+    private fun appendReviewMarkdown(sb: StringBuilder, data: JSONObject) {
+        val tabs = data.optJSONArray("tabs") ?: return
+        for (t in 0 until tabs.length().coerceAtMost(6)) {
+            val tab = tabs.optJSONObject(t) ?: continue
+            val tabLabel = tab.optString("label", "").trim()
+            val items = tab.optJSONArray("items") ?: continue
+            if (tabLabel.isNotEmpty()) sb.append("**").append(tabLabel).append("**\n")
+            for (i in 0 until items.length().coerceAtMost(12)) {
+                val item = items.optJSONObject(i) ?: continue
+                val itemTitle = item.optString("title", "").trim()
+                if (itemTitle.isNotEmpty()) {
+                    val mark = if (item.optBoolean("verified", false)) "[x]" else "[ ]"
+                    sb.append("- ").append(mark).append(' ').append(itemTitle).append('\n')
+                }
+            }
         }
     }
 
