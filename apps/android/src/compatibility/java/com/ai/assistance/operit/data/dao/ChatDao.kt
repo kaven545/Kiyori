@@ -31,6 +31,10 @@ interface ChatDao {
     @Query("SELECT * FROM chats WHERE id = :chatId")
     suspend fun getChatById(chatId: String): ChatEntity?
 
+    /** 批量按 ID 获取聊天记录（用于子智能体列表用量聚合，避免 N+1 查询） */
+    @Query("SELECT * FROM chats WHERE id IN (:chatIds)")
+    suspend fun getChatsByIds(chatIds: List<String>): List<ChatEntity>
+
     /** 插入或更新聊天 */
     @Upsert suspend fun insertChat(chat: ChatEntity)
 

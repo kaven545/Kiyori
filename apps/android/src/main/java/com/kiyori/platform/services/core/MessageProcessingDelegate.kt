@@ -1102,6 +1102,10 @@ class MessageProcessingDelegate(
             resetCurrentTurnToolInvocationCount(chatId)
             updateGlobalLoadingState()
             setChatInputProcessingState(chatId, processing)
+            // ACT-09：在发送协程启动前同步通知子智能体协调器，确保直接续聊在首步模型调用前即已挂载预算护栏。
+            com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
+                .onChatTurnAdmitted
+                ?.invoke(chatId, receipt)
 
             val sendJob = coroutineScope.launch(Dispatchers.IO) {
                 executeSendUserMessageTurn(

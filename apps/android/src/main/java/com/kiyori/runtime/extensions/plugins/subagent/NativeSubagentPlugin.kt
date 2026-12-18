@@ -82,9 +82,23 @@ object NativeSubagentPlugin : OperitPlugin {
         if (!installed.compareAndSet(false, true)) return
         PromptHookRegistry.registerSystemPromptComposeHook(subagentSystemPromptHook)
         PromptHookRegistry.registerToolPromptComposeHook(subagentToolPromptHook)
-        ChatHistoryManager.onBeforeCascadeDeleteSubagents = { parentChatId, _ ->
+        ChatHistoryManager.onBeforeCascadeDeleteSubagents = { parentChatId, descendantIds ->
             appContext?.let { ctx ->
-                SubagentRuntimeCoordinator.getInstance(ctx).cancelSubtree(parentChatId)
+                SubagentRuntimeCoordinator.getInstance(ctx)
+                    .stopSubtreeBeforeDeletion(parentChatId, descendantIds)
+            }
+        }
+        ChatHistoryManager.onAfterCascadeDeleteSubagents = { deletedIds ->
+            deletedIds.forEach { clearCachedState(it) }
+            appContext?.let { ctx ->
+                SubagentRuntimeCoordinator.getInstance(ctx)
+                    .purgeRuntimeStateForDeletedChats(deletedIds)
+            }
+        }
+        SubagentPermissionBridge.onChatTurnAdmitted = { chatId, receipt ->
+            appContext?.let { ctx ->
+                SubagentRuntimeCoordinator.getInstance(ctx)
+                    .onExternalTurnAdmitted(chatId, receipt)
             }
         }
         SubagentPermissionBridge.backgroundApprovalHandler = { tool, desc ->

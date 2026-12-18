@@ -896,6 +896,27 @@ object ToolExecutionManager {
             return Pair(false, errorResult)
         }
 
+        // SUB-07：在权限校验通过后、真正执行工具前原子预占子智能体 max_tool_calls 配额，防止单轮并发批次突破上限。
+        if (!callerChatId.isNullOrBlank() && policyContext != null) {
+            val budgetDenial = runCatching {
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator
+                    .getInstance(policyContext)
+                    .tryReserveSubagentToolCallBudget(callerChatId)
+            }.getOrNull()
+            if (!budgetDenial.isNullOrBlank()) {
+                observed(permissionTool, false, budgetDenial)
+                return Pair(
+                    false,
+                    ToolResult(
+                        toolName = resolvedTarget.displayName,
+                        success = false,
+                        result = StringResultData(""),
+                        error = budgetDenial,
+                    ),
+                )
+            }
+        }
+
         observed(permissionTool, true, null)
         return Pair(true, null)
     }

@@ -36,10 +36,12 @@ import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.runtime.api.chat.ChatRuntimeHolder
 import com.kiyori.runtime.api.chat.ChatRuntimeSlot
+import com.kiyori.runtime.tools.ToolExecutionLimits
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -118,18 +120,33 @@ internal suspend fun awaitSubagentReceipt(
     submit: suspend () -> Deferred<ChatTurnSubmissionResult>,
     onAccepted: (ChatTurnSubmissionReceipt) -> Unit,
 ): ChatTurnSubmissionReceipt {
+    var busyRetries = 0
     while (true) {
         currentCoroutineContext().ensureActive()
         val pending = submit()
         when (val result = withContext(NonCancellable) { pending.await() }) {
             is ChatTurnSubmissionResult.Accepted -> {
                 onAccepted(result.receipt)
+                if (!currentCoroutineContext().isActive) {
+                    runCatching {
+                        KiyoriLogger.w(
+                            "SubagentRuntime",
+                            "Claimed late subagent receipt turnId=${result.receipt.turnId} after caller cancellation (busyRetries=$busyRetries)",
+                        )
+                    }
+                }
                 currentCoroutineContext().ensureActive()
                 return result.receipt
             }
             is ChatTurnSubmissionResult.Busy -> {
                 // 仅全局摘要压缩等未受理的短暂占用允许重试，不能中断另一个真实回合。
                 check(result.activeTurnId == 0L) { "Subagent chat already has an active turn." }
+                busyRetries++
+                if (busyRetries == 1 || busyRetries % 20 == 0) {
+                    runCatching {
+                        KiyoriLogger.i("SubagentRuntime", "Subagent submission busy (retry=$busyRetries), waiting for transient gate")
+                    }
+                }
                 delay(250L)
             }
             is ChatTurnSubmissionResult.Rejected ->
@@ -272,9 +289,34 @@ class SubagentRuntimeCoordinator internal constructor(
     private val chatHistoryManager: ChatHistoryManager by lazy { ChatHistoryManager.getInstance(appContext) }
 
     private val concurrencyGate = DynamicConcurrencyGate()
+    private val processStartedAtMs = System.currentTimeMillis()
+    private val startupReconcileStarted = AtomicBoolean(false)
+    private val startupReconcileDone = CompletableDeferred<Unit>()
 
     @Volatile
     private var cachedMaxConcurrent: Int = ApiPreferences.DEFAULT_SUBAGENT_MAX_CONCURRENT
+
+    @Volatile
+    private var cachedDefaultBudget: SubagentBudgetPolicy = SubagentBudgetPolicy()
+
+    private data class ResolvedDispatchModel(
+        val configId: String? = null,
+        val modelIndex: Int? = null,
+        val effectiveModelLabel: String? = null,
+        val fallbackReason: String? = null,
+    )
+
+    private sealed class ArtifactPersistResult {
+        data object NotNeeded : ArtifactPersistResult()
+        data class Saved(val path: String, val chars: Int) : ArtifactPersistResult()
+        data class Failed(val reason: String) : ArtifactPersistResult()
+    }
+
+    private sealed class MetaReadResult {
+        data object Missing : MetaReadResult()
+        data class Loaded(val meta: SubagentRuntimeMeta) : MetaReadResult()
+        data class Corrupted(val reason: String) : MetaReadResult()
+    }
 
     private enum class PermitState {
         NONE,
@@ -307,6 +349,9 @@ class SubagentRuntimeCoordinator internal constructor(
 
         @Volatile
         var dispatchDecision: SubagentDispatchDecision? = null
+
+        @Volatile
+        var resolvedModel: ResolvedDispatchModel = ResolvedDispatchModel()
 
         val startedAt = System.currentTimeMillis()
     }
@@ -345,8 +390,14 @@ class SubagentRuntimeCoordinator internal constructor(
         val summaryTotalChars: Int = 0,
         val artifactPath: String? = null,
         val artifactChars: Int = 0,
+        val artifactSaveFailed: Boolean = false,
+        val artifactSaveError: String? = null,
         val lastSubstantiveSummary: String? = null,
+        val lastSubstantiveArtifactPath: String? = null,
+        val lastSubstantiveArtifactChars: Int = 0,
         val budgetFinalizedReason: String? = null,
+        val effectiveModelLabel: String? = null,
+        val modelFallbackReason: String? = null,
     )
 
     private data class SubagentRuntimeMeta(
@@ -354,14 +405,23 @@ class SubagentRuntimeCoordinator internal constructor(
         val maxToolCalls: Int? = null,
         val maxTokens: Long? = null,
         val taskTruncated: Boolean = false,
+        val persistedTurnSeq: Long = 0L,
+        val lastSettledTurnId: Long? = null,
+        val lastSettledMessageTimestamp: Long? = null,
+        val lastEffectiveModelLabel: String? = null,
+        val lastModelFallbackReason: String? = null,
         val lastSubstantiveSummary: String? = null,
         val latestArtifactPath: String? = null,
         val latestArtifactChars: Int = 0,
+        val latestArtifactStatus: String? = null,
+        val lastSubstantiveArtifactPath: String? = null,
+        val lastSubstantiveArtifactChars: Int = 0,
     )
 
     private val runningSlots = ConcurrentHashMap<String, ExecutionSlot>()
     private val recentTurnHistory = ConcurrentHashMap<String, ArrayDeque<JSONObject>>()
     private val runtimeMetaCache = ConcurrentHashMap<String, SubagentRuntimeMeta>()
+    private val runtimeMetaLocks = ConcurrentHashMap<String, Any>()
     val concurrencySnapshot: StateFlow<SubagentConcurrencySnapshot>
         get() = concurrencyGate.snapshot
     val currentMaxConcurrent: Int
@@ -370,101 +430,178 @@ class SubagentRuntimeCoordinator internal constructor(
     fun getQueuePosition(chatId: String): Int =
         concurrencyGate.currentSnapshot().queuePositionOf(chatId)
 
+    private fun metaLockFor(childChatId: String): Any =
+        runtimeMetaLocks.computeIfAbsent(childChatId) { Any() }
+
     private fun metaFileFor(childChatId: String): File {
         val safeName = childChatId.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return File(File(appContext.filesDir, "subagent_meta"), "$safeName.json")
     }
 
-    private fun readRuntimeMeta(childChatId: String): SubagentRuntimeMeta {
-        runtimeMetaCache[childChatId]?.let { return it }
-        val loaded = runCatching {
+    /** SUB-06：严格区分文件不存在、正常读取与磁盘损坏，绝不把损坏文件静默缓存成空白默认值。 */
+    private fun loadRuntimeMetaResult(childChatId: String): MetaReadResult {
+        runtimeMetaCache[childChatId]?.let { return MetaReadResult.Loaded(it) }
+        return synchronized(metaLockFor(childChatId)) {
+            runtimeMetaCache[childChatId]?.let { return@synchronized MetaReadResult.Loaded(it) }
             val file = metaFileFor(childChatId)
-            if (!file.exists()) return@runCatching SubagentRuntimeMeta()
-            val obj = JSONObject(file.readText(Charsets.UTF_8))
-            SubagentRuntimeMeta(
-                maxSteps = if (obj.has("max_steps") && !obj.isNull("max_steps")) obj.optInt("max_steps").takeIf { it > 0 } else null,
-                maxToolCalls = if (obj.has("max_tool_calls") && !obj.isNull("max_tool_calls")) obj.optInt("max_tool_calls").takeIf { it > 0 } else null,
-                maxTokens = if (obj.has("max_tokens") && !obj.isNull("max_tokens")) obj.optLong("max_tokens").takeIf { it > 0L } else null,
-                taskTruncated = obj.optBoolean("task_truncated", false),
-                lastSubstantiveSummary = obj.optString("last_substantive_summary").takeIf { it.isNotBlank() },
-                latestArtifactPath = obj.optString("latest_artifact_path").takeIf { it.isNotBlank() },
-                latestArtifactChars = obj.optInt("latest_artifact_chars", 0).coerceAtLeast(0),
-            )
-        }.getOrDefault(SubagentRuntimeMeta())
-        runtimeMetaCache[childChatId] = loaded
-        return loaded
+            if (!file.exists()) return@synchronized MetaReadResult.Missing
+            try {
+                val obj = JSONObject(file.readText(Charsets.UTF_8))
+                val parsed = SubagentRuntimeMeta(
+                    maxSteps = if (obj.has("max_steps") && !obj.isNull("max_steps")) obj.optInt("max_steps").takeIf { it > 0 } else null,
+                    maxToolCalls = if (obj.has("max_tool_calls") && !obj.isNull("max_tool_calls")) obj.optInt("max_tool_calls").takeIf { it > 0 } else null,
+                    maxTokens = if (obj.has("max_tokens") && !obj.isNull("max_tokens")) obj.optLong("max_tokens").takeIf { it > 0L } else null,
+                    taskTruncated = obj.optBoolean("task_truncated", false),
+                    persistedTurnSeq = obj.optLong("persisted_turn_seq", 0L).coerceAtLeast(0L),
+                    lastSettledTurnId = if (obj.has("last_settled_turn_id") && !obj.isNull("last_settled_turn_id")) obj.optLong("last_settled_turn_id").takeIf { it > 0L } else null,
+                    lastSettledMessageTimestamp = if (obj.has("last_settled_message_ts") && !obj.isNull("last_settled_message_ts")) obj.optLong("last_settled_message_ts").takeIf { it > 0L } else null,
+                    lastEffectiveModelLabel = obj.optString("last_effective_model").takeIf { it.isNotBlank() },
+                    lastModelFallbackReason = obj.optString("last_model_fallback_reason").takeIf { it.isNotBlank() },
+                    lastSubstantiveSummary = obj.optString("last_substantive_summary").takeIf { it.isNotBlank() },
+                    latestArtifactPath = obj.optString("latest_artifact_path").takeIf { it.isNotBlank() },
+                    latestArtifactChars = obj.optInt("latest_artifact_chars", 0).coerceAtLeast(0),
+                    latestArtifactStatus = obj.optString("latest_artifact_status").takeIf { it.isNotBlank() },
+                    lastSubstantiveArtifactPath = obj.optString("last_substantive_artifact_path").takeIf { it.isNotBlank() },
+                    lastSubstantiveArtifactChars = obj.optInt("last_substantive_artifact_chars", 0).coerceAtLeast(0),
+                )
+                runtimeMetaCache[childChatId] = parsed
+                MetaReadResult.Loaded(parsed)
+            } catch (error: Exception) {
+                KiyoriLogger.w(TAG, "Subagent runtime metadata unreadable for $childChatId: ${error.javaClass.simpleName}")
+                MetaReadResult.Corrupted(error.javaClass.simpleName)
+            }
+        }
     }
 
-    private fun updateRuntimeMeta(childChatId: String, transform: (SubagentRuntimeMeta) -> SubagentRuntimeMeta): SubagentRuntimeMeta {
-        val next = transform(readRuntimeMeta(childChatId))
-        runtimeMetaCache[childChatId] = next
-        runCatching {
+    private fun readRuntimeMeta(childChatId: String): SubagentRuntimeMeta =
+        when (val result = loadRuntimeMetaResult(childChatId)) {
+            is MetaReadResult.Loaded -> result.meta
+            is MetaReadResult.Missing, is MetaReadResult.Corrupted -> SubagentRuntimeMeta()
+        }
+
+    /** SUB-06：先原子落盘，写盘成功后才提交内存缓存，避免磁盘与内存状态分叉。 */
+    private fun updateRuntimeMeta(
+        childChatId: String,
+        transform: (SubagentRuntimeMeta) -> SubagentRuntimeMeta,
+    ): SubagentRuntimeMeta = synchronized(metaLockFor(childChatId)) {
+        val current = when (val loaded = loadRuntimeMetaResult(childChatId)) {
+            is MetaReadResult.Loaded -> loaded.meta
+            is MetaReadResult.Missing -> SubagentRuntimeMeta()
+            is MetaReadResult.Corrupted -> SubagentRuntimeMeta()
+        }
+        val next = transform(current)
+        val persisted = runCatching {
             val file = metaFileFor(childChatId)
-            file.parentFile?.mkdirs()
+            val parent = file.parentFile
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                throw java.io.IOException("Failed to create subagent_meta directory")
+            }
             val json = JSONObject().apply {
                 next.maxSteps?.let { put("max_steps", it) }
                 next.maxToolCalls?.let { put("max_tool_calls", it) }
                 next.maxTokens?.let { put("max_tokens", it) }
                 if (next.taskTruncated) put("task_truncated", true)
+                if (next.persistedTurnSeq > 0L) put("persisted_turn_seq", next.persistedTurnSeq)
+                next.lastSettledTurnId?.let { put("last_settled_turn_id", it) }
+                next.lastSettledMessageTimestamp?.let { put("last_settled_message_ts", it) }
+                next.lastEffectiveModelLabel?.let { put("last_effective_model", it) }
+                next.lastModelFallbackReason?.let { put("last_model_fallback_reason", it) }
                 next.lastSubstantiveSummary?.let { put("last_substantive_summary", it) }
                 next.latestArtifactPath?.let { put("latest_artifact_path", it) }
                 if (next.latestArtifactChars > 0) put("latest_artifact_chars", next.latestArtifactChars)
+                next.latestArtifactStatus?.let { put("latest_artifact_status", it) }
+                next.lastSubstantiveArtifactPath?.let { put("last_substantive_artifact_path", it) }
+                if (next.lastSubstantiveArtifactChars > 0) put("last_substantive_artifact_chars", next.lastSubstantiveArtifactChars)
             }
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(json.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                file.writeText(json.toString(), Charsets.UTF_8)
-                tmp.delete()
+            val tmp = File(file.parentFile, "${file.name}.${UUID.randomUUID().toString().take(8)}.tmp")
+            try {
+                tmp.writeText(json.toString(), Charsets.UTF_8)
+                if (!tmp.renameTo(file)) {
+                    file.writeText(json.toString(), Charsets.UTF_8)
+                    tmp.delete()
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
             }
         }
-        return next
+        if (persisted.isSuccess) {
+            runtimeMetaCache[childChatId] = next
+            next
+        } else {
+            KiyoriLogger.w(
+                TAG,
+                "Failed to persist subagent runtime metadata for $childChatId: ${persisted.exceptionOrNull()?.javaClass?.simpleName}",
+            )
+            current
+        }
     }
 
     private fun deleteRuntimeMeta(childChatId: String) {
-        runtimeMetaCache.remove(childChatId)
-        runCatching { metaFileFor(childChatId).delete() }
+        synchronized(metaLockFor(childChatId)) {
+            runtimeMetaCache.remove(childChatId)
+            runCatching { metaFileFor(childChatId).delete() }
+        }
+        runtimeMetaLocks.remove(childChatId)
     }
 
+    /**
+     * SUB-01 / SUB-02：使用跨重启单调序号 + 随机短标识 + 非覆写原子占位，杜绝重启后 `turnId` 复位覆盖历史产物，
+     * 并显式区分 NotNeeded / Saved / Failed 以便向调用方诚实报告落盘失败。
+     */
     private suspend fun persistLongSubagentArtifact(
         childChatId: String,
         parentChatId: String?,
+        turnSeq: Long,
         turnId: Long,
         visibleOutput: String,
-    ): Pair<String, Int>? {
-        if (visibleOutput.length < ARTIFACT_SPILL_THRESHOLD_CHARS) return null
+    ): ArtifactPersistResult {
+        if (visibleOutput.length < ARTIFACT_SPILL_THRESHOLD_CHARS) return ArtifactPersistResult.NotNeeded
         return withContext(Dispatchers.IO) {
-            runCatching {
-                val safeId = childChatId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                val suffix = if (turnId > 0L) turnId.toString() else System.currentTimeMillis().toString()
-                val fileName = "${safeId}_turn_${suffix}.md"
-                val parentChat = parentChatId?.let { repository.getChat(it) }
-                val candidateDirs = buildList {
-                    val parentWs = parentChat?.workspace?.takeIf {
-                        it.isNotBlank() && WorkspaceEnvironment.isAndroidLocal(parentChat.workspaceEnv)
+            var lastFailure: String? = null
+            val safeId = childChatId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val turnPart = if (turnId > 0L) "t$turnId" else "ts${System.currentTimeMillis()}"
+            val parentChat = runCatching { parentChatId?.let { repository.getChat(it) } }.getOrNull()
+            val candidateDirs = buildList {
+                val parentWs = parentChat?.workspace?.takeIf {
+                    it.isNotBlank() && WorkspaceEnvironment.isAndroidLocal(parentChat.workspaceEnv)
+                }
+                if (parentWs != null) add(File(parentWs, "subagent_outputs"))
+                runCatching { KiyoriArtifactStoragePolicy.roots(appContext).android }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { add(File(it, "subagent_outputs")) }
+                add(File(appContext.filesDir, "subagent_outputs"))
+            }
+            for (dir in candidateDirs) {
+                val result = runCatching {
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        throw java.io.IOException("Unable to create directory")
                     }
-                    if (parentWs != null) add(File(parentWs, "subagent_outputs"))
-                    runCatching { KiyoriArtifactStoragePolicy.roots(appContext).android }
-                        .getOrNull()
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { add(File(it, "subagent_outputs")) }
-                    add(File(appContext.filesDir, "subagent_outputs"))
-                }
-                for (dir in candidateDirs) {
-                    val written = runCatching {
-                        if (!dir.exists() && !dir.mkdirs()) return@runCatching null
-                        val target = File(dir, fileName)
-                        val tmp = File(dir, "$fileName.tmp")
-                        tmp.writeText(visibleOutput, Charsets.UTF_8)
-                        if (!tmp.renameTo(target)) {
-                            target.writeText(visibleOutput, Charsets.UTF_8)
-                            tmp.delete()
+                    var target: File? = null
+                    repeat(6) {
+                        val token = UUID.randomUUID().toString().replace("-", "").take(8)
+                        val candidate = File(dir, "${safeId}_seq${turnSeq}_${turnPart}_${token}.md")
+                        if (candidate.createNewFile()) {
+                            target = candidate
+                            return@repeat
                         }
-                        target.absolutePath to visibleOutput.length
-                    }.getOrNull()
-                    if (written != null) return@runCatching written
+                    }
+                    val reserved = target ?: throw java.io.IOException("Unable to reserve unique artifact file")
+                    try {
+                        reserved.writeText(visibleOutput, Charsets.UTF_8)
+                    } catch (writeErr: Exception) {
+                        reserved.delete()
+                        throw writeErr
+                    }
+                    ArtifactPersistResult.Saved(reserved.absolutePath, visibleOutput.length)
                 }
-                null
-            }.getOrNull()
+                val saved = result.getOrNull()
+                if (saved != null) return@withContext saved
+                lastFailure = result.exceptionOrNull()?.javaClass?.simpleName ?: "IOException"
+            }
+            val reason = lastFailure ?: "IOException"
+            KiyoriLogger.w(TAG, "Failed to persist long subagent artifact for $childChatId: $reason")
+            ArtifactPersistResult.Failed(reason)
         }
     }
     private val localFiles by lazy {
@@ -487,7 +624,8 @@ class SubagentRuntimeCoordinator internal constructor(
         val decision: CompletableDeferred<SubagentApprovalDecision>,
     )
 
-    private val approvalEntries = ConcurrentHashMap<String, ApprovalEntry>()
+    private val approvalLock = Any()
+    private val approvalEntries = LinkedHashMap<String, ApprovalEntry>()
     private val _pendingApprovals = MutableStateFlow<List<PendingSubagentApproval>>(emptyList())
     val pendingApprovals: StateFlow<List<PendingSubagentApproval>> = _pendingApprovals.asStateFlow()
 
@@ -495,6 +633,7 @@ class SubagentRuntimeCoordinator internal constructor(
         coordinatorScope.launch {
             runCatching {
                 cachedMaxConcurrent = apiPreferences.getSubagentMaxConcurrent()
+                cachedDefaultBudget = turnBudget()
             }
             apiPreferences.subagentMaxConcurrentFlow.collect { limit ->
                 cachedMaxConcurrent = limit
@@ -662,6 +801,12 @@ class SubagentRuntimeCoordinator internal constructor(
         return trip
     }
 
+    /** SUB-07：在工具执行前原子预占 `max_tool_calls` 配额，防止单轮并发多工具批次突破上限。 */
+    fun tryReserveSubagentToolCallBudget(chatId: String?): String? {
+        val cid = chatId?.takeIf { it.isNotBlank() } ?: return null
+        return guardFor(cid)?.tryReserveToolCallSlot()
+    }
+
     /** 记录子智能体工具执行结果，检测连续相同失败或权限对抗绕过。 */
     fun recordSubagentToolOutcome(chatId: String?, tool: AITool, success: Boolean, errorText: String?): SubagentGuardrailTrip? {
         val cid = chatId?.takeIf { it.isNotBlank() } ?: return null
@@ -682,11 +827,18 @@ class SubagentRuntimeCoordinator internal constructor(
         }
     }
 
+    /** ACT-12：等待审批暂停期间挂起在 isPausedForApproval 信号上，彻底消除 1ms~1000ms 空转唤醒。 */
     private fun CoroutineScope.watchTurn(chatId: String, guard: SubagentTurnGuardrailState) = launch {
         val timeout = guard.policy.maxWallClockMsPerTurn
         if (timeout <= 0) return@launch
         while (isActive) {
-            delay((timeout - guard.activeElapsedMs()).coerceIn(1L, 1000L))
+            if (guard.isPausedForApproval.value) {
+                guard.isPausedForApproval.first { !it }
+                continue
+            }
+            val remaining = (timeout - guard.activeElapsedMs()).coerceIn(1L, 1000L)
+            delay(remaining)
+            if (guard.isPausedForApproval.value) continue
             val trip = guard.checkTimeout() ?: continue
             tripSubagentGuardrail(chatId, guard, trip)
             break
@@ -783,9 +935,10 @@ class SubagentRuntimeCoordinator internal constructor(
         core: ChatServiceCore,
     ): SubagentBusyReason? {
         val phase = _livePhaseByChatId.value[subagentId]
-        if (approvalEntries.values.any { it.pending.childChatId == subagentId } ||
-            phase == SubagentLivePhase.AWAITING_APPROVAL
-        ) {
+        val hasPendingApproval = synchronized(approvalLock) {
+            approvalEntries.values.any { it.pending.childChatId == subagentId }
+        }
+        if (hasPendingApproval || phase == SubagentLivePhase.AWAITING_APPROVAL) {
             return SubagentBusyReason.AWAITING_APPROVAL
         }
         if (phase == SubagentLivePhase.QUEUED) {
@@ -796,6 +949,25 @@ class SubagentRuntimeCoordinator internal constructor(
             return SubagentBusyReason.USER_INTERACTING
         }
         return null
+    }
+
+    /**
+     * ACT-09：在 `MessageProcessingDelegate.submitUserMessage` 原子准入回执建立后、发送协程启动前同步挂接外部回合。
+     * 先基于缓存预算立即挂载护栏，杜绝“快速单步直接续聊先跑完首步后异步监听器才赶到”的竞态窗口；
+     * 若异步核验发现并非子智能体对话，立即清除外部登记且不影响普通对话。
+     */
+    fun onExternalTurnAdmitted(chatId: String, receipt: ChatTurnSubmissionReceipt) {
+        if (chatId.isBlank()) return
+        val core = mainCore()
+        val turn = synchronized(ownershipLock) {
+            if (runningSlots.containsKey(chatId)) return
+            val existing = externalTurns[chatId]
+            if (existing != null && existing.receipt === receipt) return
+            ExternalTurn(receipt).apply {
+                guardrail = SubagentTurnGuardrailState(cachedDefaultBudget, clock = monotonicClock)
+            }.also { externalTurns[chatId] = it }
+        }
+        launchExternalTurnLifecycle(core, chatId, turn)
     }
 
     /**
@@ -823,15 +995,30 @@ class SubagentRuntimeCoordinator internal constructor(
         val turn = synchronized(ownershipLock) {
             if (runningSlots.containsKey(chatId) || externalTurns.containsKey(chatId)) return
             val active = core.getActiveTurnReceipt(chatId) ?: return
-            ExternalTurn(active).also { externalTurns[chatId] = it }
+            ExternalTurn(active).apply {
+                guardrail = SubagentTurnGuardrailState(cachedDefaultBudget, clock = monotonicClock)
+            }.also { externalTurns[chatId] = it }
         }
+        launchExternalTurnLifecycle(core, chatId, turn)
+    }
+
+    private fun launchExternalTurnLifecycle(
+        core: ChatServiceCore,
+        chatId: String,
+        turn: ExternalTurn,
+    ) {
         val receipt = turn.receipt
         coordinatorScope.launch {
             val startedAt = System.currentTimeMillis()
             try {
                 val previous = repository.claimTurn(chatId, startedAt)
                 if (previous == null) {
-                    // 普通对话也会发状态通知，同一回合只查一次谱系。
+                    // 非子智能体普通对话：立刻移除预挂载护栏，不阻塞也不干扰普通对话。
+                    synchronized(ownershipLock) {
+                        if (externalTurns[chatId] === turn) {
+                            turn.guardrail = null
+                        }
+                    }
                     receipt.terminalStateDeferred.await()
                     return@launch
                 }
@@ -844,8 +1031,11 @@ class SubagentRuntimeCoordinator internal constructor(
                 }
                 updateLivePhase(chatId, SubagentLivePhase.RUNNING)
                 val baseUsage = repository.getDetailedUsageForChat(chatId)
-                val guard = SubagentTurnGuardrailState(turnBudget(), clock = monotonicClock)
-                turn.guardrail = guard
+                val freshBudget = runCatching { turnBudget() }.getOrDefault(cachedDefaultBudget)
+                cachedDefaultBudget = freshBudget
+                val guard = turn.guardrail ?: SubagentTurnGuardrailState(freshBudget, clock = monotonicClock).also {
+                    turn.guardrail = it
+                }
                 val watchdog = watchTurn(chatId, guard)
                 val terminal = try {
                     receipt.terminalStateDeferred.await()
@@ -873,14 +1063,17 @@ class SubagentRuntimeCoordinator internal constructor(
                     if (externalTurns.remove(chatId, turn)) updateLivePhase(chatId, SubagentLivePhase.IDLE)
                 }
                 // 写入旧回合期间状态流可能已经通知了新回合。
-                if (core.getActiveTurnReceipt(chatId) !== receipt) monitorExternalTurn(core, chatId)
+                val nextActive = core.getActiveTurnReceipt(chatId)
+                if (nextActive != null && nextActive !== receipt) {
+                    onExternalTurnAdmitted(chatId, nextActive)
+                }
             }
         }
     }
 
     /**
-     * 后台子智能体触发需要用户审批的工具时，挂起在协调器队列中，由顶栏胶囊与谱系抽屉引导用户审批，
-     * 避免在主对话界面强行弹出全屏遮挡弹窗或导致多子智能体互斥锁死锁。
+     * ACT-04 / ACT-05：先完成 DB 待审批状态落库校验，成功后再在单锁下登记并发布 UI 队列，
+     * 避免出现“审批卡片已展示但 DB 状态未切换或旧快照覆盖新列表”的竞态。
      */
     suspend fun requestBackgroundApproval(
         childChatId: String,
@@ -900,13 +1093,17 @@ class SubagentRuntimeCoordinator internal constructor(
             operationDescription = operationDescription,
         )
         val deferred = CompletableDeferred<SubagentApprovalDecision>()
-        approvalEntries[requestId] = ApprovalEntry(pending, deferred)
-        publishApprovals()
         val guardrail = guardFor(childChatId)
         guardrail?.onPauseForApproval()
+        var registeredInQueue = false
         return try {
             if (repository.markAwaitingApproval(childChatId, startedAt, "${tool.name}: $operationDescription") != 1) {
                 return SubagentApprovalDecision.DENY
+            }
+            synchronized(approvalLock) {
+                approvalEntries[requestId] = ApprovalEntry(pending, deferred)
+                publishApprovalsLocked()
+                registeredInQueue = true
             }
             if (deferred.isActive) updateLivePhase(childChatId, SubagentLivePhase.AWAITING_APPROVAL)
             withTimeoutOrNull(BACKGROUND_APPROVAL_TIMEOUT_MS) {
@@ -915,10 +1112,15 @@ class SubagentRuntimeCoordinator internal constructor(
         } finally {
             withContext(NonCancellable) {
                 guardrail?.onResumeFromApproval()
-                approvalEntries.remove(requestId)
-                deferred.complete(SubagentApprovalDecision.DENY)
-                publishApprovals()
-                if (approvalEntries.values.none { it.pending.childChatId == childChatId } &&
+                val hasMoreForChat = synchronized(approvalLock) {
+                    if (registeredInQueue) {
+                        approvalEntries.remove(requestId)
+                        publishApprovalsLocked()
+                    }
+                    deferred.complete(SubagentApprovalDecision.DENY)
+                    approvalEntries.values.any { it.pending.childChatId == childChatId }
+                }
+                if (!hasMoreForChat &&
                     repository.clearAwaitingApproval(childChatId, startedAt) == 1
                 ) {
                     _livePhaseByChatId.update { phases ->
@@ -931,10 +1133,15 @@ class SubagentRuntimeCoordinator internal constructor(
         }
     }
 
+    /** ACT-05：仅当 `entry.decision.complete(result)` 实际胜出时才返回 true 并记录审计，杜绝过期点击重复落审计。 */
     fun resolveBackgroundApproval(requestId: String, result: SubagentApprovalDecision): Boolean {
-        val entry = approvalEntries.remove(requestId) ?: return false
-        publishApprovals()
-        entry.decision.complete(result)
+        val entry = synchronized(approvalLock) {
+            val removed = approvalEntries.remove(requestId) ?: return false
+            val won = removed.decision.complete(result)
+            publishApprovalsLocked()
+            if (!won) return false
+            removed
+        }
         coordinatorScope.launch {
             appendOrchestrationAudit(
                 chatId = entry.pending.rootChatId,
@@ -944,6 +1151,7 @@ class SubagentRuntimeCoordinator internal constructor(
                 sourceChatId = entry.pending.childChatId,
                 terminalState = if (result == SubagentApprovalDecision.DENY) "REJECTED" else "COMPLETED",
                 payloadJson = JSONObject().apply {
+                    put("request_id", requestId)
                     put("subagent_id", entry.pending.childChatId)
                     put("task", entry.pending.taskLabel)
                     put("tool", entry.pending.tool.name)
@@ -956,16 +1164,18 @@ class SubagentRuntimeCoordinator internal constructor(
     }
 
     fun cancelApprovalsForChat(childChatId: String) {
-        val matched = approvalEntries.values.filter { it.pending.childChatId == childChatId }
-        if (matched.isEmpty()) return
-        matched.forEach { entry ->
-            approvalEntries.remove(entry.pending.requestId)
-            entry.decision.complete(SubagentApprovalDecision.DENY)
+        synchronized(approvalLock) {
+            val matched = approvalEntries.values.filter { it.pending.childChatId == childChatId }
+            if (matched.isEmpty()) return
+            matched.forEach { entry ->
+                approvalEntries.remove(entry.pending.requestId)
+                entry.decision.complete(SubagentApprovalDecision.DENY)
+            }
+            publishApprovalsLocked()
         }
-        publishApprovals()
     }
 
-    private fun publishApprovals() {
+    private fun publishApprovalsLocked() {
         _pendingApprovals.value = approvalEntries.values
             .map { it.pending }
             .sortedBy { it.createdAt }
@@ -1025,24 +1235,42 @@ class SubagentRuntimeCoordinator internal constructor(
     }
 
     /**
-     * 每次真正提交前重新核对持久化路由：关闭模型选择或从白名单移除后，
-     * 历史 continuable 会话不能再沿用旧路由，改为继承当前父对话模型。
+     * SUB-09：每次真正提交前重新核对持久化路由：关闭模型选择或从白名单移除后，
+     * 历史 continuable 会话改为继承父对话模型，并诚实记录本次实际生效模型与回退原因。
      */
     private suspend fun resolveDispatchModelOverride(
         session: SubagentSessionEntity,
-    ): Pair<String?, Int?> {
-        val configId = session.assignedModelConfigId?.takeIf { it.isNotBlank() } ?: return null to null
-        if (!apiPreferences.isSubagentModelSelectionEnabled()) return null to null
+    ): ResolvedDispatchModel {
+        val configId = session.assignedModelConfigId?.takeIf { it.isNotBlank() }
+            ?: return ResolvedDispatchModel(effectiveModelLabel = null)
+        if (!apiPreferences.isSubagentModelSelectionEnabled()) {
+            return ResolvedDispatchModel(
+                effectiveModelLabel = null,
+                fallbackReason = "model_selection_disabled",
+            )
+        }
         val index = session.assignedModelIndex?.coerceAtLeast(0) ?: 0
-        val stillAllowed = runCatching {
-            listAllowedModelOptions().any {
+        val matched = runCatching {
+            listAllowedModelOptions().firstOrNull {
                 it.available && it.route.configId == configId && it.route.modelIndex == index
             }
         }.getOrElse { error ->
             if (error is CancellationException) throw error
-            false
+            null
         }
-        return if (stillAllowed) configId to index else null to null
+        return if (matched != null) {
+            ResolvedDispatchModel(
+                configId = configId,
+                modelIndex = index,
+                effectiveModelLabel = matched.modelName,
+                fallbackReason = null,
+            )
+        } else {
+            ResolvedDispatchModel(
+                effectiveModelLabel = null,
+                fallbackReason = "assigned_model_unavailable_or_removed",
+            )
+        }
     }
 
     private fun JSONObject.putDispatchDecision(decision: SubagentDispatchDecision) {
@@ -1180,32 +1408,16 @@ class SubagentRuntimeCoordinator internal constructor(
 
         val (assignedConfigId, assignedModelIndex, assignedModelLabel) = resolveAssignedModel(requestedModelId)
 
+        // SUB-05：fork 读取父历史时使用严格读取，数据库异常直接中止分叉，绝不静默降级为空历史。
         val forkSnapshot = if (spawnType == SubagentSpawnType.FORK && historyMode != "none") {
             SubagentForkProjector.projectSafeForkSnapshot(
-                chatHistoryManager.loadChatMessages(parentChatId), historyMode ?: "full",
+                chatHistoryManager.loadChatMessagesStrict(parentChatId), historyMode ?: "full",
             )
         } else {
             ForkedHistorySnapshot(emptyList(), null)
         }
 
-        val spawnEventId = appendOrchestrationAudit(
-            chatId = parentChatId,
-            eventType = if (spawnType == SubagentSpawnType.FORK) "SUBAGENT_FORKED" else "SUBAGENT_SPAWNED",
-            actor = "ASSISTANT",
-            summary = "委派子智能体：$cleanTask (${effectiveProfile.wire})",
-            payloadJson = JSONObject().apply {
-                put("task", cleanTask)
-                agentName?.let { put("name", it) }
-                put("mode", mode.wire)
-                put("spawn_type", spawnType.wire)
-                putDispatchDecision(decision)
-                put("approval_mode", effectiveApproval.wire)
-                put("wait", wait)
-                assignedModelLabel?.let { put("model", it) }
-            },
-            reportMarkdown = cleanPrompt,
-        )
-
+        val operationId = UUID.randomUUID().toString()
         val session = chatHistoryManager.createSubagentChat(
             parentChatId = parentChatId,
             rootChatId = rootChatId,
@@ -1225,7 +1437,28 @@ class SubagentRuntimeCoordinator internal constructor(
             allowDelegation = effectiveAllowDelegation && effectiveProfile != SubagentPermissionProfile.NO_TOOLS,
             forkMessages = forkSnapshot.messages,
             forkFromMessageTimestamp = forkSnapshot.forkFromMessageTimestamp,
-            sourceEventId = spawnEventId,
+            sourceEventId = null,
+        )
+        // ACT-14：仅在子对话与谱系记录真实创建成功后再写入 SPAWNED/FORKED 审计事件并关联 operation_id 与 subagent_id。
+        appendOrchestrationAudit(
+            chatId = parentChatId,
+            eventType = if (spawnType == SubagentSpawnType.FORK) "SUBAGENT_FORKED" else "SUBAGENT_SPAWNED",
+            actor = "ASSISTANT",
+            summary = "委派子智能体：$cleanTask (${effectiveProfile.wire})",
+            sourceChatId = session.childChatId,
+            payloadJson = JSONObject().apply {
+                put("operation_id", operationId)
+                put("subagent_id", session.childChatId)
+                put("task", cleanTask)
+                agentName?.let { put("name", it) }
+                put("mode", mode.wire)
+                put("spawn_type", spawnType.wire)
+                putDispatchDecision(decision)
+                put("approval_mode", effectiveApproval.wire)
+                put("wait", wait)
+                assignedModelLabel?.let { put("model", it) }
+            },
+            reportMarkdown = cleanPrompt,
         )
         if (requestedMaxSteps != null || requestedMaxToolCalls != null || requestedMaxTokens != null || taskTruncated) {
             updateRuntimeMeta(session.childChatId) { prev ->
@@ -1264,24 +1497,44 @@ class SubagentRuntimeCoordinator internal constructor(
             append(cleanPrompt)
         }
 
-        return if (wait) {
-            withNestedWaitPermitYield(parentChatId) {
+        return try {
+            if (wait) {
+                withNestedWaitPermitYield(parentChatId) {
+                    dispatchTurnForSubagent(
+                        session = session,
+                        prompt = effectivePrompt,
+                        wait = true,
+                        budgetPolicy = budgetPolicy,
+                        dispatchDecision = decision,
+                    )
+                }
+            } else {
                 dispatchTurnForSubagent(
                     session = session,
                     prompt = effectivePrompt,
-                    wait = true,
+                    wait = false,
                     budgetPolicy = budgetPolicy,
                     dispatchDecision = decision,
                 )
             }
-        } else {
-            dispatchTurnForSubagent(
-                session = session,
-                prompt = effectivePrompt,
-                wait = false,
-                budgetPolicy = budgetPolicy,
-                dispatchDecision = decision,
-            )
+        } catch (error: Exception) {
+            if (error !is CancellationException) {
+                appendOrchestrationAudit(
+                    chatId = parentChatId,
+                    eventType = "SUBAGENT_DISPATCH_FAILED",
+                    actor = "SYSTEM",
+                    summary = "子智能体「$cleanTask」派发失败",
+                    sourceChatId = session.childChatId,
+                    terminalState = "FAILED",
+                    payloadJson = JSONObject().apply {
+                        put("operation_id", operationId)
+                        put("subagent_id", session.childChatId)
+                        put("task", cleanTask)
+                        put("error", error.message ?: error.javaClass.simpleName)
+                    },
+                )
+            }
+            throw error
         }
     }
 
@@ -1328,32 +1581,60 @@ class SubagentRuntimeCoordinator internal constructor(
             session = validatedSession()
             inspectBusyReason(subagentId, core)?.let { throw busy(session, it) }
         }
-        // 续聊默认采用全局预算而非隐式继承创建时的受限步数，仅在显式 inherit_budget=true 时沿用创建预算。
-        val initial = if (inheritBudget) readRuntimeMeta(subagentId) else null
+        // SUB-06：续聊显式要求 inherit_budget=true 时，若元数据文件损坏不得静默退回全局预算。
+        val initial: SubagentRuntimeMeta? = if (inheritBudget) {
+            when (val metaResult = loadRuntimeMetaResult(subagentId)) {
+                is MetaReadResult.Loaded -> metaResult.meta
+                is MetaReadResult.Missing -> null
+                is MetaReadResult.Corrupted ->
+                    throw IllegalStateException(
+                        "Unable to inherit budget for subagent $subagentId: runtime metadata is corrupted (${metaResult.reason})."
+                    )
+            }
+        } else {
+            null
+        }
         val budgetPolicy = turnBudget(
             steps = requestedMaxSteps ?: initial?.maxSteps,
             tokens = requestedMaxTokens ?: initial?.maxTokens,
             toolCalls = requestedMaxToolCalls ?: initial?.maxToolCalls,
         )
-        appendOrchestrationAudit(
-            chatId = callerChatId,
-            eventType = "SUBAGENT_MESSAGED",
-            actor = "ASSISTANT",
-            summary = "向子智能体「${session.taskLabel}」发送续聊指令",
-            sourceChatId = subagentId,
-            payloadJson = JSONObject().apply {
-                put("subagent_id", subagentId)
-                put("task", session.taskLabel)
-                put("wait", wait)
-            },
-            reportMarkdown = cleanPrompt,
-        )
+        val operationId = UUID.randomUUID().toString()
+        // ACT-14：仅在 dispatchTurnForSubagent 确认准入注册后再写 SUBAGENT_MESSAGED，避免失败/冲突请求留下虚假发送记录。
+        val onAdmitted: suspend () -> Unit = {
+            appendOrchestrationAudit(
+                chatId = callerChatId,
+                eventType = "SUBAGENT_MESSAGED",
+                actor = "ASSISTANT",
+                summary = "向子智能体「${session.taskLabel}」发送续聊指令",
+                sourceChatId = subagentId,
+                payloadJson = JSONObject().apply {
+                    put("operation_id", operationId)
+                    put("subagent_id", subagentId)
+                    put("task", session.taskLabel)
+                    put("wait", wait)
+                },
+                reportMarkdown = cleanPrompt,
+            )
+        }
         return if (wait) {
             withNestedWaitPermitYield(callerChatId) {
-                dispatchTurnForSubagent(session, cleanPrompt, wait = true, budgetPolicy = budgetPolicy)
+                dispatchTurnForSubagent(
+                    session = session,
+                    prompt = cleanPrompt,
+                    wait = true,
+                    budgetPolicy = budgetPolicy,
+                    onAdmitted = onAdmitted,
+                )
             }
         } else {
-            dispatchTurnForSubagent(session, cleanPrompt, wait = false, budgetPolicy = budgetPolicy)
+            dispatchTurnForSubagent(
+                session = session,
+                prompt = cleanPrompt,
+                wait = false,
+                budgetPolicy = budgetPolicy,
+                onAdmitted = onAdmitted,
+            )
         }
     }
 
@@ -1397,7 +1678,12 @@ class SubagentRuntimeCoordinator internal constructor(
         wait: Boolean,
         budgetPolicy: SubagentBudgetPolicy? = null,
         dispatchDecision: SubagentDispatchDecision? = null,
+        onAdmitted: (suspend () -> Unit)? = null,
     ): JSONObject {
+        // ACT-10：若启动恢复正在进行，短暂等待其完成，确保新派发与冷启动清理互斥。
+        if (startupReconcileStarted.get() && !startupReconcileDone.isCompleted) {
+            withTimeoutOrNull(3_000L) { startupReconcileDone.await() }
+        }
         val childChatId = session.childChatId
         val core = mainCore()
         val slot = ExecutionSlot().also { it.dispatchDecision = dispatchDecision }
@@ -1441,7 +1727,8 @@ class SubagentRuntimeCoordinator internal constructor(
                 slot.guardrail = guardrail
                 val watchdog = watchTurn(childChatId, guardrail)
                 try {
-                    val (configId, modelIndex) = resolveDispatchModelOverride(session)
+                    val resolvedModel = resolveDispatchModelOverride(session)
+                    slot.resolvedModel = resolvedModel
                     val receipt = awaitSubagentReceipt(
                         submit = {
                             requireModeEnabled(session.parentChatId)
@@ -1449,8 +1736,8 @@ class SubagentRuntimeCoordinator internal constructor(
                                 promptFunctionType = PromptFunctionType.CHAT,
                                 chatIdOverride = childChatId,
                                 messageTextOverride = prompt,
-                                chatModelConfigIdOverride = configId,
-                                chatModelIndexOverride = modelIndex,
+                                chatModelConfigIdOverride = resolvedModel.configId,
+                                chatModelIndexOverride = resolvedModel.modelIndex,
                                 allowBackgroundSummary = true,
                             )
                         },
@@ -1489,6 +1776,7 @@ class SubagentRuntimeCoordinator internal constructor(
         }
         try {
             slot.registered.await()
+            onAdmitted?.invoke()
             if (wait) {
                 val settledOutcome = slot.completion.await()
                 val latestSession = checkNotNull(repository.getSubagent(childChatId)) { "Subagent was deleted." }
@@ -1519,7 +1807,12 @@ class SubagentRuntimeCoordinator internal constructor(
             put("status", SubagentRunStatus.RUNNING.wire)
             put("live_phase", phase.wire)
             if (phase == SubagentLivePhase.QUEUED) {
-                put("queue_position", concurrencySnap.queuePositionOf(childChatId))
+                val pos = concurrencySnap.queuePositionOf(childChatId)
+                if (pos > 0) {
+                    put("queue_position", pos)
+                } else {
+                    put("queue_state", "entering_queue")
+                }
             }
             put("active_concurrency", concurrencySnap.activeCount)
             put("max_concurrency", cachedMaxConcurrent)
@@ -1543,9 +1836,18 @@ class SubagentRuntimeCoordinator internal constructor(
             if (!receipt.terminalStateDeferred.isCompleted) {
                 core.cancelMessage(childChatId, receipt.turnId)
             }
+            val terminalState = withTimeoutOrNull(FINISH_SETTLE_WARN_MS) {
+                receipt.terminalStateDeferred.await()
+            } ?: run {
+                KiyoriLogger.w(
+                    TAG,
+                    "Subagent $childChatId turnId=${receipt.turnId} settlement exceeded ${FINISH_SETTLE_WARN_MS}ms; continuing wait for single-release invariant",
+                )
+                receipt.terminalStateDeferred.await()
+            }
             return settleTurnOutcome(
                 childChatId = childChatId,
-                terminalState = receipt.terminalStateDeferred.await(),
+                terminalState = terminalState,
                 finalMessage = receipt.finalAssistantMessageDeferred.await(),
                 startedAt = slot.startedAt,
                 trip = trip,
@@ -1554,6 +1856,7 @@ class SubagentRuntimeCoordinator internal constructor(
                 baselineUsage = slot.baselineUsage,
                 turnId = receipt.turnId,
                 dispatchDecision = slot.dispatchDecision,
+                resolvedModel = slot.resolvedModel,
             )
         }
         // 未取得回执的排队取消或提交失败也必须结算，不能沿用上一轮的统计。
@@ -1568,6 +1871,7 @@ class SubagentRuntimeCoordinator internal constructor(
             guardrail = guardrail,
             baselineUsage = slot.baselineUsage,
             dispatchDecision = slot.dispatchDecision,
+            resolvedModel = slot.resolvedModel,
         )
     }
 
@@ -1696,6 +2000,7 @@ class SubagentRuntimeCoordinator internal constructor(
         baselineUsage: SubagentChatUsageSnapshot = SubagentChatUsageSnapshot(),
         turnId: Long = 0L,
         dispatchDecision: SubagentDispatchDecision? = null,
+        resolvedModel: ResolvedDispatchModel? = null,
     ): SubagentTurnOutcome {
         val now = System.currentTimeMillis()
         val elapsed = (now - startedAt).coerceAtLeast(0L)
@@ -1729,22 +2034,39 @@ class SubagentRuntimeCoordinator internal constructor(
         check(settled) { "Subagent turn no longer owns this session." }
 
         val record = repository.getSubagent(childChatId)
-        val artifact = persistLongSubagentArtifact(
+        val priorMeta = readRuntimeMeta(childChatId)
+        val nextTurnSeq = priorMeta.persistedTurnSeq + 1L
+        val artifactResult = persistLongSubagentArtifact(
             childChatId = childChatId,
             parentChatId = record?.parentChatId,
+            turnSeq = nextTurnSeq,
             turnId = turnId,
             visibleOutput = visibleOutput,
         )
+        val savedArtifact = artifactResult as? ArtifactPersistResult.Saved
+        val failedArtifact = artifactResult as? ArtifactPersistResult.Failed
         val substantive = isSubstantiveSubagentOutput(visibleOutput, stepsExecuted, status)
+        val settledMessageTs = finalMessage?.timestamp?.takeIf { it > 0L }
+        val effectiveModelLabel = resolvedModel?.effectiveModelLabel
+        val modelFallbackReason = resolvedModel?.fallbackReason
+
         val updatedMeta = updateRuntimeMeta(childChatId) { prev ->
             prev.copy(
+                persistedTurnSeq = maxOf(prev.persistedTurnSeq + 1L, nextTurnSeq),
+                lastSettledTurnId = turnId.takeIf { it > 0L } ?: prev.lastSettledTurnId,
+                lastSettledMessageTimestamp = settledMessageTs,
+                lastEffectiveModelLabel = effectiveModelLabel,
+                lastModelFallbackReason = modelFallbackReason,
                 lastSubstantiveSummary = when {
                     substantive && summary.isNotBlank() -> summary
-                    prev.lastSubstantiveSummary.isNullOrBlank() && summary.isNotBlank() -> summary
+                    prev.lastSubstantiveSummary.isNullOrBlank() && summary.isNotBlank() && status == SubagentRunStatus.COMPLETED -> summary
                     else -> prev.lastSubstantiveSummary
                 },
-                latestArtifactPath = artifact?.first ?: prev.latestArtifactPath,
-                latestArtifactChars = artifact?.second ?: prev.latestArtifactChars,
+                latestArtifactPath = savedArtifact?.path ?: prev.latestArtifactPath,
+                latestArtifactChars = savedArtifact?.chars ?: prev.latestArtifactChars,
+                latestArtifactStatus = if (savedArtifact != null) status.wire else prev.latestArtifactStatus,
+                lastSubstantiveArtifactPath = if (substantive && savedArtifact != null) savedArtifact.path else prev.lastSubstantiveArtifactPath,
+                lastSubstantiveArtifactChars = if (substantive && savedArtifact != null) savedArtifact.chars else prev.lastSubstantiveArtifactChars,
             )
         }
 
@@ -1832,12 +2154,26 @@ class SubagentRuntimeCoordinator internal constructor(
                 put("summary_truncated", true)
                 put("summary_total_chars", summaryTotalChars)
             }
-            artifact?.let { (path, chars) ->
-                put("artifact_path", path)
-                put("artifact_chars", chars)
+            savedArtifact?.let { saved ->
+                put("artifact_path", saved.path)
+                put("artifact_chars", saved.chars)
             }
+            failedArtifact?.let { failed ->
+                put("artifact_save_failed", true)
+                put("artifact_save_error", failed.reason)
+            }
+            effectiveModelLabel?.let { put("model", it) }
+            modelFallbackReason?.let { put("model_fallback_reason", it) }
             if (isTruncated) put("truncated", true)
-            if (isTruncated && visibleOutput.isNotBlank()) put("partial_output", visibleOutput.take(MAX_RETURN_OUTPUT_CHARS))
+            if (isTruncated && visibleOutput.isNotBlank()) {
+                val cappedPartial = safeTakeUtf16(visibleOutput, MAX_RETURN_OUTPUT_CHARS)
+                put("partial_output", cappedPartial)
+                if (cappedPartial.length < visibleOutput.length) {
+                    put("output_truncated", true)
+                    put("output_total_chars", visibleOutput.length)
+                    put("output_returned_chars", cappedPartial.length)
+                }
+            }
             errorText?.let { put("error", it) }
             put("settled_at", now)
         }
@@ -1890,10 +2226,16 @@ class SubagentRuntimeCoordinator internal constructor(
                     put("turn_cache_write_tokens", turnCacheWriteTokens)
                     avgInputTokensPerStep?.let { put("avg_input_tokens_per_step", it) }
                     if (costWarning) put("cost_warning", true)
-                    artifact?.let { (path, chars) ->
-                        put("artifact_path", path)
-                        put("artifact_chars", chars)
+                    savedArtifact?.let { saved ->
+                        put("artifact_path", saved.path)
+                        put("artifact_chars", saved.chars)
                     }
+                    failedArtifact?.let { failed ->
+                        put("artifact_save_failed", true)
+                        put("artifact_save_error", failed.reason)
+                    }
+                    effectiveModelLabel?.let { put("model", it) }
+                    modelFallbackReason?.let { put("model_fallback_reason", it) }
                     if (summary.isNotBlank()) put("summary", summary)
                     errorText?.let { put("error", it) }
                 },
@@ -1937,10 +2279,16 @@ class SubagentRuntimeCoordinator internal constructor(
             truncated = isTruncated,
             summaryTruncated = summaryTruncated,
             summaryTotalChars = summaryTotalChars,
-            artifactPath = artifact?.first,
-            artifactChars = artifact?.second ?: 0,
+            artifactPath = savedArtifact?.path,
+            artifactChars = savedArtifact?.chars ?: 0,
+            artifactSaveFailed = failedArtifact != null,
+            artifactSaveError = failedArtifact?.reason,
             lastSubstantiveSummary = updatedMeta.lastSubstantiveSummary,
+            lastSubstantiveArtifactPath = updatedMeta.lastSubstantiveArtifactPath,
+            lastSubstantiveArtifactChars = updatedMeta.lastSubstantiveArtifactChars,
             budgetFinalizedReason = budgetFinalizedReason,
+            effectiveModelLabel = effectiveModelLabel,
+            modelFallbackReason = modelFallbackReason,
         )
     }
 
@@ -1956,21 +2304,43 @@ class SubagentRuntimeCoordinator internal constructor(
         val callerRoot = repository.resolveRootChatId(callerChatId)
 
         if (!subagentId.isNullOrBlank()) {
+            // ACT-11：禁止子智能体等待自己（防止自等待死锁）。
+            require(subagentId != callerChatId) { "Subagent cannot wait on or inspect itself as a target." }
             val existing = repository.getSubagent(subagentId)
                 ?: throw IllegalArgumentException("Subagent not found: $subagentId")
             if (existing.rootChatId != callerRoot) {
                 throw IllegalArgumentException("Subagent $subagentId does not belong to this conversation.")
             }
+            var waitStats: WaitSettleStats? = null
             if (clampedTimeoutMs > 0L) {
-                awaitSubagentsSettled(callerChatId, listOf(subagentId), clampedTimeoutMs)
+                waitStats = awaitSubagentsSettled(callerChatId, listOf(subagentId), clampedTimeoutMs)
             }
-            val latest = repository.getSubagent(subagentId) ?: existing
-            return buildStatusSnapshotJson(latest, includeLatestOutput = true, verbose = verbose ?: true)
+            // SUB-03：等待期间若目标已被删除，明确报错而非返回过期缓存快照。
+            val latest = repository.getSubagent(subagentId)
+                ?: throw IllegalArgumentException("Subagent was deleted: $subagentId")
+            return fitInlineJsonBudget(
+                buildStatusSnapshotJson(
+                    entity = latest,
+                    includeLatestOutput = true,
+                    verbose = verbose ?: true,
+                ).apply {
+                    waitStats?.let { stats ->
+                        put("waited_ms", stats.waitMs)
+                        if (stats.permitReacquireMs > 0L) put("permit_reacquire_ms", stats.permitReacquireMs)
+                        if (stats.timedOut) put("wait_timed_out", true)
+                    }
+                }
+            )
         }
 
         val children = repository.getDirectChildren(callerChatId)
+        var waitStats: WaitSettleStats? = null
         if (clampedTimeoutMs > 0L) {
-            awaitSubagentsSettled(callerChatId, children.map { it.childChatId }, clampedTimeoutMs)
+            waitStats = awaitSubagentsSettled(
+                callerChatId,
+                children.map { it.childChatId }.filterNot { it == callerChatId },
+                clampedTimeoutMs,
+            )
         }
         val refreshed = repository.getDirectChildren(callerChatId)
         val normalizedFilter = statusFilter?.trim()?.lowercase()
@@ -1986,48 +2356,97 @@ class SubagentRuntimeCoordinator internal constructor(
             else -> throw IllegalArgumentException("Invalid status filter: $normalizedFilter")
         }
         val isVerbose = verbose ?: false
+        // SUB-12：批量查询全部已过滤子智能体的用量快照，消除列表快照 N+1 SQL。
+        val usageByChatId = repository.getDetailedUsageForChats(filtered.map { it.childChatId })
         val array = JSONArray()
         for (item in filtered) {
-            array.put(buildStatusSnapshotJson(item, includeLatestOutput = false, verbose = isVerbose))
+            array.put(
+                buildStatusSnapshotJson(
+                    entity = item,
+                    includeLatestOutput = false,
+                    verbose = isVerbose,
+                    preloadedUsage = usageByChatId[item.childChatId] ?: SubagentChatUsageSnapshot(),
+                )
+            )
         }
         val concurrencySnap = concurrencyGate.currentSnapshot()
-        return JSONObject().apply {
-            put("parent_chat_id", callerChatId)
-            put("count", filtered.size)
-            put("total_count", refreshed.size)
-            if (!normalizedFilter.isNullOrBlank() && normalizedFilter != "all") {
-                put("status_filter", normalizedFilter)
-            }
-            put("running_count", refreshed.count { it.runStatus.isActive })
-            put("queued_count", refreshed.count { getLivePhase(it.childChatId) == SubagentLivePhase.QUEUED })
-            put("active_concurrency", concurrencySnap.activeCount)
-            put("max_concurrency", cachedMaxConcurrent)
-            put("subagents", array)
+        val activeCount = refreshed.count { it.runStatus.isActive }
+        val executingCount = refreshed.count {
+            it.runStatus == SubagentRunStatus.RUNNING && getLivePhase(it.childChatId) == SubagentLivePhase.RUNNING
         }
+        val awaitingApprovalCount = refreshed.count {
+            it.runStatus == SubagentRunStatus.AWAITING_APPROVAL ||
+                getLivePhase(it.childChatId) == SubagentLivePhase.AWAITING_APPROVAL
+        }
+        val cancellingCount = refreshed.count { getLivePhase(it.childChatId) == SubagentLivePhase.CANCELLING }
+        return fitInlineJsonBudget(
+            JSONObject().apply {
+                put("parent_chat_id", callerChatId)
+                put("count", filtered.size)
+                put("total_count", refreshed.size)
+                if (!normalizedFilter.isNullOrBlank() && normalizedFilter != "all") {
+                    put("status_filter", normalizedFilter)
+                }
+                // SUB-10：保留 running_count 向后兼容，同时提供细粒度 active/executing/awaiting_approval/cancelling 计数。
+                put("running_count", activeCount)
+                put("active_count", activeCount)
+                put("executing_count", executingCount)
+                put("awaiting_approval_count", awaitingApprovalCount)
+                if (cancellingCount > 0) put("cancelling_count", cancellingCount)
+                put("queued_count", refreshed.count { getLivePhase(it.childChatId) == SubagentLivePhase.QUEUED })
+                put("active_concurrency", concurrencySnap.activeCount)
+                put("max_concurrency", cachedMaxConcurrent)
+                waitStats?.let { stats ->
+                    put("waited_ms", stats.waitMs)
+                    if (stats.permitReacquireMs > 0L) put("permit_reacquire_ms", stats.permitReacquireMs)
+                    if (stats.timedOut) put("wait_timed_out", true)
+                }
+                put("subagents", array)
+            }
+        )
     }
+
+    private data class WaitSettleStats(
+        val waitMs: Long = 0L,
+        val permitReacquireMs: Long = 0L,
+        val timedOut: Boolean = false,
+    )
 
     private suspend fun awaitSubagentsSettled(
         callerChatId: String,
         childIds: List<String>,
         timeoutMs: Long,
-    ) {
-        if (childIds.isEmpty() || timeoutMs <= 0L) return
+    ): WaitSettleStats {
+        val safeIds = childIds.filter { it.isNotBlank() && it != callerChatId }.distinct()
+        if (safeIds.isEmpty() || timeoutMs <= 0L) return WaitSettleStats()
         val core = mainCore()
+        val waitStart = monotonicClock()
+        var waitEnd = waitStart
+        var timedOut = false
         withNestedWaitPermitYield(callerChatId) {
-            withTimeoutOrNull(timeoutMs) {
+            val completed = withTimeoutOrNull(timeoutMs) {
                 while (true) {
                     currentCoroutineContext().ensureActive()
                     // 注册事务失败也会结束 Job，此时没有可消费的回合结果。
-                    childIds.mapNotNull { runningSlots[it]?.job }.joinAll()
-                    val stillActive = childIds.any { id ->
+                    safeIds.mapNotNull { runningSlots[it]?.job }.joinAll()
+                    val stillActive = safeIds.any { id ->
                         inspectBusyReason(id, core) != null ||
                             repository.getSubagent(id)?.runStatus?.isActive == true
                     }
                     if (!stillActive) break
                     delay(100L)
                 }
+                true
             }
+            timedOut = completed == null
+            waitEnd = monotonicClock()
         }
+        val afterReacquire = monotonicClock()
+        return WaitSettleStats(
+            waitMs = (waitEnd - waitStart).coerceAtLeast(0L),
+            permitReacquireMs = (afterReacquire - waitEnd).coerceAtLeast(0L),
+            timedOut = timedOut,
+        )
     }
 
     suspend fun interruptSubagent(
@@ -2038,6 +2457,7 @@ class SubagentRuntimeCoordinator internal constructor(
         // 查询权限和谱系可能挂起。开始查询前冻结目标，绝不取消查询期间新受理的回合。
         val slot = runningSlots[subagentId]
         val external = if (slot == null) core.getActiveTurnReceipt(subagentId) else null
+        val targetTurnId = slot?.receipt?.turnId ?: external?.turnId ?: 0L
         val record = repository.getSubagent(subagentId)
             ?: throw IllegalArgumentException("Subagent not found: $subagentId")
         if (callerChatId != null) {
@@ -2055,63 +2475,97 @@ class SubagentRuntimeCoordinator internal constructor(
                     true
                 }
                 external != null && core.getActiveTurnReceipt(subagentId) === external -> {
+                    updateLivePhase(subagentId, SubagentLivePhase.CANCELLING)
                     core.cancelMessage(subagentId, external.turnId)
                     true
                 }
                 else -> false
             }
         }
+        var settledWithinTimeout = !interrupted
         if (interrupted) {
-            withTimeoutOrNull(INTERRUPT_SETTLE_TIMEOUT_MS) {
+            val settled = withTimeoutOrNull(INTERRUPT_SETTLE_TIMEOUT_MS) {
                 if (slot != null) slot.job.join()
                 if (external != null) {
                     external.terminalStateDeferred.await()
                     while (externalTurns[subagentId]?.receipt === external) delay(25L)
                 }
+                true
             }
+            settledWithinTimeout = settled == true
         }
         val latest = repository.getSubagent(subagentId) ?: record
+        val actuallySettled = interrupted && settledWithinTimeout && latest.runStatus.isTerminal
         if (interrupted) {
+            // ACT-01：仅当确实在超时内完成结算并落入终态时才记录 SUBAGENT_INTERRUPTED + 终态；
+            // 若仍在排空取消，诚实记录 SUBAGENT_INTERRUPT_REQUESTED 而不伪造 CANCELLED 终态。
             appendOrchestrationAudit(
                 chatId = latest.parentChatId,
-                eventType = "SUBAGENT_INTERRUPTED",
+                eventType = if (actuallySettled) "SUBAGENT_INTERRUPTED" else "SUBAGENT_INTERRUPT_REQUESTED",
                 actor = if (callerChatId == null) "USER" else "ASSISTANT",
-                summary = "已中止子智能体「${latest.taskLabel}」",
+                summary = if (actuallySettled) {
+                    "已中止子智能体「${latest.taskLabel}」"
+                } else {
+                    "已请求中止子智能体「${latest.taskLabel}」（仍在停止中）"
+                },
                 sourceChatId = subagentId,
-                terminalState = "CANCELLED",
+                terminalState = if (actuallySettled) latest.status.uppercase() else null,
                 payloadJson = JSONObject().apply {
                     put("subagent_id", subagentId)
+                    if (targetTurnId > 0L) put("turn_id", targetTurnId)
                     put("task", latest.taskLabel)
                     put("status", latest.status)
+                    put("settled", actuallySettled)
                 },
             )
         }
         return JSONObject().apply {
             put("subagent_id", subagentId)
+            if (targetTurnId > 0L) put("turn_id", targetTurnId)
             put("interrupted", interrupted)
+            put("settled", actuallySettled)
             put("status", latest.status)
             val phase = getLivePhase(subagentId)
             if (phase.isBusy) put("live_phase", phase.wire)
         }
     }
 
-    suspend fun cancelSubtree(ancestorChatId: String) {
-        val descendants = runCatching { repository.getDescendantChatIds(ancestorChatId) }
-            .getOrDefault(emptyList())
-        val jobs = descendants.mapNotNull { runningSlots[it]?.job }
-        descendants.asReversed().forEach { childId ->
-            runCatching { interruptSubagent(callerChatId = null, subagentId = childId) }
+    /**
+     * ACT-02 / ACT-03：级联删除前仅负责按调用方冻结的 `descendantIds` 快照停止在途执行，
+     * 绝不提前抹除运行元数据或历史记录，以免后续 Room 事务因锁定/失败回滚导致元数据永久丢失。
+     */
+    suspend fun stopSubtreeBeforeDeletion(
+        targetChatId: String,
+        descendantIds: List<String>,
+    ) {
+        val orderedIds = (descendantIds + targetChatId).distinct()
+        val jobs = orderedIds.mapNotNull { runningSlots[it]?.job }
+        orderedIds.asReversed().forEach { id ->
+            runCatching { interruptSubagent(callerChatId = null, subagentId = id) }
         }
         withTimeoutOrNull(3_000L) { jobs.joinAll() }
         val deadline = System.currentTimeMillis() + 3_000L
         val core = mainCore()
-        while (System.currentTimeMillis() < deadline && descendants.any { core.getActiveTurnId(it) > 0L }) {
+        while (System.currentTimeMillis() < deadline && orderedIds.any { core.getActiveTurnId(it) > 0L }) {
             delay(50L)
         }
-        for (id in descendants + ancestorChatId) {
+    }
+
+    /** ACT-02 / ACT-03：仅在 Room 删除事务真实提交后调用，彻底清理所有已删除会话（含叶子子智能体）的运行态残留。 */
+    fun purgeRuntimeStateForDeletedChats(deletedChatIds: Collection<String>) {
+        deletedChatIds.forEach { id ->
+            if (id.isBlank()) return@forEach
+            cancelApprovalsForChat(id)
             deleteRuntimeMeta(id)
             recentTurnHistory.remove(id)
+            updateLivePhase(id, SubagentLivePhase.IDLE)
         }
+    }
+
+    suspend fun cancelSubtree(ancestorChatId: String) {
+        val descendants = runCatching { repository.getDescendantChatIds(ancestorChatId) }
+            .getOrDefault(emptyList())
+        stopSubtreeBeforeDeletion(ancestorChatId, descendants)
     }
 
     suspend fun cancelAllForRoot(rootChatId: String) {
@@ -2122,19 +2576,29 @@ class SubagentRuntimeCoordinator internal constructor(
             }
     }
 
+    /** ACT-10：仅清理本进程启动前遗留的僵尸运行态，不叠加离线关机时长，并与启动期新派发协同互斥。 */
     suspend fun reconcileStaleOnStartup() {
-        runCatching {
-            val cleaned = repository.reconcileStaleRunningStates()
+        startupReconcileStarted.set(true)
+        try {
+            val cleaned = repository.reconcileStaleRunningStates(
+                now = System.currentTimeMillis(),
+                cutoffTimestamp = processStartedAtMs,
+            )
             if (cleaned > 0) {
                 KiyoriLogger.i(TAG, "Reconciled $cleaned stale running subagent session(s) on startup")
             }
-        }.onFailure { error ->
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
             KiyoriLogger.w(TAG, "Failed to reconcile stale subagent sessions", error)
+        } finally {
+            startupReconcileDone.complete(Unit)
         }
     }
 
     /**
-     * 仅在当前对话存在直属子智能体时构建极简动态花名册，附着于当前用户轮尾部，绝不写入首条系统提示词。
+     * SUB-11：仅在当前对话存在直属子智能体时构建极简动态花名册，附着于当前用户轮尾部，绝不写入首条系统提示词。
+     * 按紧急优先级排序（待审批 → 运行/取消中 → 排队中 → 最近更新的终态），避免超过 12 个时把活跃成员截断。
      */
     suspend fun buildDynamicRosterPrompt(chatId: String, useEnglish: Boolean): String {
         val modeEnabled = try {
@@ -2169,24 +2633,48 @@ class SubagentRuntimeCoordinator internal constructor(
             emptyList()
         }
         if (children.isEmpty()) return ""
+        val prioritized = children.sortedWith(
+            compareBy<SubagentSessionEntity> { child ->
+                val phase = getLivePhase(child.childChatId)
+                when {
+                    child.runStatus == SubagentRunStatus.AWAITING_APPROVAL || phase == SubagentLivePhase.AWAITING_APPROVAL -> 0
+                    phase == SubagentLivePhase.CANCELLING -> 1
+                    child.runStatus == SubagentRunStatus.RUNNING && phase != SubagentLivePhase.QUEUED -> 2
+                    phase == SubagentLivePhase.QUEUED -> 3
+                    else -> 4
+                }
+            }.thenByDescending { it.updatedAt }
+        )
+        val shown = prioritized.take(ROSTER_PROMPT_MAX_ITEMS)
+        val omitted = prioritized.drop(ROSTER_PROMPT_MAX_ITEMS)
         val sb = StringBuilder()
         if (useEnglish) {
             sb.appendLine("Active or existing direct subagents for this conversation:")
         } else {
             sb.appendLine("当前对话已派发的直属子智能体状态：")
         }
-        children.takeLast(12).forEach { child ->
+        shown.forEach { child ->
             val alias = child.agentName?.let { " ($it)" }.orEmpty()
             val livePhase = getLivePhase(child.childChatId)
-            val displayStatus = if (child.runStatus == SubagentRunStatus.RUNNING && livePhase == SubagentLivePhase.QUEUED) {
-                "queued"
-            } else {
-                child.status
+            val displayStatus = when {
+                livePhase == SubagentLivePhase.CANCELLING -> "cancelling"
+                child.runStatus == SubagentRunStatus.RUNNING && livePhase == SubagentLivePhase.QUEUED -> "queued"
+                else -> child.status
             }
             val pending = child.pendingApprovalTool?.let { " [awaiting_approval: $it]" }.orEmpty()
             sb.appendLine(
                 "- id=${child.childChatId}$alias | task=${child.taskLabel} | mode=${child.mode} | status=$displayStatus$pending"
             )
+        }
+        if (omitted.isNotEmpty()) {
+            val omittedActive = omitted.count { it.runStatus.isActive }
+            if (useEnglish) {
+                val activePart = if (omittedActive > 0) " including $omittedActive active" else ""
+                sb.appendLine("(+${omitted.size} more subagent(s)$activePart omitted; call check_subagent to inspect all.)")
+            } else {
+                val activePart = if (omittedActive > 0) "（含 $omittedActive 个活跃）" else ""
+                sb.appendLine("（另有 ${omitted.size} 个子智能体${activePart}未展开，可调用 check_subagent 查看全部）")
+            }
         }
         return sb.toString().trimEnd()
     }
@@ -2195,12 +2683,13 @@ class SubagentRuntimeCoordinator internal constructor(
         entity: SubagentSessionEntity,
         includeLatestOutput: Boolean,
         verbose: Boolean = true,
+        preloadedUsage: SubagentChatUsageSnapshot? = null,
     ): JSONObject {
         val now = System.currentTimeMillis()
         val liveDelta = if (entity.runStatus.isActive && entity.activeTurnStartedAt != null) {
             (now - entity.activeTurnStartedAt).coerceAtLeast(0L)
         } else 0L
-        val usageSnap = resolveDetailedChatTokenUsage(entity.childChatId, null)
+        val usageSnap = preloadedUsage ?: resolveDetailedChatTokenUsage(entity.childChatId, null)
         val livePhase = getLivePhase(entity.childChatId)
         val activeGuard = if (entity.runStatus.isActive) guardFor(entity.childChatId) else null
         val meta = readRuntimeMeta(entity.childChatId)
@@ -2219,7 +2708,12 @@ class SubagentRuntimeCoordinator internal constructor(
             if (livePhase != SubagentLivePhase.IDLE) {
                 put("live_phase", livePhase.wire)
                 if (livePhase == SubagentLivePhase.QUEUED) {
-                    put("queue_position", concurrencySnap.queuePositionOf(entity.childChatId))
+                    val pos = concurrencySnap.queuePositionOf(entity.childChatId)
+                    if (pos > 0) {
+                        put("queue_position", pos)
+                    } else {
+                        put("queue_state", "entering_queue")
+                    }
                     put("active_concurrency", concurrencySnap.activeCount)
                     put("max_concurrency", cachedMaxConcurrent)
                 }
@@ -2229,7 +2723,17 @@ class SubagentRuntimeCoordinator internal constructor(
                 put("live_active_ms", activeGuard?.activeElapsedMs() ?: 0L)
             }
             put("duration_ms", entity.settledDurationMs + liveDelta)
-            entity.assignedModelLabel?.let { put("model", it) }
+            // SUB-09：回退父模型时不误报静态 assignedModelLabel，显式区分实际模型与回退原因。
+            val effectiveModel = when {
+                meta.lastModelFallbackReason != null -> null
+                !meta.lastEffectiveModelLabel.isNullOrBlank() -> meta.lastEffectiveModelLabel
+                else -> entity.assignedModelLabel
+            }
+            effectiveModel?.let { put("model", it) }
+            if (meta.lastModelFallbackReason != null) {
+                entity.assignedModelLabel?.let { put("assigned_model", it) }
+                put("model_fallback_reason", meta.lastModelFallbackReason)
+            }
             entity.pendingApprovalTool?.let { put("pending_approval", it) }
             if (verbose && !entity.runStatus.isActive) {
                 entity.lastTurnSummary?.let { put("summary", it) }
@@ -2239,6 +2743,15 @@ class SubagentRuntimeCoordinator internal constructor(
                 if (!meta.latestArtifactPath.isNullOrBlank()) {
                     put("latest_artifact_path", meta.latestArtifactPath)
                     if (meta.latestArtifactChars > 0) put("latest_artifact_chars", meta.latestArtifactChars)
+                    meta.latestArtifactStatus?.let { put("latest_artifact_status", it) }
+                }
+                if (!meta.lastSubstantiveArtifactPath.isNullOrBlank() &&
+                    meta.lastSubstantiveArtifactPath != meta.latestArtifactPath
+                ) {
+                    put("last_substantive_artifact_path", meta.lastSubstantiveArtifactPath)
+                    if (meta.lastSubstantiveArtifactChars > 0) {
+                        put("last_substantive_artifact_chars", meta.lastSubstantiveArtifactChars)
+                    }
                 }
             }
             entity.lastError?.let { put("error", it) }
@@ -2277,49 +2790,93 @@ class SubagentRuntimeCoordinator internal constructor(
                     },
                 )
             }
-            val turnsSnapshot = recentTurnHistory[entity.childChatId]?.let { deque ->
-                synchronized(deque) {
-                    if (verbose && includeLatestOutput) deque.map { JSONObject(it.toString()) }
-                    else listOfNotNull(deque.lastOrNull()?.let { JSONObject(it.toString()) })
+            // SUB-12：非 verbose 列表模式直接从锁内提取标量字段，避免冗余整对象 JSON 序列化拷贝。
+            if (!verbose) {
+                val deque = recentTurnHistory[entity.childChatId]
+                if (deque != null && !entity.runStatus.isActive) {
+                    synchronized(deque) {
+                        deque.lastOrNull()?.let { lastTurn ->
+                            if (lastTurn.has("turn_id")) put("turn_id", lastTurn.getLong("turn_id"))
+                            if (lastTurn.optBoolean("truncated")) put("truncated", true)
+                            if (lastTurn.has("consumed_steps")) put("consumed_steps", lastTurn.optInt("consumed_steps"))
+                            lastTurn.optString("stop_reason").takeIf { it.isNotBlank() }?.let { put("stop_reason", it) }
+                        }
+                    }
                 }
-            }.orEmpty()
-            // 续聊期间仅在历史数组中展示已结束的回合，避免把旧失败原因标在新回合上。
-            turnsSnapshot.lastOrNull()?.takeUnless { entity.runStatus.isActive }?.let { lastTurn ->
-                if (lastTurn.has("turn_id")) put("turn_id", lastTurn.getLong("turn_id"))
-                if (lastTurn.optBoolean("truncated")) put("truncated", true)
-                if (verbose) {
+            } else {
+                val turnsSnapshot = recentTurnHistory[entity.childChatId]?.let { deque ->
+                    synchronized(deque) {
+                        if (includeLatestOutput) deque.map { JSONObject(it.toString()) }
+                        else listOfNotNull(deque.lastOrNull()?.let { JSONObject(it.toString()) })
+                    }
+                }.orEmpty()
+                // 续聊期间仅在历史数组中展示已结束的回合，避免把旧失败原因标在新回合上。
+                turnsSnapshot.lastOrNull()?.takeUnless { entity.runStatus.isActive }?.let { lastTurn ->
+                    if (lastTurn.has("turn_id")) put("turn_id", lastTurn.getLong("turn_id"))
+                    if (lastTurn.optBoolean("truncated")) put("truncated", true)
                     if (lastTurn.optBoolean("summary_truncated")) {
                         put("summary_truncated", true)
                         put("summary_total_chars", lastTurn.getInt("summary_total_chars"))
                     }
                     if (includeLatestOutput && lastTurn.has("partial_output")) {
                         put("partial_output", lastTurn.getString("partial_output"))
+                        if (lastTurn.optBoolean("output_truncated")) {
+                            put("output_truncated", true)
+                            put("output_total_chars", lastTurn.optInt("output_total_chars"))
+                            put("output_returned_chars", lastTurn.optInt("output_returned_chars"))
+                        }
+                    }
+                    if (lastTurn.optBoolean("artifact_save_failed")) {
+                        put("artifact_save_failed", true)
+                        lastTurn.optString("artifact_save_error").takeIf { it.isNotBlank() }?.let {
+                            put("artifact_save_error", it)
+                        }
                     }
                     put("turn_duration_ms", lastTurn.getLong("duration_ms"))
                     lastTurn.optJSONArray("missing_capability")?.let { put("missing_capability", JSONArray(it.toString())) }
                     lastTurn.optJSONObject("turn_usage")?.let { put("turn_usage", JSONObject(it.toString())) }
                     if (lastTurn.has("active_ms")) put("active_ms", lastTurn.optLong("active_ms"))
                     if (lastTurn.has("approval_wait_ms")) put("approval_wait_ms", lastTurn.optLong("approval_wait_ms"))
+                    if (lastTurn.has("consumed_steps")) put("consumed_steps", lastTurn.optInt("consumed_steps"))
+                    lastTurn.optString("stop_reason").takeIf { it.isNotBlank() }?.let { put("stop_reason", it) }
                 }
-                if (lastTurn.has("consumed_steps")) put("consumed_steps", lastTurn.optInt("consumed_steps"))
-                lastTurn.optString("stop_reason").takeIf { it.isNotBlank() }?.let { put("stop_reason", it) }
-            }
-            if (verbose && includeLatestOutput && turnsSnapshot.isNotEmpty()) {
-                val turnsArr = JSONArray()
-                turnsSnapshot.forEach {
-                    it.remove("partial_output")
-                    turnsArr.put(it)
+                if (includeLatestOutput && turnsSnapshot.isNotEmpty()) {
+                    val turnsArr = JSONArray()
+                    turnsSnapshot.forEach {
+                        it.remove("partial_output")
+                        turnsArr.put(it)
+                    }
+                    put("recent_turns", turnsArr)
                 }
-                put("recent_turns", turnsArr)
-            }
-            if (verbose && includeLatestOutput && entity.runStatus == SubagentRunStatus.COMPLETED && !entity.lastTurnSummary.isNullOrBlank()) {
-                val latestAi = runCatching {
-                    chatHistoryManager.loadChatMessages(entity.childChatId)
-                        .lastOrNull { it.sender == "ai" }
-                        ?.content
-                }.getOrNull()
-                if (!latestAi.isNullOrBlank()) {
-                    put("output", extractVisibleSubagentAnswer(latestAi).take(MAX_RETURN_OUTPUT_CHARS))
+                // SUB-03：优先按已结算消息时间戳精确加载，避免扫描全历史错读其他消息；读库失败或已删除时显式标注。
+                if (includeLatestOutput && entity.runStatus == SubagentRunStatus.COMPLETED && !entity.lastTurnSummary.isNullOrBlank()) {
+                    val settledTs = meta.lastSettledMessageTimestamp
+                    val loadedResult = runCatching {
+                        if (settledTs != null) {
+                            chatHistoryManager.loadMessageByTimestampStrict(entity.childChatId, settledTs)
+                        } else {
+                            chatHistoryManager.loadLatestAiMessageStrict(entity.childChatId)
+                        }
+                    }
+                    if (loadedResult.isFailure) {
+                        put("output_unavailable", true)
+                        put("output_unavailable_reason", "history_read_failed")
+                    } else {
+                        val rawContent = loadedResult.getOrNull()?.content
+                        if (!rawContent.isNullOrBlank()) {
+                            val visible = extractVisibleSubagentAnswer(rawContent)
+                            val capped = safeTakeUtf16(visible, MAX_RETURN_OUTPUT_CHARS)
+                            put("output", capped)
+                            if (capped.length < visible.length) {
+                                put("output_truncated", true)
+                                put("output_total_chars", visible.length)
+                                put("output_returned_chars", capped.length)
+                            }
+                        } else if (settledTs != null) {
+                            put("output_unavailable", true)
+                            put("output_unavailable_reason", "settled_message_missing")
+                        }
+                    }
                 }
             }
         }
@@ -2328,119 +2885,214 @@ class SubagentRuntimeCoordinator internal constructor(
     private fun buildOutcomeJson(
         session: SubagentSessionEntity,
         outcome: SubagentTurnOutcome,
-    ): JSONObject = JSONObject().apply {
-        put("subagent_id", session.childChatId)
-        if (outcome.turnId > 0L) put("turn_id", outcome.turnId)
-        session.agentName?.let { put("name", it) }
-        put("task", session.taskLabel)
-        if (readRuntimeMeta(session.childChatId).taskTruncated) put("task_truncated", true)
-        put("mode", session.mode)
-        put("spawn_type", session.spawnType)
-        if (outcome.dispatchDecision != null) {
-            putDispatchDecision(outcome.dispatchDecision)
-        } else {
-            put("permission_profile", session.effectivePermissionProfile.wire)
-            put("effective_permission_profile", session.effectivePermissionProfile.wire)
-        }
-        put("approval_mode", session.effectiveApprovalMode.wire)
-        put("status", outcome.status.wire)
-        put("duration_ms", outcome.durationMs)
-        put("turn_duration_ms", outcome.durationMs)
-        put("active_ms", outcome.activeMs)
-        put("approval_wait_ms", outcome.approvalWaitMs)
-        session.assignedModelLabel?.let { put("model", it) }
-        put(
-            "usage",
-            JSONObject().apply {
-                putUsageMetrics(
-                    inputTokens = outcome.inputTokens,
-                    outputTokens = outcome.outputTokens,
-                    cacheReadTokens = outcome.cacheReadTokens,
-                    cacheWriteTokens = outcome.cacheWriteTokens,
-                    uncachedInputTokens = outcome.uncachedInputTokens,
-                    cacheHitRate = outcome.cacheHitRate,
-                )
-            },
-        )
-        put(
-            "turn_usage",
-            JSONObject().apply {
-                putUsageMetrics(
-                    inputTokens = outcome.turnInputTokens,
-                    outputTokens = outcome.turnOutputTokens,
-                    cacheReadTokens = outcome.turnCacheReadTokens,
-                    cacheWriteTokens = outcome.turnCacheWriteTokens,
-                    uncachedInputTokens = outcome.turnUncachedInputTokens,
-                    cacheHitRate = outcome.turnCacheHitRate,
-                )
-            },
-        )
-        put(
-            "session_usage",
-            JSONObject().apply {
-                putUsageMetrics(
-                    inputTokens = outcome.inputTokens,
-                    outputTokens = outcome.outputTokens,
-                    cacheReadTokens = outcome.cacheReadTokens,
-                    cacheWriteTokens = outcome.cacheWriteTokens,
-                    uncachedInputTokens = outcome.uncachedInputTokens,
-                    cacheHitRate = outcome.cacheHitRate,
-                )
-            },
-        )
-        outcome.avgInputTokensPerStep?.let { put("avg_input_tokens_per_step", it) }
-        if (outcome.costWarning) put("cost_warning", true)
-        outcome.budgetFinalizedReason?.let {
-            put("finalized_at_budget", true)
-            put("budget_limit_reached", it)
-        }
-        if (outcome.summary.isNotBlank()) put("summary", outcome.summary)
-        if (!outcome.lastSubstantiveSummary.isNullOrBlank() && outcome.lastSubstantiveSummary != outcome.summary) {
-            put("last_substantive_summary", outcome.lastSubstantiveSummary)
-        }
-        if (outcome.summaryTruncated) {
-            put("summary_truncated", true)
-            put("summary_total_chars", outcome.summaryTotalChars)
-        }
-        if (!outcome.artifactPath.isNullOrBlank()) {
-            put("artifact_path", outcome.artifactPath)
-            if (outcome.artifactChars > 0) put("artifact_chars", outcome.artifactChars)
-        }
-        if (outcome.output.isNotBlank()) {
-            val cappedOutput = outcome.output.take(MAX_RETURN_OUTPUT_CHARS)
-            put("output", cappedOutput)
-            if (outcome.truncated) {
-                put("truncated", true)
-                put("partial_output", cappedOutput)
+    ): JSONObject = fitInlineJsonBudget(
+        JSONObject().apply {
+            put("subagent_id", session.childChatId)
+            if (outcome.turnId > 0L) put("turn_id", outcome.turnId)
+            session.agentName?.let { put("name", it) }
+            put("task", session.taskLabel)
+            if (readRuntimeMeta(session.childChatId).taskTruncated) put("task_truncated", true)
+            put("mode", session.mode)
+            put("spawn_type", session.spawnType)
+            if (outcome.dispatchDecision != null) {
+                putDispatchDecision(outcome.dispatchDecision)
+            } else {
+                put("permission_profile", session.effectivePermissionProfile.wire)
+                put("effective_permission_profile", session.effectivePermissionProfile.wire)
             }
-        } else if (outcome.truncated) {
-            put("truncated", true)
-        }
-        if (outcome.status != SubagentRunStatus.COMPLETED &&
-            outcome.stopReason !in setOf(
-                SubagentDispatchPolicyResolver.STOP_MISSING_WORKSPACE,
-                SubagentDispatchPolicyResolver.STOP_REQUIRED_CAPABILITY_UNAVAILABLE,
+            put("approval_mode", session.effectiveApprovalMode.wire)
+            put("status", outcome.status.wire)
+            put("duration_ms", outcome.durationMs)
+            put("turn_duration_ms", outcome.durationMs)
+            put("active_ms", outcome.activeMs)
+            put("approval_wait_ms", outcome.approvalWaitMs)
+            // SUB-09：诚实输出本次实际使用的模型，发生回退时明确上报 assigned_model 与 model_fallback_reason。
+            val reportedModel = when {
+                outcome.modelFallbackReason != null -> null
+                !outcome.effectiveModelLabel.isNullOrBlank() -> outcome.effectiveModelLabel
+                else -> session.assignedModelLabel
+            }
+            reportedModel?.let { put("model", it) }
+            if (outcome.modelFallbackReason != null) {
+                session.assignedModelLabel?.let { put("assigned_model", it) }
+                put("model_fallback_reason", outcome.modelFallbackReason)
+            }
+            put(
+                "usage",
+                JSONObject().apply {
+                    putUsageMetrics(
+                        inputTokens = outcome.inputTokens,
+                        outputTokens = outcome.outputTokens,
+                        cacheReadTokens = outcome.cacheReadTokens,
+                        cacheWriteTokens = outcome.cacheWriteTokens,
+                        uncachedInputTokens = outcome.uncachedInputTokens,
+                        cacheHitRate = outcome.cacheHitRate,
+                    )
+                },
             )
-        ) {
-            put("resumable", true)
+            put(
+                "turn_usage",
+                JSONObject().apply {
+                    putUsageMetrics(
+                        inputTokens = outcome.turnInputTokens,
+                        outputTokens = outcome.turnOutputTokens,
+                        cacheReadTokens = outcome.turnCacheReadTokens,
+                        cacheWriteTokens = outcome.turnCacheWriteTokens,
+                        uncachedInputTokens = outcome.turnUncachedInputTokens,
+                        cacheHitRate = outcome.turnCacheHitRate,
+                    )
+                },
+            )
+            put(
+                "session_usage",
+                JSONObject().apply {
+                    putUsageMetrics(
+                        inputTokens = outcome.inputTokens,
+                        outputTokens = outcome.outputTokens,
+                        cacheReadTokens = outcome.cacheReadTokens,
+                        cacheWriteTokens = outcome.cacheWriteTokens,
+                        uncachedInputTokens = outcome.uncachedInputTokens,
+                        cacheHitRate = outcome.cacheHitRate,
+                    )
+                },
+            )
+            outcome.avgInputTokensPerStep?.let { put("avg_input_tokens_per_step", it) }
+            if (outcome.costWarning) put("cost_warning", true)
+            outcome.budgetFinalizedReason?.let {
+                put("finalized_at_budget", true)
+                put("budget_limit_reached", it)
+            }
+            if (outcome.summary.isNotBlank()) put("summary", outcome.summary)
+            if (!outcome.lastSubstantiveSummary.isNullOrBlank() && outcome.lastSubstantiveSummary != outcome.summary) {
+                put("last_substantive_summary", outcome.lastSubstantiveSummary)
+            }
+            if (outcome.summaryTruncated) {
+                put("summary_truncated", true)
+                put("summary_total_chars", outcome.summaryTotalChars)
+            }
+            if (!outcome.artifactPath.isNullOrBlank()) {
+                put("artifact_path", outcome.artifactPath)
+                if (outcome.artifactChars > 0) put("artifact_chars", outcome.artifactChars)
+            }
+            if (outcome.artifactSaveFailed) {
+                put("artifact_save_failed", true)
+                outcome.artifactSaveError?.let { put("artifact_save_error", it) }
+            }
+            if (!outcome.lastSubstantiveArtifactPath.isNullOrBlank() &&
+                outcome.lastSubstantiveArtifactPath != outcome.artifactPath
+            ) {
+                put("last_substantive_artifact_path", outcome.lastSubstantiveArtifactPath)
+                if (outcome.lastSubstantiveArtifactChars > 0) {
+                    put("last_substantive_artifact_chars", outcome.lastSubstantiveArtifactChars)
+                }
+            }
+            // SUB-02 / SUB-08：截断回合仅输出 partial_output，绝不与 output 双倍复制击穿 24K 工具响应预算；
+            // 同时对超长正文做代理对安全截断并显式标注 output_truncated/output_total_chars/output_returned_chars。
+            if (outcome.output.isNotBlank()) {
+                val cappedOutput = safeTakeUtf16(outcome.output, MAX_RETURN_OUTPUT_CHARS)
+                val wasCapped = cappedOutput.length < outcome.output.length
+                if (outcome.truncated) {
+                    put("truncated", true)
+                    put("partial_output", cappedOutput)
+                } else {
+                    put("output", cappedOutput)
+                }
+                if (wasCapped) {
+                    put("output_truncated", true)
+                    put("output_total_chars", outcome.output.length)
+                    put("output_returned_chars", cappedOutput.length)
+                }
+            } else if (outcome.truncated) {
+                put("truncated", true)
+            }
+            if (outcome.status != SubagentRunStatus.COMPLETED &&
+                outcome.stopReason !in setOf(
+                    SubagentDispatchPolicyResolver.STOP_MISSING_WORKSPACE,
+                    SubagentDispatchPolicyResolver.STOP_REQUIRED_CAPABILITY_UNAVAILABLE,
+                )
+            ) {
+                put("resumable", true)
+            }
+            outcome.error?.let { put("error", it) }
+            outcome.stopReason?.let { put("stop_reason", it) }
+            if (outcome.missingCapability.isNotEmpty()) {
+                put("missing_capability", JSONArray(outcome.missingCapability))
+            }
+            put("consumed_steps", outcome.stepsExecuted)
+            if (outcome.toolCallsExecuted > 0) put("tool_calls_executed", outcome.toolCallsExecuted)
+            put("total_tokens", outcome.inputTokens + outcome.outputTokens)
         }
-        outcome.error?.let { put("error", it) }
-        outcome.stopReason?.let { put("stop_reason", it) }
-        if (outcome.missingCapability.isNotEmpty()) {
-            put("missing_capability", JSONArray(outcome.missingCapability))
-        }
-        put("consumed_steps", outcome.stepsExecuted)
-        if (outcome.toolCallsExecuted > 0) put("tool_calls_executed", outcome.toolCallsExecuted)
-        put("total_tokens", outcome.inputTokens + outcome.outputTokens)
-    }
+    )
 
     companion object {
         private const val TAG = "SubagentRuntime"
         private const val BACKGROUND_APPROVAL_TIMEOUT_MS = 300_000L // 5 分钟，给用户充足时间点开胶囊审批
         private const val BUSY_WAIT_TIMEOUT_MS = 120_000L
         private const val INTERRUPT_SETTLE_TIMEOUT_MS = 1_500L
-        private const val MAX_RETURN_OUTPUT_CHARS = 18_000
+        private const val FINISH_SETTLE_WARN_MS = 5_000L
+        private const val ROSTER_PROMPT_MAX_ITEMS = 12
+        internal const val MAX_RETURN_OUTPUT_CHARS = 16_000
         internal const val ARTIFACT_SPILL_THRESHOLD_CHARS = 4_000
+        private const val INLINE_JSON_SAFETY_MARGIN_CHARS = 1_024
+
+        /** SUB-02：UTF-16 代理对安全截断，避免将 emoji/罕见汉字从高低代理对中间劈开。 */
+        internal fun safeTakeUtf16(text: String, maxChars: Int): String {
+            if (maxChars <= 0 || text.isEmpty()) return ""
+            if (text.length <= maxChars) return text
+            var end = maxChars
+            if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
+                end--
+            }
+            return text.substring(0, end)
+        }
+
+        /**
+         * SUB-08：确保返回给工具总线的结构化 JSON 始终严格落在 `ToolExecutionLimits.MAX_INLINE_TOOL_RESPONSE_CHARS`
+         * （24,000）以内，避免被 `ToolResponseBudget` 整体降级成不可解析的纯文本预览。
+         */
+        internal fun fitInlineJsonBudget(
+            json: JSONObject,
+            maxBudgetChars: Int = ToolExecutionLimits.MAX_INLINE_TOOL_RESPONSE_CHARS - INLINE_JSON_SAFETY_MARGIN_CHARS,
+        ): JSONObject {
+            val serialized = json.toString()
+            if (serialized.length <= maxBudgetChars) return json
+
+            // 1. 若存在大体积 recent_turns，优先收缩历史数组只保留最近 2 轮。
+            val recent = json.optJSONArray("recent_turns")
+            if (recent != null && recent.length() > 2) {
+                val trimmed = JSONArray()
+                for (i in (recent.length() - 2) until recent.length()) {
+                    trimmed.put(recent.get(i))
+                }
+                json.put("recent_turns", trimmed)
+                json.put("recent_turns_truncated", true)
+                if (json.toString().length <= maxBudgetChars) return json
+            }
+
+            // 2. 按实际超额字节精准裁剪 output 或 partial_output，保持 JSON 完整可解析。
+            for (field in listOf("output", "partial_output")) {
+                if (!json.has(field)) continue
+                val current = json.optString(field)
+                if (current.isEmpty()) continue
+                val totalChars = json.optInt("output_total_chars", current.length).coerceAtLeast(current.length)
+                var excess = json.toString().length - maxBudgetChars
+                var nextLen = (current.length - excess - 128).coerceAtLeast(0)
+                repeat(4) {
+                    if (excess <= 0) return@repeat
+                    val clipped = safeTakeUtf16(current, nextLen)
+                    json.put(field, clipped)
+                    json.put("output_truncated", true)
+                    json.put("output_total_chars", totalChars)
+                    json.put("output_returned_chars", clipped.length)
+                    excess = json.toString().length - maxBudgetChars
+                    if (excess > 0) {
+                        nextLen = (clipped.length - excess - 128).coerceAtLeast(0)
+                    }
+                }
+                if (json.toString().length <= maxBudgetChars) return json
+            }
+            return json
+        }
 
         /** 判断某轮子智能体输出是否属于实质性任务产出（防止短确认句覆盖主报告摘要）。 */
         internal fun isSubstantiveSubagentOutput(

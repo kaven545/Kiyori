@@ -209,6 +209,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
         @Volatile
         var onBeforeCascadeDeleteSubagents: (suspend (parentChatId: String, descendantIds: List<String>) -> Unit)? = null
 
+        /** ACT-02 / ACT-03：仅在 Room 删除事务真实提交后回调，清理已删除会话的运行元数据与缓存。 */
+        @Volatile
+        var onAfterCascadeDeleteSubagents: ((deletedChatIds: Collection<String>) -> Unit)? = null
+
 
         fun getInstance(context: Context): ChatHistoryManager {
             return INSTANCE
@@ -1345,6 +1349,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     }
                 }
                 if (deletedIds.isNotEmpty()) {
+                    onAfterCascadeDeleteSubagents?.invoke(deletedIds)
                     try {
                         conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
                         context.currentChatIdDataStore.edit { preferences ->
@@ -1458,6 +1463,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         }
                     }
                     if (deletedIds.isNotEmpty()) {
+                        onAfterCascadeDeleteSubagents?.invoke(deletedIds)
                         conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
                         context.currentChatIdDataStore.edit { preferences ->
                             if (preferences[PreferencesKeys.CURRENT_CHAT_ID] in deletedIds) {
@@ -2734,7 +2740,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     }
                 }
                 if (locked) return@withLock false
-                if (descendantIds.isNotEmpty()) {
+                if (self != null || descendantIds.isNotEmpty()) {
                     onBeforeCascadeDeleteSubagents?.invoke(chatId, descendantIds)
                 }
                 var payloadHashes: List<String> = emptyList()
@@ -2769,6 +2775,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         }
                     },
                     afterDelete = {
+                        if (deletedIds.isNotEmpty()) {
+                            onAfterCascadeDeleteSubagents?.invoke(deletedIds)
+                        }
                         conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
                         val deletedSet = deletedIds.toSet()
                         context.currentChatIdDataStore.edit { preferences ->
@@ -3340,6 +3349,25 @@ class ChatHistoryManager private constructor(private val context: Context) {
             else -> chatContentDao.getMessagesForChatAscRange(chatId, start, limit)
         }
         hydrateMessages(chatId, messageEntities)
+    }
+
+    /** SUB-03：按消息时间戳精确读取单条已结算消息，避免全表扫描与跨回合错读；数据库异常直接抛出。 */
+    suspend fun loadMessageByTimestampStrict(
+        chatId: String,
+        timestamp: Long,
+    ): ChatMessage? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val entity = chatContentDao.getMessageByTimestamp(chatId, timestamp) ?: return@withContext null
+        hydrateMessages(chatId, listOf(entity)).firstOrNull()
+    }
+
+    /** SUB-03：仅在兼容旧记录未保存消息时间戳时倒序有界查找最新 AI 消息，不扫描整段历史。 */
+    suspend fun loadLatestAiMessageStrict(
+        chatId: String,
+        scanLimit: Int = 24,
+    ): ChatMessage? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val recent = chatContentDao.getMessagesForChatDesc(chatId, scanLimit.coerceAtLeast(1))
+        val target = recent.firstOrNull { it.sender == "ai" } ?: return@withContext null
+        hydrateMessages(chatId, listOf(target)).firstOrNull()
     }
 
     /** 搜索包含特定关键词的聊天ID列表 */
@@ -4590,6 +4618,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         }
                     }
                     if (deletedIds.isNotEmpty()) {
+                        onAfterCascadeDeleteSubagents?.invoke(deletedIds)
                         conversationAuditRepository.cleanupUnreferencedPayloads(payloadHashes)
                     }
                 }

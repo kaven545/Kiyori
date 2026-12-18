@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -431,7 +432,14 @@ fun SubagentLineageDrawer(
                                     if (decision == SubagentApprovalDecision.ALWAYS_ALLOW) {
                                         confirmAlwaysAllow = approval
                                     } else {
-                                        coordinator.resolveBackgroundApproval(approval.requestId, decision)
+                                        val resolved = coordinator.resolveBackgroundApproval(approval.requestId, decision)
+                                        if (!resolved) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.subagent_approval_expired),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
                                     }
                                 },
                                 onJump = { onSelectChat(approval.childChatId) },
@@ -579,8 +587,8 @@ fun SubagentLineageDrawer(
     if (confirmStopAll) {
         KiyoriAlertDialog(
             onDismissRequest = { confirmStopAll = false },
-            title = { Text("中止全部运行中子智能体？") },
-            text = { Text("将安全停止当前对话树下正在运行的 ${snapshot.activeCount} 个子智能体，已生成的安全内容仍会保留。") },
+            title = { Text(stringResource(R.string.subagent_stop_all_title)) },
+            text = { Text(stringResource(R.string.subagent_stop_all_message, snapshot.activeCount)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -588,7 +596,7 @@ fun SubagentLineageDrawer(
                         scope.launch { coordinator.cancelAllForRoot(snapshot.rootChatId) }
                     },
                 ) {
-                    Text("中止全部", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.subagent_stop_all_confirm), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -601,21 +609,28 @@ fun SubagentLineageDrawer(
     confirmAlwaysAllow?.let { approval ->
         KiyoriAlertDialog(
             onDismissRequest = { confirmAlwaysAllow = null },
-            title = { Text("始终允许 ${approval.tool.name}？") },
+            title = { Text(stringResource(R.string.subagent_approval_always_allow_title, approval.tool.name)) },
             text = {
-                Text("这会把该工具写入全局永久允许列表，后续对话与子智能体调用都不再逐次询问。本次也可选择“仅允许一次”。")
+                Text(stringResource(R.string.subagent_approval_always_allow_message))
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        coordinator.resolveBackgroundApproval(
+                        val resolved = coordinator.resolveBackgroundApproval(
                             approval.requestId,
                             SubagentApprovalDecision.ALWAYS_ALLOW,
                         )
+                        if (!resolved) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.subagent_approval_expired),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                         confirmAlwaysAllow = null
                     },
                 ) {
-                    Text("始终允许")
+                    Text(stringResource(R.string.subagent_approval_always_allow_confirm))
                 }
             },
             dismissButton = {
@@ -623,14 +638,21 @@ fun SubagentLineageDrawer(
                     TextButton(onClick = { confirmAlwaysAllow = null }) { Text(stringResource(R.string.cancel)) }
                     TextButton(
                         onClick = {
-                            coordinator.resolveBackgroundApproval(
+                            val resolved = coordinator.resolveBackgroundApproval(
                                 approval.requestId,
                                 SubagentApprovalDecision.ALLOW,
                             )
+                            if (!resolved) {
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.subagent_approval_expired),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                             confirmAlwaysAllow = null
                         },
                     ) {
-                        Text("仅允许一次")
+                        Text(stringResource(R.string.subagent_approval_allow_once))
                     }
                 }
             },
@@ -645,6 +667,8 @@ private fun PendingApprovalCard(
     onJump: () -> Unit,
 ) {
     val orange = KiyoriSemanticTone.ORANGE.resolveColors()
+    var detailsExpanded by rememberSaveable(approval.requestId) { mutableStateOf(false) }
+    var hasOverflow by remember(approval.requestId) { mutableStateOf(false) }
     Surface(
         shape = KiyoriUiShapes.card,
         color = orange.container.copy(alpha = 0.88f),
@@ -655,62 +679,92 @@ private fun PendingApprovalCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.NotificationsActive,
                     contentDescription = null,
                     tint = orange.icon,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.padding(top = 2.dp).size(18.dp),
                 )
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "子智能体等待授权 · ${approval.taskLabel}",
+                        text = stringResource(R.string.subagent_approval_card_title, approval.taskLabel),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "${approval.tool.name}：${approval.operationDescription}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = if (detailsExpanded) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { layout ->
+                            if (!detailsExpanded && layout.hasVisualOverflow) {
+                                hasOverflow = true
+                            }
+                        },
                     )
+                    if (hasOverflow || detailsExpanded || approval.operationDescription.length > 80) {
+                        TextButton(
+                            onClick = { detailsExpanded = !detailsExpanded },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 32.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (detailsExpanded) R.string.subagent_approval_collapse_details
+                                    else R.string.subagent_approval_expand_details
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
                 }
                 TextButton(
                     onClick = onJump,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 40.dp),
                 ) {
-                    Text("查看", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.subagent_approval_view), style = MaterialTheme.typography.labelSmall)
                 }
             }
+            // ACT-06：主操作行只放安全默认值（拒绝 / 允许一次）并满足 48dp 触控高度；永久「始终允许」降级为次级入口。
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
                     onClick = { onDecision(SubagentApprovalDecision.DENY) },
-                    modifier = Modifier.weight(1f).height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Text("拒绝", style = MaterialTheme.typography.labelMedium)
-                }
-                FilledTonalButton(
-                    onClick = { onDecision(SubagentApprovalDecision.ALLOW) },
-                    modifier = Modifier.weight(1f).height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text("允许一次", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.subagent_approval_deny), style = MaterialTheme.typography.labelMedium)
                 }
                 Button(
-                    onClick = { onDecision(SubagentApprovalDecision.ALWAYS_ALLOW) },
-                    modifier = Modifier.weight(1f).height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    onClick = { onDecision(SubagentApprovalDecision.ALLOW) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Text("始终允许", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.subagent_approval_allow_once), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = { onDecision(SubagentApprovalDecision.ALWAYS_ALLOW) },
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.subagent_approval_always_allow),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
         }
@@ -974,12 +1028,12 @@ fun SubagentBreadcrumbBar(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "返回上级对话",
+                                contentDescription = stringResource(R.string.subagent_back_to_parent),
                                 tint = cyan.icon,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = lineage?.parentTitle?.take(12) ?: "上级对话",
+                                text = lineage?.parentTitle?.take(12) ?: stringResource(R.string.subagent_parent_fallback),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -999,7 +1053,6 @@ fun SubagentBreadcrumbBar(
                         modifier = Modifier.weight(1f),
                     )
 
-                    val scope = rememberCoroutineScope()
                     val coordinator = remember(context) { SubagentRuntimeCoordinator.getInstance(context) }
                     var showPermissionDialog by remember(record.childChatId) { mutableStateOf(false) }
                     val profile = record.effectivePermissionProfile
@@ -1016,7 +1069,7 @@ fun SubagentBreadcrumbBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Security,
-                                contentDescription = "调整子智能体权限",
+                                contentDescription = stringResource(R.string.subagent_edit_permission),
                                 tint = permColors.icon,
                                 modifier = Modifier.size(12.dp),
                             )
@@ -1031,21 +1084,25 @@ fun SubagentBreadcrumbBar(
                     }
 
                     if (showPermissionDialog) {
+                        var effectiveProfile by remember(record.childChatId, profile) { mutableStateOf<SubagentPermissionProfile?>(null) }
+                        LaunchedEffect(record.childChatId, profile) {
+                            effectiveProfile = runCatching {
+                                coordinator.getEffectivePolicy(record.childChatId)?.profile
+                            }.getOrNull()
+                        }
                         SubagentPermissionDialog(
                             childChatId = record.childChatId,
                             taskLabel = record.taskLabel,
                             currentProfile = profile,
                             currentApproval = record.effectiveApprovalMode,
+                            effectiveProfile = effectiveProfile,
                             onDismiss = { showPermissionDialog = false },
                             onSave = { nextProfile, nextApproval ->
-                                showPermissionDialog = false
-                                scope.launch {
-                                    coordinator.updateSubagentPermission(
-                                        childChatId = record.childChatId,
-                                        permissionProfile = nextProfile,
-                                        approvalMode = nextApproval,
-                                    )
-                                }
+                                coordinator.updateSubagentPermission(
+                                    childChatId = record.childChatId,
+                                    permissionProfile = nextProfile,
+                                    approvalMode = nextApproval,
+                                )
                             },
                         )
                     }
@@ -1056,7 +1113,7 @@ fun SubagentBreadcrumbBar(
 }
 
 /**
- * 单子智能体权限与审批策略微调弹窗（可从面包屑权限盾牌或编队卡片直接打开）。
+ * ACT-07：单子智能体权限与审批策略微调弹窗（展示配置值与实际生效差异；等待真实落盘结果，失败时保留弹窗并提示）。
  */
 @Composable
 internal fun SubagentPermissionDialog(
@@ -1064,14 +1121,18 @@ internal fun SubagentPermissionDialog(
     taskLabel: String,
     currentProfile: SubagentPermissionProfile,
     currentApproval: SubagentApprovalMode,
+    effectiveProfile: SubagentPermissionProfile? = null,
     onDismiss: () -> Unit,
-    onSave: (SubagentPermissionProfile, SubagentApprovalMode) -> Unit,
+    onSave: suspend (SubagentPermissionProfile, SubagentApprovalMode) -> Boolean,
 ) {
     var selectedProfile by remember(childChatId, currentProfile) { mutableStateOf(currentProfile) }
     var selectedApproval by remember(childChatId, currentApproval) { mutableStateOf(currentApproval) }
+    var saving by remember(childChatId) { mutableStateOf(false) }
+    var saveFailed by remember(childChatId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     KiyoriAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.subagent_permission_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1082,6 +1143,16 @@ internal fun SubagentPermissionDialog(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (effectiveProfile != null && effectiveProfile != currentProfile) {
+                    Text(
+                        text = stringResource(
+                            R.string.subagent_permission_effective_notice,
+                            subagentPermissionLabel(effectiveProfile),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.subagent_policy), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     SubagentPermissionProfile.entries.chunked(2).forEach { rowProfiles ->
@@ -1090,7 +1161,12 @@ internal fun SubagentPermissionDialog(
                                 val label = subagentPermissionLabel(profile)
                                 val active = selectedProfile == profile
                                 Surface(
-                                    onClick = { selectedProfile = profile },
+                                    onClick = {
+                                        if (!saving) {
+                                            selectedProfile = profile
+                                            saveFailed = false
+                                        }
+                                    },
                                     shape = KiyoriUiShapes.control,
                                     color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(
@@ -1099,7 +1175,7 @@ internal fun SubagentPermissionDialog(
                                     ),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.labelSmall,
@@ -1125,7 +1201,12 @@ internal fun SubagentPermissionDialog(
                         approvalOptions.forEach { (mode, label) ->
                             val active = selectedApproval == mode
                             Surface(
-                                onClick = { selectedApproval = mode },
+                                onClick = {
+                                    if (!saving) {
+                                        selectedApproval = mode
+                                        saveFailed = false
+                                    }
+                                },
                                 shape = KiyoriUiShapes.control,
                                 color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(
@@ -1134,7 +1215,7 @@ internal fun SubagentPermissionDialog(
                                 ),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
@@ -1155,13 +1236,37 @@ internal fun SubagentPermissionDialog(
                         )
                     }
                 }
+                if (saveFailed) {
+                    Text(
+                        text = stringResource(R.string.subagent_permission_save_failed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(selectedProfile, selectedApproval) }) { Text(stringResource(R.string.save)) }
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    saving = true
+                    saveFailed = false
+                    scope.launch {
+                        val saved = runCatching { onSave(selectedProfile, selectedApproval) }.getOrDefault(false)
+                        saving = false
+                        if (saved) {
+                            onDismiss()
+                        } else {
+                            saveFailed = true
+                        }
+                    }
+                },
+            ) {
+                Text(stringResource(if (saving) R.string.subagent_saving else R.string.save))
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(enabled = !saving, onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

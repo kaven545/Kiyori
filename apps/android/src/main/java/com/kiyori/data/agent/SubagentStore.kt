@@ -567,8 +567,8 @@ interface SubagentSessionDao {
         SET status = :cancelledStatus,
             settledDurationMs = settledDurationMs +
                 CASE
-                    WHEN activeTurnStartedAt IS NOT NULL AND :now > activeTurnStartedAt
-                    THEN :now - activeTurnStartedAt
+                    WHEN activeTurnStartedAt IS NOT NULL AND updatedAt > activeTurnStartedAt
+                    THEN updatedAt - activeTurnStartedAt
                     ELSE 0
                 END,
             activeTurnStartedAt = NULL,
@@ -576,6 +576,7 @@ interface SubagentSessionDao {
             lastError = COALESCE(lastError, :reason),
             updatedAt = :now
         WHERE status IN (:runningStatus, :awaitingStatus)
+          AND (activeTurnStartedAt IS NULL OR activeTurnStartedAt < :cutoffTimestamp)
         """
     )
     suspend fun reconcileStaleRunningStates(
@@ -584,6 +585,7 @@ interface SubagentSessionDao {
         awaitingStatus: String = SubagentRunStatus.AWAITING_APPROVAL.wire,
         reason: String,
         now: Long,
+        cutoffTimestamp: Long = now,
     ): Int
 
     @Query("DELETE FROM subagent_sessions WHERE childChatId = :childChatId")
@@ -847,6 +849,24 @@ class SubagentRepository(
 
     suspend fun getDetailedUsageForChat(childChatId: String): SubagentChatUsageSnapshot = withContext(Dispatchers.IO) {
         val chat = chatDao.getChatById(childChatId) ?: return@withContext SubagentChatUsageSnapshot()
+        toDetailedUsageSnapshot(chat)
+    }
+
+    /** 批量读取多个子对话的用量快照，消除列表快照 N+1 查询（SUB-12）。 */
+    suspend fun getDetailedUsageForChats(childChatIds: Collection<String>): Map<String, SubagentChatUsageSnapshot> =
+        withContext(Dispatchers.IO) {
+            val distinctIds = childChatIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (distinctIds.isEmpty()) return@withContext emptyMap()
+            val result = HashMap<String, SubagentChatUsageSnapshot>(distinctIds.size)
+            for (chunk in distinctIds.chunked(500)) {
+                chatDao.getChatsByIds(chunk).forEach { chat ->
+                    result[chat.id] = toDetailedUsageSnapshot(chat)
+                }
+            }
+            result
+        }
+
+    private fun toDetailedUsageSnapshot(chat: ChatEntity): SubagentChatUsageSnapshot {
         val inputTokens = if (chat.providerTotalInputTokens > 0L) {
             chat.providerTotalInputTokens
         } else {
@@ -857,7 +877,7 @@ class SubagentRepository(
         } else {
             chat.outputTokens.toLong().coerceAtLeast(0L)
         }
-        SubagentChatUsageSnapshot(
+        return SubagentChatUsageSnapshot(
             inputTokens = inputTokens,
             outputTokens = outputTokens,
             cacheReadTokens = chat.providerCacheReadTokens.coerceAtLeast(0L),
@@ -993,8 +1013,13 @@ class SubagentRepository(
     suspend fun reconcileStaleRunningStates(
         reason: String = "应用已重启，后台子智能体已停止",
         now: Long = System.currentTimeMillis(),
+        cutoffTimestamp: Long = now,
     ): Int = withContext(Dispatchers.IO) {
-        dao.reconcileStaleRunningStates(reason = reason, now = now)
+        dao.reconcileStaleRunningStates(
+            reason = reason,
+            now = now,
+            cutoffTimestamp = cutoffTimestamp,
+        )
     }
 
     /**

@@ -7,6 +7,9 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 
 /**
@@ -412,6 +415,7 @@ class SubagentTurnGuardrailState(
 ) {
     val stepsExecuted = AtomicInteger(0)
     val toolCallsExecuted = AtomicInteger(0)
+    val toolCallsReserved = AtomicInteger(0)
     val inputTokens = AtomicLong(0L)
     val outputTokens = AtomicLong(0L)
     val cacheReadTokens = AtomicLong(0L)
@@ -421,6 +425,8 @@ class SubagentTurnGuardrailState(
     @Volatile
     private var pausedAtMs: Long? = null
     private val pausedAccumulatedMs = AtomicLong(0L)
+    private val _isPausedForApproval = MutableStateFlow(false)
+    val isPausedForApproval: StateFlow<Boolean> = _isPausedForApproval.asStateFlow()
 
     @Volatile
     var trip: SubagentGuardrailTrip? = null
@@ -444,7 +450,10 @@ class SubagentTurnGuardrailState(
 
     fun onPauseForApproval(nowMs: Long = clock()) {
         synchronized(lock) {
-            if (approvalCount++ == 0) pausedAtMs = nowMs
+            if (approvalCount++ == 0) {
+                pausedAtMs = nowMs
+                _isPausedForApproval.value = true
+            }
         }
     }
 
@@ -454,6 +463,7 @@ class SubagentTurnGuardrailState(
             if (--approvalCount > 0) return
             pausedAccumulatedMs.addAndGet((nowMs - p).coerceAtLeast(0L))
             pausedAtMs = null
+            _isPausedForApproval.value = false
         }
     }
 
@@ -540,6 +550,29 @@ class SubagentTurnGuardrailState(
         return null
     }
 
+    /**
+     * SUB-07：在真正执行工具前原子预占一次 `max_tool_calls` 配额，防止单轮并发多工具批次突破上限。
+     * 返回 null 表示允许执行；返回非空文本时调用方直接返回结构化失败结果而不产生工具副作用。
+     */
+    fun tryReserveToolCallSlot(): String? = synchronized(lock) {
+        trip?.let { return it.message }
+        val limit = policy.maxToolCallsPerTurn
+        if (limit <= 0) return null
+        val current = maxOf(toolCallsReserved.get(), toolCallsExecuted.get())
+        if (current >= limit) {
+            if (softFinalizationReason == null) {
+                softFinalizationReason = "max_tool_calls"
+            }
+            return "max_tool_calls: Subagent reached max_tool_calls limit ($limit) for this turn; synthesize your final answer from completed tool results."
+        }
+        val next = current + 1
+        toolCallsReserved.set(next)
+        if (next >= limit && softFinalizationReason == null) {
+            softFinalizationReason = "max_tool_calls"
+        }
+        null
+    }
+
     fun recordToolOutcome(
         tool: AITool,
         success: Boolean,
@@ -548,12 +581,22 @@ class SubagentTurnGuardrailState(
         val toolName = tool.name.trim()
         synchronized(lock) {
             trip?.let { return it }
+            val err = errorText.orEmpty()
+            // 被 max_tool_calls 执行前预占拦下的调用未实际执行，不计入已执行次数，也不触发连续失败熔断。
+            if (!success && err.startsWith("max_tool_calls:")) {
+                if (softFinalizationReason == null) {
+                    softFinalizationReason = "max_tool_calls"
+                }
+                return null
+            }
             val calls = toolCallsExecuted.incrementAndGet()
+            if (calls > toolCallsReserved.get()) {
+                toolCallsReserved.set(calls)
+            }
             if (policy.maxToolCallsPerTurn > 0 && calls >= policy.maxToolCallsPerTurn && softFinalizationReason == null) {
-                // 不在工具批次中途硬取消（避免丢失已执行工具结果），而是标记本批工具闭合后强制进入无工具收尾回复。
+                // 标记本批工具闭合后强制进入无工具收尾回复，保留已执行工具结果。
                 softFinalizationReason = "max_tool_calls"
             }
-            val err = errorText.orEmpty()
             val boundary = listOf("sandbox_violation", "missing_workspace").firstOrNull { err.startsWith("$it:") }
             if (!success && boundary != null) {
                 return triggerTripLocked(SubagentGuardrailTrip(boundary, "$boundary: $toolName", listOf(toolName)))

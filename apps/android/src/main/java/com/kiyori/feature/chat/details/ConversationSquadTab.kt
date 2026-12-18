@@ -548,7 +548,14 @@ internal fun ConversationSquadTab(
                                             if (decision == SubagentApprovalDecision.ALWAYS_ALLOW) {
                                                 confirmAlwaysAllow = approval
                                             } else {
-                                                coordinator.resolveBackgroundApproval(approval.requestId, decision)
+                                                val resolved = coordinator.resolveBackgroundApproval(approval.requestId, decision)
+                                                if (!resolved) {
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        context.getString(R.string.subagent_approval_expired),
+                                                        android.widget.Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
                                             }
                                         },
                                     )
@@ -677,21 +684,27 @@ internal fun ConversationSquadTab(
     }
 
     editingPermissionNode?.let { targetNode ->
+        var effectiveProfile by remember(targetNode.childChatId, targetNode.entity.effectivePermissionProfile) {
+            mutableStateOf<SubagentPermissionProfile?>(null)
+        }
+        LaunchedEffect(targetNode.childChatId, targetNode.entity.effectivePermissionProfile) {
+            effectiveProfile = runCatching {
+                coordinator.getEffectivePolicy(targetNode.childChatId)?.profile
+            }.getOrNull()
+        }
         SubagentPermissionDialog(
             childChatId = targetNode.childChatId,
             taskLabel = targetNode.entity.taskLabel,
             currentProfile = targetNode.entity.effectivePermissionProfile,
             currentApproval = targetNode.entity.effectiveApprovalMode,
+            effectiveProfile = effectiveProfile,
             onDismiss = { editingPermissionNode = null },
             onSave = { nextProfile, nextApproval ->
-                editingPermissionNode = null
-                scope.launch {
-                    coordinator.updateSubagentPermission(
-                        childChatId = targetNode.childChatId,
-                        permissionProfile = nextProfile,
-                        approvalMode = nextApproval,
-                    )
-                }
+                coordinator.updateSubagentPermission(
+                    childChatId = targetNode.childChatId,
+                    permissionProfile = nextProfile,
+                    approvalMode = nextApproval,
+                )
             },
         )
     }
@@ -716,8 +729,8 @@ internal fun ConversationSquadTab(
     if (confirmStopAll && snapshot != null) {
         KiyoriAlertDialog(
             onDismissRequest = { confirmStopAll = false },
-            title = { Text("中止全部运行中子智能体？") },
-            text = { Text("将安全停止当前编队下正在运行的 ${snapshot.activeCount} 个子智能体，已生成的安全内容仍会保留。") },
+            title = { Text(stringResource(R.string.subagent_stop_all_title)) },
+            text = { Text(stringResource(R.string.subagent_stop_all_message, snapshot.activeCount)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -725,11 +738,11 @@ internal fun ConversationSquadTab(
                         scope.launch { coordinator.cancelAllForRoot(snapshot.rootChatId) }
                     },
                 ) {
-                    Text("中止全部", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.subagent_stop_all_confirm), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmStopAll = false }) { Text("取消") }
+                TextButton(onClick = { confirmStopAll = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -737,25 +750,39 @@ internal fun ConversationSquadTab(
     confirmAlwaysAllow?.let { approval ->
         KiyoriAlertDialog(
             onDismissRequest = { confirmAlwaysAllow = null },
-            title = { Text("始终允许 ${approval.tool.name}？") },
-            text = { Text("将把该工具加入全局永久允许列表，后续不再逐次询问。也可选择“仅允许一次”。") },
+            title = { Text(stringResource(R.string.subagent_approval_always_allow_title, approval.tool.name)) },
+            text = { Text(stringResource(R.string.subagent_approval_always_allow_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        coordinator.resolveBackgroundApproval(approval.requestId, SubagentApprovalDecision.ALWAYS_ALLOW)
+                        val resolved = coordinator.resolveBackgroundApproval(approval.requestId, SubagentApprovalDecision.ALWAYS_ALLOW)
+                        if (!resolved) {
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.subagent_approval_expired),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                         confirmAlwaysAllow = null
                     },
-                ) { Text("始终允许") }
+                ) { Text(stringResource(R.string.subagent_approval_always_allow_confirm)) }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { confirmAlwaysAllow = null }) { Text("取消") }
+                    TextButton(onClick = { confirmAlwaysAllow = null }) { Text(stringResource(R.string.cancel)) }
                     TextButton(
                         onClick = {
-                            coordinator.resolveBackgroundApproval(approval.requestId, SubagentApprovalDecision.ALLOW)
+                            val resolved = coordinator.resolveBackgroundApproval(approval.requestId, SubagentApprovalDecision.ALLOW)
+                            if (!resolved) {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.subagent_approval_expired),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                             confirmAlwaysAllow = null
                         },
-                    ) { Text("仅允许一次") }
+                    ) { Text(stringResource(R.string.subagent_approval_allow_once)) }
                 }
             },
         )

@@ -104,7 +104,7 @@ fun SubagentSettingsDrawer(
         onDismissRequest = onDismiss,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
-            title = "子智能体设置",
+            title = stringResource(R.string.subagent_settings_title),
             onClose = dismissDrawer,
             scrollableContent = false,
             compact = true,
@@ -210,7 +210,7 @@ fun SubagentSettingsContent(
                     )
                     if (result == SubagentModelSelectionResult.REJECTED_NO_AVAILABLE) {
                         pendingEnable = true
-                        inlineNote = "当前没有可用模型，无法开启模型选择。"
+                        inlineNote = context.getString(R.string.subagent_settings_no_available_model)
                     }
                 }
             }
@@ -255,18 +255,18 @@ fun SubagentSettingsContent(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "运行限制",
+                                text = stringResource(R.string.subagent_settings_limits_section),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
 
                         SegmentedIntSelector(
-                            title = "最大委派深度",
-                            subtitle = "限制子智能体继续向下派发子智能体的最大层数（默认 2 层）",
+                            title = stringResource(R.string.subagent_settings_max_depth_title),
+                            subtitle = stringResource(R.string.subagent_settings_max_depth_subtitle),
                             options = listOf(1, 2, 3, 4),
                             selected = maxDepth,
-                            suffix = "层",
+                            suffix = stringResource(R.string.subagent_settings_max_depth_unit),
                             customRange = ApiPreferences.MIN_SUBAGENT_MAX_DEPTH..ApiPreferences.MAX_SUBAGENT_MAX_DEPTH,
                             onSelect = { depth ->
                                 scope.launch { apiPreferences.saveSubagentMaxDepth(depth) }
@@ -276,11 +276,11 @@ fun SubagentSettingsContent(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                         SegmentedIntSelector(
-                            title = "最大并发数",
-                            subtitle = "同一时间允许并行运行的子智能体数量上限，超出自动排队（默认 3 个）",
+                            title = stringResource(R.string.subagent_settings_max_concurrent_title),
+                            subtitle = stringResource(R.string.subagent_settings_max_concurrent_subtitle),
                             options = listOf(1, 2, 3, 5),
                             selected = maxConcurrent,
-                            suffix = "个",
+                            suffix = stringResource(R.string.subagent_settings_max_concurrent_unit),
                             customRange = ApiPreferences.MIN_SUBAGENT_MAX_CONCURRENT..ApiPreferences.MAX_SUBAGENT_MAX_CONCURRENT,
                             onSelect = { limit ->
                                 scope.launch { apiPreferences.saveSubagentMaxConcurrent(limit) }
@@ -311,19 +311,19 @@ fun SubagentSettingsContent(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "权限与审批默认策略",
+                                text = stringResource(R.string.subagent_settings_permission_section),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                         Text(
-                            text = "当主智能体委派时未显式指定权限，将采用下方默认档位；任何子智能体始终受主对话「工具与授权」总开关约束。",
+                            text = stringResource(R.string.subagent_settings_permission_section_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "默认工具能力档位",
+                                text = stringResource(R.string.subagent_settings_default_profile),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -364,10 +364,10 @@ fun SubagentSettingsContent(
                             }
                             Text(
                                 text = when (defaultProfile) {
-                                    SubagentPermissionProfile.NO_TOOLS -> "纯推理：禁止一切工具调用，适合数学、文稿和纯逻辑分析。"
-                                    SubagentPermissionProfile.READ_ONLY -> "只读探索：仅放行读文件、搜代码、查网页等只读查询工具。"
+                                    SubagentPermissionProfile.NO_TOOLS -> stringResource(R.string.subagent_settings_profile_no_tools_hint)
+                                    SubagentPermissionProfile.READ_ONLY -> stringResource(R.string.subagent_settings_profile_read_only_hint)
                                     SubagentPermissionProfile.WORKSPACE_WRITE -> stringResource(R.string.subagent_workspace_hint)
-                                    SubagentPermissionProfile.FULL -> "完全权限：继承主对话已启用的全部工具与扩展能力（含终端与自动化）。"
+                                    SubagentPermissionProfile.FULL -> stringResource(R.string.subagent_settings_profile_full_hint)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -378,7 +378,7 @@ fun SubagentSettingsContent(
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "后台工具审批策略",
+                                text = stringResource(R.string.subagent_settings_default_approval),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -423,8 +423,8 @@ fun SubagentSettingsContent(
                             }
                             Text(
                                 text = when (defaultApproval) {
-                                    SubagentApprovalMode.INHERIT -> "跟随主对话「工具与授权」规则；需要询问时挂入顶栏/编队待审批队列。"
-                                    SubagentApprovalMode.ASK_WRITES_ONLY -> "写入与敏感操作仍需审批；开启下方开关后，可在全局「询问」下免审只读检索。"
+                                    SubagentApprovalMode.INHERIT -> stringResource(R.string.subagent_settings_approval_inherit_hint)
+                                    SubagentApprovalMode.ASK_WRITES_ONLY -> stringResource(R.string.subagent_settings_approval_ask_writes_hint)
                                     SubagentApprovalMode.AUTO_ALLOW -> stringResource(R.string.subagent_auto_hint)
                                 },
                                 style = MaterialTheme.typography.labelSmall,

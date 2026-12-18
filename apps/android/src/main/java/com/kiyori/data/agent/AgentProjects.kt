@@ -454,6 +454,11 @@ class AgentProjectRepository(private val database: AppDatabase) {
                 }
                 dao.deleteProjectById(projectId)
                 deletedIds
+            }.also { committedDeletedIds ->
+                if (committedDeletedIds.isNotEmpty()) {
+                    com.kiyori.data.repository.ChatHistoryManager.onAfterCascadeDeleteSubagents
+                        ?.invoke(committedDeletedIds)
+                }
             }
         }
     }

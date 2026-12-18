@@ -1,6 +1,7 @@
 package com.kiyori.runtime.extensions.plugins.subagent
 
 import com.ai.assistance.operit.data.model.AITool
+import com.kiyori.platform.services.core.ChatTurnSubmissionReceipt
 
 /**
  * 权限层与子智能体运行时之间的窄桥。
@@ -24,4 +25,11 @@ object SubagentPermissionBridge {
      */
     @Volatile
     var approvalOverrideHandler: (suspend (tool: AITool) -> Boolean?)? = null
+
+    /**
+     * ACT-09：在 `MessageProcessingDelegate.submitUserMessage` 原子准入回执建立后、
+     * 发送协程真正启动前同步通知子智能体协调器，确保用户在子对话中直接发起的快速回合也能在首步前挂载预算护栏。
+     */
+    @Volatile
+    var onChatTurnAdmitted: ((chatId: String, receipt: ChatTurnSubmissionReceipt) -> Unit)? = null
 }
