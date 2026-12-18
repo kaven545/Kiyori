@@ -35,12 +35,21 @@ internal class BangumiApi(
     }
 
     suspend fun expandLink(text: String): String {
-        val short = Regex("https?://b23\\.tv/[A-Za-z0-9]+", RegexOption.IGNORE_CASE).find(text)?.value
+        val shortHosts = setOf("b23.tv", "bili2233.cn", "acg.tv")
+        val shortWithScheme =
+            Regex("https?://(?:b23\\.tv|bili2233\\.cn|acg\\.tv)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
+                .find(text)
+                ?.value
+        val short =
+            shortWithScheme ?: Regex(
+                "(?:^|[\\s【】\\[\\]()（）:：])((?:b23\\.tv|bili2233\\.cn|acg\\.tv)/[A-Za-z0-9_-]+)",
+                RegexOption.IGNORE_CASE,
+            ).find(text)?.groupValues?.get(1)?.let { "https://$it" }
         if (short == null) return text.trim()
         // 短链先展开，避免随机短码碰巧含 ep/ss 号；全程不发送产品账号 Cookie。
         var url = short.toHttpUrl()
         repeat(4) {
-            if (url.host != "b23.tv") return url.toString()
+            if (url.host !in shortHosts) return url.toString()
             val next = suspendCancellableCoroutine<HttpUrl> { continuation ->
                 val call = client.newCall(Request.Builder().url(url).header("User-Agent", BANGUMI_UA).build())
                 continuation.invokeOnCancellation { call.cancel() }
@@ -50,9 +59,11 @@ internal class BangumiApi(
                     }
                     override fun onResponse(call: Call, response: Response) {
                         val result = runCatching { response.use {
-                            if (it.code !in setOf(301, 302, 303, 307, 308)) throw BangumiException("短链未返回有效的番剧跳转")
+                            if (it.code !in setOf(301, 302, 303, 307, 308)) throw BangumiException("短链未返回有效的跳转地址")
                             val target = it.header("Location")?.let(url::resolve) ?: throw BangumiException("短链跳转地址无效")
-                            if (target.scheme !in setOf("https", "http") || target.host !in setOf("b23.tv", "www.bilibili.com", "m.bilibili.com", "bilibili.com") ||
+                            val isTrustedBiliHost =
+                                target.host in shortHosts || target.host == "bilibili.com" || target.host.endsWith(".bilibili.com")
+                            if (target.scheme !in setOf("https", "http") || !isTrustedBiliHost ||
                                 target.username.isNotEmpty() || target.password.isNotEmpty() || target.port !in setOf(80, 443)) throw BangumiException("短链跳转到不支持的网站")
                             target
                         } }

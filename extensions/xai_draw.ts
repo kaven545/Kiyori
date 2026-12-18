@@ -585,20 +585,55 @@ const xaiDraw = (function () {
         };
     }
 
-    async function callXaiImageApi(params: ImageParams): Promise<ImagePayloadResult & { effective_model: string; reference_count: number }> {
+    function parseLegacySize(rawSize: unknown): { aspect_ratio: string; resolution: string } | null {
+        if (rawSize === undefined || rawSize === null) return null;
+        const text = String(rawSize).trim().toLowerCase();
+        if (!text) return null;
+        const match = /^(\d{2,5})x(\d{2,5})$/.exec(text);
+        if (!match) {
+            throw new Error(`无效的旧版 size 参数 '${text}'，期望形如 1024x1024 或 1792x1024，建议改用 aspect_ratio 与 resolution。`);
+        }
+        const width = parseInt(match[1], 10);
+        const height = parseInt(match[2], 10);
+        if (width < 64 || height < 64) {
+            throw new Error(`无效的旧版 size 尺寸 '${text}'`);
+        }
+        const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+        const g = gcd(width, height);
+        const rawRatio = `${width / g}:${height / g}`;
+        const approxRatio = width / height;
+        let aspect_ratio = rawRatio;
+        if (Math.abs(approxRatio - 1) < 0.05) aspect_ratio = "1:1";
+        else if (Math.abs(approxRatio - 16 / 9) < 0.08) aspect_ratio = "16:9";
+        else if (Math.abs(approxRatio - 9 / 16) < 0.08) aspect_ratio = "9:16";
+        else if (Math.abs(approxRatio - 4 / 3) < 0.05) aspect_ratio = "4:3";
+        else if (Math.abs(approxRatio - 3 / 4) < 0.05) aspect_ratio = "3:4";
+        else if (Math.abs(approxRatio - 3 / 2) < 0.05) aspect_ratio = "3:2";
+        else if (Math.abs(approxRatio - 2 / 3) < 0.05) aspect_ratio = "2:3";
+        const maxSide = Math.max(width, height);
+        const resolution = maxSide >= 3072 ? "4k" : maxSide >= 1536 ? "2k" : "1k";
+        return { aspect_ratio, resolution };
+    }
+
+    async function callXaiImageApi(params: ImageParams & { size?: string }): Promise<ImagePayloadResult & { effective_model: string; reference_count: number }> {
         const apiKey = getApiKey();
         const modelFromParam = String(params.model || "").trim();
         const effectiveModel = modelFromParam || getDefaultImageModel();
+        const legacySize = parseLegacySize((params as any).size);
+        const explicitAspect = String(params.aspect_ratio || "").trim();
+        if (legacySize && explicitAspect && legacySize.aspect_ratio !== explicitAspect) {
+            throw new Error(`size (${(params as any).size} -> ${legacySize.aspect_ratio}) 与 aspect_ratio (${explicitAspect}) 冲突，请只提供其中一个。`);
+        }
         const references = await resolveImageReferences(params.image_urls, params.image_paths);
         const body: JsonMap = {
             model: effectiveModel,
             prompt: params.prompt
         };
-        for (const field of ["aspect_ratio", "quality"] as const) {
-            const value = String(params[field] || "").trim();
-            if (value) body[field] = value;
-        }
-        const resolution = normalizeImageResolution(params.resolution);
+        const effectiveAspect = explicitAspect || legacySize?.aspect_ratio || "";
+        if (effectiveAspect) body.aspect_ratio = effectiveAspect;
+        const qualityVal = String(params.quality || "").trim();
+        if (qualityVal) body.quality = qualityVal;
+        const resolution = normalizeImageResolution(params.resolution || legacySize?.resolution);
         if (resolution) body.resolution = resolution;
         if (references.length === 1) {
             body.image = buildImageReference(references[0]);

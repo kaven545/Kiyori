@@ -711,6 +711,19 @@ fun getJsToolsDefinition(): String {
                     return toolCall("control_brightness", params);
                 },
                 getBrightness: () => toolCall("control_brightness", { action: "get" }),
+                convertTimezone: (options = {}) => {
+                    const params = {};
+                    if (typeof options === "string") {
+                        params.target_timezone = options;
+                    } else if (options && typeof options === "object") {
+                        if (options.target_timezone !== undefined) params.target_timezone = String(options.target_timezone);
+                        else if (options.targetTimezone !== undefined) params.target_timezone = String(options.targetTimezone);
+                        if (options.time !== undefined && options.time !== null && String(options.time).trim() !== "") {
+                            params.time = String(options.time);
+                        }
+                    }
+                    return toolCall("convert_timezone", params);
+                },
                 getDeviceInfo: () => toolCall("device_info"),
                 toast: (message) => toolCall("toast", { message: String(message ?? "") }),
                 sendNotification: (message, title) => {

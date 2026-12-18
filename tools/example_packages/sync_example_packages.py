@@ -147,12 +147,10 @@ def _collect_child_prebuild_inputs(examples_dir: Path, child_dir: Path) -> list[
             if file_path.is_file() and file_path.suffix.lower() in {".ts", ".d.ts"}:
                 paths.append(file_path)
 
-    package_json = child_dir / "package.json"
-    if package_json.is_file():
-        paths.append(package_json)
-        build_script = child_dir / "build.js"
-        if build_script.is_file():
-            paths.append(build_script)
+    for build_name in ("build.js", "build.mjs", "package.json", "manifest.json", "manifest.hjson"):
+        candidate = child_dir / build_name
+        if candidate.is_file():
+            paths.append(candidate)
 
     return paths
 
@@ -211,7 +209,25 @@ def _prebuild_examples(
             _collect_child_prebuild_inputs(examples_dir, child_dir),
         )
         child_key = f"child:{child_dir.name}"
-        should_run_tsc = prebuild_state.get(child_key) != child_signature
+        missing_runtime_outputs = False
+        manifest = _find_manifest_file(child_dir)
+        if manifest is not None and manifest.suffix.lower() == ".json":
+            try:
+                manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+                main_rel = manifest_data.get("main") if isinstance(manifest_data, dict) else None
+                if isinstance(main_rel, str) and main_rel.strip():
+                    if not (child_dir / main_rel).is_file():
+                        missing_runtime_outputs = True
+                subpkgs = manifest_data.get("subpackages", []) if isinstance(manifest_data, dict) else []
+                if isinstance(subpkgs, list):
+                    for sp in subpkgs:
+                        entry = sp.get("entry") if isinstance(sp, dict) else None
+                        if isinstance(entry, str) and entry.strip() and not (child_dir / entry).is_file():
+                            missing_runtime_outputs = True
+            except Exception:
+                missing_runtime_outputs = True
+
+        should_run_tsc = missing_runtime_outputs or prebuild_state.get(child_key) != child_signature
 
         if should_run_tsc:
             _run_checked_command(
@@ -224,14 +240,28 @@ def _prebuild_examples(
         else:
             print(f"SKIP-PREBUILD: {child_dir}")
 
-        manifest = child_dir / "manifest.json"
-        if manifest.is_file():
+        build_mjs = child_dir / "build.mjs"
+        build_key = f"child-build:{child_dir.name}"
+        should_run_build = should_run_tsc or missing_runtime_outputs or prebuild_state.get(build_key) != child_signature
+        if build_mjs.is_file():
+            # Trusted repo-local ToolPkg bundler (e.g. bilibili_toolkit uses tsconfig noEmit + build.mjs).
+            if should_run_build:
+                _run_checked_command(
+                    ["node", str(build_mjs)],
+                    cwd=child_dir,
+                    dry_run=dry_run,
+                )
+                if not dry_run:
+                    prebuild_state[build_key] = child_signature
+            else:
+                print(f"SKIP-BUILD(MJS): {child_dir}")
+            continue
+
+        if manifest is not None:
             print(f"SKIP-BUILD(MANIFEST): {child_dir}")
             continue
 
         package_json = child_dir / "package.json"
-        build_key = f"child-build:{child_dir.name}"
-        should_run_build = should_run_tsc or prebuild_state.get(build_key) != child_signature
         if package_json.is_file() and should_run_build:
             _run_checked_command(
                 [_npm_executable(), "run", "build"],

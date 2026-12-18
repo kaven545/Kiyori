@@ -267,10 +267,37 @@ const superAdmin = (function () {
                 throw new Error("命令不能为空");
             }
             const command = params.command;
-            const background = params.background;
-            const timeoutMs = params.timeoutMs;
-            if (background !== undefined && typeof background !== "boolean") {
+            let background;
+            if (params.background === undefined) {
+                background = undefined;
+            }
+            else if (typeof params.background === "boolean") {
+                background = params.background;
+            }
+            else if (typeof params.background === "string") {
+                const lowered = params.background.trim().toLowerCase();
+                if (lowered === "true")
+                    background = true;
+                else if (lowered === "false")
+                    background = false;
+                else
+                    throw new Error("background必须是布尔值");
+            }
+            else {
                 throw new Error("background必须是布尔值");
+            }
+            let timeoutMs;
+            if (params.timeoutMs === undefined || params.timeoutMs === null || params.timeoutMs === "") {
+                timeoutMs = undefined;
+            }
+            else if (typeof params.timeoutMs === "number") {
+                timeoutMs = params.timeoutMs;
+            }
+            else if (typeof params.timeoutMs === "string" && /^\d+$/.test(params.timeoutMs.trim())) {
+                timeoutMs = Number(params.timeoutMs.trim());
+            }
+            else {
+                throw new Error("timeoutMs必须是有效正整数");
             }
             console.log(`执行终端命令 (${describeSensitiveTextForLog(command)})`);
             const isBackground = background === true;

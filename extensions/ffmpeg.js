@@ -73,10 +73,26 @@ const FFmpegTools = (function () {
         };
     }
     async function ffmpeg_convert(params) {
+        if (params.bitrate && params.video_bitrate && params.bitrate !== params.video_bitrate) {
+            throw new Error("Conflicting legacy bitrate and video_bitrate parameters provided.");
+        }
+        if (params.video_codec) {
+            const vc = params.video_codec.trim().toLowerCase();
+            if (!['h264', 'libx264', 'avc'].includes(vc)) {
+                throw new Error(`Unsupported video_codec '${params.video_codec}' for qualified ffmpeg_convert (h264_aac_mp4). Use ffmpeg_execute for custom codecs.`);
+            }
+        }
+        if (params.audio_codec) {
+            const ac = params.audio_codec.trim().toLowerCase();
+            if (!['aac', 'libfdk_aac'].includes(ac)) {
+                throw new Error(`Unsupported audio_codec '${params.audio_codec}' for qualified ffmpeg_convert (h264_aac_mp4). Use ffmpeg_execute for custom codecs.`);
+            }
+        }
+        const effectiveBitrate = params.video_bitrate ?? params.bitrate;
         const result = await Tools.FFmpeg.convert(params.input_path, params.output_path, {
             profile: params.profile,
             resolution: params.resolution,
-            video_bitrate: params.video_bitrate,
+            video_bitrate: effectiveBitrate,
         });
         return {
             success: result.returnCode === 0,

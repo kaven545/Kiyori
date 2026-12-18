@@ -410,6 +410,14 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             }
     )
 
+    // IANA 时区与夏令时精确换算（java.time.ZoneId / ZoneRules）
+    handler.registerSuspendTool(
+            name = "convert_timezone",
+            executor = { tool ->
+                currentSystemOperationTools().convertTimezone(tool)
+            }
+    )
+
     // 安装应用
     handler.registerSuspendTool(
             name = "install_app",

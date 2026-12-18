@@ -44,6 +44,7 @@ internal object BilibiliToolPkgContract {
     const val COOKIE_VARIABLE = "BILIBILI_COOKIE"
     const val ACCOUNT_SOURCE_VARIABLE = "BILIBILI_ACCOUNT_SOURCE"
     const val API_HOST = "api.bilibili.com"
+    val SHORT_LINK_HOSTS = setOf("b23.tv", "bili2233.cn", "acg.tv")
 
     private const val MAX_URL_CHARS = 8_192
     private val READ_ONLY_API_PATHS =
@@ -139,12 +140,18 @@ internal object BilibiliToolPkgContract {
                     message =
                         "Bilibili request mode must be api, api_anonymous, public, or resolve.",
                 )
-        val url =
+        val rawUrl =
             urlValue.toHttpUrlOrNull()
                 ?: throw BilibiliToolPkgException(
                     code = BilibiliToolPkgErrorCode.INVALID_ARGUMENT,
                     message = "Bilibili request URL is invalid.",
                 )
+        val url =
+            if (mode == BilibiliToolPkgRequestMode.RESOLVE) {
+                upgradeShortLinkSchemeIfNeeded(rawUrl)
+            } else {
+                rawUrl
+            }
         validateCommonUrl(url)
         when (mode) {
             BilibiliToolPkgRequestMode.API,
@@ -156,14 +163,20 @@ internal object BilibiliToolPkgContract {
     }
 
     fun requireRedirectTarget(mode: BilibiliToolPkgRequestMode, url: HttpUrl): HttpUrl {
-        validateCommonUrl(url)
+        val normalized =
+            if (mode == BilibiliToolPkgRequestMode.RESOLVE) {
+                upgradeResolveRedirectSchemeIfNeeded(url)
+            } else {
+                url
+            }
+        validateCommonUrl(normalized)
         when (mode) {
             BilibiliToolPkgRequestMode.API,
-            BilibiliToolPkgRequestMode.API_ANONYMOUS -> requireApiUrl(url)
-            BilibiliToolPkgRequestMode.PUBLIC -> requirePublicResourceUrl(url)
-            BilibiliToolPkgRequestMode.RESOLVE -> requireResolveDestination(url)
+            BilibiliToolPkgRequestMode.API_ANONYMOUS -> requireApiUrl(normalized)
+            BilibiliToolPkgRequestMode.PUBLIC -> requirePublicResourceUrl(normalized)
+            BilibiliToolPkgRequestMode.RESOLVE -> requireResolveDestination(normalized)
         }
-        return url
+        return normalized
     }
 
     fun shouldAttachCookie(mode: BilibiliToolPkgRequestMode, url: HttpUrl): Boolean =
@@ -222,17 +235,37 @@ internal object BilibiliToolPkgContract {
         }
     }
 
+    private fun upgradeShortLinkSchemeIfNeeded(url: HttpUrl): HttpUrl {
+        if (url.scheme == "http" && url.port == 80 && url.host in SHORT_LINK_HOSTS &&
+            url.username.isEmpty() && url.password.isEmpty()
+        ) {
+            return url.newBuilder().scheme("https").port(443).build()
+        }
+        return url
+    }
+
+    private fun upgradeResolveRedirectSchemeIfNeeded(url: HttpUrl): HttpUrl {
+        val isTrustedBiliHost =
+            url.host in SHORT_LINK_HOSTS || url.host == "bilibili.com" || url.host.endsWith(".bilibili.com")
+        if (url.scheme == "http" && url.port == 80 && isTrustedBiliHost &&
+            url.username.isEmpty() && url.password.isEmpty()
+        ) {
+            return url.newBuilder().scheme("https").port(443).build()
+        }
+        return url
+    }
+
     private fun requireShortLinkUrl(url: HttpUrl) {
-        if (url.host != "b23.tv" || url.encodedPath == "/") {
+        if (url.host !in SHORT_LINK_HOSTS || url.encodedPath == "/") {
             throw BilibiliToolPkgException(
                 code = BilibiliToolPkgErrorCode.INVALID_ARGUMENT,
-                message = "Resolve mode accepts only a non-empty b23.tv short link.",
+                message = "Resolve mode accepts only a non-empty b23.tv, bili2233.cn, or acg.tv short link.",
             )
         }
     }
 
     private fun requireResolveDestination(url: HttpUrl) {
-        if (url.host == "b23.tv") {
+        if (url.host in SHORT_LINK_HOSTS) {
             requireShortLinkUrl(url)
             return
         }
@@ -403,9 +436,9 @@ internal class BilibiliToolPkgGateway(
                             httpStatus = it.code,
                         )
                     }
-                    val next = resolveLocation(currentUrl, it)
-                    BilibiliToolPkgContract.requireRedirectTarget(request.mode, next)
-                    if (next.host != "b23.tv") {
+                    val rawNext = resolveLocation(currentUrl, it)
+                    val next = BilibiliToolPkgContract.requireRedirectTarget(request.mode, rawNext)
+                    if (next.host !in BilibiliToolPkgContract.SHORT_LINK_HOSTS) {
                         return successEnvelope(
                             requestId = requestId,
                             status = it.code,

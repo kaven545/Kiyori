@@ -357,18 +357,36 @@ const superAdmin = (function () {
      * @param background - 是否后台运行（true 为提交后立即返回，适合启动服务器等长时间运行任务，AI 不会收到该命令的输出结果）
      * @param timeoutMs - 前台可选超时时间（毫秒，最低 3000ms）；前台未传时默认 15000ms，后台模式只校验显式值后忽略。
      */
-    async function terminal(params: { command: string, background?: boolean, timeoutMs?: number }): Promise<TerminalToolResult> {
+    async function terminal(params: { command: string, background?: boolean | string, timeoutMs?: number | string }): Promise<TerminalToolResult> {
         try {
             if (typeof params.command !== "string" || params.command.trim() === "") {
                 throw new Error("命令不能为空");
             }
 
             const command = params.command;
-            const background = params.background;
-            const timeoutMs = params.timeoutMs;
-
-            if (background !== undefined && typeof background !== "boolean") {
+            let background: boolean | undefined;
+            if (params.background === undefined) {
+                background = undefined;
+            } else if (typeof params.background === "boolean") {
+                background = params.background;
+            } else if (typeof params.background === "string") {
+                const lowered = params.background.trim().toLowerCase();
+                if (lowered === "true") background = true;
+                else if (lowered === "false") background = false;
+                else throw new Error("background必须是布尔值");
+            } else {
                 throw new Error("background必须是布尔值");
+            }
+
+            let timeoutMs: number | undefined;
+            if (params.timeoutMs === undefined || params.timeoutMs === null || params.timeoutMs === "") {
+                timeoutMs = undefined;
+            } else if (typeof params.timeoutMs === "number") {
+                timeoutMs = params.timeoutMs;
+            } else if (typeof params.timeoutMs === "string" && /^\d+$/.test(params.timeoutMs.trim())) {
+                timeoutMs = Number(params.timeoutMs.trim());
+            } else {
+                throw new Error("timeoutMs必须是有效正整数");
             }
 
             console.log(`执行终端命令 (${describeSensitiveTextForLog(command)})`);

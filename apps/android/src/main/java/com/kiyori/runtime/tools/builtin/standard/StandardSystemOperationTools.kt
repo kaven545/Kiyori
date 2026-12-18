@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 提供系统级操作的工具类 包括系统设置修改、应用安装和卸载等 这些操作需要用户明确授权 */
@@ -74,40 +75,36 @@ open class StandardSystemOperationTools(private val context: Context) {
         private const val AI_REPLY_CHANNEL_ID = "AI_REPLY_CHANNEL"
         private const val AI_REPLY_CHANNEL_NAME = "Chat Completion Reminder"
 
-        // 进程级共享手电筒硬件状态缓存，由 CameraManager.TorchCallback 实时刷新，
-        // 避免在无特权状态下误用已失效的厂商 Settings.System 键值。
+        // 进程级共享手电筒硬件观测状态：仅由 CameraManager.TorchCallback 写入，控制写入不伪造观测值。
         private val torchCallbackRegistered = AtomicBoolean(false)
-        private val torchStatesByCameraId = ConcurrentHashMap<String, Boolean>()
-        private val torchStrengthByCameraId = ConcurrentHashMap<String, Int>()
+        internal val torchObservationStore = TorchObservationStore()
     }
 
-    private fun ensureTorchCallbackRegistered(cameraManager: CameraManager) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        if (!torchCallbackRegistered.compareAndSet(false, true)) return
-        try {
+    private fun ensureTorchCallbackRegistered(cameraManager: CameraManager): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        if (!torchCallbackRegistered.compareAndSet(false, true)) return true
+        return try {
             cameraManager.registerTorchCallback(
                 object : CameraManager.TorchCallback() {
                     override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-                        torchStatesByCameraId[cameraId] = enabled
-                        if (!enabled) {
-                            torchStrengthByCameraId.remove(cameraId)
-                        }
+                        torchObservationStore.onTorchModeChanged(cameraId, enabled)
                     }
 
                     override fun onTorchModeUnavailable(cameraId: String) {
-                        torchStatesByCameraId.remove(cameraId)
-                        torchStrengthByCameraId.remove(cameraId)
+                        torchObservationStore.onTorchModeUnavailable(cameraId)
                     }
 
                     override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
-                        torchStrengthByCameraId[cameraId] = newStrengthLevel
+                        torchObservationStore.onTorchStrengthLevelChanged(cameraId, newStrengthLevel)
                     }
                 },
                 Handler(Looper.getMainLooper())
             )
+            true
         } catch (e: Exception) {
             torchCallbackRegistered.set(false)
             AppLogger.w(TAG, "Failed to register TorchCallback: ${e.message}")
+            false
         }
     }
 
@@ -130,7 +127,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         return fallback
     }
 
-    /** 使用标准 Android CameraManager 控制设备手电筒（API 23+ 无需特殊权限，API 33+ 支持亮度档位）。 */
+    /** 使用标准 Android CameraManager 控制或查询设备手电筒（基于真实 TorchCallback 观测，不伪造硬件状态）。 */
     open suspend fun controlFlashlight(tool: AITool): ToolResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return ToolResult(
@@ -150,6 +147,41 @@ open class StandardSystemOperationTools(private val context: Context) {
         val rawStrength = tool.parameters.find { it.name == "strength" }?.value?.trim()
         val rawStrengthPercent = tool.parameters.find { it.name == "strength_percent" }?.value?.trim()
 
+        val normalizedAction =
+            when (rawAction) {
+                "on", "true", "1", "enable", "open" -> "on"
+                "off", "false", "0", "disable", "close" -> "off"
+                "toggle" -> "toggle"
+                "status", "get", "state", "" -> "status"
+                else -> {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Invalid flashlight state/action '$rawAction'. Expected 'on', 'off', 'toggle', or 'status'."
+                    )
+                }
+            }
+
+        if (!rawStrength.isNullOrEmpty() && !rawStrengthPercent.isNullOrEmpty()) {
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Specify either 'strength' or 'strength_percent', not both."
+            )
+        }
+        if ((normalizedAction == "off" || normalizedAction == "status") &&
+            (!rawStrength.isNullOrEmpty() || !rawStrengthPercent.isNullOrEmpty())
+        ) {
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Flashlight strength parameters are only valid when turning the flashlight on."
+            )
+        }
+
         val cameraManager =
             context.applicationContext.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
                 ?: return ToolResult(
@@ -159,7 +191,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = "CameraManager service is unavailable on this device"
                 )
 
-        ensureTorchCallbackRegistered(cameraManager)
+        val callbackRegistered = ensureTorchCallbackRegistered(cameraManager)
 
         return try {
             val (cameraId, characteristics) =
@@ -181,45 +213,57 @@ open class StandardSystemOperationTools(private val context: Context) {
             val supportsStrength =
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && maxStrength > 1
 
-            val normalizedAction =
-                when (rawAction) {
-                    "on", "true", "1", "enable", "open" -> "on"
-                    "off", "false", "0", "disable", "close" -> "off"
-                    "toggle" -> "toggle"
-                    "status", "get", "state", "" -> "status"
-                    else -> {
-                        return ToolResult(
-                            toolName = tool.name,
-                            success = false,
-                            result = StringResultData(""),
-                            error = "Invalid flashlight state/action '$rawAction'. Expected 'on', 'off', 'toggle', or 'status'."
-                        )
-                    }
+            fun resolveStrengthOrError(): Pair<Int?, String?> {
+                val hasStrengthParam = !rawStrength.isNullOrEmpty() || !rawStrengthPercent.isNullOrEmpty()
+                if (!hasStrengthParam) return null to null
+                if (!supportsStrength) {
+                    return null to "This device does not support variable flashlight strength levels (max_strength=$maxStrength)."
                 }
+                if (!rawStrength.isNullOrEmpty()) {
+                    val parsed = rawStrength.toIntOrNull()
+                    if (parsed == null || parsed < 1 || parsed > maxStrength) {
+                        return null to "Invalid strength '$rawStrength': must be an integer between 1 and $maxStrength."
+                    }
+                    return parsed to null
+                }
+                val pct = rawStrengthPercent!!.toDoubleOrNull()
+                if (pct == null || !pct.isFinite() || pct < 1.0 || pct > 100.0) {
+                    return null to "Invalid strength_percent '$rawStrengthPercent': must be a number between 1 and 100."
+                }
+                val mapped =
+                    when {
+                        pct <= 1.0 -> 1
+                        pct >= 100.0 -> maxStrength
+                        else -> (1.0 + ((pct - 1.0) / 99.0) * (maxStrength - 1)).roundToInt().coerceIn(1, maxStrength)
+                    }
+                return mapped to null
+            }
 
             if (normalizedAction == "status") {
-                val knownEnabled = torchStatesByCameraId[cameraId]
-                val currentStrength =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && knownEnabled == true) {
-                        runCatching { cameraManager.getTorchStrengthLevel(cameraId) }
-                            .getOrNull()
-                            ?: torchStrengthByCameraId[cameraId]
+                val obs =
+                    if (callbackRegistered) {
+                        torchObservationStore.awaitInitialObservation(cameraId)
                     } else {
-                        torchStrengthByCameraId[cameraId]
+                        torchObservationStore.current(cameraId)
+                    }
+                val currentStrength =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && obs.enabled == true) {
+                        runCatching { cameraManager.getTorchStrengthLevel(cameraId) }.getOrNull() ?: obs.strength
+                    } else {
+                        null
                     }
                 val payload =
                     JSONObject()
                         .put("camera_id", cameraId)
-                        .put("available", true)
-                        .put("enabled", knownEnabled ?: JSONObject.NULL)
-                        .put("state", when (knownEnabled) {
-                            true -> "on"
-                            false -> "off"
-                            null -> "unknown"
-                        })
+                        .put("available", obs.availability != TorchAvailability.UNAVAILABLE)
+                        .put("enabled", obs.enabled ?: JSONObject.NULL)
+                        .put("state", obs.stateWire)
+                        .put("outcome", if (obs.availability == TorchAvailability.UNAVAILABLE) "blocked" else "completed")
+                        .put("confirmed", obs.enabled != null)
                         .put("supports_strength", supportsStrength)
                         .put("max_strength", maxStrength)
                         .put("strength", currentStrength ?: JSONObject.NULL)
+                        .put("observed_at_ms", obs.observedAtEpochMs ?: JSONObject.NULL)
                 return ToolResult(
                     toolName = tool.name,
                     success = true,
@@ -227,75 +271,136 @@ open class StandardSystemOperationTools(private val context: Context) {
                 )
             }
 
-            val targetEnabled =
-                when (normalizedAction) {
-                    "on" -> true
-                    "off" -> false
-                    "toggle" -> !(torchStatesByCameraId[cameraId] ?: false)
-                    else -> false
-                }
-
-            var appliedStrength: Int? = null
-            if (targetEnabled) {
-                val requestedStrength: Int? =
-                    when {
-                        !rawStrength.isNullOrEmpty() -> {
-                            val parsed = rawStrength.toIntOrNull()
-                                ?: return ToolResult(
-                                    toolName = tool.name,
-                                    success = false,
-                                    result = StringResultData(""),
-                                    error = "Invalid strength '$rawStrength': must be an integer between 1 and $maxStrength"
-                                )
-                            parsed.coerceIn(1, maxStrength)
-                        }
-                        !rawStrengthPercent.isNullOrEmpty() -> {
-                            val pct = rawStrengthPercent.toDoubleOrNull()
-                                ?: return ToolResult(
-                                    toolName = tool.name,
-                                    success = false,
-                                    result = StringResultData(""),
-                                    error = "Invalid strength_percent '$rawStrengthPercent': must be a number between 1 and 100"
-                                )
-                            val clampedPct = pct.coerceIn(1.0, 100.0)
-                            ((clampedPct / 100.0) * maxStrength).roundToInt().coerceIn(1, maxStrength)
-                        }
-                        else -> null
-                    }
-
-                if (supportsStrength && requestedStrength != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    cameraManager.turnOnTorchWithStrengthLevel(cameraId, requestedStrength)
-                    appliedStrength = requestedStrength
-                    torchStrengthByCameraId[cameraId] = requestedStrength
-                } else {
-                    cameraManager.setTorchMode(cameraId, true)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        appliedStrength = runCatching { cameraManager.getTorchStrengthLevel(cameraId) }.getOrNull()
-                    }
-                }
-            } else {
-                cameraManager.setTorchMode(cameraId, false)
-                torchStrengthByCameraId.remove(cameraId)
+            val (requestedStrength, strengthError) = resolveStrengthOrError()
+            if (strengthError != null) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = strengthError
+                )
             }
-            torchStatesByCameraId[cameraId] = targetEnabled
 
-            val payload =
-                JSONObject()
-                    .put("camera_id", cameraId)
-                    .put("enabled", targetEnabled)
-                    .put("state", if (targetEnabled) "on" else "off")
-                    .put("supports_strength", supportsStrength)
-                    .put("max_strength", maxStrength)
-                    .put("strength", appliedStrength ?: JSONObject.NULL)
-                    .put(
-                        "message",
-                        if (targetEnabled) "Flashlight turned on" else "Flashlight turned off"
+            torchObservationStore.mutexFor(cameraId).withLock {
+                val initialObs =
+                    if (callbackRegistered) {
+                        torchObservationStore.awaitInitialObservation(cameraId)
+                    } else {
+                        torchObservationStore.current(cameraId)
+                    }
+                if (initialObs.availability == TorchAvailability.UNAVAILABLE) {
+                    return@withLock ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Flashlight is currently unavailable (TORCH_UNAVAILABLE, e.g. camera is in use)."
                     )
-            ToolResult(
-                toolName = tool.name,
-                success = true,
-                result = StringResultData(payload.toString())
-            )
+                }
+                val targetEnabled =
+                    when (normalizedAction) {
+                        "on" -> true
+                        "off" -> false
+                        "toggle" -> {
+                            val known = initialObs.enabled
+                                ?: return@withLock ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Cannot toggle flashlight because current hardware state is unknown (TORCH_STATE_UNKNOWN). Specify state='on' or state='off' explicitly."
+                                )
+                            !known
+                        }
+                        else -> false
+                    }
+
+                // 若当前已知观测状态已满足目标且无需调档，则直接返回已满足，避免冗余写入。
+                val alreadyMatches =
+                    initialObs.availability == TorchAvailability.AVAILABLE &&
+                        initialObs.enabled == targetEnabled &&
+                        (!targetEnabled || requestedStrength == null || initialObs.strength == requestedStrength)
+                if (alreadyMatches) {
+                    val existingStrength =
+                        if (targetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            runCatching { cameraManager.getTorchStrengthLevel(cameraId) }.getOrNull() ?: initialObs.strength
+                        } else {
+                            null
+                        }
+                    val payload =
+                        JSONObject()
+                            .put("camera_id", cameraId)
+                            .put("available", true)
+                            .put("requested_state", if (targetEnabled) "on" else "off")
+                            .put("enabled", targetEnabled)
+                            .put("state", if (targetEnabled) "on" else "off")
+                            .put("outcome", "completed")
+                            .put("confirmed", true)
+                            .put("already_in_target_state", true)
+                            .put("supports_strength", supportsStrength)
+                            .put("max_strength", maxStrength)
+                            .put("strength", existingStrength ?: JSONObject.NULL)
+                            .put("observed_at_ms", initialObs.observedAtEpochMs ?: JSONObject.NULL)
+                            .put("message", if (targetEnabled) "Flashlight is already on" else "Flashlight is already off")
+                    return@withLock ToolResult(
+                        toolName = tool.name,
+                        success = true,
+                        result = StringResultData(payload.toString())
+                    )
+                }
+
+                val preRevision = initialObs.revision
+                if (targetEnabled) {
+                    if (supportsStrength && requestedStrength != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        cameraManager.turnOnTorchWithStrengthLevel(cameraId, requestedStrength)
+                    } else {
+                        cameraManager.setTorchMode(cameraId, true)
+                    }
+                } else {
+                    cameraManager.setTorchMode(cameraId, false)
+                }
+
+                val (observedAfter, confirmed) =
+                    if (callbackRegistered) {
+                        torchObservationStore.awaitTargetConfirmation(cameraId, preRevision, targetEnabled)
+                    } else {
+                        torchObservationStore.current(cameraId) to false
+                    }
+
+                val observedStrength =
+                    if (confirmed && targetEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        runCatching { cameraManager.getTorchStrengthLevel(cameraId) }.getOrNull() ?: observedAfter.strength
+                    } else {
+                        null
+                    }
+
+                val requestedWire = if (targetEnabled) "on" else "off"
+                val payload =
+                    JSONObject()
+                        .put("camera_id", cameraId)
+                        .put("available", observedAfter.availability != TorchAvailability.UNAVAILABLE)
+                        .put("requested_state", requestedWire)
+                        .put("enabled", observedAfter.enabled ?: JSONObject.NULL)
+                        .put("state", observedAfter.stateWire)
+                        .put("outcome", if (confirmed) "completed" else "unknown")
+                        .put("confirmed", confirmed)
+                        .put("supports_strength", supportsStrength)
+                        .put("max_strength", maxStrength)
+                        .put("strength", observedStrength ?: JSONObject.NULL)
+                        .put("observed_at_ms", observedAfter.observedAtEpochMs ?: JSONObject.NULL)
+                        .put(
+                            "message",
+                            when {
+                                confirmed && targetEnabled -> "Flashlight turned on"
+                                confirmed && !targetEnabled -> "Flashlight turned off"
+                                targetEnabled -> "Turn-on requested; flashlight state unconfirmed"
+                                else -> "Turn-off requested; flashlight state unconfirmed"
+                            }
+                        )
+                ToolResult(
+                    toolName = tool.name,
+                    success = true,
+                    result = StringResultData(payload.toString())
+                )
+            }
         } catch (e: CameraAccessException) {
             val reason =
                 when (e.reason) {
@@ -376,48 +481,58 @@ open class StandardSystemOperationTools(private val context: Context) {
         val flags = if (showUi) AudioManager.FLAG_SHOW_UI else 0
 
         return try {
-            val maxVol = audioManager.getStreamMaxVolume(streamType).coerceAtLeast(1)
+            val maxVol = audioManager.getStreamMaxVolume(streamType).coerceAtLeast(0)
             val minVol =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    audioManager.getStreamMinVolume(streamType).coerceAtLeast(0)
+                    audioManager.getStreamMinVolume(streamType).coerceIn(0, maxVol)
                 } else {
                     0
                 }
+            val isFixedVolume = audioManager.isVolumeFixed
+            if (action !in setOf("get", "status", "") && isFixedVolume) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "Device uses a fixed-volume audio output (FIXED_VOLUME); volume cannot be adjusted programmatically."
+                )
+            }
 
+            var requestedLevel: Int? = null
             when (action) {
                 "get", "status", "" -> Unit
                 "up", "raise", "increase" -> {
-                    val count =
+                    val rawCount =
                         (tool.parameters.find { it.name == "count" }?.value
                             ?: tool.parameters.find { it.name == "steps" }?.value
-                            ?: "1")
-                            .trim()
-                            .toIntOrNull()
-                            ?.coerceIn(1, 20)
-                            ?: return ToolResult(
-                                toolName = tool.name,
-                                success = false,
-                                result = StringResultData(""),
-                                error = "Invalid count parameter: must be an integer between 1 and 20"
-                            )
+                            ?: "1").trim()
+                    val count = rawCount.toIntOrNull()
+                    if (count == null || count !in 1..20) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "Invalid count '$rawCount': must be an integer between 1 and 20"
+                        )
+                    }
                     repeat(count) {
                         audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_RAISE, flags)
                     }
                 }
                 "down", "lower", "decrease" -> {
-                    val count =
+                    val rawCount =
                         (tool.parameters.find { it.name == "count" }?.value
                             ?: tool.parameters.find { it.name == "steps" }?.value
-                            ?: "1")
-                            .trim()
-                            .toIntOrNull()
-                            ?.coerceIn(1, 20)
-                            ?: return ToolResult(
-                                toolName = tool.name,
-                                success = false,
-                                result = StringResultData(""),
-                                error = "Invalid count parameter: must be an integer between 1 and 20"
-                            )
+                            ?: "1").trim()
+                    val count = rawCount.toIntOrNull()
+                    if (count == null || count !in 1..20) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "Invalid count '$rawCount': must be an integer between 1 and 20"
+                        )
+                    }
                     repeat(count) {
                         audioManager.adjustStreamVolume(streamType, AudioManager.ADJUST_LOWER, flags)
                     }
@@ -442,29 +557,40 @@ open class StandardSystemOperationTools(private val context: Context) {
                 "set" -> {
                     val rawPercent = tool.parameters.find { it.name == "percent" }?.value?.trim()
                     val rawLevel = tool.parameters.find { it.name == "level" }?.value?.trim()
+                    if (!rawPercent.isNullOrEmpty() && !rawLevel.isNullOrEmpty()) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "Specify either 'percent' or 'level', not both."
+                        )
+                    }
                     val targetLevel =
                         when {
                             !rawPercent.isNullOrEmpty() -> {
                                 val pct = rawPercent.toDoubleOrNull()
-                                    ?: return ToolResult(
+                                if (pct == null || !pct.isFinite() || pct < 0.0 || pct > 100.0) {
+                                    return ToolResult(
                                         toolName = tool.name,
                                         success = false,
                                         result = StringResultData(""),
                                         error = "Invalid percent '$rawPercent': must be a number between 0 and 100"
                                     )
-                                val clamped = pct.coerceIn(0.0, 100.0)
-                                (minVol + ((maxVol - minVol) * (clamped / 100.0))).roundToInt()
+                                }
+                                (minVol + ((maxVol - minVol) * (pct / 100.0))).roundToInt()
                                     .coerceIn(minVol, maxVol)
                             }
                             !rawLevel.isNullOrEmpty() -> {
                                 val parsed = rawLevel.toIntOrNull()
-                                    ?: return ToolResult(
+                                if (parsed == null || parsed !in minVol..maxVol) {
+                                    return ToolResult(
                                         toolName = tool.name,
                                         success = false,
                                         result = StringResultData(""),
                                         error = "Invalid level '$rawLevel': must be an integer between $minVol and $maxVol"
                                     )
-                                parsed.coerceIn(minVol, maxVol)
+                                }
+                                parsed
                             }
                             else -> {
                                 return ToolResult(
@@ -475,6 +601,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                                 )
                             }
                         }
+                    requestedLevel = targetLevel
                     audioManager.setStreamVolume(streamType, targetLevel, flags)
                 }
                 else -> {
@@ -517,7 +644,12 @@ open class StandardSystemOperationTools(private val context: Context) {
                     .put("max_level", maxVol)
                     .put("percent", percent)
                     .put("muted", isMuted)
+                    .put("is_fixed_volume", isFixedVolume)
                     .put("ringer_mode", ringerMode)
+                    .put("outcome", "completed")
+                    .apply {
+                        if (requestedLevel != null) put("requested_level", requestedLevel)
+                    }
             ToolResult(
                 toolName = tool.name,
                 success = true,
@@ -542,7 +674,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         }
     }
 
-    /** 读取或调节屏幕亮度（写入需 WRITE_SETTINGS 权限，缺权限时明确返回错误而非静默假成功）。 */
+    /** 读取或调节屏幕亮度（严格校验每次 Settings.System.putInt 返回值与回读状态，避免部分写入假成功）。 */
     open suspend fun controlBrightness(tool: AITool): ToolResult {
         val action =
             (tool.parameters.find { it.name == "action" }?.value ?: "get")
@@ -552,26 +684,26 @@ open class StandardSystemOperationTools(private val context: Context) {
 
         return try {
             fun readSnapshot(): JSONObject {
-                val currentLevel =
+                val rawLevel =
                     Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS, -1)
                 val modeInt =
                     Settings.System.getInt(
                         resolver,
                         Settings.System.SCREEN_BRIGHTNESS_MODE,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                        -1
                     )
                 val mode =
-                    if (modeInt == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) "auto" else "manual"
-                val percent =
-                    if (currentLevel >= 0) {
-                        ((currentLevel.coerceIn(0, 255) / 255.0) * 100.0).roundToInt()
-                    } else {
-                        -1
+                    when (modeInt) {
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC -> "auto"
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL -> "manual"
+                        else -> "unknown"
                     }
+                val validLevel = rawLevel.takeIf { it in 0..255 }
+                val percent = validLevel?.let { ((it / 255.0) * 100.0).roundToInt().coerceIn(0, 100) }
                 return JSONObject()
-                    .put("level", currentLevel)
+                    .put("level", validLevel ?: JSONObject.NULL)
                     .put("max_level", 255)
-                    .put("percent", percent)
+                    .put("percent", percent ?: JSONObject.NULL)
                     .put("mode", mode)
             }
 
@@ -579,8 +711,67 @@ open class StandardSystemOperationTools(private val context: Context) {
                 return ToolResult(
                     toolName = tool.name,
                     success = true,
-                    result = StringResultData(readSnapshot().toString())
+                    result = StringResultData(readSnapshot().put("outcome", "completed").toString())
                 )
+            }
+
+            if (action !in setOf("auto", "manual", "set")) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "Invalid brightness action '$action'. Expected: get, set, auto, or manual."
+                )
+            }
+
+            // Validate target parameters BEFORE checking permission or mutating any setting.
+            var targetLevel: Int? = null
+            if (action == "set") {
+                val rawPercent = tool.parameters.find { it.name == "percent" }?.value?.trim()
+                val rawLevel = tool.parameters.find { it.name == "level" }?.value?.trim()
+                if (!rawPercent.isNullOrEmpty() && !rawLevel.isNullOrEmpty()) {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Specify either 'percent' or 'level', not both."
+                    )
+                }
+                targetLevel =
+                    when {
+                        !rawPercent.isNullOrEmpty() -> {
+                            val pct = rawPercent.toDoubleOrNull()
+                            if (pct == null || !pct.isFinite() || pct < 0.0 || pct > 100.0) {
+                                return ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Invalid percent '$rawPercent': must be a number between 0 and 100"
+                                )
+                            }
+                            ((pct / 100.0) * 255.0).roundToInt().coerceIn(0, 255)
+                        }
+                        !rawLevel.isNullOrEmpty() -> {
+                            val parsed = rawLevel.toIntOrNull()
+                            if (parsed == null || parsed !in 0..255) {
+                                return ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "Invalid level '$rawLevel': must be an integer between 0 and 255"
+                                )
+                            }
+                            parsed
+                        }
+                        else -> {
+                            return ToolResult(
+                                toolName = tool.name,
+                                success = false,
+                                result = StringResultData(""),
+                                error = "Action 'set' requires 'percent' (0-100) or 'level' (0-255)"
+                            )
+                        }
+                    }
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
@@ -594,74 +785,80 @@ open class StandardSystemOperationTools(private val context: Context) {
 
             when (action) {
                 "auto" -> {
-                    Settings.System.putInt(
-                        resolver,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-                    )
+                    val modeWritten =
+                        Settings.System.putInt(
+                            resolver,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                        )
+                    if (!modeWritten) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "System rejected writing SCREEN_BRIGHTNESS_MODE=auto (BRIGHTNESS_MODE_WRITE_FAILED)"
+                        )
+                    }
                 }
                 "manual" -> {
-                    Settings.System.putInt(
-                        resolver,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-                    )
+                    val modeWritten =
+                        Settings.System.putInt(
+                            resolver,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                        )
+                    if (!modeWritten) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "System rejected writing SCREEN_BRIGHTNESS_MODE=manual (BRIGHTNESS_MODE_WRITE_FAILED)"
+                        )
+                    }
                 }
                 "set" -> {
-                    val rawPercent = tool.parameters.find { it.name == "percent" }?.value?.trim()
-                    val rawLevel = tool.parameters.find { it.name == "level" }?.value?.trim()
-                    val targetLevel =
-                        when {
-                            !rawPercent.isNullOrEmpty() -> {
-                                val pct = rawPercent.toDoubleOrNull()
-                                    ?: return ToolResult(
-                                        toolName = tool.name,
-                                        success = false,
-                                        result = StringResultData(""),
-                                        error = "Invalid percent '$rawPercent': must be a number between 0 and 100"
-                                    )
-                                ((pct.coerceIn(0.0, 100.0) / 100.0) * 255.0).roundToInt().coerceIn(0, 255)
-                            }
-                            !rawLevel.isNullOrEmpty() -> {
-                                val parsed = rawLevel.toIntOrNull()
-                                    ?: return ToolResult(
-                                        toolName = tool.name,
-                                        success = false,
-                                        result = StringResultData(""),
-                                        error = "Invalid level '$rawLevel': must be an integer between 0 and 255"
-                                    )
-                                parsed.coerceIn(0, 255)
-                            }
-                            else -> {
-                                return ToolResult(
-                                    toolName = tool.name,
-                                    success = false,
-                                    result = StringResultData(""),
-                                    error = "Action 'set' requires 'percent' (0-100) or 'level' (0-255)"
-                                )
-                            }
-                        }
-                    Settings.System.putInt(
-                        resolver,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-                    )
-                    Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, targetLevel)
-                }
-                else -> {
-                    return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Invalid brightness action '$action'. Expected: get, set, auto, or manual."
-                    )
+                    val modeWritten =
+                        Settings.System.putInt(
+                            resolver,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                        )
+                    if (!modeWritten) {
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "System rejected switching brightness mode to manual; brightness level was not written (BRIGHTNESS_MODE_WRITE_FAILED)"
+                        )
+                    }
+                    val levelWritten =
+                        Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, requireNotNull(targetLevel))
+                    if (!levelWritten) {
+                        val partialSnapshot =
+                            readSnapshot()
+                                .put("outcome", "partial")
+                                .put("partial", true)
+                                .put("reason_code", "BRIGHTNESS_VALUE_WRITE_FAILED")
+                                .put("requested_level", targetLevel)
+                                .put("mode_changed", true)
+                        return ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(partialSnapshot.toString()),
+                            error = "Brightness mode changed to manual, but writing SCREEN_BRIGHTNESS=$targetLevel failed (BRIGHTNESS_VALUE_WRITE_FAILED)"
+                        )
+                    }
                 }
             }
 
+            val snapshot = readSnapshot().put("outcome", "completed")
+            if (targetLevel != null) {
+                snapshot.put("requested_level", targetLevel)
+            }
             ToolResult(
                 toolName = tool.name,
                 success = true,
-                result = StringResultData(readSnapshot().toString())
+                result = StringResultData(snapshot.toString())
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -671,6 +868,35 @@ open class StandardSystemOperationTools(private val context: Context) {
                 success = false,
                 result = StringResultData(""),
                 error = "Brightness control failed: ${e.message}"
+            )
+        }
+    }
+
+    /** 使用 Android 原生 java.time.ZoneId / ZoneRules 精确计算 IANA 时区与夏令时换算。 */
+    open suspend fun convertTimezone(tool: AITool): ToolResult {
+        val targetTimezone = tool.parameters.find { it.name == "target_timezone" }?.value.orEmpty()
+        val rawTime = tool.parameters.find { it.name == "time" }?.value
+        return try {
+            val payload = TimezoneConverter.convert(targetTimezone, rawTime)
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = StringResultData(payload.toString())
+            )
+        } catch (e: IllegalArgumentException) {
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = e.message ?: "Invalid timezone conversion arguments"
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Timezone conversion failed: ${e.message}"
             )
         }
     }

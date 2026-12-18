@@ -13,17 +13,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.VolumeOff
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Card
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +55,9 @@ internal sealed interface DeviceActionCardData {
     data class Flashlight(
         val enabled: Boolean?,
         val stateLabel: String,
+        val requestedState: String?,
+        val confirmed: Boolean,
+        val outcome: String,
         val message: String,
         val strength: Int?,
         val maxStrength: Int,
@@ -68,8 +75,9 @@ internal sealed interface DeviceActionCardData {
     ) : DeviceActionCardData
 
     data class Brightness(
-        val percent: Int,
+        val percent: Int?,
         val mode: String,
+        val partial: Boolean,
         val message: String,
     ) : DeviceActionCardData
 
@@ -78,6 +86,13 @@ internal sealed interface DeviceActionCardData {
         val state: String,
         val scope: String?,
         val requiresUserConfirmation: Boolean,
+        val message: String,
+    ) : DeviceActionCardData
+
+    data class Confirmation(
+        val confirmKind: String,
+        val primaryLabel: String,
+        val detailLine: String?,
         val message: String,
     ) : DeviceActionCardData
 
@@ -103,6 +118,8 @@ internal object DeviceActionResultParser {
             "daily_life:device_status",
             "daily_life:toggle_wifi",
             "daily_life:toggle_dark_mode",
+            "daily_life:set_alarm",
+            "daily_life:set_reminder",
             "control_flashlight",
             "control_volume",
             "control_brightness",
@@ -114,20 +131,52 @@ internal object DeviceActionResultParser {
         val trimmed = resultContent.trim()
         if (!trimmed.startsWith("{")) return null
         val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
-        if (root.has("success") && !root.optBoolean("success", true)) return null
         val payload = root.optJSONObject("data") ?: root
         val cardType = payload.optString("card_type", root.optString("card_type", "")).trim().lowercase(Locale.ROOT)
+        val isPartial = payload.optBoolean("partial", root.optBoolean("partial", false))
+        val outcome = payload.optString("outcome", root.optString("outcome", "")).trim().lowercase(Locale.ROOT)
+        if (root.has("success") && !root.optBoolean("success", true)) {
+            // Allow rendering structured partial/unknown/unavailable cards (e.g. brightness partial write or flashlight unconfirmed/unavailable)
+            val allowFailedStructured =
+                isPartial ||
+                    outcome == "partial" ||
+                    outcome == "unknown" ||
+                    cardType == "flashlight" && payload.optString("state", "").trim().lowercase(Locale.ROOT) in setOf("unknown", "unavailable")
+            if (!allowFailedStructured) return null
+        }
 
         return when {
             cardType == "flashlight" || normalizedTool.contains("flashlight") -> {
                 val stateStr = payload.optString("state", "").trim().lowercase(Locale.ROOT)
                 val enabled: Boolean? =
                     when {
+                        stateStr == "unknown" || stateStr == "unavailable" -> null
                         payload.has("enabled") && !payload.isNull("enabled") -> payload.optBoolean("enabled")
                         stateStr == "on" -> true
                         stateStr == "off" -> false
                         else -> null
                     }
+                val resolvedState =
+                    stateStr.ifBlank {
+                        when (enabled) {
+                            true -> "on"
+                            false -> "off"
+                            null -> "unknown"
+                        }
+                    }
+                val confirmed =
+                    if (payload.has("confirmed") && !payload.isNull("confirmed")) {
+                        payload.optBoolean("confirmed", false)
+                    } else if (root.has("confirmed") && !root.isNull("confirmed")) {
+                        root.optBoolean("confirmed", false)
+                    } else {
+                        resolvedState == "on" || resolvedState == "off"
+                    }
+                val requestedState =
+                    payload.optString("requested_state", root.optString("requested_state", ""))
+                        .trim()
+                        .lowercase(Locale.ROOT)
+                        .ifEmpty { null }
                 val maxStrength = payload.optInt("max_strength", 1).coerceAtLeast(1)
                 val strength =
                     if (payload.has("strength") && !payload.isNull("strength")) {
@@ -137,7 +186,10 @@ internal object DeviceActionResultParser {
                     }
                 DeviceActionCardData.Flashlight(
                     enabled = enabled,
-                    stateLabel = stateStr.ifBlank { if (enabled == true) "on" else if (enabled == false) "off" else "unknown" },
+                    stateLabel = resolvedState,
+                    requestedState = requestedState,
+                    confirmed = confirmed,
+                    outcome = outcome.ifBlank { if (confirmed) "completed" else "unknown" },
                     message = root.optString("message", "").trim(),
                     strength = strength,
                     maxStrength = maxStrength,
@@ -162,10 +214,50 @@ internal object DeviceActionResultParser {
             }
 
             cardType == "brightness" || normalizedTool.contains("brightness") -> {
-                if (!payload.has("percent")) return null
+                if (!payload.has("percent") && !payload.has("mode")) return null
+                val percent =
+                    if (payload.has("percent") && !payload.isNull("percent")) {
+                        payload.optInt("percent", -1).takeIf { it in 0..100 }
+                    } else {
+                        null
+                    }
                 DeviceActionCardData.Brightness(
-                    percent = payload.optInt("percent", 0).coerceIn(0, 100),
-                    mode = payload.optString("mode", "manual").trim().lowercase(Locale.ROOT),
+                    percent = percent,
+                    mode = payload.optString("mode", "unknown").trim().lowercase(Locale.ROOT),
+                    partial = isPartial || outcome == "partial",
+                    message = root.optString("message", "").trim(),
+                )
+            }
+
+            cardType == "reminder_confirm" || normalizedTool == "daily_life:set_alarm" || normalizedTool == "daily_life:set_reminder" -> {
+                val confirmKind =
+                    payload.optString("confirm_kind", "").trim().ifEmpty {
+                        if (normalizedTool == "daily_life:set_alarm") "alarm" else "calendar"
+                    }
+                val primaryLabel =
+                    if (confirmKind == "alarm") {
+                        val alarmTime = payload.optString("alarm_time", "").trim()
+                        val label = payload.optString("label", "").trim()
+                        listOf(alarmTime, label).filter(String::isNotEmpty).joinToString(" · ")
+                            .ifEmpty { "Alarm" }
+                    } else {
+                        payload.optString("title", "").trim().ifEmpty { "Calendar Reminder" }
+                    }
+                val repeatDays = payload.optJSONArray("repeat_days")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i -> arr.optInt(i, -1).takeIf { it in 1..7 } }
+                }.orEmpty()
+                val detailLine =
+                    when {
+                        confirmKind == "alarm" && repeatDays.isNotEmpty() ->
+                            repeatDays.joinToString(", ") { dayNumberToShortLabel(it) }
+                        confirmKind == "calendar" ->
+                            payload.optString("due_date", "").trim().ifEmpty { null }
+                        else -> null
+                    }
+                DeviceActionCardData.Confirmation(
+                    confirmKind = confirmKind,
+                    primaryLabel = primaryLabel,
+                    detailLine = detailLine,
                     message = root.optString("message", "").trim(),
                 )
             }
@@ -226,7 +318,8 @@ internal fun DeviceActionToolResultDisplay(
     data: DeviceActionCardData,
     modifier: Modifier = Modifier,
 ) {
-    val isZh = Locale.getDefault().language.startsWith("zh", ignoreCase = true)
+    val appLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val isZh = appLocale.language.startsWith("zh", ignoreCase = true)
     Card(
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
         shape = KiyoriUiShapes.card,
@@ -235,12 +328,34 @@ internal fun DeviceActionToolResultDisplay(
     ) {
         when (data) {
             is DeviceActionCardData.Flashlight -> {
-                val isOn = data.enabled == true
-                val tone = if (isOn) KiyoriSemanticTone.ORANGE.resolveColors() else KiyoriSemanticTone.CYAN.resolveColors()
+                val isOn = data.enabled == true && data.confirmed
+                val isUnconfirmed = !data.confirmed && data.requestedState != null
+                val isUnavailable = data.stateLabel == "unavailable"
+                val isUnknown = data.enabled == null && !isUnavailable
+                val tone =
+                    when {
+                        isOn -> KiyoriSemanticTone.ORANGE.resolveColors()
+                        isUnavailable || isUnconfirmed -> KiyoriSemanticTone.ORANGE.resolveColors()
+                        else -> KiyoriSemanticTone.CYAN.resolveColors()
+                    }
+                val icon =
+                    when {
+                        isOn -> Icons.Outlined.FlashlightOn
+                        isUnknown || isUnconfirmed -> Icons.AutoMirrored.Outlined.HelpOutline
+                        else -> Icons.Outlined.FlashlightOff
+                    }
+                val pillText =
+                    when {
+                        isUnavailable -> if (isZh) "暂不可用" else "Unavailable"
+                        isUnconfirmed -> if (isZh) "待核实" else "Unconfirmed"
+                        data.enabled == true -> if (isZh) "已开启" else "ON"
+                        data.enabled == false -> if (isZh) "已关闭" else "OFF"
+                        else -> if (isZh) "状态未知" else "Unknown"
+                    }
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DeviceIconBadge(
-                            icon = if (isOn) Icons.Outlined.FlashlightOn else Icons.Outlined.FlashlightOff,
+                            icon = icon,
                             tint = tone.icon,
                             container = tone.container,
                         )
@@ -251,9 +366,15 @@ internal fun DeviceActionToolResultDisplay(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            if (data.message.isNotBlank()) {
+                            val fallbackDesc =
+                                when {
+                                    data.message.isNotBlank() -> data.message
+                                    isUnknown -> if (isZh) "暂时未收到设备的实际开关状态" else "No hardware state observed yet"
+                                    else -> ""
+                                }
+                            if (fallbackDesc.isNotBlank()) {
                                 Text(
-                                    text = data.message,
+                                    text = fallbackDesc,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
@@ -262,11 +383,7 @@ internal fun DeviceActionToolResultDisplay(
                             }
                         }
                         StatusPill(
-                            text = when (data.enabled) {
-                                true -> if (isZh) "已开启" else "ON"
-                                false -> if (isZh) "已关闭" else "OFF"
-                                null -> if (isZh) "未知" else "UNKNOWN"
-                            },
+                            text = pillText,
                             containerColor = tone.container,
                             contentColor = tone.icon,
                         )
@@ -313,7 +430,7 @@ internal fun DeviceActionToolResultDisplay(
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DeviceIconBadge(
-                            icon = if (data.muted || data.percent == 0) Icons.Outlined.VolumeOff else Icons.Outlined.VolumeUp,
+                            icon = if (data.muted || data.percent == 0) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                             tint = tone.icon,
                             container = tone.container,
                         )
@@ -375,27 +492,78 @@ internal fun DeviceActionToolResultDisplay(
                             )
                             Text(
                                 text =
-                                    if (data.mode == "auto") {
-                                        if (isZh) "自动亮度" else "Auto brightness"
-                                    } else {
-                                        if (isZh) "手动调节" else "Manual"
+                                    when {
+                                        data.partial && data.message.isNotBlank() -> data.message
+                                        data.mode == "auto" -> if (isZh) "自动亮度" else "Auto brightness"
+                                        data.mode == "manual" -> if (isZh) "手动调节" else "Manual"
+                                        else -> if (isZh) "模式未知" else "Mode unknown"
                                     },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         StatusPill(
-                            text = "${data.percent}%",
+                            text =
+                                when {
+                                    data.partial -> if (isZh) "部分完成" else "Partial"
+                                    data.percent != null -> "${data.percent}%"
+                                    else -> if (isZh) "未知" else "Unknown"
+                                },
                             containerColor = tone.container,
                             contentColor = tone.icon,
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { (data.percent / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                        color = tone.icon,
-                        trackColor = tone.container,
-                        strokeCap = StrokeCap.Round,
+                    if (data.percent != null) {
+                        LinearProgressIndicator(
+                            progress = { (data.percent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            color = tone.icon,
+                            trackColor = tone.container,
+                            strokeCap = StrokeCap.Round,
+                        )
+                    }
+                }
+            }
+
+            is DeviceActionCardData.Confirmation -> {
+                val isAlarm = data.confirmKind == "alarm"
+                val tone = KiyoriSemanticTone.ORANGE.resolveColors()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DeviceIconBadge(
+                        icon = if (isAlarm) Icons.Outlined.Alarm else Icons.Outlined.Event,
+                        tint = tone.icon,
+                        container = tone.container,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = data.primaryLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val desc = listOfNotNull(data.detailLine, data.message.ifBlank { null }).joinToString(" · ")
+                        if (desc.isNotBlank()) {
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    StatusPill(
+                        text = if (isZh) "待保存" else "Confirm",
+                        containerColor = tone.container,
+                        contentColor = tone.icon,
                     )
                 }
             }
@@ -572,3 +740,15 @@ private fun MetricPill(
         }
     }
 }
+
+private fun dayNumberToShortLabel(day: Int): String =
+    when (day) {
+        1 -> "Sun"
+        2 -> "Mon"
+        3 -> "Tue"
+        4 -> "Wed"
+        5 -> "Thu"
+        6 -> "Fri"
+        7 -> "Sat"
+        else -> day.toString()
+    }

@@ -34,10 +34,12 @@
   升级只对默认角色中精确匹配旧内置中文/英文正文摘要的语音字段替换，更新其修改时间；
   用户自定义、显式空值、其他角色及模型/记忆/头像/主题绑定均保留。迁移幂等，不按关键词覆盖内容。
 
-## 和风天气内置脚本
+## 和风天气与统一气象脚本
 
-`qweather` 是默认关闭的普通脚本，由扩展页的环境变量配置 `QWEATHER_API_HOST`、
-`QWEATHER_API_KEY` 和可选的 `QWEATHER_DEFAULT_CITY`；账号、开发者和项目编号不参与
+`qweather` 是默认启用的普通脚本，复用原生唯一天气状态所有者 `WeatherRepository`（通过宿主 `weather_service`
+调用，与工具箱「天气」及首页胶囊共用缓存、定位与配置）。未配置和风天气时零配置直走免费 Open-Meteo / MET Norway；
+在扩展页环境变量或「工具箱 → 天气 → 设置」中可选配置 `QWEATHER_API_HOST`、`QWEATHER_API_KEY` 和
+`QWEATHER_DEFAULT_CITY` 后无感升级为和风官方全套能力。账号、开发者和项目编号不参与
 API Key 鉴权，密钥不得进入生产资产或查询串。脚本只向官方专属 `*.qweatherapi.com`
 HTTPS 主机发送 `X-QW-Api-Key` 请求头，不接受任意代理地址。城市搜索返回完整行政区、
 Location ID 和坐标；天气工具接受城市名、ID 或经度,纬度，重名城市应先用搜索结果 ID 消歧。
@@ -112,9 +114,10 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
   映射为宿主 `form_data` / `files`，边界由宿主生成。重复文本字段及 multipart 流式回调明确拒绝。
   响应头在第一个冒号处分割，保留 URL、时间和空字段值。
 
-- ToolPkg `manifest.api_version` 缺键时为 `1.0.0`，显式声明必须为宿主支持的 `1.0.0` 或
-  `1.0.1`、`1.1.0`、`1.2.0`；空值、非法格式和未知版本直接报错。API 能力版本与 Kiyori 产品版本、市场
+- ToolPkg `manifest.api_version` 缺键时为 `1.0.0`，显式声明必须为宿主支持的 `1.0.0`、`1.0.1`、
+  `1.1.0`、`1.2.0`、`2.0.0` 或 `2.0.1`；空值、非法格式和未知版本直接报错。API 能力版本与 Kiyori 产品版本、市场
   `minAppVer/maxAppVer` 分开管理。普通脚本不伪装成有 manifest 的 ToolPkg 上下文。
+  `manifest.installation_scope` 与 `manifest.suspends` 按 Operit 2.x 契约解析保留。
 - 每次 JavaScript 调用从实际执行的容器或子包获取 API 版本，版本化 facade 按当前调用
   选择实现；不能把首个包的版本缓存为全局事实。入口和相对模块共用词法别名隔离。
 - API `1.1.0` 增加 `ToolPkg.ui.floatingWindows`。窗口以宿主绑定的容器和窗口 ID 隔离，

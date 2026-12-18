@@ -1012,16 +1012,23 @@ class CustomXmlRenderer(
                     null
                 }
             }
-        val deviceActionCard =
+        val weatherCard =
             remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
                 if (renderState.isSuccess) {
-                    DeviceActionResultParser.parse(
+                    WeatherToolResultParser.parse(
                         toolName = renderState.toolName,
                         resultContent = renderState.resultContent,
                     )
                 } else {
                     null
                 }
+            }
+        val deviceActionCard =
+            remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
+                DeviceActionResultParser.parse(
+                    toolName = renderState.toolName,
+                    resultContent = renderState.resultContent,
+                )
             }
 
         val subagentCard = remember(toolName, renderState.resultContent, renderState.isSuccess) {
@@ -1054,6 +1061,11 @@ class CustomXmlRenderer(
             AcademicSearchToolResultDisplay(
                 evidence = academicSearchEvidence,
                 renderInstanceKey = renderInstanceKey,
+                modifier = modifier,
+            )
+        } else if (weatherCard != null) {
+            WeatherToolResultDisplay(
+                data = weatherCard,
                 modifier = modifier,
             )
         } else if (deviceActionCard != null) {

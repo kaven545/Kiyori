@@ -13,7 +13,7 @@
         "en": "Save with configure and test_connection first. Use exec for short commands and tmux_run then capture for long jobs. Independent of the terminal SSH toggle; follows app tool routing. After timeout/disconnect inspect remote state before repeating mutations."
     },
     "enabledByDefault": false,
-    "category": "Development",
+    "category": "Network",
     "env": [
         {
             "name": "LINUX_SSH_HOST",

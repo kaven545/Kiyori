@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -229,7 +230,8 @@ internal fun AcademicSearchToolResultDisplay(
     renderInstanceKey: Any?,
     modifier: Modifier = Modifier,
 ) {
-    val isZh = Locale.getDefault().language.startsWith("zh", ignoreCase = true)
+    val appLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val isZh = appLocale.language.startsWith("zh", ignoreCase = true)
     val uriHandler = LocalUriHandler.current
     val accent = KiyoriSemanticTone.PURPLE.resolveColors()
     var showAll by remember(renderInstanceKey, evidence.papers.size) { mutableStateOf(false) }

@@ -123,6 +123,17 @@ class ToolPkgBilibiliBridgeTest {
                 """{"mode":"resolve","url":"https://b23.tv/abc123"}"""
             )
         assertEquals(BilibiliToolPkgRequestMode.RESOLVE, request.mode)
+        val bili2233 =
+            BilibiliToolPkgContract.parseRequest(
+                """{"mode":"resolve","url":"http://bili2233.cn/9XOKw92"}"""
+            )
+        assertEquals("https://bili2233.cn/9XOKw92", bili2233.url.toString())
+        val upgradedRedirect =
+            BilibiliToolPkgContract.requireRedirectTarget(
+                request.mode,
+                requireNotNull("http://www.bilibili.com/video/BV19iC2zjEKZ?p=1".toHttpUrlOrNull()),
+            )
+        assertEquals("https://www.bilibili.com/video/BV19iC2zjEKZ?p=1", upgradedRedirect.toString())
         BilibiliToolPkgContract.requireRedirectTarget(
             request.mode,
             requireNotNull("https://www.bilibili.com/video/BV1xx411c7mD".toHttpUrlOrNull()),

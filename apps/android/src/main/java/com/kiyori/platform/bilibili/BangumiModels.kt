@@ -21,9 +21,13 @@ internal data class BangumiSeason(
 internal class BangumiException(message: String, val apiCode: Int? = null) : Exception(message)
 internal data class BangumiReference(val id: Long, val episode: Boolean)
 internal fun parseBangumiReference(text: String): BangumiReference? {
-    val match = Regex("(?:^|/)(ss|ep)([1-9][0-9]*)(?:[/?#\\s]|$)").find(text.trim()) ?: return null
+    val match =
+        Regex(
+            "(?:^|[/=\\s【】\\[\\]()（）:：])(ss|ep)([1-9][0-9]*)(?:[/?#&\\s.,;，。；、】\\])）]|$)",
+            RegexOption.IGNORE_CASE,
+        ).find(text.trim()) ?: return null
     val id = match.groupValues[2].toLongOrNull() ?: return null
-    return BangumiReference(id, match.groupValues[1] == "ep")
+    return BangumiReference(id, match.groupValues[1].equals("ep", ignoreCase = true))
 }
 internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else
     (0 until length()).mapNotNull { optJSONObject(it) }

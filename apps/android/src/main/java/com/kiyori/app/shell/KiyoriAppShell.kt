@@ -266,7 +266,8 @@ internal fun KiyoriAppShell(
     val documentContext = LocalContext.current
     val documentWorkspace = remember(documentContext) { com.kiyori.feature.documents.DocumentWorkspace.getInstance(documentContext) }
     val navigationEntries = LocalAppNavigationModel.current?.navigationEntries.orEmpty()
-    val minusOneToolboxCatalog = remember(navigationEntries) { buildToolboxCatalog(navigationEntries) }
+    val appLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault()
+    val minusOneToolboxCatalog = remember(navigationEntries, appLocale) { buildToolboxCatalog(navigationEntries, appLocale) }
     val minusOneToolboxQuickTools = remember(minusOneToolboxCatalog) { minusOneToolboxCatalog.map { tool ->
         KiyoriMinusOneQuickTool(tool.title, tool.icon, KiyoriIconRole.TOOLS, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX_ITEM,
             minusOneToolboxShortcutId(tool.id), KiyoriMinusOneQuickToolSource.TOOLBOX, tool.description,

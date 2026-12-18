@@ -78,8 +78,11 @@ const QWeather = (function () {
         return out;
     }
     function safeMessage(error) {
-        if (error instanceof Error && error.message)
-            return error.message.slice(0, 300);
+        if (error && typeof error === "object" && typeof error.message === "string") {
+            const msg = String(error.message).trim();
+            if (msg)
+                return msg.slice(0, 300);
+        }
         if (typeof error === "string" && error.trim())
             return error.trim().slice(0, 300);
         return "未知错误";

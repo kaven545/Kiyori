@@ -94,6 +94,15 @@ export namespace System {
     function getBrightness(): Promise<any>;
 
     /**
+     * Convert a timestamp/ISO date to a target IANA timezone or UTC offset using Android java.time.ZoneRules (DST-aware)
+     */
+    function convertTimezone(options: string | {
+      target_timezone?: string;
+      targetTimezone?: string;
+      time?: string;
+    }): Promise<any>;
+
+    /**
      * Get device information
      */
     function getDeviceInfo(): Promise<DeviceInfoResultData>;

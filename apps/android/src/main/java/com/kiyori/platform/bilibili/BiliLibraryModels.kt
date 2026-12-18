@@ -43,10 +43,25 @@ internal enum class BiliDownloadMode(val label: String) { MERGED("音视频 MP4"
 internal enum class BiliSubtitleFormat { SRT, ASS, JSON }
 
 internal fun biliVideoReference(text: String): Pair<String, String>? {
-    val bv = Regex("(?:^|/)(BV[0-9A-Za-z]{10})(?:[/?#\\s]|$)").find(text.trim())?.groupValues?.get(1)
+    val trimmed = text.trim()
+    val bv =
+        Regex("(?:^|[/=\\s【】\\[\\]()（）:：])(BV[0-9A-Za-z]{10})(?:[/?#&\\s.,;，。；、】\\])）]|$)")
+            .find(trimmed)
+            ?.groupValues
+            ?.get(1)
     if (bv != null) return "bvid" to bv
-    val av = Regex("(?:^|/)av([1-9][0-9]*)(?:[/?#\\s]|$)", RegexOption.IGNORE_CASE).find(text.trim())?.groupValues?.get(1)
-    return av?.toLongOrNull()?.let { "aid" to "$it" }
+    val av =
+        Regex(
+            "(?:^|[/=\\s【】\\[\\]()（）:：])av([1-9][0-9]*)(?:[/?#&\\s.,;，。；、】\\])）]|$)",
+            RegexOption.IGNORE_CASE,
+        ).find(trimmed)?.groupValues?.get(1)
+    if (av != null) return av.toLongOrNull()?.let { "aid" to "$it" }
+    val queryAid =
+        Regex("[?&]aid=([1-9][0-9]*)(?:[&#\\s]|$)", RegexOption.IGNORE_CASE)
+            .find(trimmed)
+            ?.groupValues
+            ?.get(1)
+    return queryAid?.toLongOrNull()?.let { "aid" to "$it" }
 }
 internal fun biliArchive(json: JSONObject): BiliItem {
     val bvid = json.text("bvid").ifBlank { json.text("bv_id") }

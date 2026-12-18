@@ -115,7 +115,8 @@ internal fun rememberToolboxPreferences(): ToolboxPreferenceState {
 @Composable
 internal fun rememberToolboxCatalog(): List<ToolboxItem> {
     val model = LocalAppNavigationModel.current
-    return remember(model) { buildToolboxCatalog(model?.navigationEntries.orEmpty()) }
+    val appLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault()
+    return remember(model, appLocale) { buildToolboxCatalog(model?.navigationEntries.orEmpty(), appLocale) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

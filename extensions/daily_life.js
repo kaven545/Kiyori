@@ -538,6 +538,7 @@ const dailyLife = (function () {
         if (!params || !params.state || typeof params.state !== 'string') {
             return {
                 success: false,
+                outcome: "failed",
                 message: "缺少必填参数 state，请传入 'on'、'off'、'toggle' 或 'status'"
             };
         }
@@ -545,37 +546,131 @@ const dailyLife = (function () {
         if (!['on', 'off', 'toggle', 'status'].includes(state)) {
             return {
                 success: false,
+                outcome: "failed",
                 message: `无效的手电筒状态 '${params.state}'，请使用 'on'、'off'、'toggle' 或 'status'`
+            };
+        }
+        const hasStrength = params.strength !== undefined && params.strength !== null && `${params.strength}`.trim() !== '';
+        const hasStrengthPct = params.strength_percent !== undefined && params.strength_percent !== null && `${params.strength_percent}`.trim() !== '';
+        if (hasStrength && hasStrengthPct) {
+            return {
+                success: false,
+                outcome: "failed",
+                message: "strength 与 strength_percent 不能同时传入，请只提供其中一个"
+            };
+        }
+        if ((state === 'off' || state === 'status') && (hasStrength || hasStrengthPct)) {
+            return {
+                success: false,
+                outcome: "failed",
+                message: "仅在开启手电筒时支持指定亮度档位或百分比"
             };
         }
         const options = {
             action: state
         };
-        if (params.strength !== undefined && params.strength !== null) {
-            options.strength = Number(params.strength);
+        if (hasStrength) {
+            const parsedStrength = Number(params.strength);
+            if (!Number.isInteger(parsedStrength) || parsedStrength < 1) {
+                return { success: false, outcome: "failed", message: "strength 必须为正整数" };
+            }
+            options.strength = parsedStrength;
         }
-        if (params.strength_percent !== undefined && params.strength_percent !== null) {
-            options.strength_percent = Number(params.strength_percent);
+        if (hasStrengthPct) {
+            const parsedPct = Number(params.strength_percent);
+            if (!Number.isFinite(parsedPct) || parsedPct < 1 || parsedPct > 100) {
+                return { success: false, outcome: "failed", message: "strength_percent 必须为 1–100 之间的数字" };
+            }
+            options.strength_percent = parsedPct;
         }
         const raw = await Tools.System.controlFlashlight(options);
         const parsed = parseJsonResult(raw);
-        const finalState = parsed?.state || (parsed?.enabled === true ? 'on' : parsed?.enabled === false ? 'off' : state);
-        const strengthSuffix = finalState === 'on' && typeof parsed?.strength === 'number' && typeof parsed?.max_strength === 'number' && parsed.max_strength > 1
-            ? `（亮度 ${parsed.strength}/${parsed.max_strength}）`
+        // 严格消费宿主观测结果：绝不从请求参数或空对象捏造开关状态。
+        const parsedStateRaw = typeof parsed?.state === 'string' ? parsed.state.trim().toLowerCase() : '';
+        const hasValidState = ['on', 'off', 'unknown', 'unavailable'].includes(parsedStateRaw);
+        const observedEnabled = typeof parsed?.enabled === 'boolean'
+            ? parsed.enabled
+            : parsedStateRaw === 'on'
+                ? true
+                : parsedStateRaw === 'off'
+                    ? false
+                    : null;
+        if (!parsed || (!hasValidState && typeof parsed.enabled !== 'boolean')) {
+            return {
+                success: false,
+                outcome: "unknown",
+                card_type: "flashlight",
+                requested_state: state === 'status' ? null : state,
+                state: "unknown",
+                enabled: null,
+                confirmed: false,
+                reason_code: "HOST_RESPONSE_UNCONFIRMED",
+                message: state === 'status'
+                    ? "手电筒状态查询未返回可信的硬件观测数据"
+                    : "已请求手电筒操作，但未收到可信的硬件观测结果，状态待核实"
+            };
+        }
+        const finalState = hasValidState
+            ? parsedStateRaw
+            : observedEnabled === true
+                ? 'on'
+                : observedEnabled === false
+                    ? 'off'
+                    : 'unknown';
+        const confirmed = typeof parsed.confirmed === 'boolean'
+            ? parsed.confirmed
+            : (finalState === 'on' || finalState === 'off');
+        const requestedState = typeof parsed.requested_state === 'string'
+            ? parsed.requested_state
+            : (state === 'on' || state === 'off' ? state : null);
+        const supportsStrength = parsed.supports_strength === true;
+        const maxStrength = typeof parsed.max_strength === 'number' && parsed.max_strength >= 1 ? parsed.max_strength : 1;
+        const strength = finalState === 'on' && typeof parsed.strength === 'number' && parsed.strength > 0
+            ? parsed.strength
+            : null;
+        const strengthSuffix = strength !== null && maxStrength > 1
+            ? `（亮度 ${strength}/${maxStrength}）`
             : '';
-        const msg = state === 'status'
-            ? `手电筒当前状态：${finalState === 'on' ? '已开启' : finalState === 'off' ? '已关闭' : '未知'}${strengthSuffix}`
-            : `手电筒已${finalState === 'on' ? '打开' : '关闭'}${strengthSuffix}`;
+        let outcome;
+        let msg;
+        if (finalState === 'unavailable') {
+            outcome = 'blocked';
+            msg = "手电筒当前暂不可用（可能被相机或其他应用占用）";
+        }
+        else if (state === 'status') {
+            outcome = 'completed';
+            msg =
+                finalState === 'on'
+                    ? `手电筒当前状态：已开启${strengthSuffix}`
+                    : finalState === 'off'
+                        ? "手电筒当前状态：已关闭"
+                        : "手电筒当前状态：未知（尚未收到设备硬件状态回调）";
+        }
+        else if (confirmed && (finalState === 'on' || finalState === 'off')) {
+            outcome = 'completed';
+            msg = finalState === 'on' ? `手电筒已打开${strengthSuffix}` : "手电筒已关闭";
+        }
+        else {
+            outcome = 'unknown';
+            msg = requestedState === 'off'
+                ? "已请求关闭手电筒，硬件状态待核实"
+                : "已请求开启手电筒，硬件状态待核实";
+        }
         return {
-            success: true,
+            success: finalState !== 'unavailable',
+            outcome,
+            confirmed,
             card_type: "flashlight",
             message: msg,
+            requested_state: requestedState,
             state: finalState,
-            enabled: parsed?.enabled ?? (finalState === 'on'),
-            camera_id: parsed?.camera_id,
-            supports_strength: !!parsed?.supports_strength,
-            strength: parsed?.strength ?? null,
-            max_strength: parsed?.max_strength ?? 1
+            enabled: observedEnabled,
+            available: parsed.available !== false && finalState !== 'unavailable',
+            camera_id: parsed.camera_id ?? null,
+            supports_strength: supportsStrength,
+            strength,
+            max_strength: maxStrength,
+            observed_at_ms: typeof parsed.observed_at_ms === 'number' ? parsed.observed_at_ms : null
         };
     }
     async function get_flashlight_state() {
@@ -585,6 +680,7 @@ const dailyLife = (function () {
         if (!params || !params.action || typeof params.action !== 'string') {
             return {
                 success: false,
+                outcome: "failed",
                 message: "缺少必填参数 action（支持 up / down / set / mute / unmute / toggle_mute / get）"
             };
         }
@@ -593,6 +689,7 @@ const dailyLife = (function () {
         if (!allowedActions.includes(action)) {
             return {
                 success: false,
+                outcome: "failed",
                 message: `无效的 action '${params.action}'，请使用 ${allowedActions.join(' / ')}`
             };
         }
@@ -604,24 +701,44 @@ const dailyLife = (function () {
         };
         if (action === 'up' || action === 'down') {
             const count = params.count === undefined ? 1 : Number(params.count);
-            if (!Number.isFinite(count) || count < 1 || count > 20) {
-                return { success: false, message: "count 必须为 1–20 之间的整数" };
+            if (!Number.isInteger(count) || count < 1 || count > 20) {
+                return { success: false, outcome: "failed", message: "count 必须为 1–20 之间的整数" };
             }
-            options.count = Math.round(count);
+            options.count = count;
         }
         if (action === 'set') {
-            if (params.percent !== undefined && params.percent !== null) {
-                options.percent = Number(params.percent);
+            const hasPercent = params.percent !== undefined && params.percent !== null && `${params.percent}`.trim() !== '';
+            const hasLevel = params.level !== undefined && params.level !== null && `${params.level}`.trim() !== '';
+            if (hasPercent && hasLevel) {
+                return { success: false, outcome: "failed", message: "percent 与 level 不能同时传入，请只提供其中一个" };
             }
-            else if (params.level !== undefined && params.level !== null) {
-                options.level = Number(params.level);
+            if (hasPercent) {
+                const pct = Number(params.percent);
+                if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+                    return { success: false, outcome: "failed", message: "percent 必须为 0–100 之间的数字" };
+                }
+                options.percent = pct;
+            }
+            else if (hasLevel) {
+                const lvl = Number(params.level);
+                if (!Number.isInteger(lvl) || lvl < 0) {
+                    return { success: false, outcome: "failed", message: "level 必须为非负整数" };
+                }
+                options.level = lvl;
             }
             else {
-                return { success: false, message: "action='set' 时必须提供 percent (0-100) 或 level" };
+                return { success: false, outcome: "failed", message: "action='set' 时必须提供 percent (0-100) 或 level" };
             }
         }
         const raw = await Tools.System.controlVolume(options);
         const parsed = parseJsonResult(raw);
+        if (!parsed || (typeof parsed.percent !== 'number' && typeof parsed.level !== 'number')) {
+            return {
+                success: false,
+                outcome: "unknown",
+                message: "音量操作未返回有效的系统音量状态"
+            };
+        }
         const streamLabelsZh = {
             media: '媒体',
             ring: '铃声',
@@ -630,24 +747,26 @@ const dailyLife = (function () {
             call: '通话',
             system: '系统'
         };
-        const streamNameZh = streamLabelsZh[parsed?.stream || stream] || stream;
-        const pctText = typeof parsed?.percent === 'number' ? `${parsed.percent}%` : '';
-        const levelText = typeof parsed?.level === 'number' && typeof parsed?.max_level === 'number'
+        const streamNameZh = streamLabelsZh[parsed.stream || stream] || stream;
+        const pctText = typeof parsed.percent === 'number' ? `${parsed.percent}%` : '';
+        const levelText = typeof parsed.level === 'number' && typeof parsed.max_level === 'number'
             ? `(${parsed.level}/${parsed.max_level})`
             : '';
-        const muteSuffix = parsed?.muted ? ' · 已静音' : '';
+        const muteSuffix = parsed.muted ? ' · 已静音' : '';
         return {
             success: true,
+            outcome: parsed.outcome || "completed",
             card_type: "volume",
             message: `${streamNameZh}音量：${pctText} ${levelText}${muteSuffix}`.trim(),
-            stream: parsed?.stream || stream,
+            stream: parsed.stream || stream,
             action,
-            level: parsed?.level,
-            min_level: parsed?.min_level,
-            max_level: parsed?.max_level,
-            percent: parsed?.percent,
-            muted: !!parsed?.muted,
-            ringer_mode: parsed?.ringer_mode
+            level: parsed.level,
+            min_level: parsed.min_level,
+            max_level: parsed.max_level,
+            percent: parsed.percent,
+            muted: !!parsed.muted,
+            is_fixed_volume: !!parsed.is_fixed_volume,
+            ringer_mode: parsed.ringer_mode
         };
     }
     async function get_volume(params) {
@@ -658,27 +777,62 @@ const dailyLife = (function () {
         if (!['get', 'set', 'auto', 'manual'].includes(action)) {
             return {
                 success: false,
+                outcome: "failed",
                 message: `无效的亮度 action '${params?.action}'，请使用 get / set / auto / manual`
             };
         }
-        const options = { action: action };
-        if (params?.percent !== undefined && params?.percent !== null) {
-            options.percent = Number(params.percent);
+        const hasPercent = params?.percent !== undefined && params?.percent !== null && `${params.percent}`.trim() !== '';
+        const hasLevel = params?.level !== undefined && params?.level !== null && `${params.level}`.trim() !== '';
+        if (hasPercent && hasLevel) {
+            return {
+                success: false,
+                outcome: "failed",
+                message: "percent 与 level 不能同时传入，请只提供其中一个"
+            };
         }
-        if (params?.level !== undefined && params?.level !== null) {
-            options.level = Number(params.level);
+        const options = { action: action };
+        if (action === 'set') {
+            if (hasPercent) {
+                const pct = Number(params.percent);
+                if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+                    return { success: false, outcome: "failed", message: "percent 必须为 0–100 之间的数字" };
+                }
+                options.percent = pct;
+            }
+            else if (hasLevel) {
+                const lvl = Number(params.level);
+                if (!Number.isInteger(lvl) || lvl < 0 || lvl > 255) {
+                    return { success: false, outcome: "failed", message: "level 必须为 0–255 之间的整数" };
+                }
+                options.level = lvl;
+            }
+            else {
+                return { success: false, outcome: "failed", message: "action='set' 时必须提供 percent (0-100) 或 level (0-255)" };
+            }
         }
         const raw = await Tools.System.controlBrightness(options);
         const parsed = parseJsonResult(raw);
-        const modeZh = parsed?.mode === 'auto' ? '自动' : '手动';
+        if (!parsed || typeof parsed.mode !== 'string') {
+            return {
+                success: false,
+                outcome: "unknown",
+                message: "亮度操作未返回有效的系统亮度状态"
+            };
+        }
+        const modeZh = parsed.mode === 'auto' ? '自动' : parsed.mode === 'manual' ? '手动' : '未知';
+        const hasReadablePct = typeof parsed.percent === 'number' && parsed.percent >= 0;
+        const pctLabel = hasReadablePct ? `${parsed.percent}%` : '未知';
+        const isPartial = parsed.partial === true || parsed.outcome === 'partial';
         return {
-            success: true,
+            success: !isPartial,
+            outcome: parsed.outcome || (isPartial ? "partial" : "completed"),
+            partial: isPartial,
             card_type: "brightness",
-            message: `屏幕亮度：${parsed?.percent ?? 0}%（${modeZh}模式）`,
-            level: parsed?.level,
-            max_level: parsed?.max_level ?? 255,
-            percent: parsed?.percent,
-            mode: parsed?.mode
+            message: `屏幕亮度：${pctLabel}（${modeZh}模式）`,
+            level: typeof parsed.level === 'number' ? parsed.level : null,
+            max_level: parsed.max_level ?? 255,
+            percent: hasReadablePct ? parsed.percent : null,
+            mode: parsed.mode
         };
     }
     async function search_weather(params) {
@@ -694,15 +848,42 @@ const dailyLife = (function () {
         try {
             const raw = await toolCall("weather_service", { request: JSON.stringify(payload) });
             const report = typeof raw === "string" ? JSON.parse(raw) : raw;
+            if (!report || typeof report !== "object") {
+                return {
+                    success: false,
+                    outcome: "failed",
+                    error_code: "EMPTY_WEATHER_CONTENT",
+                    message: "天气服务返回了空结果",
+                    location: rawLocation || "current",
+                    timestamp: new Date().toISOString(),
+                    weather_info: ""
+                };
+            }
+            if (report.success === false) {
+                return {
+                    success: false,
+                    outcome: "failed",
+                    error_code: report.error_code || "WEATHER_SERVICE_FAILED",
+                    message: report.message || "获取天气信息失败",
+                    location: rawLocation || "current",
+                    timestamp: new Date().toISOString(),
+                    weather_info: ""
+                };
+            }
             const resolvedName = report?.location?.name || rawLocation || "当前位置";
+            const isPartial = report.partial === true;
             return {
                 success: true,
+                outcome: isPartial ? "partial" : "completed",
+                partial: isPartial,
                 card_type: "weather",
                 location: resolvedName,
                 timestamp: new Date().toISOString(),
-                weather_info: report?.summaryZh || "",
-                rain_summary: report?.rainSummaryZh || "",
-                provider: report?.provider || null,
+                fetchedAtEpochMillis: report.fetchedAtEpochMillis ?? null,
+                weather_info: report.summaryZh || "",
+                rain_summary: report.rainSummaryZh || "",
+                provider: report.provider || null,
+                failures: report.failures || null,
                 data: report
             };
         }
@@ -711,6 +892,7 @@ const dailyLife = (function () {
             console.error(`[search_weather] 错误: ${msg}`);
             return {
                 success: false,
+                outcome: "failed",
                 error_code: "WEATHER_SERVICE_FAILED",
                 message: `获取天气信息失败：${msg}`,
                 location: rawLocation || "current",
@@ -744,6 +926,9 @@ const dailyLife = (function () {
         const result = await intent.start();
         return {
             success: true,
+            outcome: "needs_confirmation",
+            card_type: "reminder_confirm",
+            confirm_kind: "calendar",
             message: "已打开系统日历提醒编辑页，请在日历中确认保存",
             requires_user_confirmation: true,
             title: params.title.trim(),
@@ -893,16 +1078,36 @@ const dailyLife = (function () {
         const hour = Number(params?.hour);
         const minute = Number(params?.minute);
         if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-            return { success: false, message: "hour 必须是 0–23 之间的整数" };
+            return { success: false, outcome: "failed", message: "hour 必须是 0–23 之间的整数" };
         }
         if (!Number.isInteger(minute) || minute < 0 || minute > 59) {
-            return { success: false, message: "minute 必须是 0–59 之间的整数" };
+            return { success: false, outcome: "failed", message: "minute 必须是 0–59 之间的整数" };
         }
-        const repeatDays = Array.isArray(params?.days)
-            ? params.days
-                .map((d) => Number(d))
-                .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
-            : [];
+        const repeatDays = [];
+        if (params?.days !== undefined && params?.days !== null) {
+            if (!Array.isArray(params.days)) {
+                return {
+                    success: false,
+                    outcome: "failed",
+                    message: "days 必须为 1–7 的整数数组（1=周日 … 7=周六）"
+                };
+            }
+            const seen = new Set();
+            for (const rawDay of params.days) {
+                const day = Number(rawDay);
+                if (!Number.isInteger(day) || day < 1 || day > 7) {
+                    return {
+                        success: false,
+                        outcome: "failed",
+                        message: `days 包含无效星期值 '${String(rawDay)}'，仅允许 1–7 的整数（1=周日 … 7=周六），已拒绝设置以避免改变重复意图`
+                    };
+                }
+                if (!seen.has(day)) {
+                    seen.add(day);
+                    repeatDays.push(day);
+                }
+            }
+        }
         const intent = new Intent("android.intent.action.SET_ALARM");
         intent.putExtra("android.intent.extra.alarm.HOUR", hour);
         intent.putExtra("android.intent.extra.alarm.MINUTES", minute);
@@ -918,6 +1123,9 @@ const dailyLife = (function () {
         const result = await intent.start();
         return {
             success: true,
+            outcome: "needs_confirmation",
+            card_type: "reminder_confirm",
+            confirm_kind: "alarm",
             message: "已打开系统闹钟设置页，请核对并确认保存",
             requires_user_confirmation: true,
             alarm_time: `${pad2(hour)}:${pad2(minute)}`,
@@ -1118,11 +1326,37 @@ const dailyLife = (function () {
                 const targetDir = targetPath.substring(0, lastSlashIndex);
                 await Tools.Files.mkdir(targetDir, true);
             }
-            await Tools.Files.move(filePath, targetPath);
+            const moveResult = await Tools.Files.move(filePath, targetPath);
+            if (moveResult && typeof moveResult === 'object' && moveResult.successful === false) {
+                return {
+                    success: false,
+                    outcome: "failed",
+                    message: `截图移动失败：${moveResult.details || '目标路径不可写'}`,
+                    source_path: filePath,
+                    target_path: targetPath
+                };
+            }
             filePath = targetPath;
+        }
+        if (Tools?.Files?.exists) {
+            try {
+                const check = await Tools.Files.exists(filePath);
+                if (check && check.exists === false) {
+                    return {
+                        success: false,
+                        outcome: "failed",
+                        message: `截图文件未落盘或不可读：${filePath}`,
+                        file_path: filePath
+                    };
+                }
+            }
+            catch (_ignored) {
+                // 部分测试替身未提供 exists，不阻断正常路径。
+            }
         }
         return {
             success: true,
+            outcome: "completed",
             message: `截图已保存到 ${filePath}`,
             file_path: filePath,
             raw_result: result
@@ -1134,6 +1368,7 @@ const dailyLife = (function () {
         const result = await intent.start();
         return {
             success: true,
+            outcome: "needs_confirmation",
             requires_user_confirmation: true,
             message: "已打开相机应用，请完成拍摄",
             raw_result: result
@@ -1143,17 +1378,31 @@ const dailyLife = (function () {
         const state = (params?.state || '').trim().toLowerCase();
         const scope = (params?.scope || 'system').trim().toLowerCase();
         if (!['on', 'off', 'auto'].includes(state)) {
-            return { success: false, message: "state 必须为 'on'、'off' 或 'auto'" };
+            return { success: false, outcome: "failed", message: "state 必须为 'on'、'off' 或 'auto'" };
         }
         if (scope !== 'system' && scope !== 'app') {
-            return { success: false, message: "scope 仅支持 'system' 或 'app'" };
+            return { success: false, outcome: "failed", message: "scope 仅支持 'system' 或 'app'" };
         }
         const stateName = state === 'on' ? '开启' : state === 'off' ? '关闭' : '自动';
         if (scope === 'app') {
             const themeId = state === 'on' ? 'dark' : state === 'off' ? 'light' : 'system';
             const res = await toolCall("theme_apply_config", { id: themeId });
+            const parsedRes = parseJsonResult(res);
+            if (parsedRes && (parsedRes.success === false || parsedRes.applied === false)) {
+                return {
+                    success: false,
+                    outcome: "failed",
+                    card_type: "device_toggle",
+                    toggle_name: "dark_mode",
+                    scope: "app",
+                    state,
+                    message: parsedRes.message || `Kiyori 应用深色模式应用失败（id=${themeId}）`,
+                    raw_result: res
+                };
+            }
             return {
                 success: true,
+                outcome: "completed",
                 card_type: "device_toggle",
                 toggle_name: "dark_mode",
                 scope: "app",

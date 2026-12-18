@@ -263,6 +263,8 @@ internal data class ToolPkgManifest(
     @Serializable(with = CategoryStringSerializer::class)
     val category: String = "",
     @SerialName("public_api") val publicApi: String? = null,
+    @SerialName("installation_scope") val installationScope: String? = null,
+    val suspends: List<String> = emptyList(),
     val themes: List<JsonElement> = emptyList(),
 ) {
     val logo: String?

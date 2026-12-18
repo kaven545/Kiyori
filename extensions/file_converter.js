@@ -45,6 +45,64 @@ const fileConverter = (function () {
         const sessionId = await getTerminalSessionId();
         return await Tools.System.terminal.exec(sessionId, command, timeoutMs);
     }
+    /**
+     * 无损兼容 Operit 1.x 字符串形式的 options（如 "-quality 80"），拒绝 Shell 注入元字符并安全拆分参数。
+     */
+    function normalizeOptions(raw) {
+        if (raw === undefined || raw === null)
+            return undefined;
+        if (Array.isArray(raw)) {
+            return raw.map((item) => {
+                if (typeof item !== "string") {
+                    throw new Error("options array items must be strings.");
+                }
+                return item;
+            });
+        }
+        if (typeof raw !== "string") {
+            throw new Error("options must be an array of strings or a safe CLI argument string.");
+        }
+        const trimmed = raw.trim();
+        if (!trimmed)
+            return undefined;
+        // 拒绝 Shell 控制字符/命令拼接元字符，防止把原始字符串当 Shell 执行。
+        if (/[;&|`$<>\r\n]/.test(trimmed)) {
+            throw new Error("Legacy string options cannot contain shell control metacharacters (;, &, |, `, $, <, >, newline). Pass an options array instead.");
+        }
+        const tokens = [];
+        let current = "";
+        let quote = null;
+        for (let i = 0; i < trimmed.length; i += 1) {
+            const ch = trimmed[i];
+            if (quote) {
+                if (ch === quote) {
+                    quote = null;
+                }
+                else {
+                    current += ch;
+                }
+            }
+            else if (ch === "'" || ch === '"') {
+                quote = ch;
+            }
+            else if (/\s/.test(ch)) {
+                if (current.length > 0) {
+                    tokens.push(current);
+                    current = "";
+                }
+            }
+            else {
+                current += ch;
+            }
+        }
+        if (quote !== null) {
+            throw new Error("Unclosed quote in options string.");
+        }
+        if (current.length > 0) {
+            tokens.push(current);
+        }
+        return tokens;
+    }
     function shellQuote(value) {
         return `'${value.replace(/'/g, `'"'"'`)}'`;
     }
@@ -148,7 +206,8 @@ const fileConverter = (function () {
      * @returns An object with the result of the conversion.
      */
     async function convert_file(params) {
-        const { input_path, output_path, options } = params;
+        const { input_path, output_path } = params;
+        const normalizedOptions = normalizeOptions(params.options);
         // 转换命令在 Linux/PRoot 终端里执行，存在性必须在同一命名空间校验；
         // 不传 environment 会被宿主当作 Android，导致 /tmp 下的文件误报「不存在」。
         // PRoot 已把 /sdcard 与 /storage/emulated/0 绑定进 Linux 视图，
@@ -157,7 +216,7 @@ const fileConverter = (function () {
         if (!fileExists.exists) {
             throw new Error(`Input file not found: ${input_path}`);
         }
-        const converter = getConverterInfo(input_path, output_path, options);
+        const converter = getConverterInfo(input_path, output_path, normalizedOptions);
         await checkAndInstall(converter.tool, converter.pkg);
         console.log(`Executing ${converter.tool} conversion (${describeSensitiveTextForLog(converter.command)}).`);
         const result = await executeTerminalCommand(converter.command, CONVERSION_TIMEOUT_MS);

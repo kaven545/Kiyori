@@ -121,6 +121,12 @@ class BangumiTest {
                 .header("Location", "https://www.bilibili.com/bangumi/play/ep42").body("".toResponseBody()).build()
         }.build()
         assertEquals(BangumiReference(42, true), BangumiApi({ "private-fixture" }, client).resolveLink("https://b23.tv/ep123"))
+        assertEquals(
+            "https://www.bilibili.com/bangumi/play/ep42",
+            BangumiApi({ "private-fixture" }, client).expandLink(
+                "【胡桃单曲《嗷》最终版【原神旅途正长 × bilibilionly】-哔哩哔哩】 https://b23.tv/9XOKw92。"
+            ),
+        )
     }
     private fun api(response: (Request) -> String): BangumiApi = BangumiApi({ "fixture-account" }, OkHttpClient.Builder()
         .addInterceptor { chain -> Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")

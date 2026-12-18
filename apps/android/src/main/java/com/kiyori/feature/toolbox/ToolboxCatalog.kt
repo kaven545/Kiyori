@@ -113,9 +113,12 @@ private val pluginPresentations = mapOf(
     ),
 )
 
-/** 规范化内置与 Operit 插件容器 ID（兼容 com.kiyori.*_bundle、com.operit.* 及短名）。 */
+/** 规范化内置与 Operit 插件容器 ID（仅匹配官方 com.kiyori.* / com.operit.* 或确切内置短名，第三方同名不继承官方展示身份）。 */
 private fun resolvePluginPresentation(ownerPackageName: String?): ToolPresentation? {
     val raw = ownerPackageName?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
+    val isOfficialNamespace =
+        raw.startsWith("com.kiyori.") || raw.startsWith("com.operit.") || !raw.contains('.')
+    if (!isOfficialNamespace) return null
     val withoutPrefix = raw
         .removePrefix("com.kiyori.")
         .removePrefix("com.operit.")
@@ -133,30 +136,71 @@ private fun resolvePluginPresentation(ownerPackageName: String?): ToolPresentati
     return pluginPresentations[canonicalKey] ?: pluginPresentations[withoutPrefix]
 }
 private val presentations = mapOf(
-    "toolbox.anima_local_generation" to ToolPresentation("图片生成", ToolboxCategory.IMAGE, "Nightmare Mobile 节点 工作流 本地图片生成 Anima SD1.5 SDXL Z-Image FLUX Qwen LoRA ControlNet 视频 生图 本地 离线 NPU 骁龙 天玑 CPU GPU 模型", "原版 Nightmare Mobile 本地图片与视频创作工作台"),
+    "toolbox.anima_local_generation" to ToolPresentation(
+        "图片生成",
+        ToolboxCategory.IMAGE,
+        "Nightmare Mobile 节点 工作流 本地图片生成 Anima SD1.5 SDXL Z-Image FLUX Qwen LoRA ControlNet 视频 生图 本地 离线 NPU 骁龙 天玑 CPU GPU 模型",
+        "原版 Nightmare Mobile 本地图片与视频创作工作台",
+        titleEn = "Image Studio",
+        descriptionEn = "On-device Nightmare Mobile image & video generation workbench",
+    ),
     "toolbox.image_editor" to ToolPresentation(
         "图片编辑",
         ToolboxCategory.IMAGE,
         "图片编辑 修图 相册编辑 裁剪 旋转 镜像 拉直 透视 调节 调色 曝光 对比度 曲线 HSL 滤镜 涂鸦 画笔 形状 文字 马赛克 虚化 隐私遮挡 水印 图层 贴图 拼接 拼图 长图 缩小 压缩 尺寸 缩放 放大 超分 AI RealSR NCNN MNN RealESRGAN RealCUGAN 降噪 格式转换 批量 JPEG PNG WebP",
         "统一专业图片编辑器：裁剪、调色、曲线、滤镜、涂鸦、文字、马赛克、虚化、水印、拼图、尺寸压缩、批量处理与本地 AI 超分",
         icon = Icons.Outlined.PhotoFilter,
+        titleEn = "Photo Editor",
+        descriptionEn = "Pro photo editor with crop, curves, filters, markup, blur, watermark, batch compress, and on-device AI upscale",
     ),
-    "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge", "分层管理个人记忆、日记、知识库与关系图谱"),
-    "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史", "番剧索引、追番时间表、多源规则解析与在线播放"),
-    "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载", "推荐、热门、番剧与影视浏览，支持字幕解析与离线下载"),
+    "toolbox.memory_library" to ToolPresentation(
+        "记忆库",
+        ToolboxCategory.AI,
+        "记忆 日记 知识 文档 关系图谱 memory diary knowledge",
+        "分层管理个人记忆、日记、知识库与关系图谱",
+        titleEn = "Memory Library",
+        descriptionEn = "Manage layered personal memory, diary, knowledge base, and relation graph",
+    ),
+    "toolbox.anime" to ToolPresentation(
+        "番剧",
+        ToolboxCategory.CONTENT,
+        "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史",
+        "番剧索引、追番时间表、多源规则解析与在线播放",
+        titleEn = "Anime",
+        descriptionEn = "Anime catalog, release calendar, multi-source rules, and playback",
+    ),
+    "toolbox.bilibili" to ToolPresentation(
+        "哔哩哔哩",
+        ToolboxCategory.CONTENT,
+        "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载",
+        "推荐、热门、番剧与影视浏览，支持字幕解析与离线下载",
+        titleEn = "Bilibili",
+        descriptionEn = "Browse feeds, bangumi & cinema with subtitle extraction and offline downloads",
+    ),
     "toolbox.text_to_speech" to ToolPresentation(
         "文本转语音",
         ToolboxCategory.TEXT,
         "朗读 TTS 中转器 系统语音引擎 HTTP TTS OpenAI 语音合成 转换文件 导出",
         "统一语音合成与 TTS 中转器：提供系统 TTS 引擎与本地 HTTP 中转供阅读及其他软件调用，支持文本与文件合成导出",
+        titleEn = "Text to Speech",
+        descriptionEn = "Unified TTS engine & local HTTP relay for reading aloud and exporting audio",
     ),
-    "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.TEXT, "转录 听写 STT", "本地与在线语音实时听写、音视频转录及文本导出"),
+    "toolbox.speech_to_text" to ToolPresentation(
+        "语音转文字",
+        ToolboxCategory.TEXT,
+        "转录 听写 STT",
+        "本地与在线语音实时听写、音视频转录及文本导出",
+        titleEn = "Speech to Text",
+        descriptionEn = "Live local/online dictation, audio-video transcription, and text export",
+    ),
     "toolbox.ffmpeg_toolbox" to ToolPresentation(
         "剪辑",
         ToolboxCategory.CONTENT,
         "剪辑 音视频处理 视频转换 FFmpeg 剪映 视频剪辑 音频剪辑 多轨 时间轴 转场 调色 滤镜 字幕 配乐 混音 画中画 GIF 转换 压缩 AI协同",
         "专业多轨音视频剪辑工作台：支持时间轴精剪、调色滤镜、转场、字幕、混音、AI 协同剪辑与 FFmpeg 终端",
         icon = Icons.Outlined.ContentCut,
+        titleEn = "Media Studio",
+        descriptionEn = "Multi-track video & audio editor with timeline, effects, subtitles, AI collaboration, and FFmpeg",
     ),
     "toolbox.question_bank" to ToolPresentation(
         "题库",
@@ -164,20 +208,111 @@ private val presentations = mapOf(
         "题库 刷题 搜题 医学 考研 306 699 执业医师 主治 三基 错题 收藏 笔记 模拟 测试 背题 试卷 考试 导入 建库 AI 讲题 question bank",
         "通用与医学全能本地题库：支持导入 SQLite/XLSX/DOCX/JSON/CSV/ZIP、手动与 AI 建库、四模式刷题、极速搜题与 AI 助教",
         icon = Icons.AutoMirrored.Outlined.MenuBook,
+        titleEn = "Question Bank",
+        descriptionEn = "Local study & exam bank supporting import, practice modes, fast search, and AI tutor",
     ),
-    "toolbox.html_packager" to ToolPresentation("应用工坊", ToolboxCategory.DEVELOPMENT, "应用工坊 网页打包 WebToApp 网址 URL HTML 前端 APK AAB 签名 Android Windows 应用 导出", "将网址、HTML 或前端项目封装为独立 Android / Windows 应用"),
-    "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势", "配置系统默认数字助手与快捷手势唤起"),
-    "toolbox.token_config" to ToolPresentation("模型服务商", ToolboxCategory.AI, "API 密钥 获取密钥 模型配置 用量 充值 官网", "常用模型服务商导航、密钥获取与用量充值入口"),
-    "toolbox.network_proxy" to ToolPresentation("网络代理", ToolboxCategory.DEVICE, "网络 代理 VPN Mihomo Clash 订阅 分流", "应用内代理与系统 VPN 统一管理，支持节点订阅与规则分流"),
-    "toolbox.terminal" to ToolPresentation("命令终端", ToolboxCategory.DEVELOPMENT, "Linux Ubuntu", "内置 Ubuntu 终端与交互式 PTY 命令行环境"),
-    "toolbox.shell_executor" to ToolPresentation("命令执行器", ToolboxCategory.DEVELOPMENT, "Shell", "快捷执行单条 Shell 命令并查看标准输出与退出码"),
-    "toolbox.ui_debugger" to ToolPresentation("界面调试", ToolboxCategory.DEVELOPMENT, "UI 控件", "检查屏幕节点层级与控件属性，辅助手机自动化调试"),
-    "toolbox.logcat" to ToolPresentation("日志控制台", ToolboxCategory.DEVELOPMENT, "Logcat 应用日志 模块 扩展 诊断 导出 筛选", "实时筛选、诊断与导出应用运行及扩展执行日志"),
-    "toolbox.runtime_performance" to ToolPresentation("性能监控", ToolboxCategory.DEVICE, "Scene 性能诊断 CPU GPU 内存 温度 电池 功耗 游戏 FPS 帧时间 悬浮窗 记录 CSV", "设备与应用性能监控、目标图层帧时间、悬浮窗记录及 Kiyori 运行诊断", icon = Icons.Outlined.Speed),
-    "toolbox.sql_viewer" to ToolPresentation("数据库工具", ToolboxCategory.DEVELOPMENT, "SQL SQLite", "只读检查与执行本地 SQLite 数据库诊断查询"),
-    "toolbox.tool_tester" to ToolPresentation("工具测试", ToolboxCategory.DEVELOPMENT, description = "独立调试与验证内置及扩展工具的输入输出契约"),
-    "toolbox.app_permissions" to ToolPresentation("应用权限管理", ToolboxCategory.DEVICE, description = "集中查看与管理设备已安装应用的系统权限状态"),
-    "toolbox.process_limit_remover" to ToolPresentation("幻象进程限制", ToolboxCategory.DEVICE, description = "解除 Android 后台幻象进程数上限，保障终端稳定运行"),
+    "toolbox.html_packager" to ToolPresentation(
+        "应用工坊",
+        ToolboxCategory.DEVELOPMENT,
+        "应用工坊 网页打包 WebToApp 网址 URL HTML 前端 APK AAB 签名 Android Windows 应用 导出",
+        "将网址、HTML 或前端项目封装为独立 Android / Windows 应用",
+        titleEn = "App Workshop",
+        descriptionEn = "Package URLs, HTML, or web frontends into standalone Android / Windows apps",
+    ),
+    "toolbox.default_assistant_guide" to ToolPresentation(
+        "默认助手",
+        ToolboxCategory.DEVICE,
+        "默认助手设置 系统 语音 手势",
+        "配置系统默认数字助手与快捷手势唤起",
+        titleEn = "Default Assistant",
+        descriptionEn = "Configure Android default digital assistant and gesture launch",
+    ),
+    "toolbox.token_config" to ToolPresentation(
+        "模型服务商",
+        ToolboxCategory.AI,
+        "API 密钥 获取密钥 模型配置 用量 充值 官网",
+        "常用模型服务商导航、密钥获取与用量充值入口",
+        titleEn = "Model Providers",
+        descriptionEn = "Quick directory for AI model providers, API keys, and usage portals",
+    ),
+    "toolbox.network_proxy" to ToolPresentation(
+        "网络代理",
+        ToolboxCategory.DEVICE,
+        "网络 代理 VPN Mihomo Clash 订阅 分流",
+        "应用内代理与系统 VPN 统一管理，支持节点订阅与规则分流",
+        titleEn = "Network Proxy",
+        descriptionEn = "In-app proxy and system VPN manager with subscriptions and routing rules",
+    ),
+    "toolbox.terminal" to ToolPresentation(
+        "命令终端",
+        ToolboxCategory.DEVELOPMENT,
+        "Linux Ubuntu",
+        "内置 Ubuntu 终端与交互式 PTY 命令行环境",
+        titleEn = "Terminal",
+        descriptionEn = "Built-in Ubuntu Linux terminal and interactive PTY shell",
+    ),
+    "toolbox.shell_executor" to ToolPresentation(
+        "命令执行器",
+        ToolboxCategory.DEVELOPMENT,
+        "Shell",
+        "快捷执行单条 Shell 命令并查看标准输出与退出码",
+        titleEn = "Shell Executor",
+        descriptionEn = "Run one-shot shell commands with stdout and exit code diagnostics",
+    ),
+    "toolbox.ui_debugger" to ToolPresentation(
+        "界面调试",
+        ToolboxCategory.DEVELOPMENT,
+        "UI 控件",
+        "检查屏幕节点层级与控件属性，辅助手机自动化调试",
+        titleEn = "UI Inspector",
+        descriptionEn = "Inspect screen node hierarchy and view attributes for UI automation",
+    ),
+    "toolbox.logcat" to ToolPresentation(
+        "日志控制台",
+        ToolboxCategory.DEVELOPMENT,
+        "Logcat 应用日志 模块 扩展 诊断 导出 筛选",
+        "实时筛选、诊断与导出应用运行及扩展执行日志",
+        titleEn = "Log Console",
+        descriptionEn = "Filter, inspect, and export live app and extension runtime logs",
+    ),
+    "toolbox.runtime_performance" to ToolPresentation(
+        "性能监控",
+        ToolboxCategory.DEVICE,
+        "Scene 性能诊断 CPU GPU 内存 温度 电池 功耗 游戏 FPS 帧时间 悬浮窗 记录 CSV",
+        "设备与应用性能监控、目标图层帧时间、悬浮窗记录及 Kiyori 运行诊断",
+        icon = Icons.Outlined.Speed,
+        titleEn = "Performance Monitor",
+        descriptionEn = "Live CPU/GPU/memory/battery telemetry, frame-time overlay, and CSV recording",
+    ),
+    "toolbox.sql_viewer" to ToolPresentation(
+        "数据库工具",
+        ToolboxCategory.DEVELOPMENT,
+        "SQL SQLite",
+        "只读检查与执行本地 SQLite 数据库诊断查询",
+        titleEn = "SQLite Viewer",
+        descriptionEn = "Inspect local SQLite databases with read-only diagnostic queries",
+    ),
+    "toolbox.tool_tester" to ToolPresentation(
+        "工具测试",
+        ToolboxCategory.DEVELOPMENT,
+        description = "独立调试与验证内置及扩展工具的输入输出契约",
+        titleEn = "Tool Tester",
+        descriptionEn = "Debug and verify built-in and extension tool contracts directly",
+    ),
+    "toolbox.app_permissions" to ToolPresentation(
+        "应用权限管理",
+        ToolboxCategory.DEVICE,
+        description = "集中查看与管理设备已安装应用的系统权限状态",
+        titleEn = "App Permissions",
+        descriptionEn = "Inspect and manage Android permissions across installed apps",
+    ),
+    "toolbox.process_limit_remover" to ToolPresentation(
+        "幻象进程限制",
+        ToolboxCategory.DEVICE,
+        description = "解除 Android 后台幻象进程数上限，保障终端稳定运行",
+        titleEn = "Phantom Process Limit",
+        descriptionEn = "Relax Android phantom process limits for stable background terminals",
+    ),
 )
 
 /** 顶栏与目录共用同一名称投影；插件的参数身份同样参与匹配，不误用同路由的其他入口。 */
@@ -185,8 +320,11 @@ internal fun toolboxRouteTitle(items: List<ToolboxItem>, routeId: String, args: 
     items.firstOrNull { it.entry?.matchesRoot(routeId, args) == true }?.title
 
 /** 注册目录是可用工具的唯一来源；文档入口委托 Shell 现有 Workspace，不构造第二条运行时路由。 */
-internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<ToolboxItem> {
-    val useEnglish = Locale.getDefault().language.equals("en", ignoreCase = true)
+internal fun buildToolboxCatalog(
+    entries: List<NavigationEntrySpec>,
+    locale: Locale = Locale.getDefault(),
+): List<ToolboxItem> {
+    val useEnglish = locale.language.equals("en", ignoreCase = true)
     return listOf(
         ToolboxItem(
             DOCUMENT_TOOL_ID,

@@ -223,7 +223,7 @@ private val PACKAGE_CATEGORY_PRESETS: Map<String, PackageCategoryPreset> =
         PackageCategoryPreset(
             canonicalLabel = "Automation",
             labelRes = R.string.pkg_category_automation,
-            zhLabel = "自动流程",
+            zhLabel = "自动化",
             enLabel = "Automation",
             sortOrder = 7,
             icon = PackageCategoryIcon.AUTO_MODE,

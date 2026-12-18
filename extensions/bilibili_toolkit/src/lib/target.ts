@@ -5,10 +5,13 @@ import { BilibiliClient } from "./client";
 
 const TRACKING_KEYS = new Set([
   "access_key", "access_token", "bbid", "bili_jct", "buvid", "csrf", "from",
-  "from_spmid", "sessdata", "share_from", "share_medium", "sign", "token",
-  "share_plat", "share_session_id", "share_source", "share_tag", "spm_id_from",
-  "timestamp", "unique_k", "vd_source", "w_rid", "wts"
+  "from_spmid", "is_story_h5", "mid", "plat_id", "sessdata", "share_copy",
+  "share_from", "share_medium", "share_plat", "share_session_id",
+  "share_source", "share_tag", "share_times", "sign", "spmid", "spm_id_from",
+  "timestamp", "token", "ts", "unique_k", "up_id", "vd_source", "w_rid", "wts"
 ]);
+
+const SHORT_LINK_HOSTS = new Set(["b23.tv", "bili2233.cn", "acg.tv"]);
 
 interface ParsedUrl {
   host: string;
@@ -16,16 +19,19 @@ interface ParsedUrl {
   query: Map<string, string>;
 }
 
-function parseHttpsUrl(value: string): ParsedUrl {
-  const match = value.match(/^https:\/\/([^/?#]+)([^?#]*)(?:\?([^#]*))?(?:#.*)?$/i);
+function parseHttpOrHttpsUrl(value: string): ParsedUrl {
+  const match = value.match(/^https?:\/\/([^/?#]+)([^?#]*)(?:\?([^#]*))?(?:#.*)?$/i);
   if (match === null) {
-    throw new Error("Bilibili target URL must use HTTPS.");
+    throw new Error("Bilibili target URL must use HTTPS or HTTP.");
   }
   const authority = match[1].toLowerCase().replace(/\.$/, "");
-  if (authority.includes("@") || (authority.includes(":") && !authority.endsWith(":443"))) {
+  if (
+    authority.includes("@") ||
+    (authority.includes(":") && !authority.endsWith(":443") && !authority.endsWith(":80"))
+  ) {
     throw new Error("Bilibili target URL must not contain credentials or a non-default port.");
   }
-  const host = authority.endsWith(":443") ? authority.slice(0, -4) : authority;
+  const host = authority.replace(/:(443|80)$/, "");
   const query = new Map<string, string>();
   const queryText = match[3] || "";
   if (queryText.length > 0) {
@@ -33,14 +39,46 @@ function parseHttpsUrl(value: string): ParsedUrl {
       const separator = pair.indexOf("=");
       const rawKey = separator < 0 ? pair : pair.slice(0, separator);
       const rawValue = separator < 0 ? "" : pair.slice(separator + 1);
-      const key = decodeURIComponent(rawKey.replace(/\+/g, " ")).toLowerCase();
-      const decoded = decodeURIComponent(rawValue.replace(/\+/g, " "));
+      const key = safeDecode(rawKey.replace(/\+/g, " ")).toLowerCase();
+      const decoded = safeDecode(rawValue.replace(/\+/g, " "));
       if (!TRACKING_KEYS.has(key) && !query.has(key)) {
         query.set(key, decoded);
       }
     });
   }
   return { host, path: match[2] || "/", query };
+}
+
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function isShortLinkHost(host: string): boolean {
+  return SHORT_LINK_HOSTS.has(host.toLowerCase());
+}
+
+function isBilibiliSiteHost(host: string): boolean {
+  const lower = host.toLowerCase();
+  return lower === "bilibili.com" || lower.endsWith(".bilibili.com");
+}
+
+function normalizeShortLinkHttps(candidate: string): string | null {
+  if (!/^https?:\/\//i.test(candidate)) {
+    return null;
+  }
+  const parsed = parseHttpOrHttpsUrl(candidate);
+  if (!isShortLinkHost(parsed.host)) {
+    return null;
+  }
+  const cleanPath = parsed.path || "/";
+  if (cleanPath === "/") {
+    throw new Error("Bilibili short link must include a non-empty path.");
+  }
+  return "https://" + parsed.host + cleanPath;
 }
 
 function canonicalQuery(query: Map<string, string>, allowed: Set<string>): string {
@@ -80,11 +118,40 @@ export async function resolveTarget(
 ): Promise<ResolvedTarget> {
   let candidate = extractCandidate(requireString(rawValue, "target"));
   let shortLinkResolved = false;
-  if (/^https:\/\/b23\.tv\//i.test(candidate)) {
-    candidate = await client.resolveShortLink(candidate);
+  const shortLinkUrl = normalizeShortLinkHttps(candidate);
+  if (shortLinkUrl !== null) {
+    // 某些 b23.tv/BV... 或 b23.tv/ep... 可直接识别，否则交由宿主安全展开短链。
+    const directShort = tryResolveDirectShortPath(shortLinkUrl);
+    if (directShort !== null) {
+      return directShort;
+    }
+    candidate = await client.resolveShortLink(shortLinkUrl);
     shortLinkResolved = true;
   }
   return resolveTargetWithoutNetwork(candidate, shortLinkResolved);
+}
+
+function tryResolveDirectShortPath(shortUrl: string): ResolvedTarget | null {
+  const parsed = parseHttpOrHttpsUrl(shortUrl);
+  const directVideo = parsed.path.match(/^\/(BV[0-9A-Za-z]{10}|av[0-9]+)(?:\/|$)/i);
+  if (directVideo !== null) {
+    const id = canonicalVideoId(directVideo[1]);
+    return result("https://www.bilibili.com/video/" + id, "video", id, null, false, false);
+  }
+  const directPgc = parsed.path.match(/^\/(ep|ss)([0-9]+)(?:\/|$)/i);
+  if (directPgc !== null) {
+    const prefix = directPgc[1].toLowerCase();
+    const id = prefix + String(Number(directPgc[2]));
+    return result(
+      "https://www.bilibili.com/bangumi/play/" + id,
+      prefix === "ep" ? "episode" : "season",
+      id,
+      null,
+      prefix === "ss",
+      false
+    );
+  }
+  return null;
 }
 
 export function resolveTargetWithoutNetwork(
@@ -92,9 +159,16 @@ export function resolveTargetWithoutNetwork(
   shortLinkResolved = false
 ): ResolvedTarget {
   const candidate = extractCandidate(rawValue);
-  if (/^https:\/\//i.test(candidate)) {
-    const parsed = parseHttpsUrl(candidate);
-    if (parsed.host !== "bilibili.com" && !parsed.host.endsWith(".bilibili.com")) {
+  if (/^https?:\/\//i.test(candidate)) {
+    const parsed = parseHttpOrHttpsUrl(candidate);
+    if (isShortLinkHost(parsed.host)) {
+      const directShort = tryResolveDirectShortPath(candidate);
+      if (directShort !== null) {
+        return directShort;
+      }
+      throw new Error("Short Bilibili link requires network resolution via resolveTarget.");
+    }
+    if (!isBilibiliSiteHost(parsed.host)) {
       throw new Error("Target URL must use bilibili.com or one of its subdomains.");
     }
     const partText = parsed.query.get("p");
@@ -102,6 +176,33 @@ export function resolveTargetWithoutNetwork(
     const video = parsed.path.match(/(?:^\/|\/)(BV[0-9A-Za-z]{10}|av[0-9]+)(?:\/|$)/i);
     if (video !== null) {
       const id = canonicalVideoId(video[1]);
+      const suffix = part === null ? "" : "?p=" + part;
+      return result(
+        "https://www.bilibili.com/video/" + id + suffix,
+        "video",
+        id,
+        part,
+        false,
+        shortLinkResolved
+      );
+    }
+    // 兼容活动页/稍后再看/播放列表等将 bvid/aid 放在查询参数中的链接（如 /festival/...?bvid=BV...）
+    const queryBvid = parsed.query.get("bvid");
+    if (queryBvid !== undefined && /^BV[0-9A-Za-z]{10}$/i.test(queryBvid.trim())) {
+      const id = canonicalVideoId(queryBvid.trim());
+      const suffix = part === null ? "" : "?p=" + part;
+      return result(
+        "https://www.bilibili.com/video/" + id + suffix,
+        "video",
+        id,
+        part,
+        false,
+        shortLinkResolved
+      );
+    }
+    const queryAid = parsed.query.get("aid");
+    if (queryAid !== undefined && /^[1-9][0-9]*$/.test(queryAid.trim())) {
+      const id = "av" + String(Number(queryAid.trim()));
       const suffix = part === null ? "" : "?p=" + part;
       return result(
         "https://www.bilibili.com/video/" + id + suffix,
@@ -228,8 +329,23 @@ export function resolveTargetWithoutNetwork(
 }
 
 function extractCandidate(value: string): string {
-  const url = value.match(/https:\/\/[^\s<>"']+/i);
-  return (url === null ? value : url[0]).trim().replace(/[.,;，。；)]+$/g, "");
+  const trimmed = value.trim();
+  const trimTrailing = (raw: string): string =>
+    raw.trim().replace(/[.,;，。；、！？!?)\]}】」』》〉"']+$/g, "");
+
+  // 优先从移动端分享文案（如“【标题-哔哩哔哩】 https://b23.tv/9XOKw92”）提取 URL，支持 http/https。
+  const url = trimmed.match(/https?:\/\/[^\s<>"'【】\[\]()（）「」『』《》]+/i);
+  if (url !== null) {
+    return trimTrailing(url[0]);
+  }
+  // 兼容无协议头的 B 站短链或完整域名（如 "b23.tv/9XOKw92"、"www.bilibili.com/video/BV..."）。
+  const schemeless = trimmed.match(
+    /(?:^|[\s:：(\[【「《])((?:b23\.tv|bili2233\.cn|acg\.tv|(?:[a-z0-9-]+\.)?bilibili\.com)\/[^\s<>"'【】\[\]()（）「」『』《》]+)/i
+  );
+  if (schemeless !== null) {
+    return "https://" + trimTrailing(schemeless[1]);
+  }
+  return trimTrailing(trimmed);
 }
 
 function canonicalVideoId(value: string): string {

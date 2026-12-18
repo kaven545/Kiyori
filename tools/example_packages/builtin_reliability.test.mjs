@@ -318,13 +318,18 @@ test('worldbook preserves valid empty data and rejects unsuccessful writes', asy
     await assert.rejects(script.invoke('writeWorldBookEntries', []), /保存失败/);
 });
 
-test('DuckDuckGo finishes empty and shorter-than-limit result pages', async () => {
+test('DuckDuckGo finishes empty and shorter-than-limit result pages with structured results and formatted text', async () => {
     for (const html of ['', '<h2 class="result__title"><a href="https://example.test">Example</a></h2><a class="result__snippet">Readable result</a>']) {
         const host = httpHost([html]);
         const script = await load('duckduckgo_search', host.globals);
         const result = await script.invoke('search', { query: 'PRIVATE_QUERY_SENTINEL' });
         assert.equal(result.success, true);
-        assert.match(result.data, html ? /Example/ : /没有/);
+        assert.equal(typeof result.data, 'object');
+        assert.match(result.data.formatted, html ? /Example/ : /没有/);
+        assert.equal(result.data.results.length, html ? 1 : 0);
+        if (html) {
+            assert.equal(result.data.results[0].url, 'https://example.test');
+        }
         assert.doesNotMatch(JSON.stringify(script.logs), /PRIVATE_QUERY_SENTINEL/);
         assert.equal(host.requests.length, 1);
     }
@@ -370,32 +375,226 @@ test('time and daily_life compute weekday and date formats without relying on In
     }
 });
 
-test('daily_life search_weather fails explicitly on Baidu CAPTCHA, empty content, and non-weather pages', async () => {
-    const responses = [
-        { url: 'https://wappass.baidu.com/static/captcha/tuxing.html', title: '百度安全验证', content: '安全验证码-独立验证' },
-        { url: 'https://www.baidu.com/s?wd=foo', title: '百度一下', content: '   ' },
-        { url: 'https://www.baidu.com/s?wd=xyz123', title: '百度一下', content: '<div>没有找到相关条目，请换个关键词重试</div>' },
-        { url: 'https://www.baidu.com/s?wd=%E4%B8%8A%E6%B5%B7+%E5%A4%A9%E6%B0%94', title: '上海 天气', content: '<div>上海 8°C 多云 湿度 60% 东北风 2级</div>' },
+test('daily_life search_weather delegates to unified weather_service and distinguishes failures, partial, and success', async () => {
+    const queue = [
+        new Error('WEATHER_UNAVAILABLE: upstream timeout'),
+        'null',
+        JSON.stringify({ success: false, error_code: 'CITY_NOT_FOUND', message: '未找到城市' }),
+        JSON.stringify({
+            location: { name: '上海' },
+            summaryZh: '上海 18°C 多云',
+            rainSummaryZh: '未来 24 小时无降雨',
+            partial: true,
+            failures: { alerts: 'HTTP 403' },
+            provider: { name: '和风天气' },
+            fetchedAtEpochMillis: 1797600000000,
+        }),
     ];
     const script = await load('daily_life', {
-        Tools: { Net: { visit: async () => responses.shift() } },
+        toolCall: async (name) => {
+            assert.equal(name, 'weather_service');
+            const next = queue.shift();
+            if (next instanceof Error) throw next;
+            return next;
+        },
     });
 
-    const captcha = await script.invoke('search_weather', { location: '不存在的城市' });
-    assert.equal(captcha.success, false);
-    assert.equal(captcha.error_code, 'CAPTCHA_BLOCKED');
+    const err = await script.invoke('search_weather', { location: '超时城市' });
+    assert.equal(err.success, false);
+    assert.equal(err.error_code, 'WEATHER_SERVICE_FAILED');
 
-    const empty = await script.invoke('search_weather', { location: '空白页' });
+    const empty = await script.invoke('search_weather', { location: '空结果' });
     assert.equal(empty.success, false);
     assert.equal(empty.error_code, 'EMPTY_WEATHER_CONTENT');
 
-    const missing = await script.invoke('search_weather', { location: 'xyz123' });
-    assert.equal(missing.success, false);
-    assert.equal(missing.error_code, 'WEATHER_DATA_MISSING');
+    const notFound = await script.invoke('search_weather', { location: '不存在' });
+    assert.equal(notFound.success, false);
+    assert.equal(notFound.error_code, 'CITY_NOT_FOUND');
 
     const valid = await script.invoke('search_weather', { location: '上海' });
     assert.equal(valid.success, true);
-    assert.match(valid.weather_info, /上海 8°C 多云/);
+    assert.equal(valid.partial, true);
+    assert.equal(valid.outcome, 'partial');
+    assert.equal(valid.card_type, 'weather');
+    assert.match(valid.weather_info, /上海 18°C 多云/);
+    assert.equal(valid.fetchedAtEpochMillis, 1797600000000);
+});
+
+test('daily_life flashlight never fabricates enabled=false for unknown or enabled=true for empty host response', async () => {
+    const hostResponses = [
+        JSON.stringify({ state: 'unknown', enabled: null, available: true }),
+        '{}',
+        JSON.stringify({ state: 'unknown', enabled: null, requested_state: 'on', confirmed: false, outcome: 'unknown', available: true }),
+    ];
+    let callCount = 0;
+    const script = await load('daily_life', {
+        Tools: {
+            System: {
+                controlFlashlight: async () => {
+                    callCount += 1;
+                    return hostResponses.shift();
+                },
+            },
+        },
+    });
+
+    // Case 1: unknown status must keep enabled === null
+    const statusRes = await script.invoke('get_flashlight_state');
+    assert.equal(callCount, 1);
+    assert.equal(statusRes.success, true);
+    assert.equal(statusRes.state, 'unknown');
+    assert.equal(statusRes.enabled, null);
+
+    // Case 2: empty host object on turn-on must NEVER claim enabled: true or state: 'on'
+    const emptyOn = await script.invoke('toggle_flashlight', { state: 'on' });
+    assert.equal(callCount, 2);
+    assert.equal(emptyOn.success, false);
+    assert.equal(emptyOn.state, 'unknown');
+    assert.equal(emptyOn.enabled, null);
+    assert.equal(emptyOn.confirmed, false);
+
+    // Case 3: dispatched but unconfirmed callback preserves requested_state and null enabled
+    const unconfirmedOn = await script.invoke('toggle_flashlight', { state: 'on' });
+    assert.equal(callCount, 3);
+    assert.equal(unconfirmedOn.outcome, 'unknown');
+    assert.equal(unconfirmedOn.confirmed, false);
+    assert.equal(unconfirmedOn.enabled, null);
+    assert.equal(unconfirmedOn.requested_state, 'on');
+
+    // Case 4: mutually exclusive strength & strength_percent rejected before host call
+    const conflict = await script.invoke('toggle_flashlight', { state: 'on', strength: 2, strength_percent: 50 });
+    assert.equal(conflict.success, false);
+    assert.equal(callCount, 3);
+});
+
+test('daily_life set_alarm rejects invalid repeat days before starting Intent and deduplicates valid days', async () => {
+    let intentStarts = 0;
+    const script = await load('daily_life', {
+        Intent: class {
+            constructor(action) { this.action = action; this.extras = {}; }
+            putExtra(k, v) { this.extras[k] = v; }
+            addFlag() {}
+            addCategory() {}
+            async start() { intentStarts += 1; return 'started'; }
+        },
+        IntentFlag: { ACTIVITY_NEW_TASK: 'ACTIVITY_NEW_TASK' },
+    });
+
+    const invalid = await script.invoke('set_alarm', { hour: 7, minute: 30, message: '测试', days: [2, 9] });
+    assert.equal(invalid.success, false);
+    assert.equal(intentStarts, 0);
+
+    const valid = await script.invoke('set_alarm', { hour: 7, minute: 30, message: '早起', days: [2, 4, 4, 6] });
+    assert.equal(valid.success, true);
+    assert.equal(valid.requires_user_confirmation, true);
+    assert.equal(valid.outcome, 'needs_confirmation');
+    assert.deepEqual(valid.repeat_days, [2, 4, 6]);
+    assert.equal(intentStarts, 1);
+});
+
+test('time convert_timezone handles summer vs winter DST and fixed offsets accurately', async () => {
+    const script = await load('time', { getLang: () => 'en' });
+
+    const nySummer = await script.invoke('convert_timezone', {
+        time: '2026-07-01T12:00:00Z',
+        target_timezone: 'America/New_York',
+    });
+    assert.equal(nySummer.formatted, '2026-07-01 08:00:00');
+    assert.equal(nySummer.utc_offset, '-04:00');
+    assert.equal(nySummer.is_dst, true);
+
+    const nyWinter = await script.invoke('convert_timezone', {
+        time: '2026-01-15T12:00:00Z',
+        target_timezone: 'America/New_York',
+    });
+    assert.equal(nyWinter.formatted, '2026-01-15 07:00:00');
+    assert.equal(nyWinter.utc_offset, '-05:00');
+    assert.equal(nyWinter.is_dst, false);
+
+    const fixed = await script.invoke('convert_timezone', {
+        time: '2026-07-01T12:00:00Z',
+        target_timezone: '-05:00',
+    });
+    assert.equal(fixed.formatted, '2026-07-01 07:00:00');
+    assert.equal(fixed.utc_offset, '-05:00');
+    assert.equal(fixed.is_dst, false);
+});
+
+test('Operit legacy parameter compatibility works safely across zhipu_search, file_converter, and super_admin', async () => {
+    // zhipu_search accepts legacy query and rejects conflicting query + search_query
+    const zhipuBodies = [];
+    const zhipuBuilder = Object.fromEntries(['connectTimeout', 'readTimeout', 'writeTimeout', 'followRedirects', 'retryOnConnectionFailure'].map(k => [k, () => zhipuBuilder]));
+    zhipuBuilder.build = () => ({
+        newRequest() {
+            const req = {};
+            const api = {
+                url() { return api; },
+                method() { return api; },
+                header() { return api; },
+                jsonBody(b) { req.body = b; return api; },
+                build() { return req; },
+            };
+            return api;
+        },
+        async execute(req) {
+            zhipuBodies.push(req.body);
+            return { statusCode: 200, isSuccessful: () => true, text: () => JSON.stringify({ search_result: [] }) };
+        },
+    });
+    const zhipu = await load('zhipu_search', {
+        OkHttp: { newBuilder: () => zhipuBuilder },
+        Java: { callStatic: () => 0 },
+        getEnv: (k) => (k === 'ZHIPU_SEARCH_API_KEYS' ? 'fixture_key_123456' : undefined),
+    });
+    const okLegacy = await zhipu.invoke('search', { query: 'Kiyori', count: 5 });
+    assert.equal(okLegacy.success, true);
+    assert.equal(zhipuBodies[0].search_query, 'Kiyori');
+    assert.equal(zhipuBodies[0].count, 5);
+    const conflictZhipu = await zhipu.invoke('search', { search_query: 'A', query: 'B' });
+    assert.equal(conflictZhipu.success, false);
+
+    // file_converter safely tokenizes legacy string options and rejects shell injection
+    const commands = [];
+    const converter = await load('file_converter', {
+        Tools: {
+            Files: { exists: async () => ({ exists: true }) },
+            System: {
+                terminal: {
+                    create: async () => ({ sessionId: 's1' }),
+                    exec: async (_id, cmd) => {
+                        commands.push(cmd);
+                        return { exitCode: 0, output: '/usr/bin/convert' };
+                    },
+                },
+            },
+        },
+    });
+    const convOk = await converter.invoke('convert_file', { input_path: '/tmp/a.png', output_path: '/tmp/b.jpg', options: '-quality 80' });
+    assert.equal(convOk.success, true);
+    assert.ok(commands.some(c => c.includes("'-quality' '80'")));
+    const convInject = await converter.invoke('convert_file', { input_path: '/tmp/a.png', output_path: '/tmp/b.jpg', options: '-quality 80; rm -rf /' });
+    assert.equal(convInject.success, false);
+
+    // super_admin parses string "false" strictly as false (never truthy)
+    let execCalled = 0;
+    const sa = await load('super_admin', {
+        getToolSessionId: () => undefined,
+        Tools: {
+            System: {
+                terminal: {
+                    create: async () => ({ sessionId: 'sa1' }),
+                    exec: async () => {
+                        execCalled += 1;
+                        return { command: 'echo hi', output: 'hi', exitCode: 0, sessionId: 'sa1', timedOut: false, outputTruncated: false, sessionHealthy: true, sessionRecovered: false, contextPreserved: true };
+                    },
+                },
+            },
+        },
+    });
+    const saRes = await sa.invoke('terminal', { command: 'echo hi', background: 'false', timeoutMs: '5000' });
+    assert.equal(saRes.exitCode, 0);
+    assert.equal(saRes.output, 'hi');
+    assert.equal(execCalled, 1);
 });
 
 test('serpapi_search redacts api_key from account payload, nested URLs, and network errors', async () => {
@@ -444,10 +643,13 @@ test('serpapi_search redacts api_key from account payload, nested URLs, and netw
     assert.doesNotMatch(JSON.stringify(script.logs), new RegExp(secret));
 });
 
-test('modified extension js outputs match bundled Android asset packages byte for byte', async () => {
-    for (const name of ['time', 'daily_life', 'google_search', 'serpapi_search', 'tavily_search', 'brave_search', 'zhipu_search', 'openalex_search', 'pubmed_search']) {
-        const ext = await readFile(new URL(`../../extensions/${name}.js`, import.meta.url), 'utf8');
-        const asset = await readFile(new URL(`../../apps/android/src/main/assets/packages/${name}.js`, import.meta.url), 'utf8');
-        assert.equal(asset, ext, `asset drift for ${name}.js`);
+test('all 40 whitelisted extension js outputs match bundled Android asset packages byte for byte', async () => {
+    const whitelistText = await readFile(new URL('./packages_whitelist.txt', import.meta.url), 'utf8');
+    const jsEntries = whitelistText.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#') && l.endsWith('.js'));
+    assert.equal(jsEntries.length, 40);
+    for (const filename of jsEntries) {
+        const ext = await readFile(new URL(`../../extensions/${filename}`, import.meta.url), 'utf8');
+        const asset = await readFile(new URL(`../../apps/android/src/main/assets/packages/${filename}`, import.meta.url), 'utf8');
+        assert.equal(asset, ext, `asset drift for ${filename}`);
     }
 });

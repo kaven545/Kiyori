@@ -63,6 +63,8 @@ class BiliLibraryTest {
 
     @Test fun referencesAndFileNamesRejectMalformedIdsAndPaths() {
         assertEquals("bvid" to "BV1xx411c7mD", biliVideoReference("https://www.bilibili.com/video/BV1xx411c7mD?p=2"))
+        assertEquals("bvid" to "BV19iC2zjEKZ", biliVideoReference("【胡桃单曲】 BV19iC2zjEKZ。"))
+        assertEquals("bvid" to "BV1TUUezEE2P", biliVideoReference("https://www.bilibili.com/festival/2026ai?bvid=BV1TUUezEE2P&p=1"))
         assertEquals("aid" to "42", biliVideoReference("av42"))
         assertNull(biliVideoReference("av99999999999999999999999"))
         assertNull(biliVideoReference("BV1xx411c7mDxxx"))

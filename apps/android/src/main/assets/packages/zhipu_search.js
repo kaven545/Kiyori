@@ -123,19 +123,37 @@ const ZhipuSearch = (function () {
     }
     const SUPPORTED_ENGINES = ["search_std", "search_pro", "search_pro_sogou", "search_pro_quark"];
     function requestBody(params) {
-        const query = typeof params.search_query === "string" ? params.search_query.trim() : "";
+        const primaryQuery = typeof params.search_query === "string" ? params.search_query.trim() : "";
+        const legacyQuery = typeof params.query === "string" ? params.query.trim() : "";
+        if (primaryQuery && legacyQuery && primaryQuery !== legacyQuery) {
+            throw new Error("Conflicting search_query and legacy query parameters provided; pass only search_query.");
+        }
+        const query = primaryQuery || legacyQuery;
         if (!query) {
             throw new Error("search_query must not be empty.");
         }
-        const engine = (params.search_engine ?? "search_pro_quark").trim() || "search_pro_quark";
+        const rawEngine = params.search_engine ?? params.engine ?? "search_pro_quark";
+        const engine = (typeof rawEngine === "string" ? rawEngine.trim() : "") || "search_pro_quark";
         if (SUPPORTED_ENGINES.indexOf(engine) < 0) {
             throw new Error("Unsupported Zhipu search_engine: " + engine + ". Expected one of " + SUPPORTED_ENGINES.join(", ") + ".");
         }
         const body = {};
+        // 兼容 Operit 1.x 顶层可选参数，同时保留官方 options 对象字段优先级并检测冲突。
+        const legacyTopLevel = [
+            ["count", params.count],
+            ["search_recency_filter", params.search_recency_filter ?? params.recency],
+            ["content_size", params.content_size],
+            ["search_domain_filter", params.search_domain_filter]
+        ];
+        legacyTopLevel.forEach(([key, value]) => {
+            if (value !== undefined && value !== null && String(value).trim() !== "") {
+                body[key] = value;
+            }
+        });
         if (params.options) {
             Object.keys(params.options).forEach((name) => {
                 const normalized = name.toLowerCase();
-                if (["api_key", "search_query", "search_engine", "search_intent"].indexOf(normalized) >= 0) {
+                if (["api_key", "search_query", "query", "search_engine", "search_intent"].indexOf(normalized) >= 0) {
                     throw new Error(name + " must not be supplied in options; use the dedicated field or environment configuration.");
                 }
                 const value = params.options && params.options[name];
