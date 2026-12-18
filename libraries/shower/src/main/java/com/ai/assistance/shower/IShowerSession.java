@@ -10,10 +10,10 @@ import android.view.MotionEvent;
 import android.view.Surface;
 
 /**
- * Shower V2 版本化会话接口（向后兼容 IShowerService V1）。
+ * Shower 托管虚拟屏会话接口。
  * 所有大载荷（语义树与静态截图）经 ParcelFileDescriptor 管道异步写出，避免 Binder 1MB 限制与阻塞停止命令。
  */
-public interface IShowerSessionV2 extends IInterface {
+public interface IShowerSession extends IInterface {
 
     int PREVIEW_MODE_H264 = 1;
     int PREVIEW_MODE_NATIVE_MIRROR = 2;
@@ -73,9 +73,9 @@ public interface IShowerSessionV2 extends IInterface {
 
     boolean injectMultiTouch(String sessionHandle, MotionEvent event) throws RemoteException;
 
-    abstract class Stub extends Binder implements IShowerSessionV2 {
+    abstract class Stub extends Binder implements IShowerSession {
 
-        public static final String DESCRIPTOR = "com.kiyori.shower.IShowerSessionV2";
+        public static final String DESCRIPTOR = "com.kiyori.shower.IShowerSession";
         static final int TRANSACTION_openDisplay = IBinder.FIRST_CALL_TRANSACTION;
         static final int TRANSACTION_launchAppVerified = IBinder.FIRST_CALL_TRANSACTION + 1;
         static final int TRANSACTION_listOwnedWindows = IBinder.FIRST_CALL_TRANSACTION + 2;
@@ -93,13 +93,13 @@ public interface IShowerSessionV2 extends IInterface {
             attachInterface(this, DESCRIPTOR);
         }
 
-        public static IShowerSessionV2 asInterface(IBinder obj) {
+        public static IShowerSession asInterface(IBinder obj) {
             if (obj == null) {
                 return null;
             }
             IInterface iin = obj.queryLocalInterface(DESCRIPTOR);
-            if (iin instanceof IShowerSessionV2) {
-                return (IShowerSessionV2) iin;
+            if (iin instanceof IShowerSession) {
+                return (IShowerSession) iin;
             }
             return new Proxy(obj);
         }
@@ -262,7 +262,7 @@ public interface IShowerSessionV2 extends IInterface {
             return super.onTransact(code, data, reply, flags);
         }
 
-        private static final class Proxy implements IShowerSessionV2 {
+        private static final class Proxy implements IShowerSession {
             private final IBinder remote;
 
             Proxy(IBinder remote) {

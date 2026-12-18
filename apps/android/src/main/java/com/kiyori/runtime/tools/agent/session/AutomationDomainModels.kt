@@ -379,7 +379,7 @@ data class AutomationSessionSnapshot(
         get() = taskState != TaskState.ENDED && outcomeState == OutcomeState.PENDING
 }
 
-data class AutomationV2Summary(
+data class AutomationSummary(
     val runId: String,
     val status: String,
     val screen: String,
@@ -502,10 +502,10 @@ data class ObservationBundle(
 
     val observationChannel: String
         get() {
-            val protocol = when {
+            val scope = when {
                 target == ScreenTarget.Primary -> "PRIMARY"
-                evidenceQuality == "V1_VISUAL" -> "V1"
-                else -> "V2"
+                evidenceQuality == "COMPAT_VISUAL" -> "COMPAT"
+                else -> "HOSTED"
             }
             val evidence = when {
                 isSensitiveOrSecure || !hasNodeTree && !hasVisualFrame -> "UNAVAILABLE"
@@ -514,7 +514,7 @@ data class ObservationBundle(
                 hasNodeTree -> "PARTIAL"
                 else -> "VISUAL"
             }
-            return "${protocol}_$evidence"
+            return "${scope}_$evidence"
         }
 }
 

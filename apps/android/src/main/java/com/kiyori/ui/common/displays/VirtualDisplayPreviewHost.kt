@@ -37,8 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.ai.assistance.shower.IShowerSessionV2
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.shower.IShowerSession
+import com.ai.assistance.showerclient.ShowerSessionClient
 import com.ai.assistance.showerclient.ui.ShowerNativeMirrorView
 import com.ai.assistance.showerclient.ui.ShowerTextureView
 import com.kiyori.data.preferences.DisplayPreferencesManager
@@ -91,11 +91,11 @@ fun VirtualDisplayPreviewHost(
             }
         }
     }
-    val v2Client = remember(agentId, displayId) { ShowerController.getV2Client(agentId) }
-    val supportsNativeMirror = remember(v2Client) {
+    val sessionClient = remember(agentId, displayId) { ShowerController.getSessionClient(agentId) }
+    val supportsNativeMirror = remember(sessionClient) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            v2Client != null &&
-            ((v2Client.capabilitiesBitmask and IShowerSessionV2.CAP_NATIVE_SURFACE_MIRROR) != 0L) &&
+            sessionClient != null &&
+            ((sessionClient.capabilitiesBitmask and IShowerSession.CAP_NATIVE_SURFACE_MIRROR) != 0L) &&
             runCatching { DisplayPreferencesManager.getInstance(context).isNativeSurfaceMirrorEnabled() }.getOrDefault(false)
     }
     var nativeMirrorFailed by remember(agentId, displayId) { mutableStateOf(false) }
@@ -106,17 +106,17 @@ fun VirtualDisplayPreviewHost(
     val latestDisplayW by rememberUpdatedState(displayWidth.coerceAtLeast(1))
     val latestDisplayH by rememberUpdatedState(displayHeight.coerceAtLeast(1))
 
-    val touchMapper = remember(v2Client != null) {
-        VirtualDisplayTouchMapper(supportsMultiTouch = v2Client != null)
+    val touchMapper = remember(sessionClient != null) {
+        VirtualDisplayTouchMapper(supportsMultiTouch = sessionClient != null)
     }
 
     // 有界单消费者严格有序触摸队列（容量 64）：
     // - 仅合并背靠背且 pointerIds 顺序完全一致的 ACTION_MOVE，避免双指换序错乱；
     // - 慢消费者满队列时允许丢弃中间 MOVE，但绝不丢失 DOWN/UP/POINTER_UP/CANCEL，卸载时保证取消已按下触点。
-    val touchChannel = remember(agentId, displayId, v2Client) {
+    val touchChannel = remember(agentId, displayId, sessionClient) {
         Channel<MappedRemoteTouchEvent>(capacity = 64)
     }
-    LaunchedEffect(agentId, displayId, v2Client, touchChannel) {
+    LaunchedEffect(agentId, displayId, sessionClient, touchChannel) {
         withContext(Dispatchers.IO) {
             var pendingNext: MappedRemoteTouchEvent? = null
             while (true) {
@@ -135,7 +135,7 @@ fun VirtualDisplayPreviewHost(
                         }
                     }
                 }
-                dispatchOrderedRemoteTouch(agentId, v2Client, current)
+                dispatchOrderedRemoteTouch(agentId, sessionClient, current)
             }
         }
     }
@@ -164,7 +164,7 @@ fun VirtualDisplayPreviewHost(
                 val sent = touchChannel.trySend(cancelEvent).isSuccess
                 if (!sent) {
                     CoroutineScope(Dispatchers.IO).launch {
-                        dispatchOrderedRemoteTouch(agentId, v2Client, cancelEvent)
+                        dispatchOrderedRemoteTouch(agentId, sessionClient, cancelEvent)
                     }
                 }
             }
@@ -206,14 +206,14 @@ fun VirtualDisplayPreviewHost(
                 .fillMaxSize()
                 .onSizeChanged { innerSize = it },
         ) {
-            if (useNativeMirror && v2Client != null) {
+            if (useNativeMirror && sessionClient != null) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         ShowerNativeMirrorView(ctx).apply {
                             outlineProvider = bottomRoundedOutline
                             clipToOutline = true
-                            bindSession(v2Client, previewEpoch) {
+                            bindSession(sessionClient, previewEpoch) {
                                 nativeMirrorFailed = true
                             }
                             setOnTouchListener { _, ev ->
@@ -234,7 +234,7 @@ fun VirtualDisplayPreviewHost(
                         }
                     },
                     update = { view ->
-                        view.bindSession(v2Client, previewEpoch) {
+                        view.bindSession(sessionClient, previewEpoch) {
                             nativeMirrorFailed = true
                         }
                     },
@@ -249,8 +249,8 @@ fun VirtualDisplayPreviewHost(
                         ShowerTextureView(ctx).apply {
                             outlineProvider = bottomRoundedOutline
                             clipToOutline = true
-                            if (v2Client != null) {
-                                bindSessionV2(v2Client, previewEpoch)
+                            if (sessionClient != null) {
+                                bindSession(sessionClient, previewEpoch)
                             } else {
                                 bindController(ShowerController.getInstance(agentId))
                             }
@@ -273,8 +273,8 @@ fun VirtualDisplayPreviewHost(
                         }
                     },
                     update = { view ->
-                        if (v2Client != null) {
-                            view.bindSessionV2(v2Client, previewEpoch)
+                        if (sessionClient != null) {
+                            view.bindSession(sessionClient, previewEpoch)
                         } else {
                             view.bindController(ShowerController.getInstance(agentId))
                         }
@@ -336,10 +336,10 @@ internal fun isFeedbackEligibleForRender(
 
 private suspend fun dispatchOrderedRemoteTouch(
     agentId: String,
-    v2Client: ShowerSessionV2Client?,
+    sessionClient: ShowerSessionClient?,
     mapped: MappedRemoteTouchEvent,
 ) {
-    if (v2Client != null) {
+    if (sessionClient != null) {
         val count = mapped.pointerIds.size
         if (count <= 0) return
         val props = Array(count) { i ->
@@ -373,7 +373,7 @@ private suspend fun dispatchOrderedRemoteTouch(
             0,
         )
         try {
-            v2Client.injectMultiTouch(synthetic)
+            sessionClient.injectMultiTouch(synthetic)
         } finally {
             synthetic.recycle()
         }
@@ -384,7 +384,7 @@ private suspend fun dispatchOrderedRemoteTouch(
             MotionEvent.ACTION_DOWN -> ShowerController.touchDown(agentId, x, y)
             MotionEvent.ACTION_MOVE -> ShowerController.touchMove(agentId, x, y)
             MotionEvent.ACTION_UP -> ShowerController.touchUp(agentId, x, y)
-            // V1 旧通道不具备独立 ACTION_CANCEL 接口：绝不把取消伪装成 touchUp 误触发点击
+            // 兼容通道不具备独立 ACTION_CANCEL 接口：绝不把取消伪装成 touchUp 误触发点击
             MotionEvent.ACTION_CANCEL -> Unit
         }
     }

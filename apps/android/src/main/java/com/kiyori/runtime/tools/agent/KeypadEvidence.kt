@@ -38,7 +38,8 @@ internal class KeypadEvidence(val request: KeypadRequest) {
     // Restrict the verifier to an independent transcription. Prose can contradict both the
     // accepted keys and the observed value, even when the model emits verified=true.
     fun corroborates(text: String): Boolean {
-        val value = decimal(KeypadSequence.normalize(text.trim())) ?: return false
+        val cleaned = text.trim().removePrefix("=").trim()
+        val value = decimal(KeypadSequence.normalize(cleaned)) ?: return false
         return readout?.compareTo(value) == 0
     }
 

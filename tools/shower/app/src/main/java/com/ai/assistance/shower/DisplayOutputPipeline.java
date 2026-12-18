@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Shower V2 虚拟屏输出管线：
+ * Shower 虚拟屏输出管线：
  * 1. 常驻零拷贝 GPU ImageReader 消费（收起小窗时 0 编码功耗，应用不休眠）；
  * 2. API 33+ 逐屏 WakeLock + 逐屏本地 IME 策略；
  * 3. API 34+ IWindowManager.captureDisplay / API 31-33 mirrorDisplay+captureLayers 零抖动静态截屏；
@@ -315,23 +315,23 @@ final class DisplayOutputPipeline {
             }
             detachPreviewLocked();
             activePreviewEpoch = previewEpoch;
-            if (mode == IShowerSessionV2.PREVIEW_MODE_NATIVE_MIRROR) {
+            if (mode == IShowerSession.PREVIEW_MODE_NATIVE_MIRROR) {
                 if (hostSurface == null || !hostSurface.isValid() || Build.VERSION.SDK_INT < 31) {
                     return false;
                 }
                 boolean ok = startNativeSurfaceMirrorLocked(hostSurface);
                 if (ok) {
-                    activePreviewMode = IShowerSessionV2.PREVIEW_MODE_NATIVE_MIRROR;
+                    activePreviewMode = IShowerSession.PREVIEW_MODE_NATIVE_MIRROR;
                 }
                 return ok;
             }
-            if (mode == IShowerSessionV2.PREVIEW_MODE_H264) {
+            if (mode == IShowerSession.PREVIEW_MODE_H264) {
                 if (sinkBinder == null || !sinkBinder.isBinderAlive()) {
                     return false;
                 }
                 boolean ok = startH264PreviewLocked(sinkBinder);
                 if (ok) {
-                    activePreviewMode = IShowerSessionV2.PREVIEW_MODE_H264;
+                    activePreviewMode = IShowerSession.PREVIEW_MODE_H264;
                 }
                 return ok;
             }
@@ -459,7 +459,7 @@ final class DisplayOutputPipeline {
 
             virtualDisplay.setSurface(surface);
             encoderRunning = true;
-            encoderThread = new Thread(() -> encodeLoop(codec), "ShowerV2Enc-" + displayId);
+            encoderThread = new Thread(() -> encodeLoop(codec), "ShowerEnc-" + displayId);
             encoderThread.start();
             requestSyncFrame();
             return true;

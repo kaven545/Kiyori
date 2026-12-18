@@ -1644,7 +1644,7 @@ data class AutomationExecutionResult(
     val finalState: UIStateInfo?,
     val executionSteps: Int,
     val runId: String? = null,
-    val automationV2: Map<String, String>? = null,
+    val automationSummary: Map<String, String>? = null,
 ) : ToolResultData() {
     
     @Serializable
@@ -1668,9 +1668,9 @@ data class AutomationExecutionResult(
             sb.appendLine("Error Message: $executionError")
         }
 
-        if (!automationV2.isNullOrEmpty()) {
-            sb.appendLine("\nAutomation V2:")
-            automationV2.forEach { (key, value) ->
+        if (!automationSummary.isNullOrEmpty()) {
+            sb.appendLine("\nAutomation Summary:")
+            automationSummary.forEach { (key, value) ->
                 sb.appendLine("  $key: $value")
             }
         }

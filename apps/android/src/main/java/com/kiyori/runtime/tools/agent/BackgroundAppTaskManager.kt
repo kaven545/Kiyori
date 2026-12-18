@@ -8,7 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.showerclient.ShowerSessionClient
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.agent.session.MoveTaskResult
@@ -415,7 +415,7 @@ object BackgroundAppTaskManager {
         sourceDisplayId: Int,
         expectedTaskId: Int?,
         expectedPackage: String?,
-        client: ShowerSessionV2Client? = null,
+        client: ShowerSessionClient? = null,
         expectedUserId: Int? = null,
     ): MoveTaskResult {
         if (sourceDisplayId <= 0 || client != null && client.displayId != sourceDisplayId) {
@@ -442,7 +442,7 @@ object BackgroundAppTaskManager {
             val handle = client.sessionHandle?.takeIf { it.isNotBlank() }
                 ?: return MoveTaskResult(false, "SESSION_LOST", "小窗会话已失效，未执行迁移。")
             val result = client.moveTaskVerified(taskId, userId, pkg, 0)
-            // V2 verifies on the service side. An old, foreign or missing receipt is
+            // Shower session verifies on the service side. An old, foreign or missing receipt is
             // inconclusive and must never cause a second Binder or shell move.
             result != null && result.optBoolean("success", false) &&
                 result.optString("sessionHandle") == handle && result.optInt("sourceDisplayId", -1) == sourceDisplayId &&

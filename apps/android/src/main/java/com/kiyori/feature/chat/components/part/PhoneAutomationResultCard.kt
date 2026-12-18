@@ -157,29 +157,29 @@ fun parsePhoneAutomationToolResult(
                 listOf(root.optString("status"), data?.optString("status")).none {
                     it?.lowercase() in setOf("failed", "unverified", "cancelled", "canceled", "error")
                 }
-            val v2 = data?.optJSONObject("automationV2") ?: root.optJSONObject("automationV2")
-            if (v2 != null) {
+            val summary = data?.optJSONObject("automationSummary") ?: root.optJSONObject("automationSummary")
+            if (summary != null) {
                 val status = normalizeExplicitStatus(
-                    v2.optString("status"), v2.optString("confirmedKeys").takeIf { it.isNotBlank() }, envelopeOk,
+                    summary.optString("status"), summary.optString("confirmedKeys").takeIf { it.isNotBlank() }, envelopeOk,
                 )
                 return PhoneAutomationResultData(
                     toolName = toolName,
-                    runId = v2.optString("runId").takeIf { it.isNotBlank() } ?: data?.optString("runId")?.takeIf { it.isNotBlank() },
+                    runId = summary.optString("runId").takeIf { it.isNotBlank() } ?: data?.optString("runId")?.takeIf { it.isNotBlank() },
                     status = status,
-                    screen = v2.optString("screen").ifBlank { "手机屏幕" },
-                    targetApp = v2.optString("targetApp").takeIf { it.isNotBlank() },
-                    intent = v2.optString("intent").takeIf { it.isNotBlank() },
-                    conclusion = v2.optString("conclusion").ifBlank { root.optString("message").ifBlank { trimmed.take(200) } },
-                    lastVerifiedFact = v2.optString("lastVerifiedFact").takeIf { it.isNotBlank() },
-                    reasonCode = v2.optString("reasonCode").takeIf { it.isNotBlank() },
-                    nextAction = v2.optString("nextAction").takeIf { it.isNotBlank() },
-                    cleanup = v2.optString("cleanup").takeIf { it.isNotBlank() },
-                    roundsUsed = v2.optString("roundsUsed").toIntOrNull(),
-                    stepsExecuted = v2.optString("stepsExecuted").toIntOrNull() ?: data?.optInt("steps", -1)?.takeIf { it >= 0 },
-                    maxSteps = v2.optString("maxSteps").toIntOrNull(),
-                    recentTrace = v2.optString("recentTrace").takeIf { it.isNotBlank() },
-                    confirmedKeys = v2.optString("confirmedKeys").takeIf { it.isNotBlank() },
-                    channel = v2.optString("channel").takeIf { it.isNotBlank() },
+                    screen = summary.optString("screen").ifBlank { "手机屏幕" },
+                    targetApp = summary.optString("targetApp").takeIf { it.isNotBlank() },
+                    intent = summary.optString("intent").takeIf { it.isNotBlank() },
+                    conclusion = summary.optString("conclusion").ifBlank { root.optString("message").ifBlank { trimmed.take(200) } },
+                    lastVerifiedFact = summary.optString("lastVerifiedFact").takeIf { it.isNotBlank() },
+                    reasonCode = summary.optString("reasonCode").takeIf { it.isNotBlank() },
+                    nextAction = summary.optString("nextAction").takeIf { it.isNotBlank() },
+                    cleanup = summary.optString("cleanup").takeIf { it.isNotBlank() },
+                    roundsUsed = summary.optString("roundsUsed").toIntOrNull(),
+                    stepsExecuted = summary.optString("stepsExecuted").toIntOrNull() ?: data?.optInt("steps", -1)?.takeIf { it >= 0 },
+                    maxSteps = summary.optString("maxSteps").toIntOrNull(),
+                    recentTrace = summary.optString("recentTrace").takeIf { it.isNotBlank() },
+                    confirmedKeys = summary.optString("confirmedKeys").takeIf { it.isNotBlank() },
+                    channel = summary.optString("channel").takeIf { it.isNotBlank() },
                 )
             }
             val msg = root.optString("message").ifBlank { root.optString("error") }
@@ -212,30 +212,30 @@ fun parsePhoneAutomationToolResult(
     }
 
     // 2. 解析 AutomationExecutionResult.toString() 或紧凑纯文本格式
-    val v2Block = parseIndentedSection(trimmed, "Automation V2:")
-    if (v2Block.isNotEmpty()) {
+    val summaryBlock = parseIndentedSection(trimmed, "Automation Summary:")
+    if (summaryBlock.isNotEmpty()) {
         val status = normalizeExplicitStatus(
-            v2Block["status"], v2Block["confirmedKeys"],
+            summaryBlock["status"], summaryBlock["confirmedKeys"],
             !extractKeyValue(trimmed, "Execution Status:").equals("Failure", ignoreCase = true),
         )
         return PhoneAutomationResultData(
             toolName = toolName,
-            runId = v2Block["runId"] ?: extractKeyValue(trimmed, "RunId:"),
+            runId = summaryBlock["runId"] ?: extractKeyValue(trimmed, "RunId:"),
             status = status,
-            screen = v2Block["screen"] ?: "手机屏幕",
-            targetApp = v2Block["targetApp"],
-            confirmedKeys = v2Block["confirmedKeys"],
-            channel = v2Block["channel"],
-            intent = v2Block["intent"],
-            conclusion = v2Block["conclusion"] ?: extractKeyValue(trimmed, "结论：") ?: extractKeyValue(trimmed, "Error Message:") ?: trimmed.take(200),
-            lastVerifiedFact = v2Block["lastVerifiedFact"],
-            reasonCode = v2Block["reasonCode"],
-            nextAction = v2Block["nextAction"],
-            cleanup = v2Block["cleanup"],
-            roundsUsed = v2Block["roundsUsed"]?.toIntOrNull() ?: extractKeyValue(trimmed, "Execution Steps:")?.toIntOrNull(),
-            stepsExecuted = v2Block["stepsExecuted"]?.toIntOrNull(),
-            maxSteps = v2Block["maxSteps"]?.toIntOrNull(),
-            recentTrace = v2Block["recentTrace"] ?: extractKeyValue(trimmed, "最近轨迹："),
+            screen = summaryBlock["screen"] ?: "手机屏幕",
+            targetApp = summaryBlock["targetApp"],
+            confirmedKeys = summaryBlock["confirmedKeys"],
+            channel = summaryBlock["channel"],
+            intent = summaryBlock["intent"],
+            conclusion = summaryBlock["conclusion"] ?: extractKeyValue(trimmed, "结论：") ?: extractKeyValue(trimmed, "Error Message:") ?: trimmed.take(200),
+            lastVerifiedFact = summaryBlock["lastVerifiedFact"],
+            reasonCode = summaryBlock["reasonCode"],
+            nextAction = summaryBlock["nextAction"],
+            cleanup = summaryBlock["cleanup"],
+            roundsUsed = summaryBlock["roundsUsed"]?.toIntOrNull() ?: extractKeyValue(trimmed, "Execution Steps:")?.toIntOrNull(),
+            stepsExecuted = summaryBlock["stepsExecuted"]?.toIntOrNull(),
+            maxSteps = summaryBlock["maxSteps"]?.toIntOrNull(),
+            recentTrace = summaryBlock["recentTrace"] ?: extractKeyValue(trimmed, "最近轨迹："),
         )
     }
 

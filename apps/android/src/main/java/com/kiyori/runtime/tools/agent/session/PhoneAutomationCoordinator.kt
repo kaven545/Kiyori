@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 手机自动化 2.0 全局唯一会话与状态所有者（Single-Owner State）。
+ * 手机自动化全局唯一会话与状态所有者（Single-Owner State）。
  *
  * 职责：
  * 1. 持有全部活跃会话的五维正交状态快照（Task / Control / Display / Preview / Outcome + Cleanup）；

@@ -50,7 +50,7 @@ class ScreenControlResultLayoutTest {
             controlState = ControlState.PAUSED, displayState = DisplayState.READY, previewState = PreviewState.DOCKED,
             outcomeState = OutcomeState.PENDING, cleanupState = CleanupState.NOT_NEEDED,
             capabilities = UiCapabilities(inspectTree = true), executedSteps = 8, maxSteps = 31, currentStatusText = "",
-            observationChannel = "V2_VISUAL", confirmedKeys = "6/11",
+            observationChannel = "HOSTED_VISUAL", confirmedKeys = "6/11",
         )
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.45f)) {
@@ -65,7 +65,7 @@ class ScreenControlResultLayoutTest {
             }
         }
         rule.onNodeWithText("已暂停", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithText("V2 仅画面", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("仅画面", substring = true, useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("已确认按键 6/11").assertIsDisplayed()
         rule.onNodeWithText("换应用").assertDoesNotExist()
         save("window", "window-272")
@@ -90,7 +90,7 @@ class ScreenControlResultLayoutTest {
             nextAction = if (verified) null else "请先核对屏幕，避免重复提交。",
             cleanup = null, stepsExecuted = 17, maxSteps = 31, roundsUsed = 18,
             recentTrace = "进入设置 -> 确认模式 -> 输入算式",
-            confirmedKeys = if (verified) "11/11" else "10/11", channel = "V2_SEMANTIC",
+            confirmedKeys = if (verified) "11/11" else "10/11", channel = "HOSTED_SEMANTIC",
         )
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {

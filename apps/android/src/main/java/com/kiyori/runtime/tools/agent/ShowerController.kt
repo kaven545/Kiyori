@@ -2,7 +2,7 @@ package com.kiyori.runtime.tools.agent
 
 import android.content.Context
 import com.ai.assistance.showerclient.ShowerController as ClientShowerController
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.showerclient.ShowerSessionClient
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
 object ShowerController {
 
     private val instances = ConcurrentHashMap<String, ClientShowerController>()
-    private val v2Clients = ConcurrentHashMap<String, ShowerSessionV2Client>()
+    private val sessionClients = ConcurrentHashMap<String, ShowerSessionClient>()
     private val fallbackPreviewEpochs = ConcurrentHashMap<String, AtomicLong>()
 
     /**
@@ -27,10 +27,10 @@ object ShowerController {
      */
     fun nextPreviewEpoch(agentId: String): Long {
         val key = agentId.ifBlank { "default" }
-        val v2 = v2Clients[key]
+        val client = sessionClients[key]
         val fallback = fallbackPreviewEpochs.computeIfAbsent(key) { AtomicLong(0L) }
-        return if (v2 != null) {
-            val next = v2.nextPreviewEpoch()
+        return if (client != null) {
+            val next = client.nextPreviewEpoch()
             fallback.accumulateAndGet(next, ::maxOf)
             next
         } else {
@@ -38,28 +38,28 @@ object ShowerController {
         }
     }
 
-    fun registerV2Client(agentId: String, client: ShowerSessionV2Client) {
+    fun registerSessionClient(agentId: String, client: ShowerSessionClient) {
         val key = agentId.ifBlank { "default" }
-        v2Clients[key] = client
+        sessionClients[key] = client
     }
 
-    fun getV2Client(agentId: String): ShowerSessionV2Client? {
+    fun getSessionClient(agentId: String): ShowerSessionClient? {
         val key = agentId.ifBlank { "default" }
-        return v2Clients[key]
+        return sessionClients[key]
     }
 
-    fun removeV2Client(agentId: String): ShowerSessionV2Client? {
+    fun removeSessionClient(agentId: String): ShowerSessionClient? {
         val key = agentId.ifBlank { "default" }
-        return v2Clients.remove(key)
+        return sessionClients.remove(key)
     }
 
-    /** 仅当当前注册的 V2 客户端句柄与待销毁旧句柄一致时才移除，防止旧屏异步释放误杀同名新屏。 */
-    fun removeV2ClientIfHandleMatches(agentId: String, expectedHandle: String?): ShowerSessionV2Client? {
+    /** 仅当当前注册的会话客户端句柄与待销毁旧句柄一致时才移除，防止旧屏异步释放误杀同名新屏。 */
+    fun removeSessionClientIfHandleMatches(agentId: String, expectedHandle: String?): ShowerSessionClient? {
         val key = agentId.ifBlank { "default" }
-        if (expectedHandle.isNullOrBlank()) return v2Clients.remove(key)
-        val current = v2Clients[key] ?: return null
+        if (expectedHandle.isNullOrBlank()) return sessionClients.remove(key)
+        val current = sessionClients[key] ?: return null
         if (current.sessionHandle != expectedHandle) return null
-        return if (v2Clients.remove(key, current)) current else null
+        return if (sessionClients.remove(key, current)) current else null
     }
 
     /** Gets or creates a controller instance for the given agentId. */
@@ -72,13 +72,13 @@ object ShowerController {
 
     /** Gets the display ID for a specific agent. */
     fun getDisplayId(agentId: String): Int? =
-        v2Clients[agentId]?.displayId ?: instances[agentId]?.getDisplayId()
+        sessionClients[agentId]?.displayId ?: instances[agentId]?.getDisplayId()
 
     fun getDisplayId(): Int? = getDisplayId("default")
 
     /** Gets the video size for a specific agent. */
     fun getVideoSize(agentId: String): Pair<Int, Int>? =
-        v2Clients[agentId]?.displaySize ?: instances[agentId]?.getVideoSize()
+        sessionClients[agentId]?.displaySize ?: instances[agentId]?.getVideoSize()
 
     fun getVideoSize(): Pair<Int, Int>? = getVideoSize("default")
 
@@ -231,7 +231,7 @@ object ShowerController {
 
     /** Shuts down the virtual display and connection for the specified agent. */
     fun shutdown(agentId: String) {
-        v2Clients.remove(agentId)
+        sessionClients.remove(agentId)
         instances.remove(agentId)?.shutdown()
     }
 
@@ -244,7 +244,7 @@ object ShowerController {
 
     fun shutdown() {
         PhoneAutomationCoordinator.shutdownAllForAppExit()
-        v2Clients.clear()
+        sessionClients.clear()
         shutdown("default")
     }
 

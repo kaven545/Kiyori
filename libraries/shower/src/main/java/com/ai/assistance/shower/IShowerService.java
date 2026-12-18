@@ -55,7 +55,7 @@ public interface IShowerService extends IInterface {
 
     void requestSyncFrame(int displayId) throws RemoteException;
 
-    Bundle openSessionV2(
+    Bundle openSession(
             int minProtocolVersion,
             int maxProtocolVersion,
             String clientBuildTag,
@@ -82,7 +82,7 @@ public interface IShowerService extends IInterface {
         static final int TRANSACTION_moveTaskToFront = IBinder.FIRST_CALL_TRANSACTION + 13;
         static final int TRANSACTION_moveTaskToDisplay = IBinder.FIRST_CALL_TRANSACTION + 14;
         static final int TRANSACTION_requestSyncFrame = IBinder.FIRST_CALL_TRANSACTION + 15;
-        static final int TRANSACTION_openSessionV2 = IBinder.FIRST_CALL_TRANSACTION + 16;
+        static final int TRANSACTION_openSession = IBinder.FIRST_CALL_TRANSACTION + 16;
 
         public Stub() {
             attachInterface(this, DESCRIPTOR);
@@ -275,14 +275,14 @@ public interface IShowerService extends IInterface {
                     reply.writeNoException();
                     return true;
                 }
-                case TRANSACTION_openSessionV2: {
+                case TRANSACTION_openSession: {
                     data.enforceInterface(DESCRIPTOR);
                     int minVer = data.readInt();
                     int maxVer = data.readInt();
                     String clientBuildTag = data.readString();
                     String launchNonce = data.readString();
                     IBinder ownerToken = data.readStrongBinder();
-                    Bundle result = openSessionV2(minVer, maxVer, clientBuildTag, launchNonce, ownerToken);
+                    Bundle result = openSession(minVer, maxVer, clientBuildTag, launchNonce, ownerToken);
                     reply.writeNoException();
                     if (result != null) {
                         reply.writeInt(1);
@@ -606,7 +606,7 @@ public interface IShowerService extends IInterface {
             }
 
             @Override
-            public Bundle openSessionV2(
+            public Bundle openSession(
                     int minProtocolVersion,
                     int maxProtocolVersion,
                     String clientBuildTag,
@@ -622,10 +622,10 @@ public interface IShowerService extends IInterface {
                     data.writeString(clientBuildTag);
                     data.writeString(launchNonce);
                     data.writeStrongBinder(ownerToken);
-                    boolean handled = remote.transact(TRANSACTION_openSessionV2, data, reply, 0);
+                    boolean handled = remote.transact(TRANSACTION_openSession, data, reply, 0);
                     if (!handled) {
                         // Local signal only. A handled transaction with a null reply is a refusal,
-                        // not evidence that the peer speaks only V1.
+                        // not evidence that the peer speaks only the legacy protocol.
                         Bundle unsupported = new Bundle();
                         unsupported.putBoolean("legacyTransactionMissing", true);
                         return unsupported;

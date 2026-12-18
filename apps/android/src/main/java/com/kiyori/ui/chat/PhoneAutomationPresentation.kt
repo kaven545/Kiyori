@@ -9,17 +9,13 @@ import java.util.Locale
 
 /** Shared by the running conversation, the window manager and persisted history. */
 @Composable
-internal fun screenObservationLabel(channel: String): String {
-    val prefix = channel.substringBefore('_').takeIf { it == "V1" || it == "V2" }
-    val label = stringResource(when (channel.substringAfterLast('_')) {
-        "SEMANTIC" -> R.string.screen_control_tree
-        "TREE" -> R.string.screen_control_tree_only
-        "PARTIAL" -> R.string.screen_control_partial_tree
-        "VISUAL" -> R.string.screen_control_visual
-        else -> R.string.screen_control_no_frame
-    })
-    return listOfNotNull(prefix, label).joinToString(" ")
-}
+internal fun screenObservationLabel(channel: String): String = stringResource(when (channel.substringAfterLast('_')) {
+    "SEMANTIC" -> R.string.screen_control_tree
+    "TREE" -> R.string.screen_control_tree_only
+    "PARTIAL" -> R.string.screen_control_partial_tree
+    "VISUAL" -> R.string.screen_control_visual
+    else -> R.string.screen_control_no_frame
+})
 
 @Composable
 internal fun PhoneAutomationTaskStepRecord.receiptLabel(): String = receiptStatusLabel(receipt)

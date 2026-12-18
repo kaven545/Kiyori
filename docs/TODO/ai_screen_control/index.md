@@ -1,5 +1,22 @@
 # AI 控屏架构重构与验收专项
 
+## 2026-12-18 真机三场景故障根治、去 V2 收口与自适应思考升级
+
+- 回滚基线：`main@2d281cc95`。基于荣耀真机三份诊断报告（计算器按比例到手价、美团主屏下单、哔哩哔哩小窗播放与首评），对照 `dsh-Go`（`Actuator.kt` / `MainScreenDriver.kt` / `PrivilegedDisplayCore.kt`）与 `Operit2`（`freefall.ts` / `tools.ts`）完成全链路根治与去版本号收口。
+- 核心修复与架构升级：
+  - **全面移除未发布期 `V2` / `v2` / `V1_VISUAL` 标识**：重命名 `IShowerSession`、`ShowerSessionClient`、`openSession`，协议默认 `PROTOCOL_VERSION = 1`；统一 `AutomationSummary`、`PRIMARY_*` / `HOSTED_*` / `COMPAT_*` 通道名与界面/文档文案，未触碰外部第三方契约版本号。
+  - **Shower 死 Binder 断连与 `DISPLAY_OPEN_UNKNOWN` / `SESSION_HANDSHAKE_FAILED` 根治**：`ShowerBinderRegistry` 增加 `pingBinder()` 与 `IBinder.DeathRecipient` 实时失活清理；`ShowerServerManager` / `ShowerSessionClient` 增加并发互斥锁与零副作用 `DeadObjectException` 单次重启自愈；服务端空闲退出宽限由 15 秒提升至 120 秒并在会话释放时刷新活跃计时。
+  - **计算器完成核验与零动作回合守卫**：`buildCompletionVerificationPrompt` 为按键任务提供独立核验提示（明确等号后公式自动隐藏属正常界面、禁止模型心算否决已证实结果）；`KeypadEvidence.corroborates` 兼容前导 `=`；`ScreenControlTurn.finish` 对 0 动作前置失败不标记 `unverifiedSequence`。
+  - **美团主屏动态刷新误拒与自定义非可点击卡片双死锁根治**：`KiyoriAccessibilityService`（`gesture` / `globalAction`）与 `PrimaryAccessibilitySession`（`performPrimaryRawAction` / `performPrimaryNodeAction`）对齐窗口级连续性校验 `isObservationWindowCurrent`（免疫 `TYPE_WINDOW_CONTENT_CHANGED` 广告/计时器抖动，窗口切换/滚动/弹窗/人工触摸仍严格拦截）；参考 `dsh-Go/Actuator.kt`，在主屏 `KiyoriAccessibilityService` 与虚拟屏 `DisplaySemanticEngine` / `SessionManager` 同步实现“仅当目标节点与安全祖先均不支持语义点击、零语义点击尝试时，对裁剪可见中心派发单次手势”兜底，避免重复点击风险。
+  - **B 站自定义标签 `NO_EFFECT` 纠偏与 `ScreenControlTurn` 有界恢复**：`PhoneAgent` 为非写入/非提交/非开关的普通导航 `ClickNode`（如「投稿」标签）在 `NO_EFFECT` 或 `NODE_REJECTED` / `NODE_CLICK_REJECTED_USE_TAP` 时注入精确四舍五入归一化 `[u, v]` 坐标 `Tap` 引导；`PhoneAgentFailureGuard` 区分真实页面切换与控件拒发；`ScreenControlTurn` 对普通非按键导航的干净止损允许有界恢复与单步接力，同时保持按键/敏感/用户停止/结果未知的严格硬锁。
+  - **AI 控屏自适应思考强度与模型可观测性**：修复 `PhoneAgent` 长期硬编码 `enableThinking = false` 与未透传 `UI_CONTROLLER` 模型参数的问题，接入 `resolveScreenControlThinking` 与 `RequestThinkingQualityOverride`（常规步轻快、异常纠偏与完成核验自动开启中等思考 level 2），并在 `UI_AGENT_ACTION_PROPOSED` 审计事件记录实际 `model`、`thinking` 与 `level`。
+- 验证记录（观察日期：2026-12-18）：
+  - Shower `:app:testDebugUnitTest` 全部通过（含新增 `DisplaySemanticEngineTest`）；`tools/shower/build_server.bat` 重建 `libraries/shower/src/main/assets/shower-server.jar`（1,306,208 字节，SHA-256 `92bb0d16e16195c291791b1d04b4d98bde4e6c560f00a6b6384b12643a835302`）。
+  - Android 定向回归测试（`KiyoriAccessibilityServiceTest`、`runtime.tools.agent.*`、`PhoneAutomationResultParserTest`、`ScreenControlResultLayoutTest`、`ToolExecutionManagerTest`）159 项全部通过。
+  - `check_documentation.py` 656 个文件 0 个问题；`check_formal_readiness.py --require-main` PASS；`check_architecture_boundaries.py` 无新增违规（仅余未改动文件 `GenericWebSearchToolResultDisplay.kt` 的既有 `ARCH043`）。
+  - 串行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`（含单启动器与运行时打包校验）通过；`build/android/app/outputs/apk/debug/app-debug.apk`（570,869,835 字节，SHA-256 `dc59faaaf446ac039a3407e406d2e5ddd197e97a4ac555e17b0d0f153dc5f2a7`），包内 `assets/shower-server.jar` 与重建资产逐字节一致。
+  - 荣耀真机三场景（计算器按比例、美团主屏下单停在付款前、B 站小窗播放并查首评）实机复验保持 `verification_pending`。
+
 ## 2026-12-18 从原始任务到屏幕证据
 
 - 回滚基线为干净的 `main@82bf92c03`。仅修改 Kiyori，保留四工具、显示租约、控制代次、单一派发器与独立核验。无数据库迁移或新增回退。按提交逆序撤回，服务端源码与内置资产同步恢复。

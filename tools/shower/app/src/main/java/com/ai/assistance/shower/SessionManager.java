@@ -32,16 +32,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Shower V2 服务端会话管理器（IShowerSessionV2.Stub）：
+ * Shower 服务端会话管理器（IShowerSession.Stub）：
  * - 按 ownerUid 与 ownerToken 绑定宿主生命周期，宿主进程崩溃时 DeathRecipient 自动回收全部虚拟屏与 WakeLock；
  * - captureWorker 与 automationWorker 双线程隔离 + 独立无锁 revoke 通道，停止命令绝不被慢截图阻塞；
  * - 每会话有界 128 条 requestId 幂等去重表，执行前二次校验 ownerKey / serverEpoch / controlEpoch / deadline；
  * - 经 ParcelFileDescriptor 管道异步流式交付语义树与静态截图，消除 Binder 1MB 限制。
  */
-final class SessionManager extends IShowerSessionV2.Stub {
+final class SessionManager extends IShowerSession.Stub {
 
-    static final int PROTOCOL_VERSION = 2;
-    static final String SERVER_BUILD_TAG = "kiyori-shower-v2.1-evidence";
+    static final int PROTOCOL_VERSION = 1;
+    static final String SERVER_BUILD_TAG = "kiyori-shower";
     private static final int MAX_RECEIPT_CACHE = 128;
 
     private static final class CachedReceipt {
@@ -103,8 +103,8 @@ final class SessionManager extends IShowerSessionV2.Stub {
     private final long serverEpoch;
     private final String expectedNonce;
     private final DisplaySemanticEngine semanticEngine;
-    private final ExecutorService captureWorker = Executors.newSingleThreadExecutor(r -> new Thread(r, "ShowerV2Capture"));
-    private final ExecutorService automationWorker = Executors.newSingleThreadExecutor(r -> new Thread(r, "ShowerV2Auto"));
+    private final ExecutorService captureWorker = Executors.newSingleThreadExecutor(r -> new Thread(r, "ShowerCapture"));
+    private final ExecutorService automationWorker = Executors.newSingleThreadExecutor(r -> new Thread(r, "ShowerAuto"));
     private final Map<String, HostedSession> sessionsByHandle = new ConcurrentHashMap<>();
     private final Map<Integer, HostedSession> sessionsByDisplayId = new ConcurrentHashMap<>();
     private final Object ownerBindLock = new Object();
@@ -121,7 +121,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
         this.onClientActive = onClientActive;
     }
 
-    boolean isDisplayLockedByV2(int displayId) {
+    boolean isDisplayLockedBySession(int displayId) {
         return sessionsByDisplayId.containsKey(displayId);
     }
 
@@ -138,15 +138,15 @@ final class SessionManager extends IShowerSessionV2.Stub {
     ) {
         onClientActive.run();
         if (minProtocolVersion > PROTOCOL_VERSION || maxProtocolVersion < PROTOCOL_VERSION) {
-            throw new IllegalArgumentException("Unsupported Shower V2 protocol range: " + minProtocolVersion + ".." + maxProtocolVersion);
+            throw new IllegalArgumentException("Unsupported Shower protocol range: " + minProtocolVersion + ".." + maxProtocolVersion);
         }
         if (!expectedNonce.isEmpty() && !expectedNonce.equals(launchNonce)) {
-            throw new SecurityException("Shower V2 handshake nonce mismatch");
+            throw new SecurityException("Shower handshake nonce mismatch");
         }
         int callingUid = Binder.getCallingUid();
         synchronized (ownerBindLock) {
             if (boundOwnerUid != -1 && boundOwnerUid != callingUid && boundOwnerToken != null && boundOwnerToken.isBinderAlive()) {
-                throw new SecurityException("Shower V2 session is owned by another UID");
+                throw new SecurityException("Shower session is owned by another UID");
             }
             if (boundOwnerToken != null && ownerDeathRecipient != null) {
                 try {
@@ -158,7 +158,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
             boundOwnerToken = ownerToken;
             if (ownerToken != null) {
                 ownerDeathRecipient = () -> {
-                    Main.logToFile("Shower V2 owner process died; releasing all hosted displays", null);
+                    Main.logToFile("Shower owner process died; releasing all hosted displays", null);
                     releaseAllSessions();
                 };
                 try {
@@ -176,7 +176,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
         result.putString("serverBuildTag", SERVER_BUILD_TAG);
         result.putLong("capabilitiesBitmask", caps);
         result.putBinder("sessionBinder", this.asBinder());
-        Main.logToFile("Shower V2 negotiated client=" + clientBuildTag + " uid=" + callingUid + " caps=0x" + Long.toHexString(caps), null);
+        Main.logToFile("Shower session negotiated client=" + clientBuildTag + " uid=" + callingUid + " caps=0x" + Long.toHexString(caps), null);
         return result;
     }
 
@@ -241,7 +241,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
             inputController.setFuzzingEnabled(false); // AI 控屏默认关闭坐标随机扰动，确保像素可复现
             inputController.setDisplayId(pipeline.displayId);
 
-            String handle = "sv2h_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            String handle = "sh_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
             HostedSession session = new HostedSession(
                     handle,
                     ownerKey != null ? ownerKey : "owner",
@@ -880,6 +880,27 @@ final class SessionManager extends IShowerSessionV2.Stub {
                     action.optString("textMode", "replace"),
                     action.optString("direction", "forward")
             );
+            boolean isLongClick = "LongClickNode".equals(actionType);
+            if (!outcome.accepted && outcome.gestureFallbackEligible
+                    && ("ClickNode".equals(actionType) || isLongClick)) {
+                android.graphics.Rect clipped = DisplaySemanticEngine.clipBoundsToDisplay(
+                        outcome.targetBounds, logicalW, logicalH
+                );
+                if (clipped != null) {
+                    float cx = clipped.centerX();
+                    float cy = clipped.centerY();
+                    InputController.InjectionOutcome res = isLongClick
+                            ? session.inputController.injectSwipeResult(cx, cy, cx, cy, 700L, revokeToken)
+                            : session.inputController.injectTapResult(cx, cy, revokeToken);
+                    if (res.eventsSent > 0) {
+                        semanticEngine.clearSessionCache(session.sessionHandle);
+                    }
+                    return buildOutcomeReceipt(
+                            session, requestId, ticketEpoch, sourcePageKey,
+                            "node_gesture_fallback", isLongClick, res
+                    );
+                }
+            }
             long doneUptime = SystemClock.uptimeMillis();
             boolean refresh = !outcome.accepted && (
                     "SNAPSHOT_STALE".equals(outcome.reasonCode)
@@ -887,13 +908,24 @@ final class SessionManager extends IShowerSessionV2.Stub {
                             || "NODE_CLICK_REJECTED_USE_TAP".equals(outcome.reasonCode)
                             || "NODE_GONE".equals(outcome.reasonCode)
             );
+            float hintX = -1f;
+            float hintY = -1f;
+            if (!outcome.accepted && "NODE_CLICK_REJECTED_USE_TAP".equals(outcome.reasonCode)) {
+                android.graphics.Rect clipped = DisplaySemanticEngine.clipBoundsToDisplay(
+                        outcome.executedBounds, logicalW, logicalH
+                );
+                if (clipped != null) {
+                    hintX = clipped.centerX();
+                    hintY = clipped.centerY();
+                }
+            }
             return buildStructuredReceipt(
                     session.sessionHandle, dispId, ticketEpoch,
                     requestId, outcome.accepted ? "ACCEPTED" : "REJECTED_BY_SYSTEM",
                     outcome.reasonCode, outcome.message, refresh, "node",
                     outcome.accepted ? 1 : 0, outcome.accepted ? null : "NODE_ACTION",
-                    startUptime, doneUptime, -1f, -1f, -1f, -1f,
-                    outcome.executedBounds, "LongClickNode".equals(actionType), outcome.executedOnAncestor, sourcePageKey
+                    startUptime, doneUptime, -1f, -1f, hintX, hintY,
+                    outcome.executedBounds, isLongClick, outcome.executedOnAncestor, sourcePageKey
             );
         }
 
@@ -1243,6 +1275,7 @@ final class SessionManager extends IShowerSessionV2.Stub {
         semanticEngine.clearSessionCache(session.sessionHandle);
         session.inputController.cancelActiveTouch();
         session.pipeline.release();
+        onClientActive.run();
     }
 
     private DisplaySemanticEngine.WindowSnapshot findMatchingWindow(int displayId, String pkg) {

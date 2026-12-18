@@ -6,6 +6,8 @@ import java.io.FileOutputStream
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,6 +24,7 @@ object ShowerServerManager {
     private const val TAG = "ShowerServerManager"
     private const val ASSET_JAR_NAME = "shower-server.jar"
     private const val LOCAL_JAR_NAME = "shower-server.jar"
+    private val lifecycleMutex = Mutex()
 
     @Volatile
     var additionalTargetPackages: Set<String> = emptySet()
@@ -45,17 +48,17 @@ object ShowerServerManager {
      * Returns true if the start command was issued successfully and a Binder
      * was received within the timeout window.
      */
-    suspend fun ensureServerStarted(context: Context): Boolean {
-        // 0) If we already have an alive Binder from the handoff broadcast, just reuse it.
+    suspend fun ensureServerStarted(context: Context): Boolean = lifecycleMutex.withLock {
+        // 0) If we already have a responsive Binder from the handoff broadcast, just reuse it.
         if (ShowerBinderRegistry.hasAliveService()) {
             ShowerLog.d(TAG, "Shower Binder already cached and alive, skipping start")
-            return true
+            return@withLock true
         }
 
         val runner = ShowerEnvironment.shellRunner
         if (runner == null) {
             ShowerLog.e(TAG, "No ShellRunner configured in ShowerEnvironment; cannot start server")
-            return false
+            return@withLock false
         }
 
         val appContext = context.applicationContext
@@ -65,8 +68,12 @@ object ShowerServerManager {
             copyJarToExternalDir(appContext)
         } catch (e: Exception) {
             ShowerLog.e(TAG, "Failed to copy shower-server.jar from assets", e)
-            return false
+            return@withLock false
         }
+
+        // Clear any stale Binder / handshake before launching so polling only accepts the new server.
+        ShowerBinderRegistry.setService(null)
+        ShowerSessionClient.invalidateCache()
 
         // 1) Kill existing server (ignore errors about missing process).
         val killCmd = host.stopCommand
@@ -97,7 +104,7 @@ object ShowerServerManager {
                 TAG,
                 "Failed to copy Shower jar to $remoteJarPath (exitCode=${copyResult.exitCode}). stdout='${copyResult.stdout}', stderr='${copyResult.stderr}'"
             )
-            return false
+            return@withLock false
         }
 
         // 4) Start app_process with CLASSPATH pointing to /data/local/tmp/shower-server.jar, in background.
@@ -105,14 +112,14 @@ object ShowerServerManager {
         val launchNonce = generateLaunchNonce()
         activeLaunchNonce = launchNonce
         val startCmd = "CLASSPATH=$remoteJarPath app_process -Dkiyori.shower.log=$remoteLogPath / --nice-name=${host.processName} com.ai.assistance.shower.Main $targetPackagesArg $launchNonce &"
-        ShowerLog.d(TAG, "Starting Shower server with V2 nonce handoff")
+        ShowerLog.d(TAG, "Starting Shower server with nonce handoff")
         val startResult = runner.run(startCmd, ShellIdentity.SHELL)
         if (!startResult.success) {
             ShowerLog.e(
                 TAG,
                 "Failed to start Shower server (exitCode=${startResult.exitCode}). stdout='${startResult.stdout}', stderr='${startResult.stderr}'"
             )
-            return false
+            return@withLock false
         }
 
         // 5) Poll for up to 10 seconds for the Binder handoff broadcast to be received and cached.
@@ -123,30 +130,32 @@ object ShowerServerManager {
                     TAG,
                     "Shower Binder cached and alive after ~${(attempt + 1) * 200}ms"
                 )
-                return true
+                return@withLock true
             }
         }
 
         ShowerLog.e(TAG, "Shower Binder was not received within the expected time")
-        return false
+        return@withLock false
     }
 
     /**
      * Stop the Shower server process if running.
      */
-    suspend fun stopServer(): Boolean {
+    suspend fun stopServer(): Boolean = lifecycleMutex.withLock {
+        ShowerBinderRegistry.setService(null)
+        ShowerSessionClient.invalidateCache()
         val runner = ShowerEnvironment.shellRunner
         if (runner == null) {
             ShowerLog.e(TAG, "No ShellRunner configured in ShowerEnvironment; cannot stop server")
-            return false
+            return@withLock false
         }
-        val host = activeHost ?: return true
+        val host = activeHost ?: return@withLock true
         val cmd = host.stopCommand
         val result = runner.run(cmd, ShellIdentity.DEFAULT)
         if (!result.success) {
             ShowerLog.e(TAG, "Failed to stop Shower server: ${result.stderr}")
         }
-        return result.success
+        return@withLock result.success
     }
 
     /**

@@ -59,7 +59,7 @@ public class Main {
     private static volatile String sTargetPackageName;
     private static volatile String sLaunchNonce;
     private final long serverEpoch = System.currentTimeMillis();
-    private SessionManager sessionManagerV2;
+    private SessionManager sessionManager;
 
     private static ArrayList<String> getTargetPackages() {
         ArrayList<String> packages = new ArrayList<>();
@@ -106,7 +106,7 @@ public class Main {
     // Map of displayId -> DisplaySession
     private final Map<Integer, DisplaySession> displays = new ConcurrentHashMap<>();
 
-    private static final long CLIENT_IDLE_TIMEOUT_MS = 15_000L;
+    private static final long CLIENT_IDLE_TIMEOUT_MS = 120_000L;
     private volatile long lastClientActiveTime = System.currentTimeMillis();
     private Thread idleWatcherThread;
 
@@ -395,7 +395,7 @@ public class Main {
                     }
                     long now = System.currentTimeMillis();
                     // Check if *any* display has a sink
-                    boolean hasActiveSink = sessionManagerV2 != null && sessionManagerV2.hasActiveSessions();
+                    boolean hasActiveSink = sessionManager != null && sessionManager.hasActiveSessions();
                     if (!hasActiveSink) {
                         for (DisplaySession session : displays.values()) {
                             synchronized(session.lock) {
@@ -440,7 +440,7 @@ public class Main {
         }
         if (args != null && args.length > 1 && args[1] != null && !args[1].trim().isEmpty()) {
             sLaunchNonce = args[1].trim();
-            logToFile("Shower V2 launch nonce configured", null);
+            logToFile("Shower launch nonce configured", null);
         }
         try {
             prepareMainLooper();
@@ -483,7 +483,7 @@ public class Main {
         this.mainDisplayInputController = tmpMainInputController;
         ArrayList<String> initialPkgs = getTargetPackages();
         String primaryHostPkg = initialPkgs.isEmpty() ? "" : initialPkgs.get(0);
-        this.sessionManagerV2 = new SessionManager(
+        this.sessionManager = new SessionManager(
                 this.appContext,
                 primaryHostPkg,
                 this.serverEpoch,
@@ -509,8 +509,8 @@ public class Main {
                 @Override
                 public void launchApp(String packageName, int displayId) {
                     markClientActive();
-                    if (sessionManagerV2 != null && sessionManagerV2.isDisplayLockedByV2(displayId)) {
-                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower V2 session");
+                    if (sessionManager != null && sessionManager.isDisplayLockedBySession(displayId)) {
+                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower session");
                     }
                     if (packageName != null && !packageName.isEmpty()) {
                         launchPackageOnVirtualDisplay(packageName, displayId);
@@ -520,8 +520,8 @@ public class Main {
                 @Override
                 public void tap(int displayId, float x, float y) {
                     markClientActive();
-                    if (sessionManagerV2 != null && sessionManagerV2.isDisplayLockedByV2(displayId)) {
-                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower V2 session");
+                    if (sessionManager != null && sessionManager.isDisplayLockedBySession(displayId)) {
+                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower session");
                     }
                     InputController controller = requireInputController(displayId);
                     controller.injectTap(x, y);
@@ -531,8 +531,8 @@ public class Main {
                 @Override
                 public void swipe(int displayId, float x1, float y1, float x2, float y2, long durationMs) {
                     markClientActive();
-                    if (sessionManagerV2 != null && sessionManagerV2.isDisplayLockedByV2(displayId)) {
-                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower V2 session");
+                    if (sessionManager != null && sessionManager.isDisplayLockedBySession(displayId)) {
+                        throw new SecurityException("Display " + displayId + " is exclusively locked by Shower session");
                     }
                     InputController controller = requireInputController(displayId);
                     controller.injectSwipe(x1, y1, x2, y2, durationMs);
@@ -662,7 +662,7 @@ public class Main {
                 }
 
                 @Override
-                public android.os.Bundle openSessionV2(
+                public android.os.Bundle openSession(
                         int minProtocolVersion,
                         int maxProtocolVersion,
                         String clientBuildTag,
@@ -670,10 +670,10 @@ public class Main {
                         IBinder ownerToken
                 ) {
                     markClientActive();
-                    if (sessionManagerV2 == null) {
+                    if (sessionManager == null) {
                         return null;
                     }
-                    return sessionManagerV2.negotiateAndBind(
+                    return sessionManager.negotiateAndBind(
                             minProtocolVersion,
                             maxProtocolVersion,
                             clientBuildTag,

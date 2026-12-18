@@ -314,6 +314,74 @@ class KiyoriAccessibilityServiceTest {
         assertFalse(service.isObservationCurrent(snapshot.token))
     }
 
+    @Test fun `gesture survives dynamic content refresh while rejecting scrolled window`() = runTest {
+        val snapshot = service.observe()!!
+        var callback: AccessibilityService.GestureResultCallback? = null
+        var gesture: GestureDescription? = null
+        doAnswer {
+            gesture = it.getArgument(0)
+            callback = it.getArgument(1)
+            true
+        }.whenever(service).dispatchGesture(any(), anyOrNull(), anyOrNull())
+
+        service.onAccessibilityEvent(AccessibilityEvent.obtain().apply {
+            eventType = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            packageName = "test.target"
+        })
+        assertFalse(service.isObservationCurrent(snapshot.token))
+        assertTrue(service.isObservationWindowCurrent(snapshot.token))
+
+        var result: Boolean? = null
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            result = service.gesture(10, 10, 10, 10, 50, snapshot.token)
+        }
+        callback!!.onCompleted(gesture!!)
+        job.join()
+        assertEquals(true, result)
+
+        val snapshot2 = service.observe()!!
+        service.onAccessibilityEvent(AccessibilityEvent.obtain().apply {
+            eventType = AccessibilityEvent.TYPE_VIEW_SCROLLED
+            packageName = "test.target"
+        })
+        assertFalse(service.gesture(10, 10, 10, 10, 50, snapshot2.token))
+    }
+
+    @Test fun `non-clickable custom node falls back to single gesture tap while rejected clickable node does not`() = runTest {
+        // 1. Non-clickable custom view (e.g. ReactNative/Flutter card): performAction returns false, isClickable=false -> gesture fallback
+        whenever(root.isClickable).thenReturn(false)
+        whenever(root.performAction(eq(AccessibilityNodeInfo.ACTION_CLICK), isNull())).thenReturn(false)
+        doAnswer { inv ->
+            val rect = inv.getArgument<android.graphics.Rect>(0)
+            rect.set(20, 40, 120, 140)
+            Unit
+        }.whenever(root).getBoundsInScreen(any())
+        var callback: AccessibilityService.GestureResultCallback? = null
+        var gesture: GestureDescription? = null
+        doAnswer {
+            gesture = it.getArgument(0)
+            callback = it.getArgument(1)
+            true
+        }.whenever(service).dispatchGesture(any(), anyOrNull(), anyOrNull())
+
+        val snapshot1 = service.observe()!!
+        var fallbackResult: Boolean? = null
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            fallbackResult = service.nodeAction("${snapshot1.token}/0", AccessibilityNodeInfo.ACTION_CLICK)
+        }
+        assertNotNull(callback)
+        callback!!.onCompleted(gesture!!)
+        job.join()
+        assertEquals(true, fallbackResult)
+        verify(service, times(1)).dispatchGesture(any(), anyOrNull(), anyOrNull())
+
+        // 2. Explicitly clickable node that rejects ACTION_CLICK must NOT fallback to gesture (zero double-click risk)
+        whenever(root.isClickable).thenReturn(true)
+        val snapshot2 = service.observe()!!
+        assertFalse(service.nodeAction("${snapshot2.token}/0", AccessibilityNodeInfo.ACTION_CLICK))
+        verify(service, times(1)).dispatchGesture(any(), anyOrNull(), anyOrNull())
+    }
+
     @Test fun `XML text preserves emoji and removes invalid code points without splitting surrogate pairs`() {
         assertEquals("a😀b", KiyoriAccessibilityService.safeText("a😀\u0001\uD800b\uFFFF", 20))
         assertEquals("a", KiyoriAccessibilityService.safeText("a😀b", 2))

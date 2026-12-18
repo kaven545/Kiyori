@@ -479,25 +479,47 @@ class KiyoriAccessibilityService : AccessibilityService() {
             }
             AccessibilityNodeInfo.ACTION_CLICK,
             AccessibilityNodeInfo.ACTION_LONG_CLICK,
-            -> performClickOrAncestorAction(node, action, observation.windowId)
+            -> when (performClickOrAncestorAction(node, action, observation.windowId)) {
+                ClickActionOutcome.ACCEPTED -> true
+                ClickActionOutcome.REJECTED_AFTER_ATTEMPT -> false
+                ClickActionOutcome.NOT_SUPPORTED -> {
+                    // 仅当目标节点及其安全祖先均未声明可点击（如 ReactNative/Flutter/自绘列表卡片）且未曾执行过
+                    // 可点击节点语义点击时，才对已通过实时指纹核验的可见边界中心派发单次手势，避免重复点击风险。
+                    val liveBounds = Rect().also(node::getBoundsInScreen)
+                    val clipped = clipToBounds(liveBounds, displayBounds())
+                    if (clipped != null) {
+                        val dur = if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) 700L else 50L
+                        dispatchVerifiedGesture(clipped.centerX(), clipped.centerY(), clipped.centerX(), clipped.centerY(), dur)
+                    } else {
+                        false
+                    }
+                }
+            }
             else -> node.performAction(action, args)
         }
         invalidateObservation()
         accepted
     }
 
+    private enum class ClickActionOutcome {
+        ACCEPTED,
+        REJECTED_AFTER_ATTEMPT,
+        NOT_SUPPORTED,
+    }
+
     /**
      * 优先在目标节点本身执行点击/长按；若节点仅为不可点击的文本/图标子视图（Android 列表项与
-     * Compose 常见结构），沿父链向上查找最近的同窗口可见可点击容器（最多 4 层）执行语义点击。
+     * Compose 常见结构），沿父链向上查找最近的同窗口可见且无多交互子项歧义的可点击容器（最多 4 层）执行语义点击。
+     * 仅在节点及安全祖先均不支持该语义动作时返回 [ClickActionOutcome.NOT_SUPPORTED]，供外层执行单次手势兜底。
      */
     @Suppress("DEPRECATION")
     private fun performClickOrAncestorAction(
         node: AccessibilityNodeInfo,
         action: Int,
         expectedWindowId: Int,
-    ): Boolean {
+    ): ClickActionOutcome {
         if (node.performAction(action, null)) {
-            return true
+            return ClickActionOutcome.ACCEPTED
         }
         val supportsDirectly = when (action) {
             AccessibilityNodeInfo.ACTION_CLICK -> node.isClickable
@@ -505,7 +527,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
             else -> true
         }
         if (supportsDirectly) {
-            return false
+            return ClickActionOutcome.REJECTED_AFTER_ATTEMPT
         }
         var current: AccessibilityNodeInfo? = node.parent
         var depth = 0
@@ -514,15 +536,22 @@ class KiyoriAccessibilityService : AccessibilityService() {
             current = null
             try {
                 if (candidate.windowId != expectedWindowId || candidate.isPassword) {
-                    return false
+                    return ClickActionOutcome.NOT_SUPPORTED
                 }
                 val canHandle = candidate.isEnabled && candidate.isVisibleToUser && when (action) {
                     AccessibilityNodeInfo.ACTION_CLICK -> candidate.isClickable
                     AccessibilityNodeInfo.ACTION_LONG_CLICK -> candidate.isLongClickable
                     else -> false
                 }
-                if (canHandle && candidate.performAction(action, null)) {
-                    return true
+                if (canHandle) {
+                    if (countInteractiveChildren(candidate) > 1) {
+                        return ClickActionOutcome.NOT_SUPPORTED
+                    }
+                    return if (candidate.performAction(action, null)) {
+                        ClickActionOutcome.ACCEPTED
+                    } else {
+                        ClickActionOutcome.REJECTED_AFTER_ATTEMPT
+                    }
                 }
                 current = candidate.parent
                 depth++
@@ -531,21 +560,51 @@ class KiyoriAccessibilityService : AccessibilityService() {
             }
         }
         current?.recycle()
-        return false
+        return ClickActionOutcome.NOT_SUPPORTED
+    }
+
+    @Suppress("DEPRECATION")
+    private fun countInteractiveChildren(parent: AccessibilityNodeInfo): Int {
+        var interactive = 0
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChild(i) ?: continue
+            try {
+                if (child.isVisibleToUser && (child.isClickable || child.isCheckable || child.isEditable)) {
+                    interactive++
+                }
+            } finally {
+                child.recycle()
+            }
+        }
+        return interactive
+    }
+
+    private fun clipToBounds(target: Rect, container: Rect): Rect? {
+        if (target.isEmpty || container.isEmpty) return null
+        val clipped = Rect(target)
+        return if (clipped.intersect(container) && clipped.width() > 0 && clipped.height() > 0) clipped else null
     }
 
     suspend fun globalAction(action: Int, token: String? = null): Boolean = input {
-        if (token != null && !isObservationCurrent(token)) return@input false
+        // 动态应用（轮播广告、倒计时、视频进度）会持续触发 TYPE_WINDOW_CONTENT_CHANGED，
+        // 只要同一窗口与窗口栈未变化且无滚动/弹窗/人工触摸，允许沿用当前窗口令牌。
+        if (token != null && !isObservationWindowCurrent(token)) return@input false
         val accepted = performGlobalAction(action)
         invalidateObservation()
         accepted
     }
 
     suspend fun gesture(x1: Int, y1: Int, x2: Int, y2: Int, duration: Long, token: String? = null): Boolean = input {
-        if (token != null && !isObservationCurrent(token)) return@input false
+        // 与 nodeAction/globalAction 一致：在同窗口无切换、无滚动、无弹窗/输入法变化时容忍内容级刷新，
+        // 避免美团/哔哩哔哩等动态页面因广告或计时器刷新而持续误拒坐标手势。
+        if (token != null && !isObservationWindowCurrent(token)) return@input false
+        dispatchVerifiedGesture(x1, y1, x2, y2, duration)
+    }
+
+    private suspend fun dispatchVerifiedGesture(x1: Int, y1: Int, x2: Int, y2: Int, duration: Long): Boolean {
         // 与默认显示截图/节点共用屏幕坐标；Activity 可用区域会排除系统栏或随多窗口缩小。
         val bounds = displayBounds()
-        if (duration !in 1..10_000L || !bounds.contains(x1, y1) || !bounds.contains(x2, y2)) return@input false
+        if (duration !in 1..10_000L || !bounds.contains(x1, y1) || !bounds.contains(x2, y2)) return false
         val path = Path().apply {
             moveTo(x1.toFloat(), y1.toFloat())
             if (x1 != x2 || y1 != y2) lineTo(x2.toFloat(), y2.toFloat())
@@ -554,7 +613,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
             GestureDescription.StrokeDescription(path, 0, duration),
         ).build()
         invalidateObservation()
-        withTimeout(duration + 2_000L) {
+        return withTimeout(duration + 2_000L) {
             suspendCancellableCoroutine { continuation ->
                 // 取消等待不能撤销已经提交的系统手势。在回调前拒绝新输入，防止重叠和重放。
                 gestureInFlight = true

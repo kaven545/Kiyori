@@ -625,6 +625,7 @@ use its result to replan; do not repeat the same ineffective input. Never resume
             append(hostedNotice)
             if (effectiveNodes) {
                 append("Prefer current semantic node actions over visual coordinates when the node supports the action.\n")
+                append("If ClickNode is rejected or produces NO_EFFECT on a non-destructive navigation tab, card, or list item, do NOT repeat ClickNode—switch to do(action=\"Tap\", element=[u, v]) once using its normalized coordinates.\n")
                 append("Node IDs expire when the page changes; use only IDs in the current observation. A rejected action is not success.\n")
             } else {
                 append("Do NOT call ClickNode, LongClickNode, SetNodeText, or ScrollNode; they are unsupported on this channel. Use visual actions (Tap, Swipe, Type) instead.\n")

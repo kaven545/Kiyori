@@ -1334,9 +1334,9 @@ internal fun ManagedVirtualDisplayCard(
 
     val active = activeSnapshot?.takeIf { it.isActive && it.runId == display.activeRunId }
     val channel = active?.observationChannel ?: when {
-        display.sessionHandle.startsWith("legacy_") -> "V1_VISUAL"
-        display.supportsSemanticTree -> "V2_SEMANTIC"
-        else -> "V2_VISUAL"
+        display.sessionHandle.startsWith("legacy_") -> "COMPAT_VISUAL"
+        display.supportsSemanticTree -> "HOSTED_SEMANTIC"
+        else -> "HOSTED_VISUAL"
     }
     val countdown = display.autoDockRemainingSec
     val statusText = when {

@@ -52,7 +52,7 @@ internal object ScreenEvidenceReader {
                 // VISUAL_ONLY intentionally lacks a semantic tree and carries the last verified package metadata;
                 // WINDOW_CACHED is the error state when a requested tree read failed.
                 (bundle.windowFromCache && bundle.evidenceQuality != "VISUAL_ONLY") || !bundle.boundsSettled ||
-                    bundle.evidenceQuality !in setOf("LIVE", "VISUAL_ONLY", "V1_VISUAL") -> "OBSERVATION_UNSTABLE"
+                    bundle.evidenceQuality !in setOf("LIVE", "VISUAL_ONLY", "COMPAT_VISUAL") -> "OBSERVATION_UNSTABLE"
                 allowInitialLaunch && keypad?.started != true && bundle.undrawnDisplay -> null
                 keypad != null && !bundle.reliableTree -> "KEYPAD_TREE_UNAVAILABLE"
                 keypad?.started == true -> {

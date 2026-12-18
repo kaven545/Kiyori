@@ -39,7 +39,7 @@ data class VirtualDisplayContentRect(
 }
 
 /**
- * 远端虚拟屏多点触控事件载荷（纯数据对象，便于单测验证与 V2/V1 分发）。
+ * 远端虚拟屏多点触控事件载荷（纯数据对象，便于单测验证与多点/单点分发）。
  */
 data class MappedRemoteTouchEvent(
     val action: Int,
@@ -55,7 +55,7 @@ data class MappedRemoteTouchEvent(
  * 1. ControlState != HUMAN 时整段吞掉触摸并触发“先接管再操作”提示，绝不向远端注入事件；
  * 2. 落在 contentRect 之外（顶部栏、边框、黑边）的触点直接拒绝返回 null，绝不夹逼边缘；
  * 3. 控制权切换或窗口几何变更时自动下发 ACTION_CANCEL，防止远端卡死在按下态；
- * 4. 支持 V2 全多点触控及 V1 单点降级（V1 遇到第二指时安全取消而非发畸形坐标）。
+ * 4. 支持全多点触控及单点兼容降级（单点模式遇到第二指时安全取消而非发畸形坐标）。
  */
 class VirtualDisplayTouchMapper(
     private val supportsMultiTouch: Boolean,

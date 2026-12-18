@@ -31,7 +31,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Shower V2 服务端逐屏语义引擎（API 30+）：
+ * Shower 服务端逐屏语义引擎（API 30+）：
  * - 使用 FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES 建立受控 UiAutomation 连接，绝不杀死主屏 KiyoriAccessibilityService；
  * - 通过 getWindowsOnAllDisplays() 严格按 displayId 过滤窗口，防止主屏与虚拟屏串屏；
  * - 内置 Activity 滑入转场边界偏移检测（API 34+ clearCache / 低版本 refresh），消除偏移坐标误点；
@@ -173,9 +173,10 @@ final class DisplaySemanticEngine {
         final Rect executedBounds;
         final boolean executedOnAncestor;
         final String executedLabel;
+        final boolean gestureFallbackEligible;
 
         NodeActionOutcome(boolean accepted, String reasonCode, String message, Rect targetBounds) {
-            this(accepted, reasonCode, message, targetBounds, targetBounds, false, "");
+            this(accepted, reasonCode, message, targetBounds, targetBounds, false, "", false);
         }
 
         NodeActionOutcome(
@@ -187,6 +188,19 @@ final class DisplaySemanticEngine {
                 boolean executedOnAncestor,
                 String executedLabel
         ) {
+            this(accepted, reasonCode, message, targetBounds, executedBounds, executedOnAncestor, executedLabel, false);
+        }
+
+        NodeActionOutcome(
+                boolean accepted,
+                String reasonCode,
+                String message,
+                Rect targetBounds,
+                Rect executedBounds,
+                boolean executedOnAncestor,
+                String executedLabel,
+                boolean gestureFallbackEligible
+        ) {
             this.accepted = accepted;
             this.reasonCode = reasonCode;
             this.message = message;
@@ -194,6 +208,7 @@ final class DisplaySemanticEngine {
             this.executedBounds = executedBounds != null ? executedBounds : targetBounds;
             this.executedOnAncestor = executedOnAncestor;
             this.executedLabel = executedLabel != null ? executedLabel : "";
+            this.gestureFallbackEligible = gestureFallbackEligible;
         }
     }
 
@@ -202,12 +217,14 @@ final class DisplaySemanticEngine {
         final Rect executedBounds;
         final boolean onAncestor;
         final String label;
+        final boolean attemptedA11yAction;
 
-        ClickTargetResult(boolean ok, Rect executedBounds, boolean onAncestor, String label) {
+        ClickTargetResult(boolean ok, Rect executedBounds, boolean onAncestor, String label, boolean attemptedA11yAction) {
             this.ok = ok;
             this.executedBounds = executedBounds;
             this.onAncestor = onAncestor;
             this.label = label != null ? label : "";
+            this.attemptedA11yAction = attemptedA11yAction;
         }
     }
 
@@ -485,7 +502,7 @@ final class DisplaySemanticEngine {
             if (chosenRoot == null) {
                 return new SemanticObservationResult(false, "", -1, "", "", 0, 0, "No interactive window root on display " + displayId);
             }
-            String snapshotId = "sv2_" + displayId + "_" + snapshotSeq.incrementAndGet();
+            String snapshotId = "ss_" + displayId + "_" + snapshotSeq.incrementAndGet();
             cache.snapshotId = snapshotId;
             cache.displayId = displayId;
             cache.windowId = chosenWindowId;
@@ -847,6 +864,7 @@ final class DisplaySemanticEngine {
             boolean ok;
             Rect executedBounds = liveBounds;
             boolean executedOnAncestor = false;
+            boolean attemptedA11yAction = true;
             String executedLabel = describeNodeBrief(node);
             boolean isClickAction = "ClickNode".equals(actionName) || "LongClickNode".equals(actionName);
             if ("ClickNode".equals(actionName)) {
@@ -854,12 +872,14 @@ final class DisplaySemanticEngine {
                 ok = res.ok;
                 executedBounds = res.executedBounds;
                 executedOnAncestor = res.onAncestor;
+                attemptedA11yAction = res.attemptedA11yAction;
                 if (!res.label.isEmpty()) executedLabel = res.label;
             } else if ("LongClickNode".equals(actionName)) {
                 ClickTargetResult res = performClickOrSafeAncestor(node, AccessibilityNodeInfo.ACTION_LONG_CLICK, entry.windowId, liveBounds);
                 ok = res.ok;
                 executedBounds = res.executedBounds;
                 executedOnAncestor = res.onAncestor;
+                attemptedA11yAction = res.attemptedA11yAction;
                 if (!res.label.isEmpty()) executedLabel = res.label;
             } else if ("ScrollNode".equals(actionName)) {
                 int act = "backward".equalsIgnoreCase(scrollDirection)
@@ -880,9 +900,12 @@ final class DisplaySemanticEngine {
                 String msg = executedOnAncestor
                         ? "虚拟屏语义节点动作已由唯一安全父容器受理。"
                         : "虚拟屏语义节点动作已受理。";
-                return new NodeActionOutcome(true, null, msg, liveBounds, executedBounds, executedOnAncestor, executedLabel);
+                return new NodeActionOutcome(true, null, msg, liveBounds, executedBounds, executedOnAncestor, executedLabel, false);
             }
             if (isClickAction && liveBounds.width() > 0 && liveBounds.height() > 0) {
+                // Only eligible for single verified touch fallback when ZERO accessibility click was attempted
+                // (neither target node nor safe ancestor declares clickable/long-clickable). Zero double-click risk.
+                boolean fallbackEligible = !attemptedA11yAction;
                 return new NodeActionOutcome(
                         false,
                         "NODE_CLICK_REJECTED_USE_TAP",
@@ -890,7 +913,8 @@ final class DisplaySemanticEngine {
                         liveBounds,
                         liveBounds,
                         false,
-                        executedLabel
+                        executedLabel,
+                        fallbackEligible
                 );
             }
             return new NodeActionOutcome(false, "SYSTEM_REJECTED", "系统拒绝执行该节点动作，请重新观察。", liveBounds);
@@ -1031,13 +1055,11 @@ final class DisplaySemanticEngine {
             int expectedWindowId,
             Rect requestedBounds
     ) {
-        if (node.performAction(action, null)) {
-            return new ClickTargetResult(true, requestedBounds, false, describeNodeBrief(node));
-        }
         boolean directlySupported = (action == AccessibilityNodeInfo.ACTION_CLICK && node.isClickable())
                 || (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && node.isLongClickable());
         if (directlySupported) {
-            return new ClickTargetResult(false, requestedBounds, false, describeNodeBrief(node));
+            boolean ok = node.performAction(action, null);
+            return new ClickTargetResult(ok, requestedBounds, false, describeNodeBrief(node), true);
         }
         AccessibilityNodeInfo current = node.getParent();
         int depth = 0;
@@ -1046,26 +1068,27 @@ final class DisplaySemanticEngine {
             current = null;
             try {
                 if (candidate.getWindowId() != expectedWindowId || candidate.isPassword()) {
-                    return new ClickTargetResult(false, requestedBounds, false, "");
+                    return new ClickTargetResult(false, requestedBounds, false, "", false);
                 }
                 boolean canHandle = candidate.isEnabled() && candidate.isVisibleToUser()
                         && ((action == AccessibilityNodeInfo.ACTION_CLICK && candidate.isClickable())
                         || (action == AccessibilityNodeInfo.ACTION_LONG_CLICK && candidate.isLongClickable()));
                 if (canHandle) {
-                    // 安全守卫：若祖先容器内存在多个独立可点击或内嵌开关子控件，拒绝模糊向上推断，防止误触同行开关。
+                    // 安全守卫：若祖先容器内存在多个独立可点击或内嵌开关子控件，拒绝向上冒泡到父容器，
+                    // 允许外层在未发送任何语义点击的前提下精确触控目标子节点中心。
                     if (countInteractiveChildren(candidate) > 1) {
-                        return new ClickTargetResult(false, requestedBounds, false, "");
+                        return new ClickTargetResult(false, requestedBounds, false, describeNodeBrief(node), false);
                     }
                     Rect ancestorBounds = new Rect();
                     candidate.getBoundsInScreen(ancestorBounds);
-                    if (candidate.performAction(action, null)) {
-                        return new ClickTargetResult(
-                                true,
-                                ancestorBounds.isEmpty() ? requestedBounds : ancestorBounds,
-                                true,
-                                describeNodeBrief(candidate)
-                        );
-                    }
+                    boolean ok = candidate.performAction(action, null);
+                    return new ClickTargetResult(
+                            ok,
+                            ancestorBounds.isEmpty() ? requestedBounds : ancestorBounds,
+                            true,
+                            describeNodeBrief(candidate),
+                            true
+                    );
                 }
                 current = candidate.getParent();
                 depth++;
@@ -1076,7 +1099,24 @@ final class DisplaySemanticEngine {
         if (current != null) {
             current.recycle();
         }
-        return new ClickTargetResult(false, requestedBounds, false, "");
+        return new ClickTargetResult(false, requestedBounds, false, describeNodeBrief(node), false);
+    }
+
+    static int[] clipBoundsToDisplayInts(int left, int top, int right, int bottom, int displayWidth, int displayHeight) {
+        if (displayWidth <= 0 || displayHeight <= 0) return null;
+        int l = Math.max(0, left);
+        int t = Math.max(0, top);
+        int r = Math.min(displayWidth, right);
+        int b = Math.min(displayHeight, bottom);
+        if (r <= l || b <= t) return null;
+        return new int[]{l, t, r, b};
+    }
+
+    static Rect clipBoundsToDisplay(Rect bounds, int displayWidth, int displayHeight) {
+        if (bounds == null) return null;
+        int[] clipped = clipBoundsToDisplayInts(bounds.left, bounds.top, bounds.right, bounds.bottom, displayWidth, displayHeight);
+        if (clipped == null) return null;
+        return new Rect(clipped[0], clipped[1], clipped[2], clipped[3]);
     }
 
     @SuppressWarnings("deprecation")

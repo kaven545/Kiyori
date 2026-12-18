@@ -8,7 +8,7 @@ import android.view.Surface
 import android.view.TextureView
 import com.ai.assistance.showerclient.ShowerController
 import com.ai.assistance.showerclient.ShowerLog
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.showerclient.ShowerSessionClient
 import com.ai.assistance.showerclient.ShowerVideoRenderer
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
@@ -37,7 +37,7 @@ open class ShowerTextureView @JvmOverloads constructor(
     private var attachJob: Job? = null
     private val renderer = ShowerVideoRenderer()
     private var controller: ShowerController? = null
-    private var sessionV2Client: ShowerSessionV2Client? = null
+    private var sessionClient: ShowerSessionClient? = null
     private var previewEpoch: Long = 0L
     @Volatile
     private var attachedSurface: Surface? = null
@@ -50,8 +50,8 @@ open class ShowerTextureView @JvmOverloads constructor(
     }
 
     fun bindController(controller: ShowerController) {
-        val changed = this.controller !== controller || this.sessionV2Client != null
-        this.sessionV2Client = null
+        val changed = this.controller !== controller || this.sessionClient != null
+        this.sessionClient = null
         this.controller = controller
         if (changed && isAvailable) {
             surfaceTexture?.let { startAttach(it) }
@@ -59,15 +59,15 @@ open class ShowerTextureView @JvmOverloads constructor(
     }
 
     /**
-     * 绑定 Shower V2 按需 H.264 预览会话：挂载时通知服务端启动编码，销毁时仅 detachPreview 停编而不销毁虚拟屏。
+     * 绑定 Shower 按需 H.264 预览会话：挂载时通知服务端启动编码，销毁时仅 detachPreview 停编而不销毁虚拟屏。
      */
-    fun bindSessionV2(client: ShowerSessionV2Client, epoch: Long) {
-        val changed = this.sessionV2Client !== client || this.previewEpoch != epoch
+    fun bindSession(client: ShowerSessionClient, epoch: Long) {
+        val changed = this.sessionClient !== client || this.previewEpoch != epoch
         this.controller = null
-        this.sessionV2Client = client
+        this.sessionClient = client
         this.previewEpoch = epoch
         if (changed && isAvailable) {
-            surfaceTexture?.let { startAttachV2(it, client, epoch) }
+            surfaceTexture?.let { startAttachSession(it, client, epoch) }
         }
     }
 
@@ -75,15 +75,15 @@ open class ShowerTextureView @JvmOverloads constructor(
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         ShowerLog.d(TAG, "onSurfaceTextureAvailable: ${width}x${height}")
-        val v2 = sessionV2Client
-        if (v2 != null) {
-            startAttachV2(surface, v2, previewEpoch)
+        val session = sessionClient
+        if (session != null) {
+            startAttachSession(surface, session, previewEpoch)
         } else {
             startAttach(surface)
         }
     }
 
-    private fun startAttachV2(texture: SurfaceTexture, client: ShowerSessionV2Client, epoch: Long) {
+    private fun startAttachSession(texture: SurfaceTexture, client: ShowerSessionClient, epoch: Long) {
         attachJob?.cancel()
         attachJob = CoroutineScope(Dispatchers.Main).launch {
             var size: Pair<Int, Int>? = null
@@ -93,7 +93,7 @@ open class ShowerTextureView @JvmOverloads constructor(
                 delay(100)
             }
             if (size == null) {
-                ShowerLog.e(TAG, "V2 failed to obtain display size after retries")
+                ShowerLog.e(TAG, "Session failed to obtain display size after retries")
                 return@launch
             }
             val (w, h) = size
@@ -164,13 +164,13 @@ open class ShowerTextureView @JvmOverloads constructor(
         attachJob?.cancel()
         attachJob = null
         controller?.setBinaryHandler(null)
-        val v2 = sessionV2Client
+        val session = sessionClient
         val epoch = previewEpoch
-        if (v2 != null) {
+        if (session != null) {
             // 仅解绑属于当前视图实例的帧回调，防止旧视图卸载时清空新挂载预览的回调
-            v2.setBinaryHandler(this, null)
+            session.setBinaryHandler(this, null)
             CoroutineScope(Dispatchers.IO).launch {
-                v2.detachPreview(epoch)
+                session.detachPreview(epoch)
             }
         }
         renderer.detach()

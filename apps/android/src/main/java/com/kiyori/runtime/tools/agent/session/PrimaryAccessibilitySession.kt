@@ -419,14 +419,24 @@ class PrimaryAccessibilitySession(
                 feedbackGeometry = geometry,
             )
         } else {
-            val stillCurrent = toolImplementations.isUiObservationCurrent(current.token)
+            val stillCurrent = toolImplementations.isUiObservationWindowCurrent(current.token)
+            val rect = if (action is TypedUiAction.ClickNode || action is TypedUiAction.LongClickNode) {
+                PhoneAgentStepTitleFormatter.extractNodeMeta(current.agentSummary, nodeId)?.bounds
+                    ?.takeIf { !it.isEmpty }
+            } else null
             ActionReceipt(
                 requestId = ticket.requestId,
                 status = ReceiptStatus.REJECTED_BY_SYSTEM,
                 dispatchedAtUptimeMs = dispatchedAt,
                 reasonCode = if (stillCurrent) "NODE_REJECTED" else "SNAPSHOT_STALE",
-                humanMessage = "节点动作被系统拒绝，未私自改发坐标，请重新观察。",
+                humanMessage = if (stillCurrent) {
+                    "目标控件拒绝了语义点击，未自动重试，请结合最新画面考虑改用坐标 Tap 或选择其他控件。"
+                } else {
+                    "页面快照已过期，节点动作未执行，请重新观察当前页面。"
+                },
                 refreshRequired = !stillCurrent,
+                emittedX = rect?.centerX(),
+                emittedY = rect?.centerY(),
             )
         }
     }
@@ -437,12 +447,15 @@ class PrimaryAccessibilitySession(
         dispatchedAt: Long,
     ): ActionReceipt {
         val currentObs = lastObservation
-        if (currentObs != null && !toolImplementations.isUiObservationCurrent(currentObs.token)) {
+        // 使用窗口级连续性而非内容级快照校验：动态应用（如外卖/视频/计时器）的局部内容刷新
+        // 会持续触发 TYPE_WINDOW_CONTENT_CHANGED，但只要同一窗口未切换、未滚动、无弹窗/输入法变更，
+        // 坐标手势与全局导航仍处于有效页面上下文。
+        if (currentObs != null && !toolImplementations.isUiObservationWindowCurrent(currentObs.token)) {
             return ActionReceipt(
                 requestId = ticket.requestId,
                 status = ReceiptStatus.REJECTED_BEFORE_SEND,
                 reasonCode = "SCREEN_CHANGED",
-                humanMessage = "页面在规划期间已变化，已拒绝旧坐标输入。",
+                humanMessage = "窗口在规划期间已切换或滚动，已拒绝旧坐标输入。",
                 refreshRequired = true,
             )
         }

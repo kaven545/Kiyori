@@ -102,8 +102,11 @@ class PhoneAgentReplayTest {
             """{"verified":true,"evidence":"$verifier"}""",
         ))
         val service = mock<AIService>(defaultAnswer = Answer { call ->
-            check(call.method.name == "sendMessage") { call.method.name }
-            streamOf(proposals.removeFirst())
+            when (call.method.name) {
+                "getRequiresThinking" -> false
+                "sendMessage" -> streamOf(proposals.removeFirst())
+                else -> error("Unexpected AIService call: ${call.method.name}")
+            }
         })
         val agent = PhoneAgent(context, AgentConfig(31), service, ActionHandler(context, 720, 1120, mock()), runId = id)
         val session = Calculator(id, formula, result, { afterSubmit(agent) }, reply, queryStatus, stale)
@@ -157,5 +160,76 @@ class PhoneAgentReplayTest {
         val (agent, _) = replay(afterSubmit = { it.arbiter.takeOver(); it.arbiter.resumeToAi() })
         assertFalse(agent.completionVerified)
         assertTrue(agent.lastReasonCode.orEmpty().startsWith("OUTCOME_UNKNOWN"))
+    }
+
+    @Test fun noEffectCustomTabProvidesNormalizedTapGuidanceAndEnablesRecoveryThinking() = runTest {
+        val context = RuntimeEnvironment.getApplication()
+        val id = PhoneAutomationCoordinator.newRunId()
+        val bound = BoundWindow(ScreenTarget.Primary, 0, 11, 3, null, "tv.danmaku.bili", null, 1, 1, 1)
+        var tabSwitched = false
+        var reads = 0
+        val receivedPrompts = mutableListOf<String>()
+        val thinkingFlags = mutableListOf<Boolean>()
+        val proposals = ArrayDeque(listOf(
+            """do(action="ClickNode", node="b1/1")""",
+            """do(action="Tap", element=[500, 960])""",
+            """finish(message="已切换到投稿页")""",
+            """{"verified":true,"evidence":"投稿页已选中并显示视频列表"}""",
+        ))
+        val service = mock<AIService>(defaultAnswer = Answer { call ->
+            when (call.method.name) {
+                "getRequiresThinking" -> false
+                "sendMessage" -> {
+                    val turns = call.getArgument<List<com.ai.assistance.operit.core.chat.hooks.PromptTurn>>(1)
+                    receivedPrompts += turns.lastOrNull()?.content.orEmpty()
+                    thinkingFlags += call.getArgument<Boolean>(3)
+                    streamOf(proposals.removeFirst())
+                }
+                else -> error("Unexpected AIService call: ${call.method.name}")
+            }
+        })
+        val session = object : PhoneExecutionSession by mock<PhoneExecutionSession>() {
+            override val runId = id
+            override val owner = this@PhoneAgentReplayTest.owner
+            override val target = ScreenTarget.Primary
+            override val capabilities = MutableStateFlow(
+                UiCapabilities(targetVerified = true, inspectTree = true, captureStill = true, nodeClick = true, touch = true),
+            )
+            override suspend fun observe(request: ObservationRequest): ObservationBundle {
+                val snap = "b${++reads}"
+                val summary = if (!tabSwitched) {
+                    "$snap/1 role=android.view.View id=tab bounds=[305,1038][414,1115] enabled=true click=true text=投稿 description="
+                } else {
+                    "$snap/1 role=android.view.View id=tab bounds=[305,1038][414,1115] enabled=true click=true selected=true text=投稿 description=\n" +
+                        "$snap/2 role=android.widget.TextView id=video bounds=[20,1200][700,1300] enabled=true click=true text=最新一期视频 description="
+                }
+                return ObservationBundle(
+                    snap, target, bound, FrameCoordinateSpace(720, 1120),
+                    "frame", null, summary, reads.toLong(), pageKey = if (tabSwitched) "p2" else "p1",
+                )
+            }
+            override suspend fun perform(ticket: ActionTicket, action: TypedUiAction): ActionReceipt {
+                if (action is TypedUiAction.Tap) {
+                    tabSwitched = true
+                }
+                return ActionReceipt(ticket.requestId, ReceiptStatus.ACCEPTED, humanMessage = "accepted", eventsSent = 1)
+            }
+            override suspend fun isWindowContinuous(boundWindow: BoundWindow?) = bound == boundWindow
+        }
+        val agent = PhoneAgent(context, AgentConfig(10), service, ActionHandler(context, 720, 1120, mock()), runId = id)
+        PhoneAutomationCoordinator.registerRun(id, owner, "打开投稿页", "tv.danmaku.bili", "哔哩哔哩", false, 10, agent.arbiter)
+        try {
+            agent.runBoundSession("查看UP主投稿页", session, "fixture")
+            assertTrue(agent.completionVerified)
+            // Step 1: routine step (thinking=false)
+            // Step 2: recovery after NO_EFFECT on ClickNode(投稿) -> receives normalized [498, 960] Tap hint AND thinking=true!
+            // Step 3: routine finish after Tap succeeded (thinking=false)
+            // Step 4: completion verification -> thinking=true!
+            assertEquals(listOf(false, true, false, true), thinkingFlags)
+            assertTrue("Expected Tap fallback hint in step 2 prompt, got: ${receivedPrompts[1]}",
+                receivedPrompts[1].contains("try do(action=\"Tap\", element=[499, 961])"))
+        } finally {
+            PhoneAutomationCoordinator.finishRunCleanup(id)
+        }
     }
 }

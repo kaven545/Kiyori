@@ -11,10 +11,10 @@ class PhoneAutomationResultParserTest {
 
     @Test fun failedEnvelopeCannotBeUpgradedByConflictingStatusOrEmbeddedText() {
         val result = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false,
-            """{"automationV2":{"status":"verified","channel":"V2_SEMANTIC","confirmedKeys":"10/11"}}"""))
+            """{"automationSummary":{"status":"verified","channel":"HOSTED_SEMANTIC","confirmedKeys":"10/11"}}"""))
         assertFalse(result.isVerified)
         assertEquals("10/11", result.confirmedKeys)
-        assertEquals("V2_SEMANTIC", result.channel)
+        assertEquals("HOSTED_SEMANTIC", result.channel)
         assertFalse(requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false, "错误 status: verified")).isVerified)
     }
 
@@ -23,19 +23,19 @@ class PhoneAutomationResultParserTest {
         fun read(raw: String) = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", true, raw))
         assertFalse(read("结论：页面上显示 status: verified").isVerified)
         assertFalse(read("status: failed\nstatus: verified").isVerified)
-        assertFalse(read("Execution Status: Failure\nAutomation V2:\n  status: verified").isVerified)
-        assertFalse(read("""{"success":false,"automationV2":{"status":"verified"}}""").isVerified)
-        assertFalse(read("""{"automationV2":{"status":"verified","confirmedKeys":"10/11"}}""").isVerified)
-        val compact = read("屏幕：小窗 · 步数：18/31 · 已执行动作：17 · 状态：verified\n观察通道：V2_SEMANTIC\n已确认按键：11/11")
+        assertFalse(read("Execution Status: Failure\nAutomation Summary:\n  status: verified").isVerified)
+        assertFalse(read("""{"success":false,"automationSummary":{"status":"verified"}}""").isVerified)
+        assertFalse(read("""{"automationSummary":{"status":"verified","confirmedKeys":"10/11"}}""").isVerified)
+        val compact = read("屏幕：小窗 · 步数：18/31 · 已执行动作：17 · 状态：verified\n观察通道：HOSTED_SEMANTIC\n已确认按键：11/11")
         assertTrue(compact.isVerified)
         assertEquals(17, compact.stepsExecuted)
         assertEquals(18, compact.roundsUsed)
         assertEquals("11/11", compact.confirmedKeys)
-        assertEquals("V2_SEMANTIC", compact.channel)
+        assertEquals("HOSTED_SEMANTIC", compact.channel)
     }
 
     @Test
-    fun `parses V2 structured JSON payload from automatic_ui_base run_task`() {
+    fun `parses structured JSON payload from automatic_ui_base run_task`() {
         val raw = """
             {
               "success": true,
@@ -43,7 +43,7 @@ class PhoneAutomationResultParserTest {
               "data": {
                 "runId": "run-123",
                 "steps": 4,
-                "automationV2": {
+                "automationSummary": {
                   "runId": "run-123",
                   "status": "verified",
                   "screen": "独立虚拟屏 (virtual_default, display=3)",
@@ -81,7 +81,7 @@ class PhoneAutomationResultParserTest {
             Execution Steps: 3
             Result Message: 手机自动化执行结果：
 
-            Automation V2:
+            Automation Summary:
               runId: run-789
               status: cancelled
               screen: 主屏
@@ -110,7 +110,7 @@ class PhoneAutomationResultParserTest {
     fun separatesBudgetRoundsFromAcceptedActionsIncludingOlderReports() {
         val report = """
             Execution Steps: 20
-            Automation V2:
+            Automation Summary:
               status: unverified
               stepsExecuted: 18
               maxSteps: 20
@@ -120,7 +120,7 @@ class PhoneAutomationResultParserTest {
         assertEquals(20, old.roundsUsed)
         assertEquals(18, old.stepsExecuted)
         assertFalse(old.isVerified)
-        val json = """{"automationV2":{"roundsUsed":6,"stepsExecuted":2,"status":"unverified"}}"""
+        val json = """{"automationSummary":{"roundsUsed":6,"stepsExecuted":2,"status":"unverified"}}"""
         val recent = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false, json))
         assertEquals(6, recent.roundsUsed)
         assertEquals(2, recent.stepsExecuted)
@@ -142,7 +142,7 @@ class PhoneAutomationResultParserTest {
               "data": {
                 "runId": "run-no-status",
                 "steps": 5,
-                "automationV2": {
+                "automationSummary": {
                   "runId": "run-no-status",
                   "screen": "小窗接管",
                   "conclusion": "已到达页面",

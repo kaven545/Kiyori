@@ -1359,8 +1359,8 @@ fun PhoneAutomationTabletPreviewPane(
                 showVirtualBack = true,
                 onVirtualBack = {
                     scope.launch(Dispatchers.IO) {
-                        val v2 = ShowerController.getV2Client(agentId)
-                        if (v2 != null) v2.injectBackKey()
+                        val sessionClient = ShowerController.getSessionClient(agentId)
+                        if (sessionClient != null) sessionClient.injectBackKey()
                         else ShowerController.key(agentId, KeyEvent.KEYCODE_BACK)
                     }
                 },

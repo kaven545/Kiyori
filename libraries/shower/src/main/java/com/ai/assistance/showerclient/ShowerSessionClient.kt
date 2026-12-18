@@ -2,31 +2,34 @@ package com.ai.assistance.showerclient
 
 import android.content.Context
 import android.os.Binder
+import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
 import android.view.Surface
 import com.ai.assistance.shower.IShowerService
-import com.ai.assistance.shower.IShowerSessionV2
+import com.ai.assistance.shower.IShowerSession
 import com.ai.assistance.shower.IShowerVideoSink
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class ShowerV2Handshake(
+data class ShowerHandshake(
     val negotiatedVersion: Int,
     val serverEpoch: Long,
     val serverBuildTag: String,
     val capabilitiesBitmask: Long,
-    val session: IShowerSessionV2,
+    val session: IShowerSession,
 )
 
-data class ShowerV2DisplayInfo(
+data class ShowerDisplayInfo(
     val ok: Boolean,
     val sessionHandle: String,
     val displayId: Int,
@@ -41,7 +44,7 @@ data class ShowerV2DisplayInfo(
     val message: String = "",
 )
 
-data class ShowerV2ObservePayload(
+data class ShowerObservePayload(
     val ok: Boolean,
     val snapshotId: String,
     val displayId: Int,
@@ -70,30 +73,59 @@ data class ShowerV2ObservePayload(
 )
 
 /**
- * Shower V2 客户端封装：
- * - 通过 IShowerService +16 协商版本与能力，旧服务端不可用时返回 null 并由上层明确降级；
+ * Shower 托管会话客户端封装：
+ * - 通过 IShowerService.openSession 协商会话与能力，服务端退出后自动检测死 Binder 并平滑重启；
  * - 所有大载荷（语义树与静态图）经 ParcelFileDescriptor 管道限流读取并确保关闭 FD；
  * - 严格透传 CancellationException，永不吞取消信号。
  */
-class ShowerSessionV2Client {
+class ShowerSessionClient {
 
     companion object {
-        private const val TAG = "ShowerSessionV2Client"
-        private const val CLIENT_BUILD_TAG = "kiyori-android-v2.1"
+        private const val TAG = "ShowerSessionClient"
+        const val PROTOCOL_VERSION = 1
+        private const val CLIENT_BUILD_TAG = "kiyori-android"
         private const val MAX_PIPE_BYTES = 8 * 1024 * 1024
         private val ownerToken: IBinder = Binder()
+        private val negotiateMutex = Mutex()
 
         @Volatile
-        private var cachedHandshake: ShowerV2Handshake? = null
+        private var cachedHandshake: ShowerHandshake? = null
 
-        suspend fun negotiate(context: Context, failed: (String) -> Unit = {}): ShowerV2Handshake? = withContext(Dispatchers.IO) {
-            fun unavailable(code: String): ShowerV2Handshake? {
+        init {
+            ShowerBinderRegistry.addDeathListener {
+                cachedHandshake = null
+            }
+        }
+
+        private fun isBinderResponsive(binder: IBinder?): Boolean {
+            if (binder == null) return false
+            return try {
+                binder.isBinderAlive && binder.pingBinder()
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        suspend fun negotiate(context: Context, failed: (String) -> Unit = {}): ShowerHandshake? =
+            withContext(Dispatchers.IO) {
+                negotiateMutex.withLock {
+                    negotiateLocked(context, allowRestartOnDead = true, failed = failed)
+                }
+            }
+
+        private suspend fun negotiateLocked(
+            context: Context,
+            allowRestartOnDead: Boolean,
+            failed: (String) -> Unit,
+        ): ShowerHandshake? {
+            fun unavailable(code: String): ShowerHandshake? {
                 failed(code)
                 return null
             }
+
             val existing = cachedHandshake
-            if (existing != null && existing.session.asBinder().isBinderAlive) {
-                return@withContext existing
+            if (existing != null && isBinderResponsive(existing.session.asBinder())) {
+                return existing
             }
             cachedHandshake = null
 
@@ -101,32 +133,38 @@ class ShowerSessionV2Client {
                 val deadline = android.os.SystemClock.uptimeMillis() + timeoutMs
                 while (android.os.SystemClock.uptimeMillis() <= deadline) {
                     val svc = ShowerBinderRegistry.getService()
-                    if (svc?.asBinder()?.isBinderAlive == true) {
+                    if (svc != null && isBinderResponsive(svc.asBinder())) {
                         return svc
                     }
                     delay(100)
                 }
-                return ShowerBinderRegistry.getService()?.takeIf { it.asBinder().isBinderAlive }
+                return ShowerBinderRegistry.getService()?.takeIf { isBinderResponsive(it.asBinder()) }
             }
 
             var service: IShowerService? = ShowerBinderRegistry.getService()
-            if (service?.asBinder()?.isBinderAlive != true) {
+            if (service == null || !isBinderResponsive(service.asBinder())) {
+                ShowerBinderRegistry.setService(null)
                 val started = ShowerServerManager.ensureServerStarted(context.applicationContext)
-                if (!started) return@withContext unavailable("SHOWER_START_FAILED")
+                if (!started) return unavailable("SHOWER_START_FAILED")
                 service = waitForLiveService(2_500L)
             }
-            val liveService = service?.takeIf { it.asBinder().isBinderAlive } ?: return@withContext unavailable("SHOWER_NOT_READY")
+            val liveService = service?.takeIf { isBinderResponsive(it.asBinder()) }
+                ?: return unavailable("SHOWER_NOT_READY")
             try {
-                val bundle = liveService.openSessionV2(
-                    2, 2, CLIENT_BUILD_TAG, ShowerServerManager.currentLaunchNonce(), ownerToken,
-                ) ?: return@withContext unavailable("V2_HANDSHAKE_REJECTED")
-                if (bundle.getBoolean("legacyTransactionMissing")) return@withContext unavailable("V1_ONLY")
+                val bundle = liveService.openSession(
+                    PROTOCOL_VERSION,
+                    PROTOCOL_VERSION,
+                    CLIENT_BUILD_TAG,
+                    ShowerServerManager.currentLaunchNonce(),
+                    ownerToken,
+                ) ?: return unavailable("SESSION_HANDSHAKE_REJECTED")
+                if (bundle.getBoolean("legacyTransactionMissing")) return unavailable("LEGACY_SERVER_ONLY")
                 val negotiatedVersion = bundle.getInt("negotiatedVersion", 0)
-                val session = IShowerSessionV2.Stub.asInterface(bundle.getBinder("sessionBinder"))
-                if (negotiatedVersion != 2 || session == null || !session.asBinder().isBinderAlive) {
-                    return@withContext unavailable("V2_HANDSHAKE_INVALID")
+                val session = IShowerSession.Stub.asInterface(bundle.getBinder("sessionBinder"))
+                if (negotiatedVersion != PROTOCOL_VERSION || session == null || !isBinderResponsive(session.asBinder())) {
+                    return unavailable("SESSION_HANDSHAKE_INVALID")
                 }
-                ShowerV2Handshake(
+                return ShowerHandshake(
                     negotiatedVersion = negotiatedVersion,
                     serverEpoch = bundle.getLong("serverEpoch", 0L),
                     serverBuildTag = bundle.getString("serverBuildTag").orEmpty(),
@@ -135,10 +173,28 @@ class ShowerSessionV2Client {
                 ).also { cachedHandshake = it }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: DeadObjectException) {
+                // 服务端空闲退出或进程刚结束时，清掉死 Binder 缓存并执行一次干净重启重试。
+                ShowerLog.w(TAG, "Shower server died during handshake; retrying after restart=${allowRestartOnDead}")
+                cachedHandshake = null
+                ShowerBinderRegistry.setService(null)
+                if (allowRestartOnDead) {
+                    return negotiateLocked(context, allowRestartOnDead = false, failed = failed)
+                }
+                return unavailable("SESSION_HANDSHAKE_FAILED")
+            } catch (e: SecurityException) {
+                // 若存在宿主重连或旧进程遗留导致 nonce 失配，仅当确认旧服务不可复接时重拉一次受控服务。
+                ShowerLog.w(TAG, "Shower handshake security rejection: ${e.message}")
+                cachedHandshake = null
+                ShowerBinderRegistry.setService(null)
+                if (allowRestartOnDead && !ShowerBinderRegistry.hasAliveService()) {
+                    return negotiateLocked(context, allowRestartOnDead = false, failed = failed)
+                }
+                return unavailable("SESSION_HANDSHAKE_FAILED")
             } catch (e: Exception) {
                 // A failed handshake grants no authority to tear down other hosted displays.
-                ShowerLog.w(TAG, "Shower V2 negotiation unavailable: ${e.javaClass.simpleName}")
-                unavailable("V2_HANDSHAKE_FAILED")
+                ShowerLog.w(TAG, "Shower session negotiation unavailable: ${e.javaClass.simpleName}")
+                return unavailable("SESSION_HANDSHAKE_FAILED")
             }
         }
 
@@ -148,7 +204,7 @@ class ShowerSessionV2Client {
     }
 
     @Volatile
-    private var handshake: ShowerV2Handshake? = null
+    private var handshake: ShowerHandshake? = null
 
     @Volatile
     var openFailure: String? = null
@@ -220,7 +276,7 @@ class ShowerSessionV2Client {
     fun isAlive(): Boolean {
         val h = handshake ?: return false
         val id = displayId ?: return false
-        return id > 0 && !sessionHandle.isNullOrBlank() && h.session.asBinder().isBinderAlive
+        return id > 0 && !sessionHandle.isNullOrBlank() && isBinderResponsive(h.session.asBinder())
     }
 
     fun setBinaryHandler(handler: ((ByteArray) -> Unit)?) {
@@ -261,9 +317,21 @@ class ShowerSessionV2Client {
         dpi: Int,
         bitrateKbps: Int,
         ownerKey: String,
-    ): ShowerV2DisplayInfo? = withContext(Dispatchers.IO) {
+    ): ShowerDisplayInfo? = withContext(Dispatchers.IO) {
+        openDisplayInternal(context, width, height, dpi, bitrateKbps, ownerKey, allowRestartOnDead = true)
+    }
+
+    private suspend fun openDisplayInternal(
+        context: Context,
+        width: Int,
+        height: Int,
+        dpi: Int,
+        bitrateKbps: Int,
+        ownerKey: String,
+        allowRestartOnDead: Boolean,
+    ): ShowerDisplayInfo? {
         openFailure = null
-        val hs = negotiate(context) { openFailure = it } ?: return@withContext null
+        val hs = negotiate(context) { openFailure = it } ?: return null
         handshake = hs
         serverEpoch = hs.serverEpoch
         capabilitiesBitmask = hs.capabilitiesBitmask
@@ -272,15 +340,25 @@ class ShowerSessionV2Client {
             hs.session.openDisplay(width, height, dpi, bitrateKbps, ownerKey)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: DeadObjectException) {
+            // 服务端进程已死亡时不会残留新虚拟屏；清理死 Binder 与握手缓存后干净重启重试一次。
+            ShowerLog.w(TAG, "openDisplay hit DeadObjectException; retry=$allowRestartOnDead")
+            invalidateCache()
+            ShowerBinderRegistry.setService(null)
+            if (allowRestartOnDead) {
+                return openDisplayInternal(context, width, height, dpi, bitrateKbps, ownerKey, allowRestartOnDead = false)
+            }
+            openFailure = "DISPLAY_OPEN_UNKNOWN"
+            return null
         } catch (e: Exception) {
             ShowerLog.e(TAG, "openDisplay failed", e)
-            openFailure = "V2_OPEN_UNKNOWN"
+            openFailure = "DISPLAY_OPEN_UNKNOWN"
             invalidateCache()
-            return@withContext null
+            return null
         }
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: run {
-            openFailure = "V2_OPEN_INVALID"
-            return@withContext null
+            openFailure = "DISPLAY_OPEN_INVALID"
+            return null
         }
         val ok = json.optBoolean("ok", false)
         val handle = json.optString("sessionHandle", "")
@@ -297,7 +375,7 @@ class ShowerSessionV2Client {
             capabilitiesBitmask = json.optLong("capabilitiesBitmask", hs.capabilitiesBitmask)
             knownControlEpoch.set(1L)
         }
-        ShowerV2DisplayInfo(
+        return ShowerDisplayInfo(
             ok = ok && handle.isNotBlank() && id > 0,
             sessionHandle = handle,
             displayId = id,
@@ -346,7 +424,7 @@ class ShowerSessionV2Client {
     // Keep only the latest semantic observation for explicit single-step references.
     // Never retain screenshots or reinterpret an old node id against a new snapshot.
     @Volatile
-    var lastObservation: ShowerV2ObservePayload? = null
+    var lastObservation: ShowerObservePayload? = null
         private set
 
     suspend fun observe(
@@ -355,7 +433,7 @@ class ShowerSessionV2Client {
         maxImageBytes: Int = 4 * 1024 * 1024,
         expectedGeometryRevision: Long = 0L,
         deadlineUptimeMs: Long = 0L,
-    ): ShowerV2ObservePayload? = withContext(Dispatchers.IO) {
+    ): ShowerObservePayload? = withContext(Dispatchers.IO) {
         val session = handshake?.session ?: return@withContext null
         val handle = sessionHandle ?: return@withContext null
         lastObservation = null
@@ -386,7 +464,7 @@ class ShowerSessionV2Client {
                     if (read <= 0) break
                     total += read
                     if (total > MAX_PIPE_BYTES) {
-                        return@withContext ShowerV2ObservePayload(
+                        return@withContext ShowerObservePayload(
                             ok = false,
                             snapshotId = "",
                             displayId = displayId ?: -1,
@@ -427,7 +505,7 @@ class ShowerSessionV2Client {
         if (ok && observedW > 0 && observedH > 0) {
             displaySize = observedW to observedH
         }
-        ShowerV2ObservePayload(
+        ShowerObservePayload(
             ok = ok,
             snapshotId = json.optString("snapshotId", ""),
             displayId = json.optInt("displayId", displayId ?: -1),
@@ -487,7 +565,8 @@ class ShowerSessionV2Client {
         val parsed = runCatching { JSONObject(raw) }.getOrNull()
         val returnedEpoch = parsed?.optLong("controlEpoch", -1L) ?: -1L
         if (returnedEpoch > 0L && parsed != null &&
-            parsed.optInt("protocolVersion") == 2 && parsed.optString("sessionHandle") == handle &&
+            parsed.optInt("protocolVersion") == PROTOCOL_VERSION &&
+            parsed.optString("sessionHandle") == handle &&
             parsed.optInt("boundDisplayId") == displayId &&
             parsed.optString("requestId") == ticketJson.optString("requestId")
         ) {
@@ -531,7 +610,7 @@ class ShowerSessionV2Client {
         val session = handshake?.session ?: return@withContext false
         val handle = sessionHandle ?: return@withContext false
         try {
-            session.attachPreview(handle, previewEpoch, IShowerSessionV2.PREVIEW_MODE_H264, videoSink.asBinder(), null)
+            session.attachPreview(handle, previewEpoch, IShowerSession.PREVIEW_MODE_H264, videoSink.asBinder(), null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -544,7 +623,7 @@ class ShowerSessionV2Client {
         val session = handshake?.session ?: return@withContext false
         val handle = sessionHandle ?: return@withContext false
         try {
-            session.attachPreview(handle, previewEpoch, IShowerSessionV2.PREVIEW_MODE_NATIVE_MIRROR, null, surface)
+            session.attachPreview(handle, previewEpoch, IShowerSession.PREVIEW_MODE_NATIVE_MIRROR, null, surface)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

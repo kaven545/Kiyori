@@ -5,7 +5,7 @@ import android.util.AttributeSet
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.ai.assistance.showerclient.ShowerLog
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.showerclient.ShowerSessionClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,7 +24,7 @@ open class ShowerNativeMirrorView @JvmOverloads constructor(
         private const val TAG = "ShowerNativeMirrorView"
     }
 
-    private var client: ShowerSessionV2Client? = null
+    private var client: ShowerSessionClient? = null
     private var previewEpoch: Long = 0L
     private var onMirrorFallback: (() -> Unit)? = null
     private var attachJob: Job? = null
@@ -34,7 +34,7 @@ open class ShowerNativeMirrorView @JvmOverloads constructor(
     }
 
     fun bindSession(
-        sessionClient: ShowerSessionV2Client,
+        sessionClient: ShowerSessionClient,
         epoch: Long,
         onFallbackToH264: () -> Unit = {},
     ) {

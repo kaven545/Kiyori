@@ -403,10 +403,15 @@ internal class PhoneAgentLoopGuard(
             )
         }
         if (sameActionStreak >= 2) {
-            return Verdict.Warn(
+            val guidance = if (actionName == "ClickNode" || actionName == "LongClickNode") {
+                "LOOP WARNING: You repeated $actionName on the same node with no new progress. " +
+                    "Do NOT repeat $actionName on this node—if it is a non-destructive tab, card, or navigation item, " +
+                    "switch to do(action=\"Tap\", element=[u, v]) using its coordinates, or choose a different step / scroll / Take_over."
+            } else {
                 "LOOP WARNING: You repeated the same action ($actionName) with no new progress. " +
-                    "Do not replay the action. Choose a different step, finish if complete, or call Take_over if blocked.",
-            )
+                    "Do not replay the action. Choose a different step, finish if complete, or call Take_over if blocked."
+            }
+            return Verdict.Warn(guidance)
         }
         return Verdict.Allow
     }

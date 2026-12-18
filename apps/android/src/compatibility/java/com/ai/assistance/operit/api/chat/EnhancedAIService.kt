@@ -260,6 +260,20 @@ class EnhancedAIService private constructor(
             return getInstance(context).multiServiceManager.getModelConfigForFunction(functionType)
         }
 
+        suspend fun getModelParametersForFunction(
+            context: Context,
+            functionType: FunctionType
+        ): List<com.ai.assistance.operit.data.model.ModelParameter<*>> {
+            return getInstance(context).multiServiceManager.getModelParametersForFunction(functionType)
+        }
+
+        suspend fun getProviderAndModelForFunction(
+            context: Context,
+            functionType: FunctionType
+        ): Pair<String, String> {
+            return getInstance(context).getProviderAndModelForFunction(functionType)
+        }
+
         /**
          * 刷新指定功能类型的 AIService 实例（非实例化方式）
          * @param context 应用上下文

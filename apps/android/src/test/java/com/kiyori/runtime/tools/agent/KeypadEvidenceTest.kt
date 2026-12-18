@@ -209,7 +209,7 @@ class KeypadEvidenceTest {
         assertTrue(evidence.complete)
         assertEquals("663", evidence.displayValue)
 
-        // V2_VISUAL intentionally sets windowFromCache=true when carrying lastVerifiedPackage without a tree.
+        // HOSTED_VISUAL intentionally sets windowFromCache=true when carrying lastVerifiedPackage without a tree.
         val visualOnly = sample(null).copy(
             nodeSummary = null,
             windowFromCache = true,
@@ -223,6 +223,38 @@ class KeypadEvidenceTest {
         assertEquals("OBSERVATION_UNSTABLE", cachedTreeRead?.failure)
         val keypadVisualRead = ScreenEvidenceReader.read(KeypadEvidence(KeypadSequence.parse(goal)), null, null, { true }) { visualOnly }
         assertEquals("KEYPAD_TREE_UNAVAILABLE", keypadVisualRead?.failure)
+        assertTrue(evidence.corroborates("663"))
+        assertTrue(evidence.corroborates("=663"))
+        assertFalse(evidence.corroborates("860.8"))
+        assertFalse(evidence.corroborates("663 (computed)"))
+    }
+
+    @Test
+    fun keypadVerifierPromptHandlesHiddenFormulaAndTurnIgnoresZeroActionOpenFailure() {
+        val prompt = buildCompletionVerificationPrompt(
+            goal = goal,
+            keypadVerificationContext = "Ordered keys 11/11 ($formula) and one equals accepted. Read the final display independently.",
+            verifiedCrossPageFacts = "按比例计算",
+            recentTrace = "#18 ClickNode(=)",
+            finishClaim = "withheld for independent reading",
+            observationText = "Screen shows 663",
+        )
+        assertTrue(prompt.contains("Calculator post-equals rule"))
+        assertTrue(prompt.contains("MUST NOT cause verified=false"))
+        assertTrue(prompt.contains("do NOT perform mental arithmetic"))
+
+        // Pre-launch 0-action failure (e.g. display open/handshake error) must not masquerade as unverified keypad input.
+        val prelaunchFailTurn = ScreenControlTurn("open_fail", goal)
+        assertNull(prelaunchFailTurn.admit(goal, "virtual_default"))
+        assertTrue(prelaunchFailTurn.unverifiedSequence)
+        prelaunchFailTurn.finish("virtual_default", verified = false, reason = "DISPLAY_OPEN_UNKNOWN", executedActions = 0)
+        assertFalse(prelaunchFailTurn.unverifiedSequence)
+
+        // Executed unverified keypad run must remain flagged as unverifiedSequence.
+        val executedFailTurn = ScreenControlTurn("exec_fail", goal)
+        assertNull(executedFailTurn.admit(goal, "virtual_default"))
+        executedFailTurn.finish("virtual_default", verified = false, reason = "COMPLETION_UNVERIFIED", executedActions = 17)
+        assertTrue(executedFailTurn.unverifiedSequence)
     }
 
     @Test

@@ -7,8 +7,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
 import android.view.KeyEvent
-import com.ai.assistance.shower.IShowerSessionV2
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.shower.IShowerSession
+import com.ai.assistance.showerclient.ShowerSessionClient
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.platform.util.ImageOutputFormat
 import com.kiyori.platform.util.ImagePoolManager
@@ -33,8 +33,8 @@ import org.json.JSONObject
 
 /**
  * 托管虚拟屏执行会话（displayId > 0）：
- * - 优先协商 Shower V2（逐屏语义树 + 零抖动静态截屏 + 无剪贴板 SetNodeText + 独立快速 revoke + 按需 H.264 / M5 原生镜像）；
- * - 若连接旧版服务端，明确降级为 V1 兼容通道并准确下调能力位；
+ * - 优先协商 Shower 托管会话（逐屏语义树 + 零抖动静态截屏 + 无剪贴板 SetNodeText + 独立快速 revoke + 按需 H.264 / 原生镜像）；
+ * - 若连接旧版服务端，明确降级为兼容视觉通道并准确下调能力位；
  * - **绝对零主屏回退红线**：虚拟屏断连、displayId <= 0 或服务死亡时，所有截图、观察和动作均立即返回 SESSION_LOST，
  *   绝不调用任何主屏工具或向 displayId=0 发送输入（彻底根治 B02 / B03 / B08 / B09 / B11）。
  */
@@ -43,7 +43,7 @@ class HostedShowerSession private constructor(
     override val runId: String,
     override val owner: OwnerIdentity,
     private val arbiter: ControlArbiter,
-    val v2Client: ShowerSessionV2Client?,
+    val sessionClient: ShowerSessionClient?,
     private val legacyAgentId: String,
     override val target: ScreenTarget.Hosted,
     private var displayWidth: Int,
@@ -58,11 +58,11 @@ class HostedShowerSession private constructor(
             val message: String = "",
         )
 
-        private fun buildV2Capabilities(mask: Long, localImeConfigured: Boolean): UiCapabilities {
-            val targetVerified = (mask and IShowerSessionV2.CAP_TARGET_VERIFIED) != 0L
-            val hasTree = (mask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
-            val hasNodeActions = (mask and IShowerSessionV2.CAP_NODE_ACTIONS) != 0L
-            val hasNodeSetText = (mask and IShowerSessionV2.CAP_NODE_SET_TEXT) != 0L
+        private fun buildSessionCapabilities(mask: Long, localImeConfigured: Boolean): UiCapabilities {
+            val targetVerified = (mask and IShowerSession.CAP_TARGET_VERIFIED) != 0L
+            val hasTree = (mask and IShowerSession.CAP_SEMANTIC_TREE) != 0L
+            val hasNodeActions = (mask and IShowerSession.CAP_NODE_ACTIONS) != 0L
+            val hasNodeSetText = (mask and IShowerSession.CAP_NODE_SET_TEXT) != 0L
             return UiCapabilities(
                 targetVerified = targetVerified,
                 inspectTree = hasTree,
@@ -71,10 +71,10 @@ class HostedShowerSession private constructor(
                 nodeScroll = hasNodeActions,
                 captureStill = true,
                 touch = targetVerified,
-                multiTouch = targetVerified && ((mask and IShowerSessionV2.CAP_MULTI_TOUCH) != 0L),
+                multiTouch = targetVerified && ((mask and IShowerSession.CAP_MULTI_TOUCH) != 0L),
                 keys = targetVerified,
                 localIme = localImeConfigured,
-                moveTask = (mask and IShowerSessionV2.CAP_MOVE_TASK_VERIFIED) != 0L,
+                moveTask = (mask and IShowerSession.CAP_MOVE_TASK_VERIFIED) != 0L,
                 preview = true,
                 interactivePreview = targetVerified,
                 degradationReasons = buildMap {
@@ -94,7 +94,7 @@ class HostedShowerSession private constructor(
         ): String? {
             val status = raw.optString("status").trim()
             return when {
-                raw.optInt("protocolVersion", -1) != 2 -> "PROTOCOL_VERSION_INVALID"
+                raw.optInt("protocolVersion", -1) != ShowerSessionClient.PROTOCOL_VERSION -> "PROTOCOL_VERSION_INVALID"
                 requestId.isBlank() || raw.optString("requestId") != requestId -> "RECEIPT_REQUEST_ID_MISMATCH"
                 sessionHandle.isBlank() || raw.optString("sessionHandle") != sessionHandle -> "RECEIPT_SESSION_MISMATCH"
                 raw.optInt("boundDisplayId", -1) != displayId -> "RECEIPT_DISPLAY_MISMATCH"
@@ -132,12 +132,12 @@ class HostedShowerSession private constructor(
             VirtualDisplayRegistry.bindAppContext(context)
             val normalizedAgentId = VirtualDisplayRegistry.normalizeAgentId(agentId)
 
-            // 0. 优先复用同 agentId 已存活的 Shower V2 虚拟屏，并执行显式控制代次交接（彻底根治跨任务 CONTROL_EPOCH_REVOKED）
-            val existingV2 = ShowerController.getV2Client(normalizedAgentId)
-            if (existingV2 != null && existingV2.isAlive()) {
-                val existingDisplayId = existingV2.displayId ?: -1
-                val existingHandle = existingV2.sessionHandle.orEmpty()
-                val existingSize = existingV2.displaySize
+            // 0. 优先复用同 agentId 已存活的 Shower 虚拟屏，并执行显式控制代次交接（彻底根治跨任务 CONTROL_EPOCH_REVOKED）
+            val existingClient = ShowerController.getSessionClient(normalizedAgentId)
+            if (existingClient != null && existingClient.isAlive()) {
+                val existingDisplayId = existingClient.displayId ?: -1
+                val existingHandle = existingClient.sessionHandle.orEmpty()
+                val existingSize = existingClient.displaySize
                 if (existingDisplayId > 0 && existingHandle.isNotBlank() && existingSize != null) {
                     val reservation = VirtualDisplayRegistry.reserveExisting(normalizedAgentId, existingHandle)
                         ?: return@withContext OpenOutcome(
@@ -145,20 +145,20 @@ class HostedShowerSession private constructor(
                             message = "小窗正在切换任务或已关闭，未更改控制权。",
                         )
                     try {
-                        val syncedEpoch = existingV2.handoverControlEpoch(arbiter.currentEpoch)
+                        val syncedEpoch = existingClient.handoverControlEpoch(arbiter.currentEpoch)
                             ?: return@withContext OpenOutcome(
                                 reasonCode = "SESSION_HANDOVER_FAILED",
                                 message = "复用小窗 #$existingDisplayId 时控制权交接失败，已拒绝写入，请重新打开小窗或重试。",
                             )
                         arbiter.syncEpochAtLeast(syncedEpoch)
-                        val caps = buildV2Capabilities(existingV2.capabilitiesBitmask, existingV2.localImeConfigured)
+                        val caps = buildSessionCapabilities(existingClient.capabilitiesBitmask, existingClient.localImeConfigured)
                         val existingRecord = VirtualDisplayRegistry.find(normalizedAgentId)
                         val published = reservation.publish(
                             ManagedVirtualDisplay(
                                 agentId = normalizedAgentId,
                                 displayId = existingDisplayId,
                                 sessionHandle = existingHandle,
-                                serverEpoch = existingV2.serverEpoch,
+                                serverEpoch = existingClient.serverEpoch,
                                 width = existingSize.first,
                                 height = existingSize.second,
                                 supportsSemanticTree = caps.inspectTree,
@@ -177,13 +177,13 @@ class HostedShowerSession private constructor(
                             session = HostedShowerSession(
                                 context = context.applicationContext,
                                 runId = runId,
-                                owner = owner.copy(ownerKey = existingV2.boundOwnerKey.ifBlank { owner.ownerKey }),
+                                owner = owner.copy(ownerKey = existingClient.boundOwnerKey.ifBlank { owner.ownerKey }),
                                 arbiter = arbiter,
-                                v2Client = existingV2,
+                                sessionClient = existingClient,
                                 legacyAgentId = normalizedAgentId,
                                 target = ScreenTarget.Hosted(
                                     sessionHandle = existingHandle,
-                                    serverEpoch = existingV2.serverEpoch,
+                                    serverEpoch = existingClient.serverEpoch,
                                     displayId = existingDisplayId,
                                 ),
                                 displayWidth = existingSize.first,
@@ -200,9 +200,9 @@ class HostedShowerSession private constructor(
 
             // 创建新虚拟屏前执行全局并发上限检查（<= 3；满额时自动驱逐最久闲置屏，且按精确 sessionHandle 释放）
             val slot = VirtualDisplayRegistry.reserveSlot(normalizedAgentId) { victim ->
-                val victimV2 = ShowerController.removeV2ClientIfHandleMatches(victim.agentId, victim.sessionHandle)
-                if (victimV2 != null) {
-                    runCatching { victimV2.releaseDisplay("RELEASE_DISPLAY") }
+                val victimClient = ShowerController.removeSessionClientIfHandleMatches(victim.agentId, victim.sessionHandle)
+                if (victimClient != null) {
+                    runCatching { victimClient.releaseDisplay("RELEASE_DISPLAY") }
                 }
                 if (victim.sessionHandle.startsWith("legacy_")) {
                     ShowerController.shutdownLegacy(victim.agentId, victim.displayId)
@@ -234,9 +234,9 @@ class HostedShowerSession private constructor(
                     DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
                 }.getOrDefault(3000)
 
-                // 1. 优先协商并创建 Shower V2 会话（含常驻零拷贝 GPU 消费 + 逐屏语义引擎）
-                val v2 = slot.client
-                val v2Display = v2.openDisplay(
+                // 1. 优先协商并创建 Shower 托管会话（含常驻零拷贝 GPU 消费 + 逐屏语义引擎）
+                val client = slot.client
+                val openedDisplay = client.openDisplay(
                     context = context,
                     width = spec.width,
                     height = spec.height,
@@ -244,16 +244,16 @@ class HostedShowerSession private constructor(
                     bitrateKbps = bitrateKbps,
                     ownerKey = owner.ownerKey,
                 )
-                if (v2Display != null && v2Display.ok && v2Display.displayId > 0) {
-                    val caps = buildV2Capabilities(v2Display.capabilitiesBitmask, v2Display.localImeConfigured)
+                if (openedDisplay != null && openedDisplay.ok && openedDisplay.displayId > 0) {
+                    val caps = buildSessionCapabilities(openedDisplay.capabilitiesBitmask, openedDisplay.localImeConfigured)
                     if (!slot.publish(
                         ManagedVirtualDisplay(
                             agentId = normalizedAgentId,
-                            displayId = v2Display.displayId,
-                            sessionHandle = v2Display.sessionHandle,
-                            serverEpoch = v2Display.serverEpoch,
-                            width = v2Display.width,
-                            height = v2Display.height,
+                            displayId = openedDisplay.displayId,
+                            sessionHandle = openedDisplay.sessionHandle,
+                            serverEpoch = openedDisplay.serverEpoch,
+                            width = openedDisplay.width,
+                            height = openedDisplay.height,
                             supportsSemanticTree = caps.inspectTree,
                             activeRunId = runId,
                             isFocusedFloating = true,
@@ -266,24 +266,24 @@ class HostedShowerSession private constructor(
                             runId = runId,
                             owner = owner,
                             arbiter = arbiter,
-                            v2Client = v2,
+                            sessionClient = client,
                             legacyAgentId = normalizedAgentId,
                             target = ScreenTarget.Hosted(
-                                sessionHandle = v2Display.sessionHandle,
-                                serverEpoch = v2Display.serverEpoch,
-                                displayId = v2Display.displayId,
+                                sessionHandle = openedDisplay.sessionHandle,
+                                serverEpoch = openedDisplay.serverEpoch,
+                                displayId = openedDisplay.displayId,
                             ),
-                            displayWidth = v2Display.width,
-                            displayHeight = v2Display.height,
+                            displayWidth = openedDisplay.width,
+                            displayHeight = openedDisplay.height,
                             initialCaps = caps,
                         ),
-                        message = "小窗虚拟屏已就绪 (#${v2Display.displayId})",
+                        message = "小窗虚拟屏已就绪 (#${openedDisplay.displayId})",
                     )
                 }
 
-                // 2. 兼容降级：仅当连接旧版 V1 Shower 服务时启用 V1 视觉会话（绝不静默切回主屏）
-                if (v2.openFailure != "V1_ONLY") {
-                    val reason = v2.openFailure ?: v2Display?.reasonCode ?: "V2_OPEN_REJECTED"
+                // 2. 兼容降级：仅当连接旧版 Shower 服务时启用兼容视觉会话（绝不静默切回主屏）
+                if (client.openFailure != "LEGACY_SERVER_ONLY") {
+                    val reason = client.openFailure ?: openedDisplay?.reasonCode ?: "DISPLAY_OPEN_REJECTED"
                     return@withContext OpenOutcome(
                         reasonCode = reason,
                         message = "小窗服务未能确认连接或创建结果（$reason），已停止，未另开窗口。请检查授权与服务状态。",
@@ -347,7 +347,7 @@ class HostedShowerSession private constructor(
                         runId = runId,
                         owner = owner,
                         arbiter = arbiter,
-                        v2Client = null,
+                        sessionClient = null,
                         legacyAgentId = agentId,
                         target = ScreenTarget.Hosted(
                             sessionHandle = "legacy_${normalizedAgentId}_$legacyDisplayId",
@@ -384,12 +384,12 @@ class HostedShowerSession private constructor(
     @Volatile
     private var releaseResult: ReleaseResult? = null
 
-    val isV2Session: Boolean get() = v2Client != null
+    val hasSessionClient: Boolean get() = sessionClient != null
 
     fun isSessionAlive(): Boolean {
         if (releaseResult != null) return false
-        return if (v2Client != null) {
-            v2Client.isAlive()
+        return if (sessionClient != null) {
+            sessionClient.isAlive()
         } else {
             val id = runCatching { ShowerController.getDisplayId(legacyAgentId) }.getOrNull()
             id != null && id == target.displayId && id > 0
@@ -410,7 +410,7 @@ class HostedShowerSession private constructor(
         }
         if (targetApp.isNullOrBlank()) {
             if (launchMode == PhoneAgentLaunchMode.CURRENT) {
-                val windows = v2Client?.listOwnedWindows()
+                val windows = sessionClient?.listOwnedWindows()
                 if (windows != null && windows.length() > 0) {
                     val top = windows.optJSONObject(0)
                     val bw = BoundWindow(
@@ -453,9 +453,9 @@ class HostedShowerSession private constructor(
             }
         }
 
-        if (v2Client != null) {
+        if (sessionClient != null) {
             val effectiveMode = if (movedExistingTaskId != null) "current" else launchMode.wireValue
-            val res = v2Client.launchAppVerified(targetApp, effectiveMode, timeoutMs)
+            val res = sessionClient.launchAppVerified(targetApp, effectiveMode, timeoutMs)
             if (res == null) {
                 return LaunchVerificationResult(
                     status = LaunchVerificationStatus.ERROR,
@@ -500,7 +500,7 @@ class HostedShowerSession private constructor(
             )
         }
 
-        // Legacy V1 路径：仍必须等待并验证虚拟屏捕获到有效非空帧，绝不无条件报 true
+        // 兼容路径：仍必须等待并验证虚拟屏捕获到有效非空帧，绝不无条件报 true
         if (movedExistingTaskId == null) {
             val hasLaunchable = context.packageManager.getLaunchIntentForPackage(targetApp) != null
             if (!hasLaunchable) {
@@ -557,9 +557,9 @@ class HostedShowerSession private constructor(
     // Only the multi-step owner acquires this policy. A manual preview and a read-only
     // observation must not change the keyboard on this or any other display.
     internal suspend fun prepareAutomationInput(epoch: Long): Boolean {
-        val client = v2Client ?: return true
+        val client = sessionClient ?: return true
         if (!_capabilities.value.nodeSetText ||
-            (client.capabilitiesBitmask and IShowerSessionV2.CAP_AUTOMATION_IME) == 0L
+            (client.capabilitiesBitmask and IShowerSession.CAP_AUTOMATION_IME) == 0L
         ) return true
         if (!arbiter.isEpochCurrent(epoch)) return false
         if (imeEpoch == epoch) return true
@@ -567,7 +567,7 @@ class HostedShowerSession private constructor(
         return updateImePolicy(client, epoch, acquire = true)
     }
 
-    private suspend fun updateImePolicy(client: ShowerSessionV2Client, epoch: Long, acquire: Boolean): Boolean {
+    private suspend fun updateImePolicy(client: ShowerSessionClient, epoch: Long, acquire: Boolean): Boolean {
         val requestId = "ime_${runId}_${System.nanoTime()}"
         val ticket = JSONObject().apply {
             put("requestId", requestId)
@@ -579,7 +579,7 @@ class HostedShowerSession private constructor(
         }
         val action = if (acquire) "AcquireAutomationIme" else "ReleaseAutomationIme"
         val result = client.perform(ticket, JSONObject().put("action", action)) ?: return false
-        return result.optInt("protocolVersion") == 2 && result.optString("requestId") == requestId &&
+        return result.optInt("protocolVersion") == ShowerSessionClient.PROTOCOL_VERSION && result.optString("requestId") == requestId &&
             result.optString("sessionHandle") == target.sessionHandle && result.optInt("boundDisplayId") == target.displayId &&
             result.optLong("controlEpoch") == epoch && result.optString("status") == "ACCEPTED"
     }
@@ -600,7 +600,7 @@ class HostedShowerSession private constructor(
             )
         }
 
-        if (v2Client != null) {
+        if (sessionClient != null) {
             // 动作后自适应稳定等待：80ms 轻量轮询，连续两次顶窗一致即提前结束，缩短静止页面等待同时保留转场保护
             if (request.waitForSettling && lastActionDispatchedAtUptimeMs > 0L) {
                 val sinceAction = now - lastActionDispatchedAtUptimeMs
@@ -616,7 +616,7 @@ class HostedShowerSession private constructor(
                         }
                         firstSample = false
                         if (!_capabilities.value.inspectTree) break
-                        val windows = v2Client.listOwnedWindows()
+                        val windows = sessionClient.listOwnedWindows()
                         val top = windows.optJSONObject(0)
                         val curTopKey = if (top != null) {
                             "${top.optString("packageName")}:${top.optInt("windowId", -1)}:${top.optString("bounds")}"
@@ -633,7 +633,7 @@ class HostedShowerSession private constructor(
             }
 
             val deadline = SystemClock.uptimeMillis() + 5_000L
-            val payload = v2Client.observe(
+            val payload = sessionClient.observe(
                 includeScreenshot = request.includeScreenshot,
                 includeTree = request.includeTree && _capabilities.value.inspectTree,
                 maxImageBytes = 4 * 1024 * 1024,
@@ -722,7 +722,7 @@ class HostedShowerSession private constructor(
             )
         }
 
-        // Legacy V1 仅静态截图观察（零主屏回退）；若刚派发动作先短等转场收敛
+        // 兼容通道仅静态截图观察（零主屏回退）；若刚派发动作先短等转场收敛
         if (request.waitForSettling && lastActionDispatchedAtUptimeMs > 0L) {
             val sinceAction = now - lastActionDispatchedAtUptimeMs
             if (sinceAction in 0L..420L) {
@@ -747,7 +747,7 @@ class HostedShowerSession private constructor(
             }
         }
         return ObservationBundle(
-            snapshotId = "v1_${target.displayId}_$now",
+            snapshotId = "compat_${target.displayId}_$now",
             target = target,
             boundWindow = lastBoundWindow,
             coordinateSpace = FrameCoordinateSpace(
@@ -760,8 +760,8 @@ class HostedShowerSession private constructor(
             accessibilityObservation = null,
             nodeSummary = null,
             capturedAtUptimeMs = now,
-            diagnostic = if (registered?.imageLink == null) "VIRTUAL_SCREENSHOT_UNAVAILABLE" else "V1_ONLY",
-            evidenceQuality = "V1_VISUAL",
+            diagnostic = if (registered?.imageLink == null) "VIRTUAL_SCREENSHOT_UNAVAILABLE" else "LEGACY_SERVER_ONLY",
+            evidenceQuality = "COMPAT_VISUAL",
             frameContentDigest = registered?.contentDigest.orEmpty(),
         )
     }
@@ -823,7 +823,7 @@ class HostedShowerSession private constructor(
             )
         }
 
-        if (v2Client != null) {
+        if (sessionClient != null) {
             val expectedWindow = ticket.boundWindow ?: lastBoundWindow
             val dispatchPageKey = resolveDispatchPageKey(
                 ticketSourcePageKey = ticket.sourcePageKey,
@@ -880,11 +880,15 @@ class HostedShowerSession private constructor(
                         put("textMode", action.mode.wireValue)
                     }
                     TypedUiAction.Back -> put("keyCode", KeyEvent.KEYCODE_BACK)
-                    else -> Unit
+                    TypedUiAction.Home,
+                    is TypedUiAction.Launch,
+                    is TypedUiAction.Wait,
+                    is TypedUiAction.TakeOver,
+                    -> Unit
                 }
             }
 
-            val raw = v2Client.perform(ticketJson, actionJson)
+            val raw = sessionClient.perform(ticketJson, actionJson)
                 ?: return ActionReceipt(
                     requestId = ticket.requestId,
                     status = ReceiptStatus.OUTCOME_UNKNOWN,
@@ -949,11 +953,11 @@ class HostedShowerSession private constructor(
             )
         }
 
-        // Legacy V1 路径：仅发向已绑定的虚拟屏，断连绝不回退主屏！
-        return performLegacyV1Action(ticket, action, dispatchedAt)
+        // 兼容通道：仅发向已绑定的虚拟屏，断连绝不回退主屏！
+        return performCompatAction(ticket, action, dispatchedAt)
     }
 
-    private suspend fun performLegacyV1Action(
+    private suspend fun performCompatAction(
         ticket: ActionTicket,
         action: TypedUiAction,
         dispatchedAt: Long,
@@ -970,8 +974,8 @@ class HostedShowerSession private constructor(
             -> return ActionReceipt(
                 requestId = ticket.requestId,
                 status = ReceiptStatus.REJECTED_BEFORE_SEND,
-                reasonCode = "LEGACY_V1_NO_NODES",
-                humanMessage = "兼容 V1 虚拟屏不支持节点动作，请使用视觉坐标。",
+                reasonCode = "COMPAT_NO_NODES",
+                humanMessage = "兼容虚拟屏不支持节点动作，请使用视觉坐标。",
             )
             is TypedUiAction.Type -> return ActionReceipt(
                 requestId = ticket.requestId,
@@ -993,7 +997,7 @@ class HostedShowerSession private constructor(
             status = if (ok) ReceiptStatus.ACCEPTED else ReceiptStatus.REJECTED_BY_SYSTEM,
             dispatchedAtUptimeMs = dispatchedAt,
             reasonCode = if (ok) null else "LEGACY_ACTION_FAILED",
-            eventsSent = -1, // V1 exposes no event count. Never turn this into zero-send evidence.
+            eventsSent = -1, // Compat server exposes no event count. Never turn this into zero-send evidence.
             humanMessage = if (ok) "虚拟屏动作已发送（正在等待下一帧确认效果）。" else "虚拟屏动作执行失败（未回退主屏）。",
             feedbackGeometry = fb,
             boundDisplayId = target.displayId,
@@ -1009,8 +1013,8 @@ class HostedShowerSession private constructor(
         if (!isSessionAlive()) return false
         val expected = boundWindow ?: lastBoundWindow ?: return false
         if (expected.displayId != target.displayId) return false
-        if (v2Client != null && _capabilities.value.inspectTree) {
-            val windows = v2Client.listOwnedWindows()
+        if (sessionClient != null && _capabilities.value.inspectTree) {
+            val windows = sessionClient.listOwnedWindows()
             if (windows.length() == 0) return false
             val top = windows.optJSONObject(0) ?: return false
             val topPkg = top.optString("packageName", "")
@@ -1030,7 +1034,7 @@ class HostedShowerSession private constructor(
     }
 
     override suspend fun queryReceipt(requestId: String): ActionReceipt? {
-        val client = v2Client ?: return null
+        val client = sessionClient ?: return null
         if (requestId.isBlank() || !client.isAlive()) return null
         val raw = client.queryReceipt(requestId) ?: return null
         if (receiptProblem(raw, requestId, target.sessionHandle, target.displayId, arbiter.currentEpoch) != null) return null
@@ -1051,8 +1055,8 @@ class HostedShowerSession private constructor(
     }
 
     override suspend fun revoke(controlEpoch: Long, reason: StopReason): DrainResult {
-        if (v2Client != null) {
-            val res = v2Client.revoke(controlEpoch)
+        if (sessionClient != null) {
+            val res = sessionClient.revoke(controlEpoch)
             if (res != null) {
                 val confirmedEpoch = res.optLong("revokedEpoch", -1L)
                 val restored = res.optBoolean("imeRestored", imeEpoch == 0L)
@@ -1065,7 +1069,7 @@ class HostedShowerSession private constructor(
                     confirmed = restored && confirmedEpoch >= controlEpoch,
                 )
             }
-            // V2 撤销无回执时不伪造“无在途动作”，明确标记未确认
+            // 撤销无回执时不伪造“无在途动作”，明确标记未确认
             return DrainResult(
                 revokedEpoch = controlEpoch,
                 hadInFlightAction = true,
@@ -1080,14 +1084,14 @@ class HostedShowerSession private constructor(
         val window = boundWindow ?: lastBoundWindow
         val pkg = window?.packageName?.takeIf { it.isNotBlank() }
         if (window?.target != target || window.displayId != target.displayId || !isSessionAlive() ||
-            v2Client != null && v2Client.sessionHandle != target.sessionHandle
+            sessionClient != null && sessionClient.sessionHandle != target.sessionHandle
         ) return MoveTaskResult(false, "SESSION_LOST", "未能确认目标小窗，未移动应用。")
         return BackgroundAppTaskManager.moveVerifiedTaskToMain(
             context = context,
             sourceDisplayId = target.displayId,
             expectedTaskId = window.taskId,
             expectedPackage = pkg,
-            client = v2Client,
+            client = sessionClient,
             expectedUserId = window.userId,
         )
     }
@@ -1104,11 +1108,11 @@ class HostedShowerSession private constructor(
 
     private suspend fun releaseLocked(policy: ClosePolicy): ReleaseResult {
         val epoch = imeEpoch
-        if (epoch > 0 && v2Client != null &&
+        if (epoch > 0 && sessionClient != null &&
             (policy == ClosePolicy.KEEP_DISPLAY_IF_DRAFT || policy == ClosePolicy.DETACH_PREVIEW_ONLY)
         ) {
             val restored = withContext(kotlinx.coroutines.NonCancellable) {
-                updateImePolicy(v2Client, epoch, acquire = false)
+                updateImePolicy(sessionClient, epoch, acquire = false)
             }
             if (!restored && imeEpoch == epoch) {
                 return ReleaseResult(CleanupState.FAILED, "未能确认小窗已恢复本地键盘。")
@@ -1119,15 +1123,15 @@ class HostedShowerSession private constructor(
             return ReleaseResult(CleanupState.NOT_NEEDED, "小窗进入待命状态，可继续查看、移回主屏或手动销毁。")
         }
         if (policy == ClosePolicy.DETACH_PREVIEW_ONLY) {
-            v2Client?.detachPreview(0L)
+            sessionClient?.detachPreview(0L)
             return ReleaseResult(CleanupState.NOT_NEEDED, "已卸载预览，虚拟屏保持后台待命。")
         }
         if (!VirtualDisplayRegistry.removeEntry(legacyAgentId, target.sessionHandle, runId)) {
             return ReleaseResult(CleanupState.NOT_NEEDED, "小窗已交接或释放。")
         }
-        val ok = if (v2Client != null) {
-            ShowerController.removeV2ClientIfHandleMatches(legacyAgentId, target.sessionHandle)
-            v2Client.releaseDisplay(policy.name)
+        val ok = if (sessionClient != null) {
+            ShowerController.removeSessionClientIfHandleMatches(legacyAgentId, target.sessionHandle)
+            sessionClient.releaseDisplay(policy.name)
         } else {
             runCatching { ShowerController.shutdownLegacy(legacyAgentId, target.displayId) }.getOrDefault(false)
         }

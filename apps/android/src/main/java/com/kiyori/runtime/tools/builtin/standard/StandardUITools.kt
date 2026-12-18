@@ -16,6 +16,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
+import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.services.FloatingChatService
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.util.AppLogger
@@ -33,7 +34,7 @@ import com.kiyori.runtime.tools.agent.parsePhoneAgentMaxSteps
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.ToolImplementations
 import com.kiyori.runtime.tools.agent.session.AutomationSource
-import com.kiyori.runtime.tools.agent.session.AutomationV2Summary
+import com.kiyori.runtime.tools.agent.session.AutomationSummary
 import com.kiyori.runtime.tools.agent.session.OutcomeState
 import com.kiyori.runtime.tools.agent.session.OwnerIdentity
 import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
@@ -57,6 +58,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -339,7 +341,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                     val resolveInfos = runCatching { pm.queryIntentActivities(launcherIntent, 0) }.getOrDefault(emptyList())
                     for (ri in resolveInfos) {
                         val pkg = ri.activityInfo?.packageName?.takeIf { it.isNotBlank() } ?: continue
-                        val label = runCatching { ri.loadLabel(pm)?.toString().orEmpty().trim() }.getOrDefault("")
+                        val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault("")
                         if (label.isNotEmpty()) {
                             newPackages.putIfAbsent(label, pkg)
                             newPackages.putIfAbsent(label.lowercase(Locale.getDefault()), pkg)
@@ -560,6 +562,15 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
 
         return try {
             val uiService = EnhancedAIService.getAIServiceForFunction(context, FunctionType.UI_CONTROLLER)
+            val uiModelParameters = runCatching {
+                EnhancedAIService.getModelParametersForFunction(context, FunctionType.UI_CONTROLLER)
+            }.getOrDefault(emptyList())
+            val uiModelName = runCatching {
+                EnhancedAIService.getProviderAndModelForFunction(context, FunctionType.UI_CONTROLLER).second
+            }.getOrDefault("").ifBlank { uiConfig.modelName }
+            val userThinkingEnabled = runCatching {
+                ApiPreferences.getInstance(context).enableThinkingModeFlow.first()
+            }.getOrDefault(false)
             val fallbackSupportsNodeActions = !wantsVirtualScreen && UIHierarchyManager.isServiceConnected()
             val fallbackPrompt = buildUiAutomationSystemPrompt(
                 supportsNodeActions = fallbackSupportsNodeActions,
@@ -608,6 +619,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                         isHostedDisplay = wantsVirtualScreen,
                     )
                 },
+                uiModelName = uiModelName,
+                uiModelParameters = uiModelParameters,
+                userThinkingEnabled = userThinkingEnabled,
             )
 
             val finalMessage = agent.run(
@@ -641,7 +655,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             }.getOrNull()
 
             val success = agent.completionVerified
-            turn?.finish(agentId, success, agent.lastReasonCode)
+            turn?.finish(agentId, success, agent.lastReasonCode, agent.executedActionCount)
             val outcome = agent.lastOutcomeState
             val logStatus = when (outcome) {
                 OutcomeState.VERIFIED -> PhoneAutomationTaskStatus.VERIFIED
@@ -680,7 +694,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             }
             val resolvedTargetLabel = agent.lastObservedPackage ?: targetApp
 
-            val v2Summary = AutomationV2Summary(
+            val summary = AutomationSummary(
                 runId = runId,
                 status = outcome.wireValue,
                 screen = screenLabel,
@@ -701,7 +715,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             // 失败/循环停止时附带最近脱敏轨迹以保障排障可观测性
             val executionMessage = buildString {
                 append(
-                    v2Summary.toCompactPromptText(
+                    summary.toCompactPromptText(
                         intentSummary = safeIntent,
                         conclusion = safeConclusion,
                     ),
@@ -711,23 +725,23 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                     append("最近轨迹：").append(safeRecentTrace)
                 }
             }
-            val v2Map = buildMap<String, String> {
-                put("runId", v2Summary.runId)
-                put("status", v2Summary.status)
-                put("screen", v2Summary.screen)
-                put("effect", v2Summary.effect)
-                put("cleanup", v2Summary.cleanup)
-                put("stepsExecuted", v2Summary.stepsExecuted.toString())
-                put("roundsUsed", v2Summary.roundsUsed.toString())
-                v2Summary.confirmedKeys?.let { put("confirmedKeys", it) }
-                v2Summary.channel?.let { put("channel", it) }
-                put("maxSteps", v2Summary.maxSteps.toString())
+            val summaryMap = buildMap<String, String> {
+                put("runId", summary.runId)
+                put("status", summary.status)
+                put("screen", summary.screen)
+                put("effect", summary.effect)
+                put("cleanup", summary.cleanup)
+                put("stepsExecuted", summary.stepsExecuted.toString())
+                put("roundsUsed", summary.roundsUsed.toString())
+                summary.confirmedKeys?.let { put("confirmedKeys", it) }
+                summary.channel?.let { put("channel", it) }
+                put("maxSteps", summary.maxSteps.toString())
                 put("conclusion", safeConclusion)
                 put("intent", safeIntent)
-                v2Summary.targetApp?.takeIf { it.isNotBlank() }?.let { put("targetApp", it) }
-                v2Summary.lastVerifiedFact?.takeIf { it.isNotBlank() }?.let { put("lastVerifiedFact", it) }
-                v2Summary.reasonCode?.takeIf { it.isNotBlank() }?.let { put("reasonCode", it) }
-                v2Summary.nextAction?.takeIf { it.isNotBlank() }?.let { put("nextAction", it) }
+                summary.targetApp?.takeIf { it.isNotBlank() }?.let { put("targetApp", it) }
+                summary.lastVerifiedFact?.takeIf { it.isNotBlank() }?.let { put("lastVerifiedFact", it) }
+                summary.reasonCode?.takeIf { it.isNotBlank() }?.let { put("reasonCode", it) }
+                summary.nextAction?.takeIf { it.isNotBlank() }?.let { put("nextAction", it) }
                 if (!success && !safeRecentTrace.isNullOrBlank()) {
                     put("recentTrace", safeRecentTrace)
                 }
@@ -763,7 +777,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 },
                 executionSteps = agent.stepCount,
                 runId = runId,
-                automationV2 = v2Map,
+                automationSummary = summaryMap,
             )
 
             ToolResult(toolName = tool.name, success = success, result = resultData, error = if (success) "" else safeConclusion)

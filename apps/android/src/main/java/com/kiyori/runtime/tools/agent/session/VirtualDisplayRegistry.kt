@@ -3,8 +3,8 @@ package com.kiyori.runtime.tools.agent.session
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
-import com.ai.assistance.shower.IShowerSessionV2
-import com.ai.assistance.showerclient.ShowerSessionV2Client
+import com.ai.assistance.shower.IShowerSession
+import com.ai.assistance.showerclient.ShowerSessionClient
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ScreenControlFinishBehavior
 import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
@@ -154,7 +154,7 @@ object VirtualDisplayRegistry {
     /** Identity, not an alias, owns the reservation. A late finally must not free a newer open. */
     internal class Slot(val key: String, private val originalHandle: String? = null) {
         // Reserving capacity or reusing an existing session never creates a Binder sink.
-        private val newClient = lazy { ShowerSessionV2Client() }
+        private val newClient = lazy { ShowerSessionClient() }
         val client by newClient
         private var published = false
 
@@ -165,7 +165,7 @@ object VirtualDisplayRegistry {
             ) return false
             if (newClient.isInitialized() && client.sessionHandle != null) {
                 if (client.sessionHandle != display.sessionHandle) return false
-                ShowerController.registerV2Client(key, client)
+                ShowerController.registerSessionClient(key, client)
             }
             reservedSlots.remove(key)
             registerOrUpdate(display)
@@ -482,7 +482,7 @@ object VirtualDisplayRegistry {
     }
 
     /**
-     * 彻底销毁单个虚拟屏（停止关联任务、关闭悬浮窗、按精确 sessionHandle 释放 Shower V2/V1 底层 VirtualDisplay）。
+     * 彻底销毁单个虚拟屏（停止关联任务、关闭悬浮窗、按精确 sessionHandle 释放 Shower 底层 VirtualDisplay）。
      */
     fun destroyDisplay(
         context: Context?,
@@ -602,11 +602,11 @@ object VirtualDisplayRegistry {
                     onComplete?.invoke(false, "主屏或小窗正由其他任务控制，未移动应用。")
                     return@launch
                 }
-                val v2 = ShowerController.getV2Client(key)?.takeIf { it.sessionHandle == item.sessionHandle }
+                val sessionClient = ShowerController.getSessionClient(key)?.takeIf { it.sessionHandle == item.sessionHandle }
                 val pkg = item.packageName
-                val moved = if (!pkg.isNullOrBlank() && (v2 != null || item.sessionHandle.startsWith("legacy_"))) {
+                val moved = if (!pkg.isNullOrBlank() && (sessionClient != null || item.sessionHandle.startsWith("legacy_"))) {
                     BackgroundAppTaskManager.moveVerifiedTaskToMain(
-                        context, item.displayId, expectedTaskId = null, expectedPackage = pkg, client = v2,
+                        context, item.displayId, expectedTaskId = null, expectedPackage = pkg, client = sessionClient,
                     ).success
                 } else false
                 if (moved) {
@@ -645,19 +645,19 @@ object VirtualDisplayRegistry {
         }
         val normalizedTarget = targetAgentId?.trim()?.takeIf { it.isNotEmpty() }?.let(::normalizeAgentId)
         val existingRecord = normalizedTarget?.let(::find)
-        val existingV2 = normalizedTarget?.let { ShowerController.getV2Client(it) }?.takeIf { it.isAlive() }
+        val existingClient = normalizedTarget?.let { ShowerController.getSessionClient(it) }?.takeIf { it.isAlive() }
 
-        if (normalizedTarget != null && existingRecord != null && existingV2 != null) {
+        if (normalizedTarget != null && existingRecord != null && existingClient != null) {
             if (existingRecord.isBusy || PhoneAutomationCoordinator.findActiveRunForAgent(normalizedTarget) != null) {
                 return false to "小窗 #${existingRecord.displayId} 正在执行控屏任务，请先停止或等待完成后再切换应用"
             }
             val reservation = reserveExisting(normalizedTarget, existingRecord.sessionHandle)
                 ?: return false to "小窗正在切换任务或已关闭。"
             try {
-                if (existingV2.sessionHandle != existingRecord.sessionHandle) return false to "小窗已更换，未启动应用。"
-                val launched = existingV2.launchAppVerified(pkg, "resume", 4_500L)
+                if (existingClient.sessionHandle != existingRecord.sessionHandle) return false to "小窗已更换，未启动应用。"
+                val launched = existingClient.launchAppVerified(pkg, "resume", 4_500L)
                 val ok = launched != null && launched.optString("status") == "READY"
-                if (existingV2.sessionHandle != existingRecord.sessionHandle ||
+                if (existingClient.sessionHandle != existingRecord.sessionHandle ||
                     find(normalizedTarget)?.sessionHandle != existingRecord.sessionHandle
                 ) return false to "切换应用期间小窗已关闭。"
                 if (!ok) {
@@ -702,14 +702,14 @@ object VirtualDisplayRegistry {
                 DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
             }.getOrDefault(3000)
 
-            val v2 = slot.client
-            val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "launcher:$agentId")
+            val sessionClient = slot.client
+            val opened = sessionClient.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "launcher:$agentId")
             if (opened == null || !opened.ok || opened.displayId <= 0) {
                 val msg = opened?.message?.ifBlank { "创建小窗失败，请检查 Shizuku 或 Root 授权状态。" }
                     ?: "无法连接小窗后台服务，请确认 Shizuku 或 Root 已授权。"
                 return false to msg
             }
-            val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
+            val hasTree = (opened.capabilitiesBitmask and IShowerSession.CAP_SEMANTIC_TREE) != 0L
             if (!slot.publish(
                 ManagedVirtualDisplay(
                     agentId = agentId,
@@ -730,7 +730,7 @@ object VirtualDisplayRegistry {
             }
             focusFloatingDisplay(context, agentId)
 
-            val launchRes = v2.launchAppVerified(pkg, "resume", 4_500L)
+            val launchRes = sessionClient.launchAppVerified(pkg, "resume", 4_500L)
             val launchOk = launchRes != null && launchRes.optString("status") == "READY"
             if (!launchOk) {
                 return false to "小窗已创建，但未能确认目标应用已启动，请查看窗口。"
@@ -822,13 +822,13 @@ object VirtualDisplayRegistry {
                     DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
                 }.getOrDefault(3000)
 
-                val v2 = slot.client
-                val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "manual:$agentId")
+                val sessionClient = slot.client
+                val opened = sessionClient.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "manual:$agentId")
                 if (opened == null || !opened.ok || opened.displayId <= 0) {
                     onResult(false, opened?.message?.ifBlank { "创建虚拟屏失败，请检查 Shizuku 或 Root 授权状态。" } ?: "无法连接小窗后台服务。")
                     return@launch
                 }
-                val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
+                val hasTree = (opened.capabilitiesBitmask and IShowerSession.CAP_SEMANTIC_TREE) != 0L
                 if (!slot.publish(
                     ManagedVirtualDisplay(
                         agentId = agentId,
@@ -886,10 +886,10 @@ object VirtualDisplayRegistry {
         agentId: String,
         expectedSessionHandle: String? = null,
     ): Boolean {
-        val v2 = ShowerController.removeV2ClientIfHandleMatches(agentId, expectedSessionHandle)
+        val sessionClient = ShowerController.removeSessionClientIfHandleMatches(agentId, expectedSessionHandle)
         var ok = false
-        if (v2 != null) {
-            ok = runCatching { v2.releaseDisplay("RELEASE_DISPLAY") }.getOrDefault(false)
+        if (sessionClient != null) {
+            ok = runCatching { sessionClient.releaseDisplay("RELEASE_DISPLAY") }.getOrDefault(false)
         }
         if (expectedSessionHandle?.startsWith("legacy_") == true) {
             val displayId = expectedSessionHandle.substringAfterLast('_').toIntOrNull() ?: return false
