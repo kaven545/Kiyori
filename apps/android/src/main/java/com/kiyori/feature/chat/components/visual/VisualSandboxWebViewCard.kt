@@ -1,20 +1,25 @@
 package com.kiyori.feature.chat.components.visual
 
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.webkit.JavascriptInterface
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.kiyori.ui.common.markdown.LocalXmlRenderHostContext
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,71 +28,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriMotion
-import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
-import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlin.math.abs
-import kotlinx.coroutines.delay
 
-/**
- * Hardened, strictly offline sandboxed WebView container used to safely render legacy `<html>`
- * inline blocks in AI responses.
- *
- * Security & UX guarantees (A07 / BUG-03):
- * - Zero network egress: `blockNetworkLoads = true`, `shouldInterceptRequest` blocks all external
- *   subresources with empty 403 responses, and strict CSP meta tag blocks external scripts/styles/fonts.
- * - Zero popups / storage / file access: `javaScriptCanOpenWindowsAutomatically = false`,
- *   `domStorageEnabled = false`, `allowFileAccess = false`, `allowContentAccess = false`.
- * - Navigation interception: `shouldOverrideUrlLoading` prevents leaving sandbox and forwards
- *   `http`/`https` links safely to `onLinkClick`.
- * - MD3 theme injection: injects Kiyori `MaterialTheme.colorScheme` CSS custom properties and
- *   strips external Google Fonts CDN links.
- * - Smart touch gesture arbitration: vertical scroll is ALWAYS returned to the parent chat list;
- *   horizontal drag only claims touch when `|dx| > |dy|` exceeds touch slop.
- */
+/** One isolated document per card, reparented rather than reloaded when entering a dialog. */
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun VisualSandboxWebViewCard(
     htmlBody: String,
@@ -100,31 +71,30 @@ fun VisualSandboxWebViewCard(
     minHeight: Dp = 64.dp,
     maxInlineHeight: Dp = 420.dp,
     modifier: Modifier = Modifier,
+    index: Int = -1,
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    val reducedMotion = rememberKiyoriReducedMotion()
-    var showSource by remember { mutableStateOf(false) }
-    var showFullscreen by remember { mutableStateOf(false) }
-    var copiedFeedback by remember { mutableStateOf(false) }
-
-    LaunchedEffect(copiedFeedback) {
-        if (copiedFeedback) {
-            delay(1500)
-            copiedFeedback = false
-        }
+    val sessions = LocalVisualSessions.current
+    val host = LocalXmlRenderHostContext.current
+    val occurrence = LocalMessageOccurrence.current
+    val session = remember(sessions, host, occurrence, index, rawSource) {
+        if (index < 0 || sessions == null) VisualAnswerSession(null)
+        else sessions.session(host, occurrence, index, rawSource, null)
     }
-
-    val isDarkTheme = colorScheme.background.luminance() < 0.5f
+    val palette = rememberVisualEditorialPalette()
+    val latestLink by rememberUpdatedState(onLinkClick)
+    val isDarkTheme = palette.isDark
     val sandboxDocument =
-        remember(htmlBody, textColor, colorScheme, isDarkTheme, allowInlineScripts) {
+        remember(session, htmlBody, textColor, colorScheme, isDarkTheme, allowInlineScripts) {
             buildHardenedSandboxHtmlDocument(
                 bodyContent = htmlBody,
-                textColor = textColor,
-                surfaceColor = colorScheme.surfaceContainerLow,
-                primaryColor = colorScheme.primary,
-                onPrimaryColor = colorScheme.onPrimary,
-                onSurfaceVariantColor = colorScheme.onSurfaceVariant,
+                savedState = session.widgetState,
+                textColor = if (index >= 0) palette.foreground else textColor,
+                surfaceColor = palette.canvas,
+                primaryColor = palette.primaryBlue,
+                onPrimaryColor = palette.onPrimaryBlue,
+                onSurfaceVariantColor = palette.mutedForeground,
                 outlineVariantColor = colorScheme.outlineVariant,
                 errorColor = colorScheme.error,
                 isDark = isDarkTheme,
@@ -132,181 +102,23 @@ fun VisualSandboxWebViewCard(
             )
         }
 
+    val cardOwner = rememberAiContentHorizontalGestureOwner()
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
-
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .ownAiContentInteractiveSurface(horizontalGestureOwner, enabled = true),
-        shape = KiyoriUiShapes.card,
-        color = colorScheme.surfaceContainerLowest,
-        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (enableDialogs || title.isNotBlank()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = title.ifBlank { stringResource(R.string.visual_html_card_label) },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (enableDialogs) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = { showSource = !showSource },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Code,
-                                    contentDescription = stringResource(R.string.visual_view_source),
-                                    tint = if (showSource) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    context.copyPlainTextToClipboard("Kiyori HTML", rawSource)
-                                    copiedFeedback = true
-                                },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (copiedFeedback) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
-                                    contentDescription = stringResource(R.string.copy),
-                                    tint = if (copiedFeedback) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { showFullscreen = true },
-                                modifier = Modifier.size(36.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Fullscreen,
-                                    contentDescription = stringResource(R.string.visual_fullscreen),
-                                    tint = colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = colorScheme.outlineVariant.copy(alpha = 0.5f),
-                )
-            }
-
-            if (showSource) {
-                SelectionContainer {
-                    Text(
-                        text = rawSource,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = colorScheme.onSurface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                    )
-                }
-            } else {
-                HardenedSandboxWebView(
-                    fullHtml = sandboxDocument,
-                    allowInlineScripts = allowInlineScripts,
-                    onLinkClick = onLinkClick,
-                    minHeight = minHeight,
-                    maxHeight = maxInlineHeight,
-                    reducedMotion = reducedMotion,
-                )
-            }
-        }
-    }
-
-    if (showFullscreen && enableDialogs) {
-        Dialog(
-            onDismissRequest = { showFullscreen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = colorScheme.surface,
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = title.ifBlank { stringResource(R.string.visual_html_card_label) },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { showFullscreen = false }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.close),
-                            )
-                        }
-                    }
-                    HorizontalDivider(thickness = 0.5.dp, color = colorScheme.outlineVariant)
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        HardenedSandboxWebView(
-                            fullHtml = sandboxDocument,
-                            allowInlineScripts = allowInlineScripts,
-                            onLinkClick = onLinkClick,
-                            minHeight = 240.dp,
-                            maxHeight = 1600.dp,
-                            reducedMotion = reducedMotion,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
-@Composable
-private fun HardenedSandboxWebView(
-    fullHtml: String,
-    allowInlineScripts: Boolean,
-    onLinkClick: ((String) -> Unit)?,
-    minHeight: Dp,
-    maxHeight: Dp,
-    reducedMotion: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
-    var reportedHeightDp by remember { mutableIntStateOf(0) }
-
-    val webView = remember(context, horizontalGestureOwner, allowInlineScripts) {
+    var reportedHeightDp by remember(session) { mutableIntStateOf(160) }
+    val origin = remember(session, sandboxDocument) { "https://${java.util.UUID.randomUUID()}.kiyori.invalid" }
+    val supported = !allowInlineScripts || WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+    var failed by remember(origin) { mutableStateOf(!supported) }
+    var terminated by remember(origin) { mutableStateOf(false) }
+    val webView = remember(context, horizontalGestureOwner, origin, session) {
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
         var downX = 0f
         var downY = 0f
         var horizontalLocked = false
+        var verticalLocked = false
 
         WebView(context).apply {
             settings.apply {
-                javaScriptEnabled = allowInlineScripts
+                javaScriptEnabled = allowInlineScripts && supported
                 javaScriptCanOpenWindowsAutomatically = false
                 domStorageEnabled = false
                 allowFileAccess = false
@@ -328,22 +140,33 @@ private fun HardenedSandboxWebView(
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
 
-            if (allowInlineScripts) {
-                addJavascriptInterface(
-                    object {
-                        @JavascriptInterface
-                        fun onHeightChanged(heightCssPx: Int) {
-                            if (heightCssPx > 0) {
-                                post { reportedHeightDp = heightCssPx }
-                            }
+            // Never expose Java objects to generated content. Only accept narrow, bounded UI events
+            // from this document's main frame. A new document gets a new opaque random host.
+            if (allowInlineScripts && supported) {
+                WebViewCompat.addWebMessageListener(this, "VisualEvents", setOf(origin)) { view, message, source, main, _ ->
+                    if (!main || source.toString().trimEnd('/') != origin || view !== this ||
+                        terminated || message.type != WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+                    val payload = message.data ?: return@addWebMessageListener
+                    if (payload.length > 16390) return@addWebMessageListener
+                    when {
+                        payload.startsWith("h:") -> payload.drop(2).toIntOrNull()?.takeIf { it > 0 }?.let {
+                            if (!session.fullScreen) reportedHeightDp = it.coerceAtMost(8192)
                         }
-                    },
-                    "KiyoriSandboxBridge",
-                )
+                        payload.startsWith("s:") && payload.length <= 16386 -> session.widgetState = payload.drop(2)
+                        payload == "error" -> failed = true
+                    }
+                }
             }
 
             webViewClient =
                 object : RenderProcessSafeWebViewClient("VisualSandboxWebView") {
+                    override fun onRenderProcessGone(view: WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
+                        terminated = true
+                        failed = true
+                        horizontalGestureOwner.release()
+                        return super.onRenderProcessGone(view, detail)
+                    }
+
                     override fun shouldInterceptRequest(
                         view: WebView?,
                         request: WebResourceRequest?,
@@ -368,8 +191,8 @@ private fun HardenedSandboxWebView(
                     ): Boolean {
                         val uri = request?.url ?: return true
                         val scheme = uri.scheme?.lowercase(Locale.ROOT)
-                        if ((scheme == "http" || scheme == "https") && onLinkClick != null) {
-                            onLinkClick.invoke(uri.toString())
+                        if (request.hasGesture() && request.isForMainFrame && (scheme == "http" || scheme == "https")) {
+                            latestLink?.invoke(uri.toString())
                         }
                         return true
                     }
@@ -384,16 +207,18 @@ private fun HardenedSandboxWebView(
                         downX = event.x
                         downY = event.y
                         horizontalLocked = false
+                        verticalLocked = false
                         view.parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = abs(event.x - downX)
                         val dy = abs(event.y - downY)
-                        if (!horizontalLocked && dx > touchSlop && dx >= dy) {
+                        if (!verticalLocked && !horizontalLocked && dx > touchSlop && dx > dy) {
                             horizontalLocked = true
                             view.parent?.requestDisallowInterceptTouchEvent(true)
-                        } else if (!horizontalLocked && dy > touchSlop && dy > dx * 1.2f) {
-                            view.parent?.requestDisallowInterceptTouchEvent(false)
+                        } else if (!horizontalLocked && dy > touchSlop && dy >= dx) {
+                            verticalLocked = true
+                            view.parent?.requestDisallowInterceptTouchEvent(session.fullScreen || view.canScrollVertically(if (event.y > downY) -1 else 1))
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -407,44 +232,71 @@ private fun HardenedSandboxWebView(
     }
 
     DisposableEffect(webView) {
+        if (supported) webView.loadDataWithBaseURL("$origin/", sandboxDocument, "text/html", "UTF-8", null)
         onDispose {
-            try {
+            horizontalGestureOwner.release()
+            if (!terminated) {
+                terminated = true
+                (webView.parent as? ViewGroup)?.removeView(webView)
                 webView.stopLoading()
-                webView.loadUrl("about:blank")
-                webView.clearHistory()
-                webView.removeAllViews()
                 webView.destroy()
-            } catch (error: Throwable) {
-                AppLogger.e("VisualSandboxWebView", "销毁沙箱 WebView 失败", error)
             }
         }
     }
-
-    LaunchedEffect(webView, fullHtml) {
-        webView.loadDataWithBaseURL(null, fullHtml, "text/html", "UTF-8", null)
-    }
-
-    val targetHeightModifier =
-        if (reportedHeightDp > 0) {
-            val clamped = reportedHeightDp.dp.coerceIn(minHeight, maxHeight)
-            val animatedHeight by animateDpAsState(
-                targetValue = clamped,
-                animationSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
-                label = "sandboxWebViewHeight",
-            )
-            Modifier.height(animatedHeight)
-        } else {
-            Modifier
+    val full = session.fullScreen && enableDialogs
+    val inlineHeight = reportedHeightDp.dp.coerceIn(minHeight, maxInlineHeight)
+    @Composable fun Content(expanded: Boolean) {
+        Column(Modifier.fillMaxWidth()) {
+            VisualToolbar(title.ifBlank { stringResource(R.string.visual_html_card_label) },
+                session.dataVisible, expanded, enableDialogs,
+                onSwitch = { session.dataVisible = !session.dataVisible },
+                onExpand = { session.fullScreen = !expanded }, source = true,
+            ) { rawSource }
+            when {
+                session.dataVisible -> SelectionContainer {
+                    Text(rawSource, Modifier.fillMaxWidth()
+                        .then(if (expanded) Modifier else Modifier.heightIn(max = maxInlineHeight))
+                        .verticalScroll(rememberScrollState()).padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                }
+                failed -> Text(stringResource(R.string.visual_render_failed), Modifier.padding(16.dp), color = palette.red)
+                !expanded && full -> Box(Modifier.height(inlineHeight))
+                else -> key(webView) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().then(if (expanded) Modifier.weight(1f) else Modifier.height(inlineHeight)),
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                (webView.parent as? ViewGroup)?.removeView(webView)
+                                addView(webView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                                webView.onResume()
+                            }
+                        },
+                        onRelease = { frame ->
+                            if (webView.parent === frame) {
+                                frame.removeView(webView)
+                                if (!terminated) webView.onPause()
+                            }
+                        },
+                    )
+                }
+            }
         }
-
-    AndroidView(
-        modifier = modifier.fillMaxWidth().then(targetHeightModifier),
-        factory = { webView },
-    )
+    }
+    Surface(modifier.fillMaxWidth().padding(vertical = 10.dp).ownAiContentInteractiveSurface(cardOwner, onInteraction = LocalVisualInteractionStart.current),
+        shape = EditorialCardShape, color = palette.canvas, border = BorderStroke(1.dp, palette.hairlineBorder)) {
+        Content(false)
+    }
+    if (full) Dialog(onDismissRequest = { session.fullScreen = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = palette.canvas) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) { Content(true) }
+        }
+    }
 }
 
 internal fun buildHardenedSandboxHtmlDocument(
     bodyContent: String,
+    savedState: String = "null",
     textColor: Color,
     surfaceColor: Color,
     primaryColor: Color,
@@ -460,9 +312,9 @@ internal fun buildHardenedSandboxHtmlDocument(
     // 离线沙箱 CSP：完全封锁外网/外链/弹窗/框架源；内联脚本仅在离线零权限沙箱内运行。
     val csp =
         if (allowInlineScripts) {
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;"
+            "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;"
         } else {
-            "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;"
+            "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;"
         }
 
     // 清理可能残留的外部 <script src=...> / <link href="http...">，确保离线与零外联
@@ -475,37 +327,16 @@ internal fun buildHardenedSandboxHtmlDocument(
                 else body.replace(Regex("""(?is)<script\b[^>]*>.*?</script>"""), "")
             }
 
-    val resizeObserverScript =
-        if (allowInlineScripts) {
-            """
-            <script>
-            (function() {
-                function report() {
-                    if (window.KiyoriSandboxBridge && document.documentElement) {
-                        var h = Math.ceil(Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
-                        window.KiyoriSandboxBridge.onHeightChanged(h);
-                    }
-                }
-                if (typeof ResizeObserver !== 'undefined') {
-                    new ResizeObserver(report).observe(document.documentElement);
-                }
-                window.addEventListener('load', report);
-                setTimeout(report, 60);
-            })();
-            </script>
-            """.trimIndent()
-        } else {
-            ""
-        }
+    val runtime = if (allowInlineScripts) widgetBootstrap(savedState) else ""
 
     val themeAttr = if (isDark) "dark" else "light"
-    val bgHex = if (isDark) "#181818" else "#FFFFFF"
-    val fgHex = if (isDark) "#FFFFFF" else "#1A1C1F"
-    val cardHex = if (isDark) "#232323" else "#F4F5F7"
-    val primaryHex = if (isDark) "#83C3FF" else "#339CFF"
-    val primaryFgHex = if (isDark) "#0D0D0D" else "#FFFFFF"
+    val bgHex = surfaceColor.toHex()
+    val fgHex = textColor.toHex()
+    val cardHex = if (isDark) "#242424" else "#F4F4F4"
+    val primaryHex = primaryColor.toHex()
+    val primaryFgHex = onPrimaryColor.toHex()
     val accentHex = if (isDark) "#0D273F" else "#E5F2FF"
-    val mutedFgRgba = if (isDark) "rgba(255,255,255,0.52)" else "rgba(26,28,31,0.50)"
+    val mutedFgRgba = onSurfaceVariantColor.toHex()
     val borderRgba = if (isDark) "rgba(255,255,255,0.09)" else "rgba(26,28,31,0.08)"
     val inputRgba = if (isDark) "rgba(255,255,255,0.14)" else "rgba(26,28,31,0.12)"
     val series2Hex = if (isDark) "#F59A56" else "#F3883B"
@@ -577,9 +408,24 @@ internal fun buildHardenedSandboxHtmlDocument(
                     padding: 12px 14px;
                     word-wrap: break-word;
                     overflow-x: auto;
+                    display: flow-root;
                     -webkit-font-smoothing: antialiased;
                 }
-                a { color: var(--primary); text-decoration: none; }
+                a { color: var(--foreground); text-decoration-color: var(--primary); }
+                :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+                @media (prefers-reduced-motion: reduce) {
+                    *, *::before, *::after { animation: none !important; transition: none !important; }
+                }
+                [hidden] { display: none !important; }
+                button, input, select, textarea { font: inherit; color: inherit; }
+                img, svg, canvas { max-width: 100%; }
+                .table-responsive { max-width: 100%; overflow-x: auto; }
+                .viz-row, .viz-controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+                .viz-controls > label { flex:1 1 140px; min-width:0; }
+                .viz-stat-value { font-size:1.45em; font-weight:600; font-variant-numeric:tabular-nums; }
+                .text-small { font-size:.86em; }
+                .text-end { text-align:end; }
+                .btn:active, .nav-link:active { opacity:.72; }
                 .tabular-nums { font-variant-numeric: tabular-nums; }
                 .text-muted { color: var(--muted-foreground); }
                 .material-symbols-rounded, .material-icons {
@@ -597,23 +443,23 @@ internal fun buildHardenedSandboxHtmlDocument(
                 }
                 .btn {
                     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-                    min-height: 36px; padding: 0 14px; border-radius: var(--radius-full);
+                    min-height: 48px; padding: 0 14px; border-radius: var(--radius-full);
                     border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground);
                     font: inherit; font-size: 14px; cursor: pointer; touch-action: manipulation;
                 }
                 .btn-primary {
-                    background: var(--foreground); color: var(--primary-foreground); border-color: transparent;
+                    background: var(--foreground); color: var(--background); border-color: transparent;
                 }
                 .nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
                 .nav-link {
-                    display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px;
+                    display: inline-flex; align-items: center; min-height: 48px; padding: 0 12px;
                     border-radius: var(--radius-full); border: 0; background: transparent;
                     color: var(--muted-foreground); font: inherit; font-size: 14px; cursor: pointer;
                 }
-                .nav-link.active { background: var(--primary); color: #FFFFFF; font-weight: 500; }
+                .nav-link.active, [role="tab"][aria-selected="true"] { background: var(--muted); color: var(--foreground); font-weight: 500; }
                 input[type="range"], .form-range {
-                    appearance: none; -webkit-appearance: none; width: 100%; height: 36px;
-                    background: transparent; outline: none; touch-action: pan-x;
+                    appearance: none; -webkit-appearance: none; width: 100%; height: 48px;
+                    background: transparent; touch-action: pan-y;
                 }
                 input[type="range"]::-webkit-slider-runnable-track {
                     height: 2px; border-radius: 9999px; background: var(--input);
@@ -640,8 +486,8 @@ internal fun buildHardenedSandboxHtmlDocument(
             </style>
         </head>
         <body>
+            $runtime
             $sanitizedBody
-            $resizeObserverScript
         </body>
         </html>
     """.trimIndent()

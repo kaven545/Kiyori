@@ -2,8 +2,6 @@ package com.kiyori.runtime.extensions.plugins.visualanswer
 
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Fence-aware message projection & sanitization helper shared by Copy, Reply Preview,
@@ -19,6 +17,7 @@ import org.json.JSONObject
  */
 object VisualAnswerTextExtractor {
 
+    const val WIDGET_FENCE_LANGUAGE = "kiyori-widget"
     const val VISUAL_FENCE_LANGUAGE = "kiyori-viz"
 
     private val bearerRegex = Regex("""(?i)\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}""")
@@ -69,6 +68,8 @@ object VisualAnswerTextExtractor {
                             out.append(rendered)
                             if (!rendered.endsWith("\n")) out.append('\n')
                         }
+                    } else if (segment.language == WIDGET_FENCE_LANGUAGE) {
+                        out.appendLine("交互演示")
                     } else {
                         out.append(segment.rawBlock)
                     }
@@ -85,7 +86,7 @@ object VisualAnswerTextExtractor {
      * heavy Markdown table syntax). Safe for TTS speech and conversation summaries.
      */
     fun replaceVisualFencesForSpeechOrSummary(content: String): String {
-        if (!content.contains(VISUAL_FENCE_LANGUAGE)) return content
+        if (!content.contains(VISUAL_FENCE_LANGUAGE) && !content.contains(WIDGET_FENCE_LANGUAGE)) return content
         val segments = splitByCodeFences(content)
         val out = StringBuilder(content.length)
         for (segment in segments) {
@@ -102,6 +103,8 @@ object VisualAnswerTextExtractor {
                             out.append(spoken)
                             if (!spoken.endsWith("\n")) out.append('\n')
                         }
+                    } else if (segment.language == WIDGET_FENCE_LANGUAGE) {
+                        out.appendLine("交互演示")
                     } else {
                         out.append(segment.rawBlock)
                     }
@@ -119,198 +122,25 @@ object VisualAnswerTextExtractor {
         rawJson: String,
         markdownTables: Boolean = true,
     ): String {
-        val trimmed = rawJson.trim()
-        if (trimmed.isEmpty()) return ""
-        val root = try {
-            JSONObject(trimmed)
-        } catch (_: Throwable) {
-            return ""
-        }
-        val title = root.optString("title", "").trim()
-        val summary = root.optString("summary", "").trim()
-        val basis = root.optString("basis", "").trim()
-        val kind = root.optString("kind", "").trim().lowercase()
-        val data = root.optJSONObject("data")
-
-        val basisLabel = when (basis.lowercase()) {
-            "simulated" -> "模拟数据"
-            "illustrative" -> "示意数据"
-            "derived" -> "推导计算"
-            "evidence" -> "依据来源"
-            "user" -> "用户数据"
-            else -> ""
-        }
-
-        val sb = StringBuilder()
-        if (title.isNotEmpty()) {
-            if (markdownTables) {
-                sb.append("### ").append(title)
-                if (basisLabel.isNotEmpty()) sb.append("（").append(basisLabel).append("）")
-                sb.append('\n')
-            } else {
-                sb.append(title)
-                if (basisLabel.isNotEmpty()) sb.append("（").append(basisLabel).append("）")
-                sb.append("。")
-            }
-        }
-        if (summary.isNotEmpty()) {
-            sb.append(summary)
-            if (markdownTables) sb.append('\n') else sb.append(' ')
-        }
-
-        if (markdownTables && data != null) {
-            when (kind) {
-                "metrics" -> appendMetricsMarkdown(sb, data)
-                "comparison" -> appendComparisonMarkdown(sb, data)
-                "bar", "line" -> appendSeriesTableMarkdown(sb, kind, data)
-                "tradeoff" -> appendTradeoffMarkdown(sb, data)
-                "checklist" -> appendChecklistMarkdown(sb, data)
-                "review", "prototype" -> appendReviewMarkdown(sb, data)
-                "callout" -> {
-                    val body = data.optString("body", "").trim()
-                    if (body.isNotEmpty() && body != summary) sb.append(body).append('\n')
+        val spec = (VisualAnswerParser.parse(rawJson) as? VisualAnswerParseOutcome.Ready)?.spec ?: return ""
+        if (!markdownTables) return listOf(spec.title, spec.summary).filter(String::isNotBlank).joinToString("。")
+        return buildString {
+            appendLine("### ${spec.title}（${spec.basis.zhLabel}）")
+            if (spec.summary.isNotBlank()) appendLine(spec.summary)
+            when (val body = spec.body) {
+                is VisualBody.ReviewPrototype -> body.tabs.forEach { tab ->
+                    appendLine("**${tab.label}**")
+                    tab.items.forEach { appendLine("- [${if (it.initialVerified) "x" else " "}] ${it.title}") }
+                }
+                is VisualBody.ChecklistCard -> body.items.forEach {
+                    appendLine("- [${if (it.initialChecked) "x" else " "}] ${it.label}")
+                }
+                else -> {
+                    appendLine(body.dataTable().markdown())
+                    if (body is VisualBody.ComparisonMatrix) body.verdict?.let { appendLine("> $it") }
                 }
             }
-        }
-
-        return sb.toString().trim()
-    }
-
-    private fun appendMetricsMarkdown(sb: StringBuilder, data: JSONObject) {
-        val items = data.optJSONArray("items") ?: return
-        for (i in 0 until items.length().coerceAtMost(12)) {
-            val item = items.optJSONObject(i) ?: continue
-            val label = item.optString("label", "").trim()
-            val value = item.optString("value", "").trim()
-            val delta = item.optString("delta", "").trim()
-            if (label.isNotEmpty() && value.isNotEmpty()) {
-                sb.append("- **").append(label).append("**：").append(value)
-                if (delta.isNotEmpty()) sb.append(" (").append(delta).append(")")
-                sb.append('\n')
-            }
-        }
-    }
-
-    private fun appendComparisonMarkdown(sb: StringBuilder, data: JSONObject) {
-        val cols = data.optJSONArray("columns") ?: return
-        val rows = data.optJSONArray("rows") ?: return
-        if (cols.length() == 0 || rows.length() == 0) return
-        val headers = buildList {
-            add("维度")
-            for (i in 0 until cols.length().coerceAtMost(8)) {
-                add(cols.optString(i, "").replace("|", "\\|"))
-            }
-        }
-        sb.append("| ").append(headers.joinToString(" | ")).append(" |\n")
-        sb.append("| ").append(headers.joinToString(" | ") { "---" }).append(" |\n")
-        for (r in 0 until rows.length().coerceAtMost(16)) {
-            val row = rows.optJSONObject(r) ?: continue
-            val metric = row.optString("metric", "").replace("|", "\\|")
-            val values = row.optJSONArray("values")
-            val cells = buildList {
-                add(metric)
-                for (c in 0 until cols.length().coerceAtMost(8)) {
-                    add(values?.optString(c, "")?.replace("|", "\\|").orEmpty())
-                }
-            }
-            sb.append("| ").append(cells.joinToString(" | ")).append(" |\n")
-        }
-        val verdict = data.optString("verdict", "").trim()
-        if (verdict.isNotEmpty()) {
-            sb.append("\n> ").append(verdict).append('\n')
-        }
-    }
-
-    private fun appendSeriesTableMarkdown(sb: StringBuilder, kind: String, data: JSONObject) {
-        val labels: JSONArray = if (kind == "line") {
-            data.optJSONArray("x") ?: return
-        } else {
-            data.optJSONArray("labels") ?: return
-        }
-        val series = data.optJSONArray("series") ?: return
-        if (labels.length() == 0 || series.length() == 0) return
-        val unit = data.optString("unit", "").trim()
-        val unitSuffix = if (unit.isNotEmpty()) " ($unit)" else ""
-        val maxRows = labels.length().coerceAtMost(16)
-        val maxSeries = series.length().coerceAtMost(6)
-        val headers = buildList {
-            add(if (kind == "line") data.optString("xUnit", "X").ifBlank { "X" } else "类别")
-            for (s in 0 until maxSeries) {
-                val name = series.optJSONObject(s)?.optString("name", "系列${s + 1}").orEmpty()
-                add("${name.replace("|", "\\|")}$unitSuffix")
-            }
-        }
-        sb.append("| ").append(headers.joinToString(" | ")).append(" |\n")
-        sb.append("| ").append(headers.joinToString(" | ") { "---" }).append(" |\n")
-        for (i in 0 until maxRows) {
-            val cells = buildList {
-                add(labels.opt(i)?.toString()?.replace("|", "\\|").orEmpty())
-                for (s in 0 until maxSeries) {
-                    val vals = series.optJSONObject(s)?.optJSONArray("values")
-                    val v = if (vals == null || vals.isNull(i)) "—" else vals.opt(i)?.toString().orEmpty()
-                    add(v)
-                }
-            }
-            sb.append("| ").append(cells.joinToString(" | ")).append(" |\n")
-        }
-    }
-
-    private fun appendTradeoffMarkdown(sb: StringBuilder, data: JSONObject) {
-        val pros = data.optJSONArray("pros")
-        val cons = data.optJSONArray("cons")
-        if (pros != null && pros.length() > 0) {
-            sb.append("**优势**\n")
-            for (i in 0 until pros.length().coerceAtMost(10)) {
-                val p = pros.optString(i, "").trim()
-                if (p.isNotEmpty()) sb.append("- ").append(p).append('\n')
-            }
-        }
-        if (cons != null && cons.length() > 0) {
-            sb.append("**局限**\n")
-            for (i in 0 until cons.length().coerceAtMost(10)) {
-                val c = cons.optString(i, "").trim()
-                if (c.isNotEmpty()) sb.append("- ").append(c).append('\n')
-            }
-        }
-        val verdict = data.optString("verdict", "").trim()
-        if (verdict.isNotEmpty()) {
-            sb.append("> ").append(verdict).append('\n')
-        }
-    }
-
-    private fun appendReviewMarkdown(sb: StringBuilder, data: JSONObject) {
-        val tabs = data.optJSONArray("tabs") ?: return
-        for (t in 0 until tabs.length().coerceAtMost(6)) {
-            val tab = tabs.optJSONObject(t) ?: continue
-            val tabLabel = tab.optString("label", "").trim()
-            val items = tab.optJSONArray("items") ?: continue
-            if (tabLabel.isNotEmpty()) sb.append("**").append(tabLabel).append("**\n")
-            for (i in 0 until items.length().coerceAtMost(12)) {
-                val item = items.optJSONObject(i) ?: continue
-                val itemTitle = item.optString("title", "").trim()
-                if (itemTitle.isNotEmpty()) {
-                    val mark = if (item.optBoolean("verified", false)) "[x]" else "[ ]"
-                    sb.append("- ").append(mark).append(' ').append(itemTitle).append('\n')
-                }
-            }
-        }
-    }
-
-    private fun appendChecklistMarkdown(sb: StringBuilder, data: JSONObject) {
-        val items = data.optJSONArray("items") ?: return
-        for (i in 0 until items.length().coerceAtMost(20)) {
-            val item = items.optJSONObject(i)
-            if (item != null) {
-                val text = item.optString("label", item.optString("text", "")).trim()
-                val checked = item.optBoolean("checked", false)
-                if (text.isNotEmpty()) {
-                    sb.append(if (checked) "- [x] " else "- [ ] ").append(text).append('\n')
-                }
-            } else {
-                val text = items.optString(i, "").trim()
-                if (text.isNotEmpty()) sb.append("- [ ] ").append(text).append('\n')
-            }
-        }
+        }.trimEnd()
     }
 
     internal sealed interface MarkdownSegment {

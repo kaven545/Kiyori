@@ -385,7 +385,8 @@ object VisualAnswerParser {
                 require(label.isNotEmpty() && value.isFinite() && value >= 0.0) { "pie 数值非法" }
                 PieSlice(label, value)
             }
-        require(slices.sumOf { it.value } > 0.0) { "pie 总和必须大于 0" }
+        val total = slices.sumOf { it.value }
+        require(total.isFinite() && total > 0.0) { "pie 总和必须是有限正数" }
         return VisualBody.PieChart(unit = unit, slices = slices, isDonut = isDonut)
     }
 
@@ -442,7 +443,7 @@ object VisualAnswerParser {
                     val label = obj.optString("label", id).trim().take(60)
                     val start = obj.optDouble("start", Double.NaN)
                     val duration = obj.optDouble("duration", Double.NaN)
-                    require(start.isFinite() && start >= 0.0 && duration.isFinite() && duration >= 0.0) {
+                    require(start.isFinite() && start >= 0.0 && duration.isFinite() && duration >= 0.0 && (start + duration * 2.5).isFinite()) {
                         "timeline 区间非负校验失败"
                     }
                     val lane = obj.optString("lane", "").trim().takeIf { it.isNotEmpty() }?.take(32)
@@ -484,6 +485,7 @@ object VisualAnswerParser {
                 GraphNode(id, label)
             }
         val nodeIds = nodes.mapTo(HashSet()) { it.id }
+        require(nodeIds.size == nodes.size) { "graph 节点 id 重复" }
         val edges =
             (0 until edgesArr.length()).map { idx ->
                 val obj = edgesArr.optJSONObject(idx) ?: throw IllegalArgumentException("edge 格式错误")
@@ -532,12 +534,14 @@ object VisualAnswerParser {
                 val step = obj.optDouble("step", 1.0)
                 val def = obj.optDouble("default", min)
                 val unit = obj.optString("unit", "").trim().take(16)
-                require(id.isNotEmpty() && min.isFinite() && max.isFinite() && max > min && step.isFinite() && step > 0.0) {
+                require(id.isNotEmpty() && def.isFinite() && (max - min).isFinite() && max > min &&
+                    step.isFinite() && step > 0.0 && ((max - min) / step).isFinite()) {
                     "calculator 输入范围非法"
                 }
                 CalculatorInputSpec(id, label, min, max, step, def.coerceIn(min, max), unit)
             }
         val defaultVars = inputs.associate { it.id to it.defaultValue }
+        require(defaultVars.size == inputs.size) { "calculator 输入 id 重复" }
         val outputs =
             (0 until outputsArr.length()).map { idx ->
                 val obj = outputsArr.optJSONObject(idx) ?: throw IllegalArgumentException("output 格式错误")
@@ -775,6 +779,9 @@ object VisualAnswerParser {
 
     internal fun formatCompactNumber(v: Double): String {
         if (!v.isFinite()) return "—"
+        if (v != 0.0 && (kotlin.math.abs(v) < 0.01 || kotlin.math.abs(v) >= 1e12)) {
+            return String.format(java.util.Locale.US, "%.3g", v)
+        }
         val rounded = kotlin.math.round(v)
         return if (kotlin.math.abs(v - rounded) < 1e-6 && kotlin.math.abs(v) < 1e12) {
             rounded.toLong().toString()

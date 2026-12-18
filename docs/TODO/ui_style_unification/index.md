@@ -1,5 +1,39 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-19 AI 对话可视化回答
+
+基线 `27f6c1455`。先用 Robolectric 与生产 Compose 组件验证卡片命中、纵向阅读与首页横滑，再统一视图状态、
+数据投影、工具栏和离线交互内容。保留历史消息协议和现有导航，按本专项文件回退，不改数据库。
+对照 `openai/codex@88d254872` 的 `codex-rs/tui/assets/inline_visualization/` 和
+`src/inline_visualization/viewer.rs`，Android 保留 48dp 操作槽和离线资源边界。
+验收覆盖定向单测、实际 Debug APK 和手动设备交互。设备测试由用户执行。
+
+### 实现与验证边界
+
+按[可视化回答契约](../../doc-src/contracts/ai_execution.md#ai-消息中的可视化回答)统一两种消息样式。
+基线测试中，长按卡片标题会触发消息菜单，全屏按钮可以打开。未复现设备上三个按钮同时失效。
+首页手势桥保留在 AI 宿主上，交互卡片先取消首页滑动候选，再由内向外处理事件。
+未在顶层增加覆盖层或全局关闭翻页。图表与数据表共用状态，长数据分页只影响显示。
+
+Windows 主机缺少 Android 的 `streamnative` 库，Compose 测试从已分词的 Markdown 节点进入实际渲染器，
+包含首页手势桥、消息长按和纵向滚动。离线 Chromium 的 240、360、720 CSS 像素样例用模拟消息端口
+验证标签点击、方向键、滑杆、状态恢复、超限拒绝与动态高度。此检查不涵盖 Android WebView 桥接。
+
+2026-12-19 的 `:app:testDebugUnitTest` 定向运行覆盖 `*VisualAnswer*Test`、`*EmbeddedChartGestureContractTest`、
+`*AiContentHorizontalGestureOwnershipTest` 和 `*KiyoriHomePagerGesturePolicyTest`，6 个类共 32 项通过，无跳过。
+`:app:assembleDebug --no-daemon --console=plain` 成功，实际 APK 经 `tools/android/audit_android.py`
+按 [Android 专项](../android_focus/index.md) 的历史证书锚点核验通过。另核对 DEX 和资源表包含本轮实现。
+Debug APK 的 SHA-256 为 `4ba005e7a383a1b8ecc37d715b8893b01dc274e7e70ae55583d4511b74253895`。
+
+设备现场保留 `verification_pending`，建议按以下顺序核验。
+
+1. 在光标、气泡两种对话样式中打开含折线图和计算器的回答。分别点图表切换、复制和全屏，
+   检查复制结果及关闭全屏后的选点、读数。流式输出期间触摸已闭合的卡片，观察列表是否停止跟随。
+2. 从图内向右拖，首页应静止。纵滑应能阅读上下文，取消滑动不改变网格。抬手后从普通正文右滑应能返回首页。
+3. 在全屏网格和立方体上做二维拖动。切换深浅色、大字体、窄屏和横屏，检查标题、读数、图例和系统栏遮挡。
+4. 打开离线交互演示，操作滑杆和页签，反复切换源码与全屏，检查状态、动态高度和长内容滚动。
+   对比普通 HTML 教学代码，确认它沿用原代码预览入口。
+
 ## 2026-12-10 全应用产品美学与交互深度优化
 
 状态：源码全量优化、编译、定向单测、静态门禁与标准 Debug APK 构建已完成；设备像素、手势、高刷动效、TalkBack、IME 与 OEM 系统栏现场验收保持 `verification_pending`。起点 `main@ef6fa0798`，用户授权本轮全应用深度优化及最终提交推送 `main`；未改动 `versionName = "0.1.0"` / `versionCode = 1`、包名、持久化格式、依赖版本、`libraries/terminal` 子模块及根 `README.md` / `README.en.md`。

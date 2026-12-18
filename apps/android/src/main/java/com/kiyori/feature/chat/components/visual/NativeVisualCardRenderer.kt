@@ -1,5 +1,9 @@
 package com.kiyori.feature.chat.components.visual
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.safeDrawingPadding
+import com.kiyori.runtime.extensions.plugins.visualanswer.dataTable
+import com.kiyori.ui.common.markdown.LocalXmlRenderHostContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -12,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,34 +34,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,13 +79,10 @@ import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerParseOutco
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerParser
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerSpec
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
-import com.kiyori.runtime.extensions.plugins.visualanswer.VisualBasis
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualBody
-import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.gestures.ownAiContentHorizontalGestureOnTouch
 import com.kiyori.ui.common.gestures.ownAiContentInteractiveSurface
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
-import kotlinx.coroutines.delay
 
 /**
  * Injectable code-block visual renderer capability.
@@ -100,7 +92,8 @@ import kotlinx.coroutines.delay
 fun interface CodeBlockVisualRenderer {
     @Composable
     fun Render(
-        nodeKey: String,
+        index: Int,
+        language: String,
         rawJson: String,
         isClosed: Boolean,
         enableDialogs: Boolean,
@@ -110,26 +103,26 @@ fun interface CodeBlockVisualRenderer {
 
 val LocalCodeBlockVisualRenderer = compositionLocalOf<CodeBlockVisualRenderer?> { null }
 
-/**
- * Default AI chat visual renderer implementation respecting the global visualAnswersEnabled flag.
- */
 @Composable
-fun rememberAiChatVisualBlockRenderer(visualAnswersEnabled: Boolean): CodeBlockVisualRenderer {
-    return remember(visualAnswersEnabled) {
-        CodeBlockVisualRenderer { nodeKey, rawJson, isClosed, enableDialogs, modifier ->
-            KiyoriVisualAnswerBlock(
-                nodeKey = nodeKey,
-                rawJson = rawJson,
-                isClosed = isClosed,
-                visualAnswersEnabled = visualAnswersEnabled,
-                enableDialogs = enableDialogs,
-                modifier = modifier,
-            )
+fun rememberAiChatVisualBlockRenderer(visualAnswersEnabled: Boolean, streaming: Boolean): CodeBlockVisualRenderer {
+    return remember(visualAnswersEnabled, streaming) {
+        CodeBlockVisualRenderer { index, language, raw, closed, dialogs, modifier ->
+            if (closed && language == VisualAnswerTextExtractor.WIDGET_FENCE_LANGUAGE) {
+                when {
+                    !visualAnswersEnabled -> Text(stringResource(R.string.visual_disabled_hint), modifier)
+                    raw.isBlank() || raw.toByteArray().size > 256 * 1024 ->
+                        Text(stringResource(R.string.visual_widget_invalid), modifier)
+                    else -> VisualSandboxWebViewCard(
+                        htmlBody = raw, allowInlineScripts = true, enableDialogs = dialogs, modifier = modifier,
+                        title = stringResource(R.string.visual_widget), index = index,
+                    )
+                }
+            } else {
+                KiyoriVisualAnswerBlock("visual-$index", raw, closed, visualAnswersEnabled, dialogs, modifier, streaming, index)
+            }
         }
     }
 }
-
-private enum class VisualViewMode { VISUAL, DATA, SUMMARY }
 
 @Composable
 fun KiyoriVisualAnswerBlock(
@@ -139,12 +132,17 @@ fun KiyoriVisualAnswerBlock(
     visualAnswersEnabled: Boolean,
     enableDialogs: Boolean,
     modifier: Modifier = Modifier,
+    streaming: Boolean = false,
+    index: Int = 0,
 ) {
     val palette = rememberVisualEditorialPalette()
-    val context = LocalContext.current
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
 
     // 1. Streaming unclosed block -> calm editorial placeholder (never streams raw JSON!)
+    if (!isClosed && !streaming) {
+        Text(stringResource(R.string.visual_interrupted), modifier.padding(vertical = 12.dp), color = palette.red)
+        return
+    }
     if (!isClosed) {
         Surface(
             modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -204,249 +202,61 @@ fun KiyoriVisualAnswerBlock(
                 return
             }
 
-            var viewMode by remember(nodeKey, spec.id) { mutableStateOf(VisualViewMode.VISUAL) }
-            var showFullscreen by remember(nodeKey, spec.id) { mutableStateOf(false) }
-            var copiedFeedback by remember(nodeKey, spec.id) { mutableStateOf(false) }
-
-            LaunchedEffect(copiedFeedback) {
-                if (copiedFeedback) {
-                    delay(1500)
-                    copiedFeedback = false
-                }
+            val sessions = LocalVisualSessions.current
+            val host = LocalXmlRenderHostContext.current
+            val occurrence = LocalMessageOccurrence.current
+            val session = remember(sessions, host, occurrence, index, rawJson) {
+                sessions?.session(host, occurrence, index, rawJson, spec.body) ?: VisualAnswerSession(spec.body)
             }
-
-            // Airy OpenAI Codex / ChatGPT editorial container with full gesture isolation from Home Pager!
-            Surface(
-                modifier =
-                    modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                        .ownAiContentInteractiveSurface(
-                            owner = horizontalGestureOwner,
-                            enabled = true,
-                        ),
-                shape = EditorialCardShape,
-                color = palette.canvas,
-                border = BorderStroke(0.75.dp, palette.hairlineBorder),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // Minimal editorial header: crisp title left, unobtrusive monochrome controls right
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            @Composable fun Content(full: Boolean) {
+                Column {
+                    VisualToolbar(
+                        title = spec.title, data = session.dataVisible, full = full, enabled = enableDialogs,
+                        onSwitch = { session.dataVisible = !session.dataVisible },
+                        onExpand = { session.fullScreen = !full },
                     ) {
-                        Text(
-                            text = spec.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.foreground,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        if (enableDialogs) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        viewMode =
-                                            when (viewMode) {
-                                                VisualViewMode.VISUAL -> VisualViewMode.DATA
-                                                VisualViewMode.DATA -> VisualViewMode.SUMMARY
-                                                VisualViewMode.SUMMARY -> VisualViewMode.VISUAL
-                                            }
-                                    },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector =
-                                            when (viewMode) {
-                                                VisualViewMode.VISUAL -> Icons.Outlined.TableChart
-                                                VisualViewMode.DATA -> Icons.Outlined.ViewAgenda
-                                                VisualViewMode.SUMMARY -> Icons.Outlined.AutoGraph
-                                            },
-                                        contentDescription = stringResource(R.string.visual_switch_view),
-                                        tint = if (viewMode != VisualViewMode.VISUAL) palette.primaryBlue else palette.mutedForeground,
-                                        modifier = Modifier.size(17.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val readable =
-                                            VisualAnswerTextExtractor.formatVisualFenceAsReadableText(
-                                                rawJson = rawJson,
-                                                markdownTables = true,
-                                            ).ifBlank { "${spec.title}\n${spec.summary}" }
-                                        context.copyPlainTextToClipboard("Kiyori visual data", readable)
-                                        copiedFeedback = true
-                                    },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (copiedFeedback) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
-                                        contentDescription = stringResource(R.string.copy),
-                                        tint = if (copiedFeedback) palette.green else palette.mutedForeground,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showFullscreen = true },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Fullscreen,
-                                        contentDescription = stringResource(R.string.visual_fullscreen),
-                                        tint = palette.mutedForeground,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
+                        val current = session.currentBody(spec.body)
+                        buildString {
+                            appendLine("### ${spec.title}（${spec.basis.zhLabel}）")
+                            if (spec.summary.isNotBlank() && current == spec.body) appendLine(spec.summary)
+                            append(current.dataTable().markdown())
+                            if (current is VisualBody.ComparisonMatrix) current.verdict?.let { append("\n$it") }
                         }
                     }
-
-                    // Main interactive visual body
-                    when (viewMode) {
-                        VisualViewMode.VISUAL -> {
-                            RenderVisualBody(
-                                nodeKey = nodeKey,
-                                spec = spec,
-                                isFullscreen = false,
-                            )
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .then(if (full) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier)
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (session.dataVisible) {
+                            VisualTable(session.currentBody(spec.body).dataTable(), session)
+                        } else {
+                            RenderVisualBody(spec, full)
                         }
-                        VisualViewMode.DATA -> {
-                            val readable =
-                                remember(rawJson) {
-                                    VisualAnswerTextExtractor.formatVisualFenceAsReadableText(
-                                        rawJson = rawJson,
-                                        markdownTables = true,
-                                    ).ifBlank { spec.summary }
-                                }
-                            Surface(
-                                shape = EditorialInnerCardShape,
-                                color = palette.card,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = readable,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = palette.foreground,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                        }
-                        VisualViewMode.SUMMARY -> {
-                            Surface(
-                                shape = EditorialInnerCardShape,
-                                color = palette.card,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = spec.summary.ifBlank { spec.title },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.foreground,
-                                        modifier = Modifier.padding(12.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Subtle provenance & summary caption (zero heavy divider clutter)
-                    val footerText =
-                        remember(spec.summary, spec.basis, viewMode, spec.body) {
-                            val showSummary =
-                                spec.summary.isNotBlank() &&
-                                    viewMode == VisualViewMode.VISUAL &&
-                                    spec.body !is VisualBody.CalloutCard
-                            val basisNote =
-                                if (spec.basis == VisualBasis.SIMULATED || spec.basis == VisualBasis.ILLUSTRATIVE) {
-                                    spec.basis.zhLabel
-                                } else {
-                                    ""
-                                }
-                            when {
-                                showSummary && basisNote.isNotEmpty() -> "$basisNote · ${spec.summary}"
-                                showSummary -> spec.summary
-                                basisNote.isNotEmpty() -> basisNote
-                                else -> ""
-                            }
-                        }
-                    if (footerText.isNotBlank()) {
-                        Text(
-                            text = footerText,
-                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                            color = palette.mutedForeground,
-                        )
+                        val description = listOfNotNull(
+                            spec.basis.zhLabel,
+                            spec.summary.takeIf { it.isNotBlank() && spec.body !is VisualBody.CalloutCard && session.currentBody(spec.body) == spec.body },
+                        ).joinToString(" · ")
+                        Text(description, style = MaterialTheme.typography.bodySmall, color = palette.mutedForeground)
                     }
                 }
             }
-
-            if (showFullscreen && enableDialogs) {
-                Dialog(
-                    onDismissRequest = { showFullscreen = false },
-                    properties = DialogProperties(usePlatformDefaultWidth = false),
-                ) {
-                    Surface(modifier = Modifier.fillMaxSize(), color = palette.canvas) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = spec.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.foreground,
-                                    )
-                                    Text(
-                                        text = spec.basis.zhLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.mutedForeground,
-                                    )
-                                }
-                                IconButton(onClick = { showFullscreen = false }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = stringResource(R.string.close),
-                                        tint = palette.foreground,
-                                    )
-                                }
-                            }
-                            HorizontalDivider(thickness = 0.75.dp, color = palette.hairlineBorder)
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                RenderVisualBody(
-                                    nodeKey = "$nodeKey-fs",
-                                    spec = spec,
-                                    isFullscreen = true,
-                                )
-                                if (spec.summary.isNotBlank()) {
-                                    Text(
-                                        text = spec.summary,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.mutedForeground,
-                                    )
-                                }
-                            }
+            CompositionLocalProvider(LocalVisualSession provides session) {
+                Surface(
+                    modifier = modifier.fillMaxWidth().padding(vertical = 10.dp)
+                        .ownAiContentInteractiveSurface(horizontalGestureOwner, onInteraction = LocalVisualInteractionStart.current),
+                    shape = EditorialCardShape,
+                    color = palette.canvas,
+                    border = BorderStroke(1.dp, palette.hairlineBorder),
+                ) { Content(false) }
+                if (session.fullScreen && enableDialogs) {
+                    Dialog(
+                        onDismissRequest = { session.fullScreen = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                    ) {
+                        Surface(Modifier.fillMaxSize(), color = palette.canvas) {
+                            Box(Modifier.fillMaxSize().safeDrawingPadding()) { Content(true) }
                         }
                     }
                 }
@@ -457,7 +267,6 @@ fun KiyoriVisualAnswerBlock(
 
 @Composable
 private fun RenderVisualBody(
-    nodeKey: String,
     spec: VisualAnswerSpec,
     isFullscreen: Boolean,
 ) {
@@ -465,9 +274,9 @@ private fun RenderVisualBody(
         is VisualBody.MetricsGrid -> MetricsGridView(body)
         is VisualBody.ComparisonMatrix -> ComparisonMatrixView(body)
         is VisualBody.TradeoffCard -> TradeoffCardView(body)
-        is VisualBody.ChecklistCard -> ChecklistCardView(nodeKey = "$nodeKey-${spec.id}", body = body)
+        is VisualBody.ChecklistCard -> ChecklistCardView(body = body)
         is VisualBody.CalloutCard -> CalloutCardView(body)
-        is VisualBody.ReviewPrototype -> ReviewPrototypeView(nodeKey = "$nodeKey-${spec.id}", body = body)
+        is VisualBody.ReviewPrototype -> ReviewPrototypeView(body = body)
         is VisualBody.Timeline -> {
             if (body.spans.isNotEmpty()) {
                 TimelineSpansChartView(body)
@@ -600,67 +409,64 @@ private fun VisualFallbackCard(
 @Composable
 private fun MetricsGridView(body: VisualBody.MetricsGrid) {
     val palette = rememberVisualEditorialPalette()
-    val rows = body.items.chunked(2)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 288.dp * LocalDensity.current.fontScale && body.items.all { it.value.length <= 10 }) 2 else 1
+        val rows = body.items.chunked(columns)
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                row.forEach { item ->
-                    val (deltaFg, deltaBg) =
-                        when (item.tone) {
-                            "positive", "up", "good" -> palette.green to palette.greenSoft
-                            "negative", "down", "bad" -> palette.red to palette.redSoft
-                            else -> palette.mutedForeground to palette.softTile
-                        }
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = EditorialInnerCardShape,
-                        color = palette.card,
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            rows.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    row.forEach { item ->
+                        val (deltaFg, deltaBg) =
+                            when (item.tone) {
+                                "positive", "up", "good" -> palette.green to palette.greenSoft
+                                "negative", "down", "bad" -> palette.red to palette.redSoft
+                                else -> palette.mutedForeground to palette.softTile
+                            }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = EditorialInnerCardShape,
+                            color = palette.card,
                         ) {
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = palette.mutedForeground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = item.value,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 21.sp,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.foreground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (!item.delta.isNullOrBlank()) {
-                                Surface(
-                                    shape = KiyoriUiShapes.pill,
-                                    color = deltaBg,
-                                ) {
-                                    Text(
-                                        text = item.delta,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Medium,
-                                        color = deltaFg,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.mutedForeground,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = item.value,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.foreground,
+                                )
+                                if (!item.delta.isNullOrBlank()) {
+                                    Surface(
+                                        shape = KiyoriUiShapes.pill,
+                                        color = deltaBg,
+                                    ) {
+                                        Text(
+                                            text = item.delta,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Medium,
+                                            color = deltaFg,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (row.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -787,26 +593,14 @@ private fun ComparisonMatrixView(body: VisualBody.ComparisonMatrix) {
     }
 }
 
-/**
- * Interactive UI Prototype / Diff Review card directly modeled after the ChatGPT reference video
- * (00:01–00:02: breadcrumb + status pill, 3-tab segmented switcher, A/B diff rows, live progress
- * counter, and cobalt blue primary CTA button).
- */
 @Composable
 private fun ReviewPrototypeView(
-    nodeKey: String,
     body: VisualBody.ReviewPrototype,
 ) {
     val palette = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
-    var selectedTabIndex by remember(nodeKey, body) { mutableIntStateOf(0) }
-    val verifiedMap = remember(nodeKey, body) {
-        mutableStateMapOf<String, Boolean>().apply {
-            body.tabs.forEach { tab ->
-                tab.items.forEach { item -> put(item.id, item.initialVerified) }
-            }
-        }
-    }
+    var selectedTabIndex by LocalVisualSession.current.selected
+    val verifiedMap = LocalVisualSession.current.checked
 
     val safeTabIdx = selectedTabIndex.coerceIn(0, body.tabs.lastIndex)
     val activeTab = body.tabs[safeTabIdx]
@@ -859,7 +653,7 @@ private fun ReviewPrototypeView(
                         modifier =
                             Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 40.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(EditorialTileShape)
                                 .clickable(role = Role.Tab) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1129,16 +923,11 @@ private fun TradeoffCardView(body: VisualBody.TradeoffCard) {
 
 @Composable
 private fun ChecklistCardView(
-    nodeKey: String,
     body: VisualBody.ChecklistCard,
 ) {
     val palette = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
-    val checkedMap = remember(nodeKey) {
-        mutableStateMapOf<String, Boolean>().apply {
-            body.items.forEach { put(it.id, it.initialChecked) }
-        }
-    }
+    val checkedMap = LocalVisualSession.current.checked
     val completed = body.items.count { checkedMap[it.id] == true }
     val progress = if (body.items.isNotEmpty()) completed.toFloat() / body.items.size.toFloat() else 0f
 
@@ -1160,7 +949,7 @@ private fun ChecklistCardView(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 44.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(EditorialTileShape)
                             .background(if (isChecked) palette.card.copy(alpha = 0.55f) else Color.Transparent)
                             .clickable(role = Role.Checkbox) {
@@ -1248,7 +1037,8 @@ private fun TimelineStepsView(body: VisualBody.Timeline) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         body.steps.forEachIndexed { idx, step ->
-            var expanded by remember(idx) { mutableStateOf(step.status == "active" || idx == 0) }
+            val expansion = LocalVisualSession.current.expanded
+            val expanded = expansion[idx] ?: (step.status == "active" || idx == 0)
             val dotColor =
                 when (step.status) {
                     "done", "completed" -> palette.green
@@ -1259,7 +1049,7 @@ private fun TimelineStepsView(body: VisualBody.Timeline) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(EditorialInnerCardShape)
-                    .clickable(enabled = step.detail.isNotBlank()) { expanded = !expanded },
+                    .clickable(enabled = step.detail.isNotBlank()) { expansion[idx] = !expanded },
                 shape = EditorialInnerCardShape,
                 color = palette.card,
             ) {

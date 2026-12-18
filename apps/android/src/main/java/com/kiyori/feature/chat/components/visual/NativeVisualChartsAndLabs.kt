@@ -6,8 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,13 +19,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,10 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,7 +59,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -121,7 +117,7 @@ private fun ChartLegendRow(
                     Modifier
                         .clip(KiyoriUiShapes.pill)
                         .then(
-                            if (onToggleSeries != null) Modifier.clickable { onToggleSeries(idx) }
+                            if (onToggleSeries != null) Modifier.heightIn(min = 48.dp).semantics { selected = !hidden }.clickable { onToggleSeries(idx) }
                             else Modifier,
                         )
                         .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -134,10 +130,10 @@ private fun ChartLegendRow(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = name,
+                    textDecoration = if (hidden) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                     style = MaterialTheme.typography.labelMedium,
                     color =
-                        if (hidden) editorial.mutedForeground.copy(alpha = 0.45f)
-                        else editorial.mutedForeground,
+                        if (hidden) editorial.mutedForeground else editorial.foreground,
                 )
             }
         }
@@ -153,12 +149,12 @@ internal fun InteractiveBarChartView(
 ) {
     val editorial = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
-    var selectedIdx by remember(body) { mutableIntStateOf(0) }
+    var selectedIdx by LocalVisualSession.current.selected
 
     val allVals = remember(body) { body.series.flatMap { it.values } }
     val maxVal = remember(allVals) { max(allVals.maxOrNull() ?: 0.0, 0.0) }
     val minVal = remember(allVals) { min(allVals.minOrNull() ?: 0.0, 0.0) }
-    val span = (maxVal - minVal).takeIf { it > 1e-9 } ?: 1.0
+
     val unitSuffix = if (body.unit.isNotEmpty()) " ${body.unit}" else ""
 
     val safeSelected = selectedIdx.coerceIn(0, (body.labels.size - 1).coerceAtLeast(0))
@@ -177,7 +173,13 @@ internal fun InteractiveBarChartView(
             ChartLegendRow(names = body.series.map { it.name }, palette = editorial.series)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            body.labels.forEachIndexed { idx, label ->
+            val first = safeSelected / 12 * 12
+            val visible = body.labels.drop(first).take(12)
+            VisualPagination(first, visible.size, body.labels.size, first / 12, body.labels.lastIndex / 12) {
+                selectedIdx = it * 12
+            }
+            visible.forEachIndexed { index, label ->
+                val idx = first + index
                 val isSelected = idx == safeSelected
                 Column(
                     modifier = Modifier
@@ -200,8 +202,8 @@ internal fun InteractiveBarChartView(
                     body.series.forEachIndexed { sIdx, series ->
                         val value = series.values[idx]
                         val barColor = editorial.series[sIdx % editorial.series.size]
-                        val zeroFraction = ((0.0 - minVal) / span).toFloat().coerceIn(0f, 1f)
-                        val valFraction = ((value - minVal) / span).toFloat().coerceIn(0f, 1f)
+                        val zeroFraction = plotFraction(0.0, minVal, maxVal)
+                        val valFraction = plotFraction(value, minVal, maxVal)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -216,7 +218,7 @@ internal fun InteractiveBarChartView(
                                     cornerRadius = CornerRadius(r, r),
                                 )
                                 val startX = min(zeroFraction, valFraction) * size.width
-                                val barW = (abs(valFraction - zeroFraction) * size.width).coerceAtLeast(size.height)
+                                val barW = abs(valFraction - zeroFraction) * size.width
                                 drawRoundRect(
                                     color = if (isSelected) barColor else barColor.copy(alpha = 0.85f),
                                     topLeft = Offset(startX, 0f),
@@ -257,15 +259,14 @@ internal fun InteractiveLineChartView(
     val editorial = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
-    var selectedIdx by remember(body) { mutableIntStateOf(body.xLabels.lastIndex.coerceAtLeast(0)) }
-    val hiddenSeries = remember(body) { mutableStateListOf<Int>() }
+    var selectedIdx by LocalVisualSession.current.selected
+    val hiddenSeries = LocalVisualSession.current.hidden
+    val axis = remember(body) { VisualXAxis(body.xLabels.size, body.xNumeric) }
 
-    val visibleValues =
-        body.series.mapIndexedNotNull { idx, s -> if (idx in hiddenSeries) null else s }
-            .flatMap { it.values.filterNotNull() }
-    val minY = visibleValues.minOrNull() ?: 0.0
-    val maxY = visibleValues.maxOrNull() ?: 1.0
-    val ySpan = (maxY - minY).takeIf { it > 1e-9 } ?: 1.0
+    val (minY, maxY) = remember(body, hiddenSeries.toList()) {
+        val values = body.series.filterIndexed { index, _ -> index !in hiddenSeries }.flatMap { it.values.filterNotNull() }
+        (values.minOrNull() ?: 0.0) to (values.maxOrNull() ?: 1.0)
+    }
     val unitSuffix = if (body.unit.isNotEmpty()) " ${body.unit}" else ""
     val xUnitSuffix = if (body.xUnit.isNotEmpty()) " ${body.xUnit}" else ""
 
@@ -305,62 +306,22 @@ internal fun InteractiveLineChartView(
                     .background(editorial.card.copy(alpha = 0.55f))
                     .padding(horizontal = 14.dp, vertical = 16.dp)
                     .ownAiContentHorizontalGestureOnTouch(owner = horizontalGestureOwner, enabled = true)
-                    .pointerInput(body) {
-                        val touchSlop = viewConfiguration.touchSlop
-                        fun selectForX(x: Float) {
-                            val count = body.xLabels.size
-                            if (count <= 1) {
-                                selectedIdx = 0
-                            } else {
-                                val frac = (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                val next = round(frac * (count - 1)).toInt().coerceIn(0, count - 1)
-                                if (next != selectedIdx) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedIdx = next
-                                }
+                    .testTag("visual-line")
+                    .semantics {
+                        stateDescription = "${body.xLabels[safeIdx]} $trailingReadout"
+                        if (body.xLabels.size > 1) {
+                            progressBarRangeInfo = ProgressBarRangeInfo(safeIdx.toFloat(), 0f..body.xLabels.lastIndex.toFloat(), body.xLabels.size - 2)
+                            setProgress {
+                                selectedIdx = it.roundToInt().coerceIn(body.xLabels.indices)
+                                true
                             }
                         }
-
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-                            var totalDx = 0f
-                            var totalDy = 0f
-                            var scrubbing = false
-                            var lastPos = down.position
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                if (change == null) {
-                                    if (event.changes.none { it.pressed }) break
-                                    continue
-                                }
-                                if (!change.pressed) {
-                                    if (!scrubbing && abs(totalDx) < touchSlop && abs(totalDy) < touchSlop) {
-                                        change.consume()
-                                        selectForX(change.position.x)
-                                    } else if (scrubbing) {
-                                        change.consume()
-                                    }
-                                    break
-                                }
-                                val dx = change.position.x - lastPos.x
-                                val dy = change.position.y - lastPos.y
-                                lastPos = change.position
-                                totalDx += dx
-                                totalDy += dy
-                                if (!scrubbing) {
-                                    if (abs(totalDx) > touchSlop * 0.5f && abs(totalDx) >= abs(totalDy)) {
-                                        scrubbing = true
-                                        change.consume()
-                                        selectForX(change.position.x)
-                                    } else if (abs(totalDy) > touchSlop * 1.2f && abs(totalDy) > abs(totalDx) * 1.3f) {
-                                        break
-                                    }
-                                } else {
-                                    change.consume()
-                                    selectForX(change.position.x)
-                                }
-                            }
+                    }
+                    .visualDrag(body) { position, _, bounds ->
+                        val next = axis.nearest(position.x / bounds.width.coerceAtLeast(1))
+                        if (next != selectedIdx) {
+                            if (body.xLabels.size <= 24) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedIdx = next
                         }
                     },
         ) {
@@ -379,20 +340,10 @@ internal fun InteractiveLineChartView(
                 )
             }
 
-            fun xForIndex(i: Int): Float {
-                if (n <= 1) return w * 0.5f
-                val xn = body.xNumeric
-                return if (xn != null) {
-                    val minX = xn.first()
-                    val spanX = (xn.last() - minX).takeIf { it > 1e-9 } ?: 1.0
-                    ((xn[i] - minX) / spanX * w).toFloat()
-                } else {
-                    i.toFloat() / (n - 1).toFloat() * w
-                }
-            }
+            fun xForIndex(i: Int): Float = axis[i] * w
 
             fun yForVal(v: Double): Float {
-                val norm = ((v - minY) / ySpan).toFloat().coerceIn(0f, 1f)
+                val norm = plotFraction(v, minY, maxY)
                 return h - norm * h
             }
 
@@ -480,9 +431,9 @@ internal fun InteractiveLineChartView(
                     color = editorial.mutedForeground,
                 )
                 Text(
-                    text = "左右滑动可查看各节点读数",
+                    text = "滑动查值",
                     style = MaterialTheme.typography.labelSmall,
-                    color = editorial.mutedForeground.copy(alpha = 0.72f),
+                    color = editorial.mutedForeground,
                 )
                 Text(
                     text = "${body.xLabels.last()}$xUnitSuffix",
@@ -500,8 +451,8 @@ internal fun InteractiveLineChartView(
 internal fun InteractivePieChartView(body: VisualBody.PieChart) {
     val editorial = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
-    var selectedIdx by remember(body) { mutableIntStateOf(0) }
-    val total = remember(body) { body.slices.sumOf { it.value }.coerceAtLeast(1e-9) }
+    var selectedIdx by LocalVisualSession.current.selected
+    val total = remember(body) { body.slices.sumOf { it.value } }
     val safeIdx = selectedIdx.coerceIn(0, body.slices.lastIndex)
     val selected = body.slices[safeIdx]
     val unitSuffix = if (body.unit.isNotEmpty()) " ${body.unit}" else ""
@@ -512,11 +463,7 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
             leading = selected.label,
             trailing = "${VisualAnswerParser.formatCompactNumber(selected.value)}$unitSuffix (${String.format(Locale.US, "%.1f", pct)}%)",
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        @Composable fun Plot() {
             Box(
                 modifier = Modifier.size(148.dp),
                 contentAlignment = Alignment.Center,
@@ -533,13 +480,13 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
                                     val dy = tap.y - cy
                                     val dist = sqrt(dx * dx + dy * dy)
                                     val radius = min(cx, cy)
-                                    if (dist <= radius) {
+                                    if (dist <= radius && (!body.isDonut || dist >= radius - 24.dp.toPx())) {
                                         var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
                                         if (deg < 0.0) deg += 360.0
                                         var acc = 0.0
                                         for (i in body.slices.indices) {
                                             val sweep = body.slices[i].value / total * 360.0
-                                            if (deg >= acc && deg <= acc + sweep) {
+                                            if (deg >= acc && deg < acc + sweep) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 selectedIdx = i
                                                 break
@@ -562,11 +509,11 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
                             drawArc(
                                 color = if (isSel) sliceColor else sliceColor.copy(alpha = 0.65f),
                                 startAngle = startAngle,
-                                sweepAngle = (sweep - 2f).coerceAtLeast(1f),
+                                sweepAngle = sweep,
                                 useCenter = false,
                                 topLeft = Offset(inset, inset),
                                 size = arcSize,
-                                style = Stroke(width = if (isSel) ringWidth + 3.dp.toPx() else ringWidth, cap = StrokeCap.Butt),
+                                style = Stroke(width = ringWidth, cap = StrokeCap.Butt),
                             )
                         } else {
                             drawArc(
@@ -598,8 +545,10 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
                     }
                 }
             }
+        }
+        @Composable fun Legend(modifier: Modifier) {
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = modifier,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 body.slices.forEachIndexed { idx, slice ->
@@ -610,6 +559,7 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
                             .fillMaxWidth()
                             .clip(EditorialTileShape)
                             .background(if (isSel) editorial.primaryBlueSoft else Color.Transparent)
+                            .heightIn(min = 48.dp)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedIdx = idx
@@ -637,6 +587,19 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
                 }
             }
         }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 164.dp + 140.dp * LocalDensity.current.fontScale || body.slices.size > 5) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Plot()
+                    Legend(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                    Plot()
+                    Legend(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 
@@ -646,14 +609,15 @@ internal fun InteractivePieChartView(body: VisualBody.PieChart) {
 internal fun InteractiveScatterPlotView(body: VisualBody.ScatterPlot) {
     val editorial = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
-    var selectedIdx by remember(body) { mutableIntStateOf(0) }
+    var selectedIdx by LocalVisualSession.current.selected
 
-    val minX = body.points.minOf { it.x }
-    val maxX = body.points.maxOf { it.x }
-    val minY = body.points.minOf { it.y }
-    val maxY = body.points.maxOf { it.y }
-    val spanX = (maxX - minX).takeIf { it > 1e-9 } ?: 1.0
-    val spanY = (maxY - minY).takeIf { it > 1e-9 } ?: 1.0
+    val positions = remember(body) {
+        val minX = body.points.minOf { it.x }
+        val maxX = body.points.maxOf { it.x }
+        val minY = body.points.minOf { it.y }
+        val maxY = body.points.maxOf { it.y }
+        body.points.map { Offset(plotFraction(it.x, minX, maxX), 1f - plotFraction(it.y, minY, maxY)) }
+    }
 
     val safeIdx = selectedIdx.coerceIn(0, body.points.lastIndex)
     val pt = body.points[safeIdx]
@@ -672,21 +636,16 @@ internal fun InteractiveScatterPlotView(body: VisualBody.ScatterPlot) {
                 .clip(EditorialInnerCardShape)
                 .background(editorial.card.copy(alpha = 0.55f))
                 .padding(16.dp)
-                .pointerInput(body) {
-                    detectTapGestures { tap ->
-                        var bestIdx = 0
-                        var bestDist = Float.MAX_VALUE
-                        body.points.forEachIndexed { idx, p ->
-                            val px = ((p.x - minX) / spanX * size.width).toFloat()
-                            val py = size.height - ((p.y - minY) / spanY * size.height).toFloat()
-                            val d = (tap.x - px) * (tap.x - px) + (tap.y - py) * (tap.y - py)
-                            if (d < bestDist) {
-                                bestDist = d
-                                bestIdx = idx
-                            }
-                        }
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedIdx = bestIdx
+                .testTag("visual-scatter")
+                .visualDrag(body, free = LocalVisualSession.current.fullScreen) { tap, _, bounds ->
+                    val closest = positions.indices.minBy { i ->
+                        val dx = tap.x - positions[i].x * bounds.width
+                        val dy = tap.y - positions[i].y * bounds.height
+                        dx * dx + dy * dy
+                    }
+                    if (selectedIdx != closest) {
+                        if (positions.size <= 24) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedIdx = closest
                     }
                 },
         ) {
@@ -694,9 +653,9 @@ internal fun InteractiveScatterPlotView(body: VisualBody.ScatterPlot) {
                 val gy = size.height * g / 3f
                 drawLine(editorial.hairlineBorder, Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx())
             }
-            body.points.forEachIndexed { idx, p ->
-                val px = ((p.x - minX) / spanX * size.width).toFloat()
-                val py = size.height - ((p.y - minY) / spanY * size.height).toFloat()
+            positions.forEachIndexed { idx, point ->
+                val px = point.x * size.width
+                val py = point.y * size.height
                 val isSel = idx == safeIdx
                 if (isSel) {
                     drawCircle(
@@ -715,7 +674,7 @@ internal fun InteractiveScatterPlotView(body: VisualBody.ScatterPlot) {
     }
 }
 
-// ========== 5. Interactive Data Heatmap (ChatGPT Video 00:05–00:06 Exact Parity!) ==========
+// ========== 5. Interactive Data Heatmap ==========
 
 @Composable
 internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
@@ -723,13 +682,13 @@ internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
     val haptic = LocalHapticFeedback.current
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
     val hScroll = rememberScrollState()
-    var selRow by remember(body) { mutableIntStateOf(0) }
-    var selCol by remember(body) { mutableIntStateOf(0) }
+    var selRow by LocalVisualSession.current.selected
+    var selCol by LocalVisualSession.current.column
 
     val nonNulls = remember(body) { body.values.flatten().filterNotNull() }
     val minV = nonNulls.minOrNull() ?: 0.0
     val maxV = nonNulls.maxOrNull() ?: 1.0
-    val span = (maxV - minV).takeIf { it > 1e-9 } ?: 1.0
+
     val unitSuffix = if (body.unit.isNotEmpty()) " ${body.unit}" else ""
 
     val safeR = selRow.coerceIn(0, body.rows.lastIndex)
@@ -741,7 +700,7 @@ internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
     val lightHeatEnd = if (editorial.isDark) Color(0xFF3385E6) else Color(0xFF9AC9FF)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Exact ChatGPT live coordinate & value readout (`第 3 行 · 第 3 列` | `0 次`)
+        // live coordinate & value readout (`第 3 行 · 第 3 列` | `0 次`)
         EditorialReadoutRow(
             leading = "${body.rows[safeR]} · ${body.columns[safeC]}",
             trailing = valStr,
@@ -761,7 +720,7 @@ internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
                         body.columns.indices.forEach { c ->
                             val v = body.values[r][c]
                             val isSel = r == safeR && c == safeC
-                            val norm = if (v != null) ((v - minV) / span).toFloat().coerceIn(0f, 1f) else 0f
+                            val norm = if (v != null) plotFraction(v, minV, maxV) else 0f
                             val bg = if (v == null) editorial.softTile else lerp(lightHeatStart, lightHeatEnd, norm)
                             Box(
                                 modifier = Modifier
@@ -834,7 +793,7 @@ internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
                         body.columns.indices.forEach { c ->
                             val v = body.values[r][c]
                             val isSel = r == safeR && c == safeC
-                            val norm = if (v != null) ((v - minV) / span).toFloat().coerceIn(0f, 1f) else 0f
+                            val norm = if (v != null) plotFraction(v, minV, maxV) else 0f
                             val bg = if (v == null) editorial.softTile else lerp(lightHeatStart, lightHeatEnd, norm)
                             Box(
                                 modifier = Modifier
@@ -867,7 +826,7 @@ internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
             }
         }
 
-        // Exact ChatGPT centered continuous gradient legend bar (`0 次 [gradient] 20 次`)
+        // centered continuous gradient legend bar (`0 次 [gradient] 20 次`)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -896,7 +855,7 @@ internal fun InteractiveHeatmapView(body: VisualBody.Heatmap) {
     }
 }
 
-// ========== 6. Serial vs Parallel Timeline Gantt + Live Slider (ChatGPT Video 00:03–00:04!) ==========
+// ========== 6. Serial vs Parallel Timeline Gantt + Live Slider ==========
 
 @Composable
 internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
@@ -904,69 +863,18 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
     val haptic = LocalHapticFeedback.current
     val unitSuffix = if (body.unit.isNotEmpty()) " ${body.unit}" else ""
 
-    // Group spans by lane preserving order
-    val laneGroups = remember(body) {
-        val grouped = LinkedHashMap<String, MutableList<com.kiyori.runtime.extensions.plugins.visualanswer.TimelineSpan>>()
-        body.spans.forEach { span ->
-            val key = span.lane?.ifBlank { null } ?: "执行轨道"
-            grouped.getOrPut(key) { mutableListOf() }.add(span)
-        }
-        grouped.entries.map { it.key to it.value.toList() }
-    }
-
-    // Pick adjustable task label (defaults to the longest span, or user-tapped row)
-    val uniqueLabels = remember(body) { body.spans.map { it.label }.distinct() }
-    val defaultAdjustableLabel = remember(body) {
-        body.spans.maxByOrNull { it.duration }?.label ?: uniqueLabels.firstOrNull().orEmpty()
-    }
-    var selectedTaskLabel by remember(body) { mutableStateOf(defaultAdjustableLabel) }
+    var selectedTaskLabel by LocalVisualSession.current.task
     val baseDuration = remember(body, selectedTaskLabel) {
         body.spans.firstOrNull { it.label == selectedTaskLabel }?.duration ?: 10.0
     }
-    var adjustedDuration by remember(body, selectedTaskLabel) { mutableDoubleStateOf(baseDuration) }
+    var adjustedDuration by LocalVisualSession.current.duration
 
-    val minDur = max(1.0, round(baseDuration * 0.25))
-    val maxDur = max(baseDuration * 2.5, baseDuration + 10.0)
-
-    // Recompute span positions dynamically when the user moves the slider
-    val computedLanes = remember(laneGroups, selectedTaskLabel, adjustedDuration) {
-        laneGroups.map { (laneName, originalSpans) ->
-            // Detect whether this lane is sequential (each span starts near previous span's end)
-            val isSequential =
-                originalSpans.size > 1 &&
-                    originalSpans.zipWithNext().all { (a, b) -> abs((a.start + a.duration) - b.start) <= 0.5 }
-            val updated =
-                if (isSequential) {
-                    var cursor = originalSpans.first().start
-                    originalSpans.map { sp ->
-                        val d = if (sp.label == selectedTaskLabel) adjustedDuration else sp.duration
-                        val next = sp.copy(start = cursor, duration = d)
-                        cursor += d
-                        next
-                    }
-                } else {
-                    // Parallel lane: update matching span duration and shift any dependent trailing span
-                    val delta = adjustedDuration - baseDuration
-                    val targetOrigEnd = originalSpans.firstOrNull { it.label == selectedTaskLabel }
-                        ?.let { it.start + it.duration }
-                    val parallelMaxBefore =
-                        originalSpans.filter { sp -> targetOrigEnd == null || sp.start < targetOrigEnd - 0.1 }
-                            .maxOfOrNull { sp ->
-                                val d = if (sp.label == selectedTaskLabel) adjustedDuration else sp.duration
-                                sp.start + d
-                            } ?: 0.0
-                    originalSpans.map { sp ->
-                        when {
-                            sp.label == selectedTaskLabel -> sp.copy(duration = adjustedDuration)
-                            targetOrigEnd != null && sp.start >= targetOrigEnd - 0.1 ->
-                                sp.copy(start = max(parallelMaxBefore, sp.start + delta).coerceAtLeast(0.0))
-                            else -> sp
-                        }
-                    }
-                }
-            val laneEnd = updated.maxOfOrNull { it.start + it.duration } ?: 0.0
-            Triple(laneName, updated, laneEnd)
-        }
+    val minDur = 0.0
+    val maxDur = max(baseDuration * 2.5, baseDuration + 1.0)
+    val computedLanes = remember(body, selectedTaskLabel, adjustedDuration) {
+        body.adjusted(selectedTaskLabel, adjustedDuration).spans
+            .groupBy { it.lane?.ifBlank { null } ?: "执行轨道" }
+            .map { (name, spans) -> Triple(name, spans, spans.maxOf { it.start + it.duration }) }
     }
 
     val globalMaxEnd = remember(computedLanes) {
@@ -1016,6 +924,7 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedTaskLabel = span.label
+                                adjustedDuration = body.spans.first { it.label == span.label }.duration
                             }
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1037,7 +946,7 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                                 cornerRadius = CornerRadius(r, r),
                             )
                             val barLeft = startFrac * size.width
-                            val barWidth = (widthFrac * size.width).coerceAtLeast(10.dp.toPx())
+                            val barWidth = widthFrac * size.width
                             drawRoundRect(
                                 color = barColor,
                                 topLeft = Offset(barLeft, 0f),
@@ -1058,7 +967,7 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
             }
         }
 
-        // Shared bottom time axis (exact ChatGPT video `时间 (秒)  0  15  30  45  60`)
+        // Shared bottom time axis  0  15  30  45  60`)
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1094,7 +1003,7 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                 value = adjustedDuration,
                 min = minDur,
                 max = maxDur,
-                onValueChange = { adjustedDuration = round(it) },
+                onValueChange = { adjustedDuration = (round(it * 100) / 100).coerceIn(minDur, maxDur) },
             )
         }
 
@@ -1105,7 +1014,7 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
             val saved = abs(firstTotal - secondTotal)
             if (saved > 0.01) {
                 Text(
-                    text = "${computedLanes[1].first}节省 ${VisualAnswerParser.formatCompactNumber(saved)}$unitSuffix · 点击任意步骤可切换调节",
+                    text = "${if (firstTotal < secondTotal) computedLanes[0].first else computedLanes[1].first} 提前 ${VisualAnswerParser.formatCompactNumber(saved)}$unitSuffix 完成",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.Medium,
                     color = editorial.foreground,
@@ -1117,14 +1026,14 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
     }
 }
 
-// ========== 7. Knowledge Graph / Relationship Network (ChatGPT Video 00:11–00:12!) ==========
+// ========== 7. Knowledge Graph / Relationship Network ==========
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InteractiveGraphView(body: VisualBody.Graph) {
     val editorial = rememberVisualEditorialPalette()
     val haptic = LocalHapticFeedback.current
-    var selectedNodeId by remember(body) { mutableStateOf(body.nodes.last().id) }
+    var selectedNodeId by LocalVisualSession.current.node
 
     val connectedEdges = remember(body, selectedNodeId) {
         body.edges.filter { it.from == selectedNodeId || it.to == selectedNodeId }
@@ -1134,7 +1043,7 @@ internal fun InteractiveGraphView(body: VisualBody.Graph) {
     }
     val selectedNode = body.nodes.firstOrNull { it.id == selectedNodeId }
 
-    // Map distinct edge types/labels to solid blue / dashed orange / dotted red (matching ChatGPT video!)
+    // Map distinct edge types/labels to solid blue / dashed orange / dotted red
     val edgeTypeCatalog = remember(body) {
         val labels = body.edges.map { it.label.ifBlank { it.style.ifBlank { "关联" } } }.distinct()
         labels.mapIndexed { idx, label ->
@@ -1152,150 +1061,167 @@ internal fun InteractiveGraphView(body: VisualBody.Graph) {
     val edgeTypeMap = remember(edgeTypeCatalog) { edgeTypeCatalog.toMap() }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Direct pill-node stage (Canvas semantic edges + clickable rounded-pill labels on top!)
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (body.nodes.size <= 7) 248.dp else 290.dp),
-        ) {
-            val density = LocalDensity.current
-            val widthPx = with(density) { maxWidth.toPx() }
-            val heightPx = with(density) { maxHeight.toPx() }
-            val cx = widthPx / 2f
-            val cy = heightPx / 2f
-            val rx = (widthPx * 0.34f).coerceAtLeast(64f)
-            val ry = (heightPx * 0.36f).coerceAtLeast(64f)
-
-            val nodePositions = remember(body.nodes, widthPx, heightPx) {
-                val n = body.nodes.size
-                if (n <= 1) {
-                    body.nodes.associate { it.id to Offset(cx, cy) }
-                } else if (n in 5..7) {
-                    // Place highest-degree node in center (matching ChatGPT's "人族王国" centered layout!)
-                    val degrees = body.nodes.associate { node ->
-                        node.id to body.edges.count { it.from == node.id || it.to == node.id }
+        // Measure the layout against the actual message width. Never stack hit regions on top of each other.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = LocalDensity.current.fontScale
+            val linear = body.nodes.size > 7 || maxWidth < 300.dp * scale || body.nodes.any { it.label.length > 4 }
+            if (linear) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    body.nodes.forEach { node ->
+                        EditorialPillButton(node.label, node.id == selectedNodeId, {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedNodeId = node.id
+                        }, modifier = Modifier.semantics { selected = node.id == selectedNodeId }, useBlueAccent = true)
                     }
-                    val hub = body.nodes.maxByOrNull { degrees[it.id] ?: 0 } ?: body.nodes.first()
-                    val outer = body.nodes.filter { it.id != hub.id }
-                    buildMap {
-                        put(hub.id, Offset(cx, cy))
-                        outer.forEachIndexed { idx, node ->
-                            val angle = 2.0 * PI * idx / outer.size - PI / 2.0
-                            put(node.id, Offset(cx + (rx * cos(angle)).toFloat(), cy + (ry * sin(angle)).toFloat()))
-                        }
-                    }
-                } else {
-                    body.nodes.mapIndexed { idx, node ->
-                        val angle = 2.0 * PI * idx / n - PI / 2.0
-                        node.id to Offset(cx + (rx * cos(angle)).toFloat(), cy + (ry * sin(angle)).toFloat())
-                    }.toMap()
                 }
-            }
-
-            // Semantic edge layer
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                body.edges.forEach { edge ->
-                    val a = nodePositions[edge.from] ?: return@forEach
-                    val b = nodePositions[edge.to] ?: return@forEach
-                    val isHighlighted = edge.from == selectedNodeId || edge.to == selectedNodeId
-                    val key = edge.label.ifBlank { edge.style.ifBlank { "关联" } }
-                    val styleIdx = edgeTypeMap[key] ?: 0
-                    val baseColor =
-                        when (styleIdx) {
-                            1 -> editorial.orange
-                            2 -> editorial.red
-                            else -> editorial.primaryBlue
-                        }
-                    val pathEffect =
-                        when (styleIdx) {
-                            1 -> PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-                            2 -> PathEffect.dashPathEffect(floatArrayOf(4f, 8f), 0f)
-                            else -> null
-                        }
-                    drawLine(
-                        color = baseColor.copy(alpha = if (isHighlighted) 0.92f else 0.20f),
-                        start = a,
-                        end = b,
-                        strokeWidth = if (isHighlighted) 2.25.dp.toPx() else 1.5.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        pathEffect = pathEffect,
-                    )
-                }
-            }
-
-            // Crisp pill-shaped interactive nodes with labels directly on canvas!
-            body.nodes.forEach { node ->
-                val center = nodePositions[node.id] ?: Offset(cx, cy)
-                val isSelected = node.id == selectedNodeId
-                val isNeighbor = node.id in neighborIds
-                var pillSize by remember(node.id) { mutableStateOf(IntSize.Zero) }
-                val nodeAlpha by animateFloatAsState(
-                    targetValue = if (isSelected || isNeighbor) 1f else 0.34f,
-                    animationSpec = KiyoriMotion.fastEffectsSpec(false),
-                    label = "graphNodeAlpha",
-                )
-                Surface(
-                    modifier =
-                        Modifier
-                            .onSizeChanged { pillSize = it }
-                            .offset {
-                                IntOffset(
-                                    x = (center.x - pillSize.width / 2f).roundToInt(),
-                                    y = (center.y - pillSize.height / 2f).roundToInt(),
-                                )
-                            }
-                            .alpha(nodeAlpha)
-                            .clip(EditorialTileShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedNodeId = node.id
-                            },
-                    shape = EditorialTileShape,
-                    color = if (isSelected) editorial.primaryBlue else editorial.canvas,
-                    border =
-                        if (isSelected) null
-                        else BorderStroke(0.9.dp, editorial.strongBorder),
-                    shadowElevation = if (isSelected) 2.dp else 0.dp,
+            } else Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Direct pill-node stage (Canvas semantic edges + clickable rounded-pill labels on top!)
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp * scale),
                 ) {
-                    Text(
-                        text = node.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) editorial.onPrimaryBlue else editorial.foreground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
+                    val density = LocalDensity.current
+                    val widthPx = with(density) { maxWidth.toPx() }
+                    val heightPx = with(density) { maxHeight.toPx() }
+                    val cx = widthPx / 2f
+                    val cy = heightPx / 2f
+                    val rx = widthPx * 0.34f
+                    val ry = (heightPx * 0.36f).coerceAtLeast(64f)
 
-        // Centered semantic line legend (`━━ 盟约   ┄┄ 商路   ··· 冲突`)
-        if (edgeTypeCatalog.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                edgeTypeCatalog.take(6).forEach { (label, styleIdx) ->
-                    val color =
-                        when (styleIdx) {
-                            1 -> editorial.orange
-                            2 -> editorial.red
-                            else -> editorial.primaryBlue
+                    val nodePositions = remember(body, widthPx, heightPx) {
+                        val n = body.nodes.size
+                        if (n <= 1) {
+                            body.nodes.associate { it.id to Offset(cx, cy) }
+                        } else if (n in 5..7) {
+                            // Place highest-degree node in center
+                            val degrees = body.nodes.associate { node ->
+                                node.id to body.edges.count { it.from == node.id || it.to == node.id }
+                            }
+                            val hub = body.nodes.maxByOrNull { degrees[it.id] ?: 0 } ?: body.nodes.first()
+                            val outer = body.nodes.filter { it.id != hub.id }
+                            buildMap {
+                                put(hub.id, Offset(cx, cy))
+                                outer.forEachIndexed { idx, node ->
+                                    val angle = 2.0 * PI * idx / outer.size - PI / 2.0
+                                    put(node.id, Offset(cx + (rx * cos(angle)).toFloat(), cy + (ry * sin(angle)).toFloat()))
+                                }
+                            }
+                        } else {
+                            body.nodes.mapIndexed { idx, node ->
+                                val angle = 2.0 * PI * idx / n - PI / 2.0
+                                node.id to Offset(cx + (rx * cos(angle)).toFloat(), cy + (ry * sin(angle)).toFloat())
+                            }.toMap()
                         }
-                    EditorialLegendChip(
-                        color = color,
-                        label = label,
-                        lineStyle = true,
-                        dashed = styleIdx == 1,
-                        dotted = styleIdx == 2,
-                    )
+                    }
+
+                    // Semantic edge layer
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        body.edges.forEach { edge ->
+                            val a = nodePositions[edge.from] ?: return@forEach
+                            val b = nodePositions[edge.to] ?: return@forEach
+                            val isHighlighted = edge.from == selectedNodeId || edge.to == selectedNodeId
+                            val key = edge.label.ifBlank { edge.style.ifBlank { "关联" } }
+                            val styleIdx = edgeTypeMap[key] ?: 0
+                            val baseColor =
+                                when (styleIdx) {
+                                    1 -> editorial.orange
+                                    2 -> editorial.red
+                                    else -> editorial.primaryBlue
+                                }
+                            val pathEffect =
+                                when (styleIdx) {
+                                    1 -> PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                                    2 -> PathEffect.dashPathEffect(floatArrayOf(4f, 8f), 0f)
+                                    else -> null
+                                }
+                            drawLine(
+                                color = baseColor.copy(alpha = if (isHighlighted) 0.92f else 0.20f),
+                                start = a,
+                                end = b,
+                                strokeWidth = if (isHighlighted) 2.25.dp.toPx() else 1.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = pathEffect,
+                            )
+                        }
+                    }
+
+                    // Crisp pill-shaped interactive nodes with labels directly on canvas!
+                    body.nodes.forEach { node ->
+                        val center = nodePositions[node.id] ?: Offset(cx, cy)
+                        val isSelected = node.id == selectedNodeId
+                        val isNeighbor = node.id in neighborIds
+                        var pillSize by remember(node.id) { mutableStateOf(IntSize.Zero) }
+                        val nodeAlpha by animateFloatAsState(
+                            targetValue = if (isSelected || isNeighbor) 1f else 0.34f,
+                            animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                            label = "graphNodeAlpha",
+                        )
+                        Surface(
+                            modifier =
+                                Modifier
+                                    .widthIn(max = maxWidth * .31f)
+                                    .onSizeChanged { pillSize = it }
+                                    .offset {
+                                        IntOffset(
+                                            x = (center.x - pillSize.width / 2f).roundToInt(),
+                                            y = (center.y - pillSize.height / 2f).roundToInt(),
+                                        )
+                                    }
+                                    .alpha(nodeAlpha)
+                                    .clip(EditorialTileShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedNodeId = node.id
+                                    },
+                            shape = EditorialTileShape,
+                            color = if (isSelected) editorial.primaryBlue else editorial.canvas,
+                            border =
+                                if (isSelected) null
+                                else BorderStroke(0.9.dp, editorial.strongBorder),
+                            shadowElevation = if (isSelected) 2.dp else 0.dp,
+                        ) {
+                            Text(
+                                text = node.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) editorial.onPrimaryBlue else editorial.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Centered semantic line legend (`━━ 盟约   ┄┄ 商路   ··· 冲突`)
+                if (edgeTypeCatalog.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        edgeTypeCatalog.take(6).forEach { (label, styleIdx) ->
+                            val color =
+                                when (styleIdx) {
+                                    1 -> editorial.orange
+                                    2 -> editorial.red
+                                    else -> editorial.primaryBlue
+                                }
+                            EditorialLegendChip(
+                                color = color,
+                                label = label,
+                                lineStyle = true,
+                                dashed = styleIdx == 1,
+                                dotted = styleIdx == 2,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Selected node summary & direct relations (exact ChatGPT video footer!)
+        // Selected node summary & direct relations
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1332,15 +1258,15 @@ internal fun InteractiveGraphView(body: VisualBody.Graph) {
     }
 }
 
-// ========== 8A. Physics Water Mixing Lab with 3 Drawn Glass Beakers (ChatGPT Video 00:06–00:08!) ==========
+// ========== 8A. Physics Water Mixing Lab with 3 Drawn Glass Beakers ==========
 
 @Composable
 internal fun WeightedMixCalculatorView(body: VisualBody.WeightedMixCalculator) {
     val editorial = rememberVisualEditorialPalette()
-    var coldMl by remember(body) { mutableDoubleStateOf(body.coldMl) }
-    var hotMl by remember(body) { mutableDoubleStateOf(body.hotMl) }
-    var coldC by remember(body) { mutableDoubleStateOf(body.coldC) }
-    var hotC by remember(body) { mutableDoubleStateOf(body.hotC) }
+    var coldMl by LocalVisualSession.current.coldMl
+    var hotMl by LocalVisualSession.current.hotMl
+    var coldC by LocalVisualSession.current.coldC
+    var hotC by LocalVisualSession.current.hotC
 
     val isModified =
         abs(coldMl - body.coldMl) > 0.5 ||
@@ -1364,7 +1290,7 @@ internal fun WeightedMixCalculatorView(body: VisualBody.WeightedMixCalculator) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Exact ChatGPT 3-Beaker Visual Stage (`冷水 + 热水 = 混合后`)
+        // 3-Beaker Visual Stage (`冷水 + 热水 = 混合后`)
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1408,7 +1334,7 @@ internal fun WeightedMixCalculatorView(body: VisualBody.WeightedMixCalculator) {
             )
         }
 
-        // Exact ChatGPT 2×2 compact slider grid (`冷水量 | 热水量` / `冷水温度 | 热水温度`)
+        // 2×2 compact slider grid (`冷水量 | 热水量` / `冷水温度 | 热水温度`)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1460,7 +1386,7 @@ internal fun WeightedMixCalculatorView(body: VisualBody.WeightedMixCalculator) {
             )
         }
 
-        // Exact ChatGPT centered summary (`混合水温 29.2 °C，热水占比 27.8%`)
+        // centered summary (`混合水温 29.2 °C，热水占比 27.8%`)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1618,11 +1544,7 @@ private fun BeakerUnit(
 @Composable
 internal fun FormulaCalculatorView(body: VisualBody.FormulaCalculator) {
     val editorial = rememberVisualEditorialPalette()
-    val values = remember(body) {
-        mutableStateMapOf<String, Double>().apply {
-            body.inputs.forEach { put(it.id, it.defaultValue) }
-        }
-    }
+    val values = LocalVisualSession.current.inputs
     val isModified = body.inputs.any { abs((values[it.id] ?: it.defaultValue) - it.defaultValue) > 1e-6 }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1653,16 +1575,14 @@ internal fun FormulaCalculatorView(body: VisualBody.FormulaCalculator) {
                             Text(
                                 text = display,
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 21.sp,
                                     fontFeatureSettings = "tnum",
                                 ),
                                 fontWeight = FontWeight.SemiBold,
-                                color = editorial.primaryBlue,
+                                color = editorial.foreground,
                             )
                         }
                     }
                 }
-                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
         }
 
@@ -1693,16 +1613,16 @@ internal fun FormulaCalculatorView(body: VisualBody.FormulaCalculator) {
     }
 }
 
-// ========== 9. Interactive 3D Cube Slicing Geometry (ChatGPT Video 00:00 Exact Parity!) ==========
+// ========== 9. Interactive 3D Cube Slicing Geometry ==========
 
 @Composable
 internal fun CubeSliceGeometryView(body: VisualBody.CubeSliceGeometry) {
     val editorial = rememberVisualEditorialPalette()
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
-    var normalMode by remember(body) { mutableStateOf(body.normalMode) }
-    var offset by remember(body) { mutableDoubleStateOf(body.offset) }
-    var yawDeg by remember(body) { mutableDoubleStateOf(((body.yawDeg % 360.0) + 360.0) % 360.0) }
-    var pitchDeg by remember(body) { mutableDoubleStateOf(24.0) }
+    var normalMode by LocalVisualSession.current.normal
+    var offset by LocalVisualSession.current.offset
+    var yawDeg by LocalVisualSession.current.yaw
+    var pitchDeg by LocalVisualSession.current.pitch
 
     val result = remember(body.edgeCm, normalMode, offset) {
         VisualAnswerGeometryEngine.computeCubeSlice(
@@ -1723,14 +1643,14 @@ internal fun CubeSliceGeometryView(body: VisualBody.CubeSliceGeometry) {
     val modeLabels = listOf("平行于面", "沿面对角线", "垂直体对角线")
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Exact ChatGPT top segmented pill bar!
+        // top segmented pill bar!
         EditorialSegmentedPills(
             options = modeLabels,
             selectedIndex = modes.indexOf(normalMode).coerceAtLeast(0),
             onSelect = { idx -> normalMode = modes[idx] },
         )
 
-        // Exact ChatGPT clean 2-column stage: Left 3D (draggable to rotate!) + Right 2D true cross-section
+        // clean 2-column stage: Left 3D (draggable to rotate!) + Right 2D true cross-section
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1745,44 +1665,9 @@ internal fun CubeSliceGeometryView(body: VisualBody.CubeSliceGeometry) {
                         .fillMaxWidth()
                         .height(178.dp)
                         .ownAiContentHorizontalGestureOnTouch(owner = horizontalGestureOwner, enabled = true)
-                        .pointerInput(body) {
-                            val touchSlop = viewConfiguration.touchSlop
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-                                var lastPos = down.position
-                                var totalDx = 0f
-                                var totalDy = 0f
-                                var rotating = false
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                    if (change == null) {
-                                        if (event.changes.none { it.pressed }) break
-                                        continue
-                                    }
-                                    if (!change.pressed) {
-                                        if (rotating) change.consume()
-                                        break
-                                    }
-                                    val dx = change.position.x - lastPos.x
-                                    val dy = change.position.y - lastPos.y
-                                    lastPos = change.position
-                                    totalDx += dx
-                                    totalDy += dy
-                                    if (!rotating) {
-                                        if (abs(totalDx) > touchSlop * 0.5f && abs(totalDx) >= abs(totalDy) * 0.75f) {
-                                            rotating = true
-                                        } else if (abs(totalDy) > touchSlop * 1.2f && abs(totalDy) > abs(totalDx) * 1.4f) {
-                                            break
-                                        }
-                                    }
-                                    if (rotating) {
-                                        change.consume()
-                                        yawDeg = ((yawDeg + dx * 0.55) % 360.0 + 360.0) % 360.0
-                                        pitchDeg = (pitchDeg + dy * 0.25).coerceIn(-45.0, 60.0)
-                                    }
-                                }
-                            }
+                        .visualDrag(body, free = LocalVisualSession.current.fullScreen) { _, delta, bounds ->
+                            yawDeg = ((yawDeg + delta.x * 180.0 / bounds.width.coerceAtLeast(1)) % 360.0 + 360.0) % 360.0
+                            pitchDeg = (pitchDeg + delta.y * 90.0 / bounds.height.coerceAtLeast(1)).coerceIn(-45.0, 60.0)
                         },
                 ) {
                     val cx = size.width / 2f
@@ -1793,7 +1678,7 @@ internal fun CubeSliceGeometryView(body: VisualBody.CubeSliceGeometry) {
                         val q = VisualAnswerGeometryEngine.project3dPointWithDepth(p, yawDeg, pitchDeg)
                         Pair(Offset(cx + (q.x * scale).toFloat(), cy + (q.y * scale).toFloat()), q.depth)
                     }
-                    // Identify back-most vertex so its 3 incident edges draw cleanly dashed (exact ChatGPT hidden-line look!)
+                    // Identify back-most vertex so its 3 incident edges draw cleanly dashed
                     val backVertexIdx = projected.indices.minByOrNull { projected[it].second } ?: -1
                     val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
 
@@ -1886,7 +1771,7 @@ internal fun CubeSliceGeometryView(body: VisualBody.CubeSliceGeometry) {
             }
         }
 
-        // Exact ChatGPT centered bold readout (`六边形 · 面积 5.17 cm²`)
+        // centered bold readout (`六边形 · 面积 5.17 cm²`)
         Text(
             text = "${result.shapeLabel} · 面积 ${String.format(Locale.US, "%.2f", result.areaCm2)} cm²",
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
@@ -1922,7 +1807,7 @@ internal fun CubeSliceGeometryView(body: VisualBody.CubeSliceGeometry) {
     }
 }
 
-// ========== 10. Interactive BFS Shortest Path Lab (ChatGPT Video 00:08–00:10 Exact Parity!) ==========
+// ========== 10. Interactive BFS Shortest Path Lab ==========
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1932,7 +1817,7 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
     val haptic = LocalHapticFeedback.current
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
 
-    var walls by remember(body) { mutableStateOf(body.walls) }
+    var walls by LocalVisualSession.current.walls
     val bfs = remember(body.rows, body.cols, body.start, body.end, walls) {
         VisualAnswerGeometryEngine.computeGridShortestPath(
             rows = body.rows,
@@ -1970,11 +1855,11 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
     val exploredColor = if (editorial.isDark) Color(0xFF8C5328) else Color(0xFFF6B586)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Exact ChatGPT top pill action bar (`播放搜索` solid ink + `还原地图` hairline outline)
-        Row(
+        // top pill action bar (`播放搜索` solid ink + `还原地图` hairline outline)
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             EditorialPillButton(
                 text = stringResource(if (isPlaying) R.string.visual_grid_stop else R.string.visual_grid_play),
@@ -2010,14 +1895,22 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
         // Unified responsive square-tile grid supporting BOTH tap AND continuous drag wall painting!
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val density = LocalDensity.current
-            val gapDp = 5.dp
+            val gapDp = minOf(5.dp, maxWidth / (body.cols * 5))
             val maxW = maxWidth
-            val cellSizeDp = ((maxW - gapDp * (body.cols - 1)) / body.cols).coerceIn(22.dp, 46.dp)
+            val cellSizeDp = ((maxW - gapDp * (body.cols - 1)) / body.cols).coerceIn(1.dp, 46.dp)
             val totalGridWidthDp = cellSizeDp * body.cols + gapDp * (body.cols - 1)
             val totalGridHeightDp = cellSizeDp * body.rows + gapDp * (body.rows - 1)
             val cellPx = with(density) { cellSizeDp.toPx() }
             val gapPx = with(density) { gapDp.toPx() }
             val pitchPx = cellPx + gapPx
+            fun cellAt(pos: Offset): VisualAnswerGeometryEngine.GridCell? {
+                val col = floor(pos.x / pitchPx).toInt()
+                val row = floor(pos.y / pitchPx).toInt()
+                if (row !in 0 until body.rows || col !in 0 until body.cols) return null
+                val cell = VisualAnswerGeometryEngine.GridCell(row, col)
+                return cell.takeUnless { it == body.start || it == body.end }
+            }
+            val stroke = remember(body) { GridStroke() }
 
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -2027,46 +1920,25 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
                     modifier = Modifier
                         .size(width = totalGridWidthDp, height = totalGridHeightDp)
                         .ownAiContentHorizontalGestureOnTouch(owner = horizontalGestureOwner, enabled = true)
-                        .pointerInput(body.rows, body.cols, body.start, body.end, pitchPx) {
-                            fun cellAt(pos: Offset): VisualAnswerGeometryEngine.GridCell? {
-                                val c = floor(pos.x / pitchPx).toInt()
-                                val r = floor(pos.y / pitchPx).toInt()
-                                if (r !in 0 until body.rows || c !in 0 until body.cols) return null
-                                return VisualAnswerGeometryEngine.GridCell(r, c)
-                            }
-
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-                                val firstCell = cellAt(down.position)
-                                if (firstCell == null || firstCell == body.start || firstCell == body.end) {
-                                    return@awaitEachGesture
-                                }
-                                // Decide paint mode (add wall vs erase wall) on initial press
-                                val addWallMode = firstCell !in walls
-                                isPlaying = false
-                                walls = if (addWallMode) walls + firstCell else walls - firstCell
+                        .testTag("visual-grid")
+                        .visualDrag(body to pitchPx, free = LocalVisualSession.current.fullScreen,
+                            onStart = { position ->
+                                stroke.before = walls
+                                stroke.first = cellAt(position)
+                                stroke.add = stroke.first !in walls
+                            },
+                            onFinish = { committed ->
+                                if (!committed) stroke.before?.let { walls = it }
+                                stroke.before = null
+                            },
+                        ) { position, _, _ ->
+                            val first = stroke.first ?: return@visualDrag
+                            val cell = cellAt(position) ?: return@visualDrag
+                            isPlaying = false
+                            val next = if (stroke.add) walls + first + cell else walls - first - cell
+                            if (next != walls) {
+                                walls = next
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                down.consume()
-
-                                var lastPainted = firstCell
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Main)
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                    if (change == null) {
-                                        if (event.changes.none { it.pressed }) break
-                                        continue
-                                    }
-                                    if (!change.pressed) {
-                                        change.consume()
-                                        break
-                                    }
-                                    change.consume()
-                                    val curCell = cellAt(change.position)
-                                    if (curCell != null && curCell != lastPainted && curCell != body.start && curCell != body.end) {
-                                        lastPainted = curCell
-                                        walls = if (addWallMode) walls + curCell else walls - curCell
-                                    }
-                                }
                             }
                         },
                 ) {
@@ -2101,7 +1973,7 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
                                     cornerRadius = CornerRadius(cornerR, cornerR),
                                 )
 
-                                // Signature ChatGPT diagonal-hatched wall texture (`///`)!
+                                // Diagonal-hatched wall texture (`///`)!
                                 if (isWall) {
                                     val tilePath = Path().apply {
                                         addRoundRect(RoundRect(tileRect, CornerRadius(cornerR, cornerR)))
@@ -2135,7 +2007,7 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
                         }
                     }
 
-                    // Crisp centered `起` and `终` labels matching ChatGPT video!
+                    // Crisp centered `起` and `终` labels
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((body.start.col * pitchPx).roundToInt(), (body.start.row * pitchPx).roundToInt()) }
@@ -2166,7 +2038,7 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
             }
         }
 
-        // Exact ChatGPT centered legend (`墙体 · 已搜索 · 最短路径`) + live status
+        // centered legend (`墙体 · 已搜索 · 最短路径`) + live status
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
@@ -2192,4 +2064,10 @@ internal fun GridPathfinderView(body: VisualBody.GridPathfinder) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+private class GridStroke {
+    var before: Set<VisualAnswerGeometryEngine.GridCell>? = null
+    var first: VisualAnswerGeometryEngine.GridCell? = null
+    var add = true
 }

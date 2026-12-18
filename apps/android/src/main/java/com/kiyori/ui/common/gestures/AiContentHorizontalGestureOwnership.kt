@@ -118,73 +118,34 @@ internal fun Modifier.ownAiContentHorizontalGestureOnTouch(
 }
 
 /**
- * 为 AI 消息内的交互式可视化卡片/滑块/画布提供完整手势隔离：
- * 1. 在 `Initial` 阶段从 DOWN 到全部抬起期间持有 [AiContentHorizontalGestureOwner]，
- *    同步阻断 AI 首页向右滑回软件首页的 Pager 会话，防止任何横向滑动/拖动滑出当前对话页。
- * 2. 在 `Main` 阶段（子控件点击/滑块/画布处理之后）仅吸收未被子控件消费的水平位移
- *    （`|dx| > touchSlop && |dx| > |dy|`），阻止祖先 `KiyoriAppShell` 的横向 `.scrollable`
- *    进入拖动状态而误取消子控件的点击、滑块与画布手势；同时对竖向滚动（`|dy| >= |dx|`）
- *    完全放行，确保在可视化卡片上仍可顺滑上下滚动聊天列表。
- * 3. 在 `Main` 阶段吸收未消费的 UP/长按泄漏（通过消费已锁定或停留过久的孤立抬起），
- *    避免外层 `ChatArea` 的消息长按菜单在操作可视化控件时误弹出。
+ * Initial 只撤销首页候选手势。Main 从叶子返回时，子按钮已有机会接收 DOWN，
+ * 在这里消费剩余 DOWN 才能让外层 combinedClickable 不启动长按计时器。
+ * 滚动容器仍可观察按下，纵向移动不消费。横向一旦越过阈值，到达内容边缘也不交给首页。
  */
 internal fun Modifier.ownAiContentInteractiveSurface(
     owner: AiContentHorizontalGestureOwner,
     enabled: Boolean = true,
+    onInteraction: () -> Unit = {},
 ): Modifier {
-    if (!enabled) {
-        return this
-    }
-    val base =
-        if (owner.isAvailable) {
-            this.ownAiContentHorizontalGestureOnTouch(owner = owner, enabled = true)
-        } else {
-            this
-        }
-    return base.pointerInput(enabled) {
-        val touchSlop = viewConfiguration.touchSlop
+    if (!enabled) return this
+    return ownAiContentHorizontalGestureOnTouch(owner, true).pointerInput(owner, onInteraction) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-            var totalDx = 0f
-            var totalDy = 0f
-            var lockedHorizontal = false
-            var lockedVertical = false
-            var lastPos = down.position
-
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            onInteraction()
+            awaitPointerEvent(PointerEventPass.Main)
+            if (!down.isConsumed) down.consume()
+            var horizontal = false
             while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
-                val change = event.changes.firstOrNull { it.id == down.id }
-                if (change == null) {
-                    if (event.changes.none { it.pressed }) break
-                    continue
+                val changes = awaitPointerEvent().changes
+                val change = changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed || changes.count { it.pressed } > 1) break
+                val delta = change.position - down.position
+                if (!horizontal) {
+                    if (maxOf(abs(delta.x), abs(delta.y)) <= viewConfiguration.touchSlop) continue
+                    if (abs(delta.y) >= abs(delta.x)) break
+                    horizontal = true
                 }
-                if (!change.pressed) {
-                    // 若已在交互区内发生了水平拖动，消费抬起避免触发外层消息点击/长按
-                    if (lockedHorizontal && !change.isConsumed) {
-                        change.consume()
-                    }
-                    break
-                }
-                val dx = change.position.x - lastPos.x
-                val dy = change.position.y - lastPos.y
-                lastPos = change.position
-                totalDx += dx
-                totalDy += dy
-
-                if (!lockedHorizontal && !lockedVertical) {
-                    val absX = abs(totalDx)
-                    val absY = abs(totalDy)
-                    if (absX > touchSlop && absX > absY * 1.1f) {
-                        lockedHorizontal = true
-                    } else if (absY > touchSlop && absY >= absX) {
-                        lockedVertical = true
-                    }
-                }
-
-                // 仅当子控件未消费且方向明确偏水平时吸收，防止外层 Home Pager 的 scrollable 抢占并取消子手势
-                if (lockedHorizontal && !change.isConsumed) {
-                    change.consume()
-                }
+                if (!change.isConsumed) change.consume()
             }
         }
     }

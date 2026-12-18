@@ -1,13 +1,16 @@
 package com.kiyori.feature.chat.components.visual
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +42,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,8 +53,6 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.common.gestures.ownAiContentHorizontalGestureOnTouch
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * OpenAI ChatGPT / Codex `visualize.css` editorial visual token system adapted cleanly
@@ -96,77 +96,27 @@ internal data class VisualEditorialPalette(
 
 @Composable
 internal fun rememberVisualEditorialPalette(): VisualEditorialPalette {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return remember(isDark) {
-        if (isDark) {
-            val s1 = Color(0xFF60A5FA)
-            val s2 = Color(0xFFF59A56)
-            val s3 = Color(0xFF74D58B)
-            val s4 = Color(0xFFF08FC0)
-            val s5 = Color(0xFFAA91EF)
-            val s6 = Color(0xFF5ACBC2)
-            VisualEditorialPalette(
-                isDark = true,
-                canvas = Color(0xFF18191C),
-                card = Color(0xFF222429),
-                softTile = Color(0xFF2A2D34),
-                foreground = Color(0xFFF5F6F8),
-                mutedForeground = Color(0x99F5F6F8),
-                hairlineBorder = Color(0x1AFFFFFF),
-                strongBorder = Color(0x2EFFFFFF),
-                primaryBlue = Color(0xFF60A5FA),
-                primaryBlueSoft = Color(0xFF172B45),
-                onPrimaryBlue = Color(0xFF0A1628),
-                orange = Color(0xFFF59A56),
-                orangeSoft = Color(0xFF3A2517),
-                green = Color(0xFF40C977),
-                greenSoft = Color(0xFF153322),
-                red = Color(0xFFFF6764),
-                redSoft = Color(0xFF3D1D1D),
-                purple = Color(0xFFAD7BF9),
-                teal = s6,
-                rose = s4,
-                inkButtonBg = Color(0xFFF5F6F8),
-                inkButtonFg = Color(0xFF121316),
-                sliderTrack = Color(0x2EFFFFFF),
-                sliderThumb = Color(0xFFF5F6F8),
-                series = listOf(s1, s2, s3, s4, s5, s6),
-            )
-        } else {
-            val s1 = Color(0xFF2589F5)
-            val s2 = Color(0xFFF3883B)
-            val s3 = Color(0xFF4BBF6B)
-            val s4 = Color(0xFFEB77B1)
-            val s5 = Color(0xFF926CE8)
-            val s6 = Color(0xFF33B2A9)
-            VisualEditorialPalette(
-                isDark = false,
-                canvas = Color(0xFFFFFFFF),
-                card = Color(0xFFF5F6F8),
-                softTile = Color(0xFFECEEF2),
-                foreground = Color(0xFF1A1C1F),
-                mutedForeground = Color(0x8A1A1C1F),
-                hairlineBorder = Color(0x161A1C1F),
-                strongBorder = Color(0x281A1C1F),
-                primaryBlue = Color(0xFF2589F5),
-                primaryBlueSoft = Color(0xFFE7F2FF),
-                onPrimaryBlue = Color(0xFFFFFFFF),
-                orange = Color(0xFFEA712E),
-                orangeSoft = Color(0xFFFFF1E6),
-                green = Color(0xFF0E9F57),
-                greenSoft = Color(0xFFE8F8EE),
-                red = Color(0xFFE03E36),
-                redSoft = Color(0xFFFDECEB),
-                purple = Color(0xFF8B5CF6),
-                teal = s6,
-                rose = s4,
-                inkButtonBg = Color(0xFF1A1C1F),
-                inkButtonFg = Color(0xFFFFFFFF),
-                sliderTrack = Color(0x221A1C1F),
-                sliderThumb = Color(0xFF1A1C1F),
-                series = listOf(s1, s2, s3, s4, s5, s6),
-            )
-        }
+    val scheme = MaterialTheme.colorScheme
+    return remember(scheme) {
+        val dark = scheme.surface.luminance() < .5f
+        val canvas = if (dark) Color(0xFF181818) else Color.White
+        val ink = if (dark) Color.White else Color(0xFF1A1C1F)
+        fun tint(color: Color, amount: Float) = lerp(canvas, color, amount)
+        // Codex visualize.css defaults. Give small labels stronger contrast on handheld screens.
+        val series = if (dark) listOf(0xFF83C3FF, 0xFFF59A56, 0xFF74D58B, 0xFFF08FC0, 0xFFAA91EF, 0xFF5ACBC2)
+            else listOf(0xFF339CFF, 0xFFF3883B, 0xFF5DC977, 0xFFEB77B1, 0xFF9B79EC, 0xFF3AB9B1)
+        val colors = series.map { Color(it) }
+        val (blue, orange, green, rose, purple) = colors
+        VisualEditorialPalette(
+            isDark = dark, canvas = canvas, card = tint(ink, .05f), softTile = tint(ink, .085f),
+            foreground = ink, mutedForeground = tint(ink, .66f), hairlineBorder = tint(ink, .082f),
+            strongBorder = tint(ink, .26f), primaryBlue = blue, primaryBlueSoft = tint(blue, .10f),
+            onPrimaryBlue = Color(0xFF0D0D0D),
+            orange = orange, orangeSoft = tint(orange, .1f), green = green, greenSoft = tint(green, .1f),
+            red = scheme.error, redSoft = scheme.errorContainer, purple = purple, teal = colors.last(),
+            rose = rose, inkButtonBg = ink, inkButtonFg = canvas, sliderTrack = tint(ink, .18f),
+            sliderThumb = ink, series = colors,
+        )
     }
 }
 
@@ -217,9 +167,9 @@ internal fun EditorialSegmentedPills(
             Surface(
                 modifier =
                     Modifier
-                        .defaultMinSize(minHeight = 36.dp)
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(KiyoriUiShapes.pill)
-                        .clickable(role = Role.Tab) {
+                        .selectable(selected = selected, role = Role.Tab) {
                             if (!selected) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelect(idx)
@@ -304,7 +254,7 @@ internal fun EditorialPillButton(
 
 /**
  * Custom tactile slider faithfully matching OpenAI Codex `visualize.css` `.form-range`:
- * - Thin 2.5dp neutral track + crisp 20dp solid ink thumb (`#1A1C1F` light / `#F5F6F8` dark).
+ * - Thin 2dp neutral track + crisp 20dp solid ink thumb (`#1A1C1F` light / `#F5F6F8` dark).
  * - 44dp vertical hit target so thumbs are effortless to grab on mobile.
  * - Immediately claims [AiContentHorizontalGestureOwner] and consumes horizontal drags on
  *   `PointerEventPass.Main` so sliding left/right NEVER triggers Kiyori's Home Pager swipe!
@@ -323,15 +273,16 @@ internal fun KiyoriEditorialSlider(
     compact: Boolean = false,
 ) {
     val palette = rememberVisualEditorialPalette()
-    val haptic = LocalHapticFeedback.current
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
     var isDragging by remember { mutableStateOf(false) }
+    val pad = with(LocalDensity.current) { 11.dp.toPx() }
+    val reducedMotion = rememberKiyoriReducedMotion()
 
-    val span = (max - min).takeIf { it > 1e-12 } ?: 1.0
+    val span = (max - min).takeIf { it > 0.0 } ?: 1.0
     val fraction = ((value - min) / span).toFloat().coerceIn(0f, 1f)
     val thumbRadius by animateDpAsState(
         targetValue = if (isDragging) 11.5.dp else 10.dp,
-        animationSpec = KiyoriMotion.fastEffectsSpec(false),
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "editorialSliderThumb",
     )
 
@@ -367,79 +318,34 @@ internal fun KiyoriEditorialSlider(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(if (compact) 38.dp else 42.dp)
-                    .ownAiContentHorizontalGestureOnTouch(
-                        owner = horizontalGestureOwner,
-                        enabled = true,
-                    )
-                    .pointerInput(min, max) {
-                        val touchSlop = viewConfiguration.touchSlop
-                        val padPx = 11.dp.toPx()
-                        var lastSnappedBucket = Int.MIN_VALUE
-
-                        fun updateFromX(x: Float) {
-                            val usableWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
-                            val f = ((x - padPx) / usableWidth).coerceIn(0f, 1f)
-                            val nextVal = min + f.toDouble() * span
-                            val bucket = (f * 20f).roundToInt()
-                            if (bucket != lastSnappedBucket && lastSnappedBucket != Int.MIN_VALUE) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            lastSnappedBucket = bucket
-                            onValueChange(nextVal)
+                    .height(48.dp)
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = valueText
+                        progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                        setProgress { next ->
+                            onValueChange(min + next.coerceIn(0f, 1f) * span)
+                            true
                         }
-
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-                            var totalDx = 0f
-                            var totalDy = 0f
-                            var draggingHorizontally = false
-                            var lastPos = down.position
-                            lastSnappedBucket = Int.MIN_VALUE
-
-                            // Allow immediate seek on tap OR smooth horizontal drag without stealing vertical scroll
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                if (change == null) {
-                                    if (event.changes.none { it.pressed }) break
-                                    continue
-                                }
-                                if (!change.pressed) {
-                                    if (!draggingHorizontally && abs(totalDx) < touchSlop && abs(totalDy) < touchSlop) {
-                                        // Pure tap on slider track -> jump directly to tapped position
-                                        change.consume()
-                                        updateFromX(change.position.x)
-                                    } else if (draggingHorizontally) {
-                                        change.consume()
-                                    }
-                                    break
-                                }
-                                val dx = change.position.x - lastPos.x
-                                val dy = change.position.y - lastPos.y
-                                lastPos = change.position
-                                totalDx += dx
-                                totalDy += dy
-
-                                if (!draggingHorizontally) {
-                                    val absX = abs(totalDx)
-                                    val absY = abs(totalDy)
-                                    if (absX > touchSlop * 0.45f && absX >= absY * 0.85f) {
-                                        draggingHorizontally = true
-                                        isDragging = true
-                                        change.consume()
-                                        updateFromX(change.position.x)
-                                    } else if (absY > touchSlop * 1.15f && absY > absX * 1.35f) {
-                                        // User is clearly scrolling vertically -> bail out cleanly
-                                        break
-                                    }
-                                } else {
-                                    change.consume()
-                                    updateFromX(change.position.x)
-                                }
-                            }
-                            isDragging = false
+                    }
+                    .onKeyEvent { event ->
+                        val direction = when (event.key) {
+                            Key.DirectionLeft, Key.DirectionDown -> -1
+                            Key.DirectionRight, Key.DirectionUp -> 1
+                            else -> return@onKeyEvent false
                         }
+                        if (event.type == KeyEventType.KeyDown)
+                            onValueChange((value + direction * span / 20).coerceIn(min, max))
+                        true
+                    }
+                    .focusable()
+                    .ownAiContentHorizontalGestureOnTouch(horizontalGestureOwner, true)
+                    .visualDrag(min to max,
+                        onStart = { isDragging = true },
+                        onFinish = { isDragging = false },
+                    ) { position, _, bounds ->
+                        val f = ((position.x - pad) / (bounds.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        onValueChange(min + f * span)
                     },
         ) {
             val padPx = 11.dp.toPx()
@@ -447,7 +353,7 @@ internal fun KiyoriEditorialSlider(
             val trackStart = padPx
             val trackEnd = (size.width - padPx).coerceAtLeast(trackStart + 1f)
             val thumbX = trackStart + (trackEnd - trackStart) * fraction
-            val trackHeight = 2.5.dp.toPx()
+            val trackHeight = 2.dp.toPx()
 
             // Inactive hairline track
             drawLine(
@@ -499,29 +405,12 @@ internal fun EditorialReadoutRow(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberVisualEditorialPalette()
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = leading,
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.mutedForeground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(leading, style = MaterialTheme.typography.bodyMedium, color = palette.mutedForeground)
         if (trailing.isNotBlank()) {
-            Text(
-                text = trailing,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Medium,
-                color = palette.foreground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp),
-            )
+            Text(trailing, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold, color = palette.foreground)
         }
     }
 }
@@ -591,6 +480,6 @@ internal fun EditorialLegendChip(
     }
 }
 
-internal val EditorialCardShape = RoundedCornerShape(18.dp)
-internal val EditorialInnerCardShape = RoundedCornerShape(14.dp)
-internal val EditorialTileShape = RoundedCornerShape(10.dp)
+internal val EditorialCardShape = KiyoriUiShapes.card
+internal val EditorialInnerCardShape = RoundedCornerShape(12.dp)
+internal val EditorialTileShape = RoundedCornerShape(8.dp)

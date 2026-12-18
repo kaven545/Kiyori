@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -499,7 +500,24 @@ fun ChatArea(
             showLoadingIndicator &&
             chatStyle == ChatStyle.BUBBLE &&
             lastMessage.sender == "ai"
-    CompositionLocalProvider(LocalChatMessageDisplayConfig provides messageDisplayConfig) {
+    val visualSessions = remember(currentChatId) { com.kiyori.feature.chat.components.visual.VisualAnswerSessions() }
+    // Freeze the reading position on DOWN. Waiting for a list drag misses chart scrubs and button taps.
+    val pauseFollow by rememberUpdatedState<() -> Unit> {
+        if (pendingJumpIsAutoFollow) {
+            pendingJumpToMessageTimestamp = null
+            pendingJumpIsAutoFollow = false
+        }
+        if (autoScrollToBottom && (isLoading || lastMessage?.contentStream != null)) {
+            onAutoScrollToBottomChange?.invoke(false)
+            if (scrollState.isScrollInProgress && !isUserDragging) coroutineScope.launch { scrollState.stopScroll() }
+        }
+    }
+    val onVisualTouch = remember { { pauseFollow() } }
+    CompositionLocalProvider(
+        LocalChatMessageDisplayConfig provides messageDisplayConfig,
+        com.kiyori.feature.chat.components.visual.LocalVisualSessions provides visualSessions,
+        com.kiyori.feature.chat.components.visual.LocalVisualInteractionStart provides onVisualTouch,
+    ) {
     Box(
         modifier =
             modifier
@@ -575,75 +593,79 @@ fun ChatArea(
                                 }
                             },
                     ) {
-                        MessageItem(
-                            index = actualIndex,
-                            currentChatId = currentChatId,
-                            message = message,
-                            isLoading = isLoading,
-                            enableDialogs = enableDialogs,
-                            userMessageColor = userMessageColor,
-                            aiMessageColor = aiMessageColor,
-                            userTextColor = userTextColor,
-                            aiTextColor = aiTextColor,
-                            systemMessageColor = systemMessageColor,
-                            systemTextColor = systemTextColor,
-                            thinkingBackgroundColor = thinkingBackgroundColor,
-                            thinkingTextColor = thinkingTextColor,
-                            onSelectMessageToEdit = onSelectMessageToEdit,
-                            onCopyMessage = onCopyMessage,
-                            onDeleteMessage = onDeleteMessage,
-                            onDeleteCurrentMessageVariant = onDeleteCurrentMessageVariant,
-                            onDeleteMessagesFrom = onDeleteMessagesFrom,
-                            onRollbackToMessage = onRollbackToMessage,
-                            onRegenerateMessage = onRegenerateMessage,
-                            onSwitchMessageVariant = onSwitchMessageVariant,
-                            onSpeakMessage = onSpeakMessage,
-                            onReplyToMessage = onReplyToMessage,
-                            onToggleFavoriteMessage = onToggleFavoriteMessage,
-                            onCreateBranch = onCreateBranch,
-                            onInsertSummary = onInsertSummary,
-                            onMentionRoleFromAvatar = onMentionRoleFromAvatar,
-                            chatStyle = chatStyle,
-                            showMessageTokenStats = showMessageTokenStats,
-                            showMessageTimingStats = showMessageTimingStats,
-                            showMessageTimestamp = showMessageTimestamp,
-                            cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
-                            cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
-                            bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
-                            bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                            bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                            bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
-                            isHidden = shouldHide,
-                            isMultiSelectMode = isMultiSelectMode,
-                            isSelected = selectedMessageIndices.contains(actualIndex),
-                            onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
-                            onToggleMultiSelectMode = onToggleMultiSelectMode,
-                            isTextSelecting = activeTextSelectionKey == renderKey,
-                            hasAnyTextSelectionActive = activeTextSelectionKey != null,
-                            selectAllTrigger = selectAllTrigger,
-                            scrollValueProvider = { scrollState.value },
-                            onEnterTextSelection = {
-                                selectAllTrigger = 0
-                                activeTextSelectionSnapshot = null
-                                activeTextSelectionKey = renderKey
-                            },
-                            onExitTextSelection = exitTextSelection,
-                            onTextSelectionSnapshotChange = { snapshot ->
-                                if (activeTextSelectionKey == renderKey) {
-                                    activeTextSelectionSnapshot = snapshot
-                                }
-                            },
-                            messageIndex = actualIndex,
-                            bubbleUserImageStyle = bubbleUserImageStyle,
-                            bubbleAiImageStyle = bubbleAiImageStyle,
-                            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                            onShowMessage = notifyMessage,
-                        )
+                        CompositionLocalProvider(
+                            com.kiyori.feature.chat.components.visual.LocalMessageOccurrence provides timestampKeyOccurrence,
+                        ) {
+                            MessageItem(
+                                index = actualIndex,
+                                currentChatId = currentChatId,
+                                message = message,
+                                isLoading = isLoading,
+                                enableDialogs = enableDialogs,
+                                userMessageColor = userMessageColor,
+                                aiMessageColor = aiMessageColor,
+                                userTextColor = userTextColor,
+                                aiTextColor = aiTextColor,
+                                systemMessageColor = systemMessageColor,
+                                systemTextColor = systemTextColor,
+                                thinkingBackgroundColor = thinkingBackgroundColor,
+                                thinkingTextColor = thinkingTextColor,
+                                onSelectMessageToEdit = onSelectMessageToEdit,
+                                onCopyMessage = onCopyMessage,
+                                onDeleteMessage = onDeleteMessage,
+                                onDeleteCurrentMessageVariant = onDeleteCurrentMessageVariant,
+                                onDeleteMessagesFrom = onDeleteMessagesFrom,
+                                onRollbackToMessage = onRollbackToMessage,
+                                onRegenerateMessage = onRegenerateMessage,
+                                onSwitchMessageVariant = onSwitchMessageVariant,
+                                onSpeakMessage = onSpeakMessage,
+                                onReplyToMessage = onReplyToMessage,
+                                onToggleFavoriteMessage = onToggleFavoriteMessage,
+                                onCreateBranch = onCreateBranch,
+                                onInsertSummary = onInsertSummary,
+                                onMentionRoleFromAvatar = onMentionRoleFromAvatar,
+                                chatStyle = chatStyle,
+                                showMessageTokenStats = showMessageTokenStats,
+                                showMessageTimingStats = showMessageTimingStats,
+                                showMessageTimestamp = showMessageTimestamp,
+                                cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
+                                cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
+                                bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
+                                bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
+                                bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
+                                bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
+                                isHidden = shouldHide,
+                                isMultiSelectMode = isMultiSelectMode,
+                                isSelected = selectedMessageIndices.contains(actualIndex),
+                                onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
+                                onToggleMultiSelectMode = onToggleMultiSelectMode,
+                                isTextSelecting = activeTextSelectionKey == renderKey,
+                                hasAnyTextSelectionActive = activeTextSelectionKey != null,
+                                selectAllTrigger = selectAllTrigger,
+                                scrollValueProvider = { scrollState.value },
+                                onEnterTextSelection = {
+                                    selectAllTrigger = 0
+                                    activeTextSelectionSnapshot = null
+                                    activeTextSelectionKey = renderKey
+                                },
+                                onExitTextSelection = exitTextSelection,
+                                onTextSelectionSnapshotChange = { snapshot ->
+                                    if (activeTextSelectionKey == renderKey) {
+                                        activeTextSelectionSnapshot = snapshot
+                                    }
+                                },
+                                messageIndex = actualIndex,
+                                bubbleUserImageStyle = bubbleUserImageStyle,
+                                bubbleAiImageStyle = bubbleAiImageStyle,
+                                bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+                                bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
+                                bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+                                bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+                                bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
+                                bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
+                                onShowMessage = notifyMessage,
+                            )
+                        }
                     }
                 }
 

@@ -589,12 +589,14 @@ private fun renderNodeContent(
             val visualRenderer = LocalCodeBlockVisualRenderer.current
             val isNativeVisualBlock =
                 visualRenderer != null &&
-                    payload.language == VisualAnswerTextExtractor.VISUAL_FENCE_LANGUAGE &&
-                    payload.infoString == VisualAnswerTextExtractor.VISUAL_FENCE_LANGUAGE
+                    payload.language == payload.infoString &&
+                    (payload.language == VisualAnswerTextExtractor.VISUAL_FENCE_LANGUAGE ||
+                        payload.language == VisualAnswerTextExtractor.WIDGET_FENCE_LANGUAGE)
 
             if (isNativeVisualBlock) {
                 visualRenderer.Render(
-                    nodeKey = nodeKey,
+                    index = index,
+                    language = payload.language,
                     rawJson = payload.code,
                     isClosed = payload.isClosed,
                     enableDialogs = enableDialogs,

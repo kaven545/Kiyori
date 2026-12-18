@@ -247,7 +247,7 @@ fun BubbleAiMessageComposable(
     val resolvedBubblePaddingEnd = if (showBubbleFrame) bubbleContentPaddingRight.dp else 4.dp
     val resolvedBubblePaddingVertical = if (showBubbleFrame) 12.dp else 4.dp
 
-    val visualBlockRenderer = rememberAiChatVisualBlockRenderer(displayConfig.visualAnswersEnabled)
+    val visualBlockRenderer = rememberAiChatVisualBlockRenderer(displayConfig.visualAnswersEnabled, message.contentStream != null)
     ProvideAiMarkdownTextLayoutSettings {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalCodeBlockVisualRenderer provides visualBlockRenderer,

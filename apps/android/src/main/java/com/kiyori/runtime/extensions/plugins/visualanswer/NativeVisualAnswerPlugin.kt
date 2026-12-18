@@ -202,7 +202,8 @@ object NativeVisualAnswerPlugin : OperitPlugin {
             - `geometry`: {"template":"cube_slice_v1","edgeCm":2,"normal":"face|diagonal|body","offset":0,"yawDeg":18}
             - `grid`: {"template":"shortest_path_v1","rows":4,"cols":5,"start":[0,0],"end":[3,4],"walls":[[1,1]]}
             - `callout`: {"tone":"info|success|warning|tip","body":""}
-            Rules: no scripts, no URLs, no fabricated sources, mark illustrative/simulated data honestly in `basis`, and do not repeat every cell in prose after the card.
+            Keep kiyori-viz strictly declarative. No scripts or URLs. Mark illustrative/simulated data honestly in basis. Never fabricate sources or repeat every cell.
+            For custom UI mockups, interactive explanations, algorithms or simulations beyond those shapes, use a separate top-level `kiyori-widget` fence with a self-contained HTML fragment (up to 256 KiB). Use inline CSS, SVG, Canvas and local JS. No network, file access, external imports, tools or navigation. No HTML document wrapper. All visible controls must work. Use responsive layouts from 240px, CSS var(--foreground), var(--card), var(--muted-foreground), var(--viz-series-1) through 6, .viz-grid, .btn, .form-range, .table-responsive, accessible labels, units, and live readouts. Use touch-action:pan-y on horizontal interactions. Restore window.openai.widgetState and save small non-sensitive JSON via window.openai.setWidgetState(state) on committed edits only. Show assumptions, distinguish examples. Do not wrap teaching code or standalone files as widgets.
             """.trimIndent()
         } else {
             """
@@ -229,7 +230,8 @@ object NativeVisualAnswerPlugin : OperitPlugin {
             - `geometry` 三维正方体截面：{"template":"cube_slice_v1","edgeCm":2,"normal":"face|diagonal|body","offset":0,"yawDeg":18}
             - `grid` 网格最短路演练：{"template":"shortest_path_v1","rows":4,"cols":5,"start":[0,0],"end":[3,4],"walls":[[1,1]]}
             - `callout` 高亮结论卡：{"tone":"info|success|warning|tip","body":""}
-            严禁脚本、外链或虚构来源；模拟/示意数据必须在 basis 如实标明；图后直接衔接观点，勿逐条复述图表内容。
+            kiyori-viz 只允许声明数据，严禁脚本、外链或虚构来源。模拟/示意数据必须在 basis 如实标明，图后直接衔接观点，勿逐条复述图表内容。
+            对以上结构无法充分表达的交互原型、算法、模拟实验或技术图解，单独使用顶层 `kiyori-widget` 围栏。内含独立 HTML 片段（上限 256 KiB），可使用内联 CSS、SVG、Canvas 和局部 JS，无需文档外壳。禁止联网、外部依赖、文件、工具调用和跳转。所有可见控件必须有效，宽度从 240px 起自适应。使用 var(--foreground)、var(--card)、var(--muted-foreground)、var(--viz-series-1) 至 6，.viz-grid、.btn、.form-range、.table-responsive。给出单位、标签、实时读数，横拖区设 touch-action:pan-y。读取 window.openai.widgetState，确认操作后用 window.openai.setWidgetState(state) 保存少量非敏感 JSON。标注假设和模拟数据。教学代码或独立文件请求不可用该围栏。
             """.trimIndent()
         }
     }

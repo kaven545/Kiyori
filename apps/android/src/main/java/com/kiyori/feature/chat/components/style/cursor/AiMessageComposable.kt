@@ -220,7 +220,7 @@ fun AiMessageComposable(
         // 使用 message.timestamp 作为 key，确保在重组期间，
         // 只要是同一条消息，StreamMarkdownRenderer就不会被销毁和重建。
         // 这可以防止流被不必要地取消，保证了渲染的连续性。
-        val visualBlockRenderer = rememberAiChatVisualBlockRenderer(displayConfig.visualAnswersEnabled)
+        val visualBlockRenderer = rememberAiChatVisualBlockRenderer(displayConfig.visualAnswersEnabled, (overrideStream ?: message.contentStream) != null)
         androidx.compose.runtime.CompositionLocalProvider(
             LocalCodeBlockVisualRenderer provides visualBlockRenderer,
         ) {

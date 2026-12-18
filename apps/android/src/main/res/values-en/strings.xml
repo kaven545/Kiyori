@@ -6900,7 +6900,15 @@
     <string name="visual_html_card_label">Sandboxed HTML Card</string>
     <string name="visual_view_source">View source</string>
     <string name="visual_fullscreen">Fullscreen</string>
-    <string name="visual_switch_view">Switch chart / data / summary</string>
+    <string name="visual_show_chart">Back to visual</string>
+    <string name="visual_show_data">View data</string>
+    <string name="visual_next">Next page</string>
+    <string name="visual_previous">Previous page</string>
+    <string name="visual_widget">Interactive visual</string>
+    <string name="visual_interrupted">Generation ended before this visual was complete</string>
+    <string name="visual_widget_invalid">Empty visual or exceeds 256 KiB</string>
+    <string name="visual_copy_failed">Copy failed. Check clipboard access.</string>
+    <string name="visual_render_failed">Interactive content failed. Check the source.</string>
     <string name="visual_preparing_chart">Preparing visual chart…</string>
     <string name="visual_unsupported_version_title">Update Kiyori to view this chart</string>
     <string name="visual_unsupported_version_desc">Unsupported visual schema version v%1$d</string>
