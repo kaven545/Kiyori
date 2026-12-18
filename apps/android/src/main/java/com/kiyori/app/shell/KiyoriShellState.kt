@@ -65,6 +65,8 @@ data class KiyoriShellBackTransition(
 data class KiyoriShellState(
     val musicVisible: Boolean = false,
     val musicSessionOpen: Boolean = false,
+    val weatherVisible: Boolean = false,
+    val weatherOpenCityManager: Boolean = false,
     val primaryDestination: PrimaryDestination = PrimaryDestination.SOFTWARE_HOME,
     val softwareHomePage: SoftwareHomePage = SoftwareHomePage.HOME,
     val child: KiyoriShellChild? = null,
@@ -469,8 +471,22 @@ data class KiyoriShellState(
     fun setToolboxSearching(searching: Boolean): KiyoriShellState =
         if (primaryDestination == PrimaryDestination.MINI_APP_HOME) copy(toolboxSearching = searching) else this
 
+    fun openWeather(openCityManager: Boolean = false): KiyoriShellState =
+        copy(
+            weatherVisible = true,
+            weatherOpenCityManager = openCityManager,
+            isAiDrawerOpen = false,
+        )
+
+    fun closeWeather(): KiyoriShellState =
+        copy(
+            weatherVisible = false,
+            weatherOpenCityManager = false,
+        )
+
     fun handleBack(): KiyoriShellBackTransition =
         when {
+            weatherVisible -> KiyoriShellBackTransition(closeWeather(), KiyoriShellBackResult.CONSUMED)
             musicVisible -> KiyoriShellBackTransition(copy(musicVisible = false), KiyoriShellBackResult.CONSUMED)
             isAiDrawerOpen ->
                 KiyoriShellBackTransition(
@@ -561,6 +577,7 @@ internal fun KiyoriShellState.toKiyoriShellSaveableValues(): List<Any> =
         musicVisible,
         musicSessionOpen,
         historyDrawerFavorites,
+        weatherVisible,
     )
 
 internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
@@ -568,6 +585,7 @@ internal fun restoreKiyoriShellState(values: List<Any>): KiyoriShellState =
         historyDrawerFavorites = values.getOrNull(25) as? Boolean ?: false,
         musicVisible = values.getOrNull(23) as? Boolean ?: false,
         musicSessionOpen = values.getOrNull(24) as? Boolean ?: false,
+        weatherVisible = values.getOrNull(26) as? Boolean ?: false,
         toolboxReturnToAi = values.getOrNull(20) as? Boolean ?: false,
         toolboxSearching = values.getOrNull(21) as? Boolean ?: false,
         fileHomePage = (values.getOrNull(22) as? String)?.takeIf { it in setOf("search", "types", "quick", "storage") || it.startsWith("files:") || it.startsWith("quick-files:") },

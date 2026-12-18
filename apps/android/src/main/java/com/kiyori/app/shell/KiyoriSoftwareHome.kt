@@ -1,8 +1,5 @@
 package com.kiyori.app.shell
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -36,17 +33,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.Dehaze
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Grain
 import androidx.compose.material.icons.filled.LocationOff
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Mic
@@ -97,14 +86,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.AiHomeQuickAction
-import com.kiyori.app.ai.weather.KiyoriWeatherRepository
-import com.kiyori.app.ai.weather.KiyoriWeatherState
-import com.kiyori.app.ai.weather.KiyoriWeatherVisual
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriWeatherSunColor
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
+import com.kiyori.feature.toolbox.weather.data.WeatherRepository
+import com.kiyori.feature.toolbox.weather.domain.WeatherHomeSummary
+import com.kiyori.feature.toolbox.weather.ui.WeatherConditionIcon
+import com.kiyori.feature.toolbox.weather.ui.WeatherPalette
 import com.kiyori.integration.camera.launchPhotoWorkbench
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -115,7 +104,7 @@ internal fun KiyoriSoftwareHomePage(
     onSearchClick: () -> Unit,
     onAiClick: () -> Unit,
     onAiQuickAction: (AiHomeQuickAction) -> Unit,
-    onWeatherSearch: (String) -> Unit,
+    onOpenWeather: (openCityManager: Boolean) -> Unit,
     onWindowsClick: () -> Unit,
 ) {
     var selectedMode by rememberSaveable { mutableStateOf(KiyoriSoftwareHomeMode.SEARCH) }
@@ -215,7 +204,7 @@ internal fun KiyoriSoftwareHomePage(
         }
         KiyoriHomeTopActions(
             browserWindowCount = browserWindowCount,
-            onWeatherSearch = onWeatherSearch,
+            onOpenWeather = onOpenWeather,
             onWindowsClick = onWindowsClick,
             modifier =
                 Modifier
@@ -312,34 +301,23 @@ internal fun resolveKiyoriSoftwareHomePrimaryTarget(
 @Composable
 private fun KiyoriHomeTopActions(
     browserWindowCount: Int,
-    onWeatherSearch: (String) -> Unit,
+    onOpenWeather: (openCityManager: Boolean) -> Unit,
     onWindowsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val weatherRepository =
-        remember(context) { KiyoriWeatherRepository.getInstance(context.applicationContext) }
-    val weatherState by weatherRepository.state.collectAsState()
-    val weatherConfig by weatherRepository.config.collectAsState()
-    var showWeatherDetailSheet by remember { mutableStateOf(false) }
-    var showWeatherSettingsSheet by remember { mutableStateOf(false) }
+        remember(context) { WeatherRepository.getInstance(context.applicationContext) }
+    val weatherSummary by weatherRepository.homeSummary.collectAsState()
+    val workspaceState by weatherRepository.workspaceState.collectAsState()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val permissionLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestMultiplePermissions(),
-        ) { grants ->
-            weatherRepository.recordPermissionResult(
-                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-                    grants[Manifest.permission.ACCESS_FINE_LOCATION] == true,
-            )
-        }
 
     LaunchedEffect(lifecycleOwner, weatherRepository) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                weatherRepository.refresh()
-                delay(KiyoriWeatherRepository.REFRESH_INTERVAL_MILLIS)
+                weatherRepository.refreshPrimary(force = false)
+                delay(WeatherRepository.HOME_REFRESH_INTERVAL_MILLIS)
             }
         }
     }
@@ -350,20 +328,12 @@ private fun KiyoriHomeTopActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         KiyoriWeatherButton(
-            state = weatherState,
-            formatTemperature = { celsius -> weatherRepository.formatTemperature(celsius, withUnit = false) },
-            onClick = {
-                when (weatherState) {
-                    is KiyoriWeatherState.Available -> showWeatherDetailSheet = true
-                    KiyoriWeatherState.PermissionRequired,
-                    KiyoriWeatherState.PermissionDenied -> showWeatherSettingsSheet = true
-                    KiyoriWeatherState.Loading -> showWeatherSettingsSheet = true
-                    is KiyoriWeatherState.Unavailable -> showWeatherSettingsSheet = true
-                }
-            },
+            state = weatherSummary,
+            formatTemperature = { celsius -> weatherRepository.formatHomeTemperature(celsius) },
+            onClick = { onOpenWeather(false) },
             onLongClick = {
                 haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                showWeatherSettingsSheet = true
+                onOpenWeather(true)
             },
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -372,29 +342,9 @@ private fun KiyoriHomeTopActions(
             onClick = onWindowsClick,
         )
     }
-
-    weatherRepository.RenderWeatherOverlays(
-        showDetailSheet = showWeatherDetailSheet,
-        onDismissDetail = { showWeatherDetailSheet = false },
-        showSettingsSheet = showWeatherSettingsSheet,
-        onDismissSettings = { showWeatherSettingsSheet = false },
-        onOpenSettingsFromDetail = {
-            showWeatherDetailSheet = false
-            showWeatherSettingsSheet = true
-        },
-        onRequestLocationPermission = {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                ),
-            )
-        },
-        onWeatherSearch = onWeatherSearch,
-    )
-    // 读取 weatherConfig 确保切换 °C/°F 时左上角温度即时重组
+    // 订阅单位变更以确保切换 °C/°F 时左上角温度即时重组
     @Suppress("UNUSED_EXPRESSION")
-    weatherConfig.useFahrenheit
+    workspaceState.config.temperatureUnit
 }
 
 @Composable
@@ -653,50 +603,37 @@ private fun KiyoriHomeToolButton(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun KiyoriWeatherButton(
-    state: KiyoriWeatherState,
+    state: WeatherHomeSummary,
     formatTemperature: (Double) -> String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sunColor = kiyoriWeatherSunColor()
     val blue = KiyoriSemanticTone.BLUE.resolveColors().icon
-    val cyan = KiyoriSemanticTone.CYAN.resolveColors().icon
-    val purple = KiyoriSemanticTone.PURPLE.resolveColors().icon
     val orange = KiyoriSemanticTone.ORANGE.resolveColors().icon
     val red = KiyoriSemanticTone.RED.resolveColors().icon
-    val weatherIconColor =
+    val statusIconColor =
         when (state) {
-            is KiyoriWeatherState.Available ->
-                when (state.visual) {
-                    KiyoriWeatherVisual.CLEAR -> sunColor
-                    KiyoriWeatherVisual.PARTLY_CLOUDY,
-                    KiyoriWeatherVisual.DRIZZLE,
-                    KiyoriWeatherVisual.RAIN -> blue
-                    KiyoriWeatherVisual.OVERCAST,
-                    KiyoriWeatherVisual.FOG,
-                    KiyoriWeatherVisual.SNOW -> cyan
-                    KiyoriWeatherVisual.THUNDERSTORM -> purple
-                }
-            KiyoriWeatherState.Loading -> blue
-            KiyoriWeatherState.PermissionRequired,
-            KiyoriWeatherState.PermissionDenied -> red
-            is KiyoriWeatherState.Unavailable -> orange
+            is WeatherHomeSummary.Available -> blue
+            WeatherHomeSummary.Loading -> blue
+            WeatherHomeSummary.PermissionRequired,
+            WeatherHomeSummary.PermissionDenied -> red
+            is WeatherHomeSummary.Unavailable -> orange
         }
     val contentDescription =
         when (state) {
-            is KiyoriWeatherState.Available ->
+            is WeatherHomeSummary.Available ->
                 pluralStringResource(
                     R.plurals.kiyori_home_weather_current,
-                    state.temperatureCelsius.roundToInt(),
-                    state.city,
-                    state.temperatureCelsius.roundToInt(),
+                    state.temperatureC.roundToInt(),
+                    state.cityName,
+                    state.temperatureC.roundToInt(),
                 )
-            KiyoriWeatherState.Loading -> stringResource(R.string.kiyori_home_weather_loading)
-            KiyoriWeatherState.PermissionRequired,
-            KiyoriWeatherState.PermissionDenied ->
+            WeatherHomeSummary.Loading -> stringResource(R.string.kiyori_home_weather_loading)
+            WeatherHomeSummary.PermissionRequired,
+            WeatherHomeSummary.PermissionDenied ->
                 stringResource(R.string.kiyori_home_weather_permission)
-            is KiyoriWeatherState.Unavailable -> stringResource(R.string.kiyori_home_weather_retry)
+            is WeatherHomeSummary.Unavailable -> stringResource(R.string.kiyori_home_weather_retry)
         }
     Surface(
         modifier = modifier
@@ -705,7 +642,7 @@ private fun KiyoriWeatherButton(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = "手动设置天气城市",
+                onLongClickLabel = "管理天气城市",
             ),
         shape = KiyoriUiShapes.small,
         color = Color.Transparent,
@@ -717,21 +654,31 @@ private fun KiyoriWeatherButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when (state) {
-                is KiyoriWeatherState.Available -> {
-                    Icon(
-                        imageVector = kiyoriWeatherIcon(state.visual),
-                        contentDescription = contentDescription,
-                        modifier = Modifier.size(21.dp),
-                        tint = weatherIconColor,
-                    )
+                is WeatherHomeSummary.Available -> {
+                    Box {
+                        WeatherConditionIcon(
+                            condition = state.condition,
+                            isDay = state.isDay,
+                            modifier = Modifier.size(23.dp),
+                        )
+                        state.highestAlertSeverity?.let { severity ->
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(WeatherPalette.alertAccentColor(severity, isDark = false)),
+                            )
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            text = formatTemperature(state.temperatureCelsius),
+                            text = formatTemperature(state.temperatureC),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                         )
                         Text(
-                            text = state.city,
+                            text = state.cityName,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -739,26 +686,26 @@ private fun KiyoriWeatherButton(
                         )
                     }
                 }
-                KiyoriWeatherState.Loading ->
+                WeatherHomeSummary.Loading ->
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = weatherIconColor,
+                        color = statusIconColor,
                     )
-                KiyoriWeatherState.PermissionRequired,
-                KiyoriWeatherState.PermissionDenied ->
+                WeatherHomeSummary.PermissionRequired,
+                WeatherHomeSummary.PermissionDenied ->
                     Icon(
                         imageVector = Icons.Default.LocationOff,
                         contentDescription = contentDescription,
                         modifier = Modifier.size(21.dp),
-                        tint = weatherIconColor,
+                        tint = statusIconColor,
                     )
-                is KiyoriWeatherState.Unavailable ->
+                is WeatherHomeSummary.Unavailable ->
                     Icon(
                         imageVector = Icons.Default.CloudOff,
                         contentDescription = contentDescription,
                         modifier = Modifier.size(21.dp),
-                        tint = weatherIconColor,
+                        tint = statusIconColor,
                     )
             }
         }
@@ -795,18 +742,6 @@ private fun KiyoriBrowserWindowsButton(
         }
     }
 }
-
-private fun kiyoriWeatherIcon(visual: KiyoriWeatherVisual): ImageVector =
-    when (visual) {
-        KiyoriWeatherVisual.CLEAR -> Icons.Default.WbSunny
-        KiyoriWeatherVisual.PARTLY_CLOUDY -> Icons.Default.CloudQueue
-        KiyoriWeatherVisual.OVERCAST -> Icons.Default.Cloud
-        KiyoriWeatherVisual.FOG -> Icons.Default.Dehaze
-        KiyoriWeatherVisual.DRIZZLE -> Icons.Default.Grain
-        KiyoriWeatherVisual.RAIN -> Icons.Default.WaterDrop
-        KiyoriWeatherVisual.SNOW -> Icons.Default.AcUnit
-        KiyoriWeatherVisual.THUNDERSTORM -> Icons.Default.FlashOn
-    }
 
 private fun Modifier.kiyoriGradientSearchFrame(): Modifier =
     drawWithCache {

@@ -66,6 +66,7 @@ import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.feature.toolbox.buildToolboxCatalog
 import com.kiyori.feature.toolbox.DOCUMENT_TOOL_ID
 import com.kiyori.feature.toolbox.MUSIC_TOOL_ID
+import com.kiyori.feature.toolbox.WEATHER_TOOL_ID
 import com.kiyori.feature.toolbox.READING_TOOL_ID
 import com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
 import com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage
@@ -91,6 +92,7 @@ import com.kiyori.feature.files.rememberFileManagerViewModel
 import com.kiyori.feature.toolbox.music.KiyoriMusicMinimizedIndicator
 import com.kiyori.feature.toolbox.music.MusicPlayerPage
 import com.kiyori.feature.toolbox.music.MusicSettingsPage
+import com.kiyori.feature.toolbox.weather.ui.WeatherAppScreen
 import com.kiyori.integration.ai.onboarding.KiyoriOnboardingScreen
 import com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage
 import com.kiyori.ui.common.gestures.AiContentHorizontalGestureOwnership
@@ -136,7 +138,6 @@ internal fun KiyoriAppShell(
     onCloseAi: () -> Unit,
     onAiQuickAction: (AiHomeQuickAction) -> Unit,
     onAiHomeSettled: () -> Unit,
-    onWeatherSearch: (String) -> Unit,
     onOpenBrowserWindows: () -> Unit,
     onQueueForegroundBrowserUrl: (String) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
@@ -298,6 +299,7 @@ internal fun KiyoriAppShell(
                     documentWorkspace.show()
                 }
                 MUSIC_TOOL_ID -> latestOnStateChange(latestState.closeChild().copy(musicVisible = true, musicSessionOpen = true))
+                WEATHER_TOOL_ID -> latestOnStateChange(latestState.closeChild().openWeather())
                 READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(documentContext)
                 "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(documentContext)
                 "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(documentContext)
@@ -445,7 +447,7 @@ internal fun KiyoriAppShell(
                         toolboxQuickTools = minusOneToolboxQuickTools,
                         onOpenAllQuickTools = { latestOnStateChange(latestState.openChild(KiyoriShellChild.MINUS_ONE_QUICK_TOOLS)) },
                         active = state.primaryDestination == PrimaryDestination.SOFTWARE_HOME && state.softwareHomePage == SoftwareHomePage.MINUS_ONE &&
-                            state.child == null && state.settingsNavigation == null && !state.musicVisible && !documentWorkspace.visible &&
+                            state.child == null && state.settingsNavigation == null && !state.musicVisible && !state.weatherVisible && !documentWorkspace.visible &&
                             !state.isBookmarkDrawerOpen && !state.isHistoryDrawerOpen && !state.isDownloadDrawerOpen,
                         onClose = {
                             latestOnStateChange(
@@ -464,7 +466,9 @@ internal fun KiyoriAppShell(
                         },
                         onAiClick = onOpenAiHome,
                         onAiQuickAction = onAiQuickAction,
-                        onWeatherSearch = onWeatherSearch,
+                        onOpenWeather = { openCityManager ->
+                            latestOnStateChange(latestState.openWeather(openCityManager = openCityManager))
+                        },
                         onWindowsClick = onOpenBrowserWindows,
                     )
                 SoftwareHomePage.AI_HOME -> Unit
@@ -487,6 +491,7 @@ internal fun KiyoriAppShell(
                         onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
                         onOpenDocumentWorkbench = { DocumentWorkspace.getInstance(catalogContext).showLibrary() },
                         onOpenMusic = { onStateChange(state.copy(musicVisible = true, musicSessionOpen = true)) },
+                        onOpenWeather = { onStateChange(state.openWeather()) },
                         onOpenTool = onOpenToolboxEntry,
                         onToolboxBack = if (state.toolboxReturnToAi) dispatchShellBack else null,
                         toolboxActive = state.settingsNavigation == null && state.child == null,
@@ -1007,6 +1012,13 @@ internal fun KiyoriAppShell(
             )
         }
 
+        if (state.weatherVisible && !documentWorkspace.visible) {
+            WeatherAppScreen(
+                onBack = { latestOnStateChange(latestState.closeWeather()) },
+                initialOpenCityManager = state.weatherOpenCityManager,
+            )
+        }
+
         KiyoriDownloadDrawerHost(
             isVisible =
                 shouldPresentKiyoriDownloadDrawer(
@@ -1110,6 +1122,9 @@ internal fun KiyoriAppShell(
             onOpenMusic = {
                 if (latestState.isAiDrawerOpen) latestOnStateChange(latestState.closeAiDrawer()
                     .copy(musicVisible = true, musicSessionOpen = true))
+            },
+            onOpenWeather = {
+                if (latestState.isAiDrawerOpen) latestOnStateChange(latestState.closeAiDrawer().openWeather())
             },
             modifier = Modifier.fillMaxSize().zIndex(40f),
         )

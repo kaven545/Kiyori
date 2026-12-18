@@ -28,6 +28,19 @@
   `KiyoriWeatherModelsTest` 已覆盖纯状态与校验策略，联合定向 JVM、Kotlin 编译、正式门禁、
   Debug APK 与静态产物审计均已通过；设备首显时延仍按联合计划验收。
 
+### 2026-12-18 工具箱内置全屏天气应用与统一多源/AI 引擎重构
+
+- 废弃旧版首页天气底部抽屉（`KiyoriWeatherSheets`）与跳浏览器搜天气路径（`onWeatherSearch`），重构为工具箱内置原生全屏应用 `kiyori.weather`（`com.kiyori.feature.toolbox.weather`）。
+- 唯一状态所有者 `WeatherRepository` 统一驱动首页左上角天气胶囊（冷启动仅读轻量 `homeSummary` 快照，支持预警级别色点）、工具箱/负一屏/AI 抽屉全屏多城市 `WeatherAppScreen` 及原生 AI 工具 `weather_service`。
+- 完整继承 4 级抗脆弱定位与 6 级逆地理城市解析，统一经 `applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)` 联网；内置双轨多源路由（智能优先 / 纯免费源 Open-Meteo Forecast+CAMS AQI + MET Norway Locationforecast 2.0 备源 / 仅和风天气 v1+v7）。
+- 和风天气配置（`QWEATHER_API_HOST` 严格 `*.qweatherapi.com` HTTPS 白名单、`QWEATHER_API_KEY` 仅经 `X-QW-Api-Key` Header 发送且全链路脱敏、`QWEATHER_DEFAULT_CITY`）直接委托 `EnvPreferences` 原子读写，内置一键连通测试；严禁调用热带气旋、海洋与辐射照接口。
+- 升级 `extensions/qweather.ts`/`.js`（默认启用，免 Key 走免费源、配 Key 无感升级和风，新增 `status` 与 `manage_cities`）及 `extensions/daily_life.ts`/`.js`（`search_weather` 直连 `weather_service` 消除百度验证码阻断）。
+- 2026-12-18 验收证据：
+  - JVM 单元测试 + 实网和风端到端测试：`WeatherEngineTest`（10/10 通过，含北京连通性及杭州实况/逐小时/多日/AQI/分钟降水/生活指数/日出日落）；
+  - Compose Robolectric UI 测试：`WeatherUiRobolectricTest`（1/1 通过，覆盖主页/城市管理/设置子页切换）；
+  - 目录与壳导航测试：`ToolboxCatalogTest`、`ToolboxInitialLayoutTest`、`KiyoriMusicNavigationTest`、`KiyoriDesignThemeTest` 全部通过；
+  - 真机视觉排版、系统定位权限弹窗与高刷新率手势滑动现场：`verification_pending`。
+
 ## 窗口
 
 - 首页显示共享 Browser Runtime 的真实窗口总数。

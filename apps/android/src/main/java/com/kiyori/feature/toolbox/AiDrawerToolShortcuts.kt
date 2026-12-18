@@ -28,6 +28,7 @@ internal fun AiDrawerToolShortcuts(
     onOpenTool: (ToolboxItem) -> Unit,
     onOpenDocument: () -> Unit,
     onOpenMusic: () -> Unit,
+    onOpenWeather: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val tools = rememberToolboxCatalog()
@@ -41,6 +42,7 @@ internal fun AiDrawerToolShortcuts(
         when (tool.id) {
             DOCUMENT_TOOL_ID -> onOpenDocument()
             MUSIC_TOOL_ID -> onOpenMusic()
+            WEATHER_TOOL_ID -> onOpenWeather()
             READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
             "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(context)
             "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(context)

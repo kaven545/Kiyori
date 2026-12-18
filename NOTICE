@@ -207,3 +207,31 @@ Script proxy runtime
    process, resource, storage and design adapters. Generated apps use the
    independent upstream shell template. Third-party dependencies retain their
    respective licenses; the root Unlicense does not replace those licenses.
+
+Weather data attributions
+-------------------------
+
+13. Open-Meteo & Copernicus Atmosphere Monitoring Service (CAMS)
+
+   Source: https://open-meteo.com/
+   License: CC BY 4.0 (free tier for non-commercial use)
+
+   Used as Kiyori's default zero-configuration weather forecast, geocoding, and
+   air-quality data provider when no dedicated QWeather credentials are active.
+
+14. MET Norway Locationforecast 2.0
+
+   Source: https://api.met.no/
+   License: Norwegian Licence for Open Government Data (NLOD) 2.0 / CC BY 4.0
+
+   Used as the free high-reliability backup weather provider with a compliant
+   application User-Agent header.
+
+15. QWeather (和风天气)
+
+   Source: https://www.qweather.com/
+   License: QWeather Developers License (user-supplied dedicated API Host & Key)
+
+   Optional enhanced Chinese & global meteorological source configured by the
+   user in Toolbox Weather Settings or EnvPreferences; API keys are transmitted
+   solely via the X-QW-Api-Key header to official *.qweatherapi.com HTTPS hosts.

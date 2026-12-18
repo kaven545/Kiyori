@@ -49,6 +49,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 播放器 | 主进程 `PlayerSession`；非导出的 `:player` 进程持有 mpv，Surface 通过 lease 交接 | [播放器架构](docs/doc-src/dev-core/PLAYER_ARCHITECTURE.md) |
 | 视频小窗 | `PlayerFloatingService` 只拥有系统窗口、通知与几何；所有视频来源复用 `PlayerSession`，授权后可在后台显示 | [小窗设计与验收](docs/TODO/kiyori_browser_product_completion/23_video_floating_window.md) |
 | 音乐 | 工具箱入口；复用 `PlayerSession`，`MusicPlaybackService` 只负责系统媒体控制；视频占用后手动恢复音乐 | [音乐架构与阶段方案](docs/doc-src/architecture/music_player.md) |
+| 天气 | 工具箱 `kiyori.weather`（展示名“天气”）与软件首页左上角胶囊共用同进程全屏 `WeatherAppScreen`；`WeatherRepository` 唯一持有 4 级抗脆弱定位、6 级城市名解析、多城市缓存、单位与数据源路由（智能优先 / 纯免费 Open-Meteo + MET Norway / 仅和风天气 v1+v7）；和风专属 Host（严格 `*.qweatherapi.com` HTTPS 白名单）与 Key 委托 `EnvPreferences` 原子托管；原生 AI 工具 `weather_service` 及 `qweather` / `daily_life` 脚本包共用同一 owner 与新鲜缓存 | [天气与窗口专项](docs/TODO/kiyori_home_ui_refresh/02_weather_and_browser_windows.md) |
 | 网络代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo。应用内与系统 VPN 共用规则和节点，系统 VPN 显式授权 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
 | Kiyori 账号与权益 | 独立服务端决定设备绑定和模块权益，Android 主进程验证设备绑定票据，图片生成进程只查询本次准入结果 | [账号与权益](docs/doc-src/contracts/kiyori_account.md) |
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |

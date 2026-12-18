@@ -140,6 +140,7 @@ internal fun KiyoriPrimaryRootPage(
     onOpenAdBlockSettings: () -> Unit,
     onOpenDocumentWorkbench: () -> Unit,
     onOpenMusic: () -> Unit,
+    onOpenWeather: () -> Unit = {},
     onOpenTool: (NavigationEntrySpec) -> Unit,
     onToolboxBack: (() -> Unit)?,
     toolboxActive: Boolean,
@@ -170,6 +171,7 @@ internal fun KiyoriPrimaryRootPage(
             ToolboxPage(
                 onOpenDocument = onOpenDocumentWorkbench,
                 onOpenMusic = onOpenMusic,
+                onOpenWeather = onOpenWeather,
                 onOpenTool = onOpenTool,
                 onOpenSettings = onOpenMiniAppSettings,
                 onBack = onToolboxBack,

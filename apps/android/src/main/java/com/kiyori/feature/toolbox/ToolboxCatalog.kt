@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.PhotoFilter
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
@@ -23,6 +24,7 @@ import java.util.Locale
 internal const val DOCUMENT_TOOL_ID = "kiyori.document_workbench"
 internal const val MUSIC_TOOL_ID = "kiyori.music"
 internal const val READING_TOOL_ID = "kiyori.reading"
+internal const val WEATHER_TOOL_ID = "kiyori.weather"
 internal const val TOOLBOX_FAVORITES_GROUP = "favorites"
 
 internal enum class ToolboxCategory {
@@ -113,8 +115,10 @@ internal fun buildToolboxCatalog(entries: List<NavigationEntrySpec>): List<Toolb
         ToolboxItem(MUSIC_TOOL_ID, "音乐", "本地音乐、直链播放与队列", Icons.Outlined.MusicNote,
             ToolboxCategory.CONTENT, keywords = "音乐播放器 播放 音频 music"),
         ToolboxItem(READING_TOOL_ID, "阅读", "Legado MD3 书源、小说、漫画与有声书", Icons.Outlined.Book,
-            ToolboxCategory.CONTENT, keywords = "TXT EPUB 电子书 书架 书源 订阅 朗读 legado md3 小说 漫画 有声书")) +
-        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID) }
+            ToolboxCategory.CONTENT, keywords = "TXT EPUB 电子书 书架 书源 订阅 朗读 legado md3 小说 漫画 有声书"),
+        ToolboxItem(WEATHER_TOOL_ID, "天气", "实时天气、24 小时曲线、空气质量、预警与多城市预报", Icons.Outlined.WbSunny,
+            ToolboxCategory.CONTENT, keywords = "天气 预报 空气质量 AQI 预警 和风 温度 降雨 降水 紫外线 weather")) +
+        entries.filter { it.surface == NavigationSurface.TOOLBOX && it.entryId !in setOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID) }
             .distinctBy { it.entryId }.map { entry ->
                 val presentation = presentations[entry.entryId] ?: pluginPresentations[entry.ownerPackageName?.removePrefix("com.kiyori.")]
                 ToolboxItem(entry.entryId, presentation?.title ?: entry.title, presentation?.description ?: entry.description.orEmpty(), presentation?.icon ?: entry.icon,

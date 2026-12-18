@@ -67,12 +67,13 @@ internal fun KiyoriModalAiDrawer(
     onEntrySelected: (NavigationEntrySpec) -> Unit,
     onOpenDocument: () -> Unit,
     onOpenMusic: () -> Unit,
+    onOpenWeather: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     com.kiyori.ui.components.KiyoriModalSideDrawer(isOpen, onDismiss, modifier) {
         KiyoriAiDrawerContent(
             isOpen, selectedEntryId, navigationEntries, isNetworkAvailable, networkType,
-            onEntrySelected, onOpenDocument, onOpenMusic, onDismiss, onClose,
+            onEntrySelected, onOpenDocument, onOpenMusic, onOpenWeather, onDismiss, onClose,
         )
     }
 }
@@ -87,6 +88,7 @@ private fun KiyoriAiDrawerContent(
     onEntrySelected: (NavigationEntrySpec) -> Unit,
     onOpenDocument: () -> Unit,
     onOpenMusic: () -> Unit,
+    onOpenWeather: () -> Unit,
     onCollapse: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -201,7 +203,7 @@ private fun KiyoriAiDrawerContent(
                 if (entry.entryId == "main.ai_chat") {
                     AiDrawerToolShortcuts(enabled = isOpen, selectedEntryId = selectedEntryId,
                         onOpenTool = { tool -> tool.entry?.let(onEntrySelected) },
-                        onOpenDocument = onOpenDocument, onOpenMusic = onOpenMusic)
+                        onOpenDocument = onOpenDocument, onOpenMusic = onOpenMusic, onOpenWeather = onOpenWeather)
                 }
             }
 

@@ -131,6 +131,7 @@ internal fun ToolboxPage(
     onSearchChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     preferences: ToolboxPreferenceState = rememberToolboxPreferences(),
+    onOpenWeather: () -> Unit = {},
 ) {
     val tools = rememberToolboxCatalog()
     val context = LocalContext.current
@@ -176,6 +177,7 @@ internal fun ToolboxPage(
         when (tool.id) {
             DOCUMENT_TOOL_ID -> onOpenDocument()
             MUSIC_TOOL_ID -> onOpenMusic()
+            WEATHER_TOOL_ID -> onOpenWeather()
             READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
             "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(context)
             "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(context)

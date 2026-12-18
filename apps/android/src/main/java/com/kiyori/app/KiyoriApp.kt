@@ -1018,21 +1018,6 @@ fun KiyoriApp(
                 },
                 onAiQuickAction = { action -> openAiHome(action) },
                 onAiHomeSettled = PendingAiHomeActionHandler::markAiHomeReady,
-                onWeatherSearch = { city ->
-                    scope.launch {
-                        val request =
-                            resolveKiyoriWebSearchRequest(
-                                rawQuery = resources.getString(R.string.kiyori_home_weather_query, city),
-                                searchEngine = browserHistoryStore.value.searchEngineFlow.first(),
-                                profile =
-                                    browserCoordinator.value
-                                        .newSessionProfileState()
-                                        .defaultProfile,
-                                source = KiyoriBrowserSearchSource.SOFTWARE_HOME,
-                            )
-                        request?.let(::submitWebSearch)
-                    }
-                },
                 onOpenBrowserWindows = {
                     browserCoordinator.value.openWindowOverview()
                     updateShellState(

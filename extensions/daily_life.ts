@@ -405,89 +405,43 @@ const dailyLife = (function () {
     }
 
     /**
-     * Search for current weather information
+     * Search for current weather information via Kiyori unified native weather engine
      * @param params - Parameters with optional location
      */
     async function search_weather(params?: { location?: string }): Promise<any> {
+        const rawLocation = typeof params?.location === "string" ? params.location.trim() : "";
+        const payload: Record<string, unknown> = {
+            action: "full_report",
+            days: 3,
+            hours: 12
+        };
+        if (rawLocation && rawLocation.toLowerCase() !== "current") {
+            payload.city = rawLocation;
+        }
         try {
-            // Default to "当前天气" if no location is provided
-            const rawLocation = typeof params?.location === "string" ? params.location.trim() : "";
-            const location = rawLocation || "current";
-            const query = location === "current" ? "当前天气" : `${location} 天气`;
-
-            // 构造搜索URL
-            const searchUrl = location === "current" ?
-                "https://www.baidu.com/s?wd=当前天气" :
-                `https://www.baidu.com/s?wd=${encodeURIComponent(query)}`;
-
-            console.log(`搜索天气信息: ${searchUrl}`);
-
-            // 使用visit_web工具直接访问搜索页面
-            const rawResult = await Tools.Net.visit(searchUrl);
-            const resultUrl = typeof rawResult === "string" ? searchUrl : (rawResult?.url || searchUrl);
-            const resultTitle = typeof rawResult === "string" ? "" : (rawResult?.title || "");
-            const rawContent = typeof rawResult === "string" ? rawResult : (rawResult?.content || "");
-
-            // 校验上游反爬/验证码页面，禁止把空页或验证码页伪装成成功返回。
-            if (detectWeatherBlockPage(resultUrl, resultTitle, rawContent)) {
-                return {
-                    success: false,
-                    error_code: "CAPTCHA_BLOCKED",
-                    message: "获取天气信息失败：上游返回了安全验证/人机校验页面，未获取到真实天气数据。",
-                    query,
-                    location,
-                    timestamp: new Date().toISOString(),
-                    url: resultUrl,
-                    title: resultTitle,
-                    weather_info: ""
-                };
-            }
-
-            // 从网页内容中提取有用的信息并校验是否真的包含天气内容
-            const extractedInfo = extractWeatherInfo(rawContent);
-            if (!extractedInfo) {
-                return {
-                    success: false,
-                    error_code: "EMPTY_WEATHER_CONTENT",
-                    message: "获取天气信息失败：上游页面未返回有效文本内容。",
-                    query,
-                    location,
-                    timestamp: new Date().toISOString(),
-                    url: resultUrl,
-                    title: resultTitle,
-                    weather_info: ""
-                };
-            }
-
-            if (!WEATHER_SIGNAL_PATTERN.test(extractedInfo)) {
-                return {
-                    success: false,
-                    error_code: "WEATHER_DATA_MISSING",
-                    message: `获取天气信息失败：未从搜索结果中识别到有效天气数据（请检查地点 "${location}" 是否有效，或改用 qweather 工具包）。`,
-                    query,
-                    location,
-                    timestamp: new Date().toISOString(),
-                    url: resultUrl,
-                    title: resultTitle,
-                    weather_info: ""
-                };
-            }
-
+            const raw = await toolCall("weather_service", { request: JSON.stringify(payload) });
+            const report = typeof raw === "string" ? JSON.parse(raw) : raw;
+            const resolvedName = report?.location?.name || rawLocation || "当前位置";
             return {
                 success: true,
-                query,
-                location,
+                location: resolvedName,
                 timestamp: new Date().toISOString(),
-                url: resultUrl,
-                title: resultTitle,
-                weather_info: extractedInfo,
-                note: "天气数据来自网页内容提取，仅供参考。"
+                weather_info: report?.summaryZh || "",
+                rain_summary: report?.rainSummaryZh || "",
+                provider: report?.provider || null,
+                data: report
             };
         } catch (error) {
-            console.error(`[search_weather] 错误: ${error.message}`);
-            console.error(error.stack);
-
-            throw new Error(`获取天气信息失败: ${error.message}`);
+            const msg = error instanceof Error ? error.message : String(error);
+            console.error(`[search_weather] 错误: ${msg}`);
+            return {
+                success: false,
+                error_code: "WEATHER_SERVICE_FAILED",
+                message: `获取天气信息失败：${msg}`,
+                location: rawLocation || "current",
+                timestamp: new Date().toISOString(),
+                weather_info: ""
+            };
         }
     }
 

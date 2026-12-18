@@ -99,8 +99,9 @@ class ToolboxCatalogTest {
     @Test fun `document is first and catalog deduplicates entries without importing AI management pages`() {
         val catalog = buildToolboxCatalog(listOf(entry("toolbox.terminal"), entry("toolbox.terminal"),
             entry("main.packages", NavigationSurface.MAIN_SIDEBAR_TOOLS)))
-        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, "toolbox.terminal"), catalog.map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID, "toolbox.terminal"), catalog.map { it.id })
         assertTrue(catalog.single { it.id == MUSIC_TOOL_ID }.matches("音乐 播放"))
+        assertTrue(catalog.single { it.id == WEATHER_TOOL_ID }.matches("天气 预报 和风 AQI"))
         assertNull(catalog.first().entry)
         assertEquals(ToolboxCategory.DEVELOPMENT, catalog.last().category)
     }
@@ -152,7 +153,7 @@ class ToolboxCatalogTest {
         assertEquals(listOf("toolbox.logcat", "toolbox.terminal", "toolbox.sql_viewer"),
             orderedToolboxGroup(tools, ToolboxCategory.DEVELOPMENT.name, ToolboxDisplayPreferences(),
                 listOf("unavailable", DOCUMENT_TOOL_ID, "toolbox.logcat", "toolbox.logcat")).map { it.id })
-        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID), orderedToolboxGroup(tools, ToolboxCategory.CONTENT.name, ToolboxDisplayPreferences()).map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID), orderedToolboxGroup(tools, ToolboxCategory.CONTENT.name, ToolboxDisplayPreferences()).map { it.id })
     }
 
     @Test fun `search reflects saved category order without adding duplicate favorites or changing sort scope`() {
@@ -160,7 +161,7 @@ class ToolboxCatalogTest {
         val original = listOf("toolbox.terminal", "toolbox.logcat", "toolbox.sql_viewer")
         val moved = moveToolboxItem(original, "toolbox.sql_viewer", ToolboxMove.FIRST)
         val orders = mapOf(ToolboxCategory.DEVELOPMENT.name to moved)
-        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID) + moved, searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "").map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID) + moved, searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "").map { it.id })
         assertEquals(listOf("toolbox.sql_viewer"), searchToolboxItems(tools, ToolboxDisplayPreferences(categoryOrders = orders), "数据库").map { it.id })
         assertEquals(moved, orders[ToolboxCategory.DEVELOPMENT.name])
     }
@@ -192,9 +193,9 @@ class ToolboxCatalogTest {
         )
         assertEquals(listOf("toolbox.terminal"), orderedToolboxGroup(tools, group.id, preferences).map { it.id })
         assertTrue(orderedToolboxGroup(tools, "DEVELOPMENT", preferences).isEmpty())
-        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools, preferences, "").map { it.id })
+        assertEquals(listOf("toolbox.terminal", DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools, preferences, "").map { it.id })
         assertEquals(group.id, toolboxGroupId(tools.single { it.id == "toolbox.terminal" }.copy(title = "重命名"), preferences))
-        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools.filter { it.id != "toolbox.terminal" }, preferences, "").map { it.id })
+        assertEquals(listOf(DOCUMENT_TOOL_ID, MUSIC_TOOL_ID, READING_TOOL_ID, WEATHER_TOOL_ID, "toolpkg:test:run"), searchToolboxItems(tools.filter { it.id != "toolbox.terminal" }, preferences, "").map { it.id })
     }
 
     @Test fun `reading is a distinct searchable content tool and preserves default favorites`() {

@@ -51,6 +51,13 @@ internal fun ToolRegistrationContext.registerMediaAndToolboxTools() {
         descriptionGenerator = { _ -> "Use Kiyori Web Packager (manage web/HTML projects, preflight, build signed APK & Windows app)" },
         executor = { tool -> webPackagerTools.execute(tool) }
     )
+    // 内置原生天气服务（与工具箱「天气」及首页天气胶囊共享同一 WeatherRepository 缓存、定位与和风/免费多源引擎）
+    val weatherTools = com.kiyori.runtime.tools.builtin.standard.StandardWeatherTools(context)
+    handler.registerSuspendTool(
+        name = "weather_service",
+        descriptionGenerator = { _ -> "Use Kiyori unified Weather Service (QWeather + Open-Meteo + MET Norway)" },
+        executor = { tool -> weatherTools.execute(tool) }
+    )
     val musicPlaybackTools = ToolGetter.getMusicPlaybackTools(context)
 
     handler.registerSuspendTool(
