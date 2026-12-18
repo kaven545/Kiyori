@@ -39,6 +39,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.SubagentToolResultCard
+import com.kiyori.feature.chat.components.visual.VisualSandboxWebViewCard
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
@@ -86,6 +87,8 @@ class CustomXmlRenderer(
     private data class ToolResultRenderState(
         val toolName: String,
         val isSuccess: Boolean,
+        val isTerminal: Boolean,
+        val isStatusUnknown: Boolean,
         val resultContent: String,
     )
 
@@ -953,16 +956,22 @@ class CustomXmlRenderer(
 
         val renderState =
             run {
-                val nameMatch = ChatMarkupRegex.nameAttr.find(content)
+                val openingTag = content.substringBefore('>')
+                val nameMatch = ChatMarkupRegex.nameAttr.find(openingTag)
                 val toolName = nameMatch?.groupValues?.get(1) ?: ""
-                val statusMatch = ChatMarkupRegex.statusAttr.find(content)
-                val status = statusMatch?.groupValues?.get(1) ?: "success"
+                val statusMatch = ChatMarkupRegex.statusAttr.find(openingTag)
+                val rawStatus = statusMatch?.groupValues?.get(1)?.trim()?.lowercase()
+                val isTerminal = ChatMarkupRegex.isProviderTerminalToolResult(content)
+                val isStatusUnknown = rawStatus.isNullOrEmpty()
+                val isSuccess = isTerminal && rawStatus == "success"
                 val contentMatch = ChatMarkupRegex.contentTag.find(content)
                 val resultContent = contentMatch?.groupValues?.get(1)?.trim() ?: ""
 
                 ToolResultRenderState(
                     toolName = toolName,
-                    isSuccess = status.lowercase() == "success",
+                    isSuccess = isSuccess,
+                    isTerminal = isTerminal,
+                    isStatusUnknown = isStatusUnknown,
                     resultContent = resultContent,
                 )
             }
@@ -1181,15 +1190,12 @@ class CustomXmlRenderer(
 
                 // 专用卡的失败和解析异常仍保留通用结果入口，确保完整错误可复制，
                 // 也避免 schema 回归时把原始工具结果静默吞掉。
+                // 注意：剪贴板写入已由 ToolResultDisplay 单一持有，此处不再重复写入（修复 B01）。
                 ToolResultDisplay(
                         toolName = toolName,
                         result = errorContent,
                         isSuccess = renderState.isSuccess,
-                        onCopyResult = {
-                            if (errorContent.isNotBlank()) {
-                                context.copyPlainTextToClipboard("Kiyori XML error", errorContent)
-                            }
-                        },
+                        onCopyResult = {},
                         enableDialog = enableDialogs
                 )
             }
@@ -1291,96 +1297,27 @@ class CustomXmlRenderer(
         )
     }
 
-    /** 渲染 <html> 标签内容 - 使用WebView渲染，支持完整的HTML/CSS功能 */
+    /** 渲染 <html> 标签内容 - 使用加固离线沙箱 WebView 渲染，禁止外网、弹窗与存储，不劫持竖向滚动 */
     @Composable
     private fun renderHtmlContent(content: String, modifier: Modifier, textColor: Color) {
-        // 提取html内部的HTML内容
         val htmlContent = extractContentFromXml(content, "html")
-        
-        // 提取class属性
-        val classRegex = "class=\"([^\"]+)\"".toRegex()
-        val classMatch = classRegex.find(content)
-        val className = classMatch?.groupValues?.get(1)
-        
-        // 提取color属性 - 用于自定义卡片主题色
-        val colorRegex = "color=\"([^\"]+)\"".toRegex()
-        val colorMatch = colorRegex.find(content)
-        val customColor = colorMatch?.groupValues?.get(1)
-        
-        // 如果内容不为空，则作为HTML渲染
+        val openingTag = content.substringBefore('>')
+        val className = "class=\"([^\"]+)\"".toRegex().find(openingTag)?.groupValues?.get(1)
+        val customColor = "color=\"([^\"]+)\"".toRegex().find(openingTag)?.groupValues?.get(1)
+        val titleAttr = "title=\"([^\"]+)\"".toRegex().find(openingTag)?.groupValues?.get(1).orEmpty()
+
         if (htmlContent.isNotBlank()) {
-            val context = LocalContext.current
-            val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
-            
-            // 应用内置样式
             val styledHtml = remember(htmlContent, className, customColor, textColor) {
                 applyBuiltInStyles(htmlContent, className, customColor, textColor)
             }
-            
-            // 构建完整的HTML文档
-            val fullHtml = remember(styledHtml, textColor) {
-                buildFullHtmlDocument(styledHtml, textColor)
-            }
-
-            val webView = remember(context, horizontalGestureOwner) {
-                WebView(context).apply {
-                    settings.apply {
-                        javaScriptEnabled = true
-                        javaScriptCanOpenWindowsAutomatically = true
-                        domStorageEnabled = true
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        loadWithOverviewMode = false
-                        useWideViewPort = true
-                        builtInZoomControls = false
-                        displayZoomControls = false
-                        cacheMode = WebSettings.LOAD_DEFAULT
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    }
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    setOnTouchListener { view, event ->
-                        horizontalGestureOwner.updateFromMotionEvent(event)
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN ->
-                                view.parent.requestDisallowInterceptTouchEvent(true)
-
-                            MotionEvent.ACTION_UP -> {
-                                view.parent.requestDisallowInterceptTouchEvent(false)
-                                view.performClick()
-                            }
-
-                            MotionEvent.ACTION_CANCEL ->
-                                view.parent.requestDisallowInterceptTouchEvent(false)
-                        }
-                        false
-                    }
-                }
-            }
-
-            DisposableEffect(webView) {
-                onDispose {
-                    try {
-                        webView.stopLoading()
-                        webView.loadUrl("about:blank")
-                        webView.clearHistory()
-                        webView.removeAllViews()
-                        webView.destroy()
-                    } catch (error: Throwable) {
-                        AppLogger.e("CustomXmlRenderer", "销毁内嵌 WebView 失败", error)
-                    }
-                }
-            }
-
-            // 避免在滚动/重组时反复 loadData，只有 HTML 内容真正变化时才重载 WebView。
-            LaunchedEffect(webView, fullHtml) {
-                webView.loadDataWithBaseURL(null, fullHtml, "text/html", "UTF-8", null)
-            }
-            
-            AndroidView(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                factory = { webView }
+            VisualSandboxWebViewCard(
+                htmlBody = styledHtml,
+                rawSource = htmlContent,
+                title = titleAttr,
+                textColor = textColor,
+                allowInlineScripts = false,
+                enableDialogs = enableDialogs,
+                modifier = modifier,
             )
         }
     }

@@ -2,16 +2,21 @@ package com.kiyori.feature.chat.components.style.cursor
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -24,16 +29,16 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.model.ChatMessage
-import com.kiyori.data.preferences.DisplayPreferencesManager
-import com.kiyori.data.preferences.ToolCollapseMode
-import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.ProvideChatMessageTextLayout
-import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
 import com.kiyori.design.theme.chatMessageTextStyle
-import com.kiyori.design.theme.resolveConfiguredFontFamily
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.LinkPreviewDialog
+import com.kiyori.feature.chat.components.LocalChatMessageDisplayConfig
+import com.kiyori.feature.chat.components.rememberChatMessageDisplayConfig
+import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
 import com.kiyori.feature.chat.components.part.ThinkToolsXmlNodeGrouper
 import com.kiyori.feature.chat.components.rememberRevisableTextStream
@@ -63,56 +68,17 @@ fun AiMessageComposable(
     enableDialogs: Boolean = true,  // 新增参数：是否启用弹窗功能，默认启用
 ) {
     val context = LocalContext.current
-    val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
-    val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
-    val showThinkingProcess by preferencesManager.showThinkingProcess.collectAsState(initial = true)
-    val showStatusTags by preferencesManager.showStatusTags.collectAsState(initial = true)
-    val effectiveShowThinkingProcess = if (forceShowThinkingProcess) true else showThinkingProcess
-    
-    val showModelProvider by preferencesManager.showModelProvider.collectAsState(initial = false)
-    val showModelName by preferencesManager.showModelName.collectAsState(initial = false)
-    val showRoleName by preferencesManager.showRoleName.collectAsState(initial = true)
-    val bubbleAiUseCustomFont by
-        preferencesManager.bubbleAiUseCustomFont.collectAsState(initial = false)
-    val bubbleAiFontType by
-        preferencesManager.bubbleAiFontType.collectAsState(
-            initial = UserPreferencesManager.FONT_TYPE_SYSTEM,
-        )
-    val bubbleAiSystemFontName by
-        preferencesManager.bubbleAiSystemFontName.collectAsState(
-            initial = UserPreferencesManager.SYSTEM_FONT_DEFAULT,
-        )
-    val bubbleAiCustomFontPath by
-        preferencesManager.bubbleAiCustomFontPath.collectAsState(initial = null)
-    val bubbleAiFontScale by
-        preferencesManager.bubbleAiFontScale.collectAsState(
-            initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
-        )
-    val toolCollapseMode by displayPreferencesManager.toolCollapseMode.collectAsState(initial = ToolCollapseMode.ALL)
-    val baseTypography = MaterialTheme.typography
-    val aiTypography =
-        remember(
-            context,
-            bubbleAiUseCustomFont,
-            bubbleAiFontType,
-            bubbleAiSystemFontName,
-            bubbleAiCustomFontPath,
-            bubbleAiFontScale,
-            baseTypography,
-        ) {
-            applyFontFamilyAndScaleToTypography(
-                baseTypography = baseTypography,
-                fontFamily =
-                    resolveConfiguredFontFamily(
-                        context = context,
-                        useCustomFont = bubbleAiUseCustomFont,
-                        fontType = bubbleAiFontType,
-                        systemFontName = bubbleAiSystemFontName,
-                        customFontPath = bubbleAiCustomFontPath,
-                    ),
-                fontScale = bubbleAiFontScale,
-            )
-        }
+    // 单点复用 ChatArea 顶层提供的不可变显示配置，避免每条消息挂载 12+ DataStore 收集器（修复 BUG-02）。
+    val displayConfig = LocalChatMessageDisplayConfig.current ?: rememberChatMessageDisplayConfig()
+    val effectiveShowThinkingProcess = if (forceShowThinkingProcess) true else displayConfig.showThinkingProcess
+    val showStatusTags = displayConfig.showStatusTags
+    val showModelProvider = displayConfig.showModelProvider
+    val showModelName = displayConfig.showModelName
+    val showRoleName = displayConfig.showRoleName
+    val toolCollapseMode = displayConfig.toolCollapseMode
+    val aiTypography = displayConfig.aiTypography
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val isStreamingNow = (overrideStream ?: message.contentStream) != null
 
     // 链接预览弹窗状态
     var showLinkDialog by remember { mutableStateOf(false) }
@@ -194,10 +160,25 @@ fun AiMessageComposable(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val badgePulseScale =
+                    if (isStreamingNow && !reducedMotion) {
+                        val pulseTransition = rememberInfiniteTransition(label = "aiBadgePulse")
+                        pulseTransition.animateFloat(
+                            initialValue = 0.92f,
+                            targetValue = 1.08f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 900),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "aiBadgeScale",
+                        ).value
+                    } else {
+                        1f
+                    }
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                    modifier = Modifier.size(22.dp)
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isStreamingNow) 1f else 0.85f),
+                    modifier = Modifier.size(22.dp).scale(badgePulseScale)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -239,41 +220,46 @@ fun AiMessageComposable(
         // 使用 message.timestamp 作为 key，确保在重组期间，
         // 只要是同一条消息，StreamMarkdownRenderer就不会被销毁和重建。
         // 这可以防止流被不必要地取消，保证了渲染的连续性。
-        MaterialTheme(typography = aiTypography) {
-            key(message.timestamp) {
-                val streamToRender = rememberRevisableTextStream(overrideStream ?: message.contentStream)
-                if (streamToRender != null) {
-                    // 对于正在流式传输的消息，使用流式渲染器
-                    // 将contentStream保存到本地变量以避免智能转换问题
-                    val charStream = remember(streamToRender) { streamToRender.toCharStream() }
+        val visualBlockRenderer = rememberAiChatVisualBlockRenderer(displayConfig.visualAnswersEnabled)
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalCodeBlockVisualRenderer provides visualBlockRenderer,
+        ) {
+            MaterialTheme(typography = aiTypography) {
+                key(message.timestamp) {
+                    val streamToRender = rememberRevisableTextStream(overrideStream ?: message.contentStream)
+                    if (streamToRender != null) {
+                        // 对于正在流式传输的消息，使用流式渲染器
+                        // 将contentStream保存到本地变量以避免智能转换问题
+                        val charStream = remember(streamToRender) { streamToRender.toCharStream() }
 
-                    StreamMarkdownRenderer(
-                        markdownStream = charStream,
-                        fontSize = chatMessageTextStyle().fontSize,
-                        textColor = textColor,
-                        backgroundColor = backgroundColor,
-                        onLinkClick = rememberedOnLinkClick,
-                        xmlRenderer = xmlRenderer,
-                        nodeGrouper = nodeGrouper,
-                        enableDialogs = enableDialogs,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        state = rendererState,
-                    )
-                } else {
-                    // 对于已完成的静态消息，使用新的字符串渲染器以提高性能
-                    // 共享相同的state，避免重新计算nodes等状态
-                    StreamMarkdownRenderer(
-                        content = message.content,
-                        fontSize = chatMessageTextStyle().fontSize,
-                        textColor = textColor,
-                        backgroundColor = backgroundColor,
-                        onLinkClick = rememberedOnLinkClick,
-                        xmlRenderer = xmlRenderer,
-                        nodeGrouper = nodeGrouper,
-                        enableDialogs = enableDialogs,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        state = rendererState,
-                    )
+                        StreamMarkdownRenderer(
+                            markdownStream = charStream,
+                            fontSize = chatMessageTextStyle().fontSize,
+                            textColor = textColor,
+                            backgroundColor = backgroundColor,
+                            onLinkClick = rememberedOnLinkClick,
+                            xmlRenderer = xmlRenderer,
+                            nodeGrouper = nodeGrouper,
+                            enableDialogs = enableDialogs,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            state = rendererState,
+                        )
+                    } else {
+                        // 对于已完成的静态消息，使用新的字符串渲染器以提高性能
+                        // 共享相同的state，避免重新计算nodes等状态
+                        StreamMarkdownRenderer(
+                            content = message.content,
+                            fontSize = chatMessageTextStyle().fontSize,
+                            textColor = textColor,
+                            backgroundColor = backgroundColor,
+                            onLinkClick = rememberedOnLinkClick,
+                            xmlRenderer = xmlRenderer,
+                            nodeGrouper = nodeGrouper,
+                            enableDialogs = enableDialogs,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            state = rendererState,
+                        )
+                    }
                 }
             }
         }

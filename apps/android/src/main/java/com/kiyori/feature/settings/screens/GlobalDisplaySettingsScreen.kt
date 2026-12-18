@@ -53,6 +53,8 @@ import com.kiyori.data.preferences.AndroidPermissionPreferences
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.RootCommandExecutionMode
 import com.kiyori.data.preferences.ToolCollapseMode
+import com.kiyori.data.preferences.VisualAnswerDensity
+import com.kiyori.runtime.extensions.plugins.visualanswer.NativeVisualAnswerPlugin
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.androidPermissionPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -94,6 +96,8 @@ fun GlobalDisplaySettingsScreen(
     val enableEnterToSend by displayPreferencesManager.enableEnterToSend.collectAsState(initial = false)
     val enableNavigationAnimation by displayPreferencesManager.enableNavigationAnimation.collectAsState(initial = true)
     val startWithNewChat by displayPreferencesManager.startWithNewChat.collectAsState(initial = false)
+    val enableVisualAnswers by displayPreferencesManager.enableVisualAnswers.collectAsState(initial = true)
+    val visualAnswerDensity by displayPreferencesManager.visualAnswerDensity.collectAsState(initial = VisualAnswerDensity.AUTO)
     val enableBackgroundKeepAlive by displayPreferencesManager.enableBackgroundKeepAlive.collectAsState(initial = false)
     val enableExperimentalVirtualDisplay by displayPreferencesManager.enableExperimentalVirtualDisplay.collectAsState(initial = true)
     val hideRuntimeTaskView by displayPreferencesManager.hideRuntimeTaskView.collectAsState(initial = false)
@@ -192,6 +196,31 @@ fun GlobalDisplaySettingsScreen(
                         }
                     },
                 )
+                KiyoriSettingsSectionDivider()
+                KiyoriSettingsSwitchRow(
+                    title = stringResource(R.string.visual_answers_title),
+                    description = stringResource(R.string.visual_answers_desc),
+                    checked = enableVisualAnswers,
+                    onCheckedChange = { enabled ->
+                        NativeVisualAnswerPlugin.setEnabledAsync(context, enabled)
+                    },
+                )
+                if (enableVisualAnswers) {
+                    KiyoriSettingsChoiceChipsRow(
+                        title = stringResource(R.string.visual_answers_density_title),
+                        description = stringResource(R.string.visual_answers_density_desc),
+                        options =
+                            listOf(
+                                VisualAnswerDensity.COMPACT to stringResource(R.string.visual_answers_density_compact),
+                                VisualAnswerDensity.AUTO to stringResource(R.string.visual_answers_density_auto),
+                                VisualAnswerDensity.RICH to stringResource(R.string.visual_answers_density_rich),
+                            ),
+                        selected = visualAnswerDensity,
+                        onSelect = { density ->
+                            NativeVisualAnswerPlugin.setDensityAsync(context, density)
+                        },
+                    )
+                }
                 KiyoriSettingsSectionDivider()
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                     KiyoriOutlinedTextField(

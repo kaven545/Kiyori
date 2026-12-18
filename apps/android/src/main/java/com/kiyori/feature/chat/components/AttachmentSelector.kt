@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -481,50 +482,65 @@ fun AttachmentSelectorPopupPanel(
                     onClose = dismissDrawer,
                     compact = true,
             ) {
-                panelItems.chunked(4).forEach { rowItems ->
-                    Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val columns =
+                        when {
+                            maxWidth < 260.dp || fontScale >= 1.55f -> 2
+                            maxWidth < 340.dp || fontScale >= 1.3f -> 3
+                            else -> 4
+                        }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        rowItems.forEach { item ->
-                            val iconColors = com.kiyori.ui.components.kiyoriIconColors(item.icon)
-                            Surface(
-                                    onClick = item.onClick,
-                                    shape = KiyoriUiShapes.control,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.weight(1f),
+                        panelItems.chunked(columns).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Box(
-                                            modifier = Modifier
+                                rowItems.forEach { item ->
+                                    val iconColors = com.kiyori.ui.components.kiyoriIconColors(item.icon)
+                                    Surface(
+                                        onClick = item.onClick,
+                                        shape = KiyoriUiShapes.control,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
                                                     .size(40.dp)
                                                     .clip(KiyoriUiShapes.control)
                                                     .background(iconColors.container),
-                                            contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                                imageVector = item.icon,
-                                                contentDescription = item.label,
-                                                tint = iconColors.icon,
-                                                modifier = Modifier.size(20.dp),
-                                        )
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = item.icon,
+                                                    contentDescription = item.label,
+                                                    tint = iconColors.icon,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
-                                    Text(
-                                            text = item.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                    )
+                                }
+                                repeat((columns - rowItems.size).coerceAtLeast(0)) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
-                        }
-                        repeat((4 - rowItems.size).coerceAtLeast(0)) {
-                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

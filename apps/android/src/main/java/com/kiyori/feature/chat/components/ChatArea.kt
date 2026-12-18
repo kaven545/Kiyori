@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
@@ -156,44 +158,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 清理复制文本中的内部标记，保留Markdown格式和纯文本内容
+ * 清理复制文本中的内部标记，保留围栏与行内代码中的示例文本，并将可视化声明转为可读 Markdown/纯文本。
  */
 internal fun cleanMessageContentForCopy(content: String): String {
-    return content
-        // Provider元数据必须保留在消息中供后续轮次使用，但不能暴露在复制内容中
-        .let(ChatMarkupRegex::removeGeminiThoughtSignatureMeta)
-        .let(ChatMarkupRegex::removeGeminiContentPartsMeta)
-        .let(ChatMarkupRegex::removeOpenAiResponsesReasoningMeta)
-        .let(ChatMarkupRegex::removeAnthropicContentBlocksMeta)
-        // 移除内部记忆、回复与代理发送者标签（避免用户消息复制/选文时泄露原始协议标记）
-        .replace(ChatMarkupRegex.memoryTag, "")
-        .replace(ChatMarkupRegex.replyToTag, "")
-        .replace(ChatMarkupRegex.proxySenderTag, "")
-        // 移除状态标签
-        .replace(ChatMarkupRegex.statusTag, "")
-        .replace(ChatMarkupRegex.statusSelfClosingTag, "")
-        // 移除思考标签（包括 <think> 和 <thinking>）
-        .replace(ChatMarkupRegex.thinkTag, "")
-        .replace(ChatMarkupRegex.thinkSelfClosingTag, "")
-        // 移除搜索来源标签
-        .replace(ChatMarkupRegex.searchTag, "")
-        .replace(ChatMarkupRegex.searchSelfClosingTag, "")
-        // 移除工具标签
-        .replace(ChatMarkupRegex.toolTag, "")
-        .replace(ChatMarkupRegex.toolSelfClosingTag, "")
-        // 移除工具结果标签
-        .replace(ChatMarkupRegex.toolResultTag, "")
-        .replace(ChatMarkupRegex.toolResultSelfClosingTag, "")
-        // 移除emotion标签
-        .replace(ChatMarkupRegex.emotionTag, "")
-        // 移除附件与工作区上下文
-        .replace(ChatMarkupRegex.workspaceAttachmentTag, "")
-        .replace(ChatMarkupRegex.attachmentTag, "")
-        .replace(ChatMarkupRegex.attachmentSelfClosingTag, "")
-        // 移除多媒体链接标签
-        .let(MediaLinkParser::removeImageLinks)
-        .let(MediaLinkParser::removeMediaLinks)
-        .trim()
+    return com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+        .cleanMessageForCopy(content, includeVisualMarkdownTables = true)
 }
 
 /**
@@ -316,6 +285,7 @@ fun ChatArea(
     val failureHeight = with(density) { failureHeightPx.toDp() }
     val coroutineScope = rememberCoroutineScope()
     val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
+    val messageDisplayConfig = rememberChatMessageDisplayConfig()
     val showMessageTokenStats by
         preferencesManager.showMessageTokenStats.collectAsState(initial = false)
     val showMessageTimingStats by
@@ -324,29 +294,32 @@ fun ChatArea(
         preferencesManager.showMessageTimestamp.collectAsState(initial = false)
     var viewportHeightPx by remember { mutableIntStateOf(0) }
     var chatAreaRootOffset by remember { mutableStateOf(Offset.Zero) }
-    var activeTextSelectionTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
+    var activeTextSelectionKey by remember(currentChatId) { mutableStateOf<MessageRenderKey?>(null) }
     var activeTextSelectionSnapshot by remember(currentChatId) { mutableStateOf<ChatInlineTextSelectionSnapshot?>(null) }
     var selectAllTrigger by remember(currentChatId) { mutableIntStateOf(0) }
     var translateSelectedText by remember(currentChatId) { mutableStateOf<String?>(null) }
     val exitTextSelection = {
-        activeTextSelectionTimestamp = null
+        activeTextSelectionKey = null
         activeTextSelectionSnapshot = null
     }
     LaunchedEffect(isMultiSelectMode) {
-        if (isMultiSelectMode && activeTextSelectionTimestamp != null) {
+        if (isMultiSelectMode && activeTextSelectionKey != null) {
             exitTextSelection()
         }
     }
-    LaunchedEffect(chatHistory, activeTextSelectionTimestamp) {
-        val activeTs = activeTextSelectionTimestamp ?: return@LaunchedEffect
-        if (chatHistory.none { it.timestamp == activeTs }) {
+    LaunchedEffect(chatHistory, activeTextSelectionKey) {
+        val activeKey = activeTextSelectionKey ?: return@LaunchedEffect
+        if (chatHistory.none { it.timestamp == activeKey.timestamp }) {
             exitTextSelection()
         }
     }
-    BackHandler(enabled = aiHostSystemBackEnabled && activeTextSelectionTimestamp != null) {
+    BackHandler(enabled = aiHostSystemBackEnabled && activeTextSelectionKey != null) {
         exitTextSelection()
     }
-    val messageAnchors = remember(currentChatId) { mutableStateMapOf<Long, ChatScrollMessageAnchor>() }
+    // 使用普通 HashMap 承载高频 onGloballyPositioned 写入，避免每帧触发 SnapshotStateMap 重组（修复 BUG-01）。
+    val messageAnchors = remember(currentChatId) { HashMap<Long, ChatScrollMessageAnchor>() }
+    val messageRenderKeyAnchors = remember(currentChatId) { HashMap<MessageRenderKey, ChatScrollMessageAnchor>() }
+    var pendingAnchorReadyVersion by remember(currentChatId) { mutableIntStateOf(0) }
     var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
     // true = pending jump was scheduled by streaming auto-follow (not by an explicit user jump)
     var pendingJumpIsAutoFollow by remember(currentChatId) { mutableStateOf(false) }
@@ -361,10 +334,13 @@ fun ChatArea(
         }
     }
     val lastMessage = chatHistory.lastOrNull()
-    val pendingTargetAnchor =
-        pendingJumpToMessageTimestamp?.let { targetTimestamp -> messageAnchors[targetTimestamp] }
     var hasLastAiMessageStartedStreaming by remember(lastMessage?.timestamp) {
-        mutableStateOf(lastMessage?.run { sender == "ai" && content.isNotBlank() } == true)
+        mutableStateOf(
+            lastMessage?.let {
+                it.sender == "ai" &&
+                    hasVisibleStreamingContent(it.content, messageDisplayConfig.showThinkingProcess)
+            } == true
+        )
     }
 
     val messagesCount = chatHistory.size
@@ -399,10 +375,10 @@ fun ChatArea(
 
     LaunchedEffect(
         pendingJumpToMessageTimestamp,
+        pendingAnchorReadyVersion,
         messagesCount,
         chatHistory.firstOrNull()?.timestamp,
         chatHistory.lastOrNull()?.timestamp,
-        pendingTargetAnchor,
         scrollState.maxValue,
     ) {
         val targetTimestamp = pendingJumpToMessageTimestamp ?: return@LaunchedEffect
@@ -411,7 +387,7 @@ fun ChatArea(
             return@LaunchedEffect
         }
 
-        val targetAnchor = pendingTargetAnchor ?: return@LaunchedEffect
+        val targetAnchor = messageAnchors[targetTimestamp] ?: return@LaunchedEffect
         if (pendingJumpIsAutoFollow) {
             if (!latestAutoScrollToBottom || isUserDragging) {
                 // User scrolled away (or is holding the list): drop the stale follow jump
@@ -436,20 +412,28 @@ fun ChatArea(
         pendingJumpIsAutoFollow = false
     }
 
-    LaunchedEffect(lastMessage?.timestamp, lastMessage?.contentStream) {
+    LaunchedEffect(
+        lastMessage?.timestamp,
+        lastMessage?.contentStream,
+        messageDisplayConfig.showThinkingProcess,
+    ) {
+        val showThinking = messageDisplayConfig.showThinkingProcess
         val lastAiMessageHasStaticContent =
-            lastMessage?.let { it.sender == "ai" && it.content.isNotBlank() } == true
+            lastMessage?.let {
+                it.sender == "ai" && hasVisibleStreamingContent(it.content, showThinking)
+            } == true
         hasLastAiMessageStartedStreaming = lastAiMessageHasStaticContent
 
         val shouldAwaitFirstChunk =
             lastMessage?.let {
-                it.sender == "ai" && it.content.isBlank() && it.contentStream != null
+                it.sender == "ai" && !hasVisibleStreamingContent(it.content, showThinking) && it.contentStream != null
             } == true
         val stream = lastMessage?.contentStream
 
         if (!lastAiMessageHasStaticContent && shouldAwaitFirstChunk && stream != null) {
             var observedChunks = 0
             var observedVisibleChars = 0
+            val accumulated = StringBuilder()
             observeSecondaryStream(
                 observation = {
                     SecondaryStreamObservation(
@@ -470,8 +454,12 @@ fun ChatArea(
                 stream.collect { chunk ->
                     observedChunks += 1
                     observedVisibleChars += chunk.length
-                    if (!hasLastAiMessageStartedStreaming && chunk.isNotEmpty()) {
-                        hasLastAiMessageStartedStreaming = true
+                    if (!hasLastAiMessageStartedStreaming) {
+                        accumulated.append(chunk)
+                        // 仅在真正出现用户可见正文/可见思考/工具标签时才撤下加载占位，防止空白/隐藏 meta 提前露空行（修复 B12）。
+                        if (hasVisibleStreamingContent(accumulated.toString(), showThinking)) {
+                            hasLastAiMessageStartedStreaming = true
+                        }
                     }
                 }
             }
@@ -488,6 +476,10 @@ fun ChatArea(
             .toList()
             .filterNot { it in visibleTimestamps }
             .forEach(messageAnchors::remove)
+        messageRenderKeyAnchors.keys
+            .toList()
+            .filterNot { it.timestamp in visibleTimestamps }
+            .forEach(messageRenderKeyAnchors::remove)
     }
 
     val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
@@ -507,6 +499,7 @@ fun ChatArea(
             showLoadingIndicator &&
             chatStyle == ChatStyle.BUBBLE &&
             lastMessage.sender == "ai"
+    CompositionLocalProvider(LocalChatMessageDisplayConfig provides messageDisplayConfig) {
     Box(
         modifier =
             modifier
@@ -561,16 +554,25 @@ fun ChatArea(
                 val shouldHide = shouldHideLastAiMessage && isLastAiMessage
                 val timestampKeyOccurrence = timestampKeyOccurrences[message.timestamp] ?: 0
                 timestampKeyOccurrences[message.timestamp] = timestampKeyOccurrence + 1
+                val renderKey = MessageRenderKey(message.timestamp, timestampKeyOccurrence)
 
-                key(message.timestamp, timestampKeyOccurrence) {
+                key(renderKey) {
                     Box(
                         modifier =
                             Modifier.onGloballyPositioned { coordinates ->
-                                messageAnchors[message.timestamp] =
+                                val anchor =
                                     ChatScrollMessageAnchor(
                                         absoluteTopPx = coordinates.positionInParent().y,
                                         heightPx = coordinates.size.height,
                                     )
+                                val hadPrimaryAnchor = messageAnchors.containsKey(message.timestamp)
+                                messageRenderKeyAnchors[renderKey] = anchor
+                                if (timestampKeyOccurrence == 0 || !hadPrimaryAnchor) {
+                                    messageAnchors[message.timestamp] = anchor
+                                }
+                                if (!hadPrimaryAnchor && pendingJumpToMessageTimestamp == message.timestamp) {
+                                    pendingAnchorReadyVersion += 1
+                                }
                             },
                     ) {
                         MessageItem(
@@ -616,18 +618,18 @@ fun ChatArea(
                             isSelected = selectedMessageIndices.contains(actualIndex),
                             onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
                             onToggleMultiSelectMode = onToggleMultiSelectMode,
-                            isTextSelecting = activeTextSelectionTimestamp == message.timestamp,
-                            hasAnyTextSelectionActive = activeTextSelectionTimestamp != null,
+                            isTextSelecting = activeTextSelectionKey == renderKey,
+                            hasAnyTextSelectionActive = activeTextSelectionKey != null,
                             selectAllTrigger = selectAllTrigger,
-                            scrollValue = scrollState.value,
+                            scrollValueProvider = { scrollState.value },
                             onEnterTextSelection = {
                                 selectAllTrigger = 0
                                 activeTextSelectionSnapshot = null
-                                activeTextSelectionTimestamp = message.timestamp
+                                activeTextSelectionKey = renderKey
                             },
                             onExitTextSelection = exitTextSelection,
                             onTextSelectionSnapshotChange = { snapshot ->
-                                if (activeTextSelectionTimestamp == snapshot.messageTimestamp) {
+                                if (activeTextSelectionKey == renderKey) {
                                     activeTextSelectionSnapshot = snapshot
                                 }
                             },
@@ -645,7 +647,7 @@ fun ChatArea(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             if (hasNewerDisplayHistory) {
@@ -800,7 +802,7 @@ fun ChatArea(
         )
 
         val currentSelectionSnapshot = activeTextSelectionSnapshot
-        if (activeTextSelectionTimestamp != null && currentSelectionSnapshot != null) {
+        if (activeTextSelectionKey != null && currentSelectionSnapshot != null) {
             val topInsetPx = with(density) { (topPadding + failureHeight).roundToPx() }
             val bottomInsetPx = with(density) { bottomPadding.roundToPx() }
             ChatTextSelectionToolbar(
@@ -894,6 +896,7 @@ fun ChatArea(
             )
         }
     }
+    }
 }
 
 /** 单个消息项组件 将消息渲染逻辑提取到单独的组件，减少重组范围 */
@@ -945,7 +948,7 @@ private fun MessageItem(
     isTextSelecting: Boolean = false,
     hasAnyTextSelectionActive: Boolean = false,
     selectAllTrigger: Int = 0,
-    scrollValue: Int = 0,
+    scrollValueProvider: () -> Int = { 0 },
     onEnterTextSelection: (() -> Unit)? = null,
     onExitTextSelection: (() -> Unit)? = null,
     onTextSelectionSnapshotChange: ((ChatInlineTextSelectionSnapshot) -> Unit)? = null,
@@ -978,7 +981,21 @@ private fun MessageItem(
     val isActionable = message.sender == "user" || message.sender == "ai"
     val isHiddenUserMessage = isHiddenUserPlaceholder(message)
     val isStreamingMessage = message.contentStream != null
-    val cleanTextForActions = remember(message.content) { cleanMessageContentForCopy(message.content) }
+    // 仅在已完成消息或实际打开菜单时清理正文，避免流式每个 token 重复跑正则（修复 B13）。
+    val cleanTextForActions =
+        remember(message.content, isStreamingMessage, showContextMenu) {
+            if (isStreamingMessage && !showContextMenu) {
+                ""
+            } else {
+                cleanMessageContentForCopy(message.content)
+            }
+        }
+    val hasReadableText =
+        if (isStreamingMessage && !showContextMenu) {
+            message.content.isNotBlank()
+        } else {
+            cleanTextForActions.isNotBlank()
+        }
     var pluginMenuItems by remember(currentChatId, message.timestamp) {
         mutableStateOf<List<ChatMessageMenuItemDefinition>>(emptyList())
     }
@@ -990,6 +1007,16 @@ private fun MessageItem(
             messageIndex = messageIndex,
             message = message
         )
+
+    val openMessageActionDrawer = {
+        pluginMenuItems =
+            if (!isHiddenUserMessage && enableDialogs) {
+                ChatMessageMenuItemRegistry.createMenuItems(buildPluginMenuItemParams())
+            } else {
+                emptyList()
+            }
+        showContextMenu = true
+    }
 
     val boxInteractionModifier =
         if (isTextSelecting) {
@@ -1011,15 +1038,7 @@ private fun MessageItem(
                     if (hasAnyTextSelectionActive) {
                         onExitTextSelection?.invoke()
                     } else if (!isMultiSelectMode && isActionable) {
-                        pluginMenuItems =
-                            if (!isHiddenUserMessage) {
-                                ChatMessageMenuItemRegistry.createMenuItems(
-                                    buildPluginMenuItemParams()
-                                )
-                            } else {
-                                emptyList()
-                            }
-                        showContextMenu = true
+                        openMessageActionDrawer()
                     }
                 },
             )
@@ -1043,12 +1062,13 @@ private fun MessageItem(
     ) {
         Column {
             if (isTextSelecting) {
+                // 仅在原地文本选择激活时延迟读取 scrollState.value，彻底消除滚动时全列表逐像素重组（修复 BUG-01）。
                 ChatInlineSelectableMessageContent(
                     message = message,
                     textColor = if (message.sender == "user") userTextColor else aiTextColor,
                     containerColor = if (message.sender == "user") userMessageColor else aiMessageColor,
                     selectAllTrigger = selectAllTrigger,
-                    scrollValue = scrollValue,
+                    scrollValue = scrollValueProvider(),
                     onSnapshotChange = { snapshot -> onTextSelectionSnapshotChange?.invoke(snapshot) },
                     onExitSelection = { onExitTextSelection?.invoke() },
                 )
@@ -1123,7 +1143,55 @@ private fun MessageItem(
                 }
             }
 
-            if (message.sender == "ai" &&
+            if (message.sender == "ai" && !isStreamingMessage && !isHidden && !isMultiSelectMode && !isTextSelecting) {
+                AiMessageActionBar(
+                    message = message,
+                    isLoading = isLoading,
+                    hasReadableText = hasReadableText,
+                    showMessageTokenStats = showMessageTokenStats,
+                    showMessageTimingStats = showMessageTimingStats,
+                    showMessageTimestamp = showMessageTimestamp,
+                    onQuickCopy = {
+                        val copyText = cleanTextForActions.ifBlank { cleanMessageContentForCopy(message.content) }
+                        if (copyText.isNotBlank()) {
+                            context.copyPlainTextToClipboard("Kiyori message", copyText)
+                            onCopyMessage?.invoke(message)
+                            onShowMessage(localizedResources.getString(R.string.message_copied_to_clipboard))
+                        }
+                    },
+                    onOpenCopyPreview = {
+                        if (enableDialogs) {
+                            copyPreviewText = cleanTextForActions.ifBlank { cleanMessageContentForCopy(message.content) }
+                        }
+                    },
+                    onRegenerate = onRegenerateMessage?.let { cb -> { cb(index) } },
+                    onReadAloud = onSpeakMessage?.let { cb -> { cb(message.content) } },
+                    onToggleFavorite = onToggleFavoriteMessage?.let { cb ->
+                        {
+                            val nextFav = !message.isFavorite
+                            cb(message.timestamp, nextFav)
+                            onShowMessage(
+                                localizedResources.getString(
+                                    if (nextFav) R.string.chat_favorite_added else R.string.chat_favorite_removed,
+                                )
+                            )
+                        }
+                    },
+                    onOpenMoreActions = {
+                        if (enableDialogs) {
+                            openMessageActionDrawer()
+                        }
+                    },
+                    onOpenMessageInfo = {
+                        if (enableDialogs) {
+                            showMessageInfoDialog = true
+                        }
+                    },
+                    onSelectVariant = onSwitchMessageVariant?.let { cb ->
+                        { targetVariantIndex -> cb(index, targetVariantIndex) }
+                    },
+                )
+            } else if (message.sender == "ai" &&
                 (
                     message.variantCount > 1 ||
                         (showMessageTokenStats && hasDisplayableTokenStats(message)) ||
@@ -1143,162 +1211,125 @@ private fun MessageItem(
             }
         }
 
-        val menuActions =
-            remember(
-                message.sender,
-                isHiddenUserMessage,
-                isLoading,
-                isStreamingMessage,
-                cleanTextForActions.isNotBlank(),
-                onSelectMessageToEdit != null,
-                onDeleteMessage != null,
-                onRegenerateMessage != null,
-                onRollbackToMessage != null,
-                onSpeakMessage != null,
-                onReplyToMessage != null,
-                onInsertSummary != null,
-                onCreateBranch != null,
-                onToggleMultiSelectMode != null,
-            ) {
-                resolveChatMessageMenuActions(
-                    sender = message.sender,
-                    isHiddenUserMessage = isHiddenUserMessage,
-                    isLoading = isLoading,
-                    isStreamingMessage = isStreamingMessage,
-                    hasReadableText = cleanTextForActions.isNotBlank(),
-                    canEdit = onSelectMessageToEdit != null,
-                    canDelete = onDeleteMessage != null,
-                    canRegenerate = onRegenerateMessage != null,
-                    canRollback = onRollbackToMessage != null,
-                    canSpeak = onSpeakMessage != null,
-                    canReply = onReplyToMessage != null,
-                    canInsertSummary = onInsertSummary != null,
-                    canCreateBranch = onCreateBranch != null,
-                    canMultiSelect = onToggleMultiSelectMode != null,
-                )
-            }
-
-        DropdownMenu(
-            expanded = showContextMenu,
-            onDismissRequest = { showContextMenu = false },
-            modifier = Modifier.widthIn(min = 148.dp, max = 200.dp),
-            shape = KiyoriUiShapes.control,
-            containerColor = kiyoriSurfaceColors().popup,
-            tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
-            properties = PopupProperties(
-                focusable = true,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true
-            )
-        ) {
-            menuActions.forEachIndexed { actionIndex, actionSpec ->
-                if (actionIndex > 0) MessageActionMenuDivider()
-                val (labelRes, icon) =
-                    when (actionSpec.id) {
-                        ChatMessageActionId.COPY -> R.string.chat_menu_copy to Icons.Outlined.ContentCopy
-                        ChatMessageActionId.SELECT_TEXT -> R.string.chat_menu_select_text to Icons.Outlined.TextFields
-                        ChatMessageActionId.REGENERATE -> R.string.chat_menu_regenerate to Icons.Outlined.Refresh
-                        ChatMessageActionId.ROLLBACK -> R.string.chat_menu_rollback to Icons.AutoMirrored.Outlined.Undo
-                        ChatMessageActionId.READ_ALOUD -> R.string.chat_menu_read_aloud to Icons.AutoMirrored.Rounded.VolumeUp
-                        ChatMessageActionId.EDIT -> R.string.chat_menu_edit to Icons.Outlined.Edit
-                        ChatMessageActionId.DELETE -> R.string.chat_menu_delete to Icons.Outlined.Delete
-                        ChatMessageActionId.REPLY -> R.string.chat_menu_reply to Icons.AutoMirrored.Filled.Reply
-                        ChatMessageActionId.INSERT_SUMMARY -> R.string.chat_menu_insert_summary to Icons.Outlined.Summarize
-                        ChatMessageActionId.CREATE_BRANCH -> R.string.chat_menu_create_branch to Icons.Default.AccountTree
-                        ChatMessageActionId.INFO -> R.string.chat_menu_info to Icons.Outlined.Info
-                        ChatMessageActionId.MULTI_SELECT -> R.string.chat_menu_multi_select to Icons.Outlined.CheckCircle
-                    }
-                CompactMessageActionMenuItem(
-                    label = stringResource(id = labelRes),
-                    icon = icon,
-                    enabled = actionSpec.enabled,
-                    isDestructive = actionSpec.isDestructive,
-                    onClick = {
-                        showContextMenu = false
-                        when (actionSpec.id) {
-                            ChatMessageActionId.COPY -> {
-                                copyPreviewText = cleanTextForActions
-                                onCopyMessage?.invoke(message)
-                            }
-                            ChatMessageActionId.SELECT_TEXT -> {
-                                onEnterTextSelection?.invoke()
-                            }
-                            ChatMessageActionId.REGENERATE -> {
-                                onRegenerateMessage?.invoke(index)
-                            }
-                            ChatMessageActionId.ROLLBACK -> {
-                                onRollbackToMessage?.invoke(index)
-                            }
-                            ChatMessageActionId.READ_ALOUD -> {
-                                onSpeakMessage?.invoke(message.content)
-                            }
-                            ChatMessageActionId.EDIT -> {
-                                onSelectMessageToEdit?.invoke(index, message, message.sender)
-                            }
-                            ChatMessageActionId.DELETE -> {
-                                showDeleteMessageConfirmDialog = true
-                            }
-                            ChatMessageActionId.REPLY -> {
-                                onReplyToMessage?.invoke(message)
-                            }
-                            ChatMessageActionId.INSERT_SUMMARY -> {
-                                onInsertSummary?.invoke(message)
-                            }
-                            ChatMessageActionId.CREATE_BRANCH -> {
-                                onCreateBranch?.invoke(message.timestamp)
-                            }
-                            ChatMessageActionId.INFO -> {
-                                showMessageInfoDialog = true
-                            }
-                            ChatMessageActionId.MULTI_SELECT -> {
-                                onToggleMultiSelectMode?.invoke(messageIndex)
-                            }
-                        }
-                    },
-                )
-            }
-
-            if (isActionable && !isHiddenUserMessage && pluginMenuItems.isNotEmpty()) {
-                pluginMenuItems.forEach { pluginMenuItem ->
-                    MessageActionMenuDivider()
-                    CompactMessageActionMenuItem(
-                        label = pluginMenuItem.title,
-                        icon =
-                            MaterialIconNameResolver.resolveOrDefault(
-                                pluginMenuItem.icon,
-                                Icons.Outlined.Extension
-                            ),
-                        enabled = !pluginMenuBusy,
-                        onClick = {
-                            if (pluginMenuBusy) return@CompactMessageActionMenuItem
-                            pluginMenuBusy = true
-                            val clickParams = buildPluginMenuItemParams()
-                            showContextMenu = false
-                            coroutineScope.launch {
-                                try {
-                                    val result = pluginMenuItem.onClick(clickParams)
-                                    val dialogRequest = result?.dialog
-                                    if (dialogRequest != null && enableDialogs) {
-                                        toolPkgDialogRequest = dialogRequest
-                                    }
-                                } catch (error: kotlinx.coroutines.CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    AppLogger.e(
-                                        "ChatArea",
-                                        "chat message menu item failed: ${pluginMenuItem.id}",
-                                        error
-                                    )
-                                    onShowMessage(localizedResources.getString(R.string.operation_failed))
-                                } finally {
-                                    pluginMenuBusy = false
-                                }
-                            }
-                        },
+        if (showContextMenu && enableDialogs) {
+            val drawerLayout =
+                remember(
+                    message.sender,
+                    isHiddenUserMessage,
+                    isLoading,
+                    isStreamingMessage,
+                    hasReadableText,
+                    onSelectMessageToEdit != null,
+                    onDeleteMessage != null,
+                    onRegenerateMessage != null,
+                    onRollbackToMessage != null,
+                    onSpeakMessage != null,
+                    onReplyToMessage != null,
+                    onToggleFavoriteMessage != null,
+                    onInsertSummary != null,
+                    onCreateBranch != null,
+                    onToggleMultiSelectMode != null,
+                    enableDialogs,
+                ) {
+                    resolveMessageActionDrawerLayout(
+                        sender = message.sender,
+                        isHiddenUserMessage = isHiddenUserMessage,
+                        isLoading = isLoading,
+                        isStreamingMessage = isStreamingMessage,
+                        hasReadableText = hasReadableText,
+                        canEdit = onSelectMessageToEdit != null,
+                        canDelete = onDeleteMessage != null,
+                        canRegenerate = onRegenerateMessage != null,
+                        canRollback = onRollbackToMessage != null,
+                        canSpeak = onSpeakMessage != null,
+                        canReply = onReplyToMessage != null,
+                        canFavorite = onToggleFavoriteMessage != null,
+                        canInsertSummary = onInsertSummary != null,
+                        canCreateBranch = onCreateBranch != null,
+                        canMultiSelect = onToggleMultiSelectMode != null,
+                        enableDialogs = enableDialogs,
                     )
                 }
-            }
+            val snippetPreview =
+                remember(cleanTextForActions) {
+                    cleanTextForActions
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                        .take(140)
+                }
+            MessageActionBottomDrawer(
+                message = message,
+                isHiddenUserMessage = isHiddenUserMessage,
+                previewSnippet = snippetPreview,
+                cleanCharCount = cleanTextForActions.length,
+                layout = drawerLayout,
+                pluginMenuItems = if (isActionable && !isHiddenUserMessage) pluginMenuItems else emptyList(),
+                pluginMenuBusy = pluginMenuBusy,
+                onDismiss = { showContextMenu = false },
+                onAction = { actionId ->
+                    showContextMenu = false
+                    when (actionId) {
+                        MessageDrawerActionId.QUICK_COPY -> {
+                            val copyText = cleanTextForActions.ifBlank { cleanMessageContentForCopy(message.content) }
+                            if (copyText.isNotBlank()) {
+                                context.copyPlainTextToClipboard("Kiyori message", copyText)
+                                onCopyMessage?.invoke(message)
+                                onShowMessage(localizedResources.getString(R.string.message_copied_to_clipboard))
+                            }
+                        }
+                        MessageDrawerActionId.COPY_PREVIEW -> {
+                            copyPreviewText = cleanTextForActions.ifBlank { cleanMessageContentForCopy(message.content) }
+                        }
+                        MessageDrawerActionId.SELECT_TEXT -> onEnterTextSelection?.invoke()
+                        MessageDrawerActionId.REGENERATE -> onRegenerateMessage?.invoke(index)
+                        MessageDrawerActionId.ROLLBACK -> onRollbackToMessage?.invoke(index)
+                        MessageDrawerActionId.READ_ALOUD -> onSpeakMessage?.invoke(message.content)
+                        MessageDrawerActionId.FAVORITE -> {
+                            val nextFav = !message.isFavorite
+                            onToggleFavoriteMessage?.invoke(message.timestamp, nextFav)
+                            onShowMessage(
+                                localizedResources.getString(
+                                    if (nextFav) R.string.chat_favorite_added else R.string.chat_favorite_removed,
+                                )
+                            )
+                        }
+                        MessageDrawerActionId.EDIT -> onSelectMessageToEdit?.invoke(index, message, message.sender)
+                        MessageDrawerActionId.DELETE -> showDeleteMessageConfirmDialog = true
+                        MessageDrawerActionId.REPLY -> onReplyToMessage?.invoke(message)
+                        MessageDrawerActionId.INSERT_SUMMARY -> onInsertSummary?.invoke(message)
+                        MessageDrawerActionId.CREATE_BRANCH -> onCreateBranch?.invoke(message.timestamp)
+                        MessageDrawerActionId.INFO -> showMessageInfoDialog = true
+                        MessageDrawerActionId.MULTI_SELECT -> onToggleMultiSelectMode?.invoke(messageIndex)
+                        MessageDrawerActionId.VIEW_HIDDEN_ORIGINAL -> showHiddenUserMessageDialog = true
+                    }
+                },
+                onPluginClick = { pluginMenuItem ->
+                    if (pluginMenuBusy) return@MessageActionBottomDrawer
+                    pluginMenuBusy = true
+                    val clickParams = buildPluginMenuItemParams()
+                    showContextMenu = false
+                    coroutineScope.launch {
+                        try {
+                            val result = pluginMenuItem.onClick(clickParams)
+                            val dialogRequest = result?.dialog
+                            if (dialogRequest != null && enableDialogs) {
+                                toolPkgDialogRequest = dialogRequest
+                            }
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            AppLogger.e(
+                                "ChatArea",
+                                "chat message menu item failed: ${pluginMenuItem.id}",
+                                error
+                            )
+                            onShowMessage(localizedResources.getString(R.string.operation_failed))
+                        } finally {
+                            pluginMenuBusy = false
+                        }
+                    }
+                },
+            )
         }
 
         if (enableDialogs && isHiddenUserMessage && showHiddenUserMessageDialog) {
@@ -1819,65 +1850,57 @@ private fun MessageFooterBar(
 @Composable
 private fun LoadingDotsIndicator(textColor: Color) {
     val reducedMotion = rememberKiyoriReducedMotion()
-
-    Row(
-        modifier = Modifier.padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val pulseAlpha =
         if (reducedMotion) {
-            (0..2).forEach { index ->
-                val dotAlpha = 0.4f + index * 0.2f
-                Box(
-                    modifier =
-                        Modifier
-                            .size(6.dp)
-                            .background(
-                                color = textColor.copy(alpha = dotAlpha),
-                                shape = CircleShape,
-                            ),
-                )
-            }
+            0.85f
         } else {
-            val infiniteTransition = rememberInfiniteTransition(label = "loading_dots")
-            val jumpHeight = -5f
-            val animationDelay = 160
-
-            (0..2).forEach { index ->
-                val offsetY by
-                infiniteTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = jumpHeight,
-                    animationSpec =
+            val infiniteTransition = rememberInfiniteTransition(label = "kiyori_thinking_pulse")
+            infiniteTransition.animateFloat(
+                initialValue = 0.42f,
+                targetValue = 1f,
+                animationSpec =
                     infiniteRepeatable(
-                        animation =
-                        keyframes {
-                            durationMillis = 600
-                            0f at 0
-                            jumpHeight * 0.4f at 100
-                            jumpHeight * 0.8f at 200
-                            jumpHeight at 300
-                            jumpHeight * 0.8f at 400
-                            jumpHeight * 0.4f at 500
-                            0f at 600
-                        },
-                        repeatMode = RepeatMode.Restart,
-                        initialStartOffset = StartOffset(index * animationDelay),
+                        animation = tween(durationMillis = 850),
+                        repeatMode = RepeatMode.Reverse,
                     ),
-                    label = "loading_dot_$index",
-                )
+                label = "kiyori_thinking_alpha",
+            ).value
+        }
 
-                Box(
-                    modifier =
+    Surface(
+        shape = KiyoriUiShapes.pill,
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.padding(vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
                     Modifier
-                        .size(6.dp)
-                        .offset { IntOffset(0, offsetY.dp.roundToPx()) }
+                        .size(20.dp)
                         .background(
-                            color = textColor.copy(alpha = 0.6f),
+                            color = primary.copy(alpha = 0.14f * pulseAlpha + 0.06f),
                             shape = CircleShape,
                         ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = primary.copy(alpha = pulseAlpha),
+                    modifier = Modifier.size(13.dp),
                 )
             }
+            Text(
+                text = stringResource(R.string.chat_ai_preparing_reply),
+                style = MaterialTheme.typography.labelMedium,
+                color = textColor.copy(alpha = 0.78f),
+            )
         }
     }
 }

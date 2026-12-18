@@ -6,7 +6,9 @@ import android.text.Spanned
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.TextView
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,18 +20,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -37,11 +48,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.displays.LatexCache
 import com.kiyori.ui.common.displays.logLatexRenderFailure
 import com.kiyori.ui.common.displays.prepareLatexForJLatexMath
 import com.kiyori.ui.common.gestures.ownAiContentHorizontalGestureOnTouch
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
+import com.kiyori.ui.components.KiyoriAlertDialog
+import kotlinx.coroutines.delay
 import ru.noties.jlatexmath.JLatexMathDrawable
 
 @Composable
@@ -51,9 +66,18 @@ internal fun DisplayMathBlock(
     textColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
+    var showFormulaInspector by remember(latexContent) { mutableStateOf(false) }
+    var copiedLatex by remember(latexContent) { mutableStateOf(false) }
+    LaunchedEffect(copiedLatex) {
+        if (copiedLatex) {
+            delay(1500)
+            copiedLatex = false
+        }
+    }
     val expressionResult =
         remember(latexContent) {
             captureLatexException { parseDisplayMathExpression(latexContent) }
@@ -82,6 +106,7 @@ internal fun DisplayMathBlock(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .clickable { showFormulaInspector = true }
                     .ownAiContentHorizontalGestureOnTouch(
                         owner = horizontalGestureOwner,
                         enabled = scrollState.maxValue > 0,
@@ -135,6 +160,66 @@ internal fun DisplayMathBlock(
                 }
             }
         }
+    }
+
+    if (showFormulaInspector) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showFormulaInspector = false },
+            title = { Text(text = stringResource(R.string.math_formula_preview_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LatexFormulaTextView(
+                            formula = expression.body,
+                            sourceText = expression.body,
+                            maxWidthPx = with(density) { 640.dp.roundToPx() },
+                            textSizePx = textSizePx * 1.3f,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = latexContent.trim(),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        context.copyPlainTextToClipboard("Kiyori LaTeX", latexContent.trim())
+                        copiedLatex = true
+                    },
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                if (copiedLatex) R.string.common_copied else R.string.math_formula_copy_latex,
+                            ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFormulaInspector = false }) {
+                    Text(text = stringResource(R.string.close))
+                }
+            },
+        )
     }
 }
 

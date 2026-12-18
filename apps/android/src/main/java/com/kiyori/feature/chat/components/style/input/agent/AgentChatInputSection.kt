@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,7 +24,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Add
@@ -1181,6 +1184,30 @@ fun AgentChatInputSection(
                                 label = "agentActionTint",
                             )
 
+                            // B10：生成期间即使有草稿，也在排队按钮旁常驻独立停止按钮，无需清空草稿即可随时中断生成。
+                            if (showQueueAction) {
+                                IconButton(
+                                    onClick = onCancelMessage,
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.errorContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Stop,
+                                            contentDescription = localizedResources.getString(R.string.cancel),
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+
                             IconButton(
                                 onClick = {
                                     when {
@@ -1250,8 +1277,8 @@ fun AgentChatInputSection(
                                         Icon(
                                             imageVector =
                                                 when (key) {
-                                                    0 -> Icons.Outlined.Close
-                                                    1 -> Icons.Outlined.Add
+                                                    0 -> Icons.Rounded.Stop
+                                                    1 -> Icons.AutoMirrored.Outlined.PlaylistAdd
                                                     2 -> Icons.AutoMirrored.Outlined.Send
                                                     else -> Icons.Outlined.Mic
                                                 },
@@ -2372,9 +2399,14 @@ private fun DrawerSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
+            .heightIn(min = 48.dp)
             .clip(KiyoriUiShapes.small)
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2426,7 +2458,7 @@ private fun DrawerSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             enabled = enabled,
             modifier = Modifier.scale(0.86f),
         )

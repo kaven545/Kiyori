@@ -53,6 +53,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.platform.util.stream.Stream
@@ -579,20 +581,35 @@ private fun renderNodeContent(
             )
         }
         
-        // ========== 代码块：保留原组件 ==========
+        // ========== 代码块：保留原组件，AI 正文顶层 kiyori-viz 走纯原生可视化引擎 ==========
         MarkdownProcessorType.CODE_BLOCK -> {
             val payload = remember(nodeKey, content) {
                 extractFencedCodeBlockPayload(content)
             }
+            val visualRenderer = LocalCodeBlockVisualRenderer.current
+            val isNativeVisualBlock =
+                visualRenderer != null &&
+                    payload.language == VisualAnswerTextExtractor.VISUAL_FENCE_LANGUAGE &&
+                    payload.infoString == VisualAnswerTextExtractor.VISUAL_FENCE_LANGUAGE
 
-            // The component identity includes the stable node key.  A node can
-            // change from prose to code (or Mermaid to ordinary code) without
-            // allowing Compose to reuse the previous component state.
-            EnhancedCodeBlock(
-                code = payload.code,
-                language = payload.language,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (isNativeVisualBlock) {
+                visualRenderer.Render(
+                    nodeKey = nodeKey,
+                    rawJson = payload.code,
+                    isClosed = payload.isClosed,
+                    enableDialogs = enableDialogs,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                // The component identity includes the stable node key.  A node can
+                // change from prose to code (or Mermaid to ordinary code) without
+                // allowing Compose to reuse the previous component state.
+                EnhancedCodeBlock(
+                    code = payload.code,
+                    language = payload.language,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
         
         // ========== 表格：保留原组件 ==========
@@ -623,23 +640,28 @@ private fun renderNodeContent(
                         .padding(4.dp)
                 ) {
                     if (stableNode.children.isNotEmpty()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            stableNode.children.forEachIndexed { childIndex, child ->
-                                CanvasMarkdownNodeRenderer(
-                                    nodeKey = "$nodeKey-quote-${child.stableId}",
-                                    node = child,
-                                    textColor = textColor,
-                                    fontSize = fontSizes.bodyMedium,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onLinkClick = onLinkClick,
-                                    index = childIndex,
-                                    xmlRenderer = xmlRenderer,
-                                    xmlStream = null,
-                                    enableDialogs = enableDialogs,
-                                    fillMaxWidth = true,
-                                    isLastNode =
-                                        isLastNode && childIndex == stableNode.children.lastIndex,
-                                )
+                        // 引用块内部禁止激活可视化协议，避免教学引用被误渲染为交互图表（§11.1）。
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalCodeBlockVisualRenderer provides null,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                stableNode.children.forEachIndexed { childIndex, child ->
+                                    CanvasMarkdownNodeRenderer(
+                                        nodeKey = "$nodeKey-quote-${child.stableId}",
+                                        node = child,
+                                        textColor = textColor,
+                                        fontSize = fontSizes.bodyMedium,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onLinkClick = onLinkClick,
+                                        index = childIndex,
+                                        xmlRenderer = xmlRenderer,
+                                        xmlStream = null,
+                                        enableDialogs = enableDialogs,
+                                        fillMaxWidth = true,
+                                        isLastNode =
+                                            isLastNode && childIndex == stableNode.children.lastIndex,
+                                    )
+                                }
                             }
                         }
                     } else {

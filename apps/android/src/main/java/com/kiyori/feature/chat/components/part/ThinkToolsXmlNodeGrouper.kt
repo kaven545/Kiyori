@@ -2,8 +2,10 @@ package com.kiyori.feature.chat.components.part
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +34,7 @@ import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
+import com.kiyori.ui.common.markdown.LocalXmlRenderHostContext
 import com.kiyori.ui.common.markdown.MarkdownGroupedItem
 import com.kiyori.ui.common.markdown.MarkdownNodeGrouper
 import com.kiyori.ui.common.markdown.XmlContentRenderer
@@ -215,18 +218,15 @@ class ThinkToolsXmlNodeGrouper(
             emptyList()
         }
 
-        val toolCount = slice.count {
-            it.type == MarkdownProcessorType.XML_BLOCK && extractXmlTagName(it.content) == "tool"
-        }
-        val titleText =
-            stringResource(
-                id = if (group.stableKey.startsWith("tools-only-")) {
-                    R.string.tools_group_title_with_count
-                } else {
-                    R.string.thinking_tools_group_title_with_count
-                },
-                toolCount
-            )
+        val traceEntries =
+            remember(slice, group.startIndex) {
+                ToolCallPairingResolver.pairExecutionTrace(
+                    slice = slice,
+                    startOffset = group.startIndex,
+                    isStreamingNode = { absIdx -> xmlStreamResolver(absIdx) != null },
+                )
+            }
+        val traceSummary = remember(traceEntries) { ToolCallPairingResolver.summarize(traceEntries) }
 
         val hasLiveXmlStream = slice.indices.any { idx ->
             val absoluteIndex = group.startIndex + idx
@@ -263,23 +263,31 @@ class ThinkToolsXmlNodeGrouper(
                 false
             } else {
                 nodes.subList(tailStartIndex, nodes.size).any { !isConformingTailNode(it) }
-        }
+            }
         // 仅在该组仍处于流式阶段时自动展开；
         // 流结束（包括用户取消后落为静态消息）默认自动收起。
         val shouldAutoExpand = hasLiveXmlStream && !hasNonConformingAfterGroup
 
-        var expanded by remember(rendererId, groupIdentity, forceExpandGroups) {
-            mutableStateOf(forceExpandGroups || shouldAutoExpand)
+        // 将手动展开意图提升到消息+版本作用域的 TraceGroupExpansionStore，跨越动态转静态接管（修复 B04）。
+        val hostContext = LocalXmlRenderHostContext.current
+        val expansionStoreKey =
+            "${hostContext?.chatId.orEmpty()}:${hostContext?.messageId ?: rendererId}:${hostContext?.messageRevision ?: 0}:${group.stableKey}"
+        val savedOverride = remember(expansionStoreKey, forceExpandGroups) {
+            if (forceExpandGroups) null else TraceGroupExpansionStore.get(expansionStoreKey)
         }
-        var userOverride by remember(rendererId, groupIdentity, forceExpandGroups) {
-            mutableStateOf<Boolean?>(null)
+        var userOverride by remember(expansionStoreKey, forceExpandGroups) {
+            mutableStateOf(savedOverride)
+        }
+        var expanded by remember(expansionStoreKey, forceExpandGroups) {
+            mutableStateOf(forceExpandGroups || userOverride ?: shouldAutoExpand)
         }
         val appearedKeys = remember(rendererId, groupIdentity) { mutableStateMapOf<String, Boolean>() }
 
         LaunchedEffect(forceExpandGroups, shouldAutoExpand, userOverride) {
             when {
                 forceExpandGroups -> expanded = true
-                userOverride == null -> expanded = shouldAutoExpand
+                userOverride != null -> expanded = userOverride == true
+                else -> expanded = shouldAutoExpand
             }
         }
 
@@ -287,7 +295,7 @@ class ThinkToolsXmlNodeGrouper(
             modifier =
                 modifier
                     .fillMaxWidth()
-                    .padding(start = 0.dp, top = 0.dp, end = 0.dp, bottom = 4.dp)
+                    .padding(start = 0.dp, top = 2.dp, end = 0.dp, bottom = 6.dp)
                     .graphicsLayer { this.alpha = alpha }
         ) {
             val rotation = if (forceExpandGroups) {
@@ -300,24 +308,32 @@ class ThinkToolsXmlNodeGrouper(
                 ).value
             }
 
-            CanvasExpandableHeaderRow(
-                title = titleText,
-                semanticDescription =
-                    if (expanded) stringResource(R.string.common_collapse) else stringResource(R.string.common_expand),
+            // L0 轨迹总览胶囊（准确统计调用数与独立结果数，消除 0 次调用误报，修复 B03）
+            ExecutionTraceSummaryPill(
+                summary = traceSummary,
+                isLiveStreaming = hasLiveXmlStream,
                 expanded = expanded,
-                titleColor = textColor.copy(alpha = 0.7f),
                 rotationDegrees = rotation,
                 onClick = {
                     val newExpanded = !expanded
                     expanded = newExpanded
                     userOverride = newExpanded
+                    if (!forceExpandGroups) {
+                        TraceGroupExpansionStore.put(expansionStoreKey, newExpanded)
+                    }
                 },
             )
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(forceExpandGroups || reducedMotion)),
-                exit = fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(forceExpandGroups || reducedMotion))
+                enter =
+                    expandVertically(
+                        animationSpec = KiyoriMotion.spatialSpringSpec(forceExpandGroups || reducedMotion)
+                    ) + fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(forceExpandGroups || reducedMotion)),
+                exit =
+                    shrinkVertically(
+                        animationSpec = KiyoriMotion.spatialSpringSpec(forceExpandGroups || reducedMotion)
+                    ) + fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(forceExpandGroups || reducedMotion)),
             ) {
                 // 使用 Box + matchParentSize() 绘制左侧引导线，严禁改用 Row(Modifier.height(IntrinsicSize.Min))：
                 // 子节点中的 CanvasToolSummaryRow / StreamMarkdownRenderer 含 BoxWithConstraints 等 SubcomposeLayout，
@@ -326,52 +342,48 @@ class ThinkToolsXmlNodeGrouper(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 8.dp)
+                            .padding(top = 6.dp, bottom = 6.dp)
                 ) {
                     CanvasIndentedGuide(
                         modifier = Modifier.matchParentSize(),
-                        lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                        lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                         indentStart = 12,
                     )
-                    Column(modifier = Modifier.fillMaxWidth().padding(start = 24.dp)) {
-                        slice.forEachIndexed { idx, node ->
-                            val absoluteIndex = group.startIndex + idx
-                            val innerKey = "think-tools-$rendererId-${group.stableKey}-${node.stableId}"
+                    Column(modifier = Modifier.fillMaxWidth().padding(start = 22.dp)) {
+                        traceEntries.forEach { entry ->
+                            val innerKey = "trace-$rendererId-${group.stableKey}-${entry.stableKey}"
                             androidx.compose.runtime.key(innerKey) {
-                                if (node.type == MarkdownProcessorType.XML_BLOCK) {
-                                    if (forceExpandGroups) {
+                                when (entry) {
+                                    is ExecutionTraceEntry.ThinkingStep -> {
                                         xmlRenderer.RenderXmlContent(
-                                            xmlContent = node.content,
+                                            xmlContent = entry.rawXml,
                                             modifier = Modifier.fillMaxWidth(),
                                             textColor = textColor,
-                                            xmlStream = xmlStreamResolver(absoluteIndex),
-                                            renderInstanceKey = innerKey
+                                            xmlStream = xmlStreamResolver(entry.nodeIndex),
+                                            renderInstanceKey = innerKey,
                                         )
-                                    } else {
-                                        val alreadyAppeared = appearedKeys[innerKey] == true
-                                        var itemVisible by remember(innerKey, alreadyAppeared) {
-                                            mutableStateOf(alreadyAppeared)
-                                        }
+                                    }
 
-                                        LaunchedEffect(innerKey) {
-                                            if (!alreadyAppeared) {
-                                                itemVisible = true
-                                                appearedKeys[innerKey] = true
+                                    is ExecutionTraceEntry.PairedToolStep -> {
+                                        val specializedRenderer: (@Composable () -> Unit)? =
+                                            if (entry.isSpecializedResult && !entry.rawResultXml.isNullOrBlank()) {
+                                                {
+                                                    xmlRenderer.RenderXmlContent(
+                                                        xmlContent = entry.rawResultXml,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        textColor = textColor,
+                                                        xmlStream = entry.resultNodeIndex?.let(xmlStreamResolver),
+                                                        renderInstanceKey = "$innerKey-special",
+                                                    )
+                                                }
+                                            } else {
+                                                null
                                             }
-                                        }
-
-                                        val itemAlpha by animateFloatAsState(
-                                            targetValue = if (itemVisible) 1f else 0f,
-                                            animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
-                                            label = "fadeIn-$innerKey"
-                                        )
-
-                                        xmlRenderer.RenderXmlContent(
-                                            xmlContent = node.content,
-                                            modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = itemAlpha },
+                                        PairedToolStepCard(
+                                            step = entry,
+                                            enableDialogs = !forceExpandGroups,
                                             textColor = textColor,
-                                            xmlStream = xmlStreamResolver(absoluteIndex),
-                                            renderInstanceKey = innerKey
+                                            renderSpecializedResult = specializedRenderer,
                                         )
                                     }
                                 }

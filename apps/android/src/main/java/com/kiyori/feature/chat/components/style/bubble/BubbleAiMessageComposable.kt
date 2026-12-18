@@ -56,6 +56,11 @@ import com.kiyori.design.theme.resolveConfiguredFontFamily
 import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.LinkPreviewDialog
+import com.kiyori.feature.chat.components.LocalChatMessageDisplayConfig
+import com.kiyori.feature.chat.components.rememberChatMessageDisplayConfig
+import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer
+import com.kiyori.ui.common.markdown.MarkdownImageRenderer
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
 import com.kiyori.feature.chat.components.part.ThinkToolsXmlNodeGrouper
 import com.kiyori.feature.chat.components.rememberRevisableTextStream
@@ -99,38 +104,21 @@ fun BubbleAiMessageComposable(
 ) {
     val context = LocalContext.current
     val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
-    val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
-    val bubbleShowAvatar by preferencesManager.bubbleShowAvatar.collectAsState(initial = true)
-    val bubbleWideLayoutEnabled by preferencesManager.bubbleWideLayoutEnabled.collectAsState(initial = false)
-    val showThinkingProcess by preferencesManager.showThinkingProcess.collectAsState(initial = true)
-    val showStatusTags by preferencesManager.showStatusTags.collectAsState(initial = true)
-    val effectiveShowThinkingProcess = if (forceShowThinkingProcess) true else showThinkingProcess
-    val avatarShapePref by preferencesManager.avatarShape.collectAsState(initial = UserPreferencesManager.AVATAR_SHAPE_CIRCLE)
-    val avatarCornerRadius by preferencesManager.avatarCornerRadius.collectAsState(initial = 8f)
-    val bubbleAiUseCustomFont by
-        preferencesManager.bubbleAiUseCustomFont.collectAsState(initial = false)
-    val bubbleAiFontType by
-        preferencesManager.bubbleAiFontType.collectAsState(
-            initial = UserPreferencesManager.FONT_TYPE_SYSTEM,
-        )
-    val bubbleAiSystemFontName by
-        preferencesManager.bubbleAiSystemFontName.collectAsState(
-            initial = UserPreferencesManager.SYSTEM_FONT_DEFAULT,
-        )
-    val bubbleAiCustomFontPath by
-        preferencesManager.bubbleAiCustomFontPath.collectAsState(initial = null)
-    val bubbleAiFontScale by
-        preferencesManager.bubbleAiFontScale.collectAsState(
-            initial = UserPreferencesManager.CHAT_MESSAGE_FONT_SCALE_DEFAULT,
-        )
-    val bubbleAiShowBubble by
-        preferencesManager.bubbleAiShowBubble.collectAsState(initial = true)
-    
-    val showModelProvider by preferencesManager.showModelProvider.collectAsState(initial = false)
-    val showModelName by preferencesManager.showModelName.collectAsState(initial = false)
-    val showRoleName by preferencesManager.showRoleName.collectAsState(initial = true)
-    val toolCollapseMode by displayPreferencesManager.toolCollapseMode.collectAsState(initial = ToolCollapseMode.ALL)
+    // 单点复用 ChatArea 顶层提供的不可变显示配置，避免每条气泡消息挂载 15+ DataStore 收集器（修复 BUG-02）。
+    val displayConfig = LocalChatMessageDisplayConfig.current ?: rememberChatMessageDisplayConfig()
+    val bubbleShowAvatar = displayConfig.bubbleShowAvatar
+    val bubbleWideLayoutEnabled = displayConfig.bubbleWideLayoutEnabled
+    val showStatusTags = displayConfig.showStatusTags
+    val effectiveShowThinkingProcess = if (forceShowThinkingProcess) true else displayConfig.showThinkingProcess
+    val avatarShapePref = displayConfig.avatarShape
+    val avatarCornerRadius = displayConfig.avatarCornerRadius
+    val bubbleAiShowBubble = displayConfig.bubbleAiShowBubble
+    val showModelProvider = displayConfig.showModelProvider
+    val showModelName = displayConfig.showModelName
+    val showRoleName = displayConfig.showRoleName
+    val toolCollapseMode = displayConfig.toolCollapseMode
+    val bubbleTypography = displayConfig.aiTypography
     
     // 根据角色名获取头像
     val aiAvatarUri by
@@ -195,12 +183,18 @@ fun BubbleAiMessageComposable(
         )
     }
     val rememberedOnLinkClick = remember(context, onLinkClick, enableDialogs) {
-        if (!enableDialogs) {
-            { _: String -> }
-        } else {
-            onLinkClick ?: { url ->
+        onLinkClick ?: { url ->
+            if (enableDialogs) {
                 linkToPreview = url
                 showLinkDialog = true
+            } else {
+                // 与 AiMessageComposable 保持一致：禁用弹窗时仍可安全拉起系统浏览器（修复 BUG-06）。
+                try {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -238,30 +232,6 @@ fun BubbleAiMessageComposable(
                 heightMemory?.updateMeasured(message.timestamp, size.height)
             }
         }
-    val baseTypography = MaterialTheme.typography
-    val bubbleTypography =
-        remember(
-            context,
-            bubbleAiUseCustomFont,
-            bubbleAiFontType,
-            bubbleAiSystemFontName,
-            bubbleAiCustomFontPath,
-            bubbleAiFontScale,
-            baseTypography,
-        ) {
-            applyFontFamilyAndScaleToTypography(
-                baseTypography = baseTypography,
-                fontFamily =
-                    resolveConfiguredFontFamily(
-                        context = context,
-                        useCustomFont = bubbleAiUseCustomFont,
-                        fontType = bubbleAiFontType,
-                        systemFontName = bubbleAiSystemFontName,
-                        customFontPath = bubbleAiCustomFontPath,
-                    ),
-                fontScale = bubbleAiFontScale,
-            )
-        }
     val showBubbleFrame = bubbleAiShowBubble
     val waterGlassEnabled = showBubbleFrame && enableWaterGlass && isWaterGlassSupported()
     val liquidGlassEnabled =
@@ -277,7 +247,11 @@ fun BubbleAiMessageComposable(
     val resolvedBubblePaddingEnd = if (showBubbleFrame) bubbleContentPaddingRight.dp else 4.dp
     val resolvedBubblePaddingVertical = if (showBubbleFrame) 12.dp else 4.dp
 
+    val visualBlockRenderer = rememberAiChatVisualBlockRenderer(displayConfig.visualAnswersEnabled)
     ProvideAiMarkdownTextLayoutSettings {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalCodeBlockVisualRenderer provides visualBlockRenderer,
+        ) {
         if (bubbleWideLayoutEnabled) {
         val headerVisible = bubbleShowAvatar || roleNameText.isNotEmpty() || metadataText.isNotEmpty()
         val avatarModifier = Modifier
@@ -361,15 +335,15 @@ fun BubbleAiMessageComposable(
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val maxBubbleWidth = maxWidth
                 if (imageUrl != null) {
-                    AsyncImage(
-                        model = Uri.parse(imageUrl),
-                        contentDescription = "Image from AI",
-                        modifier = Modifier
-                            .widthIn(max = maxBubbleWidth)
-                            .heightIn(max = 80.dp)
-                            .clip(KiyoriUiShapes.card),
-                        contentScale = ContentScale.Fit,
-                    )
+                    // 移除 80.dp 锁死高度并复用 MarkdownImageRenderer，支持正常比例展示与全屏预览（修复 BUG-06）。
+                    Box(modifier = Modifier.widthIn(max = maxBubbleWidth)) {
+                        MarkdownImageRenderer(
+                            imageMarkdown = message.content.trim(),
+                            modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.card),
+                            maxImageHeight = 320,
+                            enableDialogs = enableDialogs,
+                        )
+                    }
                 } else {
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
@@ -568,15 +542,14 @@ fun BubbleAiMessageComposable(
             BoxWithConstraints {
                 val maxBubbleWidth = maxWidth * 0.85f
                 if (imageUrl != null) {
-                    AsyncImage(
-                        model = Uri.parse(imageUrl),
-                        contentDescription = "Image from AI",
-                        modifier = Modifier
-                            .widthIn(max = maxBubbleWidth)
-                            .heightIn(max = 80.dp)
-                            .clip(KiyoriUiShapes.card),
-                        contentScale = ContentScale.Fit
-                    )
+                    Box(modifier = Modifier.widthIn(max = maxBubbleWidth)) {
+                        MarkdownImageRenderer(
+                            imageMarkdown = message.content.trim(),
+                            modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.card),
+                            maxImageHeight = 320,
+                            enableDialogs = enableDialogs,
+                        )
+                    }
                 } else {
                     // Message bubble
                     val bubbleShape =
@@ -694,6 +667,7 @@ fun BubbleAiMessageComposable(
             }
         }
         }
+    }
     }
     }
 

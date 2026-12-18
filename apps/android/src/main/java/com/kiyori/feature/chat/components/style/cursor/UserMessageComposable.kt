@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -370,11 +371,44 @@ fun UserMessageComposable(
                         }
 
                         MaterialTheme(typography = userTypography) {
+                            var isLongTextExpanded by remember(message.timestamp, textContent.length) {
+                                mutableStateOf(false)
+                            }
+                            var hasOverflowLines by remember(message.timestamp, textContent.length) {
+                                mutableStateOf(false)
+                            }
+                            val shouldAllowCollapse =
+                                remember(textContent) {
+                                    textContent.length > 480 || textContent.count { it == '\n' } >= 10
+                                }
                             Text(
                                 text = textContent,
                                 color = effectiveTextColor,
-                                style = chatMessageTextStyle()
+                                style = chatMessageTextStyle(),
+                                maxLines = if (shouldAllowCollapse && !isLongTextExpanded) 8 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { layoutResult ->
+                                    if (!isLongTextExpanded) {
+                                        hasOverflowLines = layoutResult.hasVisualOverflow
+                                    }
+                                },
                             )
+                            if (shouldAllowCollapse && (hasOverflowLines || isLongTextExpanded)) {
+                                Text(
+                                    text =
+                                        if (isLongTextExpanded) {
+                                            localizedResources.getString(R.string.common_collapse)
+                                        } else {
+                                            localizedResources.getString(R.string.chat_expand_full_text)
+                                        },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier =
+                                        Modifier
+                                            .padding(top = 6.dp)
+                                            .clickable { isLongTextExpanded = !isLongTextExpanded },
+                                )
+                            }
                         }
                     }
                 }

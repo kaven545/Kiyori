@@ -53,17 +53,17 @@ fun ToolResultDisplay(
     // 弹窗状态
     var showDetailDialog by remember { mutableStateOf(false) }
 
-    // 显示详细内容的弹窗 - 仅在启用弹窗时显示
+    // 显示详细内容的抽屉 - 统一复用 L2 ToolExecutionInspectorDrawer（后台线程异步格式化 JSON，修复 BUG-07）
     if (showDetailDialog && enableDialog) {
-        ToolResultDetailDialog(
-                toolName = toolName,
-                result = result,
-                isSuccess = isSuccess,
-                onDismiss = { showDetailDialog = false },
-                onCopy = {
-                    context.copyPlainTextToClipboard("Kiyori tool result", result)
-                    onCopyResult()
-                }
+        ToolExecutionInspectorDrawer(
+            title = ToolCallPairingResolver.resolveHumanToolTitle(toolName),
+            rawToolName = toolName,
+            status = if (isSuccess) ToolStepStatus.SUCCESS else ToolStepStatus.FAILED,
+            parsedParams = emptyList(),
+            rawParamsText = "",
+            resultText = result,
+            rawXmlText = "",
+            onDismiss = { showDetailDialog = false },
         )
     }
 

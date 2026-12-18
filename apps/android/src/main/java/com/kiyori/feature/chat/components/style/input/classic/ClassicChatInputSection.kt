@@ -19,7 +19,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
@@ -715,6 +717,30 @@ fun ClassicChatInputSection(
                     label = "classicActionTint",
                 )
 
+                // B10：Classic 风格生成期间带草稿时同样保留独立停止按钮，与排队按钮并列。
+                if (showQueueAction) {
+                    IconButton(
+                        onClick = onCancelMessage,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.errorContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = localizedResources.getString(R.string.cancel),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
                 IconButton(
                     onClick = {
                         when {
@@ -766,8 +792,8 @@ fun ClassicChatInputSection(
                             Icon(
                                 imageVector =
                                 when (key) {
-                                    0 -> Icons.Outlined.Close
-                                    1 -> Icons.Outlined.Add
+                                    0 -> Icons.Rounded.Stop
+                                    1 -> Icons.AutoMirrored.Outlined.PlaylistAdd
                                     2 -> Icons.AutoMirrored.Outlined.Send
                                     else -> Icons.Outlined.Mic
                                 },

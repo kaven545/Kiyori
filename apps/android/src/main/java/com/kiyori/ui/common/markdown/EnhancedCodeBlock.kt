@@ -4,6 +4,7 @@ import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.DisposableEffect
@@ -253,19 +255,36 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                         )
                     }
 
-                    // 复制按钮
+                    // 复制按钮（带 1.5s 绿勾微动效反馈）
                     IconButton(onClick = handleCopy, modifier = Modifier.size(40.dp)) {
                         Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
+                            imageVector = if (showCopiedToast) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
                             contentDescription = stringResource(R.string.common_copy_code),
-                            tint = Color(0xFFAAAAAA),
+                            tint = if (showCopiedToast) Color(0xFF4CAF50) else Color(0xFFAAAAAA),
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
 
-            // 代码内容
+            // 代码内容（静态超长代码 > 28 行自动柔和折叠，点击一键展开全文，复制始终保持完整）
+            val isLongCollapsibleCode = !preferStreamingBody && codeLines.size > 28
+            var longCodeExpanded by remember(codeLines.size, language) { mutableStateOf(false) }
+            val visibleLines =
+                if (isLongCollapsibleCode && !longCodeExpanded) {
+                    remember(codeLines) { codeLines.take(20) }
+                } else {
+                    codeLines
+                }
+            val visibleHighlightedLines =
+                if (preferStreamingBody) {
+                    null
+                } else if (isLongCollapsibleCode && !longCodeExpanded) {
+                    remember(highlightedLines) { highlightedLines.take(20) }
+                } else {
+                    highlightedLines
+                }
+
             if (isMermaid && showRenderedMermaid) {
                 // 渲染Mermaid图表
                 MermaidRenderer(code = code, modifier = Modifier
@@ -281,11 +300,32 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
             } else {
                 CanvasMonospaceCodeBlockBody(
                     code = code,
-                    codeLines = codeLines,
-                    highlightedLines = if (preferStreamingBody) null else highlightedLines,
+                    codeLines = visibleLines,
+                    highlightedLines = visibleHighlightedLines,
                     autoWrapEnabled = autoWrapEnabled,
                     maxScrollableHeight = maxScrollableHeight,
                 )
+                if (isLongCollapsibleCode) {
+                    val remainingLines = (codeLines.size - 20).coerceAtLeast(1)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { longCodeExpanded = !longCodeExpanded },
+                        color = toolbarBackground,
+                    ) {
+                        Text(
+                            text =
+                                if (longCodeExpanded) {
+                                    stringResource(R.string.common_collapse)
+                                } else {
+                                    stringResource(R.string.code_block_expand_remaining_lines, remainingLines)
+                                },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
             }
 
             if (showCopiedToast) {
@@ -722,16 +762,47 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
     val htmlContent = remember(code) { code }
 
     val webView = remember(context, horizontalGestureOwner) {
+        val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+        var downX = 0f
+        var downY = 0f
+        var horizontalLocked = false
+
         WebView(context).apply {
             settings.javaScriptEnabled = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
             settings.domStorageEnabled = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
+            @Suppress("DEPRECATION")
+            settings.allowFileAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.blockNetworkLoads = true
+            settings.setSupportMultipleWindows(false)
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.loadWithOverviewMode = false
             settings.useWideViewPort = true
 
             webViewClient =
                 object : RenderProcessSafeWebViewClient("HtmlPreviewRenderer") {
+                    override fun shouldInterceptRequest(
+                        view: android.webkit.WebView?,
+                        request: android.webkit.WebResourceRequest?
+                    ): android.webkit.WebResourceResponse? {
+                        val scheme = request?.url?.scheme?.lowercase(java.util.Locale.ROOT)
+                        if (scheme == null || scheme == "data" || scheme == "about" || scheme == "blob") {
+                            return null
+                        }
+                        return android.webkit.WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            403,
+                            "Blocked by Kiyori HTML Preview Sandbox",
+                            emptyMap(),
+                            java.io.ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
+
                     override fun shouldOverrideUrlLoading(
                         view: android.webkit.WebView,
                         request: android.webkit.WebResourceRequest
@@ -745,12 +816,26 @@ fun HtmlPreviewRenderer(code: String, modifier: Modifier = Modifier) {
             setOnTouchListener { v, event ->
                 horizontalGestureOwner.updateFromMotionEvent(event)
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> v.parent.requestDisallowInterceptTouchEvent(true)
-                    MotionEvent.ACTION_UP -> {
-                        v.parent.requestDisallowInterceptTouchEvent(false)
-                        v.performClick()
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.x
+                        downY = event.y
+                        horizontalLocked = false
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
                     }
-                    MotionEvent.ACTION_CANCEL -> v.parent.requestDisallowInterceptTouchEvent(false)
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = kotlin.math.abs(event.x - downX)
+                        val dy = kotlin.math.abs(event.y - downY)
+                        if (!horizontalLocked && dx > touchSlop && dx > dy * 1.25f) {
+                            horizontalLocked = true
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        } else if (!horizontalLocked && dy > touchSlop) {
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        horizontalLocked = false
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                    }
                 }
                 false
             }

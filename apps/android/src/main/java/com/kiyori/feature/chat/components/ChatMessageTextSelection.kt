@@ -165,7 +165,7 @@ internal fun resolveChatMessageMenuActions(
                 add(ChatMessageActionSpec(ChatMessageActionId.ROLLBACK, enabled = mutationEnabled))
             }
             if (canDelete) {
-                add(ChatMessageActionSpec(ChatMessageActionId.DELETE, enabled = !isStreamingMessage, isDestructive = true))
+                add(ChatMessageActionSpec(ChatMessageActionId.DELETE, enabled = mutationEnabled, isDestructive = true))
             }
             if (canInsertSummary) {
                 add(ChatMessageActionSpec(ChatMessageActionId.INSERT_SUMMARY, enabled = mutationEnabled))
@@ -201,10 +201,10 @@ internal fun resolveChatMessageMenuActions(
             add(ChatMessageActionSpec(ChatMessageActionId.READ_ALOUD, enabled = hasReadableText))
         }
         if (canEdit) {
-            add(ChatMessageActionSpec(ChatMessageActionId.EDIT, enabled = !isStreamingMessage))
+            add(ChatMessageActionSpec(ChatMessageActionId.EDIT, enabled = mutationEnabled))
         }
         if (canDelete) {
-            add(ChatMessageActionSpec(ChatMessageActionId.DELETE, enabled = !isStreamingMessage, isDestructive = true))
+            add(ChatMessageActionSpec(ChatMessageActionId.DELETE, enabled = mutationEnabled, isDestructive = true))
         }
         if (canReply) {
             add(ChatMessageActionSpec(ChatMessageActionId.REPLY, enabled = !isStreamingMessage))

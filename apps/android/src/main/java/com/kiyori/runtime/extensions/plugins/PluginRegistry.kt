@@ -66,6 +66,7 @@ object PluginRegistry {
         register(ToolPkgCommonBridgePlugin)
         register(NativePlanModePlugin)
         register(com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin)
+        register(com.kiyori.runtime.extensions.plugins.visualanswer.NativeVisualAnswerPlugin)
         register(WorkflowLifecyclePlugin)
         capabilities.forEach(::register)
         installAll()

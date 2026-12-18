@@ -84,10 +84,44 @@ object InputMenuTogglePluginRegistry {
         com.kiyori.runtime.extensions.plugins.screencontrol.NativeScreenControlPlugin.setOnStateChangedListener {
             notifyChanged()
         }
+        com.kiyori.runtime.extensions.plugins.visualanswer.NativeVisualAnswerPlugin.setOnStateChangedListener {
+            notifyChanged()
+        }
         val nativePlanToggle = buildNativePlanModeToggle(params)
         val nativeSubagentToggle = buildNativeSubagentToggle(params)
         val nativeScreenControlToggle = buildNativeScreenControlToggle(params)
-        return listOf(nativePlanToggle, nativeSubagentToggle, nativeScreenControlToggle) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+        val nativeVisualAnswerToggle = buildNativeVisualAnswerToggle(params)
+        return listOf(
+            nativePlanToggle,
+            nativeSubagentToggle,
+            nativeScreenControlToggle,
+            nativeVisualAnswerToggle,
+        ) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+    }
+
+    private fun buildNativeVisualAnswerToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {
+        val plugin = com.kiyori.runtime.extensions.plugins.visualanswer.NativeVisualAnswerPlugin
+        plugin.attachContext(params.context)
+        val english = params.context.resources.configuration.locales[0].language
+            .lowercase(java.util.Locale.ROOT)
+            .startsWith("en")
+        val checked = plugin.isEnabledSync(params.context)
+        return InputMenuToggleDefinition(
+            id = plugin.TOGGLE_ID,
+            title = if (english) "Visual Answers" else "可视化回答",
+            description = if (checked) {
+                if (english) "Enabled: AI can present interactive native charts, matrices, timelines, and calculators inline."
+                else "已开启：适合对比、趋势或演示时在回答中嵌入原生交互图表；操作图表不消耗额外请求。"
+            } else {
+                if (english) "Disabled: zero prompt overhead, pure text/Markdown answers."
+                else "已关闭：零提示词开销，历史卡片仅显示纯文本摘要。"
+            },
+            icon = "auto_graph",
+            isChecked = checked,
+            isEnabled = true,
+            slot = InputMenuToggleSlots.GENERAL,
+            onToggle = { plugin.toggleEnabledAsync(params.context) },
+        )
     }
 
     private fun buildNativeScreenControlToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {

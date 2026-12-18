@@ -80,6 +80,10 @@ class DisplayPreferencesManager private constructor(private val context: Context
 
         // 工具折叠设置（多个只读工具 / 多个任意工具 / 全部工具）
         private val KEY_TOOL_COLLAPSE_MODE = stringPreferencesKey("tool_collapse_mode")
+
+        // 可视化回答（Visual Answers）全局开关与密度
+        private val KEY_ENABLE_VISUAL_ANSWERS = booleanPreferencesKey("enable_visual_answers")
+        private val KEY_VISUAL_ANSWER_DENSITY = stringPreferencesKey("visual_answer_density")
     }
 
     /**
@@ -257,6 +261,18 @@ class DisplayPreferencesManager private constructor(private val context: Context
             ToolCollapseMode.fromValue(preferences[KEY_TOOL_COLLAPSE_MODE])
         }
 
+    /** 可视化回答全局总开关（默认开启；关闭后向对话注入 0 Token 且不挂载新图形）。 */
+    val enableVisualAnswers: Flow<Boolean> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            preferences[KEY_ENABLE_VISUAL_ANSWERS] ?: true
+        }
+
+    /** 可视化回答密度偏好（精简 / 智能 / 丰富）。 */
+    val visualAnswerDensity: Flow<VisualAnswerDensity> =
+        context.displayPreferencesDataStore.data.map { preferences ->
+            VisualAnswerDensity.fromValue(preferences[KEY_VISUAL_ANSWER_DENSITY])
+        }
+
     /**
      * 保存显示设置
      */
@@ -286,7 +302,9 @@ class DisplayPreferencesManager private constructor(private val context: Context
         smallWindowSizePreset: SmallWindowSizePreset? = null,
         enableSmallWindowAuraGlow: Boolean? = null,
         smallWindowRecentApps: List<String>? = null,
-        toolCollapseMode: ToolCollapseMode? = null
+        toolCollapseMode: ToolCollapseMode? = null,
+        enableVisualAnswers: Boolean? = null,
+        visualAnswerDensity: VisualAnswerDensity? = null,
     ) {
         context.displayPreferencesDataStore.edit { preferences ->
             showFpsCounter?.let { preferences[KEY_SHOW_FPS_COUNTER] = it }
@@ -338,6 +356,8 @@ class DisplayPreferencesManager private constructor(private val context: Context
                     .joinToString(",")
             }
             toolCollapseMode?.let { preferences[KEY_TOOL_COLLAPSE_MODE] = it.value }
+            enableVisualAnswers?.let { preferences[KEY_ENABLE_VISUAL_ANSWERS] = it }
+            visualAnswerDensity?.let { preferences[KEY_VISUAL_ANSWER_DENSITY] = it.value }
         }
     }
 

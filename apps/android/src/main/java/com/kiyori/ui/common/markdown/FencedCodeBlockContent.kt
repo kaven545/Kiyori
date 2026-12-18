@@ -2,10 +2,12 @@ package com.kiyori.ui.common.markdown
 
 
 
-/** The only representation consumed by code, Mermaid and HTML previews. */
+/** The only representation consumed by code, Mermaid, HTML previews, and native visual blocks. */
 internal data class FencedCodeBlockPayload(
     val language: String,
     val code: String,
+    val isClosed: Boolean = true,
+    val infoString: String = language,
 )
 
 /**
@@ -33,11 +35,11 @@ internal fun extractFencedCodeBlockPayload(raw: String): FencedCodeBlockPayload 
         openingFenceLength++
     }
     if (openingFenceLength < 3) {
-        return FencedCodeBlockPayload(language = "", code = raw)
+        return FencedCodeBlockPayload(language = "", code = raw, isClosed = false, infoString = "")
     }
 
-    val infoString = openingLine.substring(openingIndex + openingFenceLength)
-    val language = infoString.trim().takeWhile { !it.isWhitespace() }
+    val infoString = openingLine.substring(openingIndex + openingFenceLength).trim()
+    val language = infoString.takeWhile { !it.isWhitespace() }
     val codeStart = if (openingLineEnd >= 0) openingLineEnd + 1 else raw.length
     var lineStart = codeStart
 
@@ -70,6 +72,8 @@ internal fun extractFencedCodeBlockPayload(raw: String): FencedCodeBlockPayload 
             return FencedCodeBlockPayload(
                 language = language,
                 code = raw.substring(codeStart, bodyEnd),
+                isClosed = true,
+                infoString = infoString,
             )
         }
 
@@ -81,5 +85,10 @@ internal fun extractFencedCodeBlockPayload(raw: String): FencedCodeBlockPayload 
 
     // An unfinished stream still belongs to one CODE_BLOCK.  Only the opening
     // line is structural; every subsequent byte remains code content.
-    return FencedCodeBlockPayload(language = language, code = raw.substring(codeStart))
+    return FencedCodeBlockPayload(
+        language = language,
+        code = raw.substring(codeStart),
+        isClosed = false,
+        infoString = infoString,
+    )
 }
