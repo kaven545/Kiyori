@@ -192,3 +192,7 @@ $documentationBase = "<本轮起点的完整提交SHA>"
 
 自动检查扫描父仓全部 Markdown；子模块文档按独立仓库维护。协议夹具、运行时模板和许可证
 不按开发文档改写。复杂 Markdown 不能只靠正则或退出码判定最终视觉；预览时避免把私有正文上传到第三方渲染服务。
+
+项目随附的 Google Android 技能保留上游 Markdown 原文。仅当 `.agents/skills/` 内的文件路径与
+SHA-256 同时匹配 [原文清单](../../.agents/android-skills-markdown.sha256.json) 时，跳过正文排版和目录生成，
+仍检查 UTF-8、本地链接及锚点。新增或修改的文档默认按项目规范检查。更新上游版本时逐份核对来源和差异后再更新清单。

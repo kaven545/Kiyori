@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -18,6 +19,42 @@ from markdown_structure import heading_anchors, local_reference_issues, table_ce
 
 
 class DocumentationTest(unittest.TestCase):
+    def test_android_skill_originals_keep_links_but_skip_style_only_for_exact_files(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            skill = ".agents/skills/example/SKILL.md"
+            sibling = ".agents/skills/example/local.md"
+            outside = "own.md"
+            (root / skill).parent.mkdir(parents=True)
+            original = b"[broken](missing.md) [anchor](own.md#absent)"
+            digest = hashlib.sha256(original).hexdigest()
+            (root / docs.ANDROID_SKILL_LOCK).write_text(
+                json.dumps({skill: digest, outside: digest}), encoding="utf-8"
+            )
+            for path in (skill, sibling, outside):
+                (root / path).write_bytes(original)
+
+            def check() -> str:
+                output = io.StringIO()
+                with patch.object(sys, "argv", ["check_documentation", "--repository", directory, "--write-catalogs"]), \
+                        patch.object(docs, "documents", return_value=[skill, sibling, outside]), \
+                        contextlib.redirect_stdout(output):
+                    self.assertEqual(docs.main(), 1)
+                return output.getvalue()
+
+            issues = check()
+            self.assertIn(f"{skill}:1 断链：missing.md", issues)
+            self.assertTrue(any(line.startswith(skill + ":") and "absent" in line for line in issues.splitlines()))
+            self.assertNotIn(f"{skill}:1 一级标题", issues)
+            self.assertIn(f"{sibling}:1 一级标题", issues)
+            self.assertIn(f"{outside}:1 一级标题", issues)
+            self.assertEqual((root / skill).read_bytes(), original)
+            catalog = (root / "docs/CATALOG.md").read_text(encoding="utf-8")
+            self.assertNotIn(skill, catalog)
+            self.assertIn(sibling, catalog)
+            (root / skill).write_bytes(original + b" changed")
+            self.assertIn(f"{skill}:1 一级标题", check())
+
     def test_webtoapp_only_locked_original_documents_are_exempt(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

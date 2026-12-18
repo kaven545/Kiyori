@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from html.parser import HTMLParser
 import json
 import posixpath
@@ -19,6 +20,7 @@ CONTENT_FIXTURES = {
     "docs/doc-src/test-example/chat_import_markdown_example.md",
 }
 CATALOGS = {"docs/CATALOG.md", "docs/TODO/catalog.md"}
+ANDROID_SKILL_LOCK = ".agents/android-skills-markdown.sha256.json"
 README_REVIEW_FIELDS = ("目标读者", "变更理由", "权威来源", "排版验证", "双语核对")
 TOC_START = "<!-- doc-toc:start -->"
 TOC_END = "<!-- doc-toc:end -->"
@@ -260,6 +262,9 @@ def main() -> int:
         issues.extend(readme_review_issues(root, args.base))
     texts: dict[str, str] = {}
     existing = ExistingPaths(root)
+    lock = root / ANDROID_SKILL_LOCK
+    skill_hashes = json.loads(lock.read_text(encoding="utf-8")) if lock.is_file() else {}
+    originals = set()
     for path in paths:
         raw = (root/path).read_bytes()
         try:
@@ -268,6 +273,11 @@ def main() -> int:
             issues.append(f"{path}:1 非 UTF-8：{error}")
             continue
         texts[path] = text
+        issues.extend(f"{i.path}:{i.line} 断链：{i.target}" for i in check_file(path, text, existing))
+        # 仅保留随 Android 技能分发且逐字节匹配的原文。仍将其纳入双向链接和锚点检查。
+        if path.startswith(".agents/skills/") and skill_hashes.get(path) == hashlib.sha256(raw).hexdigest():
+            originals.add(path)
+            continue
         toc_markers = [line for _, line in prose_lines(text) if line in (TOC_START, TOC_END)]
         if style_managed(path) and toc_markers:
             if toc_markers != [TOC_START, TOC_END]:
@@ -285,7 +295,6 @@ def main() -> int:
         if style_managed(path) and b"\r" in raw:
             issues.append(f"{path}:1 换行应使用 LF")
         issues.extend(style_issues(path, text))
-        issues.extend(f"{i.path}:{i.line} 断链：{i.target}" for i in check_file(path, text, existing))
     anchors = {}
     for path, text in texts.items():
         html = HtmlReferences("\n".join(mask_code_spans(line) for _, line in prose_lines(text)))
@@ -299,7 +308,8 @@ def main() -> int:
             issues.extend(local_reference_issues(path, prose_lines(text), anchors, existing))
     # 无法解码时保留原目录，避免把损坏文档从目录静默移除或在生成时崩溃。
     if len(texts) == len(paths):
-        for path, expected in catalog_content(paths, texts).items():
+        maintained = [path for path in paths if path not in originals]
+        for path, expected in catalog_content(maintained, texts).items():
             if args.write_catalogs:
                 (root/path).parent.mkdir(parents=True, exist_ok=True)
                 (root/path).write_text(expected, encoding="utf-8", newline="\n")

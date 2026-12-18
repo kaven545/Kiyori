@@ -20,6 +20,9 @@
 | [2026-12-17-phone-automation-2-0-refactor.md](../.agents/project-memory/2026-12-17-phone-automation-2-0-refactor.md) | AI 控屏（小窗接管 / 主屏接管）架构与偏好记录 |
 | [2026-12-17-search-packages-architecture-and-fixes.md](../.agents/project-memory/2026-12-17-search-packages-architecture-and-fixes.md) | 搜索脚本包统一架构、端点自动适配与实测排错记录（2026-12-17） |
 | [2026-12-17-workspace-voice-settings-upgrades.md](../.agents/project-memory/2026-12-17-workspace-voice-settings-upgrades.md) | 2026-12-17 工作区导航修复、语音架构升级与设置页 2.0 优化 |
+| [2026-12-18-builtin-packages-refactor-and-device-tools.md](../.agents/project-memory/2026-12-18-builtin-packages-refactor-and-device-tools.md) | 内置 AI 工具包与插件深度重构、原生设备工具与双语分类架构（2026-12-18） |
+| [2026-12-18-toolbox-weather-and-qweather-unification.md](../.agents/project-memory/2026-12-18-toolbox-weather-and-qweather-unification.md) | 工具箱原生天气应用与统一多源/AI 天气引擎（2026-12-18） |
+| [2026-12-19-android-cli-skills-and-env-audit.md](../.agents/project-memory/2026-12-19-android-cli-skills-and-env-audit.md) | Android CLI 工具集成、官方 Skills 与开发工作流配置（2026-12-19） |
 
 ## .agents/rules
 
