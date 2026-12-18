@@ -2104,7 +2104,7 @@ internal fun DocumentOfficeSheetReaderView(
             onValueChange = { filter = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             singleLine = true,
-            label = { Text("在「${sheet.name}」中筛选单元格或公式") },
+            label = "在「${sheet.name}」中筛选单元格或公式",
         )
         val query = filter.trim()
         val rows = remember(sheet, query) {

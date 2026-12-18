@@ -109,10 +109,9 @@ internal fun BiliParseField(value: String, onValueChange: (String) -> Unit, bang
     error: String? = null, onSubmit: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         KiyoriSearchField(value, onValueChange, Modifier.fillMaxWidth(), enabled = !loading,
-            placeholder = { Text(if (bangumi) "解析番剧链接 / ss / ep 号" else "解析视频链接 / BV / av / ss / ep") },
+            placeholder = if (bangumi) "解析番剧链接 / ss / ep 号" else "解析视频链接 / BV / av / ss / ep",
             leadingIcon = { Icon(Icons.Outlined.Link, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.Link)) },
-            trailingWidth = 48.dp,
-            trailingIcon = { if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            trailingIcon = { if (loading) CircularProgressIndicator(Modifier.wrapContentSize().size(20.dp), strokeWidth = 2.dp)
                 else IconButton(onClick = onSubmit, enabled = value.isNotBlank(), modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, "解析链接", Modifier.size(20.dp), tint = if (value.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else kiyoriIconColor(Icons.Outlined.Link))
                 } },

@@ -360,7 +360,7 @@ internal fun ArchivePasswordVaultDialog(
                                     value = query,
                                     onValueChange = { query = it },
                                     modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text("搜索名称、匹配规则或备注") },
+                                    placeholder = "搜索名称、匹配规则或备注",
                                     leadingIcon = {
                                         Icon(
                                             Icons.Rounded.Search,

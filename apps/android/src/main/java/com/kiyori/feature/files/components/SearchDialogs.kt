@@ -73,11 +73,11 @@ fun SearchDialog(showDialog: Boolean, searchQuery: String, onQueryChange: (Strin
             }
         }) { dismiss ->
             KiyoriSearchField(value = draftQuery, onValueChange = ::changeQuery,
-                label = { Text("文件名") }, placeholder = { Text(when (draftForm.nameMode) {
+                label = "文件名", placeholder = when (draftForm.nameMode) {
                     FileSearchNameMode.CONTAINS -> "输入关键字"
                     FileSearchNameMode.GLOB -> "例如 *.pdf、照片?.jpg"
                     FileSearchNameMode.REGEX -> "例如 (?i)report.*\\.txt$"
-                }) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (validation == null && submitted == null && !historyAfterClose) { submitted = draftQuery to draftForm; dismiss() } }))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

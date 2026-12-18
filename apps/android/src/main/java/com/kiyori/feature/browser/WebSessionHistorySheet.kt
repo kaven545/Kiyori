@@ -513,7 +513,7 @@ private fun HistorySearchField(
 ) {
     KiyoriSearchField(
         value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(hint ?: stringResource(R.string.web_session_history_search_hint)) },
+        placeholder = hint ?: stringResource(R.string.web_session_history_search_hint),
         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
         trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
             Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))

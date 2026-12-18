@@ -172,7 +172,7 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
                 KiyoriSearchField(query, { query = it.take(1024) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                    placeholder = { Text(if (tab == 0) "筛选章节" else "搜索全书") })
+                    placeholder = if (tab == 0) "筛选章节" else "搜索全书")
             } else {
                 listOf("目录", "书签").forEachIndexed { index, label ->
                     TextButton({ tab = index; query = "" }, Modifier.weight(1f).semantics { this.selected = tab == index },

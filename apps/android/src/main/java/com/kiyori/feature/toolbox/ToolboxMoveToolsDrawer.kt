@@ -74,7 +74,7 @@ internal fun ToolboxMoveToolsDrawer(tools: List<ToolboxItem>, preferences: Toolb
                         onValueChange = { query = it },
                         singleLine = true,
                         enabled = enabled,
-                        label = { Text("搜索工具") },
+                        label = "搜索工具",
                         trailingIcon = if (query.isNotEmpty()) {
                             {
                                 IconButton(onClick = { query = "" }, enabled = enabled) {

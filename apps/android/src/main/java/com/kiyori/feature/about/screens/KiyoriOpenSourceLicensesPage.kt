@@ -234,7 +234,7 @@ internal fun KiyoriOpenSourceLicensesPage(
                                     }
                                 }
                             } else null,
-                            placeholder = { Text("搜索组件名、用途、许可证或项目地址") },
+                            placeholder = "搜索组件名、用途、许可证或项目地址",
                         )
                         // 第一行横向筛选：按功能领域分类
                         Row(

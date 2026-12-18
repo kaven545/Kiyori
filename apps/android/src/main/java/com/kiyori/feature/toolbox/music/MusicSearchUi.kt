@@ -92,7 +92,7 @@ internal fun MusicSourceSelector(workspace: MusicWorkspace) {
     val defaultPlatform = workspace.defaultSearchPlatform()
     Box {
         Row(
-            Modifier.heightIn(min = 30.dp).clickable(role = Role.Button) { expanded = true },
+            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(role = Role.Button) { expanded = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

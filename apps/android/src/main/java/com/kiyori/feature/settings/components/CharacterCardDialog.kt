@@ -1236,12 +1236,7 @@ private fun CharacterCardToolAccessDialog(
                                 }
                             }
                         },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.character_card_tool_access_search_placeholder),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        },
+                        placeholder = stringResource(R.string.character_card_tool_access_search_placeholder),
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))

@@ -72,7 +72,7 @@ internal fun BiliPartSheet(
             }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Text("共 ${parts.size} 集 · 已选 ${selected.size} 集", style = MaterialTheme.typography.labelSmall)
-            KiyoriSearchField(query, { query = it }, placeholder = { Text("搜索全部分集或合集") },
+            KiyoriSearchField(query, { query = it }, placeholder = "搜索全部分集或合集",
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (multiple) {

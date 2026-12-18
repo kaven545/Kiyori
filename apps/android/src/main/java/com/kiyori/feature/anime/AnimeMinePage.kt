@@ -142,9 +142,9 @@ import kotlinx.coroutines.*
     LaunchedEffect(active) { if(!active) job?.cancel() }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         KiyoriSearchField(value,{ value = it; error = null },Modifier.fillMaxWidth(),enabled = !busy,
-            placeholder = { Text("粘贴视频链接，解析并播放") },
-            leadingIcon = { Icon(Icons.Outlined.Link,null,Modifier.size(20.dp),tint = kiyoriIconColor(Icons.Outlined.Link)) },trailingWidth = 30.dp,
-            trailingIcon = { if(busy) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth = 2.dp)
+            placeholder = "粘贴视频链接，解析并播放",
+            leadingIcon = { Icon(Icons.Outlined.Link,null,Modifier.size(20.dp),tint = kiyoriIconColor(Icons.Outlined.Link)) },
+            trailingIcon = { if(busy) CircularProgressIndicator(Modifier.wrapContentSize().size(20.dp),strokeWidth = 2.dp)
                 else IconButton(::submit,enabled = value.isNotBlank(),modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowForward,"解析并播放",Modifier.size(20.dp)) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri,autoCorrectEnabled = false,imeAction = ImeAction.Go),keyboardActions = KeyboardActions(onGo = { submit() }))
         Text("支持视频直链和播放网页，沿用浏览器登录信息",style = MaterialTheme.typography.bodySmall,color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -489,7 +489,7 @@ private fun UserscriptEditorCompactField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder) })
+    KiyoriSearchField(value, onValueChange, modifier, placeholder = placeholder)
 }
 
 @Composable

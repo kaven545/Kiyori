@@ -718,9 +718,7 @@ fun PackageSelectorDialog(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
-                        placeholder = {
-                            Text(localizedResources.getString(R.string.attachment_package_search_placeholder))
-                        },
+                        placeholder = localizedResources.getString(R.string.attachment_package_search_placeholder),
                         leadingIcon = {
                             Icon(
                                     imageVector = Icons.Outlined.Search,

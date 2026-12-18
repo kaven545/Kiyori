@@ -1106,7 +1106,7 @@ private fun PageSourceCompactField(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
-    KiyoriSearchField(value, onValueChange, modifier, placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+    KiyoriSearchField(value, onValueChange, modifier, placeholder = placeholder)
 }
 
 @Composable

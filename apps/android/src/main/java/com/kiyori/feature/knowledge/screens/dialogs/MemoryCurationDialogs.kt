@@ -175,7 +175,7 @@ internal fun MemoryLinkPickerSheet(
                     KiyoriSearchField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.library_links_search_target)) },
+                        placeholder = stringResource(R.string.library_links_search_target),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )

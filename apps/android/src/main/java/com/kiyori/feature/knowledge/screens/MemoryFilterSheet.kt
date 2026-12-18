@@ -123,7 +123,7 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                 }
                 item { Text(stringResource(R.string.memory_tags), style = MaterialTheme.typography.titleSmall) }
                 if (tagOptions.size > 8 || tagQuery.isNotEmpty()) item {
-                    KiyoriSearchField(value = tagQuery, onValueChange = { tagQuery = it }, placeholder = { Text(stringResource(R.string.library_find_tag)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    KiyoriSearchField(value = tagQuery, onValueChange = { tagQuery = it }, placeholder = stringResource(R.string.library_find_tag), singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 item { TagChoice(stringResource(R.string.library_all_tags), state.tagFilter == null) { viewModel.setTagFilter(null) } }
                 items(matchingTags, key = { it }) { tag ->

@@ -539,7 +539,7 @@ private fun QbBankFolderManagerSubPage(
                     KiyoriSearchField(
                         value = searchKeyword,
                         onValueChange = { searchKeyword = it },
-                        placeholder = { Text("搜索题集名称或目录路径…") },
+                        placeholder = "搜索题集名称或目录路径…",
                         leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = if (searchKeyword.isNotEmpty()) {
                             {

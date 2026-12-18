@@ -900,7 +900,7 @@ fun FileBrowser(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             singleLine = true,
-                            placeholder = { Text(stringResource(R.string.search)) },
+                            placeholder = stringResource(R.string.search),
                             leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {

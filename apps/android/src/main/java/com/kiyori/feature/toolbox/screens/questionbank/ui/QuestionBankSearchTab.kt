@@ -131,13 +131,7 @@ internal fun QuestionBankSearchTab(
                                 onValueChange = { workspace.updateSearchQuery(it) },
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
-                                placeholder = {
-                                    Text(
-                                        "输入关键词或原题号",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                placeholder = "输入关键词或原题号",
                                 trailingIcon = if (state.searchQuery.isNotEmpty()) {
                                     {
                                         IconButton(onClick = { workspace.updateSearchQuery("") }) {

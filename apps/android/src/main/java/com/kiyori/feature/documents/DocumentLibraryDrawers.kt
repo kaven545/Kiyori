@@ -52,7 +52,7 @@ internal fun DocumentFilterDrawer(query: String, filter: DocumentListFilter, sou
         }
     }) {
         Text("在${if (favorites) "收藏" else "最近打开"}记录中筛选，多个条件同时生效。", style = MaterialTheme.typography.bodySmall)
-        KiyoriSearchField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("名称包含") }, singleLine = true,
+        KiyoriSearchField(name, { name = it }, Modifier.fillMaxWidth(), label = "名称包含", singleLine = true,
             trailingIcon = { if (name.isNotEmpty()) IconButton({ name = "" }) { Icon(Icons.Outlined.Close, "清除名称") } })
         DocumentDrawerSection("文件格式")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

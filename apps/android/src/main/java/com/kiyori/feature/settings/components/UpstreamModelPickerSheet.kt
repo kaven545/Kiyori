@@ -201,12 +201,7 @@ internal fun UpstreamModelPickerSheet(
                         .fillMaxWidth()
                         .padding(start = 20.dp, top = 14.dp, end = 20.dp)
                         .heightIn(min = 40.dp),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.search_models),
-                        maxLines = 1
-                    )
-                },
+                placeholder = stringResource(R.string.search_models),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.Search,

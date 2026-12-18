@@ -1043,7 +1043,7 @@ private fun ChangedFilesControlsCard(
                 value = filterQuery,
                 onValueChange = onFilterQueryChange,
                 singleLine = true,
-                placeholder = { Text(stringResource(R.string.changes_filter_search_hint)) },
+                placeholder = stringResource(R.string.changes_filter_search_hint),
                 leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (filterQuery.isNotEmpty()) {

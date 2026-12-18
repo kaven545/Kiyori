@@ -280,18 +280,11 @@ internal fun MemoryLibraryContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    placeholder = {
-                        Text(
-                            stringResource(when {
-                                knowledge -> R.string.library_search_in_knowledge
-                                diary -> R.string.library_search_in_diaries
-                                else -> R.string.library_search_in_memories
-                            }),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    placeholder = stringResource(when {
+                        knowledge -> R.string.library_search_in_knowledge
+                        diary -> R.string.library_search_in_diaries
+                        else -> R.string.library_search_in_memories
+                    }),
                     textStyle = MaterialTheme.typography.bodyMedium,
                     singleLine = true,
                     leadingIcon = { IconButton(onClick = search) { Icon(Icons.Outlined.Search, stringResource(R.string.library_search_action)) } },

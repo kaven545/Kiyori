@@ -114,7 +114,7 @@ fun ToolTesterScreen(navController: NavController) {
                         minLines = 1, maxLines = 4,
                     )
                     com.kiyori.ui.components.KiyoriSearchField(filter, { filter = it }, Modifier.fillMaxWidth(),
-                        placeholder = { Text("筛选工具名称、ID 或说明") },
+                        placeholder = "筛选工具名称、ID 或说明",
                         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
                         trailingIcon = if (filter.isNotEmpty()) { {
                             IconButton(onClick = { filter = "" }) {

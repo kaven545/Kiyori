@@ -418,7 +418,7 @@ internal fun WorkspaceSearch(query: String, label: Int, limit: Int = 80, change:
         query,
         { if (it.length <= limit || it.length < query.length) change(it) },
         Modifier.fillMaxWidth().semantics { contentDescription = prompt },
-        placeholder = { Text(prompt, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = prompt,
         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),

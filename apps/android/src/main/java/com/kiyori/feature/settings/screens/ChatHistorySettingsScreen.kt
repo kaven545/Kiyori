@@ -1418,8 +1418,8 @@ private fun ChatHistoryBatchSelectorCard(
                 onValueChange = { searchQuery = it },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                placeholder = { Text(localizedResources.getString(R.string.search_by_title_group_card)) },
-                label = { Text(localizedResources.getString(R.string.filter_chat_history)) },
+                placeholder = localizedResources.getString(R.string.search_by_title_group_card),
+                label = localizedResources.getString(R.string.filter_chat_history),
                 modifier = Modifier.fillMaxWidth(),
             )
 

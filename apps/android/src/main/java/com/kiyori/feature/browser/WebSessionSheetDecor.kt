@@ -243,7 +243,7 @@ private fun WebSessionSearchFieldContent(
 ) {
     KiyoriSearchField(
         value = value, onValueChange = onValueChange, modifier = modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = placeholder,
         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
         trailingIcon = { if (value.isNotBlank()) IconButton(onClick = onClear) {
             Icon(Icons.Outlined.Close, stringResource(R.string.clear), Modifier.size(18.dp))

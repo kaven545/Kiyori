@@ -1027,7 +1027,7 @@ private fun AdBlockSearchAndAddSection(
                 onValueChange = onQueryChange,
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                label = { Text("搜索") },
+                label = "搜索",
             )
             TextButton(onClick = onAdd) {
                 Icon(

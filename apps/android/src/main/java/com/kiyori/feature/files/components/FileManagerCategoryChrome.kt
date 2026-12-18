@@ -194,7 +194,7 @@ internal fun FileManagerCategorySearchDrawer(category: FileManagerCategory, quer
     }) { dismiss ->
         FileManagerFormSection("名称或路径", "匹配当前范围及子文件夹中的${label}，不区分大小写。")
         KiyoriSearchField(draft, { draft = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("名称或路径包含") }, placeholder = { Text(if (label == "文件") "例如文件名或 Download" else "例如名称或 .${category.formats.first()}") },
+            label = "名称或路径包含", placeholder = if (label == "文件") "例如文件名或 Download" else "例如名称或 .${category.formats.first()}",
             leadingIcon = { Icon(Icons.Outlined.Search, null, tint = kiyoriIconColor(Icons.Outlined.Search)) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (submit == null) { submit = draft.trim(); dismiss() } }))

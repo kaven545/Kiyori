@@ -18,10 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriLayoutTokens
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -37,21 +43,19 @@ internal fun KiyoriSearchField(
     singleLine: Boolean = true,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
-    label: (@Composable () -> Unit)? = null,
-    placeholder: (@Composable () -> Unit)? = null,
+    label: String? = null,
+    placeholder: String? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    leadingWidth: androidx.compose.ui.unit.Dp? = 30.dp,
-    trailingWidth: androidx.compose.ui.unit.Dp = 48.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-    leadingSpacing: androidx.compose.ui.unit.Dp = 8.dp,
+    flexibleLeading: Boolean = false,
+    trailingWidth: Dp = KiyoriLayoutTokens.minimumTouchTarget,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     BasicTextField(
-        value = value, onValueChange = onValueChange, modifier = modifier,
+        value = value, onValueChange = onValueChange, modifier = modifier.searchName(label ?: placeholder),
         enabled = enabled, singleLine = singleLine, maxLines = maxLines,
         textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -59,7 +63,7 @@ internal fun KiyoriSearchField(
         interactionSource = interactionSource,
         decorationBox = { inner ->
             KiyoriSearchDecoration(value.isEmpty(), enabled, label, placeholder, leadingIcon, trailingIcon,
-                inner, leadingWidth, trailingWidth, contentPadding, leadingSpacing, focused)
+                inner, textStyle, focused, flexibleLeading, trailingWidth)
         },
     )
 }
@@ -72,7 +76,7 @@ internal fun KiyoriSearchField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
-    placeholder: (@Composable () -> Unit)? = null,
+    placeholder: String? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -81,31 +85,41 @@ internal fun KiyoriSearchField(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     BasicTextField(
-        value = value, onValueChange = onValueChange, modifier = modifier, singleLine = singleLine,
+        value = value, onValueChange = onValueChange, modifier = modifier.searchName(placeholder), singleLine = singleLine,
         textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
         interactionSource = interactionSource,
         decorationBox = { inner ->
             KiyoriSearchDecoration(value.text.isEmpty(), true, null, placeholder, leadingIcon, trailingIcon,
-                inner, focused = focused)
+                inner, textStyle, focused)
         },
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 输入后提示会消失，字段名仍需保留。调用方在前面声明的专用名称优先。 */
+private fun Modifier.searchName(name: String?): Modifier =
+    if (name.isNullOrBlank()) this else semantics { contentDescription = name }
+
+/** 平台选择等文字入口只能使用操作与编辑区之外的余量，避免大字下输入光标被挤出。 */
+private fun Modifier.searchSelectorWidth(trailing: Dp): Modifier = layout { measurable, constraints ->
+    val available = constraints.maxWidth - (trailing + 8.dp + 80.dp).roundToPx()
+    val limit = available.coerceAtLeast(KiyoriLayoutTokens.minimumTouchTarget.roundToPx())
+    val selector = measurable.measure(constraints.copy(maxWidth = minOf(limit, constraints.maxWidth)))
+    layout(selector.width, selector.height) { selector.placeRelative(0, 0) }
+}
+
 @Composable
 private fun KiyoriSearchDecoration(
-    empty: Boolean, enabled: Boolean, label: (@Composable () -> Unit)?,
-    placeholder: (@Composable () -> Unit)?, leading: (@Composable () -> Unit)?,
+    empty: Boolean, enabled: Boolean, label: String?,
+    placeholder: String?, leading: (@Composable () -> Unit)?,
     trailing: (@Composable () -> Unit)?, inner: @Composable () -> Unit,
-    leadingWidth: androidx.compose.ui.unit.Dp? = 30.dp,
-    trailingWidth: androidx.compose.ui.unit.Dp = 48.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-    leadingSpacing: androidx.compose.ui.unit.Dp = 8.dp,
-    focused: Boolean = false,
+    textStyle: TextStyle, focused: Boolean,
+    flexibleLeading: Boolean = false,
+    trailingWidth: Dp = KiyoriLayoutTokens.minimumTouchTarget,
 ) {
-    val layoutDirection = LocalLayoutDirection.current
+    val target = KiyoriLayoutTokens.minimumTouchTarget
+    val endSlot = if (trailing == null) 0.dp else trailingWidth.coerceAtLeast(target)
     val reducedMotion = rememberKiyoriReducedMotion()
     val activeFocus = enabled && focused
     val borderWidth by animateDpAsState(
@@ -114,7 +128,7 @@ private fun KiyoriSearchDecoration(
         label = "searchBorderWidth",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "searchBorderColor",
     )
@@ -126,33 +140,40 @@ private fun KiyoriSearchDecoration(
     Column(Modifier.alpha(if (enabled) 1f else 0.38f)) {
         // 同时提供标签和格式提示的高级搜索保留标签，避免输入后丢失字段含义。
         if (label != null && placeholder != null) {
-            ProvideTextStyle(MaterialTheme.typography.labelSmall) {
-                Box(Modifier.padding(bottom = 4.dp)) { label() }
-            }
+            Text(label, Modifier.padding(bottom = 4.dp).clearAndSetSemantics {},
+                style = MaterialTheme.typography.labelMedium,
+                color = if (activeFocus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Surface(shape = KiyoriUiShapes.field, color = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             border = BorderStroke(borderWidth, borderColor)) {
             Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp)
-                .padding(start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection)), verticalAlignment = Alignment.CenterVertically) {
-                // 为操作分配真实槽位，避免依赖越界触控扩张侵入输入文字或相邻按钮。
-                // 图标仍可紧凑绘制；显式传入的旧30dp槽位不能压缩Material最小操作区域。
+                .padding(
+                    start = if (leading == null) KiyoriLayoutTokens.pagePadding else if (flexibleLeading) 12.dp else 4.dp,
+                    end = if (trailing == null) KiyoriLayoutTokens.pagePadding else 4.dp,
+                ), verticalAlignment = Alignment.CenterVertically) {
+                // 48dp 槽内已有图标留白，不再叠加一轮文字边距。
                 if (leading != null) {
-                    // 文本选项按内容占宽，图标仍保留调用方的固定槽位。
-                    Box((if (leadingWidth == null) Modifier.wrapContentWidth() else Modifier.width(leadingWidth.coerceAtLeast(48.dp)))
-                        .heightIn(min = 48.dp), contentAlignment = Alignment.Center) { leading() }
-                    Spacer(Modifier.width(leadingSpacing))
+                    val slot = if (flexibleLeading) Modifier.searchSelectorWidth(endSlot) else Modifier.width(target)
+                    Box(slot.heightIn(min = target), contentAlignment = Alignment.Center,
+                        propagateMinConstraints = flexibleLeading) { leading() }
+                    if (flexibleLeading) Spacer(Modifier.width(8.dp))
                 }
-                // 内边距只属于文字。图标已有48dp真实空间，不能再叠成58dp高的搜索框。
-                Box(Modifier.weight(1f).padding(top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding()), contentAlignment = Alignment.CenterStart) {
-                    if (empty) ProvideTextStyle(MaterialTheme.typography.bodyMedium) { (placeholder ?: label)?.invoke() }
+                Box(Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+                    val hint = placeholder ?: label
+                    if (empty && hint != null) {
+                        // 单行提示不应在首个字符输入时突然收缩。高级检索的格式示例保留完整换行。
+                        val example = label != null && placeholder != null
+                        Text(hint, if (example) Modifier else Modifier.clearAndSetSemantics {},
+                            style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (example) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                    }
                     inner()
                 }
                 if (trailing != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.width(trailingWidth.coerceAtLeast(48.dp)).heightIn(min = 48.dp), contentAlignment = Alignment.Center) { trailing() }
+                    // 把槽位约束传给按钮本身，不能只让父容器可见 48dp 而按钮仍只占内部图案区。
+                    Box(Modifier.width(endSlot).heightIn(min = target), contentAlignment = Alignment.Center,
+                        propagateMinConstraints = true) { trailing() }
                 }
             }
         }

@@ -194,7 +194,7 @@ fun MnnModelDownloadScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                                placeholder = { Text(stringResource(R.string.mnn_search_models)) },
+                                placeholder = stringResource(R.string.mnn_search_models),
                                 leadingIcon = {
                                     Icon(Icons.Outlined.Search, contentDescription = null)
                                 },

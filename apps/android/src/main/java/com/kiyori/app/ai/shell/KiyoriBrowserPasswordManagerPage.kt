@@ -377,7 +377,7 @@ private fun BrowserCredentialSearchField(
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
         singleLine = true,
-        label = { Text("搜索网站或账号") },
+        label = "搜索网站或账号",
     )
 }
 

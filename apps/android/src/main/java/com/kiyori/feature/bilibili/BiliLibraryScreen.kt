@@ -227,7 +227,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                     verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        KiyoriSearchField(listQuery, { listQuery = it }, placeholder = { Text("筛选已加载内容（${state.items.size}）", style = MaterialTheme.typography.bodySmall) },
+                        KiyoriSearchField(listQuery, { listQuery = it }, placeholder = "筛选已加载内容（${state.items.size}）",
                             leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) }, modifier = Modifier.weight(1f),
                             trailingIcon = { Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                 if (listQuery.isNotEmpty()) IconButton(onClick = { listQuery = "" }, modifier = Modifier.size(48.dp)) {

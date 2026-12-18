@@ -24,7 +24,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 enum class PendingQueueItemStatus {
     QUEUED,
@@ -135,13 +135,14 @@ fun PendingMessageQueuePanel(
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    OutlinedTextField(
+                                    KiyoriOutlinedTextField(
                                         value = editingDraftText,
                                         onValueChange = { editingDraftText = it },
+                                        label = { Text(stringResource(R.string.edit)) },
                                         singleLine = false,
                                         maxLines = 4,
                                         modifier = Modifier.fillMaxWidth(),
-                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        textStyle = MaterialTheme.typography.bodyMedium,
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

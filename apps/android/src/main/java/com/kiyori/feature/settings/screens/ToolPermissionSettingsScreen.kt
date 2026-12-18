@@ -366,7 +366,7 @@ private fun ToolSelectorDialog(
                 KiyoriSearchField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    label = { Text(stringResource(R.string.search_tools)) },
+                    label = stringResource(R.string.search_tools),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp),

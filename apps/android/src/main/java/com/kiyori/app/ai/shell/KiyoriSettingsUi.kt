@@ -396,7 +396,7 @@ private fun KiyoriSettingsSelectionSheetContent(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     singleLine = true,
-                    placeholder = { Text("搜索名称") },
+                    placeholder = "搜索名称",
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon =
                         if (searchQuery.isNotEmpty()) {

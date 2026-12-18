@@ -726,7 +726,7 @@ private fun MonitorAppPickerDialog(
                 KiyoriSearchField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("搜索应用名称或包名") },
+                    placeholder = "搜索应用名称或包名",
                     leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
                     trailingIcon = if (query.isNotEmpty()) {
                         {

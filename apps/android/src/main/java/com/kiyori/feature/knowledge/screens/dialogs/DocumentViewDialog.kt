@@ -77,7 +77,7 @@ fun DocumentViewDialog(
                     if (folderPath.isNotBlank()) item { Text(folderPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     item {
-                        KiyoriSearchField(value = searchQuery, onValueChange = onSearchQueryChange, placeholder = { Text(stringResource(R.string.library_saved_document_search), style = MaterialTheme.typography.bodySmall) },
+                        KiyoriSearchField(value = searchQuery, onValueChange = onSearchQueryChange, placeholder = stringResource(R.string.library_saved_document_search),
                             modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !isSaving,
                             trailingIcon = { IconButton(onClick = { keyboard?.hide(); onPerformSearch() }, enabled = !isSaving) { Icon(Icons.Outlined.Search, stringResource(R.string.library_search_action)) } },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onPerformSearch() }))

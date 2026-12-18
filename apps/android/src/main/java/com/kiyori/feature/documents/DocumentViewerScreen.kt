@@ -1237,10 +1237,9 @@ private fun documentViewerSubtitle(
     else -> "${document.kind.label} · ${documentByteLabel(document.snapshot.length())}"
 }
 
-/** WPS 风格 Word 原位编辑顶栏第二行身份条。 */
 /** WPS 风格办公文档查找栏（支持 Word / Excel / PPT 实时命中列表与精准跳转）。 */
 @Composable
-private fun DocumentOfficeFindBar(
+internal fun DocumentOfficeFindBar(
     search: DocumentSearch,
     onSearch: (DocumentSearch) -> Unit,
     loading: Boolean,
@@ -1257,7 +1256,8 @@ private fun DocumentOfficeFindBar(
             { onSearch(search.copy(query = it)) },
             Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("在文档中查找") },
+            label = "在文档中查找",
+            trailingWidth = if (search.query.isEmpty()) 48.dp else 96.dp,
             trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (search.query.isNotEmpty()) {
@@ -1270,21 +1270,26 @@ private fun DocumentOfficeFindBar(
         if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         else if (truncated) Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
-            Spacer(Modifier.width(6.dp))
-            FilterChip(search.wholeWord, { onSearch(search.copy(wholeWord = !search.wholeWord)) }, label = { Text("整词") })
-            Spacer(Modifier.weight(1f))
-            if (loading) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
+                FilterChip(search.wholeWord, { onSearch(search.copy(wholeWord = !search.wholeWord)) }, label = { Text("整词") })
             }
-            Text(
-                if (matches.isEmpty()) "0" else "${matchIndex.coerceIn(0, matches.lastIndex) + 1}/${matches.size}",
-                style = MaterialTheme.typography.labelMedium,
-            )
-            DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, matches.isNotEmpty()) { onSelect(matchIndex - 1) }
-            DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, matches.isNotEmpty()) { onSelect(matchIndex + 1) }
+            // 匹配数和前后跳转作为一组换行，窄窗不再把最后一个按钮量成零宽。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (matches.isEmpty()) "0" else "${matchIndex.coerceIn(0, matches.lastIndex) + 1}/${matches.size}",
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, matches.isNotEmpty()) { onSelect(matchIndex - 1) }
+                DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, matches.isNotEmpty()) { onSelect(matchIndex + 1) }
+            }
         }
         if (matches.isNotEmpty()) {
             LazyRow(
@@ -1622,7 +1627,7 @@ private fun DocumentViewerFindBar(mode: DocumentViewerMode, search: DocumentSear
     val active = mode == DocumentViewerMode.EDIT || enabled
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
         KiyoriSearchField(search.query, { onSearch(search.copy(query = it)) }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("查找文字") }, trailingIcon = { DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose) })
+            label = "查找文字", trailingIcon = { DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose) })
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
             Spacer(Modifier.width(6.dp))

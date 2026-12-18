@@ -271,13 +271,7 @@ internal fun LogConsoleScreen() {
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = if (source == LogConsoleSource.READER_CRASH) "搜索崩溃文件名" else "搜索模块、消息或异常堆栈",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+                        placeholder = if (source == LogConsoleSource.READER_CRASH) "搜索崩溃文件名" else "搜索模块、消息或异常堆栈",
                         leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
                         trailingIcon = if (query.isNotEmpty()) {
                             {

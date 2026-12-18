@@ -2080,7 +2080,7 @@ private fun ApiProviderSelectionSheet(
                 KiyoriSearchField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.search_providers), style = MaterialTheme.typography.bodyMedium) },
+                        placeholder = stringResource(R.string.search_providers),
                         leadingIcon = {
                             Icon(
                                     Icons.Outlined.Search,

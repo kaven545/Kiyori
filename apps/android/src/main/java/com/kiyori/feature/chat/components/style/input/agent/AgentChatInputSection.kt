@@ -1733,7 +1733,7 @@ internal fun AgentModelSelectorDrawer(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
-                        placeholder = { Text(stringResource(R.string.input_drawer_model_search_hint)) },
+                        placeholder = stringResource(R.string.input_drawer_model_search_hint),
                         leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {

@@ -1012,8 +1012,8 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         onValueChange = { logSearchQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         singleLine = true,
-                        label = { Text("搜索代理日志") },
-                        placeholder = { Text("时间、级别、来源、域名或错误类型") },
+                        label = "搜索代理日志",
+                        placeholder = "时间、级别、来源、域名或错误类型",
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = {
                             if (logSearchQuery.isNotEmpty()) {
@@ -1238,10 +1238,10 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             onValueChange = { nodeSearchQuery = it },
                             singleLine = true,
                             enabled = controlsEnabled,
-                            placeholder = { Text("搜索当前分组节点或协议类型") },
+                            placeholder = "搜索当前分组节点或协议类型",
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                             trailingIcon = if (nodeSearchQuery.isBlank()) null else {
-                                { IconButton(onClick = { nodeSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
+                                { IconButton(enabled = controlsEnabled, onClick = { nodeSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
                             },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         )
@@ -1429,10 +1429,10 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         onValueChange = { ruleSearchQuery = it },
                         singleLine = true,
                         enabled = controlsEnabled,
-                        placeholder = { Text("搜索规则类型、匹配内容或目标") },
+                        placeholder = "搜索规则类型、匹配内容或目标",
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         trailingIcon = if (ruleSearchQuery.isBlank()) null else {
-                            { IconButton(onClick = { ruleSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
+                            { IconButton(enabled = controlsEnabled, onClick = { ruleSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
                         },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     )
@@ -1573,11 +1573,11 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                 onValueChange = { scriptSearchQuery = it },
                                 singleLine = true,
                                 enabled = controlsEnabled,
-                                placeholder = { Text("搜索脚本名称或包名") },
+                                placeholder = "搜索脚本名称或包名",
                                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                                 trailingIcon = if (scriptSearchQuery.isBlank()) null else {
                                     {
-                                        IconButton(onClick = { scriptSearchQuery = "" }) {
+                                        IconButton(enabled = controlsEnabled, onClick = { scriptSearchQuery = "" }) {
                                             Icon(Icons.Outlined.Clear, contentDescription = "清除搜索")
                                         }
                                     }

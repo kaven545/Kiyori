@@ -225,7 +225,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         modifier: Modifier, placeholder: String) {
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         KiyoriSearchField(value, onValueChange, modifier.semantics { contentDescription = placeholder },
-            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = placeholder,
             leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
             trailingIcon = if (value.isNotEmpty()) { {
                 IconButton({ onValueChange("") }) { Icon(Icons.Outlined.Close, "清除搜索", Modifier.size(20.dp)) }

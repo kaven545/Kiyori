@@ -238,7 +238,7 @@ internal fun ToolboxPage(
                 ) {
                     KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
                         .semantics { contentDescription = "搜索工具" },
-                        placeholder = { Text("搜索名称或用途") },
+                        placeholder = "搜索名称或用途",
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
                 }

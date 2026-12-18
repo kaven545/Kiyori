@@ -43,7 +43,7 @@ internal fun MusicListToolbar(
         }
     }
     if (searching || query.isNotEmpty()) KiyoriSearchField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        singleLine = true, placeholder = { Text("筛选当前列表的歌曲、歌手或专辑") },
+        singleLine = true, placeholder = "筛选当前列表的歌曲、歌手或专辑",
         trailingIcon = { IconButton(onClick = { onQuery(""); searching = false }) { Icon(Icons.Filled.Close, "清除列表筛选") } })
     if (selecting) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
         listOf("播放", "下一首播放", "加入队列", "收藏", "添加到列表").forEach { action ->

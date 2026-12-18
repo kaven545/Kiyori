@@ -322,7 +322,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                             draft,
                             { draft = it; error = null },
                             Modifier.fillMaxWidth(),
-                            placeholder = { Text("关键词或 /正则表达式/") },
+                            placeholder = "关键词或 /正则表达式/",
                             trailingIcon = {
                                 IconButton(
                                     onClick = {
@@ -352,7 +352,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
-                    KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索已添加的屏蔽规则") })
+                    KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索已添加的屏蔽规则")
                     DanmakuSettingsGroup("已添加 · ${rules.size}", false) {
                         val visible = rules.filter { it.contains(query, true) }
                         if (visible.isEmpty()) {

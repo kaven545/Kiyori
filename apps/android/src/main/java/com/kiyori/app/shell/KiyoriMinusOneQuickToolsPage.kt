@@ -93,7 +93,7 @@ internal fun KiyoriMinusOneQuickToolsPage(
                     }
                 }
                 KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth().padding(12.dp),
-                    enabled = !dragging && !preferences.saving, singleLine = true, label = { Text("搜索快捷入口") })
+                    enabled = !dragging && !preferences.saving, singleLine = true, label = "搜索快捷入口")
                 MinusOneQuickToolsPreferenceNotice(preferences)
                 if (preferences.value != null) LazyColumn(state = listState,
                     modifier = Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),

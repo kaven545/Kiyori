@@ -826,12 +826,8 @@ private fun ChatMessageLocatorDialog(
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
-                        label = {
-                            Text(text = stringResource(R.string.chat_message_locator_search_label))
-                        },
-                        placeholder = {
-                            Text(text = stringResource(R.string.chat_message_locator_search_placeholder))
-                        },
+                        label = stringResource(R.string.chat_message_locator_search_label),
+                        placeholder = stringResource(R.string.chat_message_locator_search_placeholder),
                     )
 
                     Surface(

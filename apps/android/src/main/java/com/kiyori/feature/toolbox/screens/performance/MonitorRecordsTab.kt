@@ -248,7 +248,7 @@ internal fun MonitorRecordsTab(
                         KiyoriSearchField(
                             value = query,
                             onValueChange = { query = it },
-                            placeholder = { Text("搜索备注名称、包名或记录 ID") },
+                            placeholder = "搜索备注名称、包名或记录 ID",
                             leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
                             trailingIcon = if (query.isNotEmpty()) {
                                 {
