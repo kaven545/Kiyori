@@ -1069,9 +1069,18 @@ class ChatViewModel(
 
     /** 创建对话分支 */
     fun createBranch(upToMessageTimestamp: Long? = null) {
+        val sourceChatId = chatHistoryDelegate.currentChatId.value
+        if (sourceChatId == null) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
+            return
+        }
         viewModelScope.launch {
             try {
-                val created = chatHistoryDelegate.createBranchAwait(upToMessageTimestamp)
+                val created =
+                    chatHistoryDelegate.createBranchAwait(
+                        upToMessageTimestamp = upToMessageTimestamp,
+                        sourceChatIdOverride = sourceChatId,
+                    )
                 if (created) {
                     uiStateDelegate.showToast(context.getString(R.string.chat_branch_created))
                 } else {
@@ -1094,34 +1103,35 @@ class ChatViewModel(
     }
 
     private fun performInsertSummary(message: ChatMessage) {
+        // 先冻结目标 chatId，确保异常与取消收尾永远只清理原会话状态，绝不覆盖用户已切换到的新会话。
+        val targetChatId = chatHistoryDelegate.currentChatId.value
+        if (targetChatId == null) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
+            return
+        }
+        if (message.sender != "user" && message.sender != "ai") {
+            uiStateDelegate.showToast(context.getString(R.string.chat_no_messages_to_summarize))
+            return
+        }
         viewModelScope.launch {
+            var markedSummarizing = false
             try {
-                // 获取当前会话ID并绑定
-                val currentChatId = chatHistoryDelegate.currentChatId.value
-                if (currentChatId == null) {
-                    uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
-                    return@launch
-                }
-                if (message.sender != "user" && message.sender != "ai") {
-                    uiStateDelegate.showToast(context.getString(R.string.chat_no_messages_to_summarize))
-                    return@launch
-                }
-                
-                // 设置输入处理状态（按chatId隔离）
+                // 设置输入处理状态（按 targetChatId 隔离）
                 messageProcessingDelegate.setInputProcessingStateForChat(
-                    currentChatId,
+                    targetChatId,
                     InputProcessingState.Summarizing(context.getString(R.string.chat_summarizing_generating))
                 )
+                markedSummarizing = true
 
                 // 显示生成中提示
                 uiStateDelegate.showToast(context.getString(R.string.chat_summarizing_generating))
 
                 // 检查是否是群聊
-                val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == currentChatId }
+                val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == targetChatId }
                 val isGroupChat = currentChat?.characterGroupId != null
                 val summarized =
                     messageCoordinationDelegate.summarizeConversationSlice(
-                        chatId = currentChatId,
+                        chatId = targetChatId,
                         boundaryMessage = message,
                         isGroupChat = isGroupChat,
                     )
@@ -1130,25 +1140,29 @@ class ChatViewModel(
                 } else {
                     uiStateDelegate.showToast(context.getString(R.string.chat_summary_generation_failed))
                 }
-                
-                // 清除输入处理状态
-                messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, InputProcessingState.Idle)
+
+                // 仅在仍处于 Summarizing 态时复位为 Idle，避免覆盖同会话后续新回合状态
+                if (messageProcessingDelegate.getInputProcessingStateForChat(targetChatId) is InputProcessingState.Summarizing) {
+                    messageProcessingDelegate.setInputProcessingStateForChat(targetChatId, InputProcessingState.Idle)
+                }
             } catch (e: CancellationException) {
-                AppLogger.d(TAG, "插入总结已取消")
-                val currentChatId = chatHistoryDelegate.currentChatId.value
-                if (currentChatId != null) {
+                AppLogger.d(TAG, "插入总结已取消: $targetChatId")
+                if (markedSummarizing &&
+                    messageProcessingDelegate.getInputProcessingStateForChat(targetChatId) is InputProcessingState.Summarizing
+                ) {
                     messageProcessingDelegate.setInputProcessingStateForChat(
-                        currentChatId,
+                        targetChatId,
                         InputProcessingState.Idle
                     )
                 }
+                throw e
             } catch (e: Exception) {
-                AppLogger.e(TAG, "插入总结时发生错误", e)
+                AppLogger.e(TAG, "插入总结时发生错误: $targetChatId", e)
                 uiStateDelegate.showToast(context.getString(R.string.chat_insert_summary_failed, e.message ?: ""))
-                // 发生错误时也需要清除状态
-                val currentChatId = chatHistoryDelegate.currentChatId.value
-                if (currentChatId != null) {
-                    messageProcessingDelegate.setInputProcessingStateForChat(currentChatId, InputProcessingState.Idle)
+                if (markedSummarizing &&
+                    messageProcessingDelegate.getInputProcessingStateForChat(targetChatId) is InputProcessingState.Summarizing
+                ) {
+                    messageProcessingDelegate.setInputProcessingStateForChat(targetChatId, InputProcessingState.Idle)
                 }
             }
         }
@@ -1195,8 +1209,13 @@ class ChatViewModel(
         deleteMessagesByIdentity(chatId, timestamps)
     }
 
-    fun setMessageFavorite(timestamp: Long, isFavorite: Boolean) {
-        chatHistoryDelegate.setMessageFavorite(timestamp, isFavorite)
+    fun setMessageFavorite(timestamp: Long, isFavorite: Boolean, chatId: String? = null) {
+        val frozenChatId = chatId ?: chatHistoryDelegate.currentChatId.value ?: return
+        chatHistoryDelegate.setMessageFavorite(
+            timestamp = timestamp,
+            isFavorite = isFavorite,
+            chatIdOverride = frozenChatId,
+        )
     }
 
     /** 分享消息为图片 */
@@ -1347,11 +1366,18 @@ class ChatViewModel(
     }
 
     fun regenerateSingleAiMessage(index: Int) {
+        val operationChatId = chatHistoryDelegate.currentChatId.value
+        val targetTimestamp = chatHistoryDelegate.chatHistory.value.getOrNull(index)?.timestamp
         viewModelScope.launch {
             try {
-                messageCoordinationDelegate.regenerateSingleAiMessage(index)
+                messageCoordinationDelegate.regenerateSingleAiMessage(
+                    index = index,
+                    expectedChatId = operationChatId,
+                    expectedTimestamp = targetTimestamp,
+                )
             } catch (e: CancellationException) {
                 AppLogger.d(TAG, "单条重新生成已取消")
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "单条重新生成失败", e)
                 uiStateDelegate.showErrorMessage(
@@ -1362,20 +1388,39 @@ class ChatViewModel(
     }
 
     fun switchMessageVariant(index: Int, targetVariantIndex: Int) {
+        val operationChatId = chatHistoryDelegate.currentChatId.value
+        if (operationChatId == null) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
+            return
+        }
+        // 生成、总结或回退进行中禁止切版，避免切版触发破坏性历史变更钩子静默取消正在生成的新回答。
+        if (messageProcessingDelegate.isChatLoading(operationChatId) || workspaceRewindJob?.isActive == true) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_regenerate_busy))
+            return
+        }
+        val targetMessage = chatHistoryDelegate.chatHistory.value.getOrNull(index)
+        if (targetMessage == null) {
+            uiStateDelegate.showErrorMessage(context.getString(R.string.chat_invalid_message_index))
+            return
+        }
+        if (targetMessage.sender != "ai") {
+            uiStateDelegate.showErrorMessage(context.getString(R.string.chat_only_ai_message_allowed))
+            return
+        }
         viewModelScope.launch {
             try {
-                val currentHistory = chatHistoryDelegate.chatHistory.value
-                val targetMessage = currentHistory.getOrNull(index)
-                if (targetMessage == null) {
-                    uiStateDelegate.showErrorMessage(context.getString(R.string.chat_invalid_message_index))
+                if (messageProcessingDelegate.isChatLoading(operationChatId)) {
+                    uiStateDelegate.showToast(context.getString(R.string.chat_regenerate_busy))
                     return@launch
                 }
-                if (targetMessage.sender != "ai") {
-                    uiStateDelegate.showErrorMessage(context.getString(R.string.chat_only_ai_message_allowed))
-                    return@launch
-                }
-                chatHistoryDelegate.selectMessageVariant(targetMessage.timestamp, targetVariantIndex)
-                messageCoordinationDelegate.refreshStableContextWindow(chatId = currentChatId.value)
+                chatHistoryDelegate.selectMessageVariant(
+                    timestamp = targetMessage.timestamp,
+                    selectedVariantIndex = targetVariantIndex,
+                    chatIdOverride = operationChatId,
+                )
+                messageCoordinationDelegate.refreshStableContextWindow(chatId = operationChatId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "切换回答版本失败", e)
                 uiStateDelegate.showErrorMessage(
@@ -1386,29 +1431,44 @@ class ChatViewModel(
     }
 
     fun deleteCurrentMessageVariant(index: Int) {
+        val operationChatId = chatHistoryDelegate.currentChatId.value
+        if (operationChatId == null) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
+            return
+        }
+        if (messageProcessingDelegate.isChatLoading(operationChatId) || workspaceRewindJob?.isActive == true) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_regenerate_busy))
+            return
+        }
+        val targetMessage = chatHistoryDelegate.chatHistory.value.getOrNull(index)
+        if (targetMessage == null) {
+            uiStateDelegate.showErrorMessage(context.getString(R.string.chat_invalid_message_index))
+            return
+        }
+        if (targetMessage.sender != "ai") {
+            uiStateDelegate.showErrorMessage(context.getString(R.string.chat_only_ai_message_allowed))
+            return
+        }
+        if (targetMessage.variantCount <= 1) {
+            uiStateDelegate.showErrorMessage(
+                context.getString(R.string.chat_delete_single_variant_unavailable),
+            )
+            return
+        }
         viewModelScope.launch {
             try {
-                val currentHistory = chatHistoryDelegate.chatHistory.value
-                val targetMessage = currentHistory.getOrNull(index)
-                if (targetMessage == null) {
-                    uiStateDelegate.showErrorMessage(context.getString(R.string.chat_invalid_message_index))
-                    return@launch
-                }
-                if (targetMessage.sender != "ai") {
-                    uiStateDelegate.showErrorMessage(context.getString(R.string.chat_only_ai_message_allowed))
-                    return@launch
-                }
-                if (targetMessage.variantCount <= 1) {
-                    uiStateDelegate.showErrorMessage(
-                        context.getString(R.string.chat_delete_single_variant_unavailable),
-                    )
+                if (messageProcessingDelegate.isChatLoading(operationChatId)) {
+                    uiStateDelegate.showToast(context.getString(R.string.chat_regenerate_busy))
                     return@launch
                 }
                 chatHistoryDelegate.deleteMessageVariant(
                     timestamp = targetMessage.timestamp,
                     variantIndex = targetMessage.selectedVariantIndex,
+                    chatIdOverride = operationChatId,
                 )
-                messageCoordinationDelegate.refreshStableContextWindow(chatId = currentChatId.value)
+                messageCoordinationDelegate.refreshStableContextWindow(chatId = operationChatId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "删除当前消息候选失败", e)
                 uiStateDelegate.showErrorMessage(
@@ -3913,7 +3973,8 @@ class ChatViewModel(
                 }
 
                 val cleanerRegexs = speechServicesPreferences.ttsCleanerRegexsFlow.first()
-                val cleanedText = TtsCleaner.clean(message, cleanerRegexs)
+                // 先按专用语音管道剥离思考/工具/协议元数据与可视化原始 JSON，再应用用户自定义清洗正则（修复 B06）。
+                val cleanedText = TtsCleaner.cleanForSpeech(message, cleanerRegexs)
                 val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
                 AppLogger.d(
                     TAG,
@@ -4135,8 +4196,14 @@ class ChatViewModel(
         messageCoordinationDelegate.manuallyUpdateMemory()
     }
 
-    fun enqueueSelectedMessagesForMemoryAutoSave(messages: List<ChatMessage>) {
-        messageCoordinationDelegate.enqueueSelectedMessagesForMemoryAutoSave(messages)
+    fun enqueueSelectedMessagesForMemoryAutoSave(
+        messages: List<ChatMessage>,
+        targetChatId: String? = null,
+    ) {
+        messageCoordinationDelegate.enqueueSelectedMessagesForMemoryAutoSave(
+            selectedMessages = messages,
+            targetChatId = targetChatId ?: currentChatId.value,
+        )
     }
 
     fun manuallySummarizeConversation() {

@@ -79,6 +79,40 @@ data class MessageVariantEntity(
         )
     }
 
+    /**
+     * Promotes this candidate variant to replace the base [MessageEntity] when variant 0 is deleted.
+     * Preserves base row identity, order, favorite status, and displayMode while replacing all
+     * content, timing, legacy token, and provider usage fields (including explicit zeros).
+     */
+    fun promoteToBaseEntity(baseMessage: MessageEntity): MessageEntity {
+        return baseMessage.copy(
+            content = content,
+            roleName = roleName.ifBlank { baseMessage.roleName },
+            selectedVariantIndex = 0,
+            provider = provider,
+            modelName = modelName,
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            cachedInputTokens = cachedInputTokens,
+            providerRequestCount = providerRequestCount,
+            providerUsageRequestCount = providerUsageRequestCount,
+            providerCacheMetricRequestCount = providerCacheMetricRequestCount,
+            providerCacheMetricPromptTokens = providerCacheMetricPromptTokens,
+            providerTotalInputTokens = providerTotalInputTokens,
+            providerUncachedInputTokens = providerUncachedInputTokens,
+            providerCacheReadTokens = providerCacheReadTokens,
+            providerCacheWriteTokens = providerCacheWriteTokens,
+            providerOutputTokens = providerOutputTokens,
+            providerReasoningTokens = providerReasoningTokens,
+            providerReasoningMetricRequestCount = providerReasoningMetricRequestCount,
+            providerCacheWriteMetricRequestCount = providerCacheWriteMetricRequestCount,
+            sentAt = sentAt,
+            outputDurationMs = outputDurationMs,
+            waitDurationMs = waitDurationMs,
+            completedAt = completedAt,
+        )
+    }
+
     companion object {
         fun fromChatMessage(
             chatId: String,

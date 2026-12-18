@@ -549,6 +549,10 @@ class MessageProcessingDelegate(
         setChatInputProcessingState(chatId, state)
     }
 
+    fun getInputProcessingStateForChat(chatId: String): EnhancedInputProcessingState {
+        return _inputProcessingStateByChatId.value[chatKey(chatId)] ?: EnhancedInputProcessingState.Idle
+    }
+
     suspend fun buildUserMessageContentForGroupOrchestration(
         messageText: String,
         attachments: List<AttachmentInfo>,

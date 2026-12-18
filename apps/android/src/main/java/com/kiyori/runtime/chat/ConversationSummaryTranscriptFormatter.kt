@@ -41,7 +41,10 @@ object ConversationSummaryTranscriptFormatter {
     }
 
     fun formatMessageForSummary(text: String): String {
-        val visible = stripHiddenContent(text)
+        val visualNormalized =
+            com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+                .replaceVisualFencesForSpeechOrSummary(text)
+        val visible = stripHiddenContent(visualNormalized)
         if ('<' !in visible) return visible.trim()
         val out = StringBuilder(visible.length)
         fun appendBlock(value: String) {

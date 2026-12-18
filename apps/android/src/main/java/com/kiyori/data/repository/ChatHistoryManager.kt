@@ -1616,21 +1616,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             ?: throw IllegalStateException(
                                 "Message $messageTimestamp has no replacement variant",
                             )
-                    val promotedBaseMessage =
-                        baseMessage.copy(
-                            content = replacementVariant.content,
-                            roleName = replacementVariant.roleName.ifBlank { baseMessage.roleName },
-                            selectedVariantIndex = 0,
-                            provider = replacementVariant.provider,
-                            modelName = replacementVariant.modelName,
-                            inputTokens = replacementVariant.inputTokens,
-                            outputTokens = replacementVariant.outputTokens,
-                            cachedInputTokens = replacementVariant.cachedInputTokens,
-                            sentAt = replacementVariant.sentAt,
-                            outputDurationMs = replacementVariant.outputDurationMs,
-                            waitDurationMs = replacementVariant.waitDurationMs,
-                            completedAt = replacementVariant.completedAt,
-                        )
+                    // 晋升首个候选变体为 base 行时，必须逐字段转移全部 12 项供应商用量与计时指标，
+                    // 避免 MessageTokenStatistics 继续读取已删除旧版本的残留供应商统计。
+                    val promotedBaseMessage = replacementVariant.promoteToBaseEntity(baseMessage)
                     messageDao.updateMessage(promotedBaseMessage)
                     messageVariantDao.deleteVariant(
                         chatId = chatId,

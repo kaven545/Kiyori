@@ -2,7 +2,9 @@ package com.kiyori.runtime.extensions.plugins.chatmessage
 
 import android.content.Context
 import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.platform.util.AppLogger
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,7 +69,21 @@ object ChatMessageMenuItemRegistry {
 
     fun createMenuItems(params: ChatMessageMenuItemParams): List<ChatMessageMenuItemDefinition> {
         return plugins
-            .flatMap { plugin -> plugin.createMenuItems(params) }
+            .flatMap { plugin ->
+                try {
+                    plugin.createMenuItems(params)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    // 单个插件创建菜单项异常不能阻断其余扩展与内置消息操作面板。
+                    AppLogger.e(
+                        "ChatMessageMenuItemRegistry",
+                        "Plugin ${plugin.id} failed to create chat message menu items",
+                        error
+                    )
+                    emptyList()
+                }
+            }
             .sortedWith(
                 compareBy(
                     ChatMessageMenuItemDefinition::order,

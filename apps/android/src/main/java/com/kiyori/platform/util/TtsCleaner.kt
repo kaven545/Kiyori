@@ -112,8 +112,11 @@ object TtsCleaner {
      * blocks that never close, which a paired-tag regex cannot match.
      */
     private fun extractReplyBody(text: String): String {
+        val visualNormalized =
+            com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+                .replaceVisualFencesForSpeechOrSummary(text)
         return ChatUtils.removeThinkingContent(
-            text
+            visualNormalized
                 .let(ChatMarkupRegex::removeGeminiThoughtSignatureMeta)
                 .let { ChatUtils.stripProviderReplayMetadata(it, emptySet()) }
                 .replace(ChatMarkupRegex.thinkTag, "")

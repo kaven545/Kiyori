@@ -1218,33 +1218,41 @@ class ChatHistoryDelegate(
 
     /**
      * 挂起执行创建分支，便于调用方按真实终态决定成功/失败提示，不再在协程尚未落地前提前报成功。
+     * 先冻结来源 chatId，避免挂起保存期间切换会话导致从错误会话创建分支。
      */
-    suspend fun createBranchAwait(upToMessageTimestamp: Long? = null): Boolean {
-        val (inputTokens, outputTokens, windowSize) = getChatStatistics()
-        saveCurrentChat(
-            inputTokens = inputTokens,
-            outputTokens = outputTokens,
-            actualContextWindowSize = windowSize,
-            providerUsage = getProviderUsageAggregate(),
-        ) // 保存当前聊天
+    suspend fun createBranchAwait(
+        upToMessageTimestamp: Long? = null,
+        sourceChatIdOverride: String? = null,
+    ): Boolean {
+        val sourceChatId = sourceChatIdOverride ?: _currentChatId.value ?: return false
+        if (_currentChatId.value == sourceChatId) {
+            val (inputTokens, outputTokens, windowSize) = getChatStatistics()
+            saveCurrentChat(
+                inputTokens = inputTokens,
+                outputTokens = outputTokens,
+                actualContextWindowSize = windowSize,
+                providerUsage = getProviderUsageAggregate(),
+            ) // 保存当前聊天
+        }
 
-        val currentChatId = _currentChatId.value ?: return false
-        // 创建分支
-        val branchChat = chatHistoryManager.createBranch(currentChatId, upToMessageTimestamp)
-        currentChatWindow.selectChat(branchChat.id)
-        loadChatMessages(branchChat.id)
+        // 仅在仍处于同一来源会话或显式指定来源会话时创建分支，避免切走后跨会话跳变。
+        val branchChat = chatHistoryManager.createBranch(sourceChatId, upToMessageTimestamp)
+        if (_currentChatId.value == sourceChatId) {
+            currentChatWindow.selectChat(branchChat.id)
+            loadChatMessages(branchChat.id)
 
-        // 加载分支的 token 统计（继承自父对话）
-        onTokenStatisticsLoaded(
-            branchChat.id,
-            branchChat.inputTokens,
-            branchChat.outputTokens,
-            branchChat.currentWindowSize,
-            branchChat.toProviderUsageAggregate(),
-        )
+            // 加载分支的 token 统计（继承自父对话）
+            onTokenStatisticsLoaded(
+                branchChat.id,
+                branchChat.inputTokens,
+                branchChat.outputTokens,
+                branchChat.currentWindowSize,
+                branchChat.toProviderUsageAggregate(),
+            )
 
-        delay(200)
-        onScrollToBottom()
+            delay(200)
+            onScrollToBottom()
+        }
         return true
     }
 
@@ -1483,9 +1491,14 @@ class ChatHistoryDelegate(
         }
     }
 
-    fun setMessageFavorite(timestamp: Long, isFavorite: Boolean) {
+    fun setMessageFavorite(
+        timestamp: Long,
+        isFavorite: Boolean,
+        chatIdOverride: String? = null,
+    ) {
+        // 在启动协程前先冻结目标 chatId，避免异步调度期间切换会话写入错误会话。
+        val chatId = chatIdOverride ?: _currentChatId.value ?: return
         coroutineScope.launch {
-            val chatId = _currentChatId.value ?: return@launch
             val shouldReloadCurrentChat =
                 historyUpdateMutex(chatId).withLock {
                     chatHistoryManager.setMessageFavorite(chatId, timestamp, isFavorite)
@@ -1497,8 +1510,12 @@ class ChatHistoryDelegate(
         }
     }
 
-    suspend fun deleteMessageVariant(timestamp: Long, variantIndex: Int) {
-        val chatId = _currentChatId.value ?: throw IllegalStateException("No active chat")
+    suspend fun deleteMessageVariant(
+        timestamp: Long,
+        variantIndex: Int,
+        chatIdOverride: String? = null,
+    ) {
+        val chatId = chatIdOverride ?: _currentChatId.value ?: throw IllegalStateException("No active chat")
         runCommittedDestructiveHistoryMutation(chatId) {
             chatHistoryManager.deleteMessageVariant(chatId, timestamp, variantIndex)
             if (chatId == _currentChatId.value) {
@@ -1522,8 +1539,12 @@ class ChatHistoryDelegate(
             }
     }
 
-    suspend fun selectMessageVariant(timestamp: Long, selectedVariantIndex: Int) {
-        val chatId = _currentChatId.value ?: throw IllegalStateException("No active chat")
+    suspend fun selectMessageVariant(
+        timestamp: Long,
+        selectedVariantIndex: Int,
+        chatIdOverride: String? = null,
+    ) {
+        val chatId = chatIdOverride ?: _currentChatId.value ?: throw IllegalStateException("No active chat")
         runCommittedDestructiveHistoryMutation(chatId) {
             chatHistoryManager.selectMessageVariant(chatId, timestamp, selectedVariantIndex)
             if (chatId == _currentChatId.value) {

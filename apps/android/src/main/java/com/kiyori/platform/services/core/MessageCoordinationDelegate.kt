@@ -826,9 +826,14 @@ class MessageCoordinationDelegate(
         }
     }
 
-    suspend fun regenerateSingleAiMessage(index: Int) {
+    suspend fun regenerateSingleAiMessage(
+        index: Int,
+        expectedChatId: String? = null,
+        expectedTimestamp: Long? = null,
+    ) {
         val chatId =
-            chatHistoryDelegate.currentChatId.value
+            expectedChatId
+                ?: chatHistoryDelegate.currentChatId.value
                 ?: throw IllegalStateException(context.getString(R.string.chat_no_active_conversation))
         if (messageProcessingDelegate.isChatLoading(chatId) ||
             compactionMutex.isLocked ||
@@ -836,14 +841,38 @@ class MessageCoordinationDelegate(
         ) {
             throw IllegalStateException(context.getString(R.string.chat_regenerate_busy))
         }
+        // 在任何挂起修复之前先冻结目标消息的时间戳，防止修复或翻页后索引错位指向错误消息。
+        val preRepairTargetTimestamp =
+            expectedTimestamp
+                ?: if (chatHistoryDelegate.currentChatId.value == chatId) {
+                    chatHistoryDelegate.chatHistory.value.getOrNull(index)?.timestamp
+                } else {
+                    null
+                }
         repairAssistantReplayHistoryBeforeBoundary(
             chatId = chatId,
             boundary = "regeneration",
         )
 
-        val currentHistory = chatHistoryDelegate.chatHistory.value
+        if (chatHistoryDelegate.currentChatId.value != chatId && preRepairTargetTimestamp == null) {
+            throw IllegalStateException(context.getString(R.string.chat_draft_changed_before_send))
+        }
+        val currentHistory =
+            if (chatHistoryDelegate.currentChatId.value == chatId) {
+                chatHistoryDelegate.chatHistory.value
+            } else {
+                emptyList()
+            }
         val targetMessage =
-            currentHistory.getOrNull(index)
+            if (preRepairTargetTimestamp != null) {
+                currentHistory.firstOrNull { it.timestamp == preRepairTargetTimestamp }
+                    ?: chatHistoryDelegate.getRuntimeChatHistoryUpTo(
+                        chatId = chatId,
+                        upToTimestampInclusive = preRepairTargetTimestamp,
+                    ).lastOrNull { it.timestamp == preRepairTargetTimestamp }
+            } else {
+                currentHistory.getOrNull(index)
+            }
                 ?: throw IndexOutOfBoundsException(context.getString(R.string.chat_invalid_message_index))
         if (targetMessage.sender != "ai") {
             throw IllegalArgumentException(context.getString(R.string.chat_only_ai_message_allowed))
@@ -2167,16 +2196,27 @@ class MessageCoordinationDelegate(
         )
     }
 
-    fun enqueueSelectedMessagesForMemoryAutoSave(selectedMessages: List<ChatMessage>) {
-        coroutineScope.launch {
-            val currentChatId = chatHistoryDelegate.currentChatId.value
-            val userMessages =
-                selectedMessages
-                    .sortedBy { it.timestamp }
-                    .filter { it.sender == "user" }
-                    .filter { it.content.isNotBlank() }
+    fun enqueueSelectedMessagesForMemoryAutoSave(
+        selectedMessages: List<ChatMessage>,
+        targetChatId: String? = null,
+    ) {
+        // 先在触发点冻结目标 chatId 与合规候选消息，防止协程调度期间切聊天跨空间误写。
+        val frozenChatId = targetChatId ?: chatHistoryDelegate.currentChatId.value
+        val userMessages =
+            selectedMessages
+                .asSequence()
+                .filter { it.sender == "user" }
+                .filter { it.content.isNotBlank() }
+                .filter { it.contentStream == null }
+                .filter {
+                    it.displayMode !=
+                        com.ai.assistance.operit.data.model.ChatMessageDisplayMode.HIDDEN_PLACEHOLDER
+                }
+                .sortedBy { it.timestamp }
+                .toList()
 
-            if (currentChatId.isNullOrBlank()) {
+        coroutineScope.launch {
+            if (frozenChatId.isNullOrBlank()) {
                 uiStateDelegate.showToast(context.getString(R.string.chat_history_empty_no_update))
                 return@launch
             }
@@ -2190,7 +2230,7 @@ class MessageCoordinationDelegate(
             try {
                 val roleCardId =
                     resolveWindowEstimateRoleCardId(
-                        chatId = currentChatId,
+                        chatId = frozenChatId,
                         roleCardId = null
                     )
                 val profileId =
@@ -2198,7 +2238,7 @@ class MessageCoordinationDelegate(
                         ?: preferencesManager.activeMemorySpaceIdFlow.first()
                 MemoryAutoSaveCandidateRepository(context, profileId)
                     .enqueueSelectedUserMessages(
-                        chatId = currentChatId,
+                        chatId = frozenChatId,
                         triggerMessageTimestamps = userMessages.map { it.timestamp }
                     )
                 uiStateDelegate.showToast(

@@ -323,7 +323,11 @@ fun ChatScreenContent(
                 PendingAiHomeActionHandler.markAiHomeReady()
             },
             onToggleFavoriteMessage = { timestamp, isFavorite ->
-                actualViewModel.setMessageFavorite(timestamp, isFavorite)
+                actualViewModel.setMessageFavorite(
+                    timestamp = timestamp,
+                    isFavorite = isFavorite,
+                    chatId = currentChatId,
+                )
             },
             onCreateBranch = { timestamp -> actualViewModel.createBranch(timestamp) },
             onInsertSummary = { message -> actualViewModel.insertSummary(message) },
@@ -588,19 +592,32 @@ fun ChatScreenContent(
                             )
                         }
 
+                        val memoryEligibleMessages =
+                            remember(selectedMessageIndices, chatHistory) {
+                                selectedMessageIndices
+                                    .asSequence()
+                                    .mapNotNull { index -> chatHistory.getOrNull(index) }
+                                    .filter { it.sender == "user" }
+                                    .filter { it.content.isNotBlank() }
+                                    .filter { it.contentStream == null }
+                                    .filter {
+                                        it.displayMode !=
+                                            com.ai.assistance.operit.data.model.ChatMessageDisplayMode.HIDDEN_PLACEHOLDER
+                                    }
+                                    .sortedBy { it.timestamp }
+                                    .toList()
+                            }
+
                         FilledIconButton(
                             onClick = {
-                                if (selectedMessageIndices.isNotEmpty()) {
-                                    val selectedMessages =
-                                        selectedMessageIndices
-                                            .mapNotNull { index -> chatHistory.getOrNull(index) }
-                                            .sortedBy { it.timestamp }
+                                if (memoryEligibleMessages.isNotEmpty()) {
                                     actualViewModel.enqueueSelectedMessagesForMemoryAutoSave(
-                                        selectedMessages
+                                        messages = memoryEligibleMessages,
+                                        targetChatId = currentChatId,
                                     )
                                 }
                             },
-                            enabled = selectedMessageIndices.isNotEmpty(),
+                            enabled = memoryEligibleMessages.isNotEmpty(),
                             modifier = Modifier.size(40.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
@@ -1078,12 +1095,13 @@ fun ChatScreenContent(
                         val editedContent = editingMessageContent.value
                         val currentChat = chatHistories.find { it.id == currentChatId }
                         val hasWorkspace = !currentChat?.workspace.isNullOrBlank()
+                        val hasSubsequentMessages = index < chatHistory.lastIndex || hasNewerDisplayHistory
 
-                        if (hasWorkspace) {
+                        if (hasWorkspace || hasSubsequentMessages) {
+                            // 存在工作区或后续历史消息时始终弹出二次确认，避免误截断后续对话轮次。
                             pendingRewindTimestamp = chatHistory.getOrNull(index)?.timestamp
                             pendingRewindContent = editedContent
                         } else {
-                            // 没有绑定工作区时，直接执行编辑并重发，无需确认弹窗
                             actualViewModel.rewindAndResendMessage(index, editedContent)
                         }
                         clearEditingState()

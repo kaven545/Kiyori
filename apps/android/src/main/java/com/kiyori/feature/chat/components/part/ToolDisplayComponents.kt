@@ -51,7 +51,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
 
 /** 简洁样式的工具调用显示组件 使用箭头图标+工具名+参数的简洁行样式 */
 @Composable
@@ -64,18 +66,21 @@ fun CompactToolDisplay(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    val resourceConfiguration = LocalConfiguration.current
     val (displayToolName, displayParams) = remember(toolName, params) {
         normalizeToolDisplayForStrictProxy(toolName, params)
     }
     // 弹窗状态
     var showDetailDialog by remember { mutableStateOf(false) }
     val hasParams = displayParams.isNotBlank()
-    val semanticDescription = remember(displayToolName, displayParams.length) {
-        buildToolSemanticDescription(
-            context = context,
-            toolName = displayToolName,
-            params = displayParams,
-            useByteSummary = false
+    val semanticDescription = remember(displayToolName, displayParams, resourceConfiguration) {
+        VisualAnswerTextExtractor.redactSensitiveText(
+            buildToolSemanticDescription(
+                context = context,
+                toolName = displayToolName,
+                params = displayParams,
+                useByteSummary = false
+            )
         )
     }
 
@@ -119,17 +124,20 @@ fun DetailedToolDisplay(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    val resourceConfiguration = LocalConfiguration.current
     val (displayToolName, displayParams) = remember(toolName, params) {
         normalizeToolDisplayForStrictProxy(toolName, params)
     }
     var showDetailDialog by remember { mutableStateOf(false) }
     val hasParams = displayParams.isNotBlank()
-    val semanticDescription = remember(displayToolName, displayParams.length) {
-        buildToolSemanticDescription(
-            context = context,
-            toolName = displayToolName,
-            params = displayParams,
-            useByteSummary = true
+    val semanticDescription = remember(displayToolName, displayParams, resourceConfiguration) {
+        VisualAnswerTextExtractor.redactSensitiveText(
+            buildToolSemanticDescription(
+                context = context,
+                toolName = displayToolName,
+                params = displayParams,
+                useByteSummary = true
+            )
         )
     }
     val paramsSizeLabel = remember(displayParams) {
@@ -384,7 +392,7 @@ private fun normalizeIndentForDisplay(line: String): String {
     return " ".repeat(levels) + line.substring(i)
 }
 
-private fun normalizeToolDisplayForStrictProxy(toolName: String, params: String): Pair<String, String> {
+internal fun normalizeToolDisplayForStrictProxy(toolName: String, params: String): Pair<String, String> {
     if (toolName != "package_proxy" && toolName != "proxy") {
         return toolName to params
     }
@@ -557,11 +565,13 @@ private fun buildParamsHeadPreview(params: String, maxChars: Int = 120): String 
             .take(3)
             .toList()
     val cleaned =
-        if (pairs.isNotEmpty()) {
-            pairs.joinToString(" · ")
-        } else {
-            params.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
-        }
+        VisualAnswerTextExtractor.redactSensitiveText(
+            if (pairs.isNotEmpty()) {
+                pairs.joinToString(" · ")
+            } else {
+                params.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+            }
+        )
     return if (cleaned.length <= maxChars) cleaned else cleaned.take(maxChars) + "..."
 }
 
