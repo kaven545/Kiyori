@@ -392,7 +392,9 @@ fun AgentChatInputSection(
     val inputTextStyle = typography.bodyMedium
     val mentionVisualTransformation = rememberMentionVisualTransformation(inputTextStyle)
 
-    val toolProgressEvent by ToolProgressBus.progress.collectAsState()
+    val toolProgressEvent by remember(photoChatId) {
+        ToolProgressBus.progressForChat(photoChatId)
+    }.collectAsState(initial = ToolProgressBus.getProgressForChat(photoChatId))
     val currentModelName by actualViewModel.modelName.collectAsState()
     val configMappingWithIndex by
         functionalConfigManager.functionConfigMappingWithIndexFlow.collectAsState(initial = emptyMap())
@@ -649,7 +651,7 @@ fun AgentChatInputSection(
             inputState !is InputProcessingState.Completed &&
             inputState !is InputProcessingState.Error
 
-    val (processingProgressColor, processingMessage, processingProgressValue) =
+    val progressPresentation =
         if (showProcessingStatus) {
             val (progressColor, baseMessage) =
                 when (inputState) {
@@ -666,41 +668,22 @@ fun AgentChatInputSection(
                     is InputProcessingState.Receiving -> MaterialTheme.colorScheme.secondary to inputState.message
                     else -> MaterialTheme.colorScheme.primary to ""
                 }
-
-            var message = baseMessage
-            var progressValue =
-                when (inputState) {
-                    is InputProcessingState.Processing -> 0.3f
-                    is InputProcessingState.Connecting -> 0.6f
-                    is InputProcessingState.Summarizing -> 0.05f
-                    is InputProcessingState.ToolProgress -> inputState.progress
-                    else -> 1f
-                }
-
-            if (inputState is InputProcessingState.ExecutingTool) {
-                val event = toolProgressEvent
-                if (event != null && inputState.toolName.contains(event.toolName)) {
-                    progressValue = event.progress
-                    if (event.message.isNotBlank()) {
-                        message = event.message
-                    }
-                }
-            }
-
-            if (inputState is InputProcessingState.Summarizing) {
-                val event = toolProgressEvent
-                if (event != null && event.toolName == ToolProgressBus.SUMMARY_PROGRESS_TOOL_NAME) {
-                    progressValue = event.progress
-                    if (event.message.isNotBlank()) {
-                        message = event.message
-                    }
-                }
-            }
-
-            Triple(progressColor, message, progressValue.coerceIn(0f, 1f))
+            com.kiyori.feature.chat.components.resolveChatInputProgressPresentation(
+                inputState = inputState,
+                toolProgressEvent = toolProgressEvent,
+                baseColor = progressColor,
+                baseMessage = baseMessage,
+            )
         } else {
-            Triple(MaterialTheme.colorScheme.primary, "", 0f)
+            com.kiyori.feature.chat.components.ChatInputProgressPresentation(
+                color = MaterialTheme.colorScheme.primary,
+                message = "",
+                determinateProgress = null,
+            )
         }
+    val processingProgressColor = progressPresentation.color
+    val processingMessage = progressPresentation.message
+    val processingDeterminateProgress = progressPresentation.determinateProgress
 
     val floatingContainerModifier =
         if (chatInputFloating) {
@@ -1232,13 +1215,23 @@ fun AgentChatInputSection(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (showProcessingStatus) {
-                                        CircularProgressIndicator(
-                                            progress = { processingProgressValue },
-                                            modifier = Modifier.fillMaxSize(),
-                                            color = processingProgressColor,
-                                            trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                            strokeWidth = 2.dp,
-                                        )
+                                        val determinate = processingDeterminateProgress
+                                        if (determinate != null) {
+                                            CircularProgressIndicator(
+                                                progress = { determinate },
+                                                modifier = Modifier.fillMaxSize(),
+                                                color = processingProgressColor,
+                                                trackColor = processingProgressColor.copy(alpha = 0.2f),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.fillMaxSize(),
+                                                color = processingProgressColor,
+                                                trackColor = processingProgressColor.copy(alpha = 0.2f),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        }
                                     }
 
                                     Box(

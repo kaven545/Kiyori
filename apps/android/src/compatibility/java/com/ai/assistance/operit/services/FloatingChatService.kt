@@ -169,13 +169,20 @@ class FloatingChatService : Service(), FloatingWindowCallback {
     }
 
     inner class LocalBinder : Binder() {
-        private val closeCallbacks = mutableListOf<() -> Unit>()
+        private val closeCallbacks = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
         fun getService(): FloatingChatService = this@FloatingChatService
         fun getChatCore(): ChatServiceCore = chatCore
 
         fun setCloseCallback(callback: () -> Unit) {
-            closeCallbacks.add(callback)
+            if (!closeCallbacks.contains(callback)) {
+                closeCallbacks.add(callback)
+            }
+        }
+
+        /** EXT-06：对称移除单次外部请求注册的关闭回调，防止长期浮窗会话下回调列表无限增长。 */
+        fun removeCloseCallback(callback: () -> Unit) {
+            closeCallbacks.remove(callback)
         }
 
         fun notifyClose() {

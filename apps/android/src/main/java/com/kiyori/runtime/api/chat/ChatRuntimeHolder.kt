@@ -5,6 +5,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.kiyori.platform.services.ChatServiceCore
 import com.kiyori.platform.services.core.ChatSelectionMode
+import com.kiyori.platform.services.core.ChatTurnAdmissionCoordinator
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.chat.hooks.ChatRuntimeHookContext
 import com.kiyori.runtime.chat.hooks.ChatRuntimeHookEvent
@@ -27,6 +28,8 @@ import kotlinx.coroutines.launch
 class ChatRuntimeHolder private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // GROUP-09：主界面与悬浮窗共享同一回合受理协调器，防止对同一 chatId 并发双发或分配碰撞 turnId。
+    private val sharedAdmissionCoordinator = ChatTurnAdmissionCoordinator()
     private val cores = ConcurrentHashMap<ChatRuntimeSlot, ChatServiceCore>()
     private val _activeConversationCount = MutableStateFlow(0)
     val activeConversationCount: StateFlow<Int> = _activeConversationCount.asStateFlow()
@@ -50,7 +53,8 @@ class ChatRuntimeHolder private constructor(context: Context) {
                 selectionMode = when (slot) {
                     ChatRuntimeSlot.MAIN -> ChatSelectionMode.FOLLOW_GLOBAL
                     ChatRuntimeSlot.FLOATING -> ChatSelectionMode.LOCAL_ONLY
-                }
+                },
+                sharedAdmissionCoordinator = sharedAdmissionCoordinator,
             )
         }
     }

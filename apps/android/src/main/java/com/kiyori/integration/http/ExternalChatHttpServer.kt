@@ -425,60 +425,81 @@ class ExternalChatHttpServer(
                                     streamSession.responseStreamSession.responseStream,
                                     request.returnToolStatus
                                 )
-                            filteredResponseStream.collect { chunk ->
-                                if (chunk.isEmpty()) {
-                                    return@collect
-                                }
-                                writeSseEvent(
-                                    writer,
-                                    ExternalChatStreamEnvelope(
-                                        event = STREAM_EVENT_DELTA,
-                                        requestId = streamSession.requestId,
-                                        chatId = streamSession.chatId,
-                                        delta = chunk
+                            // EXT-03 / EXT-08：用单调剩余超时预算贯穿 SSE 收集与回执终态读取。
+                            val (authoritativeResponse, finalState) = kotlinx.coroutines.withTimeout(
+                                streamSession.responseStreamSession.remainingTimeoutMs()
+                            ) {
+                                filteredResponseStream.collect { chunk ->
+                                    if (chunk.isEmpty()) {
+                                        return@collect
+                                    }
+                                    writeSseEvent(
+                                        writer,
+                                        ExternalChatStreamEnvelope(
+                                            event = STREAM_EVENT_DELTA,
+                                            requestId = streamSession.requestId,
+                                            chatId = streamSession.chatId,
+                                            delta = chunk
+                                        )
                                     )
-                                )
+                                }
+
+                                val streamedAuthoritative =
+                                    streamSession.responseStreamSession.responseStream
+                                        .collectRevisionAppliedText()
+                                val terminal = streamSession.responseStreamSession.awaitTerminalState()
+                                val persisted = streamSession.responseStreamSession.awaitFinalAssistantMessage()
+                                val resolvedText = persisted?.content?.takeIf { it.isNotBlank() } ?: streamedAuthoritative
+                                resolvedText to terminal
                             }
 
-                            // An SSE delta cannot be retracted, so a discarded attempt may
-                            // already have been published above when the provider retried.
-                            // The terminal payload is what clients persist, and it must come
-                            // from the recorded revision history of the complete response
-                            // rather than from the concatenation of the forwarded deltas.
-                            val authoritativeResponse =
-                                streamSession.responseStreamSession.responseStream
-                                    .collectRevisionAppliedText()
-                            val finalState = streamSession.responseStreamSession.currentState()
                             val finalResponseText =
                                 ExternalChatResponseSanitizer.sanitize(
                                     authoritativeResponse,
                                     request.returnToolStatus
                                 )
-                            if (finalState is InputProcessingState.Error) {
-                                writeSseEvent(
-                                    writer,
-                                    ExternalChatStreamEnvelope(
-                                        event = STREAM_EVENT_ERROR,
-                                        requestId = streamSession.requestId,
-                                        chatId = streamSession.chatId,
-                                        aiResponse = finalResponseText,
-                                        success = false,
-                                        error = finalState.message
+                            when (finalState) {
+                                is InputProcessingState.Error -> {
+                                    writeSseEvent(
+                                        writer,
+                                        ExternalChatStreamEnvelope(
+                                            event = STREAM_EVENT_ERROR,
+                                            requestId = streamSession.requestId,
+                                            chatId = streamSession.chatId,
+                                            aiResponse = finalResponseText,
+                                            success = false,
+                                            error = finalState.message
+                                        )
                                     )
-                                )
-                                terminalDelivered.set(true)
-                            } else {
-                                writeSseEvent(
-                                    writer,
-                                    ExternalChatStreamEnvelope(
-                                        event = STREAM_EVENT_DONE,
-                                        requestId = streamSession.requestId,
-                                        chatId = streamSession.chatId,
-                                        aiResponse = finalResponseText,
-                                        success = true
+                                    terminalDelivered.set(true)
+                                }
+                                is InputProcessingState.Completed -> {
+                                    writeSseEvent(
+                                        writer,
+                                        ExternalChatStreamEnvelope(
+                                            event = STREAM_EVENT_DONE,
+                                            requestId = streamSession.requestId,
+                                            chatId = streamSession.chatId,
+                                            aiResponse = finalResponseText,
+                                            success = true
+                                        )
                                     )
-                                )
-                                terminalDelivered.set(true)
+                                    terminalDelivered.set(true)
+                                }
+                                else -> {
+                                    writeSseEvent(
+                                        writer,
+                                        ExternalChatStreamEnvelope(
+                                            event = STREAM_EVENT_ERROR,
+                                            requestId = streamSession.requestId,
+                                            chatId = streamSession.chatId,
+                                            aiResponse = finalResponseText,
+                                            success = false,
+                                            error = "Turn ended without completion (${finalState::class.java.simpleName})"
+                                        )
+                                    )
+                                    terminalDelivered.set(true)
+                                }
                             }
                         }
                     }

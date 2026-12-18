@@ -981,6 +981,8 @@ $memoryExtractionCustomRulesInstruction
         }
     }
 
+    const val MAX_GROUP_ORCHESTRATION_ROUNDS: Int = 5
+
     /**
      * Prompt for group chat role response planner.
      * Returns a JSON object with the response order for group members.
@@ -999,7 +1001,7 @@ Rules:
 - You may omit members to skip them, or set speak=false.
 - If no one should respond, return {"rounds":[[]]}.
 - Use ONLY the provided member ids.
-- Maximum 5 rounds to avoid excessive back-and-forth.
+- Maximum $MAX_GROUP_ORCHESTRATION_ROUNDS rounds to avoid excessive back-and-forth.
     """
 
     const val GROUP_ROLE_RESPONSE_PLANNER_PROMPT_CN = """
@@ -1015,7 +1017,7 @@ Rules:
 - 你可以省略成员来跳过他们，或设置 speak=false。
 - 如果没有人应该回应，返回 {"rounds":[[]]}。
 - 只使用提供的成员 ID。
-- 最多 5 轮，避免过度来回。
+- 最多 $MAX_GROUP_ORCHESTRATION_ROUNDS 轮，避免过度来回。
     """
 
     fun groupRoleResponsePlannerPrompt(useEnglish: Boolean): String {

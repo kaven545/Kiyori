@@ -187,7 +187,9 @@ fun ClassicChatInputSection(
     val modernTextStyle = typography.bodySmall
     val mentionVisualTransformation = rememberMentionVisualTransformation(modernTextStyle)
 
-    val toolProgressEvent by ToolProgressBus.progress.collectAsState()
+    val toolProgressEvent by remember(photoChatId) {
+        ToolProgressBus.progressForChat(photoChatId)
+    }.collectAsState(initial = ToolProgressBus.getProgressForChat(photoChatId))
 
     // Token limit calculation
     val currentWindowSize by actualViewModel.currentWindowSize.collectAsState()
@@ -442,39 +444,18 @@ fun ClassicChatInputSection(
                     else -> MaterialTheme.colorScheme.primary to ""
                 }
 
-                var message = baseMessage
-                var progressValue = when (inputState) {
-                    is InputProcessingState.Processing -> 0.3f
-                    is InputProcessingState.Connecting -> 0.6f
-                    is InputProcessingState.Summarizing -> 0.05f
-                    is InputProcessingState.ToolProgress -> inputState.progress
-                    else -> 1f
-                }
-
-                if (inputState is InputProcessingState.ExecutingTool) {
-                    val event = toolProgressEvent
-                    if (event != null && inputState.toolName.contains(event.toolName)) {
-                        progressValue = event.progress
-                        if (event.message.isNotBlank()) {
-                            message = event.message
-                        }
-                    }
-                }
-
-                if (inputState is InputProcessingState.Summarizing) {
-                    val event = toolProgressEvent
-                    if (event != null && event.toolName == ToolProgressBus.SUMMARY_PROGRESS_TOOL_NAME) {
-                        progressValue = event.progress
-                        if (event.message.isNotBlank()) {
-                            message = event.message
-                        }
-                    }
-                }
+                val presentation = com.kiyori.feature.chat.components.resolveChatInputProgressPresentation(
+                    inputState = inputState,
+                    toolProgressEvent = toolProgressEvent,
+                    baseColor = progressColor,
+                    baseMessage = baseMessage,
+                )
+                val message = presentation.message
 
                 SimpleLinearProgressIndicator(
-                    progress = progressValue,
+                    progress = presentation.determinateProgress,
                     modifier = Modifier.fillMaxWidth(),
-                    color = progressColor
+                    color = presentation.color
                 )
 
                 if (message.isNotBlank()) {

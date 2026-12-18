@@ -113,7 +113,8 @@ class MessageProcessingDelegate(
         ) -> Unit,
         // 添加自动朗读相关的回调
         private val getIsAutoReadEnabled: () -> Boolean,
-        private var speakMessageHandler: (String, Boolean) -> Unit
+        private var speakMessageHandler: (String, Boolean) -> Unit,
+        private val sharedAdmissionCoordinator: ChatTurnAdmissionCoordinator? = null,
 ) {
     companion object {
         private const val TAG = "MessageProcessingDelegate"
@@ -362,7 +363,7 @@ class MessageProcessingDelegate(
         val isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     )
 
-    private val admissionCoordinator = ChatTurnAdmissionCoordinator()
+    private val admissionCoordinator = sharedAdmissionCoordinator ?: ChatTurnAdmissionCoordinator()
 
     /**
      * 普通发送的跨阶段状态载体。
@@ -521,7 +522,8 @@ class MessageProcessingDelegate(
         if (state !is EnhancedInputProcessingState.ExecutingTool &&
             state !is EnhancedInputProcessingState.Summarizing
         ) {
-            ToolProgressBus.clear()
+            // GROUP-10：仅清理本对话的工具进度桶，绝不误清其他并发会话的进度。
+            ToolProgressBus.clearForChat(chatId)
         }
         val key = chatKey(chatId)
         _inputProcessingStateByChatId.update { current -> current + (key to state) }

@@ -13,6 +13,10 @@ object ExternalChatResponseSanitizer {
 
     private const val TEXT_BATCH_FLUSH_SIZE = 32
 
+    /**
+     * EXT-09：剥离 `<status>` / `<tool>` / `<tool_result>` 时严格保真普通正文的代码缩进、
+     * YAML/列表缩进及 Markdown 行尾双空格；无任何被剥离标签的输入逐字符原样返回。
+     */
     suspend fun sanitize(content: String?, returnToolStatus: Boolean): String? {
         val raw = content?.takeIf { it.isNotBlank() } ?: return null
         if (returnToolStatus) {
@@ -20,10 +24,18 @@ object ExternalChatResponseSanitizer {
         }
 
         val sanitized = StringBuilder()
-        collectSanitizedGroups(raw.charStream().splitBy(listOf(StreamXmlPlugin()))) { chunk ->
+        var strippedAnyTag = false
+        collectSanitizedGroups(
+            groups = raw.charStream().splitBy(listOf(StreamXmlPlugin())),
+            onStrippedTag = { strippedAnyTag = true },
+        ) { chunk ->
             sanitized.append(chunk)
         }
-        return sanitizeResidualWhitespace(sanitized.toString())
+        val result = sanitized.toString()
+        if (!strippedAnyTag) {
+            return result.takeIf { it.isNotBlank() }
+        }
+        return collapseStrippedTagBoundaries(result)
     }
 
     fun sanitizeStream(rawStream: Stream<String>, returnToolStatus: Boolean): Stream<String> {
@@ -40,6 +52,7 @@ object ExternalChatResponseSanitizer {
 
     private suspend fun collectSanitizedGroups(
         groups: Stream<StreamGroup<StreamPlugin?>>,
+        onStrippedTag: () -> Unit = {},
         emitChunk: suspend (String) -> Unit
     ) {
         groups.collect { group ->
@@ -50,6 +63,8 @@ object ExternalChatResponseSanitizer {
                     val xml = xmlContent.toString()
                     if (!shouldStripXmlGroup(xml)) {
                         emitChunk(xml)
+                    } else {
+                        onStrippedTag()
                     }
                 }
 
@@ -93,14 +108,14 @@ object ExternalChatResponseSanitizer {
             normalizedTagName == "tool_result"
     }
 
-    private fun sanitizeResidualWhitespace(content: String): String? {
-        val normalized =
-            content
-                .replace("\r\n", "\n")
-                .replace(Regex("[ \t]+\n"), "\n")
-                .replace(Regex("\n[ \t]+"), "\n")
-                .replace(Regex("\n{3,}"), "\n\n")
-                .trim()
+    /**
+     * 仅在确实剥离了工具/状态 XML 节点时，清理被删除节点留下的首尾孤立换行与 3 个以上连续空行；
+     * 绝不删除普通正文中的行首缩进（空格/制表符）或行尾双空格换行。
+     */
+    private fun collapseStrippedTagBoundaries(content: String): String? {
+        val normalized = content
+            .replace(Regex("(\r?\n){3,}"), "\n\n")
+            .trim('\r', '\n')
         return normalized.takeIf { it.isNotBlank() }
     }
 

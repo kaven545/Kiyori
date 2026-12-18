@@ -45,9 +45,12 @@ import com.kiyori.runtime.tools.ToolProgressBus
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -110,8 +113,214 @@ class MessageCoordinationDelegate(
     private val getEnhancedAiService: () -> EnhancedAIService?,
     private var uiBridge: ChatServiceUiBridge
 ) {
-    companion object {
+    internal sealed class GroupPlanParseResult {
+        data class Valid(val rounds: List<List<PlannedMember>>) : GroupPlanParseResult()
+        data object Silent : GroupPlanParseResult()
+        data class ExceededMaxRounds(val actualRounds: Int, val maxRounds: Int) : GroupPlanParseResult()
+        data class Invalid(val reason: String) : GroupPlanParseResult()
+    }
+
+    internal data class PlannedMember(
+        val id: String,
+        val speak: Boolean
+    )
+
+    internal companion object {
         private const val TAG = "MessageCoordinationDelegate"
+        private const val GROUP_MEMBER_TURN_TIMEOUT_MS = 180_000L
+
+        /** GROUP-06 / GROUP-07：纯函数群聊规划解析器，显式区分有效、有意静默、超轮次上限、非法格式，仅在名称唯一时兼容名称映射。 */
+        internal fun parseGroupPlannedRounds(
+            rawContent: String,
+            memberIds: Set<String>,
+            memberNamesById: Map<String, String>,
+            maxRounds: Int = FunctionalPrompts.MAX_GROUP_ORCHESTRATION_ROUNDS,
+        ): GroupPlanParseResult {
+            if (rawContent.isBlank()) return GroupPlanParseResult.Invalid("Empty planner response")
+            val trimmed = rawContent.trim()
+            val jsonText = when {
+                trimmed.startsWith("{") && trimmed.endsWith("}") -> trimmed
+                trimmed.contains("{") && trimmed.contains("}") -> {
+                    val start = trimmed.indexOf("{")
+                    val end = trimmed.lastIndexOf("}")
+                    if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
+                }
+                else -> trimmed
+            }
+
+            // GROUP-07：仅对群内唯一名称建立兼容映射，同名角色禁止覆盖，必须使用显式 ID。
+            val nameCounts = HashMap<String, Int>()
+            memberNamesById.values.forEach { rawName ->
+                val normalized = rawName.trim()
+                if (normalized.isNotEmpty()) {
+                    nameCounts[normalized] = (nameCounts[normalized] ?: 0) + 1
+                }
+            }
+            val uniqueNameToId = memberNamesById.entries
+                .mapNotNull { (id, rawName) ->
+                    val normalized = rawName.trim()
+                    if (normalized.isNotEmpty() && nameCounts[normalized] == 1) normalized to id else null
+                }
+                .toMap()
+
+            fun resolveId(value: String?): String? {
+                val trimmedValue = value?.trim().orEmpty()
+                if (trimmedValue.isBlank()) return null
+                if (memberIds.contains(trimmedValue)) return trimmedValue
+                return uniqueNameToId[trimmedValue]
+            }
+
+            var sawAnyUnknownOrMalformedEntry = false
+            var sawAnyValidEntry = false
+
+            fun parseMemberFromJson(item: Any?): PlannedMember? {
+                return when (item) {
+                    is String -> {
+                        val id = resolveId(item)
+                        if (id == null) {
+                            sawAnyUnknownOrMalformedEntry = true
+                            null
+                        } else {
+                            sawAnyValidEntry = true
+                            PlannedMember(id, true)
+                        }
+                    }
+                    is JSONObject -> {
+                        val id = resolveId(
+                            item.optString("id")
+                                .ifBlank { item.optString("memberId") }
+                                .ifBlank { item.optString("roleId") }
+                                .ifBlank { item.optString("name") }
+                        )
+                        if (id == null) {
+                            sawAnyUnknownOrMalformedEntry = true
+                            null
+                        } else {
+                            sawAnyValidEntry = true
+                            val skip = item.optBoolean("skip", false)
+                            val speak = item.optBoolean("speak", !skip)
+                            PlannedMember(id, speak)
+                        }
+                    }
+                    else -> {
+                        sawAnyUnknownOrMalformedEntry = true
+                        null
+                    }
+                }
+            }
+
+            val obj = try {
+                JSONObject(jsonText)
+            } catch (e: Exception) {
+                return GroupPlanParseResult.Invalid("Malformed planner JSON")
+            }
+
+            val roundsArray = obj.optJSONArray("rounds")
+            if (roundsArray != null) {
+                if (roundsArray.length() > maxRounds) {
+                    return GroupPlanParseResult.ExceededMaxRounds(roundsArray.length(), maxRounds)
+                }
+                val validRounds = mutableListOf<List<PlannedMember>>()
+                var hadDeclaredMemberSlot = false
+                for (i in 0 until roundsArray.length()) {
+                    val roundArray = roundsArray.optJSONArray(i)
+                        ?: return GroupPlanParseResult.Invalid("Round ${i + 1} is not a JSON array")
+                    val roundMembers = mutableListOf<PlannedMember>()
+                    val seen = mutableSetOf<String>()
+                    for (j in 0 until roundArray.length()) {
+                        hadDeclaredMemberSlot = true
+                        val member = parseMemberFromJson(roundArray.opt(j)) ?: continue
+                        if (seen.add(member.id)) {
+                            roundMembers.add(member)
+                        }
+                    }
+                    val speakers = roundMembers.filter { it.speak }
+                    if (speakers.isNotEmpty()) {
+                        validRounds.add(speakers)
+                    }
+                }
+                if (validRounds.isNotEmpty()) {
+                    return GroupPlanParseResult.Valid(validRounds)
+                }
+                // {"rounds":[]} / {"rounds":[[]]} 或所有合法成员均 speak=false -> 有意静默
+                if (!hadDeclaredMemberSlot || (sawAnyValidEntry && !sawAnyUnknownOrMalformedEntry)) {
+                    return GroupPlanParseResult.Silent
+                }
+                return GroupPlanParseResult.Invalid("No valid group member IDs in planner response")
+            }
+
+            // 兼容旧格式：{"order":[...]} / {"plan":[...]} / {"members":[...]}
+            val orderArray = obj.optJSONArray("order")
+                ?: obj.optJSONArray("plan")
+                ?: obj.optJSONArray("members")
+            if (orderArray != null) {
+                val members = mutableListOf<PlannedMember>()
+                val seen = mutableSetOf<String>()
+                for (i in 0 until orderArray.length()) {
+                    val member = parseMemberFromJson(orderArray.opt(i)) ?: continue
+                    if (seen.add(member.id)) {
+                        members.add(member)
+                    }
+                }
+                val speakers = members.filter { it.speak }
+                if (speakers.isNotEmpty()) {
+                    return GroupPlanParseResult.Valid(listOf(speakers))
+                }
+                if (orderArray.length() == 0 || (sawAnyValidEntry && !sawAnyUnknownOrMalformedEntry)) {
+                    return GroupPlanParseResult.Silent
+                }
+                return GroupPlanParseResult.Invalid("No valid member IDs in legacy planner response")
+            }
+
+            return GroupPlanParseResult.Invalid("Planner JSON missing rounds/order field")
+        }
+
+        /** GROUP-08：为群聊规划器构造仅含元数据的结构化线索，不泄露本地路径或完整正文。 */
+        internal fun buildGroupPlannerUserSummary(
+            userText: String,
+            attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo>,
+            replyToMessage: ChatMessage?,
+            useEnglish: Boolean,
+        ): String {
+            val cues = mutableListOf<String>()
+            if (attachments.isNotEmpty()) {
+                val imageCount = attachments.count { it.mimeType.startsWith("image/", ignoreCase = true) }
+                val audioCount = attachments.count { it.mimeType.startsWith("audio/", ignoreCase = true) }
+                val videoCount = attachments.count { it.mimeType.startsWith("video/", ignoreCase = true) }
+                val refCount = attachments.count { it.filePath.startsWith("conversation_ref:") }
+                val otherCount = (attachments.size - imageCount - audioCount - videoCount - refCount).coerceAtLeast(0)
+                val parts = mutableListOf<String>()
+                if (imageCount > 0) parts += if (useEnglish) "$imageCount image(s)" else "图片 $imageCount 项"
+                if (audioCount > 0) parts += if (useEnglish) "$audioCount audio" else "音频 $audioCount 项"
+                if (videoCount > 0) parts += if (useEnglish) "$videoCount video" else "视频 $videoCount 项"
+                if (refCount > 0) parts += if (useEnglish) "$refCount referenced chat(s)" else "历史对话引用 $refCount 项"
+                if (otherCount > 0) parts += if (useEnglish) "$otherCount file(s)" else "文件 $otherCount 项"
+                cues += if (useEnglish) {
+                    "[Attachments: ${parts.joinToString(", ")}]"
+                } else {
+                    "[附件：${parts.joinToString("，")}]"
+                }
+            }
+            if (replyToMessage != null) {
+                val senderLabel = replyToMessage.roleName.takeIf { it.isNotBlank() }
+                    ?: if (replyToMessage.sender == "user") {
+                        if (useEnglish) "user" else "用户"
+                    } else {
+                        if (useEnglish) "assistant" else "角色"
+                    }
+                cues += if (useEnglish) {
+                    "[Replying to $senderLabel]"
+                } else {
+                    "[回复了 $senderLabel 的消息]"
+                }
+            }
+            val cleanText = userText.trim()
+            return when {
+                cues.isEmpty() -> cleanText
+                cleanText.isEmpty() -> cues.joinToString(" ")
+                else -> "${cues.joinToString(" ")}\n$cleanText"
+            }
+        }
 
         /**
          * 发送前待处理输入的 token 估算：必须纳入可估算的附件正文与元数据，
@@ -178,6 +387,25 @@ class MessageCoordinationDelegate(
         val groupParticipantNamesText: String?,
         var waitJob: Job? = null
     )
+
+    // GROUP-05：整轮群聊编排的唯一可取消所有者（覆盖规划、成员切换与收尾）
+    private val activeGroupOrchestrationJobs = ConcurrentHashMap<String, Job>()
+    private val groupOrchestrationGenerations = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
+
+    fun isGroupOrchestrationActive(chatId: String): Boolean =
+        activeGroupOrchestrationJobs[chatId]?.isActive == true
+
+    fun cancelGroupOrchestration(chatId: String) {
+        groupOrchestrationGenerations.computeIfAbsent(chatId) { java.util.concurrent.atomic.AtomicLong(0L) }
+            .incrementAndGet()
+        activeGroupOrchestrationJobs.remove(chatId)?.cancel()
+    }
+
+    suspend fun cancelGroupOrchestrationForDestructiveMutation(chatId: String) {
+        groupOrchestrationGenerations.computeIfAbsent(chatId) { java.util.concurrent.atomic.AtomicLong(0L) }
+            .incrementAndGet()
+        activeGroupOrchestrationJobs.remove(chatId)?.cancelAndJoin()
+    }
 
     private val pendingAutoContinuationByChatId =
         ConcurrentHashMap<String, PendingAutoContinuationRequest>()
@@ -809,6 +1037,7 @@ class MessageCoordinationDelegate(
             else -> emptyList()
         }
         if (messageProcessingDelegate.isChatLoading(chatId) ||
+            (!isGroupOrchestrationTurn && isGroupOrchestrationActive(chatId)) ||
             compactionMutex.isLocked ||
             _isSendTriggeredSummarizing.value ||
             _isSummarizing.value
@@ -856,69 +1085,80 @@ class MessageCoordinationDelegate(
                 chatIdOverride = if (frozenComposerSubmission != null) null else effectiveChatIdOverride
             )
         ) {
-            coroutineScope.launch {
-                try {
-                    val handled =
-                        try {
-                            orchestrateGroupConversation(
-                                chatId = chatId,
-                                promptFunctionType = promptFunctionType,
-                                turnOptions = turnOptions,
-                                submissionDeferred = submissionDeferred,
-                            )
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (throwable: Exception) {
-                            AppLogger.e(TAG, "群组编排失败，回退普通发送", throwable)
-                            false
-                        }
-                    if (!handled) {
-                        sendMessageInternal(
-                            promptFunctionType = promptFunctionType,
-                            isContinuation = isContinuation,
-                            skipSummaryCheck = skipSummaryCheck,
-                            isAutoContinuation = isAutoContinuation,
-                            roleCardIdOverride = roleCardIdOverride,
-                            preferActiveRoleCard = preferActiveRoleCard,
-                            chatIdOverride = effectiveChatIdOverride,
-                            messageTextOverride = messageTextOverride,
-                            attachmentsOverride = attachmentsOverride,
-                            replyToMessageOverride = replyToMessageOverride,
-                            persistedGroupInput = persistedGroupInput,
-                            frozenComposerSubmission = frozenComposerSubmission,
-                            proxySenderNameOverride = proxySenderNameOverride,
-                            chatModelConfigIdOverride = chatModelConfigIdOverride,
-                            chatModelIndexOverride = chatModelIndexOverride,
-                            memorySpaceIdOverride = memorySpaceIdOverride,
-                            suppressUserMessageInHistory = suppressUserMessageInHistory,
-                            forceDisableSummary = forceDisableSummary,
-                            enableGroupOrchestration = false,
-                            turnOptions = turnOptions,
+            // GROUP-01 / GROUP-03：在任何写操作之前冻结群组、正文、附件与回复快照并校验群组与非空输入。
+            val targetGroup = resolveTargetGroupForChat(chatId)
+            val orderedMembers = targetGroup?.members
+                ?.sortedBy { it.orderIndex }
+                ?.filter { it.characterCardId.isNotBlank() }
+                .orEmpty()
+            val frozenGroupText = effectiveMessageTextOverride?.trim().orEmpty()
+            val frozenGroupAttachments = frozenAttachmentsSnapshot.toList()
+            val frozenGroupReply = replyForSend
+
+            if (targetGroup != null && orderedMembers.isNotEmpty()) {
+                if (frozenGroupText.isBlank() && frozenGroupAttachments.isEmpty()) {
+                    AppLogger.d(TAG, "群组编排拒绝：输入为空且无附件, chatId=$chatId")
+                    submissionDeferred?.complete(
+                        ChatTurnSubmissionResult.Rejected(chatId, "Message and attachments are both empty")
+                    )
+                    return
+                }
+                val generation = groupOrchestrationGenerations
+                    .computeIfAbsent(chatId) { java.util.concurrent.atomic.AtomicLong(0L) }
+                    .incrementAndGet()
+                val frozenInput = FrozenGroupOrchestrationInput(
+                    chatId = chatId,
+                    generation = generation,
+                    group = targetGroup,
+                    orderedMembers = orderedMembers,
+                    originalUserText = frozenGroupText,
+                    attachments = frozenGroupAttachments,
+                    replyToMessage = frozenGroupReply,
+                    consumeComposerDraft = shouldConsumeComposerDraftOnAccept,
+                    promptFunctionType = promptFunctionType,
+                    turnOptions = turnOptions,
+                )
+                lateinit var orchestrationJob: Job
+                orchestrationJob = coroutineScope.launch {
+                    try {
+                        orchestrateGroupConversation(
+                            frozen = frozenInput,
                             submissionDeferred = submissionDeferred,
                         )
-                    }
-                } catch (cancelled: CancellationException) {
-                    submissionDeferred?.complete(
-                        ChatTurnSubmissionResult.Rejected(chatId, cancelled.message ?: "Cancelled")
-                    )
-                    throw cancelled
-                } catch (throwable: Exception) {
-                    AppLogger.e(TAG, "群组编排发送失败", throwable)
-                    uiStateDelegate.showErrorMessage(
-                        context.getString(
+                    } catch (cancelled: CancellationException) {
+                        messageProcessingDelegate.setInputProcessingStateForChat(
+                            chatId,
+                            InputProcessingState.Idle,
+                        )
+                        submissionDeferred?.complete(
+                            ChatTurnSubmissionResult.Rejected(chatId, cancelled.message ?: "Cancelled")
+                        )
+                        throw cancelled
+                    } catch (throwable: Exception) {
+                        // GROUP-03：已由群聊编排接管，异常只终止当前编排并报告错误，严禁退回普通发送造成重复或误发下一稿。
+                        AppLogger.e(TAG, "群组编排执行失败: chatId=$chatId", throwable)
+                        val errorText = context.getString(
                             R.string.message_send_failed,
                             throwable.message ?: throwable::class.java.simpleName,
                         )
-                    )
-                    submissionDeferred?.complete(
-                        ChatTurnSubmissionResult.Rejected(
+                        uiStateDelegate.showErrorMessage(errorText)
+                        messageProcessingDelegate.setInputProcessingStateForChat(
                             chatId,
-                            throwable.message ?: throwable::class.java.simpleName,
+                            InputProcessingState.Error(errorText),
                         )
-                    )
+                        submissionDeferred?.complete(
+                            ChatTurnSubmissionResult.Rejected(
+                                chatId,
+                                throwable.message ?: throwable::class.java.simpleName,
+                            )
+                        )
+                    } finally {
+                        activeGroupOrchestrationJobs.remove(chatId, orchestrationJob)
+                    }
                 }
+                activeGroupOrchestrationJobs[chatId] = orchestrationJob
+                return
             }
-            return
         }
         // 子对话可能刚创建，或重启后尚未在前台打开。直接读取目标元数据，避免使用尚未刷新的抽屉快照。
         val currentChat = if (isBackgroundSend && turnOptions.persistTurn) {
@@ -1198,23 +1438,38 @@ class MessageCoordinationDelegate(
         return true
     }
 
-    private suspend fun orchestrateGroupConversation(
-        chatId: String,
-        promptFunctionType: PromptFunctionType,
-        turnOptions: ChatTurnOptions,
-        submissionDeferred: kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>? = null,
-    ): Boolean {
-        val group = resolveTargetGroupForChat(chatId) ?: return false
+    private data class FrozenGroupOrchestrationInput(
+        val chatId: String,
+        val generation: Long,
+        val group: com.ai.assistance.operit.data.model.CharacterGroupCard,
+        val orderedMembers: List<com.ai.assistance.operit.data.model.GroupMemberConfig>,
+        val originalUserText: String,
+        val attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo>,
+        val replyToMessage: ChatMessage?,
+        val consumeComposerDraft: Boolean,
+        val promptFunctionType: PromptFunctionType,
+        val turnOptions: ChatTurnOptions,
+    )
 
-        val orderedMembers = group.members
-            .sortedBy { it.orderIndex }
-            .filter { it.characterCardId.isNotBlank() }
-        AppLogger.d(
-            TAG,
-            "回答规划: plan=${group.id}, members=${group.members.size}, activeMembers=${orderedMembers.size}"
-        )
-        if (orderedMembers.isEmpty()) {
-            return false
+    private fun isGroupGenerationCurrent(chatId: String, generation: Long): Boolean =
+        groupOrchestrationGenerations[chatId]?.get() == generation
+
+    private suspend fun orchestrateGroupConversation(
+        frozen: FrozenGroupOrchestrationInput,
+        submissionDeferred: kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>? = null,
+    ) {
+        val chatId = frozen.chatId
+        val group = frozen.group
+        val orderedMembers = frozen.orderedMembers
+        val originalUserText = frozen.originalUserText
+        val attachments = frozen.attachments
+        val replyToMessage = frozen.replyToMessage
+        val promptFunctionType = frozen.promptFunctionType
+        val turnOptions = frozen.turnOptions
+
+        currentCoroutineContext().ensureActive()
+        if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+            throw CancellationException("Group orchestration superseded")
         }
 
         val existingBinding = chatHistoryDelegate.chatHistories.value
@@ -1224,35 +1479,14 @@ class MessageCoordinationDelegate(
             chatHistoryDelegate.updateChatCharacterBinding(chatId, null, group.id)
         }
 
-        val originalUserText = messageProcessingDelegate.userMessage.value.text.trim()
-        val hasAttachments = attachmentDelegate.attachments.value.isNotEmpty()
-        AppLogger.d(
-            TAG,
-            "群组编排输入: chatId=$chatId, userTextLength=${originalUserText.length}, hasAttachments=$hasAttachments"
-        )
-        if (originalUserText.isBlank() && !hasAttachments) {
-            AppLogger.d(TAG, "群组编排终止: 输入为空且无附件")
-            return false
-        }
-        if (originalUserText.isNotBlank()) {
-            messageProcessingDelegate.updateUserMessage("")
-        }
-
         messageProcessingDelegate.setInputProcessingStateForChat(
             chatId,
             InputProcessingState.Processing(context.getString(R.string.role_response_planner_planning))
         )
 
-        val timeline = mutableListOf<Pair<String, String>>()
-        if (originalUserText.isNotBlank()) {
-            timeline.add(context.getString(R.string.message_role_user) to originalUserText)
-        }
-
         val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }
         val workspacePath = currentChat?.workspace
         val workspaceEnv = currentChat?.workspaceEnv
-        val attachments = attachmentDelegate.attachments.value
-        val replyToMessage = uiBridge.getReplyToMessage()
 
         val isFirstMessage = !chatHistoryDelegate.hasUserMessage(chatId)
         val titleFallback = if (isFirstMessage) {
@@ -1283,7 +1517,36 @@ class MessageCoordinationDelegate(
                     ChatMessageDisplayMode.NORMAL
                 }
         )
+        currentCoroutineContext().ensureActive()
+        if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+            throw CancellationException("Group orchestration cancelled before persist")
+        }
+
         chatHistoryDelegate.addMessageToChat(userMessage, chatId)
+
+        // GROUP-02：消费已落库草稿只收敛在此处且严格按冻结版本比对，后续规划失败/静默/收尾均不再误清编辑器下一稿。
+        if (frozen.consumeComposerDraft) {
+            if (originalUserText.isNotBlank() &&
+                chatHistoryDelegate.currentChatId.value == chatId &&
+                messageProcessingDelegate.userMessage.value.text.trim() == originalUserText
+            ) {
+                messageProcessingDelegate.updateUserMessage("")
+            }
+            if (attachments.isNotEmpty()) {
+                if (attachmentDelegate.clearAttachmentsForChat(chatId, attachments) &&
+                    chatHistoryDelegate.currentChatId.value == chatId
+                ) {
+                    uiBridge.resetAttachmentPanelState()
+                }
+            }
+            if (replyToMessage != null &&
+                chatHistoryDelegate.currentChatId.value == chatId &&
+                uiBridge.getReplyToMessage() == replyToMessage
+            ) {
+                uiBridge.clearReplyToMessage()
+            }
+        }
+
         titleFallback?.let { fallbackTitle ->
             launchConversationTitleGeneration(
                 chatId = chatId,
@@ -1293,7 +1556,6 @@ class MessageCoordinationDelegate(
             )
         }
 
-        var userMessageInsertedForCurrentUserTurn = true
         val memberCardsById = orderedMembers
             .associate { member ->
                 member.characterCardId to runCatching { characterCardManager.getCharacterCard(member.characterCardId) }.getOrNull()
@@ -1305,58 +1567,86 @@ class MessageCoordinationDelegate(
             memberCardsById = memberCardsById
         )
 
-        val plannedRounds = planResponseOrder(
+        val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
+        val plannerUserSummary = buildGroupPlannerUserSummary(
             userText = originalUserText,
+            attachments = attachments,
+            replyToMessage = replyToMessage,
+            useEnglish = useEnglish,
+        )
+
+        val planResult = planResponseOrder(
+            userText = plannerUserSummary,
             members = orderedMembers,
-            memberCardsById = memberCardsById
-        ) ?: run {
-            AppLogger.w(TAG, "回答规划失败，终止本轮群组编排")
-            val message = context.getString(R.string.role_response_planner_failed)
-            uiStateDelegate.showErrorMessage(message)
-            messageProcessingDelegate.setInputProcessingStateForChat(
-                chatId,
-                InputProcessingState.Error(message)
-            )
-            attachmentDelegate.clearAttachments()
-            uiBridge.resetAttachmentPanelState()
-            uiBridge.clearReplyToMessage()
-            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, message))
-            return true
+            memberCardsById = memberCardsById,
+            useEnglish = useEnglish,
+        )
+        currentCoroutineContext().ensureActive()
+        if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+            throw CancellationException("Group orchestration cancelled after planning")
         }
 
-        if (plannedRounds.rounds.isEmpty() || plannedRounds.rounds.all { round -> round.all { !it.speak } }) {
-            AppLogger.d(TAG, "回答规划本轮全部跳过发言")
-            attachmentDelegate.clearAttachments()
-            uiBridge.resetAttachmentPanelState()
-            uiBridge.clearReplyToMessage()
-            messageProcessingDelegate.setInputProcessingStateForChat(
-                chatId,
-                InputProcessingState.Completed
-            )
-            submissionDeferred?.complete(
-                ChatTurnSubmissionResult.Rejected(chatId, "Group round skipped by planner")
-            )
-            return true
-        }
-
-        AppLogger.d(TAG, "回答规划完成: 共 ${plannedRounds.rounds.size} 轮对话")
-
-        // 跳过静默或失效成员后，首位实际发言者才消费已构建输入。
-        var groupInputPending = true
-        // 执行多轮对话
-        plannedRounds.rounds.forEachIndexed { roundIndex, roundMembers ->
-            AppLogger.d(TAG, "开始执行第 ${roundIndex + 1} 轮，成员数: ${roundMembers.size}")
-
-            roundMembers.forEachIndexed { memberIndex, plannedMember ->
-                if (!plannedMember.speak) {
-                    AppLogger.d(TAG, "跳过成员: member=${plannedMember.id}")
-                    return@forEachIndexed
+        val rounds = when (planResult) {
+            is GroupPlanParseResult.Valid -> planResult.rounds
+            GroupPlanParseResult.Silent -> {
+                AppLogger.d(TAG, "回答规划本轮有意静默: chatId=$chatId")
+                messageProcessingDelegate.setInputProcessingStateForChat(
+                    chatId,
+                    InputProcessingState.Completed
+                )
+                uiStateDelegate.showToast(
+                    if (useEnglish) "Message saved. No member spoke in this round."
+                    else "消息已保存，本轮无人发言"
+                )
+                submissionDeferred?.complete(
+                    ChatTurnSubmissionResult.Rejected(chatId, "Group round silent by planner")
+                )
+                return
+            }
+            is GroupPlanParseResult.ExceededMaxRounds -> {
+                val msg = if (useEnglish) {
+                    "Planner exceeded maximum ${planResult.maxRounds} rounds (requested ${planResult.actualRounds}). Stopped before starting."
+                } else {
+                    "发言规划超出上限（最多 ${planResult.maxRounds} 轮，实际规划 ${planResult.actualRounds} 轮），已中止本轮。"
                 }
+                AppLogger.w(TAG, msg)
+                uiStateDelegate.showErrorMessage(msg)
+                messageProcessingDelegate.setInputProcessingStateForChat(chatId, InputProcessingState.Error(msg))
+                submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, msg))
+                return
+            }
+            is GroupPlanParseResult.Invalid -> {
+                AppLogger.w(TAG, "回答规划无效或失败，终止本轮群组编排: ${planResult.reason}")
+                val message = context.getString(R.string.role_response_planner_failed)
+                uiStateDelegate.showErrorMessage(message)
+                messageProcessingDelegate.setInputProcessingStateForChat(
+                    chatId,
+                    InputProcessingState.Error(message)
+                )
+                submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, message))
+                return
+            }
+        }
 
-                val member = orderedMembers.firstOrNull { it.characterCardId == plannedMember.id }
-                    ?: return@forEachIndexed
+        AppLogger.d(TAG, "回答规划完成: 共 ${rounds.size} 轮对话")
+
+        // GROUP-04：每名成员走独立受理回执，彻底淘汰全局 turnCompleteCounter 轮询。
+        var groupInputPending = true
+        var completedMembers = 0
+        var abortedByFailure = false
+
+        outer@ for ((roundIndex, roundMembers) in rounds.withIndex()) {
+            AppLogger.d(TAG, "开始执行第 ${roundIndex + 1} 轮，成员数: ${roundMembers.size}")
+            for (plannedMember in roundMembers) {
+                currentCoroutineContext().ensureActive()
+                if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+                    throw CancellationException("Group orchestration cancelled between members")
+                }
+                if (!plannedMember.speak) continue
+
+                val member = orderedMembers.firstOrNull { it.characterCardId == plannedMember.id } ?: continue
                 val memberCard = runCatching { characterCardManager.getCharacterCard(member.characterCardId) }.getOrNull()
-                    ?: return@forEachIndexed
+                    ?: continue
                 val memberName = memberCard.name
 
                 messageProcessingDelegate.setInputProcessingStateForChat(
@@ -1366,24 +1656,8 @@ class MessageCoordinationDelegate(
                     )
                 )
 
-                val beforeLastAiTimestamp =
-                    chatHistoryDelegate.getRuntimeChatHistory(chatId)
-                        .lastOrNull { it.sender == "ai" }
-                        ?.timestamp
-                        ?: Long.MIN_VALUE
-                val targetTurnCounter = messageProcessingDelegate.getTurnCompleteCounter(chatId) + 1L
-
-                // 首位实际发言者使用原始用户消息，后续成员只消费已有历史。
-                val memberMessage = if (groupInputPending) {
-                    originalUserText
-                } else {
-                    ""
-                }
-
-                AppLogger.d(
-                    TAG,
-                    "回答规划成员发送: round=${roundIndex + 1}, member=$memberName, targetTurnCounter=$targetTurnCounter, suppressUserMessage=$userMessageInsertedForCurrentUserTurn"
-                )
+                val memberMessage = if (groupInputPending) originalUserText else ""
+                val memberDeferred = CompletableDeferred<ChatTurnSubmissionResult>()
 
                 sendMessageInternal(
                     promptFunctionType = promptFunctionType,
@@ -1397,80 +1671,126 @@ class MessageCoordinationDelegate(
                     proxySenderNameOverride = null,
                     chatModelConfigIdOverride = null,
                     chatModelIndexOverride = null,
-                    suppressUserMessageInHistory = userMessageInsertedForCurrentUserTurn,
+                    suppressUserMessageInHistory = true,
                     forceDisableSummary = true,
                     enableGroupOrchestration = false,
                     isGroupOrchestrationTurn = true,
                     groupParticipantNamesText = groupParticipantNamesText,
                     turnOptions = turnOptions,
-                    submissionDeferred = if (groupInputPending) submissionDeferred else null,
+                    submissionDeferred = memberDeferred,
                 )
-                groupInputPending = false
-                userMessageInsertedForCurrentUserTurn = true
 
-                val completed = awaitTurnComplete(chatId, targetTurnCounter)
-                if (!completed) {
-                    val currentCounter = messageProcessingDelegate.getTurnCompleteCounter(chatId)
-                    AppLogger.w(
-                        TAG,
-                        "回答规划成员等待超时: member=$memberName, targetTurnCounter=$targetTurnCounter, currentTurnCounter=$currentCounter"
-                    )
-                    return@forEachIndexed
-                }
-
-                val newAiMessage = chatHistoryDelegate.getRuntimeChatHistory(chatId)
-                    .asReversed()
-                    .firstOrNull { it.sender == "ai" && it.timestamp > beforeLastAiTimestamp }
-                if (newAiMessage != null && newAiMessage.content.isNotBlank()) {
-                    val rawContent = newAiMessage.content
-                    val effectiveSpeech = extractEffectiveSpeechContent(rawContent)
-                    if (effectiveSpeech.isNotBlank()) {
-                        timeline.add("AI($memberName)" to shrinkForMemberPrompt(effectiveSpeech))
-                    } else {
-                        AppLogger.w(TAG, "回答规划成员完成但消息为空: member=$memberName")
+                val admission = memberDeferred.await()
+                if (admission !is ChatTurnSubmissionResult.Accepted) {
+                    val reason = when (admission) {
+                        is ChatTurnSubmissionResult.Busy -> "Member $memberName busy (turnId=${admission.activeTurnId})"
+                        is ChatTurnSubmissionResult.Rejected -> admission.reason
+                        else -> ""
                     }
-                } else {
-                    AppLogger.w(TAG, "回答规划成员完成但未捕获到新AI消息: member=$memberName")
+                    AppLogger.w(TAG, "群聊成员未获受理，终止剩余轮次: member=$memberName, reason=$reason")
+                    if (groupInputPending) {
+                        submissionDeferred?.complete(admission)
+                    }
+                    messageProcessingDelegate.setInputProcessingStateForChat(
+                        chatId,
+                        InputProcessingState.Error(reason.ifBlank { context.getString(R.string.role_response_planner_failed) })
+                    )
+                    abortedByFailure = true
+                    break@outer
                 }
+
+                val receipt = admission.receipt
+                if (groupInputPending) {
+                    groupInputPending = false
+                    submissionDeferred?.complete(admission)
+                }
+
+                val terminalState = try {
+                    withTimeoutOrNull(GROUP_MEMBER_TURN_TIMEOUT_MS) {
+                        receipt.terminalStateDeferred.await()
+                    }
+                } catch (cancelled: CancellationException) {
+                    messageProcessingDelegate.cancelMessage(chatId, receipt.turnId)
+                    throw cancelled
+                }
+
+                if (terminalState == null) {
+                    AppLogger.w(TAG, "群聊成员响应超时，取消本成员回执并终止剩余轮次: member=$memberName, turnId=${receipt.turnId}")
+                    messageProcessingDelegate.cancelMessage(chatId, receipt.turnId)
+                    messageProcessingDelegate.setInputProcessingStateForChat(
+                        chatId,
+                        InputProcessingState.Error(
+                            if (useEnglish) "$memberName timed out." else "$memberName 响应超时，已停止后续发言。"
+                        )
+                    )
+                    abortedByFailure = true
+                    break@outer
+                }
+
+                if (terminalState is InputProcessingState.Error ||
+                    !isGroupGenerationCurrent(chatId, frozen.generation)
+                ) {
+                    AppLogger.w(TAG, "群聊成员以失败或取消结束，终止后续成员: member=$memberName, state=$terminalState")
+                    abortedByFailure = true
+                    break@outer
+                }
+                if (terminalState is InputProcessingState.Idle) {
+                    // 取消或非正常完成回到 Idle，不再继续触发剩余成员发言
+                    AppLogger.i(TAG, "群聊成员被停止，结束剩余成员编排: member=$memberName")
+                    abortedByFailure = true
+                    break@outer
+                }
+
+                completedMembers += 1
             }
         }
 
-        if (groupInputPending) {
-            // 所有计划成员都失效/被跳过时也必须完成等待方，不能让其永久挂起。
-            submissionDeferred?.complete(
-                ChatTurnSubmissionResult.Rejected(chatId, "No group member was available to answer")
+        if (groupInputPending && !abortedByFailure) {
+            // GROUP-07：所有计划成员角色卡在执行前全部不可用，明确离开忙碌态并完成等待方。
+            val unavailableMsg = if (useEnglish) {
+                "No planned group member was available to answer."
+            } else {
+                "本轮计划的角色均不可用，无法发言。"
+            }
+            messageProcessingDelegate.setInputProcessingStateForChat(
+                chatId,
+                InputProcessingState.Error(unavailableMsg)
             )
+            submissionDeferred?.complete(
+                ChatTurnSubmissionResult.Rejected(chatId, unavailableMsg)
+            )
+            return
         }
-        AppLogger.d(TAG, "群组编排结束: chatId=$chatId, timelineSize=${timeline.size}")
-        maybeSummarizeAfterGroupRound(chatId, promptFunctionType)
-        attachmentDelegate.clearAttachments()
-        uiBridge.resetAttachmentPanelState()
-        uiBridge.clearReplyToMessage()
-        return true
+
+        AppLogger.d(TAG, "群组编排结束: chatId=$chatId, completedMembers=$completedMembers, aborted=$abortedByFailure")
+        if (!abortedByFailure && isGroupGenerationCurrent(chatId, frozen.generation)) {
+            maybeSummarizeAfterGroupRound(chatId, promptFunctionType)
+        }
     }
-
-    private data class PlannedMember(
-        val id: String,
-        val speak: Boolean
-    )
-
-    private data class PlannedRounds(
-        val rounds: List<List<PlannedMember>>
-    )
 
     private suspend fun planResponseOrder(
         userText: String,
         members: List<com.ai.assistance.operit.data.model.GroupMemberConfig>,
-        memberCardsById: Map<String, CharacterCard>
-    ): PlannedRounds? {
-        val service = getEnhancedAiService() ?: return null
-        val plannerService = runCatching {
+        memberCardsById: Map<String, CharacterCard>,
+        useEnglish: Boolean,
+    ): GroupPlanParseResult {
+        val service = getEnhancedAiService()
+            ?: return GroupPlanParseResult.Invalid("AI service unavailable")
+        val plannerService = try {
             service.getAIServiceForFunction(FunctionType.ROLE_RESPONSE_PLANNER)
-        }.getOrNull() ?: return null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            return GroupPlanParseResult.Invalid(e.message ?: "Planner service unavailable")
+        }
 
-        val modelParameters = runCatching {
+        val modelParameters = try {
             plannerServiceManager.getModelParametersForFunction(FunctionType.ROLE_RESPONSE_PLANNER)
-        }.getOrElse { emptyList<ModelParameter<*>>() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList<ModelParameter<*>>()
+        }
 
         val memberLines = members.mapNotNull { member ->
             val card = memberCardsById[member.characterCardId] ?: return@mapNotNull null
@@ -1480,128 +1800,34 @@ class MessageCoordinationDelegate(
         val prompt = FunctionalPrompts.buildGroupRoleResponsePlannerPrompt(
             memberLines = memberLines,
             userText = userText,
-            useEnglish = false
+            useEnglish = useEnglish,
         )
 
         val contentBuilder = StringBuilder()
-        runCatching {
+        try {
             val stream = plannerService.sendMessage(
                 context = context,
                 chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = prompt)),
                 modelParameters = modelParameters,
                 enableThinking = plannerService.requiresThinking,
-                // 强制流式协议/兼容中转（如 Codex/Sekiro）在非流式请求下会挂起，
-                // 规划器只消费完整响应文本，统一走流式收集。
                 stream = true,
                 preserveThinkInHistory = false
             )
             stream.collect { chunk -> contentBuilder.append(chunk) }
-        }.onFailure {
-            AppLogger.e(TAG, "回答规划模型调用失败: ${it.message}", it)
-            return null
+        } catch (cancelled: CancellationException) {
+            // GROUP-05：规划流被用户取消时单独向上传播，不伪装为模型规划失败。
+            throw cancelled
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "回答规划模型调用失败: ${e.message}", e)
+            return GroupPlanParseResult.Invalid(e.message ?: "Planner call failed")
         }
 
         val rawContent = ChatUtils.removeThinkingContent(contentBuilder.toString()).trim()
-        return parsePlannedRounds(
+        return parseGroupPlannedRounds(
             rawContent = rawContent,
             memberIds = members.map { it.characterCardId }.toSet(),
-            memberNameToId = memberCardsById.values.associate { it.name.trim() to it.id }
+            memberNamesById = memberCardsById.mapValues { it.value.name },
         )
-    }
-
-    private fun parsePlannedRounds(
-        rawContent: String,
-        memberIds: Set<String>,
-        memberNameToId: Map<String, String>
-    ): PlannedRounds? {
-        if (rawContent.isBlank()) return null
-        val trimmed = rawContent.trim()
-        val jsonText = when {
-            trimmed.startsWith("{") && trimmed.endsWith("}") -> trimmed
-            trimmed.contains("{") && trimmed.contains("}") -> {
-                val start = trimmed.indexOf("{")
-                val end = trimmed.lastIndexOf("}")
-                if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
-            }
-            else -> trimmed
-        }
-
-        fun resolveId(value: String?): String? {
-            val trimmedValue = value?.trim().orEmpty()
-            if (trimmedValue.isBlank()) return null
-            if (memberIds.contains(trimmedValue)) return trimmedValue
-            return memberNameToId[trimmedValue]
-        }
-
-        fun parseMemberFromJson(item: Any): PlannedMember? {
-            return when (item) {
-                is String -> {
-                    val id = resolveId(item) ?: return null
-                    PlannedMember(id, true)
-                }
-                is JSONObject -> {
-                    val id = resolveId(
-                        item.optString("id")
-                            .ifBlank { item.optString("memberId") }
-                            .ifBlank { item.optString("roleId") }
-                            .ifBlank { item.optString("name") }
-                    ) ?: return null
-                    val skip = item.optBoolean("skip", false)
-                    val speak = item.optBoolean("speak", !skip)
-                    PlannedMember(id, speak)
-                }
-                else -> null
-            }
-        }
-
-        return runCatching {
-            val obj = JSONObject(jsonText)
-
-            // 尝试解析新格式：{"rounds":[[...],[...]]}
-            val roundsArray = obj.optJSONArray("rounds")
-            if (roundsArray != null) {
-                val rounds = mutableListOf<List<PlannedMember>>()
-                for (i in 0 until roundsArray.length()) {
-                    val roundArray = roundsArray.optJSONArray(i) ?: continue
-                    val roundMembers = mutableListOf<PlannedMember>()
-                    val seen = mutableSetOf<String>()
-
-                    for (j in 0 until roundArray.length()) {
-                        val member = parseMemberFromJson(roundArray.get(j)) ?: continue
-                        if (seen.add(member.id)) {
-                            roundMembers.add(member)
-                        }
-                    }
-
-                    if (roundMembers.isNotEmpty()) {
-                        rounds.add(roundMembers)
-                    }
-                }
-
-                return@runCatching PlannedRounds(rounds)
-            }
-
-            // 兼容旧格式：{"order":[...]}
-            val orderArray = obj.optJSONArray("order")
-                ?: obj.optJSONArray("plan")
-                ?: obj.optJSONArray("members")
-
-            if (orderArray != null) {
-                val members = mutableListOf<PlannedMember>()
-                val seen = mutableSetOf<String>()
-
-                for (i in 0 until orderArray.length()) {
-                    val member = parseMemberFromJson(orderArray.get(i)) ?: continue
-                    if (seen.add(member.id)) {
-                        members.add(member)
-                    }
-                }
-
-                return@runCatching PlannedRounds(listOf(members))
-            }
-
-            null
-        }.getOrNull()
     }
 
     private suspend fun buildGroupParticipantNamesText(

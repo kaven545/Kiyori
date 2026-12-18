@@ -38,6 +38,7 @@ class ChatServiceCore(
     private val coroutineScope: CoroutineScope,
     private val selectionMode: ChatSelectionMode = ChatSelectionMode.FOLLOW_GLOBAL,
     private val initializeFromGlobalSelection: Boolean = true,
+    private val sharedAdmissionCoordinator: com.kiyori.platform.services.core.ChatTurnAdmissionCoordinator? = null,
 ) {
     companion object {
         private const val TAG = "ChatServiceCore"
@@ -292,7 +293,8 @@ class ChatServiceCore(
                     isGroupOrchestrationTurn = isGroupOrchestrationTurn,
                     groupParticipantNamesText = groupParticipantNamesText
                 )
-            }
+            },
+            sharedAdmissionCoordinator = sharedAdmissionCoordinator,
         )
         messageProcessingDelegate.setActiveDraftChat(chatHistoryDelegate.currentChatId.value)
         attachmentDelegate.setActiveDraftChat(chatHistoryDelegate.currentChatId.value)
@@ -312,6 +314,7 @@ class ChatServiceCore(
         )
 
         chatHistoryDelegate.setBeforeDestructiveHistoryMutation { chatId ->
+            messageCoordinationDelegate.cancelGroupOrchestrationForDestructiveMutation(chatId)
             messageCoordinationDelegate.cancelSummaryForDestructiveMutation(chatId)
             messageProcessingDelegate.cancelMessageForDestructiveMutation(chatId)
         }
@@ -390,10 +393,13 @@ class ChatServiceCore(
 
     /** 取消当前消息 */
     fun cancelCurrentMessage() {
+        val chatId = chatHistoryDelegate.currentChatId.value
+        if (chatId != null) {
+            messageCoordinationDelegate.cancelGroupOrchestration(chatId)
+        }
         // 先取消总结（如果正在进行）
         messageCoordinationDelegate.cancelSummary()
         // 然后取消“当前聊天”的消息处理
-        val chatId = chatHistoryDelegate.currentChatId.value
         if (chatId != null) {
             messageProcessingDelegate.cancelMessage(chatId)
         }
@@ -406,6 +412,7 @@ class ChatServiceCore(
     }
 
     fun cancelMessage(chatId: String) {
+        messageCoordinationDelegate.cancelGroupOrchestration(chatId)
         messageCoordinationDelegate.cancelSummaryForChat(chatId)
         messageProcessingDelegate.cancelMessage(chatId)
     }
@@ -418,6 +425,7 @@ class ChatServiceCore(
     }
 
     suspend fun cancelMessageForDestructiveMutation(chatId: String) {
+        messageCoordinationDelegate.cancelGroupOrchestrationForDestructiveMutation(chatId)
         messageCoordinationDelegate.cancelSummaryForDestructiveMutation(chatId)
         messageProcessingDelegate.cancelMessageForDestructiveMutation(chatId)
     }

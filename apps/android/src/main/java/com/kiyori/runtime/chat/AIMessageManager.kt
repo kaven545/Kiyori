@@ -687,7 +687,31 @@ object AIMessageManager {
         operationId: Long? = null,
     ) {
         val chatKey = chatId.ifBlank { DEFAULT_CHAT_KEY }
-        val activeOperation = activeEnhancedAiServiceByChatId.remove(chatKey)
+        // GROUP-09：若指定了 operationId，先原子校验归属再移除并取消，防止迟到取消误杀同一会话已启动的新回合。
+        val activeOperation = if (operationId != null) {
+            val candidate = activeEnhancedAiServiceByChatId[chatKey]
+            if (candidate != null && candidate.operationId == operationId &&
+                activeEnhancedAiServiceByChatId.remove(chatKey, candidate)
+            ) {
+                candidate
+            } else {
+                null
+            }
+        } else {
+            activeEnhancedAiServiceByChatId.remove(chatKey)
+        }
+        if (operationId != null && activeOperation == null) {
+            turnCancellationRegistry.request(
+                chatKey = chatKey,
+                operationId = operationId,
+                source = source,
+            )
+            AppLogger.d(
+                TAG,
+                "跳过过期取消请求（当前无匹配操作）: chatId=$chatKey, operationId=$operationId, source=$source"
+            )
+            return
+        }
         val targetOperationId = operationId ?: activeOperation?.operationId
         turnCancellationRegistry.request(
             chatKey = chatKey,

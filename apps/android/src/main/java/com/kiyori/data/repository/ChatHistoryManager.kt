@@ -3287,21 +3287,59 @@ class ChatHistoryManager private constructor(private val context: Context) {
     ): List<ChatMessage> {
         return kotlinx.coroutines.withContext(Dispatchers.IO) {
             try {
-                val normalizedOrder = order?.trim()?.lowercase()
-                val limit = end - start + 1
-
-                val messageEntities = when (normalizedOrder) {
-                    "desc" -> chatContentDao.getMessagesForChatDescRange(chatId, start, limit)
-                    else -> chatContentDao.getMessagesForChatAscRange(chatId, start, limit)
-                }
-
-                hydrateMessages(chatId, messageEntities)
+                loadChatMessagesRangeStrict(chatId, order, start, end)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按区间加载聊天消息失败", e)
                 emptyList()
             }
         }
+    }
+
+    /** EXT-10：严格保留数据库与变体加载异常，避免工具将读取失败误当成成功的空历史。 */
+    suspend fun loadChatMessagesStrict(
+        chatId: String,
+        order: String? = null,
+        limit: Int? = null,
+    ): List<ChatMessage> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val normalizedOrder = order?.trim()?.lowercase()
+        val effectiveLimit = limit?.coerceAtLeast(1)
+        val messageEntities = when (normalizedOrder) {
+            "desc" -> {
+                if (effectiveLimit != null) {
+                    chatContentDao.getMessagesForChatDesc(chatId, effectiveLimit)
+                } else {
+                    chatContentDao.getMessagesForChat(chatId).asReversed()
+                }
+            }
+            else -> {
+                if (effectiveLimit != null) {
+                    chatContentDao.getMessagesForChatAsc(chatId, effectiveLimit)
+                } else {
+                    chatContentDao.getMessagesForChat(chatId)
+                }
+            }
+        }
+        hydrateMessages(chatId, messageEntities)
+    }
+
+    /** EXT-10 / EXT-11：严格保留异常并使用 Long 校验区间跨度防算术溢出。 */
+    suspend fun loadChatMessagesRangeStrict(
+        chatId: String,
+        order: String? = null,
+        start: Int,
+        end: Int,
+    ): List<ChatMessage> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        require(start >= 0 && end >= start) { "Range requires 0 <= start <= end" }
+        val spanLong = end.toLong() - start.toLong() + 1L
+        require(spanLong in 1L..200L) { "Range span ($spanLong) exceeds maximum page size 200" }
+        val normalizedOrder = order?.trim()?.lowercase()
+        val limit = spanLong.toInt()
+        val messageEntities = when (normalizedOrder) {
+            "desc" -> chatContentDao.getMessagesForChatDescRange(chatId, start, limit)
+            else -> chatContentDao.getMessagesForChatAscRange(chatId, start, limit)
+        }
+        hydrateMessages(chatId, messageEntities)
     }
 
     /** 搜索包含特定关键词的聊天ID列表 */

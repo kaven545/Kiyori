@@ -66,7 +66,7 @@ sealed class ChatTurnSubmissionResult {
  * - Cancellation and terminal release require an exact `(chatId, turnId)` match, so a stale or
  *   rejected caller can never read or cancel another caller's turn.
  */
-internal class ChatTurnAdmissionCoordinator {
+class ChatTurnAdmissionCoordinator {
     private enum class Phase { RUNNING, CANCELLING, RELEASING }
 
     private class Slot {
