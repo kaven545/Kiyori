@@ -214,9 +214,10 @@ internal fun listManagedArchive(source: Path, passwords: List<String>, active: (
     return result
 }
 
+/** 返回本次解压是否实际校验并使用了密码，供调用方决定是否记住手输密码。 */
 internal fun extractManagedArchive(source: Path, destination: Path, passwords: List<String>, intoDirectory: Boolean,
     commit: (Path, Path) -> Unit, active: () -> Unit = {}, onlyEntry: String? = null, maxBytes: Long = ARCHIVE_MAX_BYTES,
-) {
+): Boolean {
     val before = inspectManagedTree(source, active)
     listManagedArchive(source, passwords, active)
     val parent = (if (intoDirectory) destination else destination.parent).toRealPath()
@@ -224,8 +225,9 @@ internal fun extractManagedArchive(source: Path, destination: Path, passwords: L
     if (!intoDirectory) require(!Files.exists(target, NOFOLLOW_LINKS)) { "目标已存在，请更换文件夹名称" }
     val staging = Files.createTempDirectory(parent, ".kiyori-extract-")
     val payload = Files.createDirectory(staging.resolve("payload"))
-    val published = mutableListOf<Pair<Path, Path>>()
+    val published = mutableListOf<Triple<Path, Path, ManagedSnapshot>>()
     var committed = false
+    var usedPassword = false
     var failure: Throwable? = null
     try {
         var total = 0L
@@ -233,6 +235,7 @@ internal fun extractManagedArchive(source: Path, destination: Path, passwords: L
         visitManagedArchive(source, passwords, true, active, onlyEntry, maxBytes) { entry, input ->
             if (onlyEntry == null || entry.name == onlyEntry) {
                 found = true
+                if (entry.encrypted) usedPassword = true
                 val output = payload.resolve(entry.name)
                 if (entry.directory) Files.createDirectories(output) else {
                     Files.createDirectories(output.parent)
@@ -256,18 +259,33 @@ internal fun extractManagedArchive(source: Path, destination: Path, passwords: L
             val roots = Files.list(payload).use { it.toList() }
             require(roots.none { Files.exists(target.resolve(it.fileName), NOFOLLOW_LINKS) }) { "目标中存在同名项目，未覆盖；请选择新文件夹" }
             try {
-                roots.forEach { from -> val to = target.resolve(from.fileName); commit(from, to); published += from to to }
+                roots.forEach { from ->
+                    val to = target.resolve(from.fileName)
+                    val snapshot = inspectManagedTree(from, active)
+                    commit(from, to)
+                    published += Triple(from, to, snapshot)
+                }
             } catch (error: Throwable) {
-                // 当前目录有多个发布点；能回移时撤销本次发布，不能回移则保留暂存并报告未知结果。
-                try { published.asReversed().forEach { (from, to) -> commit(to, from) } }
-                catch (rollback: Throwable) { throw LocalCopyException(FileCopyErrorCode.FAILED, "发布中断，部分项目需检查", staging.toString(), rollback) }
+                // ARC-03: 回移前复核已发布目标是否被外部修改或替换，避免误带走无关新内容。
+                try {
+                    published.asReversed().forEach { (from, to, expectedSnapshot) ->
+                        val currentSnapshot = inspectManagedTree(to)
+                        val change = managedTreeChangeAfterMove(expectedSnapshot, currentSnapshot)
+                        check(change == null) { "已发布项目发生变化（$change），已停止回滚并保留现场" }
+                        commit(to, from)
+                    }
+                } catch (rollback: Throwable) {
+                    throw LocalCopyException(FileCopyErrorCode.FAILED, "发布中断，部分项目需检查：${rollback.message ?: "无法安全回滚"}", staging.toString(), rollback)
+                }
                 throw error
             }
         }
         committed = true
     } catch (error: Throwable) { failure = error }
-    if (failure is LocalCopyException) throw failure
+    // ARC-03: 仅当异常已显式携带保留的暂存路径时跳过清理；普通冲突（如原生 EEXIST 且已安全回滚）必须清理暂存目录。
+    if (failure is LocalCopyException && failure.stagingPath != null) throw failure
     try { Files.walk(staging).use { it.sorted(Comparator.reverseOrder()).forEach(Files::delete) } }
     catch (cleanup: Exception) { throw LocalCopyException(FileCopyErrorCode.FAILED, if (committed) "解压已发布，但暂存目录未清理" else "解压失败且暂存目录未清理", staging.toString(), failure ?: cleanup) }
     failure?.let { throw it }
+    return usedPassword
 }

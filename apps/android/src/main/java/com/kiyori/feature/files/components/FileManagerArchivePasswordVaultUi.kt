@@ -1183,10 +1183,17 @@ private fun ArchivePasswordEditorDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ArchivePasswordField(
                         value = password,
-                        onChange = { password = it.take(ArchivePasswordVault.MAX_PASSWORD_LENGTH) },
+                        onChange = { password = it },
                         enabled = !submitted,
                         label = "压缩包密码",
                     )
+                    if (password.length > ArchivePasswordVault.MAX_PASSWORD_LENGTH) {
+                        Text(
+                            "密码长度不能超过 ${ArchivePasswordVault.MAX_PASSWORD_LENGTH} 个字符，请缩短后再保存",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1298,6 +1305,7 @@ private fun ArchivePasswordEditorDialog(
             val canSave = !submitted &&
                 label.isNotBlank() &&
                 password.isNotEmpty() &&
+                password.length <= ArchivePasswordVault.MAX_PASSWORD_LENGTH &&
                 (!scopedMode || effectiveMatch.isNotBlank())
             Button(
                 onClick = {

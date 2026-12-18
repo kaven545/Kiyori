@@ -47,13 +47,18 @@ internal fun ArchiveCheck(value: Boolean, label: String, enabled: Boolean = true
 internal fun FileManagerArchiveActionOptions(manager: FileManagerViewModel, state: FileManagerActionState) {
     var picker by remember(state.id) { mutableStateOf(false) }
     val enabled = !state.running && !state.unknown && state.results.isEmpty()
-    val destination = state.archiveDestination ?: state.location
+    val destination = state.archiveDestination ?: state.archiveSourceDirectory ?: state.location
+    val sourceDirectoryTarget = state.archiveSourceDirectory ?: state.location
     val other = manager.otherArchiveLocation()
     val compatible = fileManagerIsLocal(other.environment) || other.environment == "linux"
+    val maxPwdLen = com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH
+    val passwordTooLong = state.archivePassword.length > maxPwdLen || state.archivePasswordConfirmation.length > maxPwdLen
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FileManagerLocationCard("保存到", destination)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ manager.updateArchiveAction(destination = state.location) }, enabled = enabled) { Text("源目录") }
+            OutlinedButton({ manager.updateArchiveAction(destination = sourceDirectoryTarget) }, enabled = enabled) {
+                Text(if (state.archiveFromPreview) "外层压缩包目录" else "源目录")
+            }
             OutlinedButton({ manager.updateArchiveAction(destination = other) }, enabled = enabled && compatible) { Text("另一窗口路径") }
             OutlinedButton({ picker = true }, enabled = enabled) { Text("选择手机路径") }
         }
@@ -62,13 +67,18 @@ internal fun FileManagerArchiveActionOptions(manager: FileManagerViewModel, stat
                 FilterChip(state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = true) }, enabled = enabled, label = { Text("解压到当前目录") })
                 FilterChip(!state.archiveIntoDirectory, { manager.updateArchiveAction(intoDirectory = false) }, enabled = enabled, label = { Text("新建文件夹") })
             }
-            ArchiveCheck(state.archiveDeleteSource, "解压后删除源压缩包", enabled) { manager.updateArchiveAction(deleteSource = it) }
+            if (!state.archiveFromPreview) {
+                ArchiveCheck(state.archiveDeleteSource, "解压后删除源压缩包", enabled) { manager.updateArchiveAction(deleteSource = it) }
+            }
         }
         ArchivePasswordField(state.archivePassword, { manager.updateArchiveAction(password = it) }, enabled,
             if (state.kind == FileManagerActionKind.ZIP) "密码（可选）" else "密码（留空自动匹配）")
         if (state.kind == FileManagerActionKind.ZIP && state.archivePassword.isNotEmpty()) {
             ArchivePasswordField(state.archivePasswordConfirmation, { manager.updateArchiveAction(confirmation = it) }, enabled, "确认密码")
             if (state.archivePassword != state.archivePasswordConfirmation) Text("两次密码不一致", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (passwordTooLong) {
+            Text("密码长度不能超过 $maxPwdLen 个字符，请缩短后再确认", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (state.archivePassword.isNotEmpty())
             ArchiveCheck(state.archiveRememberPassword, "保存到密码箱", enabled) { manager.updateArchiveAction(remember = it) }
@@ -99,13 +109,20 @@ internal fun FileManagerArchivePrompts(manager: FileManagerViewModel) {
     val state = session.state
     var dismissed by remember(session, state?.location, session.requestVersion) { mutableStateOf(false) }
     if (manager.isBrowsingArchive && state?.needsPassword == true && !state.loading && !dismissed) {
-        KiyoriAlertDialog(onDismissRequest = { dismissed = true },
+        KiyoriAlertDialog(onDismissRequest = { dismissed = true; session.clearPendingEntry() },
             properties = DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn),
             title = { Text("压缩包需要密码") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(state.name)
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 ArchivePasswordField(state.password, session::password)
+                if (state.password.length > com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH) {
+                    Text(
+                        "密码长度不能超过 ${com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH} 个字符",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 ArchiveCheck(state.rememberPassword, "打开文件或解压成功后保存密码", onChange = session::remember)
                 TextButton(
                     onClick = {
@@ -114,8 +131,13 @@ internal fun FileManagerArchivePrompts(manager: FileManagerViewModel) {
                     },
                 ) { Text("从密码管理箱选择") }
             } },
-            confirmButton = { TextButton(session::load) { Text("打开") } },
-            dismissButton = { TextButton({ dismissed = true }) { Text("取消") } })
+            confirmButton = {
+                TextButton(
+                    onClick = session::load,
+                    enabled = state.password.length <= com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH,
+                ) { Text("打开") }
+            },
+            dismissButton = { TextButton({ dismissed = true; session.clearPendingEntry() }) { Text("取消") } })
     }
     if (manager.archiveVaultVisible) {
         ArchivePasswordVaultDialog(

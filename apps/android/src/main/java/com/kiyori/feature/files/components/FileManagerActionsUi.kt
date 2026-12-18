@@ -190,7 +190,7 @@ fun FileManagerActionDialog(
                             }
                         }
                         val explanation = when (state.kind) {
-                            FileManagerActionKind.DELETE -> if (purge) "将直接彻底删除，无法恢复。" else "将移至回收站，可随时恢复。"
+                            FileManagerActionKind.DELETE -> if (purge) "将直接彻底删除，无法恢复。" else "将移至回收站。恢复时需要原目录可用，且不能有同名项目。"
                             FileManagerActionKind.PURGE -> "将彻底删除，无法恢复。"
                             FileManagerActionKind.RESTORE -> "恢复到原目录，不覆盖同名文件。"
                             else -> null
@@ -216,8 +216,8 @@ fun FileManagerActionDialog(
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = KiyoriUiShapes.control) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(file.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            if (!write || state.kind == FileManagerActionKind.RESTORE ||
-                                file.recycledOriginalPath == null && file.name != file.displayName) SelectionContainer {
+                            // FILE-11: 所有回收站条目（含彻底删除 PURGE）均展示原路径，便于辨别不同目录的同名文件。
+                            if (!write || file.recycledOriginalPath != null || file.name != file.displayName) SelectionContainer {
                                 Text(file.recycledOriginalPath ?: fileManagerJoinPath(state.location.path, file.name),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -249,9 +249,27 @@ fun FileManagerActionDialog(
                             supportingText = nameError?.let { err -> { Text(err) } })
                         if (state.kind == FileManagerActionKind.RENAME) {
                             Text("{name} 原名 · {ext} 扩展名 · {n} 序号", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (nameError == null) state.files.take(4).forEachIndexed { index, file ->
-                                Text("${file.displayName} → ${fileManagerBatchRenameName(file, index, state.outputName)}",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (nameError == null) {
+                                val renamedCount = state.files.withIndex().count { (idx, f) ->
+                                    fileManagerBatchRenameName(f, idx, state.outputName) != f.name.substringAfterLast('/')
+                                }
+                                val unchangedCount = state.files.size - renamedCount
+                                if (unchangedCount > 0) {
+                                    Text(
+                                        "将重命名 $renamedCount 项 · 无需更改 $unchangedCount 项（自动跳过）",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                state.files.take(5).forEachIndexed { index, file ->
+                                    val nextName = fileManagerBatchRenameName(file, index, state.outputName)
+                                    val unchanged = nextName == file.name.substringAfterLast('/')
+                                    Text(
+                                        if (unchanged) "${file.displayName}（保持不变）" else "${file.displayName} → $nextName",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -292,6 +310,8 @@ fun FileManagerActionDialog(
         confirmButton = {
             if (write && !finished) Button(onClick = onConfirm,
                 enabled = canWrite && !state.loading && !state.running && !state.unknown && !hasResults && state.inspections.size == state.files.size && state.error == null && nameError == null &&
+                    state.archivePassword.length <= com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH &&
+                    state.archivePasswordConfirmation.length <= com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH &&
                     (state.kind != FileManagerActionKind.ZIP || state.archivePassword == state.archivePasswordConfirmation),
                 colors = if (purge) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()) {
                 Text(if (state.running) "执行中…" else when (state.kind) {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -57,17 +58,24 @@ fun FileManagerSearchHistoryDrawer(records: List<FileManagerSearchRecord>, error
 fun FileManagerTaskDrawer(initialRecent: Boolean, records: List<FileManagerTaskRecord>, transfer: FileManagerTransferState,
     action: FileManagerActionState?, writing: Boolean, conflict: Boolean, error: String?, onDismiss: () -> Unit,
     onTransfer: () -> Unit, onDelete: (String?) -> Unit, onOpenLocation: (FileManagerLocation) -> Unit,
+    onResetCorruptHistory: (() -> Unit)? = null,
 ) {
     var recent by remember { mutableStateOf(initialRecent) }
     var expanded by remember { mutableStateOf<String?>(null) }
     var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmArchiveReset by remember { mutableStateOf(false) }
     FileManagerBrowseDrawer("文件任务", "", { onDismiss(); afterClose?.invoke() }) { dismiss ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilterChip(!recent, { recent = false }, label = { Text("进行中") })
             FilterChip(recent, { recent = true }, label = { Text("最近任务") })
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+            if (onResetCorruptHistory != null && !writing) {
+                TextButton({ confirmArchiveReset = true }) { Text("归档异常历史并重建空记录") }
+            }
+        }
         if (!recent) {
             if (transfer.running) {
                 Text(if (transfer.move) "移动 · ${transfer.total} 项" else "复制 · ${transfer.total} 项", style = MaterialTheme.typography.titleMedium)
@@ -97,9 +105,14 @@ fun FileManagerTaskDrawer(initialRecent: Boolean, records: List<FileManagerTaskR
                             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(record.results) { result ->
                                     Column {
-                                        Text("${result.name} · ${outcomeLabel(result.outcome)}", style = MaterialTheme.typography.bodyMedium)
-                                        result.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                        result.destination?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                        Text("${result.name} · ${outcomeLabel(result.outcome, result.stagingPath)}", style = MaterialTheme.typography.bodyMedium)
+                                        SelectionContainer {
+                                            Column {
+                                                result.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                                result.destination?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                                result.stagingPath?.let { Text("需检查暂存/隔离位置：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -118,11 +131,23 @@ fun FileManagerTaskDrawer(initialRecent: Boolean, records: List<FileManagerTaskR
         text = { Text("不删除文件、不撤销操作，也不取消进行中的任务。") },
         confirmButton = { TextButton({ onDelete(null); confirmClear = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("清空") } },
         dismissButton = { TextButton({ confirmClear = false }) { Text("取消") } })
+    if (confirmArchiveReset && onResetCorruptHistory != null) KiyoriAlertDialog(
+        onDismissRequest = { confirmArchiveReset = false },
+        title = { Text("归档异常历史并重建？") },
+        text = { Text("将保留原有异常历史文件作为副本并初始化空历史记录，不影响你的普通文件。") },
+        confirmButton = { TextButton({ onResetCorruptHistory(); confirmArchiveReset = false }) { Text("归档并重建") } },
+        dismissButton = { TextButton({ confirmArchiveReset = false }) { Text("取消") } },
+    )
 }
 
 private fun historyTime(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
-private fun outcomeLabel(outcome: FileManagerTransferOutcome) = when (outcome) {
-    FileManagerTransferOutcome.COMPLETED -> "完成"; FileManagerTransferOutcome.FAILED -> "失败"
-    FileManagerTransferOutcome.COPIED_SOURCE_RETAINED -> "已复制，来源保留"; FileManagerTransferOutcome.SKIPPED -> "已跳过"
-    FileManagerTransferOutcome.NOT_STARTED -> "未执行"; FileManagerTransferOutcome.UNKNOWN -> "结果待确认"
+private fun outcomeLabel(outcome: FileManagerTransferOutcome, stagingPath: String? = null) = when {
+    outcome == FileManagerTransferOutcome.COMPLETED && stagingPath != null -> "已写入，暂存待检查"
+    outcome == FileManagerTransferOutcome.COMPLETED -> "完成"
+    outcome == FileManagerTransferOutcome.FAILED -> "失败"
+    outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED && stagingPath != null -> "目标已写入，来源清理未完成"
+    outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED -> "已复制，来源保留"
+    outcome == FileManagerTransferOutcome.SKIPPED -> "已跳过"
+    outcome == FileManagerTransferOutcome.NOT_STARTED -> "未执行"
+    else -> "结果待确认"
 }

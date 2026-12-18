@@ -59,6 +59,7 @@ fun FileManagerCopyConfirmation(request: FileManagerCopyRequest?, onConfirm: () 
     if (request == null) return
     val verb = if (request.moveRequested) "移动" else "复制"
     val requestError = fileManagerTransferError(request)
+    val batchPlan = remember(request) { planFileManagerTransfer(request) }
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("$verb ${request.files.size} 项") },
@@ -73,6 +74,26 @@ fun FileManagerCopyConfirmation(request: FileManagerCopyRequest?, onConfirm: () 
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+                if (batchPlan.duplicateDestinationNames.isNotEmpty()) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f), shape = KiyoriUiShapes.control) {
+                        Text(
+                            "本批次包含 ${batchPlan.duplicateDestinationNames.size} 个跨目录同名目标，执行时不会覆盖前序成果，遇重名时请选“保留两份”或“跳过”。",
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                if (batchPlan.targetOccupiedBySelectedSources.isNotEmpty()) {
+                    Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f), shape = KiyoriUiShapes.control) {
+                        Text(
+                            "有 ${batchPlan.targetOccupiedBySelectedSources.size} 个目标路径本身也在本次选中来源中，系统将禁止替换为该路径，防止覆盖尚未处理的源文件。",
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
                 }
                 Text(
                     if (request.moveRequested) "移动后将移除源文件，遇同名项时询问。" else "复制并保留源文件，遇同名项时询问。",
@@ -115,10 +136,17 @@ fun FileManagerCopyConflictDialog(
                 Text("第 ${conflict.index} / ${conflict.total} 项", style = MaterialTheme.typography.labelMedium)
                 SelectionContainer { Text(conflict.destinationName, style = MaterialTheme.typography.titleMedium) }
                 destination?.let { FileManagerLocationCard("目标目录", it) }
-                ConflictMetadata("待写入项", conflict.source, conflict.loading)
-                ConflictMetadata("已存在项", conflict.existing, conflict.loading)
+                ConflictMetadata("来自（待写入项）", conflict.source, conflict.loading, path = conflict.sourceDisplayPath)
+                ConflictMetadata(
+                    "将替换（已存在项）",
+                    conflict.existing,
+                    conflict.loading,
+                    path = destination?.let { fileManagerJoinPath(it.path, conflict.destinationName) },
+                )
                 if (conflict.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 val explanation = when {
+                    conflict.targetIsSelectedSource -> "该目标路径也是本次选中的待处理源文件，已禁止替换，请选择“保留两份”或“跳过”。"
+                    conflict.batchPublishedTarget -> "该目标已由本批次前序项目写入，为避免覆盖前序成果已禁止替换，请选择“保留两份”或“跳过”。"
                     conflict.sameLocation -> "来源和目标相同，可跳过或保留两份。"
                     conflict.error != null -> "${conflict.error}，可跳过或保留两份。"
                     conflict.source != null && conflict.existing != null && conflict.source.directory != conflict.existing.directory -> "类型不同，无法替换。"
@@ -126,7 +154,7 @@ fun FileManagerCopyConflictDialog(
                     else -> "替换将覆盖现有文件，保留两份会自动编号。"
                 }
                 Text(explanation, style = MaterialTheme.typography.bodySmall,
-                    color = if (conflict.directory || conflict.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    color = if (conflict.directory || conflict.error != null || conflict.batchPublishedTarget || conflict.targetIsSelectedSource) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedButton(onClick = { choose(FileManagerConflictAction.REPLACE) },
                     enabled = conflict.canReplace && !submitted, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
@@ -139,7 +167,11 @@ fun FileManagerCopyConflictDialog(
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(value = applyToFollowing, enabled = !submitted,
                     role = Role.Checkbox, onValueChange = { applyToFollowing = it }), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = applyToFollowing, onCheckedChange = null)
-                    Text("对其余冲突应用相同操作", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "对其余${if (conflict.directory) "文件夹" else "文件"}冲突应用相同操作（不覆盖本批已写入内容）",
+                        Modifier.padding(start = 6.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         },
@@ -148,10 +180,15 @@ fun FileManagerCopyConflictDialog(
 }
 
 @Composable
-private fun ConflictMetadata(label: String, info: FileInspectionData?, loading: Boolean) {
+private fun ConflictMetadata(label: String, info: FileInspectionData?, loading: Boolean, path: String? = null) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = KiyoriUiShapes.control) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!path.isNullOrBlank()) {
+                SelectionContainer {
+                    Text(path, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Text(if (info == null) { if (loading) "读取中…" else "不可用" } else {
                 val time = if (info.modified > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(info.modified)) else "时间未知"
                 "$time · ${formatFileSize(info.bytes)} · ${if (info.directory) "文件夹" else "文件"}"
@@ -184,29 +221,33 @@ fun FileManagerTransferDetails(
                     "已处理 ${state.results.size}/${state.total} · ${state.currentName ?: "准备中"}")
                 TextButton(onClick = onStop, enabled = !state.stopRequested) { Text("完成当前项后停止") }
             } else {
-                val completed = state.results.count { it.outcome == FileManagerTransferOutcome.COMPLETED }
-                val skipped = state.results.count { it.outcome == FileManagerTransferOutcome.SKIPPED }
+                // FILE-05: 携带未清理暂存路径的条目计入需检查，不再隐藏在已完成计数中。
+                val completed = state.results.count { it.outcome == FileManagerTransferOutcome.COMPLETED && it.stagingPath == null }
+                val skipped = state.results.count { it.outcome == FileManagerTransferOutcome.SKIPPED && it.stagingPath == null }
                 val notStarted = state.results.count { it.outcome == FileManagerTransferOutcome.NOT_STARTED }
                 val attention = state.results.size - completed - skipped - notStarted
                 Text("完成 $completed · 跳过 $skipped · 未执行 $notStarted · 需检查 $attention")
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(state.results, key = { it.name }) { item ->
+                items(state.results.indices.toList(), key = { index -> "$index:${state.results[index].name}" }) { index ->
+                    val item = state.results[index]
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(item.name, style = MaterialTheme.typography.titleSmall)
-                        val label = when (item.outcome) {
-                            FileManagerTransferOutcome.COMPLETED -> "已完成"
-                            FileManagerTransferOutcome.FAILED -> "失败"
-                            FileManagerTransferOutcome.COPIED_SOURCE_RETAINED -> "已复制，源仍保留"
-                            FileManagerTransferOutcome.SKIPPED -> "已跳过"
-                            FileManagerTransferOutcome.NOT_STARTED -> "未执行"
-                            FileManagerTransferOutcome.UNKNOWN -> "结果未确认"
+                        val label = when {
+                            item.outcome == FileManagerTransferOutcome.COMPLETED && item.stagingPath != null -> "已写入目标，暂存清理待检查"
+                            item.outcome == FileManagerTransferOutcome.COMPLETED -> "已完成"
+                            item.outcome == FileManagerTransferOutcome.FAILED -> "失败"
+                            item.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED && item.stagingPath != null -> "目标已写入，来源清理未完成"
+                            item.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED -> "已复制，源仍保留"
+                            item.outcome == FileManagerTransferOutcome.SKIPPED -> "已跳过"
+                            item.outcome == FileManagerTransferOutcome.NOT_STARTED -> "未执行"
+                            else -> "结果未确认"
                         }
                         Text(label + (item.message?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
                         SelectionContainer {
                             Column {
                                 item.destination?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                item.stagingPath?.let { Text("需检查暂存位置：$it", style = MaterialTheme.typography.bodySmall) }
+                                item.stagingPath?.let { Text("需检查暂存/隔离位置：$it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                             }
                         }
                         HorizontalDivider()

@@ -56,6 +56,24 @@ internal fun managedTreeChangeAfterMove(before: ManagedSnapshot, after: ManagedS
     return null
 }
 
+/** 跨卷复制后的目标复核：比较树结构、类型与文件大小（跨卷 inode 和 mtime 天然不同）。 */
+internal fun managedTreeMatchesCopy(source: ManagedSnapshot, target: ManagedSnapshot): String? {
+    if (source.entries.size != target.entries.size) return "子项数量不一致"
+    for (index in source.entries.indices) {
+        val s = source.entries[index]
+        val t = target.entries[index]
+        val name = s.relative.ifEmpty { "根项目" }
+        if (s.relative != t.relative) return "子项路径不一致：$name"
+        if (s.attributes.isDirectory != t.attributes.isDirectory || s.attributes.isRegularFile != t.attributes.isRegularFile) {
+            return "$name：类型不一致"
+        }
+        if (s.attributes.isRegularFile && s.attributes.size() != t.attributes.size()) {
+            return "$name：文件大小不一致"
+        }
+    }
+    return null
+}
+
 /** 只统计真实文件树，不跟随链接。超限失败，不能把不完整扫描作为删除确认依据。 */
 internal fun inspectManagedTree(root: Path, checkActive: () -> Unit = {}): ManagedSnapshot =
     inspectManagedTreeFiltered(root, { _, _ -> false }, checkActive)
@@ -209,7 +227,16 @@ internal fun zipManagedEntries(
     require(includeRootDirectory || sources.size == 1)
     require(sources.isNotEmpty() && sources.size <= 100_000) { "请选择 1 至 100000 个项目" }
     val normalized = sources.map { it.toAbsolutePath().normalize() }
-    require(normalized.distinct().size == normalized.size && normalized.none { from -> normalized.any { it != from && it.startsWith(from) } }) { "压缩源包含重复或嵌套项目" }
+    // ARC-11: 使用哈希集合沿父路径逐级检查嵌套，替代 O(N^2) 两两比对。
+    val normalizedSet = normalized.toHashSet()
+    require(normalizedSet.size == normalized.size) { "压缩源包含重复或嵌套项目" }
+    for (path in normalized) {
+        var ancestor = path.parent
+        while (ancestor != null) {
+            require(ancestor !in normalizedSet) { "压缩源包含重复或嵌套项目" }
+            ancestor = ancestor.parent
+        }
+    }
     val parent = destination.parent.toRealPath()
     val target = parent.resolve(destination.fileName)
     val snapshots = normalized.associateWith { from ->
@@ -344,14 +371,48 @@ internal suspend fun executeManagedFileTool(tool: AITool, backendEnvironment: St
                 val manualPassword = com.kiyori.data.preferences.ArchivePasswordTickets.take(parameter("archive_password_ticket"))
                 if (extracting) {
                     val before = inspectManagedTree(source, active)
-                    val passwords = if (!manualPassword.isNullOrEmpty()) listOf(manualPassword) else context?.let { com.kiyori.data.preferences.archivePasswordCandidates(
-                        com.kiyori.data.preferences.ArchivePasswordVault(it).read(), source.fileName.toString()) }.orEmpty()
-                    extractManagedArchive(source, Paths.get(requireNotNull(destination)), passwords,
-                        parameter("archive_into_directory") == "true", NativeNoReplaceCommit::commit, active)
+                    // ARC-04: 校验用户在确认页看到的源压缩包指纹，防止操作前被同名替换后误删新包。
+                    val expectedFingerprint = parameter("fingerprint")?.takeIf { it.isNotBlank() }
+                    if (expectedFingerprint != null && before.fingerprint != expectedFingerprint) {
+                        return result(false, "压缩包在确认后已更新，尚未解压或移入回收站，请重新检查", FileCopyErrorCode.SOURCE_CHANGED)
+                    }
+                    val targetPath = Paths.get(requireNotNull(destination))
+                    val intoDir = parameter("archive_into_directory") == "true"
+                    // ARC-09: 仅在未手输密码且归档实际要求密码时才读取密码箱，避免密码箱故障阻断普通归档。
+                    val usedPassword = if (!manualPassword.isNullOrEmpty()) {
+                        extractManagedArchive(source, targetPath, listOf(manualPassword), intoDir, NativeNoReplaceCommit::commit, active)
+                    } else {
+                        try {
+                            extractManagedArchive(source, targetPath, emptyList(), intoDir, NativeNoReplaceCommit::commit, active)
+                        } catch (needPass: ArchivePasswordException) {
+                            val vaultPasswords = try {
+                                context?.let {
+                                    com.kiyori.data.preferences.archivePasswordCandidates(
+                                        com.kiyori.data.preferences.ArchivePasswordVault(it).read(),
+                                        source.fileName.toString(),
+                                    )
+                                }.orEmpty()
+                            } catch (vaultError: Exception) {
+                                return result(
+                                    false,
+                                    "压缩包需要密码，且密码箱无法读取（原记录已保留）：${vaultError.message ?: "请手动输入密码"}",
+                                    "ARCHIVE_PASSWORD_REQUIRED",
+                                )
+                            }
+                            if (vaultPasswords.isEmpty()) throw needPass
+                            extractManagedArchive(source, targetPath, vaultPasswords, intoDir, NativeNoReplaceCommit::commit, active)
+                        }
+                    }
                     var details = "解压完成，源压缩包保留"
+                    var stagingPath: String? = null
+                    // ARC-08: 仅当本次解压实际校验并使用了手输密码时才写入密码箱。
                     if (parameter("archive_remember_password") == "true" && !manualPassword.isNullOrEmpty()) {
-                        try { com.kiyori.data.preferences.ArchivePasswordVault(requireNotNull(context)).remember(source.fileName.toString(), manualPassword) }
-                        catch (error: Exception) { details += "；密码未能保存，请在密码管理箱中重试" }
+                        if (usedPassword) {
+                            try { com.kiyori.data.preferences.ArchivePasswordVault(requireNotNull(context)).remember(source.fileName.toString(), manualPassword) }
+                            catch (error: Exception) { details += "；密码未能保存，请在密码管理箱中重试" }
+                        } else {
+                            details += "；该归档未加密，未使用密码，未保存到密码箱"
+                        }
                     }
                     if (parameter("archive_delete_source") == "true") {
                         try {
@@ -359,9 +420,14 @@ internal suspend fun executeManagedFileTool(tool: AITool, backendEnvironment: St
                             val root = fileRecycleRootForSource(requireNotNull(context), source)
                             LocalFileRecycleBin.recycle(source, root, before.fingerprint, NativeNoReplaceCommit::commit)
                             details = details.replace("源压缩包保留", "源压缩包已移至回收站")
-                        } catch (error: Exception) { details += "；源文件未能移至回收站，请检查源位置及回收站" }
+                        } catch (error: Exception) {
+                            // ARC-10: 透传回收异常携带的残留位置，不再保留自相矛盾的“源压缩包保留”。
+                            stagingPath = (error as? LocalCopyException)?.stagingPath
+                            details = details.replace("源压缩包保留", "源压缩包回收未完成") +
+                                "（${error.message ?: "请检查源位置及回收站"}）"
+                        }
                     }
-                    return result(true, details)
+                    return result(true, details, staging = stagingPath)
                 }
                 else {
                     val sources = parameter("sources")?.let { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) } ?: listOf(path)

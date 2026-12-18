@@ -34,6 +34,8 @@ internal data class WorkspaceDocument(
     val readingOffset: Int = 0,
     val readingTarget: DocumentReadingTarget? = null,
     val readingCharacter: Int? = null,
+    /** ARC-01: 标记来源于压缩包临时预览缓存，禁止“同目录保存”写回临时缓存目录。 */
+    val archivePreview: Boolean = false,
 ) {
     val dirty get() = text != savedText
     // 未知写入结果也是必须保留的事务；撤销回原文并不能证明目标没有被写入。
@@ -565,7 +567,7 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
-    fun open(source: String, name: String? = null, environment: String? = null, forceText: Boolean = false) {
+    fun open(source: String, name: String? = null, environment: String? = null, forceText: Boolean = false, archivePreview: Boolean = false) {
         if (!visible) show() else prepareSettings()
         if (busy) { error = "请等待当前文档操作完成"; return }
         if (document?.source == source && document?.environment == environment) {
@@ -679,7 +681,8 @@ internal class DocumentWorkspace internal constructor(
                             val boundedCharacter = if (kind == DocumentKind.DOCX) character.coerceAtLeast(0)
                                 else character.coerceIn(0, content.sections.getOrNull(section)?.textLength ?: 0)
                             DocumentReadingTarget(++readingTargetSequence, section, boundedCharacter)
-                        })
+                        },
+                        archivePreview = archivePreview)
                 }
                 if (ticket == generation) {
                     checkWindowCapacity(resuming = resumed != null, incoming = loaded)
@@ -2042,7 +2045,7 @@ internal class DocumentWorkspace internal constructor(
                         val job = currentCoroutineContext()
                         val draft = DocumentTextDraft(JSONObject().put("name", current.name).put("source", current.source)
                             .put("environment", current.environment.orEmpty()).put("kind", current.kind.name)
-                            .put("saveUnknown", current.saveUnknown), current.text, current.savedText)
+                            .put("saveUnknown", current.saveUnknown).put("archivePreview", current.archivePreview), current.text, current.savedText)
                         val file = AtomicFile(File(root, "draft.json"))
                         val stream = file.startWrite()
                         try { writeDocumentTextDraft(stream, draft) { job.ensureActive() }; file.finishWrite(stream) }
@@ -2075,7 +2078,8 @@ internal class DocumentWorkspace internal constructor(
                         json.optString("environment").takeIf(String::isNotBlank), kind, snapshot,
                         DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN,
                             sectionLimit = if (kind == DocumentKind.TEXT) Int.MAX_VALUE else DOCUMENT_SECTION_LIMIT), text), text, saved,
-                        saveUnknown = json.optBoolean("saveUnknown", false))
+                        saveUnknown = json.optBoolean("saveUnknown", false),
+                        archivePreview = json.optBoolean("archivePreview", false))
                 } }
                 document = restored; message = "已恢复私有草稿；原文件未改变"
                 presentationRequest = ++presentationSequence
@@ -2088,6 +2092,8 @@ internal class DocumentWorkspace internal constructor(
     fun saveCopy(name: String) {
         val current = document ?: return
         if (busy || !current.editable || !current.hasTextBuffer || current.saveUnknown) return
+        // ARC-01: 归档临时预览路径位于可回收 cacheDir，禁止原地保存为“持久副本”。
+        if (current.archivePreview) { error = "压缩包预览内容不能保存在临时缓存中，请使用“选择位置”另存到持久目录"; return }
         if (!current.source.startsWith('/')) { error = "系统文件与新文档请使用导出副本"; return }
         if (name.isBlank() || name in setOf(".", "..") || name.any { it == '/' || it == '\\' || it.code < 32 }) { error = "副本名称无效"; return }
         val path = current.source.substringBeforeLast('/') + "/" + name

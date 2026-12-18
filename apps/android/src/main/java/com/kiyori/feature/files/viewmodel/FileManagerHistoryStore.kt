@@ -85,8 +85,44 @@ class FileManagerHistoryStore(private val file: File, private val dispatcher: ko
         history.copy(searches = (listOf(saved) + history.searches.filterNot { it.id == record.id }).sortedByDescending { it.time }.take(20))
     }
     suspend fun putTask(record: FileManagerTaskRecord) = update { history ->
-        history.copy(tasks = (listOf(record.copy(results = record.results.take(1000), resultCount = record.results.size)) + history.tasks.filterNot { it.id == record.id })
+        // FILE-06: 超过 1000 条时优先保留待确认、失败、源残留与含暂存路径的条目，再回填普通成功项，保持原始顺序。
+        val capped = prioritizeTaskResults(record.results, 1000)
+        history.copy(tasks = (listOf(record.copy(results = capped, resultCount = record.results.size)) + history.tasks.filterNot { it.id == record.id })
             .sortedByDescending { it.time }.take(100))
+    }
+
+    /** FILE-08: 当历史文件损坏、超大或版本不兼容时，先原子归档原文件再初始化空历史，避免永久卡死同时保留取证原件。 */
+    suspend fun archiveCorruptAndReset(): String? = withContext(dispatcher) {
+        mutex.withLock {
+            var archivedPath: String? = null
+            if (file.exists()) {
+                val backup = File(file.parentFile, "history.corrupt-${System.currentTimeMillis()}.json")
+                Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                archivedPath = backup.absolutePath
+            }
+            val empty = FileManagerHistory()
+            write(empty)
+            mutableState.value = empty
+            loaded = true
+            archivedPath
+        }
+    }
+
+    private fun prioritizeTaskResults(results: List<FileManagerTransferItemResult>, limit: Int): List<FileManagerTransferItemResult> {
+        if (results.size <= limit) return results.toList()
+        val attentionIndices = LinkedHashSet<Int>()
+        results.forEachIndexed { index, item ->
+            val needsAttention = item.outcome !in setOf(FileManagerTransferOutcome.COMPLETED, FileManagerTransferOutcome.SKIPPED) ||
+                item.stagingPath != null
+            if (needsAttention && attentionIndices.size < limit) attentionIndices += index
+        }
+        val selectedIndices = LinkedHashSet<Int>(limit)
+        selectedIndices.addAll(attentionIndices)
+        for (index in results.indices) {
+            if (selectedIndices.size >= limit) break
+            selectedIndices += index
+        }
+        return selectedIndices.sorted().map { results[it] }
     }
     suspend fun removeSearch(id: String?) = update(onCommitted = {
         deletedSearches.addAll(if (id == null) it.searches.map { record -> record.id } else listOf(id))

@@ -34,8 +34,12 @@ data class FileManagerHistory(
 internal fun fileManagerTaskStatus(results: List<FileManagerTransferItemResult>): String = when {
     results.any { it.outcome == FileManagerTransferOutcome.UNKNOWN } -> "结果待确认"
     results.isEmpty() -> "已取消"
-    results.all { it.outcome == FileManagerTransferOutcome.COMPLETED } -> "完成"
-    results.any { it.outcome == FileManagerTransferOutcome.COMPLETED || it.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED } -> "部分完成"
+    results.all { it.outcome == FileManagerTransferOutcome.COMPLETED && it.stagingPath == null } -> "完成"
+    results.any {
+        it.outcome == FileManagerTransferOutcome.COMPLETED ||
+            it.outcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED ||
+            it.stagingPath != null
+    } -> "部分完成"
     results.any { it.outcome == FileManagerTransferOutcome.FAILED } -> "失败"
     else -> "已取消"
 }

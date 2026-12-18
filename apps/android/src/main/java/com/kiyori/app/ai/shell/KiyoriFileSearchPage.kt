@@ -330,9 +330,12 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             settings = onSettings, tools = { showToolbox = true },
             selectAll = ::selectAll, invertSelection = { selected = files.mapTo(linkedSetOf()) { it.name } - selected },
         ))
+        // ARC-06: 首页搜索页完整接线归档选项与永久删除开关，与目录页/分类页能力一致。
         if (!manager.imageViewerActive) FileManagerActionDialog(manager.actionState, !writing, manager::dismissAction,
             manager::updateActionName, manager::confirmContextAction, manager::readActionInspection,
-            manager::stopActionAfterCurrent, { manager.dismissAction(); onLocation("/回收站", "recycle") }) { value ->
+            manager::stopActionAfterCurrent, { manager.dismissAction(); onLocation("/回收站", "recycle") },
+            onPermanentDeleteChange = manager::updateActionPermanentDelete,
+            archiveOptions = { com.kiyori.feature.files.components.FileManagerArchiveActionOptions(manager, it) }) { value ->
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("文件信息", value))
         }
         transfer?.let { (targets, move) -> CategoryDestinationPicker(snapshot.root, move, { transfer = null }) { destination ->
@@ -383,7 +386,8 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         taskPage?.let { recent -> FileManagerTaskDrawer(recent, manager.history.tasks, manager.transferState,
             manager.actionState, writing, manager.copyConflict != null, manager.historyError, { taskPage = null },
             { manager.showTransferDetails = true }, manager::removeTaskRecord,
-            { target -> taskPage = null; onLocation(target.path, target.environment) }) }
+            { target -> taskPage = null; onLocation(target.path, target.environment) },
+            onResetCorruptHistory = manager::archiveAndResetCorruptHistory) }
         if (filterOpen) FileManagerFilterFormDrawer("筛选文件", "内部存储 · ${if (documentSearch) "文档 · " else ""}${typeLabel(type)}",
             filterDraft, true, { filterOpen = false }, { filterDraft = it; filter = it.compile() },
             if (documentSearch) type?.let { DocumentSearchCategory.valueOf(it).formats }

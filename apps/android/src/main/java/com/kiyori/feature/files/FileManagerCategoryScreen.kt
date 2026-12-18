@@ -369,7 +369,8 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         taskPage?.let { recent -> FileManagerTaskDrawer(recent, manager.history.tasks, manager.transferState,
             manager.actionState, manager.isWriting, manager.copyConflict != null, manager.historyError, { taskPage = null },
             { manager.showTransferDetails = true }, manager::removeTaskRecord,
-            { location -> manager.navigateToPath(location.path, location.environment); manager.showCategoryLocation() }) }
+            { location -> manager.navigateToPath(location.path, location.environment); manager.showCategoryLocation() },
+            onResetCorruptHistory = manager::archiveAndResetCorruptHistory) }
         if (!manager.imageViewerActive) FileManagerRenameDialog(manager.renameState, manager::updateRenameName, manager::confirmRename, manager::dismissRename)
         FileManagerContentHost(manager, imageFiles = projection?.files.orEmpty(), imageActions = GallerySourceActions(
             settings = onSettings, tools = { showToolbox = true },

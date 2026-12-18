@@ -115,7 +115,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                 .open(if (target.path.startsWith("file:")) Uri.parse(target.path).path.orEmpty() else target.path,
                     if (target.kind == FileManagerOpenKind.DOCUMENT && com.kiyori.feature.documents.DocumentKind.detect(target.name) == null)
                         target.name + "." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(target.mimeType.orEmpty()) ?: "") else target.name,
-                    target.environment, forceText = target.kind == FileManagerOpenKind.TEXT)
+                    target.environment, forceText = target.kind == FileManagerOpenKind.TEXT, archivePreview = target.archivePreview)
             onFinished(target.id, null)
             return@LaunchedEffect
         }

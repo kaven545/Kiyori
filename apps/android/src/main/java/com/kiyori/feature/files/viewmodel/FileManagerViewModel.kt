@@ -130,7 +130,7 @@ class FileManagerViewModel(
                 if (!closed && state != null && paneState(target).archive == state.location) {
                     updatePane(target) { it.copy(entries = state.rows, isLoading = state.loading, refreshing = false,
                         error = state.error, directoryRevision = it.directoryRevision + 1) }
-                    if (!state.loading && state.error == null) projectPane(target)
+                    if (!state.loading && (state.error == null || (state.needsPassword && state.rows.isNotEmpty()))) projectPane(target)
                     else if (state.error != null) {
                         clearPaneSelection(target)
                         updatePane(target) { it.copy(files = emptyList(), filesByName = emptyMap(), folderCount = 0, fileCount = 0, totalCount = 0) }
@@ -539,9 +539,11 @@ class FileManagerViewModel(
     ) {
         val state = actionState ?: return
         if (state.running || state.unknown || state.results.isNotEmpty()) return
+        // ARC-02: 来自预览缓存的嵌套压缩包不允许勾选“删除源压缩包”；ARC-05: 保留完整输入供显式长度校验，禁止静默截断。
         actionState = state.copy(archiveDestination = destination, archiveIntoDirectory = intoDirectory,
-            archiveDeleteSource = deleteSource, archivePassword = password.take(1024), archiveRememberPassword = remember,
-            archivePasswordConfirmation = confirmation.take(1024), error = null)
+            archiveDeleteSource = if (state.archiveFromPreview) false else deleteSource,
+            archivePassword = password, archiveRememberPassword = remember,
+            archivePasswordConfirmation = confirmation, error = null)
     }
     fun otherArchiveLocation(): FileManagerLocation {
         actionState?.archiveOtherLocation?.let { return it }
@@ -555,11 +557,14 @@ class FileManagerViewModel(
         val s = archiveSession.state ?: return
         if (s.loading || isWriting) return
         actionReadJob?.cancel()
+        val fromPreview = s.location.parent != null
+        val sourceOutputDir = FileManagerLocation(s.outputPath, s.outputEnvironment)
         actionState = FileManagerActionState(++actionGeneration, FileManagerActionKind.EXTRACT,
             FileItem(s.path.substringAfterLast('/'), false), FileManagerLocation(s.path.substringBeforeLast('/'), s.environment),
             outputName = com.kiyori.runtime.tools.builtin.standard.archiveBaseName(s.name), archivePassword = s.password,
             archiveRememberPassword = s.rememberPassword,
-            archiveDestination = FileManagerLocation(s.outputPath, s.outputEnvironment), archiveOtherLocation = captureOtherArchiveLocation())
+            archiveDestination = sourceOutputDir, archiveOtherLocation = captureOtherArchiveLocation(),
+            archiveFromPreview = fromPreview, archiveSourceDirectory = sourceOutputDir)
         readActionInspection(false)
     }
     private fun actionPath(state: FileManagerActionState, file: FileItem): String =
@@ -601,8 +606,16 @@ class FileManagerViewModel(
             if (state.kind == FileManagerActionKind.ZIP && !state.outputName.endsWith(".zip", true)) {
                 actionState = state.copy(error = "压缩包名称需以 .zip 结尾"); return
             }
+            // ARC-05: 显式校验密码长度上限，禁止静默截断造成“两串不同密码被当作一致”。
+            if (state.archivePassword.length > com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH ||
+                state.archivePasswordConfirmation.length > com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH) {
+                actionState = state.copy(error = "密码长度不能超过 ${com.kiyori.data.preferences.ArchivePasswordVault.MAX_PASSWORD_LENGTH} 个字符"); return
+            }
             if (state.kind == FileManagerActionKind.ZIP && state.archivePassword != state.archivePasswordConfirmation) {
                 actionState = state.copy(error = "两次输入的压缩密码不一致"); return
+            }
+            if (state.archiveFromPreview && state.archiveDeleteSource) {
+                actionState = state.copy(error = "嵌套预览压缩包不能删除外层归档中的条目"); return
             }
             val nameUsed = state.kind == FileManagerActionKind.ZIP || !state.archiveIntoDirectory && state.files.size == 1
             val error = if (nameUsed) fileManagerNameError(state.outputName) else null
@@ -641,6 +654,12 @@ class FileManagerViewModel(
                             else if (state.kind == FileManagerActionKind.EXTRACT && batch.size > 1)
                                 if (state.archiveIntoDirectory) archiveLocation.path else fileManagerJoinPath(archiveLocation.path,
                                     com.kiyori.runtime.tools.builtin.standard.archiveBaseName(file.displayName)) else destination
+                        // FILE-10: 批量重命名模板未改变名称的项目直接标记为已跳过，不提交到 rename_no_replace 制造伪失败。
+                        if (state.kind == FileManagerActionKind.RENAME && target == source) {
+                            results += FileManagerTransferItemResult(actionItemLabel(file), FileManagerTransferOutcome.SKIPPED, "名称未变化，已跳过", target)
+                            if (!closed && actionState?.id == state.id) actionState = actionState?.copy(results = results.toList())
+                            continue
+                        }
                         val parameters = when (state.kind) {
                             FileManagerActionKind.DELETE, FileManagerActionKind.PURGE -> listOf(
                                 ToolParameter("path", source), ToolParameter("recursive", file.isDirectory.toString()),
@@ -654,14 +673,24 @@ class FileManagerViewModel(
                             FileManagerActionKind.RESTORE -> listOf(ToolParameter("source", source), ToolParameter("destination", target), ToolParameter("move_mode", "restore_recycled"),
                                 ToolParameter("fingerprint", requireNotNull(state.inspections[file.name]).fingerprint))
                             FileManagerActionKind.RENAME -> listOf(ToolParameter("source", source), ToolParameter("destination", target), ToolParameter("move_mode", "rename_no_replace"))
-                            else -> listOf(ToolParameter("source", source), ToolParameter("destination", target),
-                                ToolParameter("source_environment", state.location.environment ?: "android"),
-                                ToolParameter("dest_environment", archiveLocation.environment ?: "android"),
-                                ToolParameter("sources", Json.encodeToString(state.files.map { actionPath(state, it) })),
-                                ToolParameter("zip_mode", if (state.kind == FileManagerActionKind.EXTRACT) "extract_no_replace" else "no_replace"),
-                                ToolParameter("archive_into_directory", state.archiveIntoDirectory.toString()),
-                                ToolParameter("archive_delete_source", state.archiveDeleteSource.toString()),
-                                ToolParameter("archive_remember_password", state.archiveRememberPassword.toString()))
+                            else -> buildList {
+                                add(ToolParameter("source", source))
+                                add(ToolParameter("destination", target))
+                                add(ToolParameter("source_environment", state.location.environment ?: "android"))
+                                add(ToolParameter("dest_environment", archiveLocation.environment ?: "android"))
+                                // ARC-11: 仅压缩多源时传递完整 sources JSON；单包解压只传本项 source 与确认指纹 (ARC-04)。
+                                if (state.kind == FileManagerActionKind.ZIP) {
+                                    add(ToolParameter("sources", Json.encodeToString(state.files.map { actionPath(state, it) })))
+                                } else {
+                                    state.inspections[file.name]?.fingerprint?.takeIf { it.isNotBlank() }?.let {
+                                        add(ToolParameter("fingerprint", it))
+                                    }
+                                }
+                                add(ToolParameter("zip_mode", if (state.kind == FileManagerActionKind.EXTRACT) "extract_no_replace" else "no_replace"))
+                                add(ToolParameter("archive_into_directory", state.archiveIntoDirectory.toString()))
+                                add(ToolParameter("archive_delete_source", (state.archiveDeleteSource && !state.archiveFromPreview).toString()))
+                                add(ToolParameter("archive_remember_password", state.archiveRememberPassword.toString()))
+                            }
                         }
                         val toolName = when (state.kind) {
                             FileManagerActionKind.DELETE, FileManagerActionKind.PURGE -> "delete_file"
@@ -690,6 +719,10 @@ class FileManagerViewModel(
                         }
                         results += outcome
                         if (!closed && actionState?.id == state.id) actionState = actionState?.copy(results = results.toList())
+                        // FILE-07: 分段增量持久化已完成边界，降低进程中断后无法还原已处理范围的风险。
+                        if (results.size % 25 == 0 || outcome.outcome != FileManagerTransferOutcome.COMPLETED || outcome.stagingPath != null) {
+                            saveTaskRecord(taskRecord.copy(results = results.toList()))
+                        }
                         // 未知副作用立即停止批次；失败项不自动重试，已完成项不重复提交。
                         if (outcome.outcome == FileManagerTransferOutcome.UNKNOWN) break
                     }
@@ -699,7 +732,9 @@ class FileManagerViewModel(
                         if (results.any { result -> result.outcome == FileManagerTransferOutcome.UNKNOWN }) "前项结果未确认，未提交" else "已停止，未提交") }
                     finishTaskRecord(taskRecord, results)
                     if (!closed && actionState?.id == state.id) {
-                        val completed = results.all { it.outcome == FileManagerTransferOutcome.COMPLETED }
+                        val completed = results.isNotEmpty() &&
+                            results.all { (it.outcome == FileManagerTransferOutcome.COMPLETED || it.outcome == FileManagerTransferOutcome.SKIPPED) && it.stagingPath == null } &&
+                            results.any { it.outcome == FileManagerTransferOutcome.COMPLETED }
                         actionState = state.copy(running = false, completed = completed,
                             results = if (passwordRequired) emptyList() else results.toList(),
                             archivePassword = if (passwordRequired) state.archivePassword else "", archivePasswordConfirmation = "",
@@ -978,6 +1013,18 @@ class FileManagerViewModel(
 
     fun removeSearchRecord(id: String? = null) = changeHistory { removeSearch(id) }
     fun removeTaskRecord(id: String? = null) = changeHistory { removeTask(id) }
+    /** FILE-08: 历史文件损坏或超大时归档原文件并重建空历史，供用户在抽屉确认后恢复写入能力。 */
+    fun archiveAndResetCorruptHistory() {
+        viewModelScope.launch {
+            try {
+                val archived = historyStore?.archiveCorruptAndReset()
+                historyError = if (archived != null) "原损坏历史已归档至 $archived，已重建空历史" else null
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                historyError = "历史归档重建失败：${error.message ?: "请检查应用存储空间"}"
+            }
+        }
+    }
     private fun changeHistory(action: suspend FileManagerHistoryStore.() -> Unit) {
         viewModelScope.launch {
             try { historyStore?.action(); historyError = null }
@@ -1864,10 +1911,21 @@ class FileManagerViewModel(
                             parameters = withEnvParams(parameters, location.environment),
                         ))
                     }
-                    outcome = if (result.success) FileManagerTransferOutcome.COMPLETED else FileManagerTransferOutcome.FAILED
-                    if (result.success) {
+                    // FILE-09: 与批量写操作保持同一结构化终态校验，防止外层/内层状态矛盾或携带残留被当作成功。
+                    val operation = result.result as? FileOperationData
+                    outcome = when {
+                        operation != null && (operation.stagingPath != null || result.success != operation.successful) -> FileManagerTransferOutcome.UNKNOWN
+                        result.success -> FileManagerTransferOutcome.COMPLETED
+                        else -> FileManagerTransferOutcome.FAILED
+                    }
+                    if (outcome == FileManagerTransferOutcome.COMPLETED) {
                         showNewEntryDialog = false
                         creationLocation = null
+                    } else if (outcome == FileManagerTransferOutcome.UNKNOWN) {
+                        creationUnknown = true
+                        creationError = result.error?.takeIf { it.isNotBlank() }
+                            ?: operation?.details?.takeIf { it.isNotBlank() }
+                            ?: "创建结果未确认，请关闭并检查目录；不会自动重试"
                     } else {
                         creationError = result.error?.takeIf { it.isNotBlank() } ?: "创建失败，请检查名称和访问权限"
                     }
@@ -2129,9 +2187,15 @@ class FileManagerViewModel(
         showTransferDetails = true
         viewModelScope.launch {
             val following = mutableMapOf<Boolean, FileManagerConflictDecision>()
+            // FILE-01 / FILE-02: 追踪本批已发布目标与尚未处理的其余所选源路径，防止前序成果或待处理源被“替换”覆盖。
+            val publishedTargets = HashSet<String>()
+            val sameEnvBatch = (request.source.environment ?: "android") == (request.destination.environment ?: "android")
+            val sourceBaseNorm = fileManagerNormalizePath(request.source.path)
+            val destBaseNorm = fileManagerNormalizePath(request.destination.path)
+            val batchNormalizedSources = batch.map { fileManagerNormalizePath(fileManagerJoinPath(sourceBaseNorm, it.name)) }
             val taskRecord = withContext(NonCancellable) { beginTaskRecord(if (request.moveRequested) "移动" else "复制", request.source, request.destination, batch.size) }
             try {
-                for (file in batch) {
+                for ((batchIndex, file) in batch.withIndex()) {
                     ensureActive()
                     if (transferState.stopRequested || closed) break
                     transferState = transferState.copy(currentName = file.name)
@@ -2141,8 +2205,12 @@ class FileManagerViewModel(
                     var copyNumber = 0
                     var keepingBoth = false
                     var itemFinished = false
+                    val remainingOtherSources = if (!sameEnvBatch) emptySet() else batchNormalizedSources.drop(batchIndex + 1).toSet()
                     while (!itemFinished && !transferState.stopRequested && !closed) {
                         val target = fileManagerJoinPath(request.destination.path, targetName)
+                        val targetNorm = fileManagerNormalizePath(fileManagerJoinPath(destBaseNorm, targetName))
+                        val isBatchPublishedTarget = targetNorm in publishedTargets
+                        val isTargetSelectedSource = sameEnvBatch && targetNorm in remainingOtherSources
                         var copied: ToolResult? = null
                         var rejected: String? = null
                         var submitted = false
@@ -2167,6 +2235,12 @@ class FileManagerViewModel(
                                         sameItem = true
                                         return@withContext ToolResult("copy_file", false,
                                             FileOperationData("copy", path = source, successful = false, details = "目标已存在",
+                                                errorCode = FileCopyErrorCode.CONFLICT), "目标已存在")
+                                    }
+                                    // FILE-01 / FILE-02: 绝不允许对本批已发布成果或其他待处理所选源路径执行 replace_confirmed。
+                                    if (replacement != null && (isBatchPublishedTarget || isTargetSelectedSource)) {
+                                        return@withContext ToolResult(if (request.moveRequested) "move_file" else "copy_file", false,
+                                            FileOperationData("copy", path = source, successful = false, details = "目标属于本批次已发布成果或待处理源文件，不能替换",
                                                 errorCode = FileCopyErrorCode.CONFLICT), "目标已存在")
                                     }
                                     val parameters = listOf(
@@ -2206,15 +2280,27 @@ class FileManagerViewModel(
                             }
                             if (!itemFinished && (response?.success == true || rejected != null ||
                                     operation?.errorCode != FileCopyErrorCode.CONFLICT || operation.stagingPath != null)) {
+                                val itemOutcome = if (response?.success == true) FileManagerTransferOutcome.COMPLETED
+                                    else if (operation?.errorCode == FileCopyErrorCode.SOURCE_RETAINED) FileManagerTransferOutcome.COPIED_SOURCE_RETAINED
+                                    else FileManagerTransferOutcome.FAILED
+                                if (itemOutcome == FileManagerTransferOutcome.COMPLETED || itemOutcome == FileManagerTransferOutcome.COPIED_SOURCE_RETAINED) {
+                                    publishedTargets += targetNorm
+                                }
                                 appendTransferResult(FileManagerTransferItemResult(file.name,
-                                    if (response?.success == true) FileManagerTransferOutcome.COMPLETED else if (operation?.errorCode == FileCopyErrorCode.SOURCE_RETAINED) FileManagerTransferOutcome.COPIED_SOURCE_RETAINED else FileManagerTransferOutcome.FAILED,
+                                    itemOutcome,
                                     rejected ?: if (response?.success == true) operation?.details else response?.error ?: "操作失败，请检查来源与目标",
                                     target, operation?.stagingPath))
                                 itemFinished = true
                             }
                         }
                         if (itemFinished) {
-                            if (transferState.results.lastOrNull()?.let { it.outcome == FileManagerTransferOutcome.UNKNOWN || it.stagingPath != null } == true) stopTransferAfterCurrent()
+                            val lastResult = transferState.results.lastOrNull()
+                            // FILE-07: 分段持久化已完成进度，降低进程中断后无法定位已处理边界的风险。
+                            if (transferState.results.size % 25 == 0 ||
+                                lastResult?.let { it.outcome != FileManagerTransferOutcome.COMPLETED || it.stagingPath != null } == true) {
+                                withContext(NonCancellable) { saveTaskRecord(taskRecord.copy(results = transferState.results)) }
+                            }
+                            if (lastResult?.let { it.outcome == FileManagerTransferOutcome.UNKNOWN || it.stagingPath != null } == true) stopTransferAfterCurrent()
                             continue
                         }
                         // 自动编号只重试明确且无残留的冲突，绝不重试未知提交结果。
@@ -2233,9 +2319,13 @@ class FileManagerViewModel(
                         replacement = null
                         val decision = CompletableDeferred<FileManagerConflictDecision?>()
                         conflictDecision = decision
+                        val sourceFullPath = fileManagerJoinPath(request.source.path, file.name)
                         val conflict = FileManagerCopyConflict(file.name, targetName, file.isDirectory,
                             id = ++conflictVersion, index = transferState.results.size + 1, total = batch.size,
-                            sameLocation = sameItem)
+                            sameLocation = sameItem,
+                            sourceDisplayPath = sourceFullPath,
+                            batchPublishedTarget = isBatchPublishedTarget,
+                            targetIsSelectedSource = isTargetSelectedSource)
                         copyConflict = conflict
                         // 检查允许取消；等待大目录统计时仍可跳过、保留两份或停止。
                         val inspectionJob = launch {
@@ -2248,11 +2338,12 @@ class FileManagerViewModel(
                                     check(response.success) { response.error ?: "无法读取项目属性" }
                                     return response.result as? com.ai.assistance.operit.core.tools.FileInspectionData ?: error("未取得可靠的项目属性")
                                 }
-                                val sourceInfo = inspect(fileManagerJoinPath(request.source.path, file.name), request.source.environment)
+                                val sourceInfo = inspect(sourceFullPath, request.source.environment)
                                 if (copyConflict?.id == conflict.id) copyConflict = conflict.copy(source = sourceInfo)
                                 val targetInfo = inspect(target, request.destination.environment)
                                 if (copyConflict?.id == conflict.id) {
                                     copyConflict = conflict.copy(source = sourceInfo, existing = targetInfo, loading = false)
+                                    // FILE-01 / FILE-02: canReplace 已排除本批已发布成果与待处理源，自动替换不会误覆盖。
                                     following[file.isDirectory]?.takeIf {
                                         it.action == FileManagerConflictAction.REPLACE && copyConflict?.canReplace == true
                                     }?.let { decision.complete(it) }
@@ -2367,11 +2458,21 @@ class FileManagerViewModel(
                             ToolParameter("move_mode", "rename_no_replace"),
                         ), request.location.environment)))
                     }
-                    outcome = if (result.success) FileManagerTransferOutcome.COMPLETED else FileManagerTransferOutcome.FAILED
-                    if (result.success) {
-                        settingsStore?.update { it.moveFolderSorts(
-                            fileManagerJoinPath(request.location.path, request.name),
-                            fileManagerJoinPath(request.location.path, name), request.location.environment) }
+                    // FILE-09: 与批量操作保持一致的结构化终态校验，且将辅助排序偏好更新与文件写入事实隔离。
+                    val operation = result.result as? FileOperationData
+                    outcome = when {
+                        operation != null && (operation.stagingPath != null || result.success != operation.successful) -> FileManagerTransferOutcome.UNKNOWN
+                        result.success -> FileManagerTransferOutcome.COMPLETED
+                        else -> FileManagerTransferOutcome.FAILED
+                    }
+                    if (outcome == FileManagerTransferOutcome.COMPLETED) {
+                        runCatching {
+                            settingsStore?.update { it.moveFolderSorts(
+                                fileManagerJoinPath(request.location.path, request.name),
+                                fileManagerJoinPath(request.location.path, name), request.location.environment) }
+                        }.onFailure { prefError ->
+                            AppLogger.w("FileManagerViewModel", "Folder sort preference update skipped after rename: ${prefError.javaClass.simpleName}")
+                        }
                         finalRename = FileManagerRenameState()
                         // 旧名称选择不能残留，否则下一次批量操作会指向已经不存在的项目。
                         FileManagerPane.entries.forEach { pane ->
@@ -2382,6 +2483,12 @@ class FileManagerViewModel(
                                 setSelectionAnchor(pane, null)
                             }
                         }
+                    } else if (outcome == FileManagerTransferOutcome.UNKNOWN) {
+                        finalRename = renameState.copy(
+                            running = false,
+                            unknown = true,
+                            error = result.error ?: operation?.details ?: "重命名结果未确认，请关闭并检查目录；不会自动重试",
+                        )
                     } else finalRename = renameState.copy(running = false, error = result.error ?: "重命名失败，请检查名称和权限")
                 } catch (e: Exception) {
                     AppLogger.e("FileManagerViewModel", "Rename result unavailable: ${e.javaClass.simpleName}")

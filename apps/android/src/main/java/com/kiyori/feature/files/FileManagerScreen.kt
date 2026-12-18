@@ -1034,7 +1034,8 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         recent, viewModel.history.tasks, viewModel.transferState, viewModel.actionState, viewModel.isWriting,
         viewModel.copyConflict != null, viewModel.historyError, { taskPage = null },
         { viewModel.showTransferDetails = true }, viewModel::removeTaskRecord,
-        { location -> viewModel.navigateToPath(location.path, location.environment) }) }
+        { location -> viewModel.navigateToPath(location.path, location.environment) },
+        onResetCorruptHistory = viewModel::archiveAndResetCorruptHistory) }
     if (showHiddenDrawer) com.kiyori.feature.files.components.FileManagerHiddenDrawer(viewModel) { showHiddenDrawer = false }
     if (showToolbox) FileManagerToolboxDrawer(viewModel, { showToolbox = false }, onOpenAiDialogue, onOpenBrowser,
         onHiddenFiles = { showHiddenDrawer = true }, onTasks = { taskPage = it }, onSwapPanes = {

@@ -87,7 +87,7 @@ internal class ManagedLocalFileBridge(private val context: Context, private val 
     }
 }
 
-/** 跨卷是明确的移动算法：校验复制，核对源指纹，再隔离删源；失败保留已发布副本并报告。 */
+/** 跨卷是明确的移动算法：校验复制，复核新目标与源指纹，再隔离删源；失败保留已发布副本并报告。 */
 internal fun verifiedMoveLocal(source: Path, destination: Path, commit: (Path, Path) -> Unit): LocalCopyReceipt {
     val before = inspectManagedTree(source)
     try {
@@ -101,6 +101,20 @@ internal fun verifiedMoveLocal(source: Path, destination: Path, commit: (Path, P
     val copied = copyLocalNoReplace(source, destination, true, commit)
     if (copied.stagingPath != null) throw LocalCopyException(FileCopyErrorCode.SOURCE_RETAINED,
         "目标副本已完成，暂存清理失败，源项目保留", copied.stagingPath)
+    // FILE-03: 删源前复核已发布目标仍然存在且树结构/大小与源快照一致，防止目标在发布后被并发移走或篡改。
+    try {
+        val publishedTarget = inspectManagedTree(destination)
+        managedTreeMatchesCopy(before, publishedTarget)?.let { reason ->
+            error("新目标在发布后发生变化：$reason")
+        }
+    } catch (failure: Exception) {
+        throw LocalCopyException(
+            FileCopyErrorCode.SOURCE_RETAINED,
+            "目标已变化或不可确认，已保留源项目，请先检查目标再操作：${failure.message}",
+            (failure as? LocalCopyException)?.stagingPath,
+            failure,
+        )
+    }
     try {
         val after = inspectManagedTree(source)
         check(after.fingerprint == before.fingerprint) {
@@ -108,9 +122,14 @@ internal fun verifiedMoveLocal(source: Path, destination: Path, commit: (Path, P
         }
         deleteManagedEntry(source, before.fingerprint, commit)
     } catch (failure: Exception) {
-        throw LocalCopyException(FileCopyErrorCode.SOURCE_RETAINED,
-            "目标副本已校验；源项目清理未完成，请检查来源与目标，不要重复移动：${failure.message}",
-            (failure as? LocalCopyException)?.stagingPath, failure)
+        val quarantinePath = (failure as? LocalCopyException)?.stagingPath
+        // FILE-04: 已隔离删源失败与原位完整保留必须明确区分，不能误报“源仍保留”。
+        val message = if (quarantinePath != null) {
+            "目标副本已校验；源项目已移入隔离目录但清理未完成，请检查目标与隔离位置，不要重复移动：${failure.message}"
+        } else {
+            "目标副本已校验；源项目保留在原位置，请检查来源与目标，不要重复移动：${failure.message}"
+        }
+        throw LocalCopyException(FileCopyErrorCode.SOURCE_RETAINED, message, quarantinePath, failure)
     }
     return copied
 }
