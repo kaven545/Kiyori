@@ -1112,11 +1112,54 @@ val verifyDebugScriptProxyRuntimePackaging =
         }
     }
 
+    // APK-01：普通 assembleDebug 原位覆盖 app-debug.apk 后，立即核对同目录旁车（.sha256 / build-info.json）；
+    // 任一旁车与当前 APK 文件名、字节或 SHA-256 不一致即自动失效移除，防止旧提交信息误导交付，且绝不删除 APK 本身。
+    val invalidateStaleDebugSidecars =
+        tasks.register("invalidateStaleDebugSidecars") {
+            group = "verification"
+            description = "Remove stale app-debug.apk.sha256 / build-info.json sidecars when app-debug.apk changes"
+            val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+            doLast {
+                val apk = apkFile.get().asFile
+                if (!apk.isFile) return@doLast
+                val parent = apk.parentFile ?: return@doLast
+                val checksumFile = File(parent, "${apk.name}.sha256")
+                val buildInfoFile = File(parent, "build-info.json")
+                if (!checksumFile.exists() && !buildInfoFile.exists()) return@doLast
+
+                val actualBytes = apk.length()
+                val actualSha256 = apk.sha256Hex()
+                val checksumValid =
+                    checksumFile.isFile &&
+                        runCatching { checksumFile.readText(Charsets.UTF_8) }.getOrNull() ==
+                        "$actualSha256  ${apk.name}\n"
+                val buildInfoValid =
+                    buildInfoFile.isFile &&
+                        runCatching {
+                            val text = buildInfoFile.readText(Charsets.UTF_8)
+                            val parsed = groovy.json.JsonSlurper().parseText(text) as? Map<*, *>
+                            parsed != null &&
+                                parsed["filename"] == apk.name &&
+                                (parsed["bytes"] as? Number)?.toLong() == actualBytes &&
+                                parsed["sha256"] == actualSha256
+                        }.getOrDefault(false)
+
+                if (!checksumValid || !buildInfoValid) {
+                    if (checksumFile.exists()) checksumFile.delete()
+                    if (buildInfoFile.exists()) buildInfoFile.delete()
+                    logger.lifecycle(
+                        "Invalidated stale Debug APK sidecars in ${parent.path}; re-run tools/android/export_android.py to publish verified metadata."
+                    )
+                }
+            }
+        }
+
 tasks.matching { task -> task.name == "assembleDebug" }.configureEach {
     finalizedBy(
         verifyDebugPlayerRuntimePackaging,
         verifySingleDebugLauncher,
         verifyDebugScriptProxyRuntimePackaging,
+        invalidateStaleDebugSidecars,
     )
 }
 

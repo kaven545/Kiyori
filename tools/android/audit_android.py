@@ -460,7 +460,11 @@ def verify_native_contents(apk: Path) -> dict[str, object]:
             "cppUndefinedClosure": True, "searchJniVerified": True, "runtimeJniVerified": True, "dexModeVerified": True,
             "systemNeuronRuntimeOnly": True, "haremTiledNativeComponentsVerified": True,
             "imageProcessingRuntime": image_runtime,
-            "compressedEntryBytes": mode["compressedEntryBytes"]}
+            "compressedEntryBytes": mode["compressedEntryBytes"],
+            "headerBytes": mode["headerBytes"],
+            "gapBytes": mode["gapBytes"],
+            "signingBlockBytes": mode["signingBlockBytes"],
+            "centralDirBytes": mode["centralDirBytes"]}
 
 
 def audit_apk(repository: Path, apk: Path, *,

@@ -153,6 +153,31 @@ class AndroidExportTest(unittest.TestCase):
                 self.export()
         self.assertEqual(json.loads(Path(report["buildInfo"]).read_text())["sha256"], report["sha256"])
 
+    def test_inplace_overwrite_without_reexport_rejects_stale_sidecars_without_deleting_apk(self):
+        first = self.export()
+        verified_first = MODULE.verify_exported_sidecars(self.source)
+        self.assertEqual(verified_first["sha256"], first["sha256"])
+        # 模拟普通 assembleDebug 原位写出 B 且未重跑导出器：旧旁车必须被读者拒绝，且不得删包或复制第二份包
+        self.write(content="second-unexported")
+        b_bytes = self.source.read_bytes()
+        with self.assertRaisesRegex(ValueError, "安装包已更新，请重新核验"):
+            MODULE.verify_exported_sidecars(self.source)
+        self.assertEqual(self.source.read_bytes(), b_bytes)
+        self.assertEqual(list(self.root.rglob("*.apk")), [self.source])
+
+        # 模拟 .sha256 替换后、build-info.json 替换前中断：同样不得返回旧描述
+        self.source.with_name(self.source.name + ".sha256").write_text(
+            f"{MODULE.sha256(self.source)}  {self.source.name}\n", encoding="utf-8"
+        )
+        with self.assertRaisesRegex(ValueError, "安装包已更新，请重新核验"):
+            MODULE.verify_exported_sidecars(self.source)
+
+        # 重新核验 B 后两个旁车一致且读者放行
+        second = self.export()
+        verified_second = MODULE.verify_exported_sidecars(self.source)
+        self.assertEqual(verified_second["sha256"], second["sha256"])
+        self.assertEqual(verified_second["bytes"], self.source.stat().st_size)
+
 
 if __name__ == "__main__":
     unittest.main()
