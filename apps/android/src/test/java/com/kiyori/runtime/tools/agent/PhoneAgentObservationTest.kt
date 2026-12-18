@@ -10,6 +10,17 @@ import org.mockito.kotlin.*
 class PhoneAgentObservationTest {
     private val snapshot = AccessibilityObservation("s1", 1, "test.target", 1, "<hierarchy/>", "Save")
 
+    @Test fun treeOnlyObservationDoesNotRequestOrMisreportAnImage() = runTest {
+        val tools = mock<ToolImplementations>()
+        whenever(tools.awaitUiStable()).thenReturn(true)
+        whenever(tools.observeUi()).thenReturn(snapshot)
+        whenever(tools.isUiObservationCurrent("s1")).thenReturn(true)
+        val result = collectPhoneAgentObservation(tools, true, includeScreenshot = false) { error("unexpected screenshot") }
+        assertNull(result.image)
+        assertEquals(snapshot, result.nodes)
+        assertEquals("", result.diagnostic)
+    }
+
     @Test fun `continuous page updates do not suppress capture and nodes are read after the image`() = runTest {
         val order = mutableListOf<String>()
         val tools = mock<ToolImplementations>()

@@ -50,6 +50,7 @@ data class AccessibilityObservation(
     val capturedAt: Long,
     val xml: String,
     val agentSummary: String,
+    val truncatedNodeCount: Int = 0,
 )
 
 /**
@@ -218,6 +219,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
         val packageName: String,
         val capturedAt: Long,
         val nodeCount: Int,
+        val truncatedNodeCount: Int,
         val rootDto: SnapshotNodeDto,
     )
 
@@ -234,9 +236,11 @@ class KiyoriAccessibilityService : AccessibilityService() {
             observedWindows = windowSignature()
             val packageName = root.packageName?.toString().orEmpty()
             var count = 0
+            var truncated = 0
 
             fun captureNode(node: AccessibilityNodeInfo, depth: Int): Pair<SnapshotNodeDto, String?>? {
                 if (count >= MAX_NODES || depth > MAX_DEPTH) {
+                    truncated++
                     @Suppress("DEPRECATION")
                     node.recycle()
                     return null
@@ -250,7 +254,10 @@ class KiyoriAccessibilityService : AccessibilityService() {
                 val childDtos = mutableListOf<SnapshotNodeDto>()
                 val childFingerprints = mutableListOf<String?>()
                 for (index in 0 until node.childCount) {
-                    if (count >= MAX_NODES) break
+                    if (count >= MAX_NODES) {
+                        truncated += node.childCount - index
+                        break
+                    }
                     val child = node.getChild(index) ?: continue
                     val captured = captureNode(child, depth + 1)
                     if (captured != null) {
@@ -295,6 +302,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
                     packageName = packageName,
                     capturedAt = SystemClock.uptimeMillis(),
                     nodeCount = count,
+                    truncatedNodeCount = truncated,
                     rootDto = rootCaptured.first,
                 )
             } catch (error: Exception) {
@@ -314,7 +322,8 @@ class KiyoriAccessibilityService : AccessibilityService() {
             xml.attribute(null, "window-id", draft.windowId.toString())
             val summary = StringBuilder()
 
-            fun emitDto(dto: SnapshotNodeDto) {
+            var truncated = draft.truncatedNodeCount
+            fun emitDto(dto: SnapshotNodeDto, parentId: String = "-") {
                 xml.startTag(null, "node")
                 xml.attribute(null, "node-id", dto.id)
                 xml.attribute(null, "package", dto.packageName)
@@ -333,10 +342,13 @@ class KiyoriAccessibilityService : AccessibilityService() {
                 xml.attribute(null, "checked", dto.checked.toString())
                 xml.attribute(null, "password", dto.password.toString())
                 xml.attribute(null, "visible-to-user", dto.visibleToUser.toString())
-                if (dto.visibleToUser && dto.bounds.width() > 0 && dto.bounds.height() > 0 && summary.length < 24_000 &&
+                var emitted = false
+                if (dto.visibleToUser && dto.bounds.width() > 0 && dto.bounds.height() > 0 &&
                     (dto.clickable || dto.longClickable || dto.editable || dto.scrollable ||
+                        dto.checkable || dto.checked || dto.selected ||
                         dto.text.isNotBlank() || dto.contentDesc.isNotBlank())
                 ) {
+                    val start = summary.length
                     summary.append(dto.id).append(" role=").append(dto.className.take(160))
                         .append(" id=").append(dto.resourceId.take(160))
                         .append(" bounds=").append(dto.bounds.toShortString())
@@ -349,12 +361,22 @@ class KiyoriAccessibilityService : AccessibilityService() {
                         .append(" checked=").append(dto.checked)
                         .append(" selected=").append(dto.selected)
                         .append(" focused=").append(dto.focused)
+                        .append(" parent=").append(parentId)
                         .append(" text=").append(if (dto.password) "[password]" else dto.text.take(160))
                         .append(" description=").append(if (dto.password) "" else dto.contentDesc.take(160))
                         .append('\n')
+                    if (summary.length > 24_000) {
+                        summary.setLength(start)
+                        truncated++
+                    } else {
+                        emitted = true
+                    }
                 }
+                // Pass the nearest emitted ancestor so non-emitted wrapper layouts (e.g. Preference text/widget frames)
+                // do not break sibling title-to-control association in ScreenChoice.
+                val childParentId = if (emitted) dto.id else parentId
                 for (child in dto.children) {
-                    emitDto(child)
+                    emitDto(child, childParentId)
                 }
                 xml.endTag(null, "node")
             }
@@ -369,6 +391,7 @@ class KiyoriAccessibilityService : AccessibilityService() {
                 capturedAt = draft.capturedAt,
                 xml = output.toString(),
                 agentSummary = summary.toString(),
+                truncatedNodeCount = truncated,
             )
         }
 

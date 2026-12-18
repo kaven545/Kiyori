@@ -15,6 +15,7 @@ import com.kiyori.runtime.tools.agent.computeFreeformVirtualDisplaySpec
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -80,7 +81,7 @@ object VirtualDisplayRegistry {
 
     @Volatile
     private var appContextRef: Context? = null
-    private val reservedSlots = LinkedHashSet<String>()
+    private val reservedSlots = mutableMapOf<String, Slot>()
     private val evictingAgentIds = LinkedHashSet<String>()
 
     private fun safeUptimeMillis(): Long = runCatching {
@@ -130,7 +131,8 @@ object VirtualDisplayRegistry {
         synchronized(lock) {
             val now = safeUptimeMillis()
             val normalizedKey = normalizeAgentId(display.agentId)
-            reservedSlots.remove(normalizedKey)
+            check(normalizedKey !in reservedSlots)
+            autoFinishJobs.remove(normalizedKey)?.cancel()
             val normalized = display.copy(
                 agentId = normalizedKey,
                 createdAtUptimeMs = if (display.createdAtUptimeMs > 0L) display.createdAtUptimeMs else now,
@@ -149,60 +151,76 @@ object VirtualDisplayRegistry {
         }
     }
 
-    /** 释放已预留但创建失败的槽位（例如 openDisplay 失败或取消时调用）。 */
-    fun releaseSlotReservation(agentId: String) {
-        val key = normalizeAgentId(agentId)
-        synchronized(lock) {
+    /** Identity, not an alias, owns the reservation. A late finally must not free a newer open. */
+    internal class Slot(val key: String, private val originalHandle: String? = null) {
+        // Reserving capacity or reusing an existing session never creates a Binder sink.
+        private val newClient = lazy { ShowerSessionV2Client() }
+        val client by newClient
+        private var published = false
+
+        fun publish(display: ManagedVirtualDisplay): Boolean = synchronized(lock) {
+            if (reservedSlots[key] !== this || key != display.agentId) return false
+            if (originalHandle != null &&
+                (originalHandle != display.sessionHandle || find(key)?.sessionHandle != originalHandle)
+            ) return false
+            if (newClient.isInitialized() && client.sessionHandle != null) {
+                if (client.sessionHandle != display.sessionHandle) return false
+                ShowerController.registerV2Client(key, client)
+            }
             reservedSlots.remove(key)
+            registerOrUpdate(display)
+            published = true
+            true
+        }
+
+        suspend fun close() {
+            synchronized(lock) { if (reservedSlots[key] === this) reservedSlots.remove(key) }
+            if (!published && newClient.isInitialized() && client.sessionHandle != null) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { client.releaseDisplay() }
+            }
         }
     }
 
-    /**
-     * 在创建全新虚拟屏前原子检查并预留并发槽位上限（<= 3）：
-     * - 锁内同时计入存活屏与创建中预留槽位，消除两屏并发抢占最后一槽的竞争窗口；
-     * - 满额时仅驱逐空闲且无活跃任务、无人工操作中的最久未活跃屏；
-     * - 锁外执行异步驱逐 IPC，按精确 sessionHandle 移除受害者，避免误杀同名新屏。
-     */
-    suspend fun ensureSlotAvailable(
+    internal fun reserveExisting(key: String, sessionHandle: String): Slot? = synchronized(lock) {
+        val item = find(key) ?: return null
+        if (item.sessionHandle != sessionHandle || item.isBusy || key in reservedSlots || key in evictingAgentIds) return null
+        cancelAutoFinish(key)
+        Slot(key, sessionHandle).also { reservedSlots[key] = it }
+    }
+
+    internal suspend fun reserveSlot(
         requestingAgentId: String,
         onEvict: suspend (ManagedVirtualDisplay) -> Unit,
-    ): Boolean {
+    ): Slot? {
         val key = normalizeAgentId(requestingAgentId)
-        val victim: ManagedVirtualDisplay? = synchronized(lock) {
+        val slot = Slot(key)
+        val victim = synchronized(lock) {
             val current = _displays.value
-            if (current.any { it.agentId == key } || reservedSlots.contains(key)) {
-                reservedSlots.add(key)
-                return true
+            if (key in reservedSlots || key in evictingAgentIds) return null
+            if (current.any { it.agentId == key && it.isBusy }) return null
+            val openings = reservedSlots.keys.count { k -> current.none { it.agentId == k } }
+            if (current.any { it.agentId == key } || current.size + openings < MAX_VIRTUAL_DISPLAYS) {
+                cancelAutoFinish(key)
+                reservedSlots[key] = slot
+                return slot
             }
-            val occupied = current.size + reservedSlots.size
-            if (occupied < MAX_VIRTUAL_DISPLAYS) {
-                reservedSlots.add(key)
-                return true
-            }
-            val candidate = current
-                .filter { item ->
-                    !item.isBusy &&
-                        !evictingAgentIds.contains(item.agentId) &&
-                        PhoneAutomationCoordinator.findActiveRunForAgent(item.agentId) == null
-                }
-                .minByOrNull { it.lastActiveAtUptimeMs }
-            if (candidate != null) {
-                evictingAgentIds.add(candidate.agentId)
-                reservedSlots.add(key)
-            }
-            candidate
-        }
-        if (victim == null) {
-            return false
+            val item = current.filter {
+                !it.isBusy && it.agentId !in evictingAgentIds && it.agentId !in reservedSlots &&
+                    PhoneAutomationCoordinator.findActiveRunForAgent(it.agentId) == null
+            }.minByOrNull { it.lastActiveAtUptimeMs } ?: return null
+            evictingAgentIds.add(item.agentId)
+            reservedSlots[key] = slot
+            item
         }
         try {
-            runCatching { onEvict(victim) }
-            removeEntry(victim.agentId, expectedSessionHandle = victim.sessionHandle)
-            return true
+            onEvict(victim)
+            removeEntry(victim.agentId, victim.sessionHandle)
+            return slot
+        } catch (failure: Throwable) {
+            slot.close()
+            throw failure
         } finally {
-            synchronized(lock) {
-                evictingAgentIds.remove(victim.agentId)
-            }
+            synchronized(lock) { evictingAgentIds.remove(victim.agentId) }
         }
     }
 
@@ -238,12 +256,13 @@ object VirtualDisplayRegistry {
         runId: String,
         success: Boolean,
         summary: String,
-    ) {
+    ): Boolean = synchronized(lock) {
         val key = normalizeAgentId(agentId)
+        if (find(key)?.activeRunId != runId) return false
         val now = safeUptimeMillis()
         _displays.update { list ->
             list.map { item ->
-                if (item.agentId == key && (item.activeRunId == null || item.activeRunId == runId)) {
+                if (item.agentId == key && item.activeRunId == runId) {
                     item.copy(
                         activeRunId = null,
                         lastOutcomeSuccess = success,
@@ -253,6 +272,7 @@ object VirtualDisplayRegistry {
                 } else item
             }
         }
+        true
     }
 
     /**
@@ -267,20 +287,15 @@ object VirtualDisplayRegistry {
     ) {
         bindAppContext(context)
         val key = normalizeAgentId(agentId)
-        markRunFinished(key, runId, success, summary)
         val behavior = runCatching {
             DisplayPreferencesManager.getInstance(context).getScreenControlFinishBehavior()
         }.getOrDefault(ScreenControlFinishBehavior.AUTO_DOCK)
-        when (behavior) {
-            ScreenControlFinishBehavior.KEEP_OPEN -> cancelAutoFinish(key)
-            ScreenControlFinishBehavior.AUTO_DOCK -> {
-                val item = find(key) ?: return
-                if (!item.isDocked) {
-                    scheduleAutoFinishCountdown(context, key, seconds = 3, destroyOnZero = false)
-                }
-            }
-            ScreenControlFinishBehavior.AUTO_DESTROY -> {
-                scheduleAutoFinishCountdown(context, key, seconds = 2, destroyOnZero = true)
+        synchronized(lock) {
+            if (!markRunFinished(key, runId, success, summary)) return
+            when (behavior) {
+                ScreenControlFinishBehavior.KEEP_OPEN -> cancelAutoFinish(key)
+                ScreenControlFinishBehavior.AUTO_DOCK -> scheduleAutoFinishCountdown(context, key, 3, false)
+                ScreenControlFinishBehavior.AUTO_DESTROY -> scheduleAutoFinishCountdown(context, key, 2, true)
             }
         }
     }
@@ -291,41 +306,63 @@ object VirtualDisplayRegistry {
         seconds: Int,
         destroyOnZero: Boolean,
         stepDelayMs: Long = 1_000L,
-    ) {
+    ): Job? = synchronized(lock) {
         val key = normalizeAgentId(agentId)
-        autoFinishJobs.remove(key)?.cancel()
-        val total = seconds.coerceIn(1, 10)
-        val job = scope.launch {
-            for (rem in total downTo 1) {
-                val current = find(key)
-                if (current == null || current.isBusy || (!destroyOnZero && current.isDocked)) {
-                    clearCountdownState(key)
-                    return@launch
-                }
-                _displays.update { list ->
-                    list.map { item ->
-                        if (item.agentId == key) {
-                            item.copy(autoDockRemainingSec = rem, autoDestroyPending = destroyOnZero)
-                        } else item
+        val target = find(key) ?: return null
+        if (target.isBusy || key in reservedSlots || key in evictingAgentIds) return null
+        cancelAutoFinish(key)
+        if (!destroyOnZero && target.isDocked) return null
+
+        // Publish the job before its first tick. An old coroutine must never clear a
+        // replacement's countdown or act on the next window reusing this alias.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext[Job]
+            for (remaining in seconds.coerceIn(1, 10) downTo 0) {
+                val closing = synchronized(lock) {
+                    if (autoFinishJobs[key] !== owner) return@launch
+                    val current = find(key)
+                    if (current == null || current.sessionHandle != target.sessionHandle ||
+                        current.isBusy || key in reservedSlots || key in evictingAgentIds ||
+                        !destroyOnZero && current.isDocked
+                    ) {
+                        autoFinishJobs.remove(key)
+                        clearCountdownState(key)
+                        return@launch
+                    }
+                    if (remaining > 0) {
+                        _displays.update { list ->
+                            list.map { item ->
+                                if (item.agentId == key) item.copy(
+                                    autoDockRemainingSec = remaining, autoDestroyPending = destroyOnZero,
+                                ) else item
+                            }
+                        }
+                        null
+                    } else {
+                        autoFinishJobs.remove(key)
+                        if (destroyOnZero) claimClosing(key, target.sessionHandle)
+                        else {
+                            dockDisplay(context ?: appContextRef, key)
+                            null
+                        }
                     }
                 }
-                delay(stepDelayMs)
-            }
-            val latest = find(key)
-            clearCountdownState(key)
-            if (latest == null || latest.isBusy) return@launch
-            if (destroyOnZero) {
-                destroyDisplay(context ?: appContextRef, key)
-            } else if (!latest.isDocked) {
-                dockDisplay(context ?: appContextRef, key)
+                if (closing != null) {
+                    stopAndHide(closing)
+                    releaseClosing(closing)
+                }
+                if (remaining > 0) delay(stepDelayMs)
             }
         }
         autoFinishJobs[key] = job
+        job.start()
+        job
     }
 
-    /** 取消当前小窗的自动收起/销毁倒计时（用户点击「保持」或直接触摸小窗时立即触发）。 */
-    fun cancelAutoFinish(agentId: String) {
+    /** Keeping an old card must not cancel the new occupant's countdown. */
+    fun cancelAutoFinish(agentId: String, expectedHandle: String? = null) = synchronized(lock) {
         val key = normalizeAgentId(agentId)
+        if (expectedHandle != null && find(key)?.sessionHandle != expectedHandle) return@synchronized
         autoFinishJobs.remove(key)?.cancel()
         clearCountdownState(key)
     }
@@ -374,6 +411,7 @@ object VirtualDisplayRegistry {
         bindAppContext(context)
         val key = normalizeAgentId(agentId)
         val target = find(key) ?: return
+        cancelAutoFinish(key, target.sessionHandle)
         val othersToDock = _displays.value.filter { it.agentId != key && it.isFocusedFloating }
         othersToDock.forEach { other ->
             runCatching {
@@ -431,42 +469,62 @@ object VirtualDisplayRegistry {
         }
     }
 
-    fun removeEntry(agentId: String, expectedSessionHandle: String? = null) {
+    fun removeEntry(agentId: String, expectedSessionHandle: String? = null, expectedRunId: String? = null): Boolean {
         val key = normalizeAgentId(agentId)
-        synchronized(lock) {
-            val existing = _displays.value.firstOrNull { it.agentId == key }
-            if (expectedSessionHandle != null && existing != null && existing.sessionHandle != expectedSessionHandle) {
-                return
-            }
+        return synchronized(lock) {
+            val existing = _displays.value.firstOrNull { it.agentId == key } ?: return false
+            if (expectedSessionHandle != null && existing.sessionHandle != expectedSessionHandle) return false
+            if (expectedRunId != null && existing.activeRunId != null && existing.activeRunId != expectedRunId) return false
             autoFinishJobs.remove(key)?.cancel()
-            reservedSlots.remove(key)
-            _displays.update { list ->
-                list.filterNot { item ->
-                    item.agentId == key && (expectedSessionHandle == null || item.sessionHandle == expectedSessionHandle)
-                }
-            }
+            _displays.update { list -> list.filterNot { it.agentId == key } }
+            true
         }
     }
 
     /**
      * 彻底销毁单个虚拟屏（停止关联任务、关闭悬浮窗、按精确 sessionHandle 释放 Shower V2/V1 底层 VirtualDisplay）。
      */
-    fun destroyDisplay(context: Context?, agentId: String, onDone: (() -> Unit)? = null) {
+    fun destroyDisplay(
+        context: Context?,
+        agentId: String,
+        expectedHandle: String? = null,
+        onDone: ((Boolean) -> Unit)? = null,
+    ) {
+        context?.let(::bindAppContext)
         val key = normalizeAgentId(agentId)
-        val item = find(key)
-        val expectedHandle = item?.sessionHandle
-        removeEntry(key, expectedSessionHandle = expectedHandle)
-
-        item?.activeRunId?.let { rid ->
-            PhoneAutomationCoordinator.stop(rid, StopReason.USER_STOPPED)
+        val item = synchronized(lock) { claimClosing(key, expectedHandle) }
+        if (item == null) {
+            onDone?.invoke(false)
+            return
         }
-        PhoneAgentJobRegistry.cancelAgent(key, "用户关闭并销毁虚拟屏")
-        runCatching { VirtualDisplayOverlay.hide(key, cancelAutomation = false) }
-
+        stopAndHide(item)
         scope.launch {
-            releaseUnderlyingDisplay(key, expectedSessionHandle = expectedHandle)
-            onDone?.invoke()
+            val released = releaseClosing(item)
+            onDone?.invoke(released)
         }
+    }
+
+    /** Must hold lock. Remove ownership before touching the overlay or the Binder. */
+    private fun claimClosing(key: String, expectedHandle: String?): ManagedVirtualDisplay? {
+        val existing = find(key) ?: return null
+        if (key in evictingAgentIds || !removeEntry(key, expectedHandle ?: existing.sessionHandle)) return null
+        reservedSlots.remove(key)
+        evictingAgentIds.add(key)
+        return existing
+    }
+
+    private fun stopAndHide(item: ManagedVirtualDisplay) {
+        item.activeRunId?.let { rid ->
+            PhoneAutomationCoordinator.stop(rid, StopReason.USER_STOPPED)
+            PhoneAgentJobRegistry.cancelRun(rid, "用户关闭并销毁虚拟屏")
+        }
+        runCatching { VirtualDisplayOverlay.hide(item.agentId, cancelAutomation = false) }
+    }
+
+    private suspend fun releaseClosing(item: ManagedVirtualDisplay): Boolean = try {
+        releaseUnderlyingDisplay(item.agentId, item.sessionHandle)
+    } finally {
+        synchronized(lock) { evictingAgentIds.remove(item.agentId) }
     }
 
     /**
@@ -483,26 +541,22 @@ object VirtualDisplayRegistry {
         context: Context? = null,
         onComplete: ((destroyedCount: Int, failedCount: Int) -> Unit)? = null,
     ) {
+        context?.let(::bindAppContext)
         val snapshot = synchronized(lock) {
-            val cur = _displays.value
+            val cur = _displays.value.filterNot { it.agentId in evictingAgentIds }
+            cur.forEach { evictingAgentIds.add(it.agentId) }
             autoFinishJobs.values.forEach { it.cancel() }
             autoFinishJobs.clear()
             reservedSlots.clear()
             _displays.value = emptyList()
             cur
         }
-        snapshot.forEach { item ->
-            item.activeRunId?.let { rid ->
-                PhoneAutomationCoordinator.stop(rid, StopReason.USER_STOPPED)
-            }
-            PhoneAgentJobRegistry.cancelAgent(item.agentId, "批量销毁全部虚拟屏")
-            runCatching { VirtualDisplayOverlay.hide(item.agentId, cancelAutomation = false) }
-        }
+        snapshot.forEach(::stopAndHide)
         scope.launch {
             var destroyed = 0
             var failed = 0
             for (item in snapshot) {
-                val ok = releaseUnderlyingDisplay(item.agentId, expectedSessionHandle = item.sessionHandle)
+                val ok = releaseClosing(item)
                 if (ok) destroyed++ else failed++
             }
             onComplete?.invoke(destroyed, failed)
@@ -515,47 +569,61 @@ object VirtualDisplayRegistry {
     fun moveDisplayToMainAndDestroy(
         context: Context,
         agentId: String,
+        expectedHandle: String? = null,
         onComplete: ((Boolean, String) -> Unit)? = null,
     ) {
         bindAppContext(context)
         val key = normalizeAgentId(agentId)
         val item = find(key)
-        if (item == null) {
+        if (item == null || expectedHandle != null && item.sessionHandle != expectedHandle) {
             onComplete?.invoke(false, "未找到对应的存活虚拟屏")
             return
         }
         if (item.activeRunId != null) {
-            PhoneAutomationCoordinator.requestMoveTaskToMain(item.activeRunId) { res ->
-                if (res.success) {
-                    destroyDisplay(context, key)
-                }
-                onComplete?.invoke(res.success, res.message)
+            PhoneAutomationCoordinator.requestMoveTaskToMain(item.activeRunId) { result ->
+                // The coordinator owns cleanup for an active run. A second destruction by alias
+                // could close the next window after a successful handover.
+                onComplete?.invoke(result.success, result.message)
             }
             return
         }
+        val reservation = reserveExisting(key, item.sessionHandle)
+        if (reservation == null) {
+            onComplete?.invoke(false, "小窗正在切换任务或已关闭。")
+            return
+        }
+        val holder = ScreenLeaseManager.LeaseHolder(
+            PhoneAutomationCoordinator.newRunId(), "move:$key", item.packageName, safeUptimeMillis(),
+        )
         scope.launch {
-            val v2 = ShowerController.getV2Client(key)
-            var moved = false
-            val pkg = item.packageName
-            if (!pkg.isNullOrBlank()) {
-                val running = BackgroundAppTaskManager.findRunningTask(context, pkg)
-                val taskId = running?.takeIf { it.displayId == item.displayId }?.taskId
-                if (taskId != null && taskId > 0) {
-                    moved = if (v2 != null) {
-                        v2.moveTaskVerified(taskId, 0, pkg, 0)?.optBoolean("success", false) == true
-                    } else {
-                        BackgroundAppTaskManager.moveVerifiedTaskToMain(context, item.displayId, taskId, pkg).success
-                    }
+            try {
+                val target = ScreenTarget.Hosted(item.sessionHandle, item.serverEpoch, item.displayId)
+                if (ScreenLeaseManager.acquirePairOrdered(ScreenTarget.Primary, target, holder) != null) {
+                    onComplete?.invoke(false, "主屏或小窗正由其他任务控制，未移动应用。")
+                    return@launch
                 }
-            }
-            if (!moved) {
-                moved = BackgroundAppTaskManager.moveDisplayTopTaskToMain(context, item.displayId)
-            }
-            if (moved) {
-                destroyDisplay(context, key)
-                onComplete?.invoke(true, "已将 ${item.displayTitle} 移回主屏并销毁虚拟屏")
-            } else {
-                onComplete?.invoke(false, "当前虚拟屏内没有可移回主屏的应用窗口")
+                val v2 = ShowerController.getV2Client(key)?.takeIf { it.sessionHandle == item.sessionHandle }
+                val pkg = item.packageName
+                val moved = if (!pkg.isNullOrBlank() && (v2 != null || item.sessionHandle.startsWith("legacy_"))) {
+                    BackgroundAppTaskManager.moveVerifiedTaskToMain(
+                        context, item.displayId, expectedTaskId = null, expectedPackage = pkg, client = v2,
+                    ).success
+                } else false
+                if (moved) {
+                    val closing = synchronized(lock) { claimClosing(key, item.sessionHandle) }
+                    val released = if (closing != null) {
+                        stopAndHide(closing)
+                        releaseClosing(closing)
+                    } else false
+                    val msg = if (released) "已将 ${item.displayTitle} 移回主屏并销毁虚拟屏"
+                        else "应用已移回主屏，小窗释放尚未确认。"
+                    onComplete?.invoke(released, msg)
+                } else {
+                    onComplete?.invoke(false, "无法确认目标应用已移回主屏，未销毁小窗。")
+                }
+            } finally {
+                ScreenLeaseManager.releaseAll(holder.runId)
+                reservation.close()
             }
         }
     }
@@ -583,89 +651,98 @@ object VirtualDisplayRegistry {
             if (existingRecord.isBusy || PhoneAutomationCoordinator.findActiveRunForAgent(normalizedTarget) != null) {
                 return false to "小窗 #${existingRecord.displayId} 正在执行控屏任务，请先停止或等待完成后再切换应用"
             }
-            cancelAutoFinish(normalizedTarget)
-            val launched = existingV2.launchAppVerified(pkg, "resume", 4_500L)
-            val ok = launched != null && launched.optString("status") == "READY"
-            if (!ok) {
-                val fallbackOk = runCatching { ShowerController.launchApp(normalizedTarget, pkg) }.getOrDefault(false)
-                if (!fallbackOk) {
-                    val reason = launched?.optString("message").orEmpty().ifBlank { "无法在当前小窗中启动「$label」" }
-                    return false to reason
+            val reservation = reserveExisting(normalizedTarget, existingRecord.sessionHandle)
+                ?: return false to "小窗正在切换任务或已关闭。"
+            try {
+                if (existingV2.sessionHandle != existingRecord.sessionHandle) return false to "小窗已更换，未启动应用。"
+                val launched = existingV2.launchAppVerified(pkg, "resume", 4_500L)
+                val ok = launched != null && launched.optString("status") == "READY"
+                if (existingV2.sessionHandle != existingRecord.sessionHandle ||
+                    find(normalizedTarget)?.sessionHandle != existingRecord.sessionHandle
+                ) return false to "切换应用期间小窗已关闭。"
+                if (!ok) {
+                    return false to (launched?.optString("message").orEmpty().ifBlank { "无法确认当前小窗中的应用已启动。" })
                 }
+                runCatching { DisplayPreferencesManager.getInstance(context).recordSmallWindowRecentApp(pkg) }
+                updateAppInfo(normalizedTarget, pkg, label)
+                runCatching {
+                    VirtualDisplayOverlay.getInstance(context, normalizedTarget).updateCurrentAppPackageName(pkg)
+                }
+                focusFloatingDisplay(context, normalizedTarget)
+                delay(120L)
+                runCatching { ShowerController.requestSyncFrame(normalizedTarget) }
+                return true to "已在小窗 #${existingRecord.displayId} 中打开「$label」"
+            } finally {
+                reservation.close()
             }
-            runCatching { DisplayPreferencesManager.getInstance(context).recordSmallWindowRecentApp(pkg) }
-            updateAppInfo(normalizedTarget, pkg, label)
-            runCatching {
-                VirtualDisplayOverlay.getInstance(context, normalizedTarget).updateCurrentAppPackageName(pkg)
-            }
-            focusFloatingDisplay(context, normalizedTarget)
-            delay(120L)
-            runCatching { ShowerController.requestSyncFrame(normalizedTarget) }
-            return true to "已在小窗 #${existingRecord.displayId} 中打开「$label」"
         }
 
+        if (normalizedTarget != null) return false to "指定小窗不可用，请重新选择窗口。"
+
         // 创建新小窗并立即启动应用
-        val agentId = "app_${System.currentTimeMillis() % 100000}"
-        val slotOk = ensureSlotAvailable(agentId) { victim ->
+        val agentId = "app_${java.util.UUID.randomUUID().toString().take(12)}"
+        val slot = reserveSlot(agentId) { victim ->
             releaseUnderlyingDisplay(victim.agentId, expectedSessionHandle = victim.sessionHandle)
             runCatching { VirtualDisplayOverlay.hide(victim.agentId, cancelAutomation = false) }
         }
-        if (!slotOk) {
+        if (slot == null) {
             return false to "已有 $MAX_VIRTUAL_DISPLAYS 个小窗正在执行任务，请先停止或销毁其中一个。"
         }
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
-        val (physW, physH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val b = wm.maximumWindowMetrics.bounds
-            b.width() to b.height()
-        } else {
-            val m = context.resources.displayMetrics
-            m.widthPixels to m.heightPixels
-        }
-        val spec = computeFreeformVirtualDisplaySpec(physW, physH, context.resources.displayMetrics.densityDpi)
-        val bitrate = runCatching {
-            DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
-        }.getOrDefault(3000)
+        try {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+            val (physW, physH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = wm.maximumWindowMetrics.bounds
+                b.width() to b.height()
+            } else {
+                val m = context.resources.displayMetrics
+                m.widthPixels to m.heightPixels
+            }
+            val spec = computeFreeformVirtualDisplaySpec(physW, physH, context.resources.displayMetrics.densityDpi)
+            val bitrate = runCatching {
+                DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
+            }.getOrDefault(3000)
 
-        val v2 = ShowerSessionV2Client()
-        val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "launcher:$agentId")
-        if (opened == null || !opened.ok || opened.displayId <= 0) {
-            releaseSlotReservation(agentId)
-            val msg = opened?.message?.ifBlank { "创建小窗失败，请检查 Shizuku 或 Root 授权状态。" }
-                ?: "无法连接小窗后台服务，请确认 Shizuku 或 Root 已授权。"
-            return false to msg
-        }
-        ShowerController.registerV2Client(agentId, v2)
-        val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
-        registerOrUpdate(
-            ManagedVirtualDisplay(
-                agentId = agentId,
-                displayId = opened.displayId,
-                sessionHandle = opened.sessionHandle,
-                serverEpoch = opened.serverEpoch,
-                width = opened.width,
-                height = opened.height,
-                supportsSemanticTree = hasTree,
-                packageName = pkg,
-                appLabel = label,
-                isFocusedFloating = true,
-                isDocked = false,
-            ),
-        )
-        runCatching {
-            VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(pkg)
-        }
-        focusFloatingDisplay(context, agentId)
+            val v2 = slot.client
+            val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "launcher:$agentId")
+            if (opened == null || !opened.ok || opened.displayId <= 0) {
+                val msg = opened?.message?.ifBlank { "创建小窗失败，请检查 Shizuku 或 Root 授权状态。" }
+                    ?: "无法连接小窗后台服务，请确认 Shizuku 或 Root 已授权。"
+                return false to msg
+            }
+            val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
+            if (!slot.publish(
+                ManagedVirtualDisplay(
+                    agentId = agentId,
+                    displayId = opened.displayId,
+                    sessionHandle = opened.sessionHandle,
+                    serverEpoch = opened.serverEpoch,
+                    width = opened.width,
+                    height = opened.height,
+                    supportsSemanticTree = hasTree,
+                    packageName = pkg,
+                    appLabel = label,
+                    isFocusedFloating = true,
+                    isDocked = false,
+                ),
+            )) return false to "小窗创建已取消。"
+            runCatching {
+                VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(pkg)
+            }
+            focusFloatingDisplay(context, agentId)
 
-        val launchRes = v2.launchAppVerified(pkg, "resume", 4_500L)
-        val launchOk = launchRes != null && launchRes.optString("status") == "READY"
-        if (!launchOk) {
-            runCatching { ShowerController.launchApp(agentId, pkg) }
+            val launchRes = v2.launchAppVerified(pkg, "resume", 4_500L)
+            val launchOk = launchRes != null && launchRes.optString("status") == "READY"
+            if (!launchOk) {
+                return false to "小窗已创建，但未能确认目标应用已启动，请查看窗口。"
+            }
+            runCatching { DisplayPreferencesManager.getInstance(context).recordSmallWindowRecentApp(pkg) }
+            // 静态应用（计算器/设置）启动后主动补一帧同步关键帧，消除首帧黑屏延迟
+            delay(120L)
+            runCatching { ShowerController.requestSyncFrame(agentId) }
+            return true to "已在小窗 #${opened.displayId} 中打开「$label」"
+        } finally {
+            slot.close()
         }
-        runCatching { DisplayPreferencesManager.getInstance(context).recordSmallWindowRecentApp(pkg) }
-        // 静态应用（计算器/设置）启动后主动补一帧同步关键帧，消除首帧黑屏延迟
-        delay(120L)
-        runCatching { ShowerController.requestSyncFrame(agentId) }
-        return true to "已在小窗 #${opened.displayId} 中打开「$label」"
     }
 
     /**
@@ -694,12 +771,19 @@ object VirtualDisplayRegistry {
     ) {
         bindAppContext(context)
         scope.launch {
-            destroyAllDisplays(context)
-            runCatching { ShowerServerManager.stopServer() }
-            delay(250L)
+            val failed = kotlinx.coroutines.suspendCancellableCoroutine<Int> { cont ->
+                destroyAllDisplaysWithReport(context) { _, pending ->
+                    if (cont.isActive) cont.resumeWith(Result.success(pending))
+                }
+            }
+            if (!runCatching { ShowerServerManager.stopServer() }.getOrDefault(false)) {
+                onResult(false, "未确认旧服务已停止，请检查 Shizuku 或 Root 权限。")
+                return@launch
+            }
             val ok = runCatching { ShowerServerManager.ensureServerStarted(context) }.getOrDefault(false)
             if (ok) {
-                onResult(true, "小窗后台服务已重启就绪")
+                val note = if (failed > 0) "（重启前 $failed 个小窗未确认释放）" else ""
+                onResult(true, "小窗后台服务已重启就绪$note")
             } else {
                 onResult(false, "重启失败，请确认 Shizuku 或 Root 权限已授权")
             }
@@ -715,53 +799,55 @@ object VirtualDisplayRegistry {
     ) {
         bindAppContext(context)
         scope.launch {
-            val agentId = "manual_${System.currentTimeMillis() % 10000}"
-            val slotOk = ensureSlotAvailable(agentId) { victim ->
+            val agentId = "manual_${java.util.UUID.randomUUID().toString().take(12)}"
+            val slot = reserveSlot(agentId) { victim ->
                 releaseUnderlyingDisplay(victim.agentId, expectedSessionHandle = victim.sessionHandle)
                 runCatching { VirtualDisplayOverlay.hide(victim.agentId, cancelAutomation = false) }
             }
-            if (!slotOk) {
+            if (slot == null) {
                 onResult(false, "已有 $MAX_VIRTUAL_DISPLAYS 个小窗正在执行任务，请先停止或关闭其中一个。")
                 return@launch
             }
-            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
-            val (physW, physH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val b = wm.maximumWindowMetrics.bounds
-                b.width() to b.height()
-            } else {
-                val m = context.resources.displayMetrics
-                m.widthPixels to m.heightPixels
-            }
-            val spec = computeFreeformVirtualDisplaySpec(physW, physH, context.resources.displayMetrics.densityDpi)
-            val bitrate = runCatching {
-                DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
-            }.getOrDefault(3000)
+            try {
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+                val (physW, physH) = if (wm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val b = wm.maximumWindowMetrics.bounds
+                    b.width() to b.height()
+                } else {
+                    val m = context.resources.displayMetrics
+                    m.widthPixels to m.heightPixels
+                }
+                val spec = computeFreeformVirtualDisplaySpec(physW, physH, context.resources.displayMetrics.densityDpi)
+                val bitrate = runCatching {
+                    DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
+                }.getOrDefault(3000)
 
-            val v2 = ShowerSessionV2Client()
-            val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "manual:$agentId")
-            if (opened == null || !opened.ok || opened.displayId <= 0) {
-                releaseSlotReservation(agentId)
-                onResult(false, opened?.message?.ifBlank { "创建虚拟屏失败，请检查 Shizuku 或 Root 授权状态。" } ?: "无法连接小窗后台服务。")
-                return@launch
+                val v2 = slot.client
+                val opened = v2.openDisplay(context, spec.width, spec.height, spec.dpi, bitrate, "manual:$agentId")
+                if (opened == null || !opened.ok || opened.displayId <= 0) {
+                    onResult(false, opened?.message?.ifBlank { "创建虚拟屏失败，请检查 Shizuku 或 Root 授权状态。" } ?: "无法连接小窗后台服务。")
+                    return@launch
+                }
+                val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
+                if (!slot.publish(
+                    ManagedVirtualDisplay(
+                        agentId = agentId,
+                        displayId = opened.displayId,
+                        sessionHandle = opened.sessionHandle,
+                        serverEpoch = opened.serverEpoch,
+                        width = opened.width,
+                        height = opened.height,
+                        supportsSemanticTree = hasTree,
+                        appLabel = "选择应用",
+                        isFocusedFloating = true,
+                        isDocked = false,
+                    ),
+                )) return@launch onResult(false, "小窗创建已取消。")
+                focusFloatingDisplay(context, agentId)
+                onResult(true, "已打开独立小窗 #${opened.displayId}")
+            } finally {
+                slot.close()
             }
-            ShowerController.registerV2Client(agentId, v2)
-            val hasTree = (opened.capabilitiesBitmask and IShowerSessionV2.CAP_SEMANTIC_TREE) != 0L
-            registerOrUpdate(
-                ManagedVirtualDisplay(
-                    agentId = agentId,
-                    displayId = opened.displayId,
-                    sessionHandle = opened.sessionHandle,
-                    serverEpoch = opened.serverEpoch,
-                    width = opened.width,
-                    height = opened.height,
-                    supportsSemanticTree = hasTree,
-                    appLabel = "选择应用",
-                    isFocusedFloating = true,
-                    isDocked = false,
-                ),
-            )
-            focusFloatingDisplay(context, agentId)
-            onResult(true, "已打开独立小窗 #${opened.displayId}")
         }
     }
 
@@ -780,8 +866,17 @@ object VirtualDisplayRegistry {
         }
         val reclaimedIds = mutableListOf<String>()
         for (item in expired) {
-            runCatching { onReclaim(item) }
-            removeEntry(item.agentId)
+            // Claim only the exact idle snapshot. Focus, reuse, touch or handover invalidates it.
+            val claimed = synchronized(lock) {
+                _displays.value.contains(item) && item.agentId !in reservedSlots &&
+                    claimClosing(item.agentId, item.sessionHandle) != null
+            }
+            if (!claimed) continue
+            try {
+                onReclaim(item)
+            } finally {
+                synchronized(lock) { evictingAgentIds.remove(item.agentId) }
+            }
             reclaimedIds += item.agentId
         }
         return reclaimedIds
@@ -792,12 +887,13 @@ object VirtualDisplayRegistry {
         expectedSessionHandle: String? = null,
     ): Boolean {
         val v2 = ShowerController.removeV2ClientIfHandleMatches(agentId, expectedSessionHandle)
-        var ok = true
+        var ok = false
         if (v2 != null) {
             ok = runCatching { v2.releaseDisplay("RELEASE_DISPLAY") }.getOrDefault(false)
         }
-        if (expectedSessionHandle.isNullOrBlank() || ShowerController.getV2Client(agentId) == null) {
-            runCatching { ShowerController.shutdown(agentId) }
+        if (expectedSessionHandle?.startsWith("legacy_") == true) {
+            val displayId = expectedSessionHandle.substringAfterLast('_').toIntOrNull() ?: return false
+            ok = ShowerController.shutdownLegacy(agentId, displayId)
         }
         return ok
     }

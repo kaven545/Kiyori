@@ -553,6 +553,7 @@ class EnhancedAIService private constructor(
 
     private data class MessageExecutionContext(
         val executionId: Int,
+        val screenControlTurn: com.kiyori.runtime.tools.agent.ScreenControlTurn,
         val streamBuffer: StringBuilder = StringBuilder(),
         val roundManager: ConversationRoundManager = ConversationRoundManager(),
         val isConversationActive: AtomicBoolean = AtomicBoolean(true),
@@ -1390,6 +1391,9 @@ class EnhancedAIService private constructor(
             val execContext =
                 MessageExecutionContext(
                     executionId = nextExecutionContextId.incrementAndGet(),
+                    screenControlTurn = com.kiyori.runtime.tools.agent.ScreenControlTurn(
+                        options.providerRequestContext?.localExecutionId ?: java.util.UUID.randomUUID().toString(), message,
+                    ),
                     conversationHistory = chatHistory.toMutableList(),
                     eventChannel = eventChannel,
                     providerRequestContext = options.providerRequestContext,
@@ -2758,6 +2762,7 @@ class EnhancedAIService private constructor(
                     callerChatId = chatId,
                     callerCardId = roleCardId,
                     subtaskExecution = context.subtaskExecution,
+                    screenControlTurn = context.screenControlTurn,
                     onPublished = if (!recordSteps) null else { tool, result ->
                         // 按实际结果顺序记录解包后的工具。中止时保留已发布部分，不把后续调用计作失败。
                         toolRecords += com.kiyori.data.agent.TurnStepToolRecord(
@@ -2931,6 +2936,14 @@ class EnhancedAIService private constructor(
             )
         context.conversationHistory.clear()
         context.conversationHistory.addAll(normalizedChatHistory)
+
+        // The failed tool envelope has already been published and paired with its call.
+        // Do not let a later provider hop reinterpret a preview as a verified submission.
+        if (!isSubTask && functionType == FunctionType.CHAT && context.screenControlTurn.unverifiedSequence) {
+            collector.emit("\n\n" + this@EnhancedAIService.context.getString(R.string.screen_control_sequence_unverified))
+            context.isConversationActive.set(false)
+            return null
+        }
 
         // Get current conversation history is now just the normalized context history
         val baseStep = context.turnBudget.nextStep(

@@ -495,7 +495,7 @@ final class DisplaySemanticEngine {
             int[] counts = new int[2]; // [0]=collected, [1]=truncated
             PageDispatchIdentity.Accumulator pageAccumulator =
                     new PageDispatchIdentity.Accumulator(chosenPkg, chosenWindowId, true, -1, -1);
-            collectTree(chosenRoot, 0, snapshotId, displayId, chosenWindowId, cache, summary, counts, pageAccumulator);
+            collectTree(chosenRoot, 0, snapshotId, displayId, chosenWindowId, cache, summary, counts, pageAccumulator, "-");
             long treeCapturedAt = SystemClock.uptimeMillis();
             String summaryText = summary.toString();
             cache.hitRecords.addAll(pageAccumulator.getHitRecords());
@@ -702,7 +702,8 @@ final class DisplaySemanticEngine {
             SessionNodeCache cache,
             StringBuilder summary,
             int[] counts,
-            PageDispatchIdentity.Accumulator pageAccumulator
+            PageDispatchIdentity.Accumulator pageAccumulator,
+            String parentId
     ) {
         if (counts[0] >= MAX_NODES || depth > MAX_DEPTH) {
             counts[1]++;
@@ -742,12 +743,14 @@ final class DisplaySemanticEngine {
         String text = isPwd ? "[password]" : safeText(rawText, MAX_TEXT);
         String desc = isPwd ? "" : safeText(rawDesc, MAX_TEXT);
 
+        boolean emitted = false;
         if (node.isVisibleToUser()
                 && bounds.width() > 0
                 && bounds.height() > 0
-                && summary.length() < MAX_SUMMARY_CHARS
                 && (node.isClickable() || node.isLongClickable() || node.isEditable() || node.isScrollable()
+                || node.isCheckable() || node.isChecked() || node.isSelected()
                 || !text.isEmpty() || !desc.isEmpty())) {
+            int start = summary.length();
             summary.append(nodeId)
                     .append(" role=").append(safeText(rawClassName, 120))
                     .append(" id=").append(safeText(rawResId, 120))
@@ -761,11 +764,21 @@ final class DisplaySemanticEngine {
                     .append(" checked=").append(node.isChecked())
                     .append(" selected=").append(node.isSelected())
                     .append(" focused=").append(node.isFocused())
+                    .append(" parent=").append(parentId)
                     .append(" text=").append(safeText(text, 160))
                     .append(" description=").append(safeText(desc, 160))
                     .append('\n');
+            if (summary.length() > MAX_SUMMARY_CHARS) {
+                summary.setLength(start);
+                counts[1]++;
+            } else {
+                emitted = true;
+            }
         }
 
+        // Propagate the nearest emitted ancestor so non-emitted layout wrappers do not break
+        // sibling title-to-control association (e.g. Android Preference rows).
+        String childParentId = emitted ? nodeId : parentId;
         List<String> childFingerprints = new ArrayList<>();
         for (int i = 0; i < childCount; i++) {
             if (counts[0] >= MAX_NODES) {
@@ -774,7 +787,7 @@ final class DisplaySemanticEngine {
             }
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                String cf = collectTree(child, depth + 1, snapshotId, displayId, windowId, cache, summary, counts, pageAccumulator);
+                String cf = collectTree(child, depth + 1, snapshotId, displayId, windowId, cache, summary, counts, pageAccumulator, childParentId);
                 if (cf != null) {
                     childFingerprints.add(cf);
                 }

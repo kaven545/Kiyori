@@ -26,6 +26,9 @@ object ScreenLeaseManager {
         if (existing != null && existing.runId != holder.runId) {
             return existing
         }
+        // Unlike a hosted alias, the primary screen has a known physical target at
+        // admission. A move or a direct action must exclude the whole agent run.
+        if (aliasKey == "primary") bindPhysicalTarget(ScreenTarget.Primary, holder)?.let { return it }
         aliasHolders[aliasKey] = holder
         keysByRunId.getOrPut(holder.runId) { linkedSetOf() }.add("alias:$aliasKey")
         null
@@ -75,6 +78,14 @@ object ScreenLeaseManager {
 
     fun findPhysicalHolder(target: ScreenTarget): LeaseHolder? = synchronized(lock) {
         physicalHolders[physicalKeyOf(target)]
+    }
+
+    internal fun releaseTransferTarget(runId: String) = synchronized(lock) {
+        val key = physicalKeyOf(ScreenTarget.Primary)
+        if (physicalHolders[key]?.runId == runId && aliasHolders["primary"]?.runId != runId) {
+            physicalHolders.remove(key)
+            keysByRunId[runId]?.remove("phys:$key")
+        }
     }
 
     fun findAliasHolder(aliasKey: String): LeaseHolder? = synchronized(lock) {

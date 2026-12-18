@@ -16,6 +16,15 @@ import org.junit.Test;
  * 同页放行、真换页拦截、同标题换列表及同窗弹窗遮挡零注入拦截。
  */
 public class PageDispatchIdentityTest {
+    @Test
+    public void absentLiveIdentityDoesNotAuthorizeSnapshotInput() {
+        for (boolean available : new boolean[]{false, true}) {
+            PageDispatchIdentity.PreDispatchDecision result = PageDispatchIdentity.evaluatePreDispatch(
+                    "demo", 11, "old", "key", available, "", 0, "", "");
+            assertFalse(result.allowed);
+            assertEquals("LIVE_IDENTITY_UNAVAILABLE", result.reasonCode);
+        }
+    }
 
     private static final class FakeNode {
         final boolean visible;

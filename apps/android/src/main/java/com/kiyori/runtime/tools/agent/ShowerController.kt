@@ -235,6 +235,13 @@ object ShowerController {
         instances.remove(agentId)?.shutdown()
     }
 
+    fun shutdownLegacy(agentId: String, expectedDisplayId: Int): Boolean {
+        val instance = instances[agentId] ?: return true
+        if (getDisplayId(agentId) != expectedDisplayId || !instances.remove(agentId, instance)) return false
+        instance.shutdown()
+        return true
+    }
+
     fun shutdown() {
         PhoneAutomationCoordinator.shutdownAllForAppExit()
         v2Clients.clear()

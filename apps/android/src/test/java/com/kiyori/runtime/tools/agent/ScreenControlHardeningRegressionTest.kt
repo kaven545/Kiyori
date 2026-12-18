@@ -27,12 +27,78 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class ScreenControlHardeningRegressionTest {
+
+    @Test
+    fun receiptMustBindRequestHandleDisplayEpochAndExplicitZeroForUnsent() {
+        val raw = org.json.JSONObject().put("protocolVersion", 2).put("requestId", "r")
+            .put("sessionHandle", "h").put("boundDisplayId", 17).put("controlEpoch", 3)
+            .put("status", "REJECTED_BEFORE_SEND")
+        fun problem() = com.kiyori.runtime.tools.agent.session.HostedShowerSession.receiptProblem(raw, "r", "h", 17, 3L)
+        assertEquals("RECEIPT_EVENT_COUNT_INVALID", problem())
+        raw.put("eventsSent", 0)
+        assertNull(problem())
+        raw.put("controlEpoch", 1)
+        assertEquals("RECEIPT_EPOCH_MISMATCH", problem())
+        raw.put("status", "REVOKED")
+        assertNull(problem())
+        raw.put("sessionHandle", "other")
+        assertEquals("RECEIPT_SESSION_MISMATCH", problem())
+    }
+
+    @Test
+    fun explicitKeyListsHaveTheSameConstraintsAndBudgetAsAnExpression() {
+        val list = "依次按 8、6、0、-、2、5、%、+、1、8、="
+        for (goal in listOf(list, "８６０－２５％＋１８＝", "860−25%+18=，$list")) {
+            assertEquals("860-25%+18=", KeypadSequence.requested(goal))
+            assertEquals(31, parsePhoneAgentMaxSteps(null, goal))
+        }
+        assertNull(KeypadSequence.requested("860-2%+18=，$list"))
+    }
+
+    @Test
+    fun visualBackAndReentrySurvivesCoordinateJitterAndAlternatingFrames() {
+        val guard = PhoneAgentLoopGuard()
+        val tracker = PhoneAgentProgressTracker()
+        fun frame(i: Int) = tracker.recordObservation(
+            makeBundle("v$i", "demo", 0, "", frameContentDigest = "pixels$i"), i,
+        )
+        var before = frame(0)
+        val trace = listOf(null, 207, null, 173, null, 145, null, 168)
+        for ((i, y) in trace.withIndex()) {
+            val action = if (y == null) ParsedAgentAction("do", "Back", emptyMap())
+            else ParsedAgentAction("do", "Tap", mapOf("element" to "[300,${(y * 1000 + 559) / 1119}]"))
+            val after = frame(i + 1)
+            val effect = tracker.settleTransition(before, after, action.actionName.orEmpty())
+            val verdict = guard.recordTransitionAndEvaluate("demo", action, null, before.pageIdentityKey,
+                after.pageIdentityKey, effect.progressMade, true)
+            if (verdict is PhoneAgentLoopGuard.Verdict.Stop) return
+            before = after
+        }
+        fail("visual loop exhausted the replay without stopping")
+    }
+
+    @Test
+    fun waitWithObservedProgressAndStaticScrollWithNewIds() {
+        val guard = PhoneAgentLoopGuard()
+        repeat(4) {
+            val verdict = guard.recordTransitionAndEvaluate("demo", ParsedAgentAction("do", "Wait", emptyMap()),
+                progressChanged = it == 3)
+            assertFalse(verdict is PhoneAgentLoopGuard.Verdict.Stop)
+        }
+        repeat(4) {
+            val verdict = guard.recordTransitionAndEvaluate("demo",
+                ParsedAgentAction("do", "ScrollNode", mapOf("node" to "sv2_$it/7", "direction" to "down")),
+                sourcePageKey = "page", destPageKey = "page", progressChanged = false)
+            if (it == 3) assertTrue(verdict is PhoneAgentLoopGuard.Verdict.Stop)
+        }
+    }
 
     private fun makeBundle(
         snapshotId: String,
@@ -602,8 +668,8 @@ class ScreenControlHardeningRegressionTest {
 
             // 3 个屏都在执行任务 -> 必须拒绝第 4 个屏且绝不驱逐任何忙屏
             var evicted = false
-            val slotOk = VirtualDisplayRegistry.ensureSlotAvailable("virtual_4") { evicted = true }
-            assertFalse(slotOk)
+            val slot = VirtualDisplayRegistry.reserveSlot("virtual_4") { evicted = true }
+            assertNull(slot)
             assertFalse(evicted)
 
             // 同名重开后，旧句柄延迟 removeEntry 不得误删新句柄条目
@@ -669,36 +735,48 @@ class ScreenControlHardeningRegressionTest {
         val tracker = PhoneAgentProgressTracker()
         val keys = "0123456789-+%=C"
         val spoken = mapOf('-' to "减", '+' to "加", '%' to "百分比符号", '=' to "等于", 'C' to "清除")
-        fun observe(i: Int, prefix: String): PhoneAgentProgressTracker.PageObservationState {
+        fun frame(i: Int, prefix: String): ObservationBundle {
             val summary = buildString {
                 val text = prefix.replace("-", "减 ").replace("+", "加 ")
                 appendLine("s$i/f role=EditText id=demo:id/formula bounds=[0,100][720,300] edit=true text=$text description=")
                 if ('%' in prefix) appendLine("s$i/r role=TextView id=demo:id/result text=645 description=")
-                for (key in keys) {
+                for ((j, key) in keys.withIndex()) {
                     val label = spoken[key] ?: key.toString()
-                    appendLine("s$i/$key role=Button id=demo:id/button enabled=true click=true text= description=$label")
+                    val x = 100 * (j % 4)
+                    val y = 400 + 100 * (j / 4)
+                    val bounds = "[$x,$y][${x + 80},${y + 80}]"
+                    appendLine("s$i/$key role=Button id=demo:id/button bounds=$bounds enabled=true click=true text= description=$label")
                 }
             }
-            return tracker.recordObservation(makeBundle("s$i", "demo", 42, summary, serverPageKey = "server$i"), i)
+            return makeBundle("s$i", "demo", 42, summary, serverPageKey = "server$i")
         }
-        var state = observe(0, "")
+        val evidence = KeypadEvidence(KeypadSequence.parse(goal))
+        var bundle = frame(0, "")
+        var state = tracker.recordObservation(bundle, 0)
         for ((i, expected) in expression.withIndex()) {
-            val match = requireNotNull(KeypadSequence.match(goal, state.nodes))
-            assertEquals(expected, match.next)
-            assertEquals("s$i/$expected", match.nodeId)
-            assertFalse(match.conflictsWith(match.nodeId))
-            assertTrue(match.conflictsWith("s$i/C"))
-            if (i == 2) assertTrue(match.conflictsWith("s$i/-"))
-            if (i == 5) assertTrue(match.conflictsWith("s$i/%"))
-            val after = observe(i + 1, if (expected == '=') "663" else expression.take(i + 1))
+            val plan = evidence.plan(bundle, state.nodes, modeConfirmed = true)
+            assertEquals(expected, plan.key)
+            assertEquals("s$i/$expected", plan.nodeId)
+            fun allows(key: Char) = plan.allows(
+                com.kiyori.runtime.tools.agent.session.TypedUiAction.ClickNode("s$i/$key"), state.nodes, evidence.started,
+            )
+            assertTrue(allows(expected))
+            assertFalse(allows('C'))
+            if (i == 2) assertFalse(allows('-'))
+            if (i == 5) assertFalse(allows('%'))
+            evidence.accepted(plan, bundle)
+            bundle = frame(i + 1, if (expected == '=') "663" else expression.take(i + 1))
+            val after = tracker.recordObservation(bundle, i + 1)
+            assertEquals(KeypadEvidence.Check.READY, evidence.observe(bundle, after.nodes))
             val effect = tracker.settleTransition(state, after, "ClickNode")
             assertFalse(effect.pageChanged)
             assertTrue(effect.progressMade)
             assertEquals("server${i + 1}", after.dispatchPageKey)
             state = after
         }
-        assertNull(KeypadSequence.match(goal, state.nodes))
-        assertNull(KeypadSequence.match(goal, observe(20, "86-2%5").nodes))
+        assertTrue(evidence.complete)
+        assertNull(evidence.plan(bundle, state.nodes, true).nodeId)
+        assertFalse(evidence.corroborates("860.8"))
     }
 
     @Test

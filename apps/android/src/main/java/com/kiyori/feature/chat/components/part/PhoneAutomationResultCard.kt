@@ -3,11 +3,23 @@ package com.kiyori.feature.chat.components.part
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import com.ai.assistance.operit.R
+import com.kiyori.runtime.tools.agent.session.ReceiptStatus
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +72,9 @@ import com.kiyori.design.theme.KiyoriSubagentIcons
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskStepRecord
+import com.kiyori.ui.chat.receiptLabel
+import com.kiyori.ui.chat.screenObservationLabel
+import com.kiyori.ui.chat.timingLabel
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskRecord
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
@@ -88,6 +103,8 @@ data class PhoneAutomationResultData(
     val maxSteps: Int?,
     val recentTrace: String? = null,
     val roundsUsed: Int? = null,
+    val confirmedKeys: String? = null,
+    val channel: String? = null,
 ) {
     val isVerified: Boolean get() = status == "verified"
     val isCancelled: Boolean get() = status == "cancelled"
@@ -113,9 +130,16 @@ fun parsePhoneAutomationToolResult(
     val trimmed = rawContent.trim()
     if (trimmed.isEmpty()) return null
 
-    fun normalizeExplicitStatus(rawStatus: String?): String {
+    fun normalizeExplicitStatus(
+        rawStatus: String?,
+        confirmedKeys: String? = null,
+        envelopeOk: Boolean = true,
+    ): String {
+        // A partial transcript, an enclosing failure, or an absent status cannot turn green.
+        val progress = confirmedKeys?.let { Regex("""([0-9]{1,3})/([0-9]{1,3})""").matchEntire(it)?.groupValues }
+        val complete = confirmedKeys == null || (progress != null && progress[1] == progress[2] && progress[1].toInt() > 0)
         return when (rawStatus?.trim()?.lowercase()) {
-            "verified" -> "verified"
+            "verified" -> if (isSuccess && envelopeOk && complete) "verified" else "unverified"
             "cancelled", "canceled" -> "cancelled"
             "failed" -> "failed"
             "unverified" -> "unverified"
@@ -128,9 +152,16 @@ fun parsePhoneAutomationToolResult(
         runCatching {
             val root = JSONObject(trimmed)
             val data = root.optJSONObject("data")
+            val envelopeOk = (!root.has("success") || root.optBoolean("success", false)) &&
+                (data?.has("success") != true || data.optBoolean("success", false)) &&
+                listOf(root.optString("status"), data?.optString("status")).none {
+                    it?.lowercase() in setOf("failed", "unverified", "cancelled", "canceled", "error")
+                }
             val v2 = data?.optJSONObject("automationV2") ?: root.optJSONObject("automationV2")
             if (v2 != null) {
-                val status = normalizeExplicitStatus(v2.optString("status"))
+                val status = normalizeExplicitStatus(
+                    v2.optString("status"), v2.optString("confirmedKeys").takeIf { it.isNotBlank() }, envelopeOk,
+                )
                 return PhoneAutomationResultData(
                     toolName = toolName,
                     runId = v2.optString("runId").takeIf { it.isNotBlank() } ?: data?.optString("runId")?.takeIf { it.isNotBlank() },
@@ -147,6 +178,8 @@ fun parsePhoneAutomationToolResult(
                     stepsExecuted = v2.optString("stepsExecuted").toIntOrNull() ?: data?.optInt("steps", -1)?.takeIf { it >= 0 },
                     maxSteps = v2.optString("maxSteps").toIntOrNull(),
                     recentTrace = v2.optString("recentTrace").takeIf { it.isNotBlank() },
+                    confirmedKeys = v2.optString("confirmedKeys").takeIf { it.isNotBlank() },
+                    channel = v2.optString("channel").takeIf { it.isNotBlank() },
                 )
             }
             val msg = root.optString("message").ifBlank { root.optString("error") }
@@ -159,7 +192,7 @@ fun parsePhoneAutomationToolResult(
                 return PhoneAutomationResultData(
                     toolName = toolName,
                     runId = data?.optString("runId")?.takeIf { it.isNotBlank() },
-                    status = normalizeExplicitStatus(explicitStatus),
+                    status = normalizeExplicitStatus(explicitStatus, extractKeyValue(msg, "已确认按键："), envelopeOk),
                     screen = screen,
                     targetApp = null,
                     intent = null,
@@ -171,6 +204,8 @@ fun parsePhoneAutomationToolResult(
                     stepsExecuted = data?.optInt("steps", -1)?.takeIf { it >= 0 },
                     maxSteps = null,
                     recentTrace = extractKeyValue(msg, "最近轨迹："),
+                    confirmedKeys = extractKeyValue(msg, "已确认按键："),
+                    channel = extractKeyValue(msg, "观察通道："),
                 )
             }
         }
@@ -179,13 +214,18 @@ fun parsePhoneAutomationToolResult(
     // 2. 解析 AutomationExecutionResult.toString() 或紧凑纯文本格式
     val v2Block = parseIndentedSection(trimmed, "Automation V2:")
     if (v2Block.isNotEmpty()) {
-        val status = normalizeExplicitStatus(v2Block["status"])
+        val status = normalizeExplicitStatus(
+            v2Block["status"], v2Block["confirmedKeys"],
+            !extractKeyValue(trimmed, "Execution Status:").equals("Failure", ignoreCase = true),
+        )
         return PhoneAutomationResultData(
             toolName = toolName,
             runId = v2Block["runId"] ?: extractKeyValue(trimmed, "RunId:"),
             status = status,
             screen = v2Block["screen"] ?: "手机屏幕",
             targetApp = v2Block["targetApp"],
+            confirmedKeys = v2Block["confirmedKeys"],
+            channel = v2Block["channel"],
             intent = v2Block["intent"],
             conclusion = v2Block["conclusion"] ?: extractKeyValue(trimmed, "结论：") ?: extractKeyValue(trimmed, "Error Message:") ?: trimmed.take(200),
             lastVerifiedFact = v2Block["lastVerifiedFact"],
@@ -206,11 +246,15 @@ fun parsePhoneAutomationToolResult(
         ?: trimmed.lineSequence().firstOrNull { it.isNotBlank() }?.take(220)
         ?: return null
     val stepsMatch = Regex("""(?:Steps executed:|步数：)\s*(\d+)\s*/\s*(\d+)""").find(trimmed)
-    val explicitTextStatus = extractInlineStatus(trimmed)
+    val explicitTextStatus = if (trimmed.startsWith("{")) null else extractInlineStatus(trimmed)
+    val keys = extractKeyValue(trimmed, "已确认按键：")
+    val acceptedActions = Regex("""已执行动作：([0-9]+)""").find(trimmed)?.groupValues?.get(1)?.toIntOrNull()
     return PhoneAutomationResultData(
         toolName = toolName,
         runId = extractKeyValue(trimmed, "RunId:"),
-        status = normalizeExplicitStatus(explicitTextStatus),
+        status = normalizeExplicitStatus(explicitTextStatus, keys),
+        confirmedKeys = keys,
+        channel = extractKeyValue(trimmed, "观察通道："),
         screen = extractKeyValue(trimmed, "屏幕：") ?: extractKeyValue(trimmed, "Screen:") ?: "手机屏幕",
         targetApp = extractKeyValue(trimmed, "目标应用："),
         intent = extractKeyValue(trimmed, "任务：") ?: extractKeyValue(trimmed, "Intent:"),
@@ -219,17 +263,20 @@ fun parsePhoneAutomationToolResult(
         reasonCode = extractKeyValue(trimmed, "原因码："),
         nextAction = extractKeyValue(trimmed, "建议下一步："),
         cleanup = extractKeyValue(trimmed, "清理状态："),
-        stepsExecuted = stepsMatch?.groupValues?.getOrNull(1)?.toIntOrNull(),
+        stepsExecuted = acceptedActions ?: stepsMatch?.groupValues?.getOrNull(1)?.toIntOrNull(),
+        roundsUsed = if (acceptedActions != null) stepsMatch?.groupValues?.getOrNull(1)?.toIntOrNull() else null,
         maxSteps = stepsMatch?.groupValues?.getOrNull(2)?.toIntOrNull(),
         recentTrace = extractKeyValue(trimmed, "最近轨迹："),
     )
 }
 
-private fun extractInlineStatus(text: String): String? {
-    val match = Regex("""(?:状态：|status\s*[:=]\s*)(verified|unverified|cancelled|canceled|failed)\b""", RegexOption.IGNORE_CASE)
-        .find(text)
-    return match?.groupValues?.getOrNull(1)
-}
+private val summaryStatus = Regex(
+    """^(?:屏幕：[^\r\n]*?·\s*步数：\d+/\d+(?:\s*·\s*已执行动作：\d+)?\s*·\s*状态：|状态：|status\s*[:=]\s*)(verified|unverified|cancelled|canceled|failed)$""",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun extractInlineStatus(text: String): String? =
+    text.lineSequence().mapNotNull { summaryStatus.matchEntire(it.trim())?.groupValues?.get(1) }.singleOrNull()
 
 private fun extractKeyValue(text: String, prefix: String): String? {
     return text.lineSequence()
@@ -242,8 +289,9 @@ private fun extractKeyValue(text: String, prefix: String): String? {
 
 private fun parseIndentedSection(text: String, header: String): Map<String, String> {
     val lines = text.lines()
-    val startIdx = lines.indexOfFirst { it.trim() == header }
-    if (startIdx < 0) return emptyMap()
+    val sections = lines.indices.filter { lines[it].trim() == header }
+    if (sections.isEmpty()) return emptyMap()
+    val startIdx = sections.singleOrNull() ?: return mapOf("status" to "unverified")
     val result = linkedMapOf<String, String>()
     for (i in (startIdx + 1) until lines.size) {
         val line = lines[i]
@@ -252,7 +300,8 @@ private fun parseIndentedSection(text: String, header: String): Map<String, Stri
         if (sep > 0) {
             val k = line.substring(0, sep).trim()
             val v = line.substring(sep + 1).trim()
-            if (k.isNotEmpty() && v.isNotEmpty()) result[k] = v
+            if (k == "status" && k in result) result[k] = "unverified"
+            else if (k.isNotEmpty() && v.isNotEmpty()) result[k] = v
         }
     }
     return result
@@ -313,7 +362,7 @@ fun PhoneAutomationResultCard(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val tokens = rememberKiyoriUiTokens()
-    val isDark = isSystemInDarkTheme()
+    val isDark = colors.surface.luminance() < 0.5f
 
     var openDrawerTab by remember(data.runId) { mutableStateOf<ResultDetailTab?>(null) }
     var copiedFeedback by remember(data.runId) { mutableStateOf(false) }
@@ -334,25 +383,25 @@ fun PhoneAutomationResultCard(
 
     val (statusLabel, statusIcon, badgeBg, badgeFg) = when {
         data.isVerified -> Quad(
-            "已核验完成",
+            stringResource(R.string.screen_control_verified),
             Icons.Filled.CheckCircle,
             tokens.colors.successContainer,
             tokens.colors.success,
         )
         data.isCancelled -> Quad(
-            "已停止",
+            stringResource(R.string.screen_control_stopped),
             Icons.Filled.Cancel,
             colors.secondaryContainer,
             colors.onSecondaryContainer,
         )
         data.isFailed -> Quad(
-            "执行失败",
+            stringResource(R.string.screen_control_failed),
             Icons.Filled.ErrorOutline,
             colors.errorContainer,
             colors.onErrorContainer,
         )
         else -> Quad(
-            "未确认完成",
+            stringResource(R.string.screen_control_unverified),
             Icons.Filled.WarningAmber,
             tokens.colors.warningContainer,
             tokens.colors.warning,
@@ -360,7 +409,7 @@ fun PhoneAutomationResultCard(
     }
 
     val isHostedResult = data.screen.contains("虚拟") || data.screen.contains("小窗") || data.screen.contains("virtual", ignoreCase = true)
-    val modeShort = if (isHostedResult) "小窗执行" else "主屏执行"
+    val modeShort = stringResource(if (isHostedResult) R.string.screen_control_window else R.string.screen_control_primary)
     val appPkg = data.targetApp?.takeIf { it.contains('.') }
     val resolvedAppTitle = remember(data.targetApp) {
         resolveAppDisplayLabelFromPackage(context, data.targetApp) ?: "AI 控屏"
@@ -395,8 +444,8 @@ fun PhoneAutomationResultCard(
                 if (!data.recentTrace.isNullOrBlank()) appendLine("轨迹：${data.recentTrace}")
             }.trim()
         }
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("AI 控屏结果", text))
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("AI 控屏结果", text))
         copiedFeedback = true
     }
 
@@ -414,84 +463,83 @@ fun PhoneAutomationResultCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. 头部：应用真图标 + 友好应用名与单行方式/步数 + 单一语义终态胶囊
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.primaryContainer.copy(alpha = 0.45f))
-                        .border(0.6.dp, colors.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                    Modifier
+                        .size(40.dp)
+                        .clip(KiyoriUiShapes.control)
+                        .background(colors.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (appIconBmp != null) {
-                        Image(bitmap = appIconBmp, contentDescription = null, modifier = Modifier.fillMaxSize())
+                        Image(appIconBmp, null, Modifier.fillMaxSize())
                     } else {
-                        Icon(
-                            imageVector = KiyoriSubagentIcons.ScreenControl,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(19.dp),
-                        )
+                        Icon(KiyoriSubagentIcons.ScreenControl, null, Modifier.size(22.dp), tint = colors.primary)
                     }
                 }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = resolvedAppTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val subtitleText = buildString {
-                        append(modeShort)
-                        if (data.roundsUsed != null) {
-                            append(" · ${data.roundsUsed} 轮")
-                            data.stepsExecuted?.let { append(" · $it 次动作") }
-                        } else if (data.stepsExecuted != null) {
-                            append(" · ")
-                            append(data.stepsExecuted)
-                            append(" 步")
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(resolvedAppTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(shape = KiyoriUiShapes.small, color = badgeBg) {
+                            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(statusIcon, null, Modifier.size(16.dp), tint = badgeFg)
+                                Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = badgeFg)
+                            }
                         }
+                        Text(modeShort, modifier = Modifier.padding(vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     }
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
-
-                Surface(
-                    shape = KiyoriUiShapes.pill,
-                    color = badgeBg,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = statusIcon,
-                            contentDescription = null,
-                            tint = badgeFg,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = badgeFg,
+                IconButton(onClick = ::copySummaryToClipboard) {
+                    Icon(if (copiedFeedback) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                        stringResource(if (copiedFeedback) R.string.screen_control_copied else R.string.screen_control_copy),
+                        tint = if (copiedFeedback) tokens.colors.success else colors.onSurfaceVariant)
+                }
+            }
+            val metrics = listOfNotNull(
+                data.channel?.let { screenObservationLabel(it) },
+                data.roundsUsed?.let { if (data.maxSteps != null) stringResource(R.string.screen_control_rounds, it, data.maxSteps) else stringResource(R.string.screen_control_round_count, it) },
+                data.stepsExecuted?.let { stringResource(R.string.screen_control_actions, it) },
+            )
+            if (metrics.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    metrics.forEachIndexed { index, metric ->
+                        if (index > 0) {
+                            Text("·", style = MaterialTheme.typography.labelMedium, color = colors.outlineVariant)
+                        }
+                        Text(metric, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+            data.confirmedKeys?.let { keys ->
+                val done = keys.substringBefore('/').toIntOrNull()
+                val total = keys.substringAfter('/', "").toIntOrNull()
+                if (total != null && total > 0 && done != null && done in 0..total) {
+                    val progressTint = if (data.isVerified) tokens.colors.success else tokens.colors.warning
+                    val progressTrack = if (data.isVerified) {
+                        tokens.colors.successContainer.copy(alpha = if (isDark) 0.5f else 0.7f)
+                    } else {
+                        tokens.colors.warningContainer.copy(alpha = if (isDark) 0.5f else 0.7f)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.screen_control_keys, keys), style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurface)
+                        LinearProgressIndicator(
+                            progress = { done.toFloat() / total },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(KiyoriUiShapes.pill),
+                            color = progressTint,
+                            trackColor = progressTrack,
+                            strokeCap = StrokeCap.Round,
+                            drawStopIndicator = {},
                         )
                     }
                 }
@@ -532,7 +580,7 @@ fun PhoneAutomationResultCard(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = "可见核验依据",
+                                text = stringResource(R.string.screen_control_visible_fact),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = accent,
@@ -568,88 +616,25 @@ fun PhoneAutomationResultCard(
 
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.45f))
 
-            // 4. 底部操作栏：复制摘要 + 核验依据 + 操作步骤
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Surface(
-                    onClick = ::copySummaryToClipboard,
-                    shape = KiyoriUiShapes.pill,
-                    color = colors.surfaceContainerLow,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (copiedFeedback) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                            contentDescription = "复制摘要",
-                            tint = if (copiedFeedback) tokens.colors.success else colors.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = if (copiedFeedback) "已复制" else "复制",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (copiedFeedback) tokens.colors.success else colors.onSurfaceVariant,
-                        )
-                    }
+                TextButton(onClick = { openDrawerTab = ResultDetailTab.EVIDENCE }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.screen_control_evidence))
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Surface(
-                    onClick = { openDrawerTab = ResultDetailTab.EVIDENCE },
-                    shape = KiyoriUiShapes.pill,
-                    color = colors.surfaceContainerLow,
-                    border = BorderStroke(0.7.dp, colors.outlineVariant.copy(alpha = 0.55f)),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = "核验依据",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.onSurface,
-                        )
-                    }
-                }
-
                 if (stepCountForBadge > 0) {
-                    Surface(
+                    FilledTonalButton(
                         onClick = { openDrawerTab = ResultDetailTab.STEPS },
-                        shape = KiyoriUiShapes.pill,
-                        color = colors.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                                contentDescription = null,
-                                tint = colors.onPrimaryContainer,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = if (historyRecord?.steps.isNullOrEmpty()) "最近轨迹 ($stepCountForBadge)" else "操作步骤 ($stepCountForBadge)",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onPrimaryContainer,
-                            )
+                        if (LocalDensity.current.fontScale <= 1.2f) {
+                            Icon(Icons.AutoMirrored.Filled.FormatListBulleted, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
                         }
+                        Text(stringResource(R.string.screen_control_steps, stepCountForBadge))
                     }
                 }
             }
@@ -807,7 +792,7 @@ private fun PhoneAutomationResultDetailDrawer(
                                 shadowElevation = if (active) 1.dp else 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(32.dp),
+                                    .heightIn(min = 48.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
@@ -914,7 +899,7 @@ private fun PhoneAutomationResultDetailDrawer(
                         if (!data.lastVerifiedFact.isNullOrBlank()) {
                             item(key = "verified_fact_block") {
                                 ResultSectionCard(
-                                    title = "可见核验依据",
+                                    title = stringResource(R.string.screen_control_visible_fact),
                                     body = data.lastVerifiedFact,
                                     accent = if (data.isVerified) tokens.colors.success else colors.primary,
                                 )
@@ -1053,8 +1038,13 @@ private fun HistoryStepTimelineRow(
     successColor: Color,
 ) {
     val colors = MaterialTheme.colorScheme
-    val tint = if (step.success) successColor else colors.error
-    val icon = if (step.success) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline
+    val (tint, icon) = when (step.receipt) {
+        ReceiptStatus.EFFECT_OBSERVED -> successColor to Icons.Filled.CheckCircle
+        ReceiptStatus.ACCEPTED -> colors.primary to Icons.Filled.HourglassTop
+        ReceiptStatus.OUTCOME_UNKNOWN, ReceiptStatus.NO_EFFECT -> colors.tertiary to Icons.Filled.WarningAmber
+        null -> colors.onSurfaceVariant to Icons.Filled.Info
+        else -> colors.error to Icons.Filled.ErrorOutline
+    }
 
     Row(
         modifier = Modifier
@@ -1109,34 +1099,11 @@ private fun HistoryStepTimelineRow(
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onSurfaceVariant,
                     )
-                    Text(
-                        text = step.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Surface(
-                        shape = KiyoriUiShapes.pill,
-                        color = colors.surfaceContainerHighest.copy(alpha = 0.7f),
-                    ) {
-                        Text(
-                            text = step.action,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
-                    if (step.elapsedMs > 0L) {
-                        Text(
-                            text = String.format(Locale.US, "%.1fs", step.elapsedMs / 1000.0),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
+                    Text(text = step.title, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface,
+                        modifier = Modifier.weight(1f))
                 }
+                Text(step.receiptLabel() + " · " + step.action, style = MaterialTheme.typography.labelMedium, color = tint)
+                Text(step.timingLabel(), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                 if (step.message.isNotBlank()) {
                     Text(
                         text = step.message,

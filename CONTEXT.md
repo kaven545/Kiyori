@@ -98,7 +98,8 @@ AI 控屏（原手机自动化）已全面升级为原生内置插件 `NativeScr
 `UI_CONTROLLER` 模型绑定仍在“设置 → 功能模型”配置（未启用识图时显示醒目提示），AutoGLM 是可选模型，
 `toolbox.ui_debugger` 与 `PhoneAutomationTaskLogStore` 历史记录保留。主屏与独立虚拟屏由隔离的
 `PhoneExecutionSession` 承载，通过 `PhoneAutomationCoordinator`、`ControlArbiter`（单调 `controlEpoch`）
-与 `ScreenLeaseManager` 保障零主屏回退、Write-Once 终态提交与实时人机接管；
+与 `ScreenLeaseManager` 隔离目标、一次提交终态并仲裁人机接管。
+`ScreenControlTurn` 保留本轮原始约束，`KeypadEvidence` 只依照同次运行的回执和后续可见证据推进有序输入。
 默认助手和命令执行器退出工具目录，兼容路由保留。办公插件仅从文档内部交接，
 OpenAI 搜索与 DeepSeek 搜索均仅作为 AI 工具与对话内结果卡片提供，不在工具箱单独设工具页；
 两者均支持官方与第三方兼容站点并自动适配端点后缀（含或不含 `/v1/response`、`/v1/responses` 等），

@@ -158,6 +158,9 @@ public final class ActivityManager {
                     method.setAccessible(true);
                     method.invoke(target, taskId, displayId);
                     return true;
+                } catch (java.lang.reflect.InvocationTargetException uncertain) {
+                    // Once invoked, an exception does not prove the move was never applied.
+                    return false;
                 } catch (Throwable ignored) {
                     // Try next signature
                 }

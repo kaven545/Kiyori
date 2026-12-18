@@ -55,7 +55,7 @@ internal object ScreenControlToolSchemas {
             ToolParameterSchema(
                 name = "intent",
                 type = "string",
-                description = "完整的应用内任务目标、用户提到的菜单/设置路径原文与明确完成判定条件（不要包含如何开系统小窗的步骤）",
+                description = "完整的应用内任务目标与完成判定条件。保留原始菜单路径、清零要求、计算模式和全部有序按键（含等号），一次转交，禁止改写算式或拆开重放。无需描述如何打开系统小窗。",
                 required = true,
             ),
             ToolParameterSchema(
@@ -95,7 +95,7 @@ internal object ScreenControlToolSchemas {
         name = ScreenControlToolNames.RUN,
         description = "Primary AI Screen Control executor: delegates an entire multi-step in-app task with live controls and independent verification. Supports small_window (default, isolated virtual-display floating window without interrupting the user's main screen) and main_screen (physical display). When the user says 'open X in a small window and do Y', call this directly in ONE call; target_app accepts localized app names (e.g. Calculator, Notes, Settings) or package names. Never run shell 'am start --windowingMode' to guess OEM floating windows.",
         parametersStructured = listOf(
-            ToolParameterSchema("intent", "string", "Complete in-app task goal, exact path/button labels, and verifiable completion criteria", required = true),
+            ToolParameterSchema("intent", "string", "Delegate the complete goal once. Preserve exact paths, clear instructions, calculation mode, every ordered key including equals, and verification criteria. Do not rewrite or replay an expression.", required = true),
             ToolParameterSchema("target_app", "string", "Target app name or package name (or \"previous\" to resume the previous background app)", required = false),
             ToolParameterSchema("mode", "string", "Control mode: \"small_window\" (default, isolated floating virtual display) or \"main_screen\" (physical display)", required = false),
             ToolParameterSchema("launch_mode", "string", "Launch mode: \"resume\" (default, keep parked page), \"current\" (stay on current screen), or \"fresh\" (restart home)", required = false),

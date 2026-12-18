@@ -624,7 +624,11 @@ public interface IShowerService extends IInterface {
                     data.writeStrongBinder(ownerToken);
                     boolean handled = remote.transact(TRANSACTION_openSessionV2, data, reply, 0);
                     if (!handled) {
-                        return null;
+                        // Local signal only. A handled transaction with a null reply is a refusal,
+                        // not evidence that the peer speaks only V1.
+                        Bundle unsupported = new Bundle();
+                        unsupported.putBoolean("legacyTransactionMissing", true);
+                        return unsupported;
                     }
                     reply.readException();
                     if (reply.readInt() == 0) {

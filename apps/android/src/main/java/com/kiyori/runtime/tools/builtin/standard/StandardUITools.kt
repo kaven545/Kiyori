@@ -57,7 +57,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
@@ -532,12 +531,18 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
         val wantsVirtualScreen = targetSpec.isHostedVirtual
 
         val runtimeCtx = ToolExecutionManager.currentToolRuntimeContext()
+        val turn = runtimeCtx?.screenControlTurn
+        val rejection = turn?.admit(intent, agentId)
+            ?: if (com.kiyori.runtime.tools.agent.KeypadSequence.parse(intent).conflict) {
+                "KEYPAD_CONFLICT: 无法确定唯一按键序列，未发送输入。"
+            } else null
+        if (rejection != null) return ToolResult(tool.name, false, StringResultData(""), rejection)
         val automationSource = AutomationSource.fromCaller(runtimeCtx?.callerChatId)
         val owner = OwnerIdentity(
             ownerKey = runtimeCtx?.callerChatId?.let { "chat:$it" } ?: "agent:$agentId",
             source = automationSource,
             callerChatId = runtimeCtx?.callerChatId,
-            callerTurnId = null,
+            callerTurnId = turn?.id,
             legacyAgentId = agentId,
         )
         val runId = PhoneAutomationCoordinator.newRunId()
@@ -605,12 +610,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 },
             )
 
-            val pausedState = MutableStateFlow(false)
-
             val finalMessage = agent.run(
                 task = intent,
                 systemPrompt = fallbackPrompt,
-                isPausedFlow = pausedState,
                 targetApp = targetApp,
                 launchMode = launchMode,
                 onStep = { step ->
@@ -626,6 +628,9 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                         refreshRequired = step.refreshRequired,
                         message = step.message.orEmpty(),
                         elapsedMs = android.os.SystemClock.elapsedRealtime() - startedMonoMs,
+                        receipt = step.receiptStatus,
+                        durationMs = step.elapsedMs,
+                        eventsSent = step.eventsSent.takeIf { step.action?.actionName != null },
                     )
                     onStep?.invoke(step)
                 },
@@ -636,6 +641,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             }.getOrNull()
 
             val success = agent.completionVerified
+            turn?.finish(agentId, success, agent.lastReasonCode)
             val outcome = agent.lastOutcomeState
             val logStatus = when (outcome) {
                 OutcomeState.VERIFIED -> PhoneAutomationTaskStatus.VERIFIED
@@ -660,7 +666,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 agent.lastReasonCode == "SESSION_LOST" -> "虚拟屏连接已断开，请检查 Shizuku/Root 服务后重试。"
                 agent.lastReasonCode in setOf("IME_OCCLUDED", "IME_POLICY_UNAVAILABLE", "NO_EDITABLE_NODE") ->
                     "请接管小窗检查输入区域，禁止盲点键盘或重放输入。"
-                agent.lastReasonCode == "KEYPAD_SEQUENCE_MISMATCH" -> "请先核对当前算式，禁止自动清空或重放。"
+                agent.lastReasonCode?.startsWith("KEYPAD_") == true || agent.lastReasonCode?.startsWith("OUTCOME_UNKNOWN") == true ->
+                    context.getString(com.ai.assistance.operit.R.string.screen_control_resolve)
                 agent.lastReasonCode?.startsWith("SENSITIVE_") == true || agent.lastReasonCode == "TAKE_OVER_REQUESTED" ->
                     "请在设备上完成敏感确认或登录操作后继续。"
                 else -> "可查看执行步骤详情，或调整指令后再试。"
@@ -686,6 +693,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 stepsExecuted = agent.executedActionCount,
                 roundsUsed = agent.stepCount,
                 maxSteps = agentConfig.maxSteps,
+                confirmedKeys = agent.keypadProgress,
+                channel = agent.observationChannel,
             )
 
             // B06 根治：仅回传精简、脱敏的受控结构化摘要，绝不把 12 轮原始 LLM <think>/页面文本灌回主聊天上下文；
@@ -710,6 +719,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 put("cleanup", v2Summary.cleanup)
                 put("stepsExecuted", v2Summary.stepsExecuted.toString())
                 put("roundsUsed", v2Summary.roundsUsed.toString())
+                v2Summary.confirmedKeys?.let { put("confirmedKeys", it) }
+                v2Summary.channel?.let { put("channel", it) }
                 put("maxSteps", v2Summary.maxSteps.toString())
                 put("conclusion", safeConclusion)
                 put("intent", safeIntent)
@@ -757,6 +768,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
 
             ToolResult(toolName = tool.name, success = success, result = resultData, error = if (success) "" else safeConclusion)
         } catch (e: CancellationException) {
+            turn?.finish(agentId, false, "user_stopped")
             taskLogStore.finishTask(
                 taskId = taskLogId,
                 status = PhoneAutomationTaskStatus.CANCELLED,
@@ -769,6 +781,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             val errMsg = "执行失败: ${e.message ?: e.javaClass.simpleName}"
+            turn?.finish(agentId, false, "UNHANDLED_EXCEPTION")
             taskLogStore.finishTask(
                 taskId = taskLogId,
                 status = PhoneAutomationTaskStatus.FAILED,

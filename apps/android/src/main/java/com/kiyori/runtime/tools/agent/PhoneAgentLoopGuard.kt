@@ -206,6 +206,10 @@ internal class PhoneAgentLoopGuard(
         if (actionName == "Wait") {
             sameActionStreak = 0
             consecutiveStaticScrollCount = 0
+            if (hasTransitionEvidence && progressChanged) {
+                consecutiveWaitCount = 0
+                return Verdict.Allow
+            }
             consecutiveWaitCount++
             if (consecutiveWaitCount >= 4) {
                 return Verdict.Stop("连续多次等待后页面仍无预期进展，已自动停止。")
@@ -224,13 +228,13 @@ internal class PhoneAgentLoopGuard(
         if (actionName == "Swipe" || actionName == "ScrollNode") {
             sameActionStreak = 0
             val dirKey = if (actionName == "ScrollNode") {
-                "scroll:${action.fields["node"].orEmpty()}:${action.fields["direction"].orEmpty()}"
+                "scroll:${targetHint?.takeIf { it.isNotBlank() } ?: action.fields["node"].orEmpty().substringAfterLast('/')}:${action.fields["direction"].orEmpty()}"
             } else {
                 "swipe:${action.fields["start"].orEmpty()}->${action.fields["end"].orEmpty()}"
             }
             val effectiveSig = destPageKey?.takeIf { it.isNotBlank() } ?: sourcePageKey
             val stuckScroll = if (hasTransitionEvidence) {
-                !progressChanged && dirKey == lastScrollDirectionKey
+                !progressChanged && dirKey == lastScrollDirectionKey && effectiveSig == lastScrollPageSignature
             } else {
                 !effectiveSig.isNullOrBlank() && dirKey == lastScrollDirectionKey && effectiveSig == lastScrollPageSignature
             }
@@ -324,12 +328,14 @@ internal class PhoneAgentLoopGuard(
             val oneBack = history[history.size - 1]
             val sameActionPair = twoBack.packageName == current.packageName &&
                 twoBack.actionName == current.actionName &&
-                twoBack.targetKey == current.targetKey
+                (twoBack.targetKey == current.targetKey ||
+                    actionName == "Tap" && srcPage == dstPage && srcPage == twoBack.sourcePageKey &&
+                    nearbyTap(twoBack.targetKey, current.targetKey))
             val isBackAndReenter =
-                (oneBack.isBackIntent && !current.isBackIntent && sameActionPair) ||
+                (oneBack.isBackIntent && !current.isBackIntent && sameActionPair && twoBack.sourcePageKey == srcPage) ||
                     (current.isBackIntent && !oneBack.isBackIntent && twoBack.isBackIntent &&
                         oneBack.packageName == current.packageName &&
-                        (!hasTransitionEvidence || !current.progressChanged || (srcPage.isNotEmpty() && twoBack.sourcePageKey == srcPage)))
+                        (!hasTransitionEvidence || srcPage.isNotEmpty() && twoBack.sourcePageKey == srcPage))
             if (isBackAndReenter) {
                 oscillationDetected = true
             }
@@ -337,7 +343,8 @@ internal class PhoneAgentLoopGuard(
 
         // 拓扑页面轨迹检测：A -> B -> A -> B（即使节点 ID 每次改变或动作在 Tap/ClickNode 间切换，也能精准捕获）
         if (srcPage.isNotEmpty() && dstPage.isNotEmpty() && srcPage != dstPage) {
-            if (pageTrail.isEmpty() || pageTrail.last() != srcPage) {
+            if (pageTrail.isNotEmpty() && pageTrail.last() != srcPage) pageTrail.clear()
+            if (pageTrail.isEmpty()) {
                 pageTrail.addLast(srcPage)
             }
             pageTrail.addLast(dstPage)
@@ -348,7 +355,7 @@ internal class PhoneAgentLoopGuard(
                 val p2 = pageTrail[pageTrail.size - 2]
                 val p1 = pageTrail[pageTrail.size - 3]
                 val p0 = pageTrail[pageTrail.size - 4]
-                if (p0 == p2 && p1 == p3 && p0 != p1 && !current.progressChanged) {
+                if (p0 == p2 && p1 == p3 && p0 != p1) {
                     oscillationDetected = true
                 }
             }
@@ -359,6 +366,7 @@ internal class PhoneAgentLoopGuard(
         } else if (!isBack && (!hasTransitionEvidence || progressChanged)) {
             backOscillationCount = 0
             blockedReplanCount = 0
+            if (srcPage == dstPage && progressChanged) pageTrail.clear()
         }
 
         history.addLast(current)
@@ -391,13 +399,13 @@ internal class PhoneAgentLoopGuard(
         if (redundantClearTriggered && clearRetryOscillationCount >= 1) {
             return Verdict.Warn(
                 "LOOP WARNING: You are repeatedly clearing (C/AC) and re-entering the same key on the same page. " +
-                    "Do NOT press C/AC to reset unless the current formula is genuinely wrong! Continue entering the remaining expression or switch to Tap coordinates if ClickNode did not respond.",
+                    "Do not clear or replay an accepted key. Check the latest formula before continuing.",
             )
         }
         if (sameActionStreak >= 2) {
             return Verdict.Warn(
                 "LOOP WARNING: You repeated the same action ($actionName) with no new progress. " +
-                    "Do NOT repeat the exact same ClickNode or press C/AC to clear; switch to Tap at the target bounds center, choose a different step, call finish if complete, or call Take_over if blocked.",
+                    "Do not replay the action. Choose a different step, finish if complete, or call Take_over if blocked.",
             )
         }
         return Verdict.Allow
@@ -414,6 +422,13 @@ internal class PhoneAgentLoopGuard(
         blockedReplanCount = 0
         lastScrollDirectionKey = null
         lastScrollPageSignature = null
+    }
+
+    private fun nearbyTap(a: String, b: String): Boolean {
+        val left = a.split(',').mapNotNull(String::toIntOrNull)
+        val right = b.split(',').mapNotNull(String::toIntOrNull)
+        return left.size == 2 && right.size == 2 &&
+            kotlin.math.abs(left[0] - right[0]) <= 4 && kotlin.math.abs(left[1] - right[1]) <= 2
     }
 
     private fun isClearResetIntent(actionName: String, targetHint: String?): Boolean {

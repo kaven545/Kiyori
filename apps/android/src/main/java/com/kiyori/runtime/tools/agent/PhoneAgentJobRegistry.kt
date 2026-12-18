@@ -32,16 +32,15 @@ object PhoneAgentJobRegistry {
         }
     }
 
+    fun unregisterRun(runId: String, agentId: String, job: Job) {
+        jobsByRunId.remove(runId, job)
+        unregister(agentId, job)
+    }
+
     fun register(agentId: String, job: Job) {
-        val existing = jobsByAgentId[agentId]
-        val set =
-            existing
-                ?: run {
-                    val newSet = Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())
-                    val raced = jobsByAgentId.putIfAbsent(agentId, newSet)
-                    raced ?: newSet
-                }
-        set.add(job)
+        jobsByAgentId.compute(agentId) { _, existing ->
+            (existing ?: Collections.newSetFromMap(ConcurrentHashMap<Job, Boolean>())).apply { add(job) }
+        }
 
         job.invokeOnCompletion {
             unregister(agentId, job)
@@ -51,10 +50,9 @@ object PhoneAgentJobRegistry {
     }
 
     fun unregister(agentId: String, job: Job) {
-        val set = jobsByAgentId[agentId] ?: return
-        set.remove(job)
-        if (set.isEmpty()) {
-            jobsByAgentId.remove(agentId)
+        jobsByAgentId.computeIfPresent(agentId) { _, jobs ->
+            jobs.remove(job)
+            jobs.takeUnless { it.isEmpty() }
         }
     }
 

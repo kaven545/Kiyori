@@ -1,5 +1,17 @@
 # AI 控屏架构重构与验收专项
 
+## 2026-12-18 从原始任务到屏幕证据
+
+- 回滚基线为干净的 `main@82bf92c03`。仅修改 Kiyori，保留四工具、显示租约、控制代次、单一派发器与独立核验。无数据库迁移或新增回退。按提交逆序撤回，服务端源码与内置资产同步恢复。
+- 对照本地 Operit2 `faa3d995e` 的 `automatic_ui_base/src/tools.ts`、`freefall.ts`、`indicator.ts` 与 `android-ui-server`（`ShellUiAutomation.java`、`UiServerMain.java`）。借鉴唯一按键、修订中断、返回后重新定位与稳定观察。Kiyori 继续由 `PhoneAgent` 对每个动作单独取证，不接受模型自报完成。
+- 实施与复审修复：`ScreenControlTurn` / `KeypadSequence` / `KeypadEvidence` / `ScreenEvidenceReader` / `ScreenChoice` 闭合原始按键与设置约束、受理后只读等待、等号单次提交与算术矛盾否决；修复 `DisplaySemanticEngine` 与 `KiyoriAccessibilityService` 的 `parent=` 最近输出祖先传递及嵌套 Preference 行归属；修复 `ScreenEvidenceReader` 对 `V2_VISUAL` 通道的误拒；优化 `SessionManager.observeDisplay` 先收敛语义树再零拷贝抓帧以压低帧树偏差；补齐中文算符（乘以/除以/百分比）、前导 `=` 结果与 `result_final` 支持；主屏浮层 `UIAutomationProgressOverlay` 统一接入 `PhoneAutomationCoordinator` 与共享 `AutomationControlBar`（保留人工接管态补充不交回控制权与常驻暖琥珀急停），小窗 HUD 分离“停止任务”与“销毁小窗”并在活跃任务关闭前二次确认；优化结果卡与小窗管理卡语义配色与进度条排版。
+- 验证记录（观察日期：2026-12-18）：
+  - Shower `:app:testDebugUnitTest` 4 个套件 13 项全部通过；`tools/shower/build_server.bat` 重建 `libraries/shower/src/main/assets/shower-server.jar` SHA-256 为 `6024f427bfe8c87110f17875f0b91aaf2e50d6ebeec5b1349eeaca22051a2c3c`。
+  - Android 定向单测（`runtime.tools.agent.*`、`screencontrol.*`、`PhoneAutomationResultParserTest`、`ScreenControlResultLayoutTest`、`PhoneAutomationOverlayTest`、`ToolExecutionManagerTest`）25 个套件 137 项全部通过，并复核 272dp/1.55x 窄屏大字与 368dp 深色卡片实渲染图。
+  - `check_documentation.py` 656 个文件 0 个问题；`check_formal_readiness.py --require-main` 通过；`check_architecture_boundaries.py` 无新增违规（仅存既有 `ARCH043` 指向未改动 `GenericWebSearchToolResultDisplay.kt`）。
+  - 串行 `:app:assembleDebug --no-daemon --console=plain`（含单启动器与运行时打包校验）通过；`build/android/app/outputs/apk/debug/app-debug.apk`（570,869,835 字节）SHA-256 为 `0dc57d91ceab6187b6c17559010ebfcfbcd7313bcc7d6b871a9bc349ee4b206f`，包内 `assets/shower-server.jar` 与重建产物逐字节一致。
+  - 荣耀 BRT-AN00 / WIN RT2、iQOO 真机、真实视觉模型与 TalkBack 现场验收保持 `verification_pending`。
+
 ## 2026-12-18 小窗输入与连续按键复盘
 
 - 以 `241bc1f90` 和起始本地补丁为回滚参照。录屏中搜索页被输入法遮挡，误触字母后连续报 `NO_EDITABLE_NODE`。另一任务在 20 步内漏按、错序，后续单步才显示 663。

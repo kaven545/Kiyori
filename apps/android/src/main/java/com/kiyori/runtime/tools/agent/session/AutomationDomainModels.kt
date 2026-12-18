@@ -363,11 +363,14 @@ data class AutomationSessionSnapshot(
     val reasonCode: String? = null,
     val waitingReason: String? = null,
     val supplementDraftOpen: Boolean = false,
+    val resumeOnDraftCancel: Boolean = false,
     val lastSupplementNotice: String? = null,
     val activeFeedback: ActionFeedbackGeometry? = null,
     val currentPageKey: String = "",
     val currentGeometryRevision: Long = 1L,
     val executedActionCount: Int = 0,
+    val observationChannel: String? = null,
+    val confirmedKeys: String? = null,
     val steps: List<AutomationStepSummary> = emptyList(),
     val startedAtUptimeMs: Long = 0L,
     val finishedAtMs: Long? = null,
@@ -389,6 +392,8 @@ data class AutomationV2Summary(
     val stepsExecuted: Int,
     val maxSteps: Int,
     val roundsUsed: Int = stepsExecuted,
+    val confirmedKeys: String? = null,
+    val channel: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("runId", runId)
@@ -402,6 +407,8 @@ data class AutomationV2Summary(
         if (!targetApp.isNullOrBlank()) put("targetApp", targetApp)
         put("stepsExecuted", stepsExecuted)
         put("roundsUsed", roundsUsed)
+        if (confirmedKeys != null) put("confirmedKeys", confirmedKeys)
+        if (channel != null) put("channel", channel)
         put("maxSteps", maxSteps)
     }
 
@@ -409,12 +416,14 @@ data class AutomationV2Summary(
         appendLine("手机自动化执行结果：")
         appendLine("任务：$intentSummary")
         appendLine("屏幕：$screen · 步数：$roundsUsed/$maxSteps · 已执行动作：$stepsExecuted · 状态：$status")
+        if (channel != null) appendLine("观察通道：$channel")
+        if (confirmedKeys != null) appendLine("已确认按键：$confirmedKeys")
         if (!targetApp.isNullOrBlank()) appendLine("目标应用：$targetApp")
         appendLine("结论：$conclusion")
         if (!lastVerifiedFact.isNullOrBlank()) appendLine("可见依据：$lastVerifiedFact")
         if (!reasonCode.isNullOrBlank()) appendLine("原因码：$reasonCode")
         if (!nextAction.isNullOrBlank()) appendLine("建议下一步：$nextAction")
-        appendLine("清理状态：$cleanup（后台循环已停止，无残留自动操作）")
+        appendLine("清理状态：$cleanup")
     }.trim()
 }
 
@@ -486,6 +495,27 @@ data class ObservationBundle(
 
     val hasNodeTree: Boolean
         get() = accessibilityObservation != null || !nodeSummary.isNullOrBlank()
+
+    val reliableTree: Boolean
+        get() = hasNodeTree && evidenceQuality == "LIVE" && !windowFromCache && boundsSettled &&
+            !isSensitiveOrSecure && truncatedNodeCount == 0
+
+    val observationChannel: String
+        get() {
+            val protocol = when {
+                target == ScreenTarget.Primary -> "PRIMARY"
+                evidenceQuality == "V1_VISUAL" -> "V1"
+                else -> "V2"
+            }
+            val evidence = when {
+                isSensitiveOrSecure || !hasNodeTree && !hasVisualFrame -> "UNAVAILABLE"
+                reliableTree && hasVisualFrame -> "SEMANTIC"
+                reliableTree -> "TREE"
+                hasNodeTree -> "PARTIAL"
+                else -> "VISUAL"
+            }
+            return "${protocol}_$evidence"
+        }
 }
 
 enum class TextEditMode(val wireValue: String) {

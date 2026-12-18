@@ -8,9 +8,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Process
+import com.ai.assistance.showerclient.ShowerSessionV2Client
 import com.kiyori.data.repository.UIHierarchyManager
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.runtime.tools.agent.session.MoveTaskResult
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 /**
@@ -50,6 +53,7 @@ data class BackgroundAppTask(
     val displayId: Int?,
     val appLabel: String,
     val source: String,
+    val userId: Int? = null,
 )
 
 /**
@@ -87,6 +91,7 @@ object BackgroundAppTaskManager {
     private val topActivityRegex = Regex("""(?:topActivity|topResumedActivity)=ComponentInfo\{([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)/([^}]+)\}""")
     private val activityRecordRegex = Regex("""ActivityRecord\{[^}]*\s+u\d+\s+([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)/([^\s}]+)""")
     private val displayIdRegex = Regex("""\b(?:mDisplayId|displayId)=(\d+)""")
+    private val taskUserRegex = Regex("""\b(?:U|mUserId|userId)=(\d+)\b""")
     private val displaySectionRegex = Regex("""^\s*Display #(\d+)\b""")
 
     fun isPreviousAppAlias(rawTarget: String?): Boolean {
@@ -102,6 +107,7 @@ object BackgroundAppTaskManager {
         output: String,
         hostPackage: String,
         launcherPackages: Set<String> = emptySet(),
+        groupByPackage: Boolean = true,
     ): List<BackgroundAppTask> {
         if (output.isBlank()) return emptyList()
 
@@ -113,6 +119,7 @@ object BackgroundAppTaskManager {
         var taskPackage: String? = null
         var taskTopActivity: String? = null
         var taskDisplayId: Int? = null
+        var taskUserId: Int? = null
         var taskIsHome = false
 
         fun flushCurrent() {
@@ -122,7 +129,7 @@ object BackgroundAppTaskManager {
                 pkg != hostPackage &&
                 pkg !in IGNORED_PACKAGES &&
                 pkg !in launcherPackages &&
-                seenPackages.add(pkg)
+                (!groupByPackage || seenPackages.add(pkg))
             ) {
                 result.add(
                     BackgroundAppTask(
@@ -132,6 +139,7 @@ object BackgroundAppTaskManager {
                         displayId = taskDisplayId ?: currentDisplayId,
                         appLabel = pkg,
                         source = "shizuku_tasks",
+                        userId = taskUserId,
                     ),
                 )
             }
@@ -139,6 +147,7 @@ object BackgroundAppTaskManager {
             taskPackage = null
             taskTopActivity = null
             taskDisplayId = null
+            taskUserId = null
             taskIsHome = false
         }
 
@@ -154,6 +163,7 @@ object BackgroundAppTaskManager {
             if (headerMatch != null) {
                 flushCurrent()
                 taskId = headerMatch.groupValues[1].toIntOrNull()
+                taskUserId = taskUserRegex.find(headerMatch.value)?.groupValues?.get(1)?.toIntOrNull()
                 taskIsHome = line.contains("type=home", ignoreCase = true) ||
                     line.contains("ACTIVITY_TYPE_HOME", ignoreCase = true)
                 taskPackage = affinityPackageRegex.find(line)?.groupValues?.getOrNull(1)
@@ -163,6 +173,7 @@ object BackgroundAppTaskManager {
             }
 
             if (taskId == null) continue
+            if (taskUserId == null) taskUserId = taskUserRegex.find(line)?.groupValues?.get(1)?.toIntOrNull()
 
             if (line.contains("type=home", ignoreCase = true) ||
                 line.contains("ACTIVITY_TYPE_HOME", ignoreCase = true)
@@ -199,7 +210,9 @@ object BackgroundAppTaskManager {
         }
         flushCurrent()
 
-        return result
+        // One app may own several tasks on one or more displays. The app picker
+        // groups by package. A transfer must see all distinct task identities.
+        return if (groupByPackage) result else result.distinctBy { listOf(it.taskId, it.packageName, it.displayId, it.userId) }
     }
 
     private fun normalizeActivityComponent(pkg: String, rawAct: String): String {
@@ -389,81 +402,64 @@ object BackgroundAppTaskManager {
         }
     }
 
-    /**
-     * 精确核验并迁移指定会话任务回主屏（修复 B04）：
-     * 只接受匹配具体 `(taskId, packageName, sourceDisplayId)` 的唯一任务；
-     * 若缺失、已消失或出现歧义，绝不回退挑选同屏其他任务或跨屏同包任务。
-     */
+    internal fun verifiedOnMain(source: BackgroundAppTask, after: List<BackgroundAppTask>): Boolean {
+        val id = source.taskId?.takeIf { it > 0 } ?: return false
+        val moved = after.singleOrNull { it.taskId == id } ?: return false
+        return source.userId != null && source.userId == moved.userId &&
+            moved.packageName == source.packageName && moved.displayId == 0
+    }
+
+    /** Migrate exactly one matching task, never a same-package task on a different display. */
     suspend fun moveVerifiedTaskToMain(
         context: Context,
         sourceDisplayId: Int,
         expectedTaskId: Int?,
         expectedPackage: String?,
-    ): com.kiyori.runtime.tools.agent.session.MoveTaskResult {
-        if (sourceDisplayId <= 0) {
-            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "INVALID_SOURCE_DISPLAY",
-                message = "无效的源虚拟屏标识，未执行任务迁移。",
-            )
+        client: ShowerSessionV2Client? = null,
+        expectedUserId: Int? = null,
+    ): MoveTaskResult {
+        if (sourceDisplayId <= 0 || client != null && client.displayId != sourceDisplayId) {
+            return MoveTaskResult(false, "INVALID_SOURCE_DISPLAY", "无法确认源虚拟屏，未执行任务迁移。")
         }
         val pkg = expectedPackage?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "MISSING_TARGET_PACKAGE",
-                message = "缺少明确的应用包名，已保留原虚拟屏窗口。",
-            )
+            ?: return MoveTaskResult(false, "MISSING_TARGET_PACKAGE", "缺少明确的应用包名，已保留原虚拟屏窗口。")
         val tasks = queryCurrentTasks(context)
-        val matchingOnSource = tasks.filter { task ->
-            task.displayId == sourceDisplayId &&
-                task.packageName == pkg &&
-                (expectedTaskId == null || expectedTaskId <= 0 || task.taskId == expectedTaskId)
+        val matching = tasks.filter {
+            it.displayId == sourceDisplayId && it.packageName == pkg &&
+                (expectedTaskId == null || it.taskId == expectedTaskId) &&
+                (expectedUserId == null || it.userId == expectedUserId)
         }
-        if (matchingOnSource.isEmpty()) {
-            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "TASK_NOT_FOUND_ON_SOURCE_DISPLAY",
-                message = "未在当前虚拟屏找到匹配的原始任务，已保留原窗口以免误移其他任务。",
-            )
+        if (matching.isEmpty()) return MoveTaskResult(false, "TASK_NOT_FOUND_ON_SOURCE_DISPLAY",
+            "未在当前小窗找到匹配的原始任务，已保留原窗口。")
+        val source = matching.singleOrNull() ?: return MoveTaskResult(false, "AMBIGUOUS_SOURCE_TASK",
+            "有多个同名应用任务，无法唯一确认原任务，已保留原窗口。")
+        val taskId = source.taskId
+        val userId = source.userId
+        if (taskId == null || taskId <= 0 || userId == null || tasks.count { it.taskId == taskId } != 1) {
+            return MoveTaskResult(false, "MISSING_TASK_ID", "无法确认唯一的任务编号和用户，未执行迁移。")
         }
-        if (matchingOnSource.size > 1 && (expectedTaskId == null || expectedTaskId <= 0)) {
-            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "AMBIGUOUS_SOURCE_TASK",
-                message = "检测到多个同名应用任务，无法唯一确认原任务，已保留原窗口。",
-            )
-        }
-        val exactTask = matchingOnSource.single()
-        val taskId = exactTask.taskId?.takeIf { it > 0 }
-            ?: return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "MISSING_TASK_ID",
-                message = "系统未提供有效的任务编号，无法安全移回主屏。",
-            )
-        val moved = moveExistingTaskToDisplay(taskId, 0)
-        if (!moved) {
-            return com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "MOVE_REJECTED",
-                message = "移回主屏未成功，原虚拟屏已暂停并保留。",
-            )
-        }
-        runCatching { ShowerController.moveTaskToFront(taskId) }
-        val afterTasks = queryCurrentTasks(context)
-        val verifiedOnMain = afterTasks.any { it.taskId == taskId && it.displayId == 0 && it.packageName == pkg }
-        return if (verifiedOnMain || afterTasks.isEmpty()) {
-            com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = true,
-                message = "已将目标应用移回主屏并停止自动操作。",
-                targetDisplayId = 0,
-                verifiedTaskId = taskId,
-            )
+        val verified = if (client != null) {
+            val handle = client.sessionHandle?.takeIf { it.isNotBlank() }
+                ?: return MoveTaskResult(false, "SESSION_LOST", "小窗会话已失效，未执行迁移。")
+            val result = client.moveTaskVerified(taskId, userId, pkg, 0)
+            // V2 verifies on the service side. An old, foreign or missing receipt is
+            // inconclusive and must never cause a second Binder or shell move.
+            result != null && result.optBoolean("success", false) &&
+                result.optString("sessionHandle") == handle && result.optInt("sourceDisplayId", -1) == sourceDisplayId &&
+                result.optInt("verifiedTaskId", -1) == taskId && result.optInt("targetDisplayId", -1) == 0 &&
+                result.optInt("userId", -1) == userId && result.optString("packageName") == pkg
         } else {
-            com.kiyori.runtime.tools.agent.session.MoveTaskResult(
-                success = false,
-                reasonCode = "MOVE_UNVERIFIED",
-                message = "已尝试移回主屏，但未能核实同一任务出现在主屏，请手动检查。",
-            )
+            // Legacy sessions have no verified move transaction. Verify the one move
+            // independently before bringing anything to the foreground.
+            val moved = ShowerController.moveTaskToDisplay(taskId, 0)
+            val confirmed = moved && verifiedOnMain(source, queryCurrentTasks(context))
+            if (confirmed) ShowerController.moveTaskToFront(taskId)
+            confirmed
+        }
+        return if (verified) {
+            MoveTaskResult(true, message = "已将目标应用移回主屏并停止自动操作。", verifiedTaskId = taskId)
+        } else {
+            MoveTaskResult(false, "MOVE_UNVERIFIED", "尚未核实同一任务出现在主屏，请手动检查。")
         }
     }
 
@@ -472,11 +468,13 @@ object BackgroundAppTaskManager {
         val launchers = resolveLauncherPackages(context)
         val tasksOut = try {
             AndroidShellExecutor.executePrivilegedShellCommand("dumpsys activity tasks")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             null
         }
         return if (tasksOut != null && tasksOut.success) {
-            parseTasksFromDumpsys(tasksOut.stdout, hostPkg, launchers)
+            parseTasksFromDumpsys(tasksOut.stdout, hostPkg, launchers, groupByPackage = false)
         } else {
             emptyList()
         }

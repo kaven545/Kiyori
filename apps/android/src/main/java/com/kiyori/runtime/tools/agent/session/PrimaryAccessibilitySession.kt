@@ -214,17 +214,17 @@ class PrimaryAccessibilitySession(
         var diagnostic = ""
 
         try {
-            floatingService?.setFloatingWindowVisible(false)
-            floatingService?.setStatusIndicatorVisible(false)
-            progressOverlay.setOverlayVisible(false)
-            UIOperationOverlay.getInstance(context).hideImmediately()
-            awaitOverlayDrawCommit(maxWaitMs = 120L)
+            if (request.includeScreenshot) {
+                floatingService?.setFloatingWindowVisible(false)
+                floatingService?.setStatusIndicatorVisible(false)
+                progressOverlay.setOverlayVisible(false)
+                UIOperationOverlay.getInstance(context).hideImmediately()
+                awaitOverlayDrawCommit(maxWaitMs = 120L)
+            }
 
             val requiresNodes = request.includeTree && caps.inspectTree
-            val collected = collectPhoneAgentObservation(toolImplementations, requiresNodes) {
-                if (!request.includeScreenshot) {
-                    null to null
-                } else if (useShowerFallbackInput) {
+            val collected = collectPhoneAgentObservation(toolImplementations, requiresNodes, request.includeScreenshot) {
+                if (useShowerFallbackInput) {
                     capturePrimaryViaShower()
                 } else {
                     captureAndRegisterAgentScreenshot(
@@ -238,8 +238,10 @@ class PrimaryAccessibilitySession(
             evidenceNodes = collected.nodes
             diagnostic = collected.diagnostic
         } finally {
-            floatingService?.setStatusIndicatorVisible(true)
-            progressOverlay.setOverlayVisible(true)
+            if (request.includeScreenshot) {
+                floatingService?.setStatusIndicatorVisible(true)
+                progressOverlay.setOverlayVisible(true)
+            }
         }
 
         if (evidenceDims != null && evidenceDims.first > 0 && evidenceDims.second > 0) {
@@ -282,9 +284,11 @@ class PrimaryAccessibilitySession(
             imageLink = evidenceImage,
             accessibilityObservation = evidenceNodes,
             nodeSummary = evidenceNodes?.agentSummary,
+            truncatedNodeCount = evidenceNodes?.truncatedNodeCount ?: 0,
+            evidenceQuality = if (evidenceNodes == null) "VISUAL_ONLY" else "LIVE",
             capturedAtUptimeMs = capturedAt,
             diagnostic = diagnostic,
-            frameContentDigest = lastFrameContentDigest,
+            frameContentDigest = if (evidenceImage == null) "" else lastFrameContentDigest,
         )
     }
 

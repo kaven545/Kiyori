@@ -4,7 +4,6 @@ import android.os.SystemClock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,21 +137,42 @@ object PhoneAutomationCoordinator {
     ) {
         _sessions.update { current ->
             val existing = current[runId] ?: return@update current
-            val updated = transform(existing).copy(stateRevision = revisionCounter.incrementAndGet())
+            val proposed = transform(existing)
+            // A late planner/preview callback may settle the trace or cleanup, never revive
+            // the controls or change the outcome already returned to chat.
+            val next = if (existing.outcomeState == OutcomeState.PENDING) proposed else existing.copy(
+                steps = proposed.steps,
+                executedSteps = proposed.executedSteps,
+                executedActionCount = proposed.executedActionCount,
+                cleanupState = proposed.cleanupState,
+                displayState = if (proposed.displayState == DisplayState.READY) existing.displayState else proposed.displayState,
+                previewState = proposed.previewState,
+            )
+            if (next == existing) return@update current
+            val updated = next.copy(stateRevision = revisionCounter.incrementAndGet())
             current + (runId to updated)
         }
     }
 
     internal fun appendStep(runId: String, step: AutomationStepSummary) {
         updateSnapshot(runId) { current ->
-            val isRealAction = step.action !in setOf("观察", "核验", "Wait") &&
-                (step.status == ReceiptStatus.ACCEPTED || step.status == ReceiptStatus.EFFECT_OBSERVED || step.eventsSent > 0)
+            val isRealAction = step.action !in setOf("观察", "核验", "Wait", "Take_over") &&
+                (step.status == ReceiptStatus.ACCEPTED || step.status == ReceiptStatus.EFFECT_OBSERVED)
             current.copy(
                 executedSteps = maxOf(current.executedSteps, step.stepNumber),
                 executedActionCount = current.executedActionCount + if (isRealAction) 1 else 0,
                 currentStatusText = step.title.ifBlank { current.currentStatusText },
                 steps = (current.steps + step).takeLast(MAX_STEPS_IN_SNAPSHOT),
             )
+        }
+    }
+
+    internal fun settleStep(runId: String, number: Int, status: ReceiptStatus) {
+        updateSnapshot(runId) { current ->
+            current.copy(steps = current.steps.map { step ->
+                if (step.stepNumber == number && step.status == ReceiptStatus.ACCEPTED) step.copy(status = status)
+                else step
+            })
         }
     }
 
@@ -169,7 +189,12 @@ object PhoneAutomationCoordinator {
         }
     }
 
-    internal fun updateCurrentPageKey(runId: String, pageKey: String) {
+    internal fun updateCurrentPageKey(
+        runId: String,
+        pageKey: String,
+        observationChannel: String? = null,
+        confirmedKeys: String? = null,
+    ) {
         if (pageKey.isBlank()) return
         updateSnapshot(runId) { current ->
             val pageChanged = current.currentPageKey.isNotBlank() && current.currentPageKey != pageKey
@@ -180,6 +205,8 @@ object PhoneAutomationCoordinator {
             ) null else current.activeFeedback
             current.copy(
                 currentPageKey = pageKey,
+                observationChannel = observationChannel,
+                confirmedKeys = confirmedKeys,
                 activeFeedback = clearedFeedback,
             )
         }
@@ -215,26 +242,31 @@ object PhoneAutomationCoordinator {
         statusText: String,
         lastVerifiedFact: String? = null,
         reasonCode: String? = null,
+        expectedAiEpoch: Long? = null,
     ): Boolean {
         val handle = handles[runId] ?: return false
         synchronized(handle.outcomeLock) {
             if (handle.outcomeCommitted) return false
+            if (outcome == OutcomeState.VERIFIED) {
+                if (!handle.arbiter.stopIfAiOwns(expectedAiEpoch ?: handle.arbiter.currentEpoch)) return false
+            } else {
+                handle.arbiter.stop()
+            }
             handle.outcomeCommitted = true
-            handle.arbiter.stop()
-        }
-        updateSnapshot(runId) { current ->
-            current.copy(
-                taskState = TaskState.ENDED,
-                controlState = ControlState.NONE,
-                controlEpoch = handle.arbiter.currentEpoch,
-                outcomeState = outcome,
-                currentStatusText = statusText,
-                lastVerifiedFact = lastVerifiedFact ?: current.lastVerifiedFact,
-                reasonCode = reasonCode ?: current.reasonCode,
-                supplementDraftOpen = false,
-                activeFeedback = null,
-                finishedAtMs = System.currentTimeMillis(),
-            )
+            updateSnapshot(runId) { current ->
+                current.copy(
+                    taskState = TaskState.ENDED,
+                    controlState = ControlState.NONE,
+                    controlEpoch = handle.arbiter.currentEpoch,
+                    outcomeState = outcome,
+                    currentStatusText = statusText,
+                    lastVerifiedFact = lastVerifiedFact ?: current.lastVerifiedFact,
+                    reasonCode = reasonCode ?: current.reasonCode,
+                    supplementDraftOpen = false,
+                    activeFeedback = null,
+                    finishedAtMs = System.currentTimeMillis(),
+                )
+            }
         }
         emitEvent(
             SafeAutomationEvent(
@@ -284,85 +316,67 @@ object PhoneAutomationCoordinator {
         _sessions.value.values.filter { it.isActive && it.owner.callerChatId != currentChatId }
             .sortedByDescending { it.startedAtUptimeMs }
 
-    fun pause(runId: String): Boolean {
+    /** The control state, command serial and public snapshot advance together. Never
+     * suspend under this lock. Stop remains available throughout a revoke or transfer. */
+    private inline fun changeControl(runId: String, change: (ActiveRunHandle) -> Boolean): Boolean {
         val handle = handles[runId] ?: return false
+        return synchronized(handle.outcomeLock) {
+            if (handles[runId] !== handle || handle.outcomeCommitted ||
+                handle.arbiter.currentState == ControlState.REVOKING
+            ) false else change(handle)
+        }
+    }
+
+    fun togglePause(runId: String, expectedEpoch: Long): Boolean = changeControl(runId) { handle ->
+        if (handle.arbiter.currentEpoch != expectedEpoch) return@changeControl false
+        when (handle.arbiter.currentState) {
+            ControlState.AI -> pause(runId)
+            ControlState.PAUSED, ControlState.HUMAN -> resumeOrHandBack(runId)
+            else -> false
+        }
+    }
+
+    fun pause(runId: String) = requestHandoff(runId, human = false)
+
+    fun takeOver(runId: String) = requestHandoff(runId, human = true)
+
+    private fun requestHandoff(runId: String, human: Boolean): Boolean = changeControl(runId) { handle ->
         val cmdSeq = handle.commandSeq.incrementAndGet()
-        val newEpoch = handle.arbiter.beginRevoking()
+        val epoch = handle.arbiter.beginRevoking()
         updateSnapshot(runId) { current ->
-            if (current.outcomeState != OutcomeState.PENDING) current
-            else current.copy(
+            current.copy(
                 controlState = ControlState.REVOKING,
-                controlEpoch = newEpoch,
-                currentStatusText = "正在暂停…",
+                controlEpoch = epoch,
+                currentStatusText = if (human) "正在移交控制权…" else "正在暂停…",
                 supplementDraftOpen = false,
                 activeFeedback = null,
             )
         }
         coordinatorScope.launch {
-            val drain = runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_STOPPED) }.getOrNull()
-            // 严禁迟到撤销回调覆盖后续更新的控制命令（如用户连续点击暂停->接管->停止）或已提交终态
-            if (handle.commandSeq.get() != cmdSeq || handle.outcomeCommitted) return@launch
-            if (drain != null && drain.revokedEpoch > 0L) {
-                handle.arbiter.syncEpochAtLeast(drain.revokedEpoch)
-            }
-            val settledEpoch = handle.arbiter.pause()
-            val confirmed = drain?.confirmed == true
-            updateSnapshot(runId) { current ->
-                if (current.outcomeState != OutcomeState.PENDING || handle.commandSeq.get() != cmdSeq) current
-                else current.copy(
-                    controlState = ControlState.PAUSED,
-                    controlEpoch = settledEpoch,
-                    currentStatusText = if (confirmed) {
-                        "已暂停，可补充、接管或继续"
-                    } else {
-                        "输入尚未确认停止，已冻结自动派发"
-                    },
-                )
+            val drain = runCatching { handle.onRevokeSession(epoch, StopReason.USER_STOPPED) }.getOrNull()
+            synchronized(handle.outcomeLock) {
+                if (handles[runId] !== handle || handle.commandSeq.get() != cmdSeq || handle.outcomeCommitted) return@launch
+                if (drain != null) handle.arbiter.syncEpochAtLeast(drain.revokedEpoch)
+                val confirmed = drain?.confirmed == true && drain.revokedEpoch >= epoch
+                val handOver = human && confirmed
+                val settled = if (handOver) handle.arbiter.takeOver() else handle.arbiter.pause()
+                updateSnapshot(runId) { current ->
+                    current.copy(
+                        controlState = handle.arbiter.currentState,
+                        controlEpoch = settled,
+                        currentStatusText = when {
+                            !confirmed -> "输入尚未确认停止，已冻结自动派发"
+                            handOver -> "由你操作，完成后可交还 AI"
+                            else -> "已暂停，可补充、接管或继续"
+                        },
+                    )
+                }
             }
         }
-        return true
+        true
     }
 
-    fun takeOver(runId: String): Boolean {
-        val handle = handles[runId] ?: return false
-        val cmdSeq = handle.commandSeq.incrementAndGet()
-        val newEpoch = handle.arbiter.beginRevoking()
-        updateSnapshot(runId) { current ->
-            if (current.outcomeState != OutcomeState.PENDING) current
-            else current.copy(
-                controlState = ControlState.REVOKING,
-                controlEpoch = newEpoch,
-                currentStatusText = "正在移交控制权…",
-                supplementDraftOpen = false,
-                activeFeedback = null,
-            )
-        }
-        coordinatorScope.launch {
-            val drain = runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_STOPPED) }.getOrNull()
-            if (handle.commandSeq.get() != cmdSeq || handle.outcomeCommitted) return@launch
-            if (drain != null && drain.revokedEpoch > 0L) {
-                handle.arbiter.syncEpochAtLeast(drain.revokedEpoch)
-            }
-            val settledEpoch = handle.arbiter.takeOver()
-            val confirmed = drain?.confirmed == true
-            updateSnapshot(runId) { current ->
-                if (current.outcomeState != OutcomeState.PENDING || handle.commandSeq.get() != cmdSeq) current
-                else current.copy(
-                    controlState = ControlState.HUMAN,
-                    controlEpoch = settledEpoch,
-                    currentStatusText = if (confirmed) {
-                        "由你操作，完成后可交还 AI"
-                    } else {
-                        "输入尚未确认停止，已交由你接管"
-                    },
-                )
-            }
-        }
-        return true
-    }
-
-    fun resumeOrHandBack(runId: String): Boolean {
-        val handle = handles[runId] ?: return false
+    fun resumeOrHandBack(runId: String): Boolean = changeControl(runId) { handle ->
         handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.resumeToAi()
         updateSnapshot(runId) { current ->
@@ -374,11 +388,12 @@ object PhoneAutomationCoordinator {
                 currentStatusText = "正在重新观察当前页面…",
             )
         }
-        return true
+        true
     }
 
-    fun openSupplement(runId: String): Boolean {
-        val handle = handles[runId] ?: return false
+    fun openSupplement(runId: String): Boolean = changeControl(runId) { handle ->
+        if (findSession(runId)?.supplementDraftOpen == true) return@changeControl true
+        val resumeOnCancel = handle.arbiter.currentState == ControlState.AI
         handle.commandSeq.incrementAndGet()
         val newEpoch = handle.arbiter.openSupplement()
         val state = handle.arbiter.currentState
@@ -387,13 +402,13 @@ object PhoneAutomationCoordinator {
                 controlState = state,
                 controlEpoch = newEpoch,
                 supplementDraftOpen = true,
+                resumeOnDraftCancel = resumeOnCancel,
             )
         }
-        return true
+        true
     }
 
-    fun submitSupplement(runId: String, text: String, resumeIfPaused: Boolean = true): Boolean {
-        val handle = handles[runId] ?: return false
+    fun submitSupplement(runId: String, text: String, resumeIfPaused: Boolean = true): Boolean = changeControl(runId) { handle ->
         handle.commandSeq.incrementAndGet()
         val cleaned = text.trim()
         val (newEpoch, nextControlState) = handle.arbiter.submitSupplement(cleaned, resumeIfPaused)
@@ -415,11 +430,10 @@ object PhoneAutomationCoordinator {
                 },
             )
         }
-        return true
+        true
     }
 
-    fun cancelSupplement(runId: String): Boolean {
-        val handle = handles[runId] ?: return false
+    fun cancelSupplement(runId: String): Boolean = changeControl(runId) { handle ->
         handle.commandSeq.incrementAndGet()
         val (newEpoch, restoredState) = handle.arbiter.cancelSupplement()
         updateSnapshot(runId) { current ->
@@ -429,79 +443,87 @@ object PhoneAutomationCoordinator {
                 supplementDraftOpen = false,
             )
         }
-        return true
+        true
     }
 
     fun stop(runId: String, reason: StopReason = StopReason.USER_STOPPED): Boolean {
         val handle = handles[runId] ?: return false
-        handle.commandSeq.incrementAndGet()
-        val newEpoch = handle.arbiter.stop()
-        updateSnapshot(runId) { current ->
-            if (current.outcomeState != OutcomeState.PENDING) current
-            else current.copy(
-                taskState = TaskState.STOPPING,
-                controlState = ControlState.NONE,
-                controlEpoch = newEpoch,
-                supplementDraftOpen = false,
-                currentStatusText = "正在停止…",
-            )
-        }
-        commitOutcomeOnce(
+        val stopped = commitOutcomeOnce(
             runId = runId,
             outcome = OutcomeState.CANCELLED,
             statusText = reason.userMessage,
             reasonCode = reason.wireValue.uppercase(),
         )
+        if (!stopped) return false
+        handle.commandSeq.incrementAndGet()
+        val newEpoch = handle.arbiter.currentEpoch
         coordinatorScope.launch {
-            runCatching { handle.onRevokeSession(newEpoch, reason) }
+            if (reason != StopReason.USER_MOVED_TO_MAIN) runCatching { handle.onRevokeSession(newEpoch, reason) }
             runCatching { handle.onCancelJob(reason.userMessage) }
         }
         return true
     }
 
     fun requestMoveTaskToMain(runId: String, onResult: ((MoveTaskResult) -> Unit)? = null) {
-        val handle = handles[runId]
-        if (handle == null) {
-            onResult?.invoke(MoveTaskResult(false, "SESSION_NOT_FOUND", "当前会话已结束，无法移回主屏"))
-            return
-        }
-        val newEpoch = handle.arbiter.pause()
-        updateSnapshot(runId) { current ->
-            current.copy(
-                controlState = ControlState.PAUSED,
-                controlEpoch = newEpoch,
-                currentStatusText = "正在核对任务并移回主屏…",
-            )
-        }
-        coordinatorScope.launch {
-            runCatching { handle.onRevokeSession(newEpoch, StopReason.USER_MOVED_TO_MAIN) }
-            val result = try {
-                handle.onMoveTaskToMain()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MoveTaskResult(false, SafeAutomationEvent.classifyExceptionReason(e), "移回主屏失败，原小窗已保留。")
-            }
-            if (result.success) {
-                stop(runId, StopReason.USER_MOVED_TO_MAIN)
-                val release = runCatching { handle.onReleaseDisplay(ClosePolicy.RELEASE_DISPLAY) }
-                    .getOrElse { ReleaseResult(CleanupState.FAILED, "清理虚拟屏失败") }
-                updateCleanupState(
-                    runId,
-                    release.cleanupState,
-                    if (release.cleanupState == CleanupState.RELEASED) DisplayState.RELEASED else DisplayState.LOST,
+        val started = changeControl(runId) { handle ->
+            if (findSession(runId)?.isHostedDisplay != true) return@changeControl false
+            val command = handle.commandSeq.incrementAndGet()
+            val epoch = handle.arbiter.beginRevoking()
+            updateSnapshot(runId) { current ->
+                current.copy(
+                    controlState = ControlState.REVOKING,
+                    controlEpoch = epoch,
+                    currentStatusText = "正在核对任务并移回主屏…",
+                    supplementDraftOpen = false,
+                    activeFeedback = null,
                 )
-            } else {
-                updateSnapshot(runId) { current ->
-                    current.copy(
-                        controlState = ControlState.PAUSED,
-                        currentStatusText = result.message,
-                        reasonCode = result.reasonCode,
-                    )
+            }
+            coordinatorScope.launch {
+                val result = performMove(handle, command, epoch)
+                onResult?.invoke(result)
+            }
+            true
+        }
+        if (!started) onResult?.invoke(MoveTaskResult(false, "MOVE_UNAVAILABLE", "小窗已结束或正在移交控制权。"))
+    }
+
+    private suspend fun performMove(handle: ActiveRunHandle, command: Long, epoch: Long): MoveTaskResult {
+        val runId = handle.runId
+        fun ownsMove() = handles[runId] === handle && handle.commandSeq.get() == command &&
+            !handle.outcomeCommitted && handle.arbiter.currentState == ControlState.REVOKING
+
+        val drain = runCatching { handle.onRevokeSession(epoch, StopReason.USER_MOVED_TO_MAIN) }.getOrNull()
+        if (!ownsMove()) return MoveTaskResult(false, "MOVE_CANCELLED", "移回主屏已取消。")
+        if (drain != null) handle.arbiter.syncEpochAtLeast(drain.revokedEpoch)
+        val result = if (drain?.confirmed != true || drain.revokedEpoch < epoch) {
+            MoveTaskResult(false, "REVOKE_UNCONFIRMED", "尚未确认停止输入，已暂停任务并保留小窗。")
+        } else try {
+            handle.onMoveTaskToMain()
+        } catch (e: Exception) {
+            MoveTaskResult(false, SafeAutomationEvent.classifyExceptionReason(e), "移回主屏失败，原小窗已保留。")
+        }
+        if (!result.success) {
+            synchronized(handle.outcomeLock) {
+                if (ownsMove()) {
+                    val settled = handle.arbiter.pause()
+                    updateSnapshot(runId) { current ->
+                        current.copy(controlState = ControlState.PAUSED, controlEpoch = settled,
+                            currentStatusText = result.message, reasonCode = result.reasonCode)
+                    }
                 }
             }
-            onResult?.invoke(result)
+            return result
         }
+        // Keep the agent frozen until its bound session has actually released the display.
+        // Cancelling the job first lets its finally block detach that very session.
+        val release = runCatching { handle.onReleaseDisplay(ClosePolicy.RELEASE_DISPLAY) }
+            .getOrElse { ReleaseResult(CleanupState.FAILED, "清理虚拟屏失败") }
+        val released = release.cleanupState == CleanupState.RELEASED
+        updateCleanupState(runId, release.cleanupState, if (released) DisplayState.RELEASED else DisplayState.LOST)
+        stop(runId, StopReason.USER_MOVED_TO_MAIN)
+        return if (released) result else result.copy(
+            success = false, reasonCode = "RELEASE_UNCONFIRMED", message = "应用已移回主屏，小窗释放尚未确认。",
+        )
     }
 
     /**
@@ -537,6 +559,7 @@ object PhoneAutomationCoordinator {
 
     fun releaseDisplay(runId: String, policy: ClosePolicy = ClosePolicy.RELEASE_DISPLAY) {
         val handle = handles[runId] ?: return
+        val bound = handle.boundSession
         if (findSession(runId)?.isActive == true) {
             stop(runId, StopReason.USER_STOPPED)
         }
@@ -544,7 +567,7 @@ object PhoneAutomationCoordinator {
             current.copy(displayState = DisplayState.RELEASING, cleanupState = CleanupState.PENDING)
         }
         coordinatorScope.launch {
-            val result = runCatching { handle.onReleaseDisplay(policy) }
+            val result = runCatching { if (bound != null) bound.release(policy) else handle.onReleaseDisplay(policy) }
                 .getOrElse { ReleaseResult(CleanupState.FAILED, "释放虚拟屏时发生异常") }
             updateCleanupState(
                 runId = runId,

@@ -22,6 +22,8 @@ object PhoneActionPolicy {
         Regex("""(不要|别|勿|请勿|切勿|不能|不可).{0,6}(修改|更改|改动|改变|保存|提交|发送|删除|开关|切换|设置)"""),
         Regex("""(只查看|只看|仅查看|仅读取|只读|查询一下|看看.{0,8}怎么|查一下)"""),
         Regex("""(?i)\b(read[- ]?only|do not (modify|change|edit|save|submit|send|toggle))\b"""),
+        // Localized quick instructions must tighten the same policy as typed text.
+        Regex("""(?i)\b(solo lectura|hanya baca|baca sahaja|apenas leitura|somente leitura|읽기 전용)\b"""),
     )
 
     private val SENSITIVE_FIELD_HINTS = listOf(

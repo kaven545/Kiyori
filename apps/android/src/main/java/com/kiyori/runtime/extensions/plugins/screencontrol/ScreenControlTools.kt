@@ -18,6 +18,7 @@ import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.agent.PhoneAgentProgressTracker
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.session.PhoneActionPolicy
+import com.kiyori.runtime.tools.agent.session.HostedShowerSession
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import com.kiyori.runtime.tools.agent.session.TypedUiAction
 import com.kiyori.runtime.tools.agent.session.ScreenLeaseManager
@@ -261,7 +262,7 @@ internal object ScreenControlTools {
                     is WindowResolution.Error -> return ToolResult(tool.name, false, StringResultData(""), res.message)
                 }
                 val (ok, msg) = suspendCancellableCoroutine<Pair<Boolean, String>> { cont ->
-                    VirtualDisplayRegistry.moveDisplayToMainAndDestroy(context, target.agentId) { success, message ->
+                    VirtualDisplayRegistry.moveDisplayToMainAndDestroy(context, target.agentId, target.sessionHandle) { success, message ->
                         if (cont.isActive) cont.resume(success to message)
                     }
                 }
@@ -273,14 +274,24 @@ internal object ScreenControlTools {
                     is WindowResolution.Resolved -> res.display
                     is WindowResolution.Error -> return ToolResult(tool.name, false, StringResultData(""), res.message)
                 }
-                VirtualDisplayRegistry.destroyDisplay(context, target.agentId)
-                ToolResult(tool.name, true, StringResultData("已关闭并销毁小窗「${target.displayTitle}」(#${target.displayId})"))
+                val released = suspendCancellableCoroutine { cont ->
+                    VirtualDisplayRegistry.destroyDisplay(context, target.agentId, target.sessionHandle) { ok ->
+                        if (cont.isActive) cont.resume(ok)
+                    }
+                }
+                val message = if (released) "已关闭并销毁小窗「${target.displayTitle}」(#${target.displayId})"
+                    else "小窗 #${target.displayId} 已变化或无法确认释放。"
+                ToolResult(tool.name, released, StringResultData(message), if (released) null else message)
             }
 
             "close_all" -> {
-                val count = VirtualDisplayRegistry.displays.value.size
-                VirtualDisplayRegistry.destroyAllDisplays(context)
-                ToolResult(tool.name, true, StringResultData("已关闭并销毁全部 $count 个小窗"))
+                val (closed, failed) = suspendCancellableCoroutine<Pair<Int, Int>> { cont ->
+                    VirtualDisplayRegistry.destroyAllDisplaysWithReport(context) { ok, pending ->
+                        if (cont.isActive) cont.resume(ok to pending)
+                    }
+                }
+                val message = if (failed == 0) "已关闭并销毁全部 $closed 个小窗" else "已销毁 $closed 个小窗，$failed 个尚未确认释放。"
+                ToolResult(tool.name, failed == 0, StringResultData(message), if (failed == 0) null else message)
             }
 
             else -> ToolResult(
@@ -474,6 +485,9 @@ internal object ScreenControlTools {
     }
 
     suspend fun executeAct(context: Context, tool: AITool): ToolResult {
+        if (ToolExecutionManager.currentToolRuntimeContext()?.screenControlTurn?.blocksDirectInput() == true) {
+            return ToolResult(tool.name, false, StringResultData(""), "TURN_CLOSED: 本轮禁止单步写入，请只读核对或交还用户。")
+        }
         val action = tool.param("action")?.lowercase(Locale.US)
             ?: return ToolResult(tool.name, false, StringResultData(""), "缺少必填参数 action")
 
@@ -707,17 +721,22 @@ internal object ScreenControlTools {
                 }
                 // A revoked action belongs to the old owner. Even zero sent events do not grant a new lease.
                 val raw = v2.perform(ticket, actionJson)
-                if (raw == null || raw.optInt("protocolVersion") != 2 || raw.optString("requestId") != reqId ||
-                    raw.optString("sessionHandle") != win.sessionHandle || raw.optInt("boundDisplayId") != win.displayId ||
-                    (raw.optString("status") != "REVOKED" && raw.optLong("controlEpoch") != activeEpoch)
+                if (raw == null || HostedShowerSession.receiptProblem(
+                        raw, reqId, win.sessionHandle, win.displayId, activeEpoch,
+                    ) != null || v2.lastKnownControlEpoch != activeEpoch
                 ) {
+                    ToolExecutionManager.currentToolRuntimeContext()?.screenControlTurn?.closeAfterUncertainAction()
                     return ToolResult(tool.name, false, StringResultData(""), "OUTCOME_UNKNOWN: 未收到匹配的小窗回执，已禁止重试。")
                 }
-                val status = raw.optString("status", "OUTCOME_UNKNOWN")
+                val status = raw.getString("status").trim()
+                if (status == "OUTCOME_UNKNOWN" || status == "REVOKED") {
+                    ToolExecutionManager.currentToolRuntimeContext()?.screenControlTurn?.closeAfterUncertainAction()
+                }
                 val ok = status == "ACCEPTED" || status == "EFFECT_OBSERVED"
                 val msg = raw.optString("humanMessage", "status=$status")
                 val reason = raw.optString("reasonCode").takeIf { it.isNotBlank() }
-                val body = "Small Window #${win.displayId} (${win.agentId}) status=$status eventsSent=${raw.optInt("eventsSent", 0)} message=$msg" +
+                val count = raw.optInt("eventsSent", -1).takeIf { it >= 0 }?.toString() ?: "unknown"
+                val body = "Small Window #${win.displayId} (${win.agentId}) status=$status eventsSent=$count message=$msg" +
                     (reason?.let { " reasonCode=$it" } ?: "")
                 return ToolResult(tool.name, ok, StringResultData(body), if (ok) null else (reason ?: msg))
             }

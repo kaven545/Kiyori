@@ -14,6 +14,7 @@ internal data class PhoneAgentObservation(
 internal suspend fun collectPhoneAgentObservation(
     tools: ToolImplementations,
     requiresNodes: Boolean,
+    includeScreenshot: Boolean = true,
     capture: suspend () -> Pair<String?, Pair<Int, Int>?>,
 ): PhoneAgentObservation {
     val issues = mutableListOf<String>()
@@ -23,8 +24,8 @@ internal suspend fun collectPhoneAgentObservation(
     if (requiresNodes && attempt("Page settling", tools::awaitUiStable) != true) {
         issues += "Page is still changing; attempting a current capture without replaying input"
     }
-    val frame = attempt("Screenshot", capture)
-    if (frame?.first == null) issues += "No screenshot returned by the selected UI executor"
+    val frame = if (includeScreenshot) attempt("Screenshot", capture) else null
+    if (includeScreenshot && frame?.first == null) issues += "No screenshot returned by the selected UI executor"
     // 节点放在耗时截图之后采集，避免截图等待期间把刚生成的所有引用提前作废。
     var nodes = if (requiresNodes) attempt("Hierarchy", tools::observeUi) else null
     val candidate = nodes

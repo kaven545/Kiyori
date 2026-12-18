@@ -201,6 +201,7 @@ fun VirtualDisplayFloatingWindowChrome(
     onToggleExpand: () -> Unit,
     onMoveToMainConfirmed: () -> Unit,
     onStopAndClose: () -> Unit,
+    onStopTask: () -> Unit = onStopAndClose,
     onCancelAutoFinish: () -> Unit,
     onLaunchAppInThisWindow: (packageName: String, appLabel: String, onDone: () -> Unit) -> Unit,
     onPause: () -> Unit,
@@ -216,6 +217,7 @@ fun VirtualDisplayFloatingWindowChrome(
     val isDark = isSystemInDarkTheme()
 
     var showMoveConfirm by remember { mutableStateOf(false) }
+    var showCloseConfirm by remember { mutableStateOf(false) }
     var aiHudExpanded by remember { mutableStateOf(false) }
     var standbyDockOpen by remember { mutableStateOf(false) }
     var manualAppPickerOpen by remember { mutableStateOf(false) }
@@ -359,7 +361,9 @@ fun VirtualDisplayFloatingWindowChrome(
                         icon = Icons.Filled.Close,
                         contentDescription = "关闭并销毁小窗",
                         tint = subtleIconTint,
-                        onClick = onStopAndClose,
+                        onClick = {
+                            if (isAiActive) showCloseConfirm = true else onStopAndClose()
+                        },
                     )
                 }
             }
@@ -421,7 +425,7 @@ fun VirtualDisplayFloatingWindowChrome(
                             onSubmitSupplement = onSubmitSupplement,
                             onCancelSupplement = onCancelSupplement,
                             onVirtualBack = onVirtualBack,
-                            onStop = onStopAndClose,
+                            onStop = onStopTask,
                             onCollapseHud = { aiHudExpanded = false },
                         )
                     }
@@ -441,7 +445,7 @@ fun VirtualDisplayFloatingWindowChrome(
                         color = Color(0xDC181B22),
                     ) {
                         Text(
-                            text = "AI 执行中 · 点击右上圆球可随时接管",
+                            text = "AI 执行中 · 点击顶栏胶囊可随时接管",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             maxLines = 1,
@@ -609,6 +613,31 @@ fun VirtualDisplayFloatingWindowChrome(
         }
     }
 
+    if (showCloseConfirm) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showCloseConfirm = false },
+            title = { Text("关闭并销毁小窗 #$displayId？") },
+            text = {
+                Text("当前小窗有 AI 任务正在运行。关闭会立即停止任务并销毁窗口；若只想停止 AI 保留应用，请点击控制栏中的「停止」。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCloseConfirm = false
+                        onStopAndClose()
+                    },
+                ) {
+                    Text("销毁小窗", color = colors.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCloseConfirm = false }) {
+                    Text("保留小窗")
+                }
+            },
+        )
+    }
+
     if (showMoveConfirm) {
         KiyoriAlertDialog(
             onDismissRequest = { showMoveConfirm = false },
@@ -722,14 +751,16 @@ private fun TopBarAiControlPill(
     val accent = when {
         snapshot.taskState == TaskState.WAITING_USER -> Color(0xFFEF4444)
         snapshot.controlState == ControlState.HUMAN -> Color(0xFF10B981)
-        snapshot.controlState == ControlState.PAUSED -> Color(0xFFF59E0B)
+        snapshot.controlState == ControlState.PAUSED || snapshot.controlState == ControlState.REVOKING -> Color(0xFFF59E0B)
         else -> Color(0xFF3B82F6)
     }
     val label = when {
         hudExpanded -> "收起"
         snapshot.taskState == TaskState.WAITING_USER -> "确认"
         snapshot.controlState == ControlState.HUMAN -> "接管中"
+        snapshot.controlState == ControlState.REVOKING -> "暂停中"
         snapshot.controlState == ControlState.PAUSED -> "已暂停"
+        snapshot.taskState == TaskState.VERIFYING -> "核验中"
         else -> "接管"
     }
     val bgColor = accent.copy(alpha = if (isDark) 0.22f else 0.14f)
@@ -780,13 +811,15 @@ private fun FloatingAiGlassHud(
     val statusColor = when {
         snapshot.taskState == TaskState.WAITING_USER -> Color(0xFFF87171)
         snapshot.controlState == ControlState.HUMAN -> Color(0xFF34D399)
-        snapshot.controlState == ControlState.PAUSED -> Color(0xFFFBBF24)
+        snapshot.controlState == ControlState.PAUSED || snapshot.controlState == ControlState.REVOKING -> Color(0xFFFBBF24)
         else -> Color(0xFF60A5FA)
     }
     val statusLabel = when {
         snapshot.taskState == TaskState.WAITING_USER -> "需确认"
         snapshot.controlState == ControlState.HUMAN -> "接管中"
+        snapshot.controlState == ControlState.REVOKING -> "暂停中"
         snapshot.controlState == ControlState.PAUSED -> "已暂停"
+        snapshot.taskState == TaskState.VERIFYING -> "核验中"
         else -> "AI"
     }
 
@@ -831,7 +864,10 @@ private fun FloatingAiGlassHud(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${snapshot.executedSteps}/${snapshot.maxSteps}",
+                    text = buildString {
+                        snapshot.confirmedKeys?.let { append("键 ").append(it).append(" · ") }
+                        append("${snapshot.executedSteps}/${snapshot.maxSteps}")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.65f),
                     maxLines = 1,

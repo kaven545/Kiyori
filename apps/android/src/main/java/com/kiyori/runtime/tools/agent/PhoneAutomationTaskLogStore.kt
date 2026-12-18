@@ -1,6 +1,8 @@
 package com.kiyori.runtime.tools.agent
 
 import android.content.Context
+import com.kiyori.runtime.tools.agent.session.ReceiptStatus
+import com.kiyori.runtime.tools.agent.session.SafeAutomationEvent
 import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 import java.util.UUID
@@ -32,6 +34,9 @@ data class PhoneAutomationTaskStepRecord(
     val message: String,
     val elapsedMs: Long,
     val timestampMs: Long,
+    val receipt: ReceiptStatus? = null,
+    val durationMs: Long? = null,
+    val eventsSent: Int? = null,
 )
 
 data class PhoneAutomationTaskRecord(
@@ -154,16 +159,22 @@ class PhoneAutomationTaskLogStore internal constructor(
         message: String,
         elapsedMs: Long,
         timestampMs: Long = System.currentTimeMillis(),
+        receipt: ReceiptStatus? = null,
+        durationMs: Long? = null,
+        eventsSent: Int? = null,
     ) {
         val stepRecord = PhoneAutomationTaskStepRecord(
             number = stepNumber,
-            title = title.trim().ifEmpty { action }.take(120),
+            title = SafeAutomationEvent.redactSensitiveText(title.trim().ifEmpty { action }, 120),
             action = action.trim().ifEmpty { "Step" }.take(64),
             success = success,
             refreshRequired = refreshRequired,
-            message = message.trim().take(MAX_TEXT_LENGTH),
+            message = SafeAutomationEvent.redactSensitiveText(message.trim(), MAX_TEXT_LENGTH),
             elapsedMs = elapsedMs.coerceAtLeast(0L),
             timestampMs = timestampMs,
+            receipt = receipt,
+            durationMs = durationMs,
+            eventsSent = eventsSent?.takeIf { it >= 0 },
         )
         synchronized(lock) {
             val current = _records.value
@@ -182,8 +193,24 @@ class PhoneAutomationTaskLogStore internal constructor(
         }
         logSink(
             "TASK_STEP id=${taskId.take(8)} step=$stepNumber action=${stepRecord.action} " +
-                "title=${stepRecord.title} ok=$success refresh=$refreshRequired elapsedMs=${stepRecord.elapsedMs}",
+                "status=$receipt refresh=$refreshRequired elapsedMs=${stepRecord.elapsedMs} durationMs=$durationMs",
         )
+    }
+
+    internal fun settleStep(taskId: String, number: Int, status: ReceiptStatus) {
+        synchronized(lock) {
+            val records = _records.value.toMutableList()
+            val index = records.indexOfFirst { it.id == taskId }
+            if (index < 0) return
+            val record = records[index]
+            val steps = record.steps.toMutableList()
+            val step = steps.indexOfLast { it.number == number && it.receipt == ReceiptStatus.ACCEPTED }
+            if (step < 0 || status == ReceiptStatus.ACCEPTED) return
+            steps[step] = steps[step].copy(receipt = status)
+            records[index] = record.copy(steps = steps)
+            _records.value = records
+            persistLocked(records)
+        }
     }
 
     fun appendControlEvent(
@@ -297,12 +324,18 @@ class PhoneAutomationTaskLogStore internal constructor(
             appendLine()
             appendLine("执行步骤：")
             record.steps.forEach { step ->
-                val stateLabel = when {
-                    step.refreshRequired -> "重新观察"
-                    step.success -> "成功"
-                    else -> "未成功"
+                val stateLabel = when (step.receipt) {
+                    ReceiptStatus.ACCEPTED -> "已受理"
+                    ReceiptStatus.EFFECT_OBSERVED -> "已确认变化"
+                    ReceiptStatus.REJECTED_BEFORE_SEND -> "未发送"
+                    ReceiptStatus.NO_EFFECT -> "未见变化"
+                    ReceiptStatus.REVOKED -> "已撤销"
+                    ReceiptStatus.REJECTED_BY_SYSTEM -> "已拒绝"
+                    ReceiptStatus.OUTCOME_UNKNOWN -> "结果待确认"
+                    null -> if (step.refreshRequired) "重新观察" else "已记录"
                 }
-                appendLine("${step.number}. [${step.action}] ${step.title}（$stateLabel · ${step.elapsedMs / 1000.0}s）")
+                val duration = step.durationMs?.let { " · 本步 ${it}ms" }.orEmpty()
+                appendLine("${step.number}. [${step.action}] ${step.title}（$stateLabel$duration · 累计 ${step.elapsedMs}ms）")
                 if (step.message.isNotBlank()) {
                     appendLine("   ${step.message}")
                 }
@@ -390,6 +423,9 @@ class PhoneAutomationTaskLogStore internal constructor(
                     put("message", step.message)
                     put("elapsedMs", step.elapsedMs)
                     put("timestampMs", step.timestampMs)
+                    step.receipt?.let { put("receipt", it.name) }
+                    step.durationMs?.let { put("durationMs", it) }
+                    step.eventsSent?.let { put("eventsSent", it) }
                 })
             }
         })
@@ -414,6 +450,9 @@ class PhoneAutomationTaskLogStore internal constructor(
                             message = stepObj.optString("message"),
                             elapsedMs = stepObj.optLong("elapsedMs", 0L),
                             timestampMs = stepObj.optLong("timestampMs", 0L),
+                            receipt = ReceiptStatus.entries.firstOrNull { it.name == stepObj.optString("receipt") },
+                            durationMs = stepObj.optLong("durationMs", -1L).takeIf { it >= 0 },
+                            eventsSent = stepObj.optInt("eventsSent", -1).takeIf { it >= 0 },
                         ),
                     )
                 }

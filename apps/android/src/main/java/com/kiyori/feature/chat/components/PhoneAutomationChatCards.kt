@@ -54,6 +54,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
+import com.kiyori.ui.chat.receiptStatusLabel
+import com.kiyori.ui.chat.screenObservationLabel
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,7 +88,6 @@ import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.runtime.tools.agent.ShowerController
 import com.kiyori.runtime.tools.agent.session.AutomationSessionSnapshot
 import com.kiyori.runtime.tools.agent.session.AutomationStepSummary
-import com.kiyori.runtime.tools.agent.session.ClosePolicy
 import com.kiyori.runtime.tools.agent.session.ControlState
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
 import com.kiyori.runtime.tools.agent.session.PreviewState
@@ -153,6 +156,7 @@ fun PhoneAutomationChatHeaderSection(
                     )
                     // 同对话存在多个活跃控屏任务时提供精致水平切换胶囊条
                     if (currentActive.size > 1) {
+                        val headerTokens = rememberKiyoriUiTokens()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -169,7 +173,7 @@ fun PhoneAutomationChatHeaderSection(
                             currentActive.forEach { item ->
                                 val isCurrent = item.runId == active.runId
                                 val dotColor = when {
-                                    item.controlState == ControlState.HUMAN -> rememberKiyoriUiTokens().colors.success
+                                    item.controlState == ControlState.HUMAN -> headerTokens.colors.success
                                     item.controlState == ControlState.PAUSED -> MaterialTheme.colorScheme.secondary
                                     else -> MaterialTheme.colorScheme.primary
                                 }
@@ -446,6 +450,18 @@ private fun PhoneAutomationLiveActivityCard(
                 }
             }
 
+            if (snapshot.observationChannel != null || snapshot.confirmedKeys != null) {
+                Text(
+                    text = listOfNotNull(
+                        snapshot.observationChannel?.let { screenObservationLabel(it) },
+                        snapshot.confirmedKeys?.let { stringResource(R.string.screen_control_keys, it) },
+                    ).joinToString("  ·  "),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+
             // 2. 细腻 2.5dp 进度轨道
             val isIndeterminate = (snapshot.taskState == TaskState.PREPARING || snapshot.taskState == TaskState.OPENING) &&
                 snapshot.executedSteps == 0 && snapshot.controlState == ControlState.AI
@@ -479,6 +495,7 @@ private fun PhoneAutomationLiveActivityCard(
                     color = accentColor,
                     trackColor = accentColor.copy(alpha = 0.14f),
                     strokeCap = StrokeCap.Round,
+                    drawStopIndicator = {},
                 )
             }
 
@@ -750,7 +767,11 @@ private fun PhoneAutomationLiveStepsDrawer(
                         }
                     }
                     Text(
-                        text = "${snapshot.controlState.displayLabel} · 已执行 ${snapshot.executedActionCount} 动作（第 ${snapshot.executedSteps}/${snapshot.maxSteps} 轮）",
+                        text = listOf(
+                            snapshot.controlState.displayLabel,
+                            stringResource(R.string.screen_control_actions, snapshot.executedActionCount),
+                            stringResource(R.string.screen_control_rounds, snapshot.executedSteps, snapshot.maxSteps),
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
@@ -949,35 +970,31 @@ private fun LiveStepTimelineRow(
     warningColor: Color,
 ) {
     val colors = MaterialTheme.colorScheme
-    val (stepIcon, stepTint, statusLabel, badgeBg) = when (step.status) {
-        ReceiptStatus.EFFECT_OBSERVED -> Quadruple(
+    val statusLabel = receiptStatusLabel(step.status)
+    val (stepIcon, stepTint, badgeBg) = when (step.status) {
+        ReceiptStatus.EFFECT_OBSERVED -> Triple(
             Icons.Filled.CheckCircle,
             successColor,
-            "已生效",
             successColor.copy(alpha = 0.13f),
         )
-        ReceiptStatus.ACCEPTED -> Quadruple(
+        ReceiptStatus.ACCEPTED -> Triple(
             Icons.Filled.HourglassTop,
             colors.primary,
-            "已受理",
             colors.primaryContainer.copy(alpha = 0.72f),
         )
-        ReceiptStatus.OUTCOME_UNKNOWN -> Quadruple(
+        ReceiptStatus.OUTCOME_UNKNOWN -> Triple(
             Icons.Filled.WarningAmber,
             warningColor,
-            "待确认",
             warningColor.copy(alpha = 0.14f),
         )
-        ReceiptStatus.NO_EFFECT -> Quadruple(
+        ReceiptStatus.NO_EFFECT -> Triple(
             Icons.Filled.WarningAmber,
             warningColor,
-            "未见变化",
             warningColor.copy(alpha = 0.14f),
         )
-        else -> Quadruple(
+        else -> Triple(
             Icons.Filled.ErrorOutline,
             colors.error,
-            "未执行",
             colors.errorContainer.copy(alpha = 0.75f),
         )
     }
@@ -1149,7 +1166,6 @@ private fun LiveKeyValueRow(
     }
 }
 
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 /**
  * 平板/折叠屏大屏双栏内嵌预览面板（>= 840dp 激活）：
@@ -1338,7 +1354,6 @@ fun PhoneAutomationTabletPreviewPane(
                 onCancelSupplement = { PhoneAutomationCoordinator.cancelSupplement(snapshot.runId) },
                 onStop = {
                     PhoneAutomationCoordinator.stop(snapshot.runId, StopReason.USER_STOPPED)
-                    PhoneAutomationCoordinator.releaseDisplay(snapshot.runId, ClosePolicy.RELEASE_DISPLAY)
                 },
                 compact = true,
                 showVirtualBack = true,

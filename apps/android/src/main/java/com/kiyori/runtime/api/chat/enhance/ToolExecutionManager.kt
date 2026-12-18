@@ -130,6 +130,7 @@ object ToolExecutionManager {
         val mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
         val toolSessionScopeId: String? = null,
         val subtaskExecution: SubtaskExecutionState? = null,
+        val screenControlTurn: com.kiyori.runtime.tools.agent.ScreenControlTurn? = null,
     )
 
     private data class ResolvedToolTarget(
@@ -920,6 +921,7 @@ object ToolExecutionManager {
         callerCardId: String? = null,
         mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
         subtaskExecution: SubtaskExecutionState? = null,
+        screenControlTurn: com.kiyori.runtime.tools.agent.ScreenControlTurn? = null,
         onPublished: ((AITool, ToolResult) -> Unit)? = null,
     ): List<ToolResult> = coroutineScope {
         // 只读审查连代理解析、包激活与扩展拦截都不能进入。
@@ -974,6 +976,7 @@ object ToolExecutionManager {
                 mediaInputs = mediaInputs,
                 toolSessionScopeId = subtaskExecution?.toolSessionScopeId ?: callerChatId,
                 subtaskExecution = subtaskExecution,
+                screenControlTurn = screenControlTurn,
             )
         val providerExecutionRepository =
             if (

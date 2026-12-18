@@ -553,14 +553,26 @@ class VirtualDisplayOverlay private constructor(
                                     updateWindowSizeAndFocusLocked(needsKeyboardInput = needsIme)
                                 },
                                 onMoveToMainConfirmed = {
-                                    VirtualDisplayRegistry.moveDisplayToMainAndDestroy(context, agentId)
+                                    VirtualDisplayRegistry.moveDisplayToMainAndDestroy(
+                                        context,
+                                        agentId,
+                                        expectedHandle = managedDisplay?.sessionHandle,
+                                    )
+                                },
+                                onStopTask = {
+                                    val activeId = snapshot?.runId ?: boundRunId
+                                    if (activeId != null) PhoneAutomationCoordinator.stop(activeId, StopReason.USER_STOPPED)
+                                    else legacyOnExit?.invoke()
                                 },
                                 onStopAndClose = {
-                                    VirtualDisplayRegistry.destroyDisplay(context, agentId)
-                                    legacyOnExit?.invoke()
+                                    VirtualDisplayRegistry.destroyDisplay(
+                                        context,
+                                        agentId,
+                                        expectedHandle = managedDisplay?.sessionHandle,
+                                    )
                                 },
                                 onCancelAutoFinish = {
-                                    VirtualDisplayRegistry.cancelAutoFinish(agentId)
+                                    VirtualDisplayRegistry.cancelAutoFinish(agentId, managedDisplay?.sessionHandle)
                                 },
                                 onLaunchAppInThisWindow = { pkg, label, done ->
                                     VirtualDisplayRegistry.launchAppInVirtualDisplay(

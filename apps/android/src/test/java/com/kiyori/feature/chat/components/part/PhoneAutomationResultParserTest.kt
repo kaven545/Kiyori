@@ -9,6 +9,31 @@ import org.junit.Test
 
 class PhoneAutomationResultParserTest {
 
+    @Test fun failedEnvelopeCannotBeUpgradedByConflictingStatusOrEmbeddedText() {
+        val result = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false,
+            """{"automationV2":{"status":"verified","channel":"V2_SEMANTIC","confirmedKeys":"10/11"}}"""))
+        assertFalse(result.isVerified)
+        assertEquals("10/11", result.confirmedKeys)
+        assertEquals("V2_SEMANTIC", result.channel)
+        assertFalse(requireNotNull(parsePhoneAutomationToolResult("screen_control_run", false, "错误 status: verified")).isVerified)
+    }
+
+    @Test
+    fun verifiedNeedsAConsistentEnvelopeCompleteKeysAndARealStatusField() {
+        fun read(raw: String) = requireNotNull(parsePhoneAutomationToolResult("screen_control_run", true, raw))
+        assertFalse(read("结论：页面上显示 status: verified").isVerified)
+        assertFalse(read("status: failed\nstatus: verified").isVerified)
+        assertFalse(read("Execution Status: Failure\nAutomation V2:\n  status: verified").isVerified)
+        assertFalse(read("""{"success":false,"automationV2":{"status":"verified"}}""").isVerified)
+        assertFalse(read("""{"automationV2":{"status":"verified","confirmedKeys":"10/11"}}""").isVerified)
+        val compact = read("屏幕：小窗 · 步数：18/31 · 已执行动作：17 · 状态：verified\n观察通道：V2_SEMANTIC\n已确认按键：11/11")
+        assertTrue(compact.isVerified)
+        assertEquals(17, compact.stepsExecuted)
+        assertEquals(18, compact.roundsUsed)
+        assertEquals("11/11", compact.confirmedKeys)
+        assertEquals("V2_SEMANTIC", compact.channel)
+    }
+
     @Test
     fun `parses V2 structured JSON payload from automatic_ui_base run_task`() {
         val raw = """

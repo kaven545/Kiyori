@@ -228,8 +228,12 @@ final class PageDispatchIdentity {
             String livePageKey,
             String liveHitSignature
     ) {
-        if (!liveAvailable) {
-            return PreDispatchDecision.allow();
+        // A missing live tree cannot validate a previously identified target.
+        if (!liveAvailable || (expectedWindowId > 0 && liveWindowId <= 0)
+                || (expectedPackage != null && !expectedPackage.trim().isEmpty() && (livePackage == null || livePackage.trim().isEmpty()))
+                || (expectedPageKey != null && !expectedPageKey.trim().isEmpty() && (livePageKey == null || livePageKey.trim().isEmpty()))) {
+            return PreDispatchDecision.reject("LIVE_IDENTITY_UNAVAILABLE", "PRE_VERIFY",
+                    "当前无法核实窗口或目标，未发送输入，请重新观察。");
         }
         String expPkg = expectedPackage != null ? expectedPackage.trim() : "";
         String curPkg = livePackage != null ? livePackage.trim() : "";

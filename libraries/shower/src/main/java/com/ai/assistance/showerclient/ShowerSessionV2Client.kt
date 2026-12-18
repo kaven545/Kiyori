@@ -86,7 +86,11 @@ class ShowerSessionV2Client {
         @Volatile
         private var cachedHandshake: ShowerV2Handshake? = null
 
-        suspend fun negotiate(context: Context): ShowerV2Handshake? = withContext(Dispatchers.IO) {
+        suspend fun negotiate(context: Context, failed: (String) -> Unit = {}): ShowerV2Handshake? = withContext(Dispatchers.IO) {
+            fun unavailable(code: String): ShowerV2Handshake? {
+                failed(code)
+                return null
+            }
             val existing = cachedHandshake
             if (existing != null && existing.session.asBinder().isBinderAlive) {
                 return@withContext existing
@@ -108,18 +112,19 @@ class ShowerSessionV2Client {
             var service: IShowerService? = ShowerBinderRegistry.getService()
             if (service?.asBinder()?.isBinderAlive != true) {
                 val started = ShowerServerManager.ensureServerStarted(context.applicationContext)
-                if (!started) return@withContext null
+                if (!started) return@withContext unavailable("SHOWER_START_FAILED")
                 service = waitForLiveService(2_500L)
             }
-            val liveService = service?.takeIf { it.asBinder().isBinderAlive } ?: return@withContext null
+            val liveService = service?.takeIf { it.asBinder().isBinderAlive } ?: return@withContext unavailable("SHOWER_NOT_READY")
             try {
                 val bundle = liveService.openSessionV2(
                     2, 2, CLIENT_BUILD_TAG, ShowerServerManager.currentLaunchNonce(), ownerToken,
-                ) ?: return@withContext null
+                ) ?: return@withContext unavailable("V2_HANDSHAKE_REJECTED")
+                if (bundle.getBoolean("legacyTransactionMissing")) return@withContext unavailable("V1_ONLY")
                 val negotiatedVersion = bundle.getInt("negotiatedVersion", 0)
                 val session = IShowerSessionV2.Stub.asInterface(bundle.getBinder("sessionBinder"))
                 if (negotiatedVersion != 2 || session == null || !session.asBinder().isBinderAlive) {
-                    return@withContext null
+                    return@withContext unavailable("V2_HANDSHAKE_INVALID")
                 }
                 ShowerV2Handshake(
                     negotiatedVersion = negotiatedVersion,
@@ -133,7 +138,7 @@ class ShowerSessionV2Client {
             } catch (e: Exception) {
                 // A failed handshake grants no authority to tear down other hosted displays.
                 ShowerLog.w(TAG, "Shower V2 negotiation unavailable: ${e.javaClass.simpleName}")
-                null
+                unavailable("V2_HANDSHAKE_FAILED")
             }
         }
 
@@ -144,6 +149,11 @@ class ShowerSessionV2Client {
 
     @Volatile
     private var handshake: ShowerV2Handshake? = null
+
+    @Volatile
+    var openFailure: String? = null
+        private set
+    val serverBuildTag: String? get() = handshake?.serverBuildTag
 
     @Volatile
     var sessionHandle: String? = null
@@ -252,7 +262,8 @@ class ShowerSessionV2Client {
         bitrateKbps: Int,
         ownerKey: String,
     ): ShowerV2DisplayInfo? = withContext(Dispatchers.IO) {
-        val hs = negotiate(context) ?: return@withContext null
+        openFailure = null
+        val hs = negotiate(context) { openFailure = it } ?: return@withContext null
         handshake = hs
         serverEpoch = hs.serverEpoch
         capabilitiesBitmask = hs.capabilitiesBitmask
@@ -263,10 +274,14 @@ class ShowerSessionV2Client {
             throw e
         } catch (e: Exception) {
             ShowerLog.e(TAG, "openDisplay failed", e)
+            openFailure = "V2_OPEN_UNKNOWN"
             invalidateCache()
             return@withContext null
         }
-        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext null
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: run {
+            openFailure = "V2_OPEN_INVALID"
+            return@withContext null
+        }
         val ok = json.optBoolean("ok", false)
         val handle = json.optString("sessionHandle", "")
         val id = json.optInt("displayId", -1)

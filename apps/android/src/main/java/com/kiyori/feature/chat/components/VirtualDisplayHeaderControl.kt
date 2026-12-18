@@ -3,6 +3,14 @@ package com.kiyori.feature.chat.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
+import com.kiyori.ui.chat.receiptLabel
+import com.kiyori.ui.chat.screenObservationLabel
+import com.kiyori.runtime.tools.agent.session.TaskState
+import com.kiyori.ui.chat.timingLabel
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -70,6 +78,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +96,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -107,6 +117,7 @@ import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
 import com.kiyori.design.theme.KiyoriSubagentIcons
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.runtime.extensions.plugins.screencontrol.NativeScreenControlPlugin
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskRecord
@@ -561,19 +572,25 @@ private fun VirtualDisplayManagerDrawer(
                             },
                             onClearSwitchTarget = { switchingTargetAgentId = null },
                             onMoveToMain = { display ->
-                                VirtualDisplayRegistry.moveDisplayToMainAndDestroy(context, display.agentId) { _, msg ->
+                                VirtualDisplayRegistry.moveDisplayToMainAndDestroy(context, display.agentId, display.sessionHandle) { _, msg ->
                                     scope.launch { statusNotice = msg }
                                 }
                             },
                             onStopDisplayTask = { display ->
                                 display.activeRunId?.let { rid ->
-                                    PhoneAutomationCoordinator.stop(rid, StopReason.USER_STOPPED)
-                                    statusNotice = "已停止「${display.displayTitle}」的 AI 任务"
+                                    if (PhoneAutomationCoordinator.stop(rid, StopReason.USER_STOPPED)) {
+                                        statusNotice = "已停止「${display.displayTitle}」的 AI 任务"
+                                    }
                                 }
                             },
                             onDestroyDisplay = { display ->
-                                VirtualDisplayRegistry.destroyDisplay(context, display.agentId)
-                                statusNotice = "已销毁小窗 #${display.displayId}"
+                                statusNotice = "正在释放小窗 #${display.displayId}…"
+                                VirtualDisplayRegistry.destroyDisplay(context, display.agentId, display.sessionHandle) { ok ->
+                                    scope.launch {
+                                        statusNotice = if (ok) "已销毁小窗 #${display.displayId}"
+                                            else "小窗 #${display.displayId} 已变化或尚未确认释放。"
+                                    }
+                                }
                             },
                             onLaunchApp = { app ->
                                 if (!health.smallWindowReady) {
@@ -1291,7 +1308,7 @@ private fun ActivePrimaryTakeoverBannerCard(
 }
 
 @Composable
-private fun ManagedVirtualDisplayCard(
+internal fun ManagedVirtualDisplayCard(
     display: ManagedVirtualDisplay,
     activeSnapshot: AutomationSessionSnapshot?,
     isSwitchTarget: Boolean,
@@ -1300,9 +1317,13 @@ private fun ManagedVirtualDisplayCard(
     onMoveToMain: () -> Unit,
     onStopTask: () -> Unit,
     onDestroy: () -> Unit,
+    onChangeControl: (AutomationSessionSnapshot) -> Unit = { snapshot ->
+        PhoneAutomationCoordinator.togglePause(snapshot.runId, snapshot.controlEpoch)
+    },
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val tokens = rememberKiyoriUiTokens()
     val appIcon = remember(display.packageName) {
         VirtualDisplayAppCatalog.loadAppIconBitmap(context, display.packageName, 96)
     }
@@ -1311,23 +1332,48 @@ private fun ManagedVirtualDisplayCard(
     val isHumanTakeOver = activeSnapshot?.isActive == true && activeSnapshot.controlState == ControlState.HUMAN
     val isVisibleNow = display.isFocusedFloating && !display.isDocked
 
+    val active = activeSnapshot?.takeIf { it.isActive && it.runId == display.activeRunId }
+    val channel = active?.observationChannel ?: when {
+        display.sessionHandle.startsWith("legacy_") -> "V1_VISUAL"
+        display.supportsSemanticTree -> "V2_SEMANTIC"
+        else -> "V2_VISUAL"
+    }
+    val countdown = display.autoDockRemainingSec
     val statusText = when {
-        isRunningAi -> "AI 执行中"
-        isHumanTakeOver -> "由你接管"
-        display.autoDockRemainingSec != null -> "${display.autoDockRemainingSec}s 后收起"
-        display.isDocked -> "已收起"
-        display.lastOutcomeSuccess == true -> "已完成"
-        else -> "显示中"
+        isHumanTakeOver -> stringResource(R.string.screen_control_status_human)
+        active?.controlState == ControlState.REVOKING -> stringResource(R.string.screen_control_pausing)
+        active?.controlState == ControlState.PAUSED -> stringResource(R.string.screen_control_status_paused)
+        active?.taskState == TaskState.VERIFYING -> stringResource(R.string.screen_control_verifying)
+        isRunningAi -> stringResource(R.string.screen_control_status_running)
+        countdown != null -> stringResource(
+            if (display.autoDestroyPending) R.string.screen_control_close_in else R.string.screen_control_dock_in, countdown,
+        )
+        display.isDocked -> stringResource(R.string.screen_control_status_docked)
+        display.lastOutcomeSuccess == true -> stringResource(R.string.screen_control_verified)
+        display.lastOutcomeSuccess == false -> stringResource(R.string.screen_control_unverified)
+        else -> stringResource(R.string.screen_control_status_open)
     }
-    val statusBg = when {
-        isRunningAi -> colors.primaryContainer
-        isHumanTakeOver -> Color(0xFF10B981).copy(alpha = 0.16f)
-        else -> colors.surfaceContainerHigh
+    val (statusBg, statusFg) = when {
+        isRunningAi -> colors.primaryContainer to colors.onPrimaryContainer
+        isHumanTakeOver -> colors.tertiaryContainer to colors.onTertiaryContainer
+        display.autoDestroyPending -> colors.errorContainer to colors.onErrorContainer
+        else -> colors.surfaceContainerHigh to colors.onSurfaceVariant
     }
-    val statusFg = when {
-        isRunningAi -> colors.onPrimaryContainer
-        isHumanTakeOver -> Color(0xFF059669)
-        else -> colors.onSurfaceVariant
+    var confirmClose by remember(display.sessionHandle) { mutableStateOf(false) }
+    if (confirmClose) {
+        KiyoriAlertDialog(
+            onDismissRequest = { confirmClose = false },
+            title = { Text(stringResource(R.string.screen_control_close_title, display.displayId)) },
+            text = { Text(stringResource(R.string.screen_control_close_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmClose = false; onDestroy() }) {
+                    Text(stringResource(R.string.screen_control_close_window), color = colors.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClose = false }) { Text(stringResource(R.string.screen_control_keep)) }
+            },
+        )
     }
 
     Surface(
@@ -1379,110 +1425,128 @@ private fun ManagedVirtualDisplayCard(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = display.displayTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = buildString {
-                            append("#${display.displayId}")
-                            append(if (display.supportsSemanticTree) " · 语义定位" else " · 视觉定位")
-                            if (activeSnapshot != null && activeSnapshot.isActive) {
-                                append(" · ${activeSnapshot.executedSteps}/${activeSnapshot.maxSteps}步")
-                            } else if (!display.lastOutcomeSummary.isNullOrBlank()) {
-                                append(" · ${display.lastOutcomeSummary}")
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Surface(shape = KiyoriUiShapes.pill, color = statusBg) {
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = statusFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(display.displayTitle, style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Surface(shape = KiyoriUiShapes.pill, color = statusBg) {
+                            Text(statusText, style = MaterialTheme.typography.labelMedium,
+                                color = statusFg, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                        }
+                    }
+                    Text("#${display.displayId}  ·  ${screenObservationLabel(channel)}",
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
             }
 
+            if (channel.endsWith("_VISUAL")) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = tokens.colors.warningContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.WarningAmber,
+                            contentDescription = null,
+                            tint = tokens.colors.warning,
+                            modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.screen_control_visual_hint),
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
             if (activeSnapshot != null && activeSnapshot.isActive && activeSnapshot.maxSteps > 0) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.screen_control_rounds, activeSnapshot.executedSteps, activeSnapshot.maxSteps),
+                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    activeSnapshot.confirmedKeys?.let { keys ->
+                        Text(stringResource(R.string.screen_control_keys, keys),
+                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                }
                 LinearProgressIndicator(
-                    progress = { (activeSnapshot.executedSteps.toFloat() / activeSnapshot.maxSteps.toFloat()).coerceIn(0f, 1f) },
+                    progress = { (activeSnapshot.executedSteps.toFloat() / activeSnapshot.maxSteps).coerceIn(0f, 1f) },
                     color = colors.primary,
-                    trackColor = colors.primaryContainer.copy(alpha = 0.45f),
+                    trackColor = colors.primaryContainer.copy(alpha = 0.5f),
+                    strokeCap = StrokeCap.Round,
+                    drawStopIndicator = {},
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
                         .clip(CircleShape),
                 )
+            } else if (!display.lastOutcomeSummary.isNullOrBlank()) {
+                Text(display.lastOutcomeSummary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                CompactCardActionButton(
-                    icon = if (isVisibleNow) Icons.Filled.VisibilityOff else Icons.Filled.PictureInPictureAlt,
-                    label = if (isVisibleNow) "收起" else "显示",
-                    highlighted = !isVisibleNow,
-                    onClick = onToggleShow,
-                    modifier = Modifier.weight(1f),
-                )
-                CompactCardActionButton(
-                    icon = Icons.Filled.Apps,
-                    label = if (isSwitchTarget) "选择中" else "换应用",
-                    highlighted = isSwitchTarget,
-                    onClick = onSwitchApp,
-                    modifier = Modifier.weight(1f),
-                )
-                CompactCardActionButton(
-                    icon = Icons.AutoMirrored.Filled.OpenInNew,
-                    label = "移主屏",
-                    onClick = onMoveToMain,
-                    modifier = Modifier.weight(1f),
-                )
                 if (display.isBusy) {
-                    Surface(
-                        onClick = onStopTask,
-                        shape = RoundedCornerShape(10.dp),
-                        color = colors.surfaceContainerHigh,
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = "停止任务",
-                                tint = colors.error,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-                Surface(
-                    onClick = onDestroy,
-                    shape = RoundedCornerShape(10.dp),
-                    color = colors.errorContainer,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = "销毁小窗",
-                            tint = colors.onErrorContainer,
-                            modifier = Modifier.size(16.dp),
+                    if (active != null && active.controlState in setOf(ControlState.AI, ControlState.HUMAN, ControlState.PAUSED)) {
+                        CompactCardActionButton(
+                            icon = if (isRunningAi) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            label = stringResource(when (active.controlState) {
+                                ControlState.AI -> R.string.pause
+                                ControlState.HUMAN -> R.string.screen_control_hand_back
+                                else -> R.string.continue_action
+                            }),
+                            onClick = { onChangeControl(active) },
+                            highlighted = !isRunningAi,
                         )
                     }
+                    CompactCardActionButton(
+                        icon = Icons.Filled.Stop,
+                        label = stringResource(R.string.screen_control_stop_task),
+                        onClick = onStopTask,
+                        destructive = true,
+                    )
+                } else if (countdown != null) {
+                    TextButton(onClick = { VirtualDisplayRegistry.cancelAutoFinish(display.agentId, display.sessionHandle) },
+                        modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.screen_control_keep))
+                    }
+                }
+                CompactCardActionButton(
+                    icon = if (isVisibleNow) Icons.Filled.VisibilityOff else Icons.Filled.PictureInPictureAlt,
+                    label = stringResource(if (isVisibleNow) R.string.screen_control_dock else R.string.screen_control_show),
+                    highlighted = !isVisibleNow,
+                    onClick = onToggleShow,
+                )
+                if (!display.isBusy) {
+                    CompactCardActionButton(
+                        icon = Icons.Filled.Apps,
+                        label = stringResource(if (isSwitchTarget) R.string.screen_control_switching else R.string.screen_control_switch),
+                        highlighted = isSwitchTarget,
+                        onClick = onSwitchApp,
+                    )
+                }
+                if (!display.packageName.isNullOrBlank()) {
+                    CompactCardActionButton(
+                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        label = stringResource(R.string.screen_control_move),
+                        onClick = onMoveToMain,
+                    )
+                }
+                IconButton(onClick = {
+                    VirtualDisplayRegistry.cancelAutoFinish(display.agentId, display.sessionHandle)
+                    confirmClose = true
+                }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.DeleteOutline, stringResource(R.string.screen_control_close_window),
+                        tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -1506,30 +1570,28 @@ private fun CompactCardActionButton(
     }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = KiyoriUiShapes.control,
         color = bg,
         border = BorderStroke(0.7.dp, borderColor),
-        modifier = modifier.height(34.dp),
+        modifier = modifier.heightIn(min = 48.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = null,
                 tint = fg,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -2231,19 +2293,11 @@ private fun ExpandableHistoryRecordCard(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.onSurfaceVariant,
                                     )
-                                    Text(
-                                        text = "[${step.action}] ${step.title}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (step.success) colors.onSurface else colors.error,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = String.format(Locale.US, "%.1fs", step.elapsedMs / 1000.0),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(step.title, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+                                        Text(step.receiptLabel() + " · " + step.timingLabel(),
+                                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }

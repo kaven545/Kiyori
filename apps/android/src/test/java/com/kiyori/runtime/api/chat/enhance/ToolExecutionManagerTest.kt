@@ -65,7 +65,12 @@ class ToolExecutionManagerTest {
     }
     @Test
     fun runtimeChatContextSurvivesDispatcherChangesAndDoesNotLeakBetweenCalls() = kotlinx.coroutines.runBlocking {
-        val contexts = (1..12).map { ToolExecutionManager.ToolRuntimeContext(callerChatId = "chat-$it") }
+        val contexts = (1..12).map {
+            ToolExecutionManager.ToolRuntimeContext(
+                callerChatId = "chat-$it",
+                screenControlTurn = com.kiyori.runtime.tools.agent.ScreenControlTurn("turn-$it", "按 $it+1="),
+            )
+        }
         kotlinx.coroutines.coroutineScope {
             val jobs = contexts.map { context ->
                 launch {
@@ -73,6 +78,7 @@ class ToolExecutionManagerTest {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                             kotlinx.coroutines.delay(5)
                             assertEquals(context.callerChatId, ToolExecutionManager.currentToolRuntimeContext()?.callerChatId)
+                            assertEquals(context.screenControlTurn, ToolExecutionManager.currentToolRuntimeContext()?.screenControlTurn)
                         }
                     }
                     assertEquals(null, ToolExecutionManager.currentToolRuntimeContext())

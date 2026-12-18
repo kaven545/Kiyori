@@ -41,7 +41,7 @@ import org.json.JSONObject;
 final class SessionManager extends IShowerSessionV2.Stub {
 
     static final int PROTOCOL_VERSION = 2;
-    static final String SERVER_BUILD_TAG = "kiyori-shower-v2.1";
+    static final String SERVER_BUILD_TAG = "kiyori-shower-v2.1-evidence";
     private static final int MAX_RECEIPT_CACHE = 128;
 
     private static final class CachedReceipt {
@@ -509,19 +509,6 @@ final class SessionManager extends IShowerSessionV2.Stub {
             out.put("capturedAtUptimeMs", capturedAt);
 
             StringBuilder diag = new StringBuilder();
-            long screenshotCapturedAt = 0L;
-            if (includeScreenshot) {
-                byte[] img = captureWorker.submit(() -> session.pipeline.captureStillBytes(maxImageBytes)).get();
-                screenshotCapturedAt = SystemClock.uptimeMillis();
-                if (img != null && img.length > 0) {
-                    out.put("imageBase64", Base64.encodeToString(img, Base64.NO_WRAP));
-                    out.put("imageBytes", img.length);
-                } else {
-                    diag.append("No screenshot frame captured; ");
-                }
-            }
-            out.put("screenshotCapturedAtUptimeMs", screenshotCapturedAt);
-
             String snapshotId = "vis_" + session.pipeline.displayId + "_" + capturedAt;
             String pkg = "";
             int winId = -1;
@@ -530,6 +517,9 @@ final class SessionManager extends IShowerSessionV2.Stub {
             String pageKey = "";
             long treeCapturedAt = 0L;
 
+            // Settle and read the semantic tree BEFORE capturing the zero-copy GPU still frame.
+            // During activity slide-in transitions observeDisplay may wait for boundsSettled; taking
+            // the screenshot afterwards keeps frame-tree skew near ~10-25ms and avoids stale pre-transition frames.
             if (includeTree && semanticEngine.isAvailable()) {
                 DisplaySemanticEngine.SemanticObservationResult tree = semanticEngine.observeDisplay(
                         session.sessionHandle,
@@ -565,6 +555,19 @@ final class SessionManager extends IShowerSessionV2.Stub {
                 winId = session.lastVerifiedWindowId;
                 windowFromCache = !pkg.isEmpty() || winId > 0;
             }
+
+            long screenshotCapturedAt = 0L;
+            if (includeScreenshot) {
+                byte[] img = captureWorker.submit(() -> session.pipeline.captureStillBytes(maxImageBytes)).get();
+                screenshotCapturedAt = SystemClock.uptimeMillis();
+                if (img != null && img.length > 0) {
+                    out.put("imageBase64", Base64.encodeToString(img, Base64.NO_WRAP));
+                    out.put("imageBytes", img.length);
+                } else {
+                    diag.append("No screenshot frame captured; ");
+                }
+            }
+            out.put("screenshotCapturedAtUptimeMs", screenshotCapturedAt);
 
             long endGeomRev = session.pipeline.refreshGeometryIfChanged();
             if (endGeomRev != startGeomRev) {
@@ -757,7 +760,15 @@ final class SessionManager extends IShowerSessionV2.Stub {
                         );
                     }
                 }
-                if ((isRawOrNav || "Type".equals(actionType) || "SetNodeText".equals(actionType)) && semanticEngine.isAvailable()
+                boolean requiresIdentity = isRawOrNav || "Type".equals(actionType) || "SetNodeText".equals(actionType)
+                        || "ClickNode".equals(actionType) || "LongClickNode".equals(actionType) || "ScrollNode".equals(actionType);
+                if (requiresIdentity && !semanticEngine.isAvailable() && (!expectedPageKey.isEmpty() || expectedWindowId > 0)) {
+                    return buildStructuredReceipt(session.sessionHandle, session.pipeline.displayId, ticketEpoch,
+                            requestId, "REJECTED_BEFORE_SEND", "LIVE_IDENTITY_UNAVAILABLE",
+                            "控件通道已断开，未发送输入。", true, "none", 0, "PRE_VERIFY",
+                            now, now, -1f, -1f, -1f, -1f, null, false, false, expectedPageKey);
+                }
+                if (requiresIdentity && semanticEngine.isAvailable()
                         && (isPointTargetAction || !expectedPackage.isEmpty() || expectedWindowId > 0 || !expectedPageKey.isEmpty() || !expectedHitSignature.isEmpty())) {
                     DisplaySemanticEngine.LivePageIdentity live =
                             semanticEngine.peekLivePageIdentity(session.pipeline.displayId, probeX, probeY);
@@ -1117,39 +1128,81 @@ final class SessionManager extends IShowerSessionV2.Stub {
         return session.pipeline.detachPreview(previewEpoch);
     }
 
+    @SuppressWarnings("deprecation")
+    private boolean matchesRunningTask(int taskId, int userId, String pkg, int displayId) {
+        android.app.ActivityManager manager =
+                (android.app.ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) return false;
+        boolean matched = false;
+        for (android.app.ActivityManager.RunningTaskInfo task : manager.getRunningTasks(256)) {
+            int runningId = Build.VERSION.SDK_INT >= 29 ? task.taskId : task.id;
+            if (runningId != taskId) continue;
+            if (matched || task.baseActivity == null || task.topActivity == null
+                    || !pkg.equals(task.baseActivity.getPackageName())
+                    || !pkg.equals(task.topActivity.getPackageName())) return false;
+            try {
+                // These framework fields are absent from the public SDK on some releases.
+                // An inaccessible identity is not permission to assume owner 0 or display 0.
+                if (task.getClass().getField("userId").getInt(task) != userId
+                        || task.getClass().getField("displayId").getInt(task) != displayId) return false;
+            } catch (ReflectiveOperationException | SecurityException unavailable) {
+                return false;
+            }
+            matched = true;
+        }
+        return matched;
+    }
+
     @Override
     public String moveTaskVerified(String sessionHandle, int taskId, int userId, String packageName, int targetDisplayId) {
         HostedSession session = requireSession(sessionHandle);
         JSONObject out = new JSONObject();
         try {
+            out.put("success", false);
             if (session == null) {
-                out.put("success", false);
                 out.put("reasonCode", "SESSION_LOST");
                 out.put("message", "虚拟屏会话已失效，未移动任务。");
                 return out.toString();
             }
-            if (taskId <= 0 || packageName == null || packageName.trim().isEmpty()) {
-                out.put("success", false);
-                out.put("reasonCode", "MISSING_EXACT_TASK_ID");
-                out.put("message", "缺少精确的 taskId 或应用包名，已保留原窗口。");
+            ActivityManager am = ServiceManager.getActivityManager();
+            int sourceDisplayId = session.pipeline.displayId;
+            TaskTransfer.Result result;
+            synchronized (session.inputSerialLock) {
+                result = TaskTransfer.move(new TaskTransfer.Operations() {
+                    public boolean matches(int id, int user, String pkg, int display) {
+                        return !session.released && sessionsByHandle.get(sessionHandle) == session
+                                && matchesRunningTask(id, user, pkg, display);
+                    }
+                    public boolean move(int id, int display) {
+                        return !session.released && sessionsByHandle.get(sessionHandle) == session
+                                && am.moveTaskToDisplay(id, display);
+                    }
+                    public void awaitUpdate(int delayMs) { SystemClock.sleep(delayMs); }
+                }, taskId, userId, packageName, sourceDisplayId, targetDisplayId);
+                if (result == TaskTransfer.Result.VERIFIED && targetDisplayId == 0) am.moveTaskToFront(taskId);
+            }
+            if (result != TaskTransfer.Result.VERIFIED) {
+                out.put("reasonCode", "MOVE_" + result.name());
+                out.put("message", result == TaskTransfer.Result.UNCONFIRMED
+                        ? "尚未核实目标屏上的任务，请手动检查。" : "未确认目标任务或系统拒绝移动，已保留小窗。");
                 return out.toString();
             }
-            ActivityManager am = ServiceManager.getActivityManager();
-            boolean moved = am.moveTaskToDisplay(taskId, targetDisplayId);
-            if (moved && targetDisplayId == 0) {
-                am.moveTaskToFront(taskId);
-            }
-            out.put("success", moved);
-            out.put("verifiedTaskId", taskId);
+            out.put("sessionHandle", sessionHandle);
+            out.put("sourceDisplayId", sourceDisplayId);
             out.put("targetDisplayId", targetDisplayId);
-            out.put("reasonCode", moved ? JSONObject.NULL : "MOVE_TASK_FAILED");
-            out.put("message", moved ? "已将精确匹配的任务移回目标屏幕。" : "移动任务未成功，原窗口已保留。");
-        } catch (Throwable t) {
+            out.put("verifiedTaskId", taskId);
+            out.put("userId", userId);
+            out.put("packageName", packageName);
+            out.put("reasonCode", JSONObject.NULL);
+            out.put("message", "已确认同一任务位于目标屏幕。");
+            out.put("success", true);
+        } catch (Exception e) {
             try {
                 out.put("success", false);
                 out.put("reasonCode", "MOVE_TASK_ERROR");
-                out.put("message", t.getMessage() != null ? t.getMessage() : "Move task error");
-            } catch (Throwable ignored) {
+                out.put("message", "未能确认任务位置，请手动检查。");
+            } catch (org.json.JSONException ignored) {
+                return "{}";
             }
         }
         return out.toString();

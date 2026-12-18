@@ -1,6 +1,5 @@
 package com.kiyori.runtime.tools.agent.session
 
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +33,6 @@ class ControlArbiter(
 
     private var stateBeforeSupplement: ControlState = initialState
     private val allRevisionsList = mutableListOf<TaskRevision>()
-    private val pendingRevisions = ConcurrentLinkedQueue<TaskRevision>()
 
     val currentEpoch: Long
         get() = epochCounter.get()
@@ -111,7 +109,6 @@ class ControlArbiter(
                 text = cleaned,
             )
             allRevisionsList.add(rev)
-            pendingRevisions.add(rev)
         }
         val nextState = when (previous) {
             ControlState.HUMAN -> ControlState.HUMAN
@@ -140,9 +137,17 @@ class ControlArbiter(
     }
 
     fun stop(): Long = synchronized(lock) {
+        if (_state.value == ControlState.NONE) return epochCounter.get()
         _supplementOpen.value = false
         _state.value = ControlState.NONE
         epochCounter.incrementAndGet()
+    }
+
+    /** Verification and a user handover must arbitrate under the same lock. */
+    internal fun stopIfAiOwns(expectedEpoch: Long): Boolean = synchronized(lock) {
+        if (!isEpochCurrent(expectedEpoch)) return false
+        stop()
+        true
     }
 
     /** 返回截至目前的全部有序修订（只读快照，供规划、风控与最终核验共享）。 */
@@ -150,18 +155,6 @@ class ControlArbiter(
         allRevisionsList.toList()
     }
 
-    fun drainPendingRevisions(): List<TaskRevision> {
-        val out = mutableListOf<TaskRevision>()
-        while (true) {
-            val next = pendingRevisions.poll() ?: break
-            out.add(next)
-        }
-        return out
-    }
-
-    fun drainSupplements(): List<String> = drainPendingRevisions().map { it.text }
-
-    fun hasPendingSupplements(): Boolean = pendingRevisions.isNotEmpty()
 
     /**
      * 挂起等待直到控制权重新回到 AI（或会话终止为 NONE）。

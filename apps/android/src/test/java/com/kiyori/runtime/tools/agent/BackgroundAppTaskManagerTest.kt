@@ -8,6 +8,28 @@ import org.junit.Test
 class BackgroundAppTaskManagerTest {
 
     @Test
+    fun transferRetainsDuplicatePackagesAndRequiresAnExactObservedDestination() {
+        val tasks = BackgroundAppTaskManager.parseTasksFromDumpsys(
+            """
+            Display #0
+              * Task{a #34 type=standard A=1000:com.demo.calc U=0}
+            Display #169
+              * Task{b #45 type=standard A=1000:com.demo.calc U=10}
+              * Task{c #46 type=standard A=1000:com.demo.calc U=10}
+            """.trimIndent(), "host", groupByPackage = false,
+        )
+        assertEquals(listOf(34, 45, 46), tasks.map { it.taskId })
+        val source = tasks[1]
+        assertEquals(10, source.userId)
+        val main = source.copy(displayId = 0)
+        assertTrue(BackgroundAppTaskManager.verifiedOnMain(source, listOf(tasks.first(), main)))
+        for (after in listOf(emptyList(), tasks, listOf(main.copy(userId = 0)), listOf(main.copy(userId = null)),
+            listOf(main.copy(packageName = "other")), listOf(source, main), listOf(tasks.first()))) {
+            assertFalse(BackgroundAppTaskManager.verifiedOnMain(source, after))
+        }
+    }
+
+    @Test
     fun `launch mode defaults depend on target presence and reject invalid modes`() {
         assertEquals(PhoneAgentLaunchMode.RESUME, PhoneAgentLaunchMode.parse(null, hasTargetApp = true))
         assertEquals(PhoneAgentLaunchMode.CURRENT, PhoneAgentLaunchMode.parse(null, hasTargetApp = false))

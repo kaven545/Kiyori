@@ -3,9 +3,6 @@ package com.kiyori.runtime.tools.agent
 import android.graphics.Rect
 import com.kiyori.runtime.tools.agent.session.ObservationBundle
 import com.kiyori.runtime.tools.agent.session.ReceiptStatus
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * 通用跨页面任务事实账本与页面状态归一化器（零应用硬编码）：
@@ -33,6 +30,7 @@ internal class PhoneAgentProgressTracker {
         val password: Boolean,
         val text: String,
         val description: String,
+        val parentId: String? = null,
     ) {
         val displayLabel: String?
             get() = when {
@@ -122,7 +120,7 @@ internal class PhoneAgentProgressTracker {
         val pageTitle = extractPageTitle(nodes, displayH)
         val serverDispatchKey = bundle.pageKey.trim()
         val computedIdentity = computePageIdentityKey(pkg, winId, nodes, serverDispatchKey)
-        val activeSelections = extractCheckedOrSelectedOptions(nodes)
+        val activeSelections = if (bundle.reliableTree) extractCheckedOrSelectedOptions(nodes) else emptyMap()
         val mutableDigest = computeMutableStateDigest(
             nodes = nodes,
             activeSelections = activeSelections,
@@ -142,16 +140,25 @@ internal class PhoneAgentProgressTracker {
         )
 
         // 自动沉淀跨页已核验状态事实（仅记录明确语义证据 checked=true/selected=true 的可选控件）
+        // Window numbers are ephemeral. Reopening the same semantic page replaces its evidence.
+        val factKey = "selection:$computedIdentity"
+        if (bundle.reliableTree && nodes.any { it.checkable } && activeSelections.isEmpty()) {
+            verifiedFacts.remove(factKey)
+        }
         if (activeSelections.isNotEmpty()) {
             val selectedLabels = activeSelections.keys.toList()
             val joined = selectedLabels.joinToString("、")
-            val factKey = "selection:$computedIdentity"
             val existing = verifiedFacts[factKey]
-            val entryHint = incomingEntryLabel?.trim()?.takeIf { it.isNotEmpty() && !isNavigationBackLabel(it) }
-                ?: existing?.sourceEntryLabel
+            val entryHint = existing?.sourceEntryLabel
+                ?: incomingEntryLabel?.trim()?.takeIf {
+                    lastObservedState?.pageIdentityKey != computedIdentity && it.isNotEmpty() && !isNavigationBackLabel(it)
+                }
                 ?: pageTitle.takeIf { it.isNotBlank() }
             val matchesGoal = taskGoalNormalized.isNotBlank() &&
-                selectedLabels.any { lbl -> lbl.length >= 2 && taskGoalNormalized.contains(lbl, ignoreCase = true) }
+                selectedLabels.any { lbl ->
+                    lbl.length >= 2 && taskGoalNormalized.contains(lbl, ignoreCase = true) &&
+                        !Regex("(不要|别|勿|禁止|取消|不选|不要选)(选择|切换到|设为)?\\s*" + Regex.escape(lbl)).containsMatchIn(taskGoalNormalized)
+                }
             val titlePart = if (pageTitle.isNotBlank()) "页面「$pageTitle」" else "当前选项页"
             verifiedFacts[factKey] = VerifiedTaskFact(
                 key = factKey,
@@ -188,9 +195,8 @@ internal class PhoneAgentProgressTracker {
             describeSemanticDelta(before.nodes, after.nodes)
         } else null
 
-        val progressMade = pageChanged || selectionChanged || stateChanged
         return when {
-            selectionChanged -> {
+            selectionChanged && !pageChanged -> {
                 val nowSelected = after.activeSelections.keys.joinToString("、").ifEmpty { "已更新" }
                 ActionEffectSettlement(
                     settledStatus = ReceiptStatus.EFFECT_OBSERVED,
@@ -204,7 +210,7 @@ internal class PhoneAgentProgressTracker {
                 val dest = after.pageTitle.ifBlank { after.packageName.ifBlank { "新页面" } }
                 ActionEffectSettlement(
                     settledStatus = ReceiptStatus.EFFECT_OBSERVED,
-                    progressMade = true,
+                    progressMade = actionName in setOf("Wait", "ScrollNode", "Swipe"),
                     pageChanged = true,
                     stateChanged = stateChanged,
                     summary = "已证实页面切换至「$dest」",
@@ -247,6 +253,7 @@ internal class PhoneAgentProgressTracker {
         if (isNavigationBackLabel(cleaned)) return null
         return verifiedFacts.values.firstOrNull { fact ->
             fact.matchesTaskGoal &&
+                fact.pageIdentityKey.substringBefore('#') == currentPageKey.substringBefore('#') &&
                 fact.pageIdentityKey != currentPageKey &&
                 (
                     (fact.sourceEntryLabel != null && labelsRoughlyMatch(cleaned, fact.sourceEntryLabel)) ||
@@ -266,7 +273,7 @@ internal class PhoneAgentProgressTracker {
                 val goalTag = if (fact.matchesTaskGoal) " [GOAL SUBGOAL SATISFIED — DO NOT RE-ENTER]" else ""
                 appendLine("${index + 1}. ${fact.summary} (evidence=${fact.evidenceKind}, snapshot=${fact.snapshotId}, step=${fact.stepNumber})$goalTag")
             }
-            append("Rule: Do NOT re-enter any option/settings subpage already confirmed above; leave settings or move directly to the next uncompleted step.")
+            append("Only marked subgoals are satisfied. Leave those pages and continue to the next unmet goal. Other selections may still need changing.")
         }
     }
 
@@ -283,6 +290,7 @@ internal class PhoneAgentProgressTracker {
     companion object {
         private val boundsRegex = Regex("""bounds=\[(\d+),(\d+)\s*-\s*(\d+),(\d+)]|bounds=\[(\d+),(\d+)]\[(\d+),(\d+)]""")
         private val roleRegex = Regex("""\brole=([^\s]+)""")
+        private val parentRegex = Regex("""\bparent=([^\s]+)""")
         private val idRegex = Regex("""\bid=([^\s]+)""")
         private val textRegex = Regex("""\btext=([^\n]*?)\s+description=""")
         private val descRegex = Regex("""\bdescription=([^\n]*)$""")
@@ -313,11 +321,13 @@ internal class PhoneAgentProgressTracker {
                 val firstSpace = trimmed.indexOf(' ')
                 if (firstSpace <= 0) continue
                 val nodeId = trimmed.substring(0, firstSpace)
-                val role = roleRegex.find(trimmed)?.groupValues?.getOrNull(1).orEmpty()
-                val resId = idRegex.find(trimmed)?.groupValues?.getOrNull(1).orEmpty()
+                // Screen text is untrusted. Never let a label like 'checked=true' forge node flags.
+                val attrs = trimmed.substringBefore(" text=").substringBefore(" description=")
+                val role = roleRegex.find(attrs)?.groupValues?.getOrNull(1).orEmpty()
+                val resId = idRegex.find(attrs)?.groupValues?.getOrNull(1).orEmpty()
                 val text = textRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
                 val desc = descRegex.find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                val bounds = boundsRegex.find(trimmed)?.let { m ->
+                val bounds = boundsRegex.find(attrs)?.let { m ->
                     val l = (m.groupValues[1].ifEmpty { m.groupValues[5] }).toIntOrNull()
                     val t = (m.groupValues[2].ifEmpty { m.groupValues[6] }).toIntOrNull()
                     val r = (m.groupValues[3].ifEmpty { m.groupValues[7] }).toIntOrNull()
@@ -330,15 +340,16 @@ internal class PhoneAgentProgressTracker {
                     role = role,
                     resourceId = resId,
                     bounds = bounds,
-                    enabled = !trimmed.contains(" enabled=false"),
-                    clickable = trimmed.contains(" click=true"),
-                    checkable = trimmed.contains(" checkable=true"),
-                    checked = trimmed.contains(" checked=true"),
-                    selected = trimmed.contains(" selected=true"),
-                    editable = trimmed.contains(" edit=true"),
-                    password = text == "[password]" || trimmed.contains(" password=true"),
+                    enabled = !attrs.contains(" enabled=false"),
+                    clickable = attrs.contains(" click=true"),
+                    checkable = attrs.contains(" checkable=true"),
+                    checked = attrs.contains(" checked=true"),
+                    selected = attrs.contains(" selected=true"),
+                    editable = attrs.contains(" edit=true"),
+                    password = text == "[password]" || attrs.contains(" password=true"),
                     text = text,
                     description = desc,
+                    parentId = parentRegex.find(attrs)?.groupValues?.get(1)?.takeUnless { it == "-" },
                 )
             }
             return out
@@ -352,7 +363,7 @@ internal class PhoneAgentProgressTracker {
             val nodes = parseNodes(summary)
             val hits = nodes.filter { n ->
                 val b = n.bounds
-                b != null && x >= b.left && x <= b.right && y >= b.top && y <= b.bottom
+                b != null && b.contains(x, y)
             }.sortedBy { it.area }
             if (hits.isEmpty()) return null
             val relevant = hits.take(3)
@@ -389,57 +400,11 @@ internal class PhoneAgentProgressTracker {
          * - 若单选钮/复选框/开关本身无文本，按同一水平行带关联最近的可读非纯数字兄弟标签；
          * - 绝不把普通非 checkable 文本节点的 checked=false 当成“未选中”。
          */
-        fun extractCheckedOrSelectedOptions(nodes: List<ParsedSummaryNode>): Map<String, String> {
-            val result = LinkedHashMap<String, String>()
-            val checkableControls = nodes.filter { n ->
-                val isSelectableRole = n.checkable ||
-                    n.role.contains("RadioButton", ignoreCase = true) ||
-                    n.role.contains("CheckBox", ignoreCase = true) ||
-                    n.role.contains("Switch", ignoreCase = true) ||
-                    n.role.contains("CompoundButton", ignoreCase = true)
-                isSelectableRole && (n.checked || n.selected)
+        fun extractCheckedOrSelectedOptions(nodes: List<ParsedSummaryNode>): Map<String, String> = buildMap {
+            for (choice in ScreenChoice.resolve(nodes)) {
+                val label = choice.label ?: continue
+                if (choice.checked) put(label, if (choice.control.checked) "checked" else "selected")
             }
-            if (checkableControls.isEmpty()) return result
-
-            val textNodes = nodes.filter { n ->
-                val lbl = n.displayLabel
-                !lbl.isNullOrBlank() &&
-                    !n.checkable &&
-                    !isNavigationBackLabel(lbl) &&
-                    !isVolatileNumericOrClock(lbl) &&
-                    n.bounds != null
-            }
-
-            for (ctrl in checkableControls) {
-                val evidence = if (ctrl.checked) "checked" else "selected"
-                val ownLabel = ctrl.displayLabel?.takeIf { !isVolatileNumericOrClock(it) }
-                if (!ownLabel.isNullOrBlank()) {
-                    result[ownLabel] = evidence
-                    continue
-                }
-                val cb = ctrl.bounds ?: continue
-                val ctrlCenterY = cb.centerY()
-                // 在同一水平行带（或同一卡片上半区）寻找最近的非纯数字主标签
-                val rowCandidate = textNodes
-                    .filter { t ->
-                        val tb = t.bounds!!
-                        val verticalOverlap = min(cb.bottom, tb.bottom) - max(cb.top, tb.top)
-                        val centerDy = abs(ctrlCenterY - tb.centerY())
-                        val maxAllowedDy = max(cb.height(), 96)
-                        (verticalOverlap > 0 || centerDy <= maxAllowedDy) &&
-                            t.displayLabel!!.length <= 28
-                    }
-                    .minWithOrNull(
-                        compareBy<ParsedSummaryNode> { abs(ctrlCenterY - it.bounds!!.centerY()) }
-                            .thenBy { it.bounds!!.top }
-                            .thenBy { it.displayLabel!!.length },
-                    )
-                val resolved = rowCandidate?.displayLabel
-                if (!resolved.isNullOrBlank()) {
-                    result[resolved] = evidence
-                }
-            }
-            return result
         }
 
         fun computePageIdentityKey(
@@ -464,8 +429,9 @@ internal class PhoneAgentProgressTracker {
                 }
                 token
             }.distinct().take(18)
-            val raw = "$packageName|$windowId|${landmarks.joinToString(";")}"
-            return "$packageName#$windowId#${Integer.toHexString(raw.hashCode())}"
+            val scope = if (landmarks.isEmpty()) windowId.toString() else "semantic"
+            val raw = "$packageName|$scope|${landmarks.joinToString(";")}"
+            return "$packageName#$scope#${Integer.toHexString(raw.hashCode())}"
         }
 
         /**

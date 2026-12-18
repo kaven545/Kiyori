@@ -88,8 +88,12 @@ import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.services.floating.applyIndicatorTouchPolicy
 import com.kiyori.platform.services.floating.nonBlockingIndicatorAlpha
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.tools.agent.session.AutomationSessionSnapshot
 import com.kiyori.runtime.tools.agent.session.ControlState
 import com.kiyori.runtime.tools.agent.session.PhoneAutomationCoordinator
+import com.kiyori.runtime.tools.agent.session.StopReason
+import com.kiyori.runtime.tools.agent.session.TaskState
+import com.kiyori.ui.chat.screenObservationLabel
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -202,7 +206,7 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                         val coordSnapshot = boundRunId?.let { sessions[it] }
                         val effectiveInfo = if (coordSnapshot != null) {
                             ProgressInfo(
-                                currentStep = coordSnapshot.executedSteps,
+                                currentStep = coordSnapshot.executedSteps.coerceAtLeast(1),
                                 totalSteps = coordSnapshot.maxSteps,
                                 statusText = coordSnapshot.currentStatusText,
                             )
@@ -213,6 +217,13 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                             ControlState.AI -> PauseState.RUNNING
                             else -> currentPauseState
                         }
+                        val effectiveSupplementOpen = coordSnapshot?.supplementDraftOpen ?: supplementOpen
+                        LaunchedEffect(effectiveSupplementOpen) {
+                            setOverlayFocusable(effectiveSupplementOpen)
+                        }
+                        LaunchedEffect(coordSnapshot?.controlState, coordSnapshot != null, currentPauseState, borderEnabled) {
+                            updateBorderVisibilityForState()
+                        }
                         val draft = supplementDraft
                         val darkTheme = isSystemInDarkTheme()
                         MaterialTheme(
@@ -222,17 +233,56 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                                 if (effectiveInfo != null) {
                                     AutomationBottomPillCard(
                                         info = effectiveInfo,
+                                        coordSnapshot = coordSnapshot,
                                         pauseState = effectivePauseState,
-                                        isSupplementOpen = supplementOpen,
+                                        isSupplementOpen = effectiveSupplementOpen,
                                         supplementDraft = draft,
                                         darkTheme = darkTheme,
                                         onSupplementDraftChange = { supplementDraft = it },
-                                        onOpenSupplement = { openSupplementEditor() },
-                                        onCancelSupplement = { closeSupplementEditor(resumeIfNeeded = true) },
-                                        onSubmitSupplement = { submitSupplement() },
-                                        onToggleTakeOver = { handleTakeOverClick() },
-                                        onTogglePause = { handlePauseClick() },
-                                        onCancel = { cancelCallback?.invoke() },
+                                        onOpenSupplement = {
+                                            if (coordSnapshot != null) PhoneAutomationCoordinator.openSupplement(coordSnapshot.runId)
+                                            else openSupplementEditor()
+                                        },
+                                        onCancelSupplement = {
+                                            if (coordSnapshot != null) PhoneAutomationCoordinator.cancelSupplement(coordSnapshot.runId)
+                                            else closeSupplementEditor(resumeIfNeeded = true)
+                                        },
+                                        onSubmitSupplement = { text ->
+                                            if (coordSnapshot != null) {
+                                                PhoneAutomationCoordinator.submitSupplement(
+                                                    coordSnapshot.runId,
+                                                    text,
+                                                    resumeIfPaused = true,
+                                                )
+                                            } else {
+                                                submitSupplement()
+                                            }
+                                        },
+                                        onToggleTakeOver = {
+                                            if (coordSnapshot != null) {
+                                                if (coordSnapshot.controlState == ControlState.HUMAN) {
+                                                    PhoneAutomationCoordinator.resumeOrHandBack(coordSnapshot.runId)
+                                                } else {
+                                                    PhoneAutomationCoordinator.takeOver(coordSnapshot.runId)
+                                                }
+                                            } else handleTakeOverClick()
+                                        },
+                                        onTogglePause = {
+                                            if (coordSnapshot != null) {
+                                                if (coordSnapshot.controlState == ControlState.AI) {
+                                                    PhoneAutomationCoordinator.pause(coordSnapshot.runId)
+                                                } else {
+                                                    PhoneAutomationCoordinator.resumeOrHandBack(coordSnapshot.runId)
+                                                }
+                                            } else handlePauseClick()
+                                        },
+                                        onCancel = {
+                                            if (coordSnapshot != null) {
+                                                PhoneAutomationCoordinator.stop(coordSnapshot.runId, StopReason.USER_STOPPED)
+                                            } else {
+                                                cancelCallback?.invoke()
+                                            }
+                                        },
                                         onDragBy = { dy -> moveOverlayBy(dy) },
                                     )
                                 }
@@ -284,6 +334,11 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
         }
     }
 
+    private fun isCurrentlyTakingOver(): Boolean {
+        val coord = boundRunId?.let { PhoneAutomationCoordinator.findSession(it) }
+        return if (coord != null) coord.controlState == ControlState.HUMAN else pauseState == PauseState.TAKING_OVER
+    }
+
     private fun submitSupplement() {
         runOnMainThread {
             val content = supplementDraft.trim()
@@ -291,14 +346,18 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
                 closeSupplementEditor(resumeIfNeeded = true)
                 return@runOnMainThread
             }
+            val wasTakingOver = pausedBeforeSupplement == PauseState.TAKING_OVER || isCurrentlyTakingOver()
             isSupplementOpen = false
             supplementDraft = ""
             setOverlayFocusable(false)
-            pauseState = PauseState.RUNNING
-            updateBorderVisibilityForState()
-            progressInfo = progressInfo?.copy(statusText = "已收到补充，正在调整计划…")
             supplementCallback?.invoke(content)
-            notifyPauseCallback(paused = false, isTakeOver = false)
+            // Keep human takeover intact when submitting a supplement; only resume if AI was running before draft opened.
+            if (!wasTakingOver) {
+                pauseState = PauseState.RUNNING
+                updateBorderVisibilityForState()
+                progressInfo = progressInfo?.copy(statusText = "已收到补充，正在调整计划…")
+                notifyPauseCallback(paused = false, isTakeOver = false)
+            }
         }
     }
 
@@ -344,7 +403,8 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
 
     private fun updateBorderVisibilityForState() {
         val border = borderView ?: return
-        val shouldShow = borderEnabled && progressInfo != null && pauseState != PauseState.TAKING_OVER
+        val hasActiveSession = progressInfo != null || boundRunId?.let { PhoneAutomationCoordinator.findSession(it)?.isActive } == true
+        val shouldShow = borderEnabled && hasActiveSession && !isCurrentlyTakingOver()
         border.visibility = if (shouldShow) View.VISIBLE else View.GONE
         border.alpha = if (shouldShow) 1f else 0f
         borderLayoutParams?.let { params ->
@@ -543,8 +603,8 @@ class UIAutomationProgressOverlay private constructor(private val context: Conte
     suspend fun setOverlayVisible(visible: Boolean) {
         try {
             withContext(Dispatchers.Main) {
-                val shouldHide = !visible || progressInfo == null
-                val shouldHideBorder = shouldHide || !borderEnabled || pauseState == PauseState.TAKING_OVER
+                val shouldHide = !visible || (progressInfo == null && boundRunId?.let { PhoneAutomationCoordinator.findSession(it)?.isActive } != true)
+                val shouldHideBorder = shouldHide || !borderEnabled || isCurrentlyTakingOver()
                 // 独立处理边框；卡片被释放/尚未创建时也必须隐藏实际窗口，不能提前返回。
                 borderView?.let { border ->
                     border.visibility = if (shouldHideBorder) View.GONE else View.VISIBLE
@@ -662,6 +722,7 @@ private fun FullscreenRainbowBorder() {
 @Composable
 private fun AutomationBottomPillCard(
     info: UIAutomationProgressOverlay.ProgressInfo,
+    coordSnapshot: AutomationSessionSnapshot?,
     pauseState: UIAutomationProgressOverlay.PauseState,
     isSupplementOpen: Boolean,
     supplementDraft: String,
@@ -669,7 +730,7 @@ private fun AutomationBottomPillCard(
     onSupplementDraftChange: (String) -> Unit,
     onOpenSupplement: () -> Unit,
     onCancelSupplement: () -> Unit,
-    onSubmitSupplement: () -> Unit,
+    onSubmitSupplement: (String) -> Unit,
     onToggleTakeOver: () -> Unit,
     onTogglePause: () -> Unit,
     onCancel: () -> Unit,
@@ -679,7 +740,8 @@ private fun AutomationBottomPillCard(
     var userExpanded by remember { mutableStateOf(false) }
     val expanded = userExpanded ||
         isSupplementOpen ||
-        pauseState != UIAutomationProgressOverlay.PauseState.RUNNING
+        pauseState != UIAutomationProgressOverlay.PauseState.RUNNING ||
+        coordSnapshot?.taskState == TaskState.WAITING_USER
 
     val amberAccent = if (darkTheme) Color(0xFFFFB74D) else Color(0xFFD97706)
     val amberBadgeBg = if (darkTheme) Color(0xFF452C0A) else Color(0xFFFEF3C7)
@@ -695,13 +757,17 @@ private fun AutomationBottomPillCard(
     val stopBg = if (darkTheme) Color(0xFF691E1E) else Color(0xFFFEE2E2)
     val stopFg = if (darkTheme) Color(0xFFFFDAD6) else Color(0xFFB91C1C)
 
-    val modeLabel = when (pauseState) {
-        UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "由你操作"
-        UIAutomationProgressOverlay.PauseState.PAUSED -> "已暂停"
-        UIAutomationProgressOverlay.PauseState.RUNNING -> "主屏接管"
+    val modeLabel = when {
+        coordSnapshot?.taskState == TaskState.WAITING_USER -> "等待确认"
+        coordSnapshot?.controlState == ControlState.REVOKING -> "暂停中"
+        coordSnapshot?.taskState == TaskState.VERIFYING && pauseState == UIAutomationProgressOverlay.PauseState.RUNNING -> "核验中"
+        pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "由你操作"
+        pauseState == UIAutomationProgressOverlay.PauseState.PAUSED -> "已暂停"
+        else -> "主屏接管"
     }
     val displayTitle = when {
         isSupplementOpen -> "补充指令或纠正方向"
+        coordSnapshot?.taskState == TaskState.WAITING_USER -> coordSnapshot.waitingReason?.ifBlank { info.statusText } ?: info.statusText
         pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER -> "由你操作主屏，完成后点「交还 AI」"
         pauseState == UIAutomationProgressOverlay.PauseState.PAUSED -> "已暂停 · ${info.statusText}"
         else -> info.statusText
@@ -840,57 +906,98 @@ private fun AutomationBottomPillCard(
                     }
                 }
 
-                // 可展开的「补充」指令内联输入栏
-                AnimatedVisibility(
-                    visible = isSupplementOpen,
-                    enter = KiyoriMotion.panelEnter(reducedMotion),
-                    exit = KiyoriMotion.panelExit(reducedMotion),
-                ) {
-                    SupplementInputBar(
-                        draft = supplementDraft,
-                        darkTheme = darkTheme,
-                        onDraftChange = onSupplementDraftChange,
-                        onCancel = onCancelSupplement,
-                        onSubmit = onSubmitSupplement,
-                    )
-                }
-
-                // 展开后的主屏接管专属控制行（绝不混入小窗/虚拟屏按钮）
-                AnimatedVisibility(
-                    visible = expanded,
-                    enter = KiyoriMotion.panelEnter(reducedMotion),
-                    exit = KiyoriMotion.panelExit(reducedMotion),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // 展开后的主屏接管控制区：绑定 Coordinator 时直接复用共享 AutomationControlBar（单源仲裁 + 保留接管态补充）
+                if (coordSnapshot != null) {
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion),
                     ) {
-                        val isPausedOnly = pauseState == UIAutomationProgressOverlay.PauseState.PAUSED
-                        ControlCapsuleButton(
-                            icon = if (isPausedOnly) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            label = if (isPausedOnly) "继续" else "暂停",
-                            containerColor = if (isPausedOnly) activePillBg else pillBg,
-                            contentColor = if (isPausedOnly) activePillText else pillText,
-                            onClick = onTogglePause,
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (coordSnapshot.observationChannel != null || coordSnapshot.confirmedKeys != null) {
+                                Text(
+                                    text = listOfNotNull(
+                                        coordSnapshot.observationChannel?.let { screenObservationLabel(it) },
+                                        coordSnapshot.confirmedKeys?.let { stringResource(R.string.screen_control_keys, it) },
+                                    ).joinToString("  ·  "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = mutedTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            AutomationControlBar(
+                                snapshot = coordSnapshot,
+                                onPause = { PhoneAutomationCoordinator.pause(coordSnapshot.runId) },
+                                onResumeOrHandBack = { PhoneAutomationCoordinator.resumeOrHandBack(coordSnapshot.runId) },
+                                onTakeOver = { PhoneAutomationCoordinator.takeOver(coordSnapshot.runId) },
+                                onOpenSupplement = onOpenSupplement,
+                                onSubmitSupplement = onSubmitSupplement,
+                                onCancelSupplement = onCancelSupplement,
+                                onStop = onCancel,
+                                compact = true,
+                                showStatusHeader = false,
+                                showStopButton = false,
+                                autoFocusSupplement = true,
+                                modifier = Modifier.padding(horizontal = 0.dp),
+                            )
+                        }
+                    }
+                } else {
+                    // 兼容无 Coordinator 绑定时的轻量本地控制路径
+                    AnimatedVisibility(
+                        visible = isSupplementOpen,
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion),
+                    ) {
+                        SupplementInputBar(
+                            draft = supplementDraft,
+                            darkTheme = darkTheme,
+                            onDraftChange = onSupplementDraftChange,
+                            onCancel = onCancelSupplement,
+                            onSubmit = { onSubmitSupplement(supplementDraft) },
                         )
+                    }
 
-                        val isTakingOver = pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER
-                        ControlCapsuleButton(
-                            icon = if (isTakingOver) Icons.Rounded.PlayArrow else Icons.Outlined.TouchApp,
-                            label = if (isTakingOver) "交还 AI" else "我来操作",
-                            containerColor = if (isTakingOver) activePillBg else pillBg,
-                            contentColor = if (isTakingOver) activePillText else pillText,
-                            onClick = onToggleTakeOver,
-                        )
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val isPausedOnly = pauseState == UIAutomationProgressOverlay.PauseState.PAUSED
+                            ControlCapsuleButton(
+                                icon = if (isPausedOnly) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                label = if (isPausedOnly) "继续" else "暂停",
+                                containerColor = if (isPausedOnly) activePillBg else pillBg,
+                                contentColor = if (isPausedOnly) activePillText else pillText,
+                                onClick = onTogglePause,
+                            )
 
-                        ControlCapsuleButton(
-                            icon = Icons.Outlined.ChatBubbleOutline,
-                            label = "补充",
-                            containerColor = if (isSupplementOpen) activePillBg else pillBg,
-                            contentColor = if (isSupplementOpen) activePillText else pillText,
-                            onClick = onOpenSupplement,
-                        )
+                            val isTakingOver = pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER
+                            ControlCapsuleButton(
+                                icon = if (isTakingOver) Icons.Rounded.PlayArrow else Icons.Outlined.TouchApp,
+                                label = if (isTakingOver) "交还 AI" else "我来操作",
+                                containerColor = if (isTakingOver) activePillBg else pillBg,
+                                contentColor = if (isTakingOver) activePillText else pillText,
+                                onClick = onToggleTakeOver,
+                            )
+
+                            ControlCapsuleButton(
+                                icon = Icons.Outlined.ChatBubbleOutline,
+                                label = "补充",
+                                containerColor = if (isSupplementOpen) activePillBg else pillBg,
+                                contentColor = if (isSupplementOpen) activePillText else pillText,
+                                onClick = onOpenSupplement,
+                            )
+                        }
                     }
                 }
             }

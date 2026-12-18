@@ -51,21 +51,46 @@ class VirtualDisplayRegistryAndResolverTest {
 
         // 满 3 个时申请第 4 个槽位 -> 驱逐最久闲置的 calc（而非活跃的 settings）
         val evicted = mutableListOf<String>()
-        val ok = VirtualDisplayRegistry.ensureSlotAvailable("notepad") { victim ->
+        val slot = VirtualDisplayRegistry.reserveSlot("notepad") { victim ->
             evicted += victim.agentId
         }
-        assertTrue(ok)
+        assertNotNull(slot)
         assertEquals(listOf("calc"), evicted)
         assertNull(VirtualDisplayRegistry.find("calc"))
         assertNotNull(VirtualDisplayRegistry.find("settings"))
 
         // 若全部 3 个都在执行活跃任务，则拒绝新建第 4 个
         VirtualDisplayRegistry.markRunActive("clock", "run_clock")
-        VirtualDisplayRegistry.registerOrUpdate(
+        requireNotNull(slot).publish(
             ManagedVirtualDisplay("notepad", 13, "h13", 1L, 720, 1552, true, activeRunId = "run_note", isFocusedFloating = true, createdAtUptimeMs = 400L, lastActiveAtUptimeMs = 400L),
         )
-        val okWhenAllBusy = VirtualDisplayRegistry.ensureSlotAvailable("fourth") {}
-        assertFalse(okWhenAllBusy)
+        assertNull(VirtualDisplayRegistry.reserveSlot("fourth") {})
+    }
+
+    @Test
+    fun reservationsAreExclusiveAndLateCleanupIsBoundToTheOriginalOpen() = runTest {
+        val old = requireNotNull(VirtualDisplayRegistry.reserveSlot("calc") {})
+        assertNull(VirtualDisplayRegistry.reserveSlot("calc") {})
+        old.close()
+        val fresh = requireNotNull(VirtualDisplayRegistry.reserveSlot("calc") {})
+        old.close()
+        assertNull(VirtualDisplayRegistry.reserveSlot("calc") {})
+        val display = ManagedVirtualDisplay("calc", 31, "new", 3L, 720, 1120, true, activeRunId = "newRun")
+        assertFalse(old.publish(display.copy(sessionHandle = "old")))
+        assertTrue(fresh.publish(display))
+        fresh.close()
+        assertFalse(VirtualDisplayRegistry.removeEntry("calc", "new", "priorRun"))
+        assertFalse(VirtualDisplayRegistry.markRunFinished("calc", "priorRun", true, "late"))
+        assertNull(VirtualDisplayRegistry.reserveExisting("calc", "new"))
+        assertTrue(VirtualDisplayRegistry.markRunFinished("calc", "newRun", true, "done"))
+        assertFalse(VirtualDisplayRegistry.markRunFinished("calc", "priorRun", true, "late"))
+        assertEquals("new", VirtualDisplayRegistry.find("calc")?.sessionHandle)
+        val reuse = requireNotNull(VirtualDisplayRegistry.reserveExisting("calc", "new"))
+        assertNull(VirtualDisplayRegistry.reserveExisting("calc", "new"))
+        assertTrue(VirtualDisplayRegistry.removeEntry("calc", "new"))
+        assertFalse(reuse.publish(display))
+        reuse.close()
+        assertNull(VirtualDisplayRegistry.find("calc"))
     }
 
     @Test
@@ -115,6 +140,38 @@ class VirtualDisplayRegistryAndResolverTest {
         assertEquals(0, honorFlagship.height % 16)
         assertTrue(honorFlagship.height.toDouble() / honorFlagship.width.toDouble() in 1.45..1.65)
         assertTrue(honorFlagship.dpi in 260..340)
+    }
+
+    @Test
+    fun countdownBelongsToItsSessionAndCannotActOnReusedAlias() = runTest {
+        val display = ManagedVirtualDisplay("reuse", 39, "first", 1L, 720, 1120, true,
+            isFocusedFloating = true, isDocked = false)
+        VirtualDisplayRegistry.registerOrUpdate(display)
+        val old = requireNotNull(VirtualDisplayRegistry.scheduleAutoFinishCountdown(null, "reuse", 3, false, 60_000L))
+        VirtualDisplayRegistry.registerOrUpdate(display.copy(sessionHandle = "new", displayId = 40))
+        old.join()
+        assertTrue(old.isCancelled)
+        val latest = requireNotNull(VirtualDisplayRegistry.scheduleAutoFinishCountdown(null, "reuse", 2, false, 60_000L))
+        VirtualDisplayRegistry.cancelAutoFinish("reuse", "first")
+        assertTrue(latest.isActive)
+        val reservation = requireNotNull(VirtualDisplayRegistry.reserveExisting("reuse", "new"))
+        latest.join()
+        assertTrue(latest.isCancelled)
+        assertNull(VirtualDisplayRegistry.scheduleAutoFinishCountdown(null, "reuse", 1, true))
+        assertFalse(requireNotNull(VirtualDisplayRegistry.find("reuse")).isDocked)
+        reservation.close()
+    }
+
+    @Test
+    fun reapingExcludesNewOwnersUntilTheReleaseFinishes() = runTest {
+        val display = ManagedVirtualDisplay("reap", 39, "first", 1L, 720, 1120, true,
+            isDocked = true, lastActiveAtUptimeMs = 1L)
+        VirtualDisplayRegistry.registerOrUpdate(display)
+        val ids = VirtualDisplayRegistry.reapIdleDisplays(10L, 1L) {
+            assertNull(VirtualDisplayRegistry.reserveSlot(it.agentId) {})
+        }
+        assertEquals(listOf("reap"), ids)
+        requireNotNull(VirtualDisplayRegistry.reserveSlot("reap") {}).close()
     }
 
     @Test
