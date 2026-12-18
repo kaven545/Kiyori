@@ -251,8 +251,13 @@ object VisualAnswerParser {
         }
         val summary = root.optString("summary", "").trim().take(240)
         val basis = VisualBasis.fromWire(root.optString("basis", "illustrative"))
-        val data = root.optJSONObject("data")
-            ?: return VisualAnswerParseOutcome.Invalid("缺少 data 对象")
+        // 已生成的对比矩阵可能把整组字段直接写在根对象。两种结构共用行列校验，
+        // 显式 data 始终独立解析，避免从外层拼接出一张内容不一致的表。
+        val data = when {
+            root.has("data") -> root.optJSONObject("data")
+            kind == "comparison" && root.optJSONArray("columns") != null && root.optJSONArray("rows") != null -> root
+            else -> null
+        } ?: return VisualAnswerParseOutcome.Invalid("缺少 data 对象")
 
         val body =
             try {

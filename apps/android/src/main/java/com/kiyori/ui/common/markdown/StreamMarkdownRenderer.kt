@@ -56,6 +56,7 @@ import com.ai.assistance.operit.util.streamnative.stripMarkdownInlineCodeDelimit
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.markdown.MarkdownNode
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
@@ -688,7 +689,7 @@ fun StreamMarkdownRenderer(
     }
 
     // 渲染Markdown内容 - 使用统一的Canvas渲染器
-    Surface(modifier = modifier, color = Color.Transparent, shape = KiyoriUiShapes.extraSmall) {
+    MarkdownDocument(modifier) {
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STREAMING) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(
@@ -707,6 +708,20 @@ fun StreamMarkdownRenderer(
                 )
             }
         }
+    }
+}
+
+/**
+ * Interactive answers may span tens of thousands of physical pixels. A transparent Material
+ * Surface would clip the entire growing answer to one rounded outline and add an input node
+ * above every card. Keep that boundary at each individual card, in its local coordinates.
+ */
+@Composable
+private fun MarkdownDocument(modifier: Modifier, content: @Composable () -> Unit) {
+    if (LocalCodeBlockVisualRenderer.current != null) {
+        Box(modifier = modifier, propagateMinConstraints = true) { content() }
+    } else {
+        Surface(modifier = modifier, color = Color.Transparent, shape = KiyoriUiShapes.extraSmall, content = content)
     }
 }
 
@@ -1085,7 +1100,7 @@ fun StreamMarkdownRenderer(
     }
 
     // 渲染Markdown内容 - 使用统一的Canvas渲染器
-    Surface(modifier = modifier, color = Color.Transparent, shape = KiyoriUiShapes.extraSmall) {
+    MarkdownDocument(modifier) {
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STATIC) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(

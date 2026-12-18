@@ -591,6 +591,7 @@ internal fun KiyoriAppShell(
                     .observeKiyoriAiHomePagerGesture(
                         bridge = aiHomePagerGestureBridge,
                         enabled = aiHomePagerGestureEnabled,
+                        ownership = aiContentHorizontalGestureOwnership,
                     )
                     .scrollable(
                         state = aiHomePagerGestureBridge.scrollableState,

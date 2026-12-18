@@ -10,8 +10,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onPlaced
 import kotlin.math.abs
 
 /**
@@ -25,6 +29,28 @@ internal class AiContentHorizontalGestureOwnership(
     private val onOwnershipChanged: (Boolean) -> Unit = {},
 ) {
     private val activeOwners = mutableStateMapOf<Any, Unit>()
+
+    // Store coordinates, never a snapshot of the window rectangle. Scrolling, app shell offsets
+    // and a preceding widget resizing can all move a card without remeasuring the card itself.
+    private val surfaces = mutableMapOf<Any, LayoutCoordinates>()
+
+    internal fun place(token: Any, coordinates: LayoutCoordinates) {
+        surfaces[token] = coordinates
+    }
+
+    internal fun remove(token: Any) {
+        surfaces.remove(token)
+        release(token)
+    }
+
+    internal fun contains(host: LayoutCoordinates, down: Offset): Boolean {
+        if (!host.isAttached || surfaces.isEmpty()) return false
+        val root = host.findRootCoordinates()
+        return surfaces.values.any { surface ->
+            surface.isAttached && surface.findRootCoordinates() === root &&
+                host.localBoundingBoxOf(surface, clipBounds = true).contains(down)
+        }
+    }
 
     val isOwned: Boolean
         get() = activeOwners.isNotEmpty()
@@ -57,6 +83,14 @@ internal class AiContentHorizontalGestureOwner internal constructor(
     val isAvailable: Boolean
         get() = ownership != null
 
+    fun place(coordinates: LayoutCoordinates) {
+        ownership?.place(token, coordinates)
+    }
+
+    fun dispose() {
+        ownership?.remove(token)
+    }
+
     fun claim() {
         ownership?.claim(token)
     }
@@ -81,7 +115,7 @@ internal fun rememberAiContentHorizontalGestureOwner(): AiContentHorizontalGestu
     val token = remember { Any() }
     val owner = remember(ownership, token) { AiContentHorizontalGestureOwner(ownership, token) }
     DisposableEffect(owner) {
-        onDispose { owner.release() }
+        onDispose { owner.dispose() }
     }
     return owner
 }
@@ -128,7 +162,7 @@ internal fun Modifier.ownAiContentInteractiveSurface(
     onInteraction: () -> Unit = {},
 ): Modifier {
     if (!enabled) return this
-    return ownAiContentHorizontalGestureOnTouch(owner, true).pointerInput(owner, onInteraction) {
+    return onPlaced(owner::place).ownAiContentHorizontalGestureOnTouch(owner, true).pointerInput(owner, onInteraction) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             onInteraction()

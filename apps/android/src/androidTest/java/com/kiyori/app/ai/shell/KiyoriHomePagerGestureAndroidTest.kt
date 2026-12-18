@@ -4,6 +4,19 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
+import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
+import com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer
+import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +64,60 @@ private const val CONTENT_TAG = "kiyori-horizontal-content"
 class KiyoriHomePagerGestureAndroidTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    fun longMarkdownAnswerRetainsToolbarAndSliderAfterSeveralScreens() {
+        val answer = (1..12).joinToString("\n\n") { index ->
+            """
+            第 $index 个交互式计算器。调整数据点数量以观察每帧耗时的变化。
+
+            ```kiyori-viz
+            {"v":1,"kind":"calculator","id":"t$index","title":"耗时估算器 $index","data":{"inputs":[{"id":"n","label":"点数","min":0,"max":5000,"default":1200,"step":100}],"outputs":[{"label":"耗时","expr":"n*45/1000","unit":"ms"}]}}
+            ```
+            """.trimIndent()
+        }
+        lateinit var pager: PagerState
+        lateinit var scroll: ScrollState
+        lateinit var table: String
+        lateinit var chart: String
+        composeTestRule.setContent {
+            MaterialTheme {
+                pager = rememberPagerState(initialPage = 2, pageCount = { 3 })
+                scroll = rememberScrollState()
+                table = stringResource(R.string.visual_show_data)
+                chart = stringResource(R.string.visual_show_chart)
+                KiyoriPagerBridgeTestHost(pager, contentOwnsGesture = false) {
+                    CompositionLocalProvider(
+                        LocalCodeBlockVisualRenderer provides rememberAiChatVisualBlockRenderer(true, false),
+                    ) {
+                        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                            StreamMarkdownRenderer(content = answer)
+                        }
+                    }
+                }
+            }
+        }
+        composeTestRule.waitUntil(15_000) {
+            composeTestRule.onAllNodesWithContentDescription("点数", useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 12
+        }
+        for (index in listOf(3, 4, 11, 3)) {
+            val slider = composeTestRule.onAllNodesWithContentDescription("点数", useUnmergedTree = true)[index]
+            val sliderTop = slider.fetchSemanticsNode().positionInRoot.y
+            composeTestRule.runOnIdle { scroll.dispatchRawDelta(sliderTop - scroll.viewportSize / 2f) }
+            composeTestRule.waitForIdle()
+            slider.performTouchInput { swipeRight() }
+            assertTrue(slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current > .8f)
+            val button = composeTestRule.onAllNodesWithContentDescription(table)[index]
+            val buttonTop = button.fetchSemanticsNode().positionInRoot.y
+            composeTestRule.runOnIdle { scroll.dispatchRawDelta(buttonTop - scroll.viewportSize / 2f) }
+            composeTestRule.waitForIdle()
+            button.performTouchInput { click() }
+            composeTestRule.onNodeWithContentDescription(chart).performTouchInput { click() }
+            waitForPagerIdle(pager)
+            composeTestRule.runOnIdle { assertEquals(2, pager.settledPage) }
+        }
+    }
 
     @Test
     fun slowDragUsesStrictHalfPagePositionThreshold() {
@@ -178,6 +245,7 @@ private fun KiyoriPagerBridgeTestHost(
     pagerState: PagerState,
     contentOwnsGesture: Boolean,
     onContentScrollValue: (Int) -> Unit = {},
+    answer: (@Composable () -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -205,11 +273,11 @@ private fun KiyoriPagerBridgeTestHost(
     Box(
         modifier =
             Modifier
-                .width(300.dp)
-                .height(200.dp)
+                .then(if (answer == null) Modifier.width(300.dp).height(200.dp) else Modifier.fillMaxSize())
                 .testTag(HOST_TAG)
                 .observeKiyoriAiHomePagerGesture(
                     bridge = bridge,
+                    ownership = ownership,
                     enabled = bridgeEnabled,
                 )
                 .scrollable(
@@ -228,7 +296,9 @@ private fun KiyoriPagerBridgeTestHost(
             Box(modifier = Modifier.fillMaxSize())
         }
 
-        if (contentOwnsGesture) {
+        if (answer != null) {
+            CompositionLocalProvider(LocalAiContentHorizontalGestureOwnership provides ownership) { answer() }
+        } else if (contentOwnsGesture) {
             CompositionLocalProvider(
                 LocalAiContentHorizontalGestureOwnership provides ownership,
             ) {

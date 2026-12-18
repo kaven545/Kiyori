@@ -1,5 +1,6 @@
 package com.kiyori.runtime.extensions.plugins.visualanswer
 
+import com.kiyori.data.preferences.VisualAnswerDensity
 import com.kiyori.ui.common.markdown.extractFencedCodeBlockPayload
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
@@ -92,6 +93,53 @@ class VisualAnswerEngineTest {
         val badGraph =
             """{"v":1,"id":"g","kind":"graph","title":"G","summary":"S","basis":"illustrative","data":{"nodes":[{"id":"a","label":"A"}],"edges":[{"from":"a","to":"missing","label":""}]}}"""
         assertTrue(VisualAnswerParser.parse(badGraph) is VisualAnswerParseOutcome.Invalid)
+    }
+
+    @Test
+    fun flatAndNestedComparisonsHaveIdenticalRowsRecommendationAndCopyText() {
+        val header = """"v":1,"id":"routes","kind":"comparison","title":"路线","summary":"路线对比","basis":"derived""""
+        val fields = """
+            "columns":["甲","乙","丙","丁"],"recommended":1,"rows":[
+                {"metric":"耗时","values":["15–45 分钟","5–10 分钟","12 分钟","20 分钟"]},
+                {"metric":"换乘","values":["1","0","2","0"]},
+                {"metric":"费用","values":["4","5","6","7"]},
+                {"metric":"距离","values":["短","中","长","中"]},
+                {"metric":"站点","values":["车站","公园","大桥","博物馆"]}
+            ],"verdict":"乙耗时最短"
+        """.trimIndent()
+        val flat = """{$header,$fields}"""
+        val nested = """{$header,"data":{$fields}}"""
+        val parsed = VisualAnswerParser.parse(flat) as VisualAnswerParseOutcome.Ready
+        assertEquals(VisualAnswerParser.parse(nested), parsed)
+        val body = parsed.spec.body as VisualBody.ComparisonMatrix
+        assertEquals(1, body.recommendedColumn)
+        assertEquals("博物馆", body.rows[4].values[3])
+        val copy = VisualAnswerTextExtractor.formatVisualFenceAsReadableText(flat)
+        assertEquals(VisualAnswerTextExtractor.formatVisualFenceAsReadableText(nested), copy)
+        assertTrue(copy.contains("博物馆") && copy.contains("乙耗时最短"))
+    }
+
+    @Test
+    fun comparisonNeverMixesDataWithRootOrAcceptsMismatchedRows() {
+        val header = """"kind":"comparison","title":"路线""""
+        val fields = """"columns":["甲","乙"],"rows":[{"metric":"距离","values":["1","2"]}]"""
+        for (data in listOf("null", "[]", "{}", """{"columns":["甲","乙"]}""")) {
+            assertTrue(VisualAnswerParser.parse("""{$header,$fields,"data":$data}""") is VisualAnswerParseOutcome.Invalid)
+        }
+        val mismatched = fields.replace("""["1","2"]""", """["1"]""")
+        assertTrue(VisualAnswerParser.parse("""{$header,$mismatched}""") is VisualAnswerParseOutcome.Invalid)
+        assertTrue(VisualAnswerParser.parse("""{"kind":"bar","title":"数量",$fields}""") is VisualAnswerParseOutcome.Invalid)
+    }
+
+    @Test
+    fun bothPromptLanguagesDemonstrateCanonicalComparisonData() {
+        for (english in listOf(false, true)) {
+            val prompt = NativeVisualAnswerPlugin.buildSystemPromptSection(useEnglish = english, density = VisualAnswerDensity.AUTO)
+            val example = prompt.lineSequence().single { it.startsWith("{") && it.contains(""""kind":"comparison"""") }
+            assertTrue(example.contains(""""data":{"""))
+            val parsed = VisualAnswerParser.parse(example) as VisualAnswerParseOutcome.Ready
+            assertEquals(1, (parsed.spec.body as VisualBody.ComparisonMatrix).recommendedColumn)
+        }
     }
 
     @Test

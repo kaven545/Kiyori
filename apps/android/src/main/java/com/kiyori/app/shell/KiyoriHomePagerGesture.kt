@@ -14,9 +14,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.LayoutDirection
+import com.kiyori.ui.common.gestures.AiContentHorizontalGestureOwnership
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -193,6 +197,19 @@ internal class KiyoriAiHomePagerGestureBridge(
     private val pagerState: PagerState,
 ) {
     private val gestureSession = KiyoriHomePagerGestureSession()
+    private var hostCoordinates: LayoutCoordinates? = null
+
+    fun placeHost(coordinates: LayoutCoordinates) {
+        hostCoordinates = coordinates
+    }
+
+    fun excludeContentGesture(ownership: AiContentHorizontalGestureOwnership, position: Offset): Boolean {
+        val host = hostCoordinates ?: return false
+        if (!ownership.contains(host, position)) return false
+        gestureSession.discard()
+        return true
+    }
+
     private var pageSizePx: Float = 0f
     private var minimumFlingVelocityPxPerSecond: Float = 0f
     private var layoutDirection: LayoutDirection = LayoutDirection.Ltr
@@ -376,11 +393,12 @@ internal class KiyoriAiHomePagerGestureBridge(
 internal fun Modifier.observeKiyoriAiHomePagerGesture(
     bridge: KiyoriAiHomePagerGestureBridge,
     enabled: Boolean,
+    ownership: AiContentHorizontalGestureOwnership,
 ): Modifier {
     if (!enabled) {
         return this
     }
-    return pointerInput(bridge, enabled) {
+    return onPlaced(bridge::placeHost).pointerInput(bridge, enabled, ownership) {
         try {
             awaitEachGesture {
                 val down =
@@ -388,6 +406,11 @@ internal fun Modifier.observeKiyoriAiHomePagerGesture(
                         requireUnconsumed = false,
                         pass = PointerEventPass.Initial,
                     )
+                // Decide eligibility once, before scrollable starts tracking. Do not consume the
+                // down: controls and the vertical chat still need the original pointer stream.
+                if (bridge.excludeContentGesture(ownership, down.position)) {
+                    return@awaitEachGesture
+                }
                 bridge.beginGesture(down.position.x)
                 var lastX = down.position.x
                 var cancelled = false

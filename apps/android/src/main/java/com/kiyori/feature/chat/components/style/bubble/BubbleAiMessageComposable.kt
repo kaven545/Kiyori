@@ -345,12 +345,6 @@ fun BubbleAiMessageComposable(
                         )
                     }
                 } else {
-                    val bubbleShape =
-                        if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
-                        } else {
-                            RoundedCornerShape(0.dp)
-                        }
                     val bubbleModifier =
                         Modifier
                             .widthIn(max = maxBubbleWidth)
@@ -403,55 +397,16 @@ fun BubbleAiMessageComposable(
                         }
                     }
 
-                    if (effectiveBubbleImageStyle != null) {
-                        BubbleImageBackgroundSurface(
-                            imageStyle = effectiveBubbleImageStyle,
-                            shape = bubbleShape,
-                            modifier = bubbleModifier,
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            renderContent()
-                        }
-                    } else {
-                        Surface(
-                            modifier =
-                                bubbleModifier
-                                    .waterGlass(
-                                        enabled = waterGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = resolvedBubbleBackgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.7.dp,
-                                        overlayAlphaBoost = 0.08f,
-                                    )
-                                    .liquidGlass(
-                                        enabled = liquidGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = resolvedBubbleBackgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.28.dp,
-                                        blurRadius = 28.dp,
-                                        overlayAlphaBoost = 0.10f,
-                                        enableLens = false,
-                                    ),
-                            shape = bubbleShape,
-                            color =
-                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    resolvedBubbleBackgroundColor
-                                },
-                            border =
-                                if (showBubbleFrame && !liquidGlassEnabled && !waterGlassEnabled) {
-                                    BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
-                                } else {
-                                    null
-                                },
-                            tonalElevation = 0.dp,
-                        ) {
-                            renderContent()
-                        }
-                    }
+                    AiAnswerBubble(
+                        modifier = bubbleModifier,
+                        showFrame = showBubbleFrame,
+                        roundedCorners = bubbleRoundedCornersEnabled,
+                        backgroundColor = resolvedBubbleBackgroundColor,
+                        imageStyle = effectiveBubbleImageStyle,
+                        waterGlassEnabled = waterGlassEnabled,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        content = renderContent,
+                    )
                 }
             }
         }
@@ -552,12 +507,6 @@ fun BubbleAiMessageComposable(
                     }
                 } else {
                     // Message bubble
-                    val bubbleShape =
-                        if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
-                        } else {
-                            RoundedCornerShape(0.dp)
-                        }
                     val bubbleModifier =
                         Modifier
                             .widthIn(max = maxBubbleWidth)
@@ -614,55 +563,16 @@ fun BubbleAiMessageComposable(
                         }
                     }
 
-                    if (effectiveBubbleImageStyle != null) {
-                        BubbleImageBackgroundSurface(
-                            imageStyle = effectiveBubbleImageStyle,
-                            shape = bubbleShape,
-                            modifier = bubbleModifier,
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            renderContent()
-                        }
-                    } else {
-                        Surface(
-                            modifier =
-                                bubbleModifier
-                                    .waterGlass(
-                                        enabled = waterGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = resolvedBubbleBackgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.7.dp,
-                                        overlayAlphaBoost = 0.08f,
-                                    )
-                                    .liquidGlass(
-                                        enabled = liquidGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = resolvedBubbleBackgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.28.dp,
-                                        blurRadius = 28.dp,
-                                        overlayAlphaBoost = 0.10f,
-                                        enableLens = false,
-                                    ),
-                            shape = bubbleShape,
-                            color =
-                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    resolvedBubbleBackgroundColor
-                                },
-                            border =
-                                if (showBubbleFrame && !liquidGlassEnabled && !waterGlassEnabled) {
-                                    BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
-                                } else {
-                                    null
-                                },
-                            tonalElevation = 0.dp
-                        ) {
-                            renderContent()
-                        }
-                    }
+                    AiAnswerBubble(
+                        modifier = bubbleModifier,
+                        showFrame = showBubbleFrame,
+                        roundedCorners = bubbleRoundedCornersEnabled,
+                        backgroundColor = resolvedBubbleBackgroundColor,
+                        imageStyle = effectiveBubbleImageStyle,
+                        waterGlassEnabled = waterGlassEnabled,
+                        liquidGlassEnabled = liquidGlassEnabled,
+                        content = renderContent,
+                    )
                 }
             }
         }
@@ -680,5 +590,60 @@ fun BubbleAiMessageComposable(
                 linkToPreview = ""
             }
         )
+    }
+}
+
+/** 圆角、玻璃与图片仅装饰背景，避免长回答的整层裁剪参与后段卡片的命中测试。 */
+@Composable
+internal fun AiAnswerBubble(
+    modifier: Modifier,
+    showFrame: Boolean,
+    roundedCorners: Boolean,
+    backgroundColor: Color,
+    imageStyle: BubbleImageStyleConfig?,
+    waterGlassEnabled: Boolean,
+    liquidGlassEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier, propagateMinConstraints = true) {
+        val glass = waterGlassEnabled || liquidGlassEnabled
+        if (showFrame) {
+            val shape = if (roundedCorners) RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp) else RoundedCornerShape(0.dp)
+            if (imageStyle != null) {
+                BubbleImageBackgroundSurface(
+                    imageStyle = imageStyle,
+                    shape = shape,
+                    modifier = Modifier.matchParentSize(),
+                    contentPadding = PaddingValues(0.dp),
+                ) {}
+            } else {
+                Surface(
+                    modifier = Modifier.matchParentSize()
+                        .waterGlass(
+                            enabled = waterGlassEnabled,
+                            shape = shape,
+                            containerColor = backgroundColor,
+                            shadowElevation = 10.dp,
+                            borderWidth = 0.7.dp,
+                            overlayAlphaBoost = 0.08f,
+                        )
+                        .liquidGlass(
+                            enabled = liquidGlassEnabled,
+                            shape = shape,
+                            containerColor = backgroundColor,
+                            shadowElevation = 10.dp,
+                            borderWidth = 0.28.dp,
+                            blurRadius = 28.dp,
+                            overlayAlphaBoost = 0.10f,
+                            enableLens = false,
+                        ),
+                    shape = shape,
+                    color = if (glass) Color.Transparent else backgroundColor,
+                    border = if (glass) null else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
+                ) {}
+            }
+        }
+        val foreground = if (showFrame && imageStyle == null && !glass) contentColorFor(backgroundColor) else LocalContentColor.current
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides foreground, content = content)
     }
 }

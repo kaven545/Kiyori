@@ -185,9 +185,10 @@ object NativeVisualAnswerPlugin : OperitPlugin {
             $densityGuidance
             When a visual genuinely helps, insert a top-level fenced code block with language `kiyori-viz` containing ONE strict JSON object:
             {"v":1,"id":"unique_id","kind":"...","title":"<=60 chars","summary":"<=240 chars","basis":"user|evidence|derived|simulated|illustrative","data":{...}}
-            Supported kinds & compact `data` shapes:
+            Complete `comparison` example (recommended is a zero-based column index, one value per column):
+            {"v":1,"id":"routes","kind":"comparison","title":"Travel time","summary":"B is faster.","basis":"illustrative","data":{"columns":["A","B"],"recommended":1,"rows":[{"metric":"Minutes","values":["30","20"]}],"verdict":"B saves 10 minutes."}}
+            Other kinds below show only the contents of the required `data` object. Never move these fields to the root.
             - `metrics`: {"items":[{"label":"","value":"","delta":"+12%","tone":"positive|negative|neutral"}]}
-            - `comparison`: {"columns":["A","B"],"recommended":0,"rows":[{"metric":"","values":["",""]}],"verdict":""}
             - `bar`: {"labels":["A","B"],"unit":"","series":[{"name":"","values":[10,20]}]}
             - `line`: {"x":[1,2,3],"xUnit":"","unit":"","series":[{"name":"","values":[1,null,4]}]}
             - `donut` / `pie`: {"unit":"","slices":[{"label":"","value":40}]}
@@ -213,9 +214,10 @@ object NativeVisualAnswerPlugin : OperitPlugin {
             $densityGuidance
             当图示明显有助于理解时，在对应段落插入顶层反引号代码块（语言固定为 `kiyori-viz`），内含单个严格 JSON 对象：
             {"v":1,"id":"唯一ID","kind":"类型","title":"标题<=60字","summary":"摘要<=240字","basis":"user|evidence|derived|simulated|illustrative","data":{...}}
-            支持的 kind 与 data 结构：
+            `comparison` 对比矩阵完整示例（recommended 从 0 开始，每行 values 与列一一对应）：
+            {"v":1,"id":"routes","kind":"comparison","title":"路线耗时","summary":"B 更快。","basis":"illustrative","data":{"columns":["A","B"],"recommended":1,"rows":[{"metric":"分钟","values":["30","20"]}],"verdict":"B 节省 10 分钟。"}}
+            其他 kind 仅列出必填的 `data` 对象内容，禁止把这些字段移到根对象。
             - `metrics` 指标宫格：{"items":[{"label":"","value":"","delta":"+12%","tone":"positive|negative|neutral"}]}
-            - `comparison` 对比矩阵：{"columns":["方案A","方案B"],"recommended":0,"rows":[{"metric":"","values":["",""]}],"verdict":""}
             - `bar` 柱状图：{"labels":["A","B"],"unit":"","series":[{"name":"","values":[10,20]}]}
             - `line` 折线图：{"x":[1,2,3],"xUnit":"","unit":"","series":[{"name":"","values":[1,null,4]}]}
             - `donut` / `pie` 环形图：{"unit":"","slices":[{"label":"","value":40}]}
