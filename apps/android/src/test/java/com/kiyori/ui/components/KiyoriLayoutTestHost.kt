@@ -32,10 +32,12 @@ internal fun renderKiyoriLayout(
     height: Int = 1000,
     typography: androidx.compose.material3.Typography = KiyoriTypography,
     scheme: androidx.compose.material3.ColorScheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme,
+    locale: String = "",
     content: @Composable () -> Unit,
 ): KiyoriRenderedLayout {
     // 屏幕配置与测量窗口一致，否则DecorView下一帧会把宽屏测试重新约束为默认320dp。
-    org.robolectric.RuntimeEnvironment.setQualifiers("w${width}dp-h${height}dp-mdpi")
+    val language = if (locale.isEmpty()) "" else "$locale-"
+    org.robolectric.RuntimeEnvironment.setQualifiers("${language}w${width}dp-h${height}dp-mdpi")
     val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     val view = ComposeView(controller.get())
     // PAUSED looper 下显式发送快照和帧，确保输入、点击触发的重组也能落到下一次测量。

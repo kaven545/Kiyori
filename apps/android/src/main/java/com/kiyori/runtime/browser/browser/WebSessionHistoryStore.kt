@@ -300,11 +300,16 @@ internal class WebSessionHistoryStore private constructor(private val context: C
         }
     }
 
-    suspend fun deleteSearchHistory(id: Long) {
+    suspend fun deleteSearchHistory(records: Set<WebSessionSearchRecord>) {
+        if (records.isEmpty()) return
+        // 记录 ID 来自毫秒时间，不能单凭 ID 删除同毫秒的其他查询。只删除用户实际选中的快照，
+        // 即使选中了画面上的全部条目，也保留提交期间新写入的记录。
         context.webSessionHistoryDataStore.edit { preferences ->
-            val updated = decodeSearchHistory(preferences[KEY_SEARCH_HISTORY])
-                .filterNot { it.id == id }
-            preferences[KEY_SEARCH_HISTORY] = json.encodeToString(updated)
+            val raw = preferences[KEY_SEARCH_HISTORY] ?: return@edit
+            // 读失败必须让 DataStore 中止本次事务，不能把未能解码的原文写成空列表。
+            val current = json.decodeFromString<List<WebSessionSearchRecord>>(raw)
+            val updated = current.filterNot { it in records }
+            if (current.size != updated.size) preferences[KEY_SEARCH_HISTORY] = json.encodeToString(updated)
         }
     }
 

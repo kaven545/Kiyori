@@ -1643,7 +1643,7 @@
     <string name="settings_cached_tokens_label">CacheToken</string>
     <string name="default_profile">Configuração padrão</string>
     <string name="save_action">salvar</string>
-    <string name="clear_action">Claro</string>
+    <string name="clear_action">Limpar</string>
     <string name="new_action">Novo</string>
     <string name="unnamed_profile">Configuração sem nome</string>
     <string name="select_config">Selecione a configuração</string>
@@ -4860,6 +4860,8 @@
     <string name="web_session_search_submit">Pesquisar ou acessar</string>
     <string name="web_session_clear_search">Limpar entrada</string>
     <string name="web_session_search_history">Histórico de pesquisas</string>
+    <string name="web_session_search_history_edit_hint">Toque nas pesquisas que quer excluir.</string>
+    <string name="web_session_search_pending_delete">%1$d para excluir. Volte para desfazer.</string>
     <string name="web_session_no_search_history">Nenhum histórico de pesquisas</string>
     <string name="web_session_edit_search_history">Editar histórico de pesquisas</string>
     <string name="web_session_delete_search_history_item">Excluir pesquisa</string>

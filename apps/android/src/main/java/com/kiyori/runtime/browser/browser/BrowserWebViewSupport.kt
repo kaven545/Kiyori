@@ -1890,25 +1890,10 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
             }
         }
 
-        override fun onDeleteSearchHistory(id: Long) {
-            ioScope.launch {
-                runCatching {
-                    historyStore.deleteSearchHistory(id)
-                }.onFailure { error ->
-                    AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to delete browser search history", error)
-                }
-            }
-        }
+        override suspend fun onDeleteSearchHistory(records: Set<WebSessionSearchRecord>) =
+            historyStore.deleteSearchHistory(records)
 
-        override fun onClearSearchHistory() {
-            ioScope.launch {
-                runCatching {
-                    historyStore.clearSearchHistory()
-                }.onFailure { error ->
-                    AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to clear browser search history", error)
-                }
-            }
-        }
+        override suspend fun onClearSearchHistory() = historyStore.clearSearchHistory()
 
         override fun onCopyCurrentUrl() {
             browserHost?.copyCurrentUrlToClipboard()

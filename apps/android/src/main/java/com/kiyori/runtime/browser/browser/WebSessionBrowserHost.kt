@@ -147,8 +147,8 @@ internal class WebSessionBrowserHost(
             record: WebSessionSearchRecord,
             profile: WebSessionProfile,
         )
-        fun onDeleteSearchHistory(id: Long)
-        fun onClearSearchHistory()
+        suspend fun onDeleteSearchHistory(records: Set<WebSessionSearchRecord>)
+        suspend fun onClearSearchHistory()
         fun onCopyCurrentUrl()
         fun onPageSourceApplied(sessionId: String)
         fun onOpenPlugins()

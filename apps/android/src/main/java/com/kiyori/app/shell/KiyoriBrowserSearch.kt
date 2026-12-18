@@ -119,12 +119,8 @@ internal fun KiyoriFullScreenWebSearchPage(
                     )
                 }
             },
-            onDeleteSearchRecord = { recordId ->
-                scope.launch { historyStore.deleteSearchHistory(recordId) }
-            },
-            onClearSearchHistory = {
-                scope.launch { historyStore.clearSearchHistory() }
-            },
+            onDeleteSearchRecords = historyStore::deleteSearchHistory,
+            onClearSearchHistory = historyStore::clearSearchHistory,
             onCopyCurrentUrl = {},
             onOpenCurrentUrl = {},
             onEditCurrentUrl = {},

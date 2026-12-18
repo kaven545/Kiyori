@@ -5087,6 +5087,8 @@
     <string name="web_session_search_submit">Buscar o ir</string>
     <string name="web_session_clear_search">Borrar entrada</string>
     <string name="web_session_search_history">Historial de búsquedas</string>
+    <string name="web_session_search_history_edit_hint">Toca las búsquedas que quieras borrar.</string>
+    <string name="web_session_search_pending_delete">%1$d para borrar. Vuelve atrás para deshacer.</string>
     <string name="web_session_no_search_history">No hay historial de búsquedas</string>
     <string name="web_session_edit_search_history">Editar historial de búsquedas</string>
     <string name="web_session_delete_search_history_item">Eliminar búsqueda</string>

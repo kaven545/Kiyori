@@ -160,9 +160,9 @@ class AnimeScreenTest {
                     { opened = it },{ removed = it; searches = searches - it }) }
             } }
             ui.settle(); ui.screenshot("anime-browser-shared-history-tags"); ui.click("奇幻"); assertEquals("奇幻",opened)
-            ui.click("编辑搜索历史"); ui.screenshot("anime-browser-shared-history-edit"); ui.click("删除搜索历史"); assertEquals(3,searches.size)
+            ui.click("编辑搜索历史"); ui.screenshot("anime-browser-shared-history-edit"); ui.click("奇幻"); assertEquals(3,searches.size)
             ui.back(); assertTrue(ui.texts().contains("奇幻")); assertEquals(3,searches.size)
-            ui.click("编辑搜索历史"); ui.click("删除搜索历史"); ui.click("完成"); assertEquals(1,removed.size); assertEquals(2,searches.size)
+            ui.click("编辑搜索历史"); ui.click("奇幻"); ui.click("完成"); assertEquals(1,removed.size); assertEquals(2,searches.size)
             ui.click("编辑搜索历史"); ui.click("清空"); assertEquals(2,searches.size); ui.click("取消"); assertEquals(2,searches.size)
             ui.click("清空"); ui.click("确认清空"); assertTrue(searches.isEmpty())
             ui.screenshot("anime-browser-shared-history-empty")
@@ -1031,6 +1031,8 @@ class AnimeScreenTest {
                 com.ai.assistance.operit.R.string.web_session_no_search_history -> "暂无搜索历史"
                 com.ai.assistance.operit.R.string.web_session_edit_search_history -> "编辑搜索历史"
                 com.ai.assistance.operit.R.string.web_session_delete_search_history_item -> "删除搜索历史"
+                com.ai.assistance.operit.R.string.web_session_search_history_edit_hint -> "轻点记录标记删除"
+                com.ai.assistance.operit.R.string.web_session_search_pending_delete -> "已选 %1\$d 条，返回可撤销"
                 com.ai.assistance.operit.R.string.web_session_clear_search_history_confirmation -> "清空全部搜索历史？"
                 com.ai.assistance.operit.R.string.web_session_clear_search_history_confirm -> "确认清空"
                 com.ai.assistance.operit.R.string.clear_action -> "清空"

@@ -194,8 +194,8 @@ internal fun WebSessionBrowserScreen(
     onSetDefaultSessionProfile: (WebSessionProfile) -> Boolean,
     onSubmitSearch: (String, WebSessionSearchEngine, WebSessionProfile) -> Unit,
     onOpenSearchRecord: (WebSessionSearchRecord, WebSessionProfile) -> Unit,
-    onDeleteSearchHistory: (Long) -> Unit,
-    onClearSearchHistory: () -> Unit,
+    onDeleteSearchHistory: suspend (Set<WebSessionSearchRecord>) -> Unit,
+    onClearSearchHistory: suspend () -> Unit,
     onCopyCurrentUrl: () -> Unit,
     onOpenPageSource: () -> Unit,
     onUpdatePageSourceBuffer: (String) -> Unit,
@@ -840,7 +840,7 @@ internal fun WebSessionBrowserScreen(
                     )
                     onOpenSearchRecord(record, hostState.searchProfile)
                 },
-                onDeleteSearchRecord = onDeleteSearchHistory,
+                onDeleteSearchRecords = onDeleteSearchHistory,
                 onClearSearchHistory = onClearSearchHistory,
                 onCopyCurrentUrl = onCopyCurrentUrl,
                 onOpenCurrentUrl = {

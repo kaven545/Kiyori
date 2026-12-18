@@ -5692,6 +5692,8 @@
     <string name="web_session_search_submit">搜索或前往</string>
     <string name="web_session_clear_search">清空输入</string>
     <string name="web_session_search_history">搜索历史</string>
+    <string name="web_session_search_history_edit_hint">轻点记录标记删除</string>
+    <string name="web_session_search_pending_delete">已选 %1$d 条，返回可撤销</string>
     <string name="web_session_no_search_history">暂无搜索历史</string>
     <string name="web_session_edit_search_history">编辑搜索历史</string>
     <string name="web_session_delete_search_history_item">删除搜索历史</string>

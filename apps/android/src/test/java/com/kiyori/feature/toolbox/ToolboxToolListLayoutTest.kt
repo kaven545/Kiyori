@@ -465,7 +465,7 @@ class ToolboxToolListLayoutTest {
                     androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
                         queries.forEach { query ->
                             com.kiyori.ui.components.SearchHistoryTag(query, editing,
-                                { events += "open:$query" }, { events += "delete:$query" }, reserveDeleteSpace = true)
+                                { events += "open:$query" }, { events += "delete:$query" })
                         }
                         com.kiyori.ui.components.CompactHistoryAction("完成", scheme.primary) { events += "done" }
                     }

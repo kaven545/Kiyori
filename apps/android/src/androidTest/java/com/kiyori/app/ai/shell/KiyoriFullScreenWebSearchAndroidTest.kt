@@ -38,7 +38,7 @@ class KiyoriFullScreenWebSearchAndroidTest {
                     onSubmit = {},
                     onSelectEngine = {},
                     onOpenSearchRecord = {},
-                    onDeleteSearchRecord = {},
+                    onDeleteSearchRecords = {},
                     onClearSearchHistory = {},
                     onCopyCurrentUrl = {},
                     onOpenCurrentUrl = {},

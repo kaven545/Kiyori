@@ -4992,6 +4992,8 @@
     <string name="web_session_search_submit">Cari atau buka</string>
     <string name="web_session_clear_search">Hapus input</string>
     <string name="web_session_search_history">Riwayat pencarian</string>
+    <string name="web_session_search_history_edit_hint">Ketuk pencarian yang ingin dihapus.</string>
+    <string name="web_session_search_pending_delete">%1$d dipilih. Kembali untuk membatalkan.</string>
     <string name="web_session_no_search_history">Belum ada riwayat pencarian</string>
     <string name="web_session_edit_search_history">Edit riwayat pencarian</string>
     <string name="web_session_delete_search_history_item">Hapus riwayat pencarian</string>

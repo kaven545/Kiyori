@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -34,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SettingsSearchHistoryStore
 import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.ui.components.CompactHistoryAction
+import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
 import com.kiyori.platform.logging.KiyoriLogger
@@ -104,7 +103,18 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
     }
     LaunchedEffect(store, historyReload) {
         historyReady = false
-        try { store.history.collect { history = it; historyReady = true; historyError = null } }
+        try {
+            store.history.collect { latest ->
+                history = latest
+                pendingDelete = pendingDelete.filter { it in latest }
+                if (latest.isEmpty()) {
+                    editing = false
+                    confirmClear = false
+                }
+                historyReady = true
+                historyError = null
+            }
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) {
             KiyoriLogger.e("SettingsSearch", "历史读取失败：${failure.javaClass.simpleName}")
@@ -143,30 +153,26 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item("history") {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.web_session_search_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.weight(1f))
-                                if (history.isNotEmpty() && historyReady && !saving) {
-                                    if (editing) {
-                                        CompactHistoryAction(stringResource(R.string.clear_action), MaterialTheme.colorScheme.onSurfaceVariant) { confirmClear = true }
-                                        Box(Modifier.width(1.dp).height(12.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                                        CompactHistoryAction(stringResource(R.string.done), MaterialTheme.colorScheme.primary) {
-                                            updateHistory({ store.delete(pendingDelete.toSet()) }) { pendingDelete = emptyList(); editing = false }
-                                        }
-                                    } else IconButton(onClick = { hideKeyboard(); pendingDelete = emptyList(); editing = true }, Modifier.size(48.dp)) {
-                                        Icon(Icons.Filled.DeleteOutline, stringResource(R.string.web_session_edit_search_history), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
-                                    }
-                                }
-                                if (saving) CircularProgressIndicator(Modifier.padding(8.dp).size(20.dp), strokeWidth = 2.dp)
-                            }
+                            KiyoriSearchHistoryHeader(
+                                hasHistory = history.isNotEmpty() && historyReady,
+                                isEditing = editing,
+                                pendingCount = pendingDelete.size,
+                                saving = saving,
+                                onEdit = { hideKeyboard(); pendingDelete = emptyList(); editing = true },
+                                onClear = { confirmClear = true },
+                                onDone = {
+                                    val deleted = pendingDelete.toSet()
+                                    updateHistory({ store.delete(deleted) }) { pendingDelete = emptyList(); editing = false }
+                                },
+                            )
                             historyError?.let {
                                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 if (!historyReady) TextButton(onClick = { historyReload++ }) { Text("重试") }
                             }
                             if (historyReady && history.isEmpty()) Text(stringResource(R.string.web_session_no_search_history), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                                 history.filterNot(pendingDelete::contains).forEach { term ->
-                                    key(term) { SearchHistoryTag(term, editing && !saving, onOpen = { if (!saving) submit(term) },
+                                    key(term) { SearchHistoryTag(term, editing, enabled = !saving, onOpen = { submit(term) },
                                         onDelete = { pendingDelete = pendingDelete + term }) }
                                 }
                             }
@@ -219,7 +225,7 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                 }
             }
         }
-        if (confirmClear) SearchHistoryClearConfirmationDialog(onDismiss = { if (!saving) confirmClear = false }, onConfirm = {
+        if (confirmClear && historyReady && editing) SearchHistoryClearConfirmationDialog(onDismiss = { if (!saving) confirmClear = false }, onConfirm = {
             confirmClear = false
             updateHistory({ store.clear() }) { pendingDelete = emptyList(); editing = false }
         })

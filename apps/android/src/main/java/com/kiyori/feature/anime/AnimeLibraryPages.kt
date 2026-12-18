@@ -50,11 +50,11 @@ import java.time.ZoneId
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp,end = 12.dp,top = 2.dp,bottom = 14.dp)) {
         com.kiyori.ui.components.KiyoriSearchHistorySection(
             state.searches.entries.sortedByDescending { it.value }.map { it.key }.filterNot { it in pending },
-            state.searches.isNotEmpty(),editing,
+            state.searches.isNotEmpty(),editing, pendingCount = pending.size,
             onEdit = { pending = emptySet(); editing = true },onClear = { clearing = true },
             onDone = { val removed = pending.intersect(state.searches.keys); if(removed.isNotEmpty()) onRemove(removed); pending = emptySet(); editing = false },
             onOpen = onSearch,onDelete = { pending = pending + it },leadingAction = {
-                com.kiyori.ui.components.KiyoriSearchHistoryPrivacyAction(state.privateMode,onPrivateMode)
+                com.kiyori.ui.components.KiyoriSearchHistoryPrivacyAction(state.privateMode, onToggle = onPrivateMode)
             })
     }
     if(clearing) com.kiyori.ui.components.SearchHistoryClearConfirmationDialog({ clearing = false }) {

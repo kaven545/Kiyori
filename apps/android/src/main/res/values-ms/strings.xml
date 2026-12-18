@@ -4987,6 +4987,8 @@
     <string name="web_session_search_submit">Cari atau pergi</string>
     <string name="web_session_clear_search">Kosongkan input</string>
     <string name="web_session_search_history">Sejarah carian</string>
+    <string name="web_session_search_history_edit_hint">Ketik carian yang ingin dipadam.</string>
+    <string name="web_session_search_pending_delete">%1$d dipilih. Kembali untuk membatalkan.</string>
     <string name="web_session_no_search_history">Tiada sejarah carian</string>
     <string name="web_session_edit_search_history">Edit sejarah carian</string>
     <string name="web_session_delete_search_history_item">Padam sejarah carian</string>

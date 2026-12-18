@@ -6,7 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -24,12 +26,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
+import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,25 +164,28 @@ internal fun MusicSearchPlatformBar(workspace: MusicWorkspace) {
     val items = listOf("all" to "聚合") + listOf("wy" to "网易云", "tx" to "QQ", "kg" to "酷狗", "kw" to "酷我", "mg" to "咪咕")
         .filter { it.first in available }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { (id, label) ->
             val active = workspace.platform == id
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = KiyoriUiShapes.control,
                 color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(
-                    if (active) 1.dp else 0.5.dp,
-                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    1.dp,
+                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                 ),
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { workspace.selectPlatform(id) },
+                modifier = Modifier.clip(KiyoriUiShapes.control)
+                    .selectable(selected = active, role = Role.RadioButton) { workspace.selectPlatform(id) }
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentHeight(),
             ) {
                 Text(
                     text = label,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -192,14 +200,14 @@ internal fun MusicSearchSuggestions(suggestions: List<String>, onPick: (String) 
     if (suggestions.isEmpty()) return
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Column {
             suggestions.forEachIndexed { index, term ->
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onPick(term) }
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(term) }.heightIn(min = 48.dp)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -220,80 +228,33 @@ internal fun MusicSearchSuggestions(suggestions: List<String>, onPick: (String) 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSearch: (String) -> Unit) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var deleted by remember { mutableStateOf(emptySet<String>()) }
-    var confirm by remember { mutableStateOf(false) }
-    val incognito = !workspace.flag("search.history")
     LaunchedEffect(workspace.platform, active) {
         if (active) workspace.loadHotSearches()
     }
-    LaunchedEffect(incognito, workspace.searches.isEmpty()) {
-        if (incognito || workspace.searches.isEmpty()) { editing = false; deleted = emptySet(); confirm = false }
-    }
-    BackHandler(editing && active) { editing = false; deleted = emptySet(); confirm = false }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 普通态与编辑态使用同一固定槽位，避免 TextButton 的最小高度使整组向下移动。
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("搜索历史", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            IconToggleButton(
-                checked = incognito,
-                onCheckedChange = { workspace.setting("search.history", !it) },
-                enabled = workspace.canEdit,
-                modifier = Modifier.size(48.dp).semantics {
-                    stateDescription = if (incognito) "无痕模式已开启，不记录搜索历史" else "无痕模式已关闭"
-                },
-            ) {
-                Icon(
-                    if (incognito) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    "无痕模式",
-                    Modifier.size(22.dp),
-                    tint = if (incognito) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            if (!incognito && workspace.searches.isNotEmpty()) {
-                if (editing) {
-                    TextButton(onClick = { confirm = true }, enabled = workspace.canEdit, modifier = Modifier.width(48.dp), contentPadding = PaddingValues(0.dp)) { Text("清空", style = MaterialTheme.typography.bodyMedium) }
-                    VerticalDivider(Modifier.height(12.dp))
-                    TextButton(
-                        onClick = { workspace.removeSearches(deleted); deleted = emptySet(); editing = false },
-                        enabled = workspace.canEdit,
-                        modifier = Modifier.width(48.dp),
-                        contentPadding = PaddingValues(0.dp),
-                    ) { Text("完成", style = MaterialTheme.typography.bodyMedium) }
-                } else IconButton(onClick = { deleted = emptySet(); editing = true }, enabled = workspace.canEdit, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.DeleteOutline, "编辑搜索历史", Modifier.size(24.dp))
-                }
-            }
-        }
-        if (incognito) Text("无痕模式已开启，不记录搜索历史", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else if (workspace.searches.isEmpty()) Text("暂无搜索历史", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            workspace.searches.filterNot { it in deleted }.forEach { term ->
-                key(term) {
-                    SearchHistoryTag(
-                        text = term,
-                        isEditing = editing,
-                        onOpen = { onSearch(term) },
-                        onDelete = { workspace.removeSearches(setOf(term)) },
-                        reserveDeleteSpace = true,
-                    )
-                }
-            }
-        }
+        MusicSearchHistoryEditor(
+            searches = workspace.searches,
+            incognito = !workspace.flag("search.history"),
+            active = active,
+            canEdit = workspace.canEdit,
+            onIncognitoChange = { workspace.setting("search.history", !it) },
+            onSearch = onSearch,
+            onRemove = workspace::removeSearches,
+            onClear = workspace::clearSearches,
+        )
 
         // 实时热搜区
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Whatshot, null, Modifier.size(18.dp), tint = KiyoriSemanticTone.RED.resolveColors().icon)
             Spacer(Modifier.width(6.dp))
-            Text("热门搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("热门搜索", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             IconButton(
                 onClick = { workspace.loadHotSearches(force = true) },
                 enabled = !workspace.hotSearchesLoading,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
             ) {
-                Icon(Icons.Outlined.Refresh, "刷新热搜", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Outlined.Refresh, "刷新热搜", Modifier.size(20.dp))
             }
         }
         if (workspace.hotSearchesLoading && workspace.hotSearches.isEmpty()) {
@@ -302,15 +263,17 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 workspace.hotSearches.forEachIndexed { idx, term ->
                     val hotColor = if (idx < 3) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = KiyoriUiShapes.control,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onSearch(term) },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.clip(KiyoriUiShapes.control)
+                            .clickable(role = Role.Button) { onSearch(term) }
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentHeight(),
                     ) {
                         Row(
                             Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -325,9 +288,84 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
             }
         }
     }
-    if (confirm && active) SearchHistoryClearConfirmationDialog(
+}
+
+@Composable
+internal fun MusicSearchHistoryEditor(
+    searches: List<String>,
+    incognito: Boolean,
+    active: Boolean,
+    canEdit: Boolean,
+    onIncognitoChange: (Boolean) -> Unit,
+    onSearch: (String) -> Unit,
+    onRemove: (Set<String>) -> Unit,
+    onClear: () -> Unit,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var deleted by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    fun cancelEditing() {
+        editing = false
+        deleted = emptyList()
+        confirm = false
+    }
+    LaunchedEffect(incognito, searches) {
+        if (incognito || searches.isEmpty()) cancelEditing()
+        else deleted = deleted.filter { it in searches }
+    }
+    BackHandler(editing && active) { if (confirm) confirm = false else cancelEditing() }
+    KiyoriSearchHistoryHeader(
+        hasHistory = !incognito && searches.isNotEmpty(),
+        isEditing = editing,
+        enabled = canEdit,
+        pendingCount = deleted.size,
+        onEdit = { deleted = emptyList(); editing = true },
+        onClear = { confirm = true },
+        onDone = {
+            val selected = deleted.intersect(searches.toSet())
+            if (selected.isNotEmpty()) onRemove(selected)
+            cancelEditing()
+        },
+        leadingAction = {
+            IconToggleButton(
+                checked = incognito,
+                onCheckedChange = onIncognitoChange,
+                enabled = canEdit,
+                modifier = Modifier.size(48.dp).semantics {
+                    stateDescription = if (incognito) "无痕模式已开启，不记录搜索历史" else "无痕模式已关闭"
+                },
+            ) {
+                Icon(
+                    if (incognito) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    "无痕模式",
+                    Modifier.size(22.dp),
+                    tint = if (incognito) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    )
+    when {
+        incognito -> Text("无痕模式已开启，不记录搜索历史", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        searches.isEmpty() -> Text(stringResource(R.string.web_session_no_search_history),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            searches.filterNot { it in deleted }.forEach { term ->
+                key(term) {
+                    SearchHistoryTag(
+                        text = term,
+                        isEditing = editing,
+                        enabled = !editing || canEdit,
+                        onOpen = { onSearch(term) },
+                        onDelete = { deleted = deleted + term },
+                    )
+                }
+            }
+        }
+    }
+    if (confirm && active && canEdit && !incognito) SearchHistoryClearConfirmationDialog(
         onDismiss = { confirm = false },
-        onConfirm = { workspace.clearSearches(); confirm = false; editing = false; deleted = emptySet() },
+        onConfirm = { onClear(); cancelEditing() },
     )
 }
 
@@ -340,7 +378,7 @@ internal fun MusicCatalogRow(entry: MusicCatalogEntry, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MusicCover(entry.cover, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
+            MusicCover(entry.cover, Modifier.size(48.dp).clip(KiyoriUiShapes.control))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     MusicCatalogApi.clean(entry.title),

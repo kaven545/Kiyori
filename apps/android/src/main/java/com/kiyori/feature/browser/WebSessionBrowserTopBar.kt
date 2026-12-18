@@ -41,11 +41,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
@@ -65,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +80,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -107,13 +106,13 @@ import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_TOP_VERTICAL_PADDIN
 import com.kiyori.runtime.browser.browser.WebSessionIncognitoAvailability
 import com.kiyori.runtime.browser.browser.WebSessionProfile
 import com.kiyori.runtime.browser.browser.WebSessionSearchEngine
-import com.kiyori.ui.components.CompactHistoryAction
+import com.kiyori.ui.components.KiyoriSearchHistorySection
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
-import com.kiyori.ui.components.SearchHistoryTag
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_MAX_LINES = 3
 internal const val WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP = 22
-internal const val WEB_SESSION_SEARCH_SCREEN_CLEAR_ACTION_SIZE_DP = 32
 internal const val WEB_SESSION_SEARCH_SCREEN_SUBMIT_ICON_SIZE_DP = 21
 internal const val WEB_SESSION_SEARCH_SCREEN_ENGINE_ICON_SIZE_DP = 18
 internal const val WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_HEIGHT_DP = 42
@@ -125,14 +124,6 @@ internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_OUTER_VERTICAL_PADDING_DP =
 internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_INFO_VERTICAL_PADDING_DP = 4
 internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_TITLE_SIZE_SP = 12
 internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_URL_SIZE_SP = 10
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_TITLE_SIZE_SP = 18
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_EMPTY_SIZE_SP = 14
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_ACTION_SIZE_SP = 14
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_HEADER_HEIGHT_DP = 34
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP = 34
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_GAP_DP = 4
-internal const val WEB_SESSION_SEARCH_SCREEN_HISTORY_DELETE_ICON_SIZE_DP = 24
-internal const val WEB_SESSION_SEARCH_SCREEN_TAG_MAX_WIDTH_DP = 250
 internal const val WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CHIP_HEIGHT_DP = 28
 internal const val WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_ICON_SIZE_DP = 12
 internal const val WEB_SESSION_SEARCH_ENGINE_SWITCH_BAR_CLOSE_SIZE_DP = 22
@@ -454,8 +445,8 @@ internal fun WebSessionBrowserSearchScreen(
     onSubmit: () -> Unit,
     onSelectEngine: (WebSessionSearchEngine) -> Unit,
     onOpenSearchRecord: (WebSessionSearchRecord) -> Unit,
-    onDeleteSearchRecord: (Long) -> Unit,
-    onClearSearchHistory: () -> Unit,
+    onDeleteSearchRecords: suspend (Set<WebSessionSearchRecord>) -> Unit,
+    onClearSearchHistory: suspend () -> Unit,
     onCopyCurrentUrl: () -> Unit,
     onOpenCurrentUrl: () -> Unit,
     onEditCurrentUrl: () -> Unit,
@@ -473,7 +464,11 @@ internal fun WebSessionBrowserSearchScreen(
     val panelDismissInteractionSource = remember { MutableInteractionSource() }
     var isHistoryEditing by remember { mutableStateOf(false) }
     var showClearHistoryConfirmation by remember { mutableStateOf(false) }
-    var pendingDeletionIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val inputHint = stringResource(R.string.web_session_search_placeholder)
+    val historyScope = rememberCoroutineScope()
+    var pendingDeletion by remember { mutableStateOf(emptySet<WebSessionSearchRecord>()) }
+    var savingHistory by remember { mutableStateOf(false) }
+    var historySaveFailed by remember { mutableStateOf(false) }
     var inputLineCount by remember { mutableIntStateOf(1) }
     val inputLineHeightDp = with(density) {
         WEB_SESSION_SEARCH_SCREEN_INPUT_LINE_HEIGHT_SP.sp.toDp()
@@ -489,16 +484,17 @@ internal fun WebSessionBrowserSearchScreen(
                 ).dp,
             )
         }
-    val visibleSearchHistory =
-        searchHistory.filterNot { record -> record.id in pendingDeletionIds }
+    val visibleSearchHistory = searchHistory.filterNot { it in pendingDeletion }
 
     fun submitSearch() {
+        if (savingHistory) return
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
         onSubmit()
     }
 
     fun closeSearch() {
+        if (savingHistory) return
         if (showClearHistoryConfirmation) {
             showClearHistoryConfirmation = false
             return
@@ -508,7 +504,8 @@ internal fun WebSessionBrowserSearchScreen(
             return
         }
         if (isHistoryEditing) {
-            pendingDeletionIds = emptySet()
+            pendingDeletion = emptySet()
+            historySaveFailed = false
             isHistoryEditing = false
             return
         }
@@ -517,21 +514,31 @@ internal fun WebSessionBrowserSearchScreen(
         onBack()
     }
 
-    fun finishHistoryEditing() {
-        val commit =
-            resolveSearchHistoryEditCommit(
-                searchHistory = searchHistory,
-                pendingDeletionIds = pendingDeletionIds,
-            )
-        if (commit.clearAll) {
-            onClearSearchHistory()
-        } else {
-            commit.recordIds.forEach(onDeleteSearchRecord)
+    fun saveHistory(clearAll: Boolean) {
+        if (savingHistory || !isHistoryEditing) return
+        val selected = pendingDeletion.intersect(searchHistory.toSet())
+        historySaveFailed = false
+        if (!clearAll && selected.isEmpty()) {
+            pendingDeletion = emptySet()
+            isHistoryEditing = false
+            return
         }
-        if (!commit.clearAll && commit.recordIds.isEmpty()) {
-            pendingDeletionIds = emptySet()
+        savingHistory = true
+        historyScope.launch {
+            try {
+                // “完成”只提交当时勾选的记录。“清空”有单独确认，不能将前者升级成后者。
+                if (clearAll) onClearSearchHistory() else onDeleteSearchRecords(selected)
+                isHistoryEditing = false
+                pendingDeletion = emptySet()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 存储异常可能包含查询内容。保留草稿供用户重试，不回显异常或查询。
+                historySaveFailed = true
+            } finally {
+                savingHistory = false
+            }
         }
-        isHistoryEditing = false
     }
 
     BackHandler(
@@ -545,11 +552,11 @@ internal fun WebSessionBrowserSearchScreen(
     }
 
     LaunchedEffect(searchHistory) {
-        val currentIds = searchHistory.mapTo(mutableSetOf()) { record -> record.id }
-        pendingDeletionIds = pendingDeletionIds.intersect(currentIds)
+        pendingDeletion = pendingDeletion.intersect(searchHistory.toSet())
         if (searchHistory.isEmpty()) {
             isHistoryEditing = false
             showClearHistoryConfirmation = false
+            historySaveFailed = false
         }
     }
 
@@ -580,6 +587,7 @@ internal fun WebSessionBrowserSearchScreen(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.web_session_back),
                         onClick = ::closeSearch,
+                        enabled = !savingHistory,
                         modifier = Modifier.offset(y = ((KiyoriSearchGeometry.trailingAction - KiyoriSearchGeometry.leadingAction) / 2).dp),
                     )
                     Surface(
@@ -606,8 +614,8 @@ internal fun WebSessionBrowserSearchScreen(
                                     .fillMaxWidth()
                                     .heightIn(min = inputMinHeight)
                                     .padding(
-                                        start = 8.dp,
-                                        end = 0.dp,
+                                        start = 0.dp,
+                                        end = if (draft.isNotBlank()) 0.dp else 8.dp,
                                     ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -621,9 +629,9 @@ internal fun WebSessionBrowserSearchScreen(
                                                 onEnginePanelVisibleChange(!isEnginePanelVisible)
                                             },
                                         )
-                                        .padding(horizontal = 1.dp, vertical = 2.dp),
+                                        .size(KiyoriSearchGeometry.leadingAction.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                horizontalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterHorizontally),
                             ) {
                                 Image(
                                     painter = painterResource(searchEngine.iconResId),
@@ -644,10 +652,12 @@ internal fun WebSessionBrowserSearchScreen(
                             BasicTextField(
                                 value = draft,
                                 onValueChange = onDraftChange,
+                                enabled = !savingHistory,
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .focusRequester(focusRequester),
+                                        .focusRequester(focusRequester)
+                                        .semantics { contentDescription = inputHint },
                                 singleLine = false,
                                 minLines = 1,
                                 maxLines = WEB_SESSION_SEARCH_SCREEN_INPUT_MAX_LINES,
@@ -677,10 +687,10 @@ internal fun WebSessionBrowserSearchScreen(
                                     ) {
                                         if (draft.isBlank()) {
                                             Text(
-                                                text =
-                                                    stringResource(
-                                                        R.string.web_session_search_placeholder,
-                                                    ),
+                                                text = inputHint,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.clearAndSetSemantics {},
                                                 style =
                                                     MaterialTheme.typography.bodyLarge.copy(
                                                         lineHeight =
@@ -699,8 +709,9 @@ internal fun WebSessionBrowserSearchScreen(
                                     contentDescription =
                                         stringResource(R.string.web_session_clear_search),
                                     onClick = { onDraftChange("") },
-                                    actionSizeDp = WEB_SESSION_SEARCH_SCREEN_CLEAR_ACTION_SIZE_DP,
-                                    iconSizeDp = 15,
+                                    enabled = !savingHistory,
+                                    actionSizeDp = KiyoriSearchGeometry.trailingAction,
+                                    iconSizeDp = 18,
                                 )
                             }
                         }
@@ -709,6 +720,7 @@ internal fun WebSessionBrowserSearchScreen(
                         icon = Icons.Outlined.Search,
                         contentDescription = stringResource(R.string.web_session_search_submit),
                         onClick = ::submitSearch,
+                        enabled = !savingHistory,
                         iconSizeDp = WEB_SESSION_SEARCH_SCREEN_SUBMIT_ICON_SIZE_DP,
                         actionSizeDp = KiyoriSearchGeometry.trailingAction,
                     )
@@ -731,20 +743,33 @@ internal fun WebSessionBrowserSearchScreen(
                             onEdit = onEditCurrentUrl,
                         )
                     }
-                    com.kiyori.ui.components.KiyoriSearchHistorySection(
-                        queries = visibleSearchHistory.map { it.query },hasHistory = searchHistory.isNotEmpty(),
+                    KiyoriSearchHistorySection(
+                        queries = visibleSearchHistory.map { it.query },
+                        hasHistory = searchHistory.isNotEmpty(),
                         isEditing = isHistoryEditing,
-                        onEdit = { pendingDeletionIds = emptySet(); isHistoryEditing = true },
-                        onClear = { showClearHistoryConfirmation = true },onDone = ::finishHistoryEditing,
+                        pendingCount = searchHistory.size - visibleSearchHistory.size,
+                        saving = savingHistory,
+                        saveFailed = historySaveFailed,
+                        onEdit = {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            pendingDeletion = emptySet()
+                            isHistoryEditing = true
+                        },
+                        onClear = { showClearHistoryConfirmation = true },
+                        onDone = { saveHistory(clearAll = false) },
                         onOpen = { query -> visibleSearchHistory.firstOrNull { it.query == query }?.let(onOpenSearchRecord) },
                         onDelete = { query ->
                             visibleSearchHistory.firstOrNull { it.query == query }?.let { record ->
-                                onDeleteSearchRecord(record.id)
+                                pendingDeletion = pendingDeletion + record
                             }
                         },
                         leadingAction = {
-                            WebSessionSearchProfileAction(selectedProfile,incognitoAvailability,onToggleProfile,
-                                actionSizeDp = WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP)
+                            com.kiyori.ui.components.KiyoriSearchHistoryPrivacyAction(
+                                privateMode = selectedProfile == WebSessionProfile.INCOGNITO,
+                                enabled = incognitoAvailability.isAvailable,
+                                onToggle = onToggleProfile,
+                            )
                         },
                     )
                 }
@@ -809,9 +834,7 @@ internal fun WebSessionBrowserSearchScreen(
             onDismiss = { showClearHistoryConfirmation = false },
             onConfirm = {
                 showClearHistoryConfirmation = false
-                pendingDeletionIds = emptySet()
-                isHistoryEditing = false
-                onClearSearchHistory()
+                saveHistory(clearAll = true)
             },
         )
     }
@@ -836,58 +859,6 @@ internal fun BoxScope.WebSessionBrowserProfileFeedback(message: String) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
         )
     }
-}
-
-internal data class SearchHistoryEditCommit(
-    val clearAll: Boolean,
-    val recordIds: Set<Long>,
-)
-
-internal fun resolveSearchHistoryEditCommit(
-    searchHistory: List<WebSessionSearchRecord>,
-    pendingDeletionIds: Set<Long>,
-): SearchHistoryEditCommit {
-    val activeIds = searchHistory.mapTo(linkedSetOf()) { record -> record.id }
-    val recordIds = pendingDeletionIds.intersect(activeIds)
-    return SearchHistoryEditCommit(
-        clearAll = activeIds.isNotEmpty() && recordIds.size == activeIds.size,
-        recordIds = recordIds,
-    )
-}
-
-@Composable
-private fun WebSessionSearchProfileAction(
-    selectedProfile: WebSessionProfile,
-    incognitoAvailability: WebSessionIncognitoAvailability,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-    actionSizeDp: Int = WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP,
-) {
-    if(incognitoAvailability.isAvailable && actionSizeDp == WEB_SESSION_SEARCH_SCREEN_HISTORY_PROFILE_ACTION_SIZE_DP) {
-        com.kiyori.ui.components.KiyoriSearchHistoryPrivacyAction(selectedProfile == WebSessionProfile.INCOGNITO,onToggle)
-        return
-    }
-    val enabled = incognitoAvailability.isAvailable
-    val incognitoSelected = selectedProfile == WebSessionProfile.INCOGNITO
-    val contentDescription =
-        when {
-            !enabled -> stringResource(R.string.web_session_incognito_unavailable)
-            incognitoSelected -> stringResource(R.string.web_session_incognito_mode)
-            else -> stringResource(R.string.web_session_normal_mode)
-        }
-    BrowserChromeIconButton(
-        icon =
-            if (incognitoSelected) {
-                Icons.Filled.VisibilityOff
-            } else {
-                Icons.Filled.Visibility
-            },
-        contentDescription = contentDescription,
-        onClick = onToggle,
-        enabled = enabled,
-        actionSizeDp = actionSizeDp,
-        modifier = modifier,
-    )
 }
 
 @Composable
