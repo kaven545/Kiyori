@@ -673,6 +673,7 @@ fun FormatOption(
 fun ModelConfigExportWarningDialog(
     exportPath: String,
     onDismiss: () -> Unit,
+    onConfirm: (() -> Unit)? = null,
 ) {
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
@@ -785,16 +786,32 @@ fun ModelConfigExportWarningDialog(
         },
         confirmButton = {
             Button(
-                onClick = onDismiss,
+                onClick = { (onConfirm ?: onDismiss).invoke() },
                 colors =
                     ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = if (onConfirm != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        contentColor = if (onConfirm != null) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
                     ),
             ) {
-                Text(stringResource(R.string.backup_model_config_warning_confirm))
+                Text(
+                    if (onConfirm != null) {
+                        "确认导出（含明文密钥）"
+                    } else {
+                        stringResource(R.string.backup_model_config_warning_confirm)
+                    },
+                )
             }
         },
+        dismissButton =
+            if (onConfirm != null) {
+                {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.backup_room_db_restore_cancel_action))
+                    }
+                }
+            } else {
+                null
+            },
     )
 }
 

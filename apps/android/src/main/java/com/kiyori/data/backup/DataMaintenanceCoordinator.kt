@@ -598,7 +598,32 @@ object RestoreTransactionRecovery {
         }
 
         if (allRestored) {
-            val cleanupOk = cleanupRollbackArtifacts(journalFile, rollbackDir, journal)
+            // DB-03: 必须先将恢复日志持久化为 PHASE_COMMITTED 再清理 rollbackDir；
+            // 若日志更新失败，绝不能删除 rollbackDir 或放行正常访问，否则下次启动会看到未提交日志与缺失副本。
+            try {
+                writeJournalDurably(
+                    journalFile,
+                    journal.copy(
+                        phase = RestoreTransactionJournal.PHASE_COMMITTED,
+                        updatedAtMs = System.currentTimeMillis(),
+                        lastError = null
+                    )
+                )
+            } catch (journalErr: Exception) {
+                val reason = "Rollback succeeded, but persisting PHASE_COMMITTED journal failed: ${journalErr.message ?: journalErr.javaClass.simpleName}"
+                KiyoriLogger.e(TAG, reason, journalErr)
+                DataMaintenanceCoordinator.enterRecoveryRequired(
+                    reason = reason,
+                    journalFile = journalFile,
+                    rollbackDir = rollbackDir
+                )
+                return StartupRecoveryResult.RecoveryRequired(
+                    journalFile = journalFile,
+                    rollbackDir = rollbackDir,
+                    reason = reason
+                )
+            }
+            val cleanupOk = cleanupCommittedArtifacts(journalFile, rollbackDir)
             KiyoriLogger.i(
                 TAG,
                 "Recovered interrupted restore transaction ${journal.txId} (${journal.kind}, cleanupOk=$cleanupOk)"

@@ -109,6 +109,7 @@ fun BackupFilesStatisticsCard(
     memoryBackupCount: Int,
     modelConfigBackupCount: Int,
     roomDbBackupCount: Int,
+    unreadableDirCount: Int = 0,
     isScanning: Boolean,
     onRefresh: () -> Unit,
 ) {
@@ -202,9 +203,14 @@ fun BackupFilesStatisticsCard(
                             modifier = Modifier.padding(top = 1.dp).size(16.dp),
                         )
                         Text(
-                            text = stringResource(R.string.backup_files_location_hint),
+                            text =
+                                if (unreadableDirCount > 0) {
+                                    "${stringResource(R.string.backup_files_location_hint)}\n注意：有 $unreadableDirCount 个备份目录无法读取（可能缺少存储权限），统计值可能不完整。"
+                                } else {
+                                    stringResource(R.string.backup_files_location_hint)
+                                },
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondaryText,
+                            color = if (unreadableDirCount > 0) MaterialTheme.colorScheme.error else colors.secondaryText,
                         )
                     }
                 }

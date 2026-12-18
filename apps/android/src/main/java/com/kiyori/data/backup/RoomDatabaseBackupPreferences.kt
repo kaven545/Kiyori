@@ -62,11 +62,20 @@ class RoomDatabaseBackupPreferences private constructor(private val context: Con
 
     suspend fun isDailyBackupEnabled(): Boolean = enableDailyBackupFlow.first()
 
-    // 与备份写入共用锁：关闭成功返回后，不会有先前已开始的自动备份继续发布文件。
+    // 与备份写入共用锁：关闭成功返回后，不会有先前已开始的自动备份继续发布文件；
+    // 若 WorkManager 调度失败则回滚 DataStore 开关状态，避免设置与调度器脱节（DB-11）。
     suspend fun setDailyBackupEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         RoomDatabaseBackupRestoreLock.mutex.withLock {
+            val previousEnabled = isDailyBackupEnabled()
             context.databaseBackupDataStore.edit { it[KEY_ENABLE_DAILY_BACKUP] = enabled }
-            applySchedule(enabled)
+            try {
+                applySchedule(enabled)
+            } catch (e: Exception) {
+                runCatching {
+                    context.databaseBackupDataStore.edit { it[KEY_ENABLE_DAILY_BACKUP] = previousEnabled }
+                }
+                throw e
+            }
         }
     }
 
@@ -85,6 +94,14 @@ class RoomDatabaseBackupPreferences private constructor(private val context: Con
     suspend fun markSuccess(day: String, timestamp: Long) {
         context.databaseBackupDataStore.edit {
             it[KEY_LAST_BACKUP_DAY] = day
+            it[KEY_LAST_SUCCESS_TIME] = timestamp
+            it[KEY_LAST_ERROR] = ""
+        }
+    }
+
+    /** 手动备份成功时刷新最近成功时间并清空旧错误，但不覆盖每日自动备份日期标记（DB-10）。 */
+    suspend fun markManualSuccess(timestamp: Long) {
+        context.databaseBackupDataStore.edit {
             it[KEY_LAST_SUCCESS_TIME] = timestamp
             it[KEY_LAST_ERROR] = ""
         }

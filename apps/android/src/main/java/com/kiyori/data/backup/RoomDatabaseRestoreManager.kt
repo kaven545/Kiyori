@@ -146,8 +146,8 @@ internal object RoomDatabaseFileSwapTransaction {
                 placedNewWal = true
             }
             // SQLite 会在下次打开时按新 DB/WAL 重建 -shm 共享内存索引，不迁移旧 -shm。
-            if (targetShm.exists()) {
-                targetShm.delete()
+            if (targetShm.exists() && !targetShm.delete()) {
+                throw IOException("Failed to remove stale -shm sidecar after database replacement: ${targetShm.absolutePath}")
             }
         } catch (failure: Exception) {
             var rollbackComplete = true
@@ -208,7 +208,18 @@ internal object RoomDatabaseFileSwapTransaction {
             }
 
             if (rollbackComplete) {
-                runCatching { persistJournal(RestoreTransactionJournal.PHASE_COMMITTED) }
+                // DB-03: 先确认 PHASE_COMMITTED 落盘成功，再清理回滚目录；否则保留回滚目录并进入 RECOVERY_REQUIRED。
+                try {
+                    persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+                } catch (journalErr: Exception) {
+                    failure.addSuppressed(journalErr)
+                    throw RestoreRollbackIncompleteException(
+                        rollbackDir = rollbackDir,
+                        journalFile = journalFile,
+                        message = "Database rollback verified, but persisting PHASE_COMMITTED journal failed; rollback artifacts preserved at ${rollbackDir.absolutePath}",
+                        cause = failure
+                    )
+                }
                 RestoreTransactionRecovery.cleanupCommittedArtifacts(journalFile, rollbackDir)
                 throw failure
             } else {
@@ -231,9 +242,18 @@ internal object RoomDatabaseFileSwapTransaction {
             }
         }
 
-        // Persist PHASE_COMMITTED before removing rollback artifacts so a crash or delete error
-        // during cleanup never causes startup recovery to roll back an already committed DB.
-        persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+        // DB-01: 线上库文件已切换，若最终写入 PHASE_COMMITTED 失败，绝不能按普通异常退出维护锁并放回 NORMAL；
+        // 必须转为 RestoreRollbackIncompleteException 让 DataMaintenanceCoordinator 锁死在 RECOVERY_REQUIRED。
+        try {
+            persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+        } catch (journalErr: Exception) {
+            throw RestoreRollbackIncompleteException(
+                rollbackDir = rollbackDir,
+                journalFile = journalFile,
+                message = "Database files were replaced, but confirming PHASE_COMMITTED journal failed; rollback artifacts preserved at ${rollbackDir.absolutePath}",
+                cause = journalErr
+            )
+        }
         RestoreTransactionRecovery.cleanupCommittedArtifacts(journalFile, rollbackDir)
     }
 }
@@ -250,31 +270,35 @@ object RoomDatabaseRestoreManager {
 
     fun listRecentAutoBackups(context: Context, limit: Int = 3): List<File> {
         val newDir = KiyoriBackupPaths.roomDbPath()
-        val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootDir()
+        val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootPath()
 
         val backups = sequenceOf(newDir, legacyLayoutDir)
+            .filter { it.isDirectory }
             .flatMap { dir ->
                 (dir.listFiles { f ->
                     f.isFile && f.name.startsWith(AUTO_BACKUP_FILE_PREFIX) && f.name.endsWith(".zip")
                 }?.asSequence() ?: emptySequence())
             }
-            .distinctBy { it.name }
+            .distinctBy { file -> runCatching { file.canonicalPath }.getOrElse { file.absolutePath } }
             .toList()
 
-        return backups.sortedByDescending { it.name }.take(limit)
+        return backups
+            .sortedWith(compareByDescending<File> { it.name }.thenByDescending { it.lastModified() })
+            .take(limit)
     }
 
     fun listRecentBackups(context: Context, limit: Int = 3): List<File> {
         val newDir = KiyoriBackupPaths.roomDbPath()
-        val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootDir()
+        val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootPath()
 
         val backups = sequenceOf(newDir, legacyLayoutDir)
+            .filter { it.isDirectory }
             .flatMap { dir ->
                 (dir.listFiles { f ->
                     f.isFile && isRoomDatabaseBackupFile(f.name)
                 }?.asSequence() ?: emptySequence())
             }
-            .distinctBy { it.name }
+            .distinctBy { file -> runCatching { file.canonicalPath }.getOrElse { file.absolutePath } }
             .toList()
 
         return backups
@@ -416,10 +440,12 @@ object RoomDatabaseRestoreManager {
                 reason = "room_db_restore",
                 keepLockedAfterSuccess = true
             ) {
+                // DB-02: 关闭线上数据库失败时禁止继续文件替换，避免活跃连接写入导致混合代际损坏。
                 try {
                     AppDatabase.closeDatabase()
                 } catch (e: Exception) {
-                    AppLogger.w(TAG, "closeDatabase failed", e)
+                    AppLogger.e(TAG, "closeDatabase failed; aborting restore before file swap", e)
+                    throw IOException("Failed to close live AppDatabase before restore: ${e.message ?: e.javaClass.simpleName}", e)
                 }
 
                 RoomDatabaseFileSwapTransaction.commitWithRollback(

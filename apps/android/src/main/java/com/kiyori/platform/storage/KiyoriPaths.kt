@@ -119,7 +119,12 @@ object KiyoriPaths {
     }
 
     fun kiyoriRootDir(): File {
-        return ensureDir(File(downloadsDir(), KIYORI_DIR_NAME))
+        return ensureDir(kiyoriRootPath())
+    }
+
+    /** 只读路径解析：扫描或展示目录时不能隐式创建公开目录。 */
+    fun kiyoriRootPath(): File {
+        return File(downloadsDir(), KIYORI_DIR_NAME)
     }
 
     fun cleanOnExitDir(): File {
@@ -535,16 +540,25 @@ object KiyoriPaths {
         return backupRootDir(kiyoriRootDir())
     }
 
+    fun backupRootPath(): File = backupRootPath(kiyoriRootPath())
+
+    internal fun backupRootPath(kiyoriRootDir: File): File = File(kiyoriRootDir, BACKUP_DIR_NAME)
+
     internal fun backupRootDir(kiyoriRootDir: File): File {
-        return ensureDir(File(kiyoriRootDir, BACKUP_DIR_NAME))
+        return ensureDir(backupRootPath(kiyoriRootDir))
     }
 
     fun rawSnapshotDir(): File {
         return rawSnapshotDir(kiyoriRootDir())
     }
 
+    fun rawSnapshotPath(): File = rawSnapshotPath(kiyoriRootPath())
+
+    internal fun rawSnapshotPath(kiyoriRootDir: File): File =
+        File(backupRootPath(kiyoriRootDir), RAW_SNAPSHOT_DIR_NAME)
+
     internal fun rawSnapshotDir(kiyoriRootDir: File): File {
-        return ensureDir(File(backupRootDir(kiyoriRootDir), RAW_SNAPSHOT_DIR_NAME))
+        return ensureDir(rawSnapshotPath(kiyoriRootDir))
     }
 
     fun roomDbDir(): File {
@@ -552,12 +566,12 @@ object KiyoriPaths {
     }
 
     /** 读取、展示路径不能触发公开目录创建；只有明确写入才使用 roomDbDir。 */
-    fun roomDbPath(): File = roomDbPath(File(downloadsDir(), KIYORI_DIR_NAME))
+    fun roomDbPath(): File = roomDbPath(kiyoriRootPath())
 
     internal fun roomDbPath(root: File): File = File(File(root, BACKUP_DIR_NAME), ROOM_DB_DIR_NAME)
 
     /** 扩展日志目录由日志写入队列按需创建，关闭时不留下空目录。 */
-    fun packageLogsPath(): File = packageLogsPath(File(downloadsDir(), KIYORI_DIR_NAME))
+    fun packageLogsPath(): File = packageLogsPath(kiyoriRootPath())
 
     internal fun packageLogsPath(root: File): File = File(File(root, INTERNAL_LOGS_DIR_NAME), "packages")
 
@@ -569,6 +583,8 @@ object KiyoriPaths {
         return chatDir(kiyoriRootDir())
     }
 
+    fun chatPath(): File = File(backupRootPath(), CHAT_DIR_NAME)
+
     internal fun chatDir(kiyoriRootDir: File): File {
         return ensureDir(File(backupRootDir(kiyoriRootDir), CHAT_DIR_NAME))
     }
@@ -576,6 +592,8 @@ object KiyoriPaths {
     fun memoryDir(): File {
         return memoryDir(kiyoriRootDir())
     }
+
+    fun memoryPath(): File = File(backupRootPath(), MEMORY_DIR_NAME)
 
     internal fun memoryDir(kiyoriRootDir: File): File {
         return ensureDir(File(backupRootDir(kiyoriRootDir), MEMORY_DIR_NAME))
@@ -585,6 +603,8 @@ object KiyoriPaths {
         return modelConfigDir(kiyoriRootDir())
     }
 
+    fun modelConfigPath(): File = File(backupRootPath(), MODEL_CONFIG_DIR_NAME)
+
     internal fun modelConfigDir(kiyoriRootDir: File): File {
         return ensureDir(File(backupRootDir(kiyoriRootDir), MODEL_CONFIG_DIR_NAME))
     }
@@ -592,6 +612,8 @@ object KiyoriPaths {
     fun characterCardsDir(): File {
         return characterCardsDir(kiyoriRootDir())
     }
+
+    fun characterCardsPath(): File = File(backupRootPath(), CHARACTER_CARDS_DIR_NAME)
 
     internal fun characterCardsDir(kiyoriRootDir: File): File {
         return ensureDir(File(backupRootDir(kiyoriRootDir), CHARACTER_CARDS_DIR_NAME))

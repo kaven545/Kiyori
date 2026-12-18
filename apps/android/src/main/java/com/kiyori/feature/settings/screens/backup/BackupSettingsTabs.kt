@@ -185,6 +185,7 @@ internal fun BackupOverviewTab(
                 memoryBackupCount = directoryStats.memoryBackupFileCount,
                 modelConfigBackupCount = directoryStats.modelConfigBackupFileCount,
                 roomDbBackupCount = directoryStats.roomDbBackupFileCount,
+                unreadableDirCount = directoryStats.unreadableDirCount,
                 isScanning = isScanning,
                 onRefresh = onRefreshDirectoryStats,
             )
@@ -337,7 +338,8 @@ internal fun BackupSystemTab(
     isRoomDbDailyBackupEnabled: Boolean?,
     isSavingDailyBackup: Boolean,
     dailyBackupError: String?,
-    roomDbMaxBackupCount: Int,
+    roomDbMaxBackupCount: Int?,
+    isSavingMaxBackupCount: Boolean,
     roomDbLastSuccessTime: Long,
     roomDbLastError: String,
     recentRoomDbBackups: List<File>,
@@ -375,7 +377,9 @@ internal fun BackupSystemTab(
         item {
             KiyoriSettingsSectionCard(
                 title = stringResource(R.string.backup_room_db_title),
-                subtitle = stringResource(R.string.backup_room_db_subtitle, roomDbMaxBackupCount),
+                subtitle =
+                    roomDbMaxBackupCount?.let { stringResource(R.string.backup_room_db_subtitle, it) }
+                        ?: "正在读取数据库保留策略…",
                 icon = Icons.Default.Storage,
                 iconTone = KiyoriSemanticTone.BLUE,
             ) {
@@ -419,7 +423,11 @@ internal fun BackupSystemTab(
                             val maxCountLabel = stringResource(R.string.backup_room_db_max_backup_count)
                             IconButton(
                                 onClick = onDecreaseMaxBackupCount,
-                                enabled = roomDbMaxBackupCount > 1 && !isCriticalOperationRunning,
+                                enabled =
+                                    roomDbMaxBackupCount != null &&
+                                        roomDbMaxBackupCount > 1 &&
+                                        !isSavingMaxBackupCount &&
+                                        !isCriticalOperationRunning,
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
@@ -429,7 +437,7 @@ internal fun BackupSystemTab(
                                 )
                             }
                             Text(
-                                text = roomDbMaxBackupCount.toString(),
+                                text = roomDbMaxBackupCount?.toString() ?: "…",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.accent,
@@ -437,7 +445,11 @@ internal fun BackupSystemTab(
                             )
                             IconButton(
                                 onClick = onIncreaseMaxBackupCount,
-                                enabled = roomDbMaxBackupCount < 100 && !isCriticalOperationRunning,
+                                enabled =
+                                    roomDbMaxBackupCount != null &&
+                                        roomDbMaxBackupCount < 100 &&
+                                        !isSavingMaxBackupCount &&
+                                        !isCriticalOperationRunning,
                                 modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(

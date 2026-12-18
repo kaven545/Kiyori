@@ -14,6 +14,7 @@ internal data class BackupDirectoryStats(
     val roomDbBackupFileCount: Int = 0,
     val recentRoomDbBackups: List<File> = emptyList(),
     val latestRoomBackupTimeMillis: Long? = null,
+    val unreadableDirCount: Int = 0,
 ) {
     val totalFileCount: Int
         get() = chatBackupFileCount + characterCardBackupFileCount + memoryBackupFileCount +
@@ -21,24 +22,40 @@ internal data class BackupDirectoryStats(
 }
 
 /**
- * 统一在 IO 线程扫描本地备份目录与近期 Room 数据库备份，避免阻塞主线程。
+ * 统一在 IO 线程只读扫描本地备份目录与近期 Room 数据库备份，不触发公开目录创建，避免阻塞主线程。
  */
 internal suspend fun scanBackupDirectoryStats(context: Context): BackupDirectoryStats =
     withContext(Dispatchers.IO) {
-        val legacyFiles = KiyoriBackupPaths.kiyoriRootDir().listFiles()?.toList() ?: emptyList()
+        var unreadableCount = 0
 
-        fun mergedFiles(newDir: File): List<File> {
-            val newFiles = newDir.listFiles()?.toList() ?: emptyList()
-            return (newFiles + legacyFiles)
-                .filter { it.isFile }
-                .distinctBy { it.name }
+        fun readDirFiles(dir: File): List<File> {
+            if (!dir.exists() || !dir.isDirectory) return emptyList()
+            val listed = dir.listFiles()
+            if (listed == null) {
+                unreadableCount++
+                return emptyList()
+            }
+            return listed.toList()
         }
 
-        val chatFiles = mergedFiles(KiyoriBackupPaths.chatDir())
-        val characterCardFiles = mergedFiles(KiyoriBackupPaths.characterCardsDir())
-        val memoryFiles = mergedFiles(KiyoriBackupPaths.memoryDir())
-        val modelConfigFiles = mergedFiles(KiyoriBackupPaths.modelConfigDir())
-        // 恢复管理器统一处理新旧目录同名去重和时间倒序。先统计完整集合，再截取展示项。
+        val legacyFiles = readDirFiles(KiyoriBackupPaths.kiyoriRootPath())
+
+        fun mergedFiles(newDir: File): List<File> {
+            val newFiles = readDirFiles(newDir)
+            return (newFiles + legacyFiles)
+                .filter { it.isFile }
+                .distinctBy { file -> runCatching { file.canonicalPath }.getOrElse { file.absolutePath } }
+        }
+
+        val chatFiles = mergedFiles(KiyoriBackupPaths.chatPath())
+        val characterCardFiles = mergedFiles(KiyoriBackupPaths.characterCardsPath())
+        val memoryFiles = mergedFiles(KiyoriBackupPaths.memoryPath())
+        val modelConfigFiles = mergedFiles(KiyoriBackupPaths.modelConfigPath())
+        val roomDir = KiyoriBackupPaths.roomDbPath()
+        if (roomDir.exists() && roomDir.isDirectory && roomDir.listFiles() == null) {
+            unreadableCount++
+        }
+        // 恢复管理器统一处理新旧目录去重和时间倒序。先统计完整集合，再截取展示项。
         val roomDbFiles = RoomDatabaseRestoreManager.listRecentBackups(context, limit = Int.MAX_VALUE)
 
         BackupDirectoryStats(
@@ -62,5 +79,6 @@ internal suspend fun scanBackupDirectoryStats(context: Context): BackupDirectory
             roomDbBackupFileCount = roomDbFiles.size,
             recentRoomDbBackups = roomDbFiles.take(5),
             latestRoomBackupTimeMillis = roomDbFiles.firstOrNull()?.lastModified()?.takeIf { it > 0L },
+            unreadableDirCount = unreadableCount,
         )
     }

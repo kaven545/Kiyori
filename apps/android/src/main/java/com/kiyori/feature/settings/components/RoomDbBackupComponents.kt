@@ -52,9 +52,11 @@ fun RoomDbBackupListItem(
                     val raw = name.removePrefix("room_db_manual_backup_").removeSuffix(".zip")
                     val formatted =
                         try {
+                            // 兼容旧版 yyyy-MM-dd_HH-mm-ss 与新版 yyyy-MM-dd_HH-mm-ss_SSS_<hex>（DB-09）
+                            val baseTimestamp = raw.take(19)
                             val input = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
                             val output = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-                            input.parse(raw)?.let(output::format) ?: raw
+                            input.parse(baseTimestamp)?.let(output::format) ?: raw
                         } catch (_: Exception) {
                             raw
                         }

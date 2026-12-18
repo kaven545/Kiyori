@@ -21,6 +21,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +30,7 @@ object RoomDatabaseBackupManager {
 
     private const val TAG = "RoomDbBackup"
     private const val DB_NAME = "app_database"
+    private const val MAX_BACKUP_ARCHIVE_BYTES = 2L * 1024L * 1024L * 1024L
     private const val AUTO_BACKUP_FILE_PREFIX = "room_db_backup_"
     private const val MANUAL_BACKUP_FILE_PREFIX = "room_db_manual_backup_"
 
@@ -57,7 +59,11 @@ object RoomDatabaseBackupManager {
 
             if (force) {
                 val backupFile = createManualBackup(context)
-                enforceMaxBackupCount(context, keepLatest = maxBackupCount)
+                preferences.markManualSuccess(System.currentTimeMillis())
+                enforceMaxBackupCount(context, keepLatest = maxBackupCount, protectedFile = backupFile)
+                if (!backupFile.isFile) {
+                    throw IOException("Newly created manual backup file is missing after retention sweep: ${backupFile.absolutePath}")
+                }
                 return@withLock BackupResult(performed = true, backupFile = backupFile)
             }
 
@@ -69,7 +75,10 @@ object RoomDatabaseBackupManager {
 
             val backupFile = createOrReplaceAutoBackup(context, today)
             preferences.markSuccess(today, System.currentTimeMillis())
-            enforceMaxBackupCount(context, keepLatest = maxBackupCount)
+            enforceMaxBackupCount(context, keepLatest = maxBackupCount, protectedFile = backupFile)
+            if (!backupFile.isFile) {
+                throw IOException("Newly created auto backup file is missing after retention sweep: ${backupFile.absolutePath}")
+            }
             BackupResult(performed = true, backupFile = backupFile)
         }
     }
@@ -77,14 +86,30 @@ object RoomDatabaseBackupManager {
     private suspend fun createOrReplaceAutoBackup(context: Context, day: String): File {
         val operitDir = KiyoriBackupPaths.roomDbDir()
         val targetFile = File(operitDir, "${AUTO_BACKUP_FILE_PREFIX}${day}.zip")
-        return createConsistentBackupZip(context, targetFile)
+        return createConsistentBackupZip(context, targetFile, allowOverwrite = true)
     }
 
     private suspend fun createManualBackup(context: Context): File {
         val operitDir = KiyoriBackupPaths.roomDbDir()
-        val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
-        val targetFile = File(operitDir, "${MANUAL_BACKUP_FILE_PREFIX}${timestamp}.zip")
-        return createConsistentBackupZip(context, targetFile)
+        val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss_SSS"))
+        val suffix = UUID.randomUUID().toString().substring(0, 4)
+        val targetFile = File(operitDir, "${MANUAL_BACKUP_FILE_PREFIX}${timestamp}_${suffix}.zip")
+        return createConsistentBackupZip(context, targetFile, allowOverwrite = false)
+    }
+
+    /**
+     * Generates a consistent, integrity-verified single-file SQLite snapshot of `app_database`
+     * into [snapshotDbFile] so RawSnapshot export can reuse the exact same consistency barrier.
+     */
+    fun captureConsistentSnapshotToFile(context: Context, snapshotDbFile: File) {
+        val dbFile = context.getDatabasePath(DB_NAME)
+        if (!dbFile.exists()) {
+            throw IllegalStateException("Database file not found: ${dbFile.absolutePath}")
+        }
+        snapshotDbFile.parentFile?.mkdirs()
+        val sqliteDb: SupportSQLiteDatabase = AppDatabase.getDatabase(context).openHelper.writableDatabase
+        captureConsistentSnapshot(sqliteDb, dbFile, snapshotDbFile)
+        verifySqliteSnapshotIntegrity(snapshotDbFile)
     }
 
     /**
@@ -92,14 +117,18 @@ object RoomDatabaseBackupManager {
      * before publishing the backup archive atomically. Never deletes the last good backup
      * until the new archive is completely written and verified.
      */
-    private fun createConsistentBackupZip(context: Context, targetFile: File): File {
+    private fun createConsistentBackupZip(
+        context: Context,
+        targetFile: File,
+        allowOverwrite: Boolean
+    ): File {
         val dbFile = context.getDatabasePath(DB_NAME)
         if (!dbFile.exists()) {
             throw IllegalStateException("Database file not found: ${dbFile.absolutePath}")
         }
 
         val stagingDir = File(context.cacheDir, "room_db_backup_stage_${UUID.randomUUID()}").apply {
-            mkdirs()
+            check(mkdirs()) { "Unable to create database backup staging directory" }
         }
         val snapshotDbFile = File(stagingDir, DB_NAME)
         val tmpZipFile = File(targetFile.parentFile, "${targetFile.name}.${UUID.randomUUID()}.tmp")
@@ -110,11 +139,30 @@ object RoomDatabaseBackupManager {
             verifySqliteSnapshotIntegrity(snapshotDbFile)
 
             writeZip(tmpZipFile, mapOf(DB_NAME to snapshotDbFile))
-            publishFileAtomically(tmpZipFile, targetFile)
+            verifyBackupArchiveBeforePublish(tmpZipFile)
+            publishFileAtomically(tmpZipFile, targetFile, allowOverwrite = allowOverwrite)
             return targetFile
         } finally {
             runCatching { tmpZipFile.delete() }
             runCatching { stagingDir.deleteRecursively() }
+        }
+    }
+
+    private fun verifyBackupArchiveBeforePublish(zipFile: File) {
+        if (!zipFile.isFile || zipFile.length() <= 0L) {
+            throw IOException("Generated database backup archive is missing or empty")
+        }
+        if (zipFile.length() > MAX_BACKUP_ARCHIVE_BYTES) {
+            throw IOException(
+                "Generated database backup archive (${zipFile.length()} bytes) exceeds restore limit ($MAX_BACKUP_ARCHIVE_BYTES bytes)"
+            )
+        }
+        ZipFile(zipFile).use { zf ->
+            val entry = zf.getEntry(DB_NAME)
+                ?: throw IOException("Generated database backup archive is missing $DB_NAME entry")
+            if (entry.size <= 0L) {
+                throw IOException("Generated database backup archive contains empty $DB_NAME entry")
+            }
         }
     }
 
@@ -265,29 +313,39 @@ object RoomDatabaseBackupManager {
         }
     }
 
-    private fun publishFileAtomically(tmpFile: File, targetFile: File) {
+    private fun publishFileAtomically(tmpFile: File, targetFile: File, allowOverwrite: Boolean = true) {
+        if (!allowOverwrite && targetFile.exists()) {
+            throw IOException("Backup target already exists and cannot be overwritten: ${targetFile.absolutePath}")
+        }
+        val options = if (allowOverwrite) {
+            arrayOf(StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } else {
+            arrayOf(StandardCopyOption.ATOMIC_MOVE)
+        }
         try {
-            Files.move(
-                tmpFile.toPath(),
-                targetFile.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING
-            )
+            Files.move(tmpFile.toPath(), targetFile.toPath(), *options)
         } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(
-                tmpFile.toPath(),
-                targetFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING
-            )
+            if (allowOverwrite) {
+                Files.move(tmpFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } else {
+                Files.move(tmpFile.toPath(), targetFile.toPath())
+            }
         }
     }
 
-    private fun enforceMaxBackupCount(context: Context, keepLatest: Int) {
+    private fun enforceMaxBackupCount(
+        context: Context,
+        keepLatest: Int,
+        protectedFile: File? = null
+    ) {
         val safeKeepLatest = keepLatest.coerceIn(1, 100)
+        val protectedCanonical = protectedFile?.let { f ->
+            runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
+        }
 
         val newDir = KiyoriBackupPaths.roomDbPath()
-        val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootDir()
-        val dirs = listOf(newDir, legacyLayoutDir)
+        val legacyLayoutDir = KiyoriBackupPaths.kiyoriRootPath()
+        val dirs = listOf(newDir, legacyLayoutDir).filter { it.isDirectory }
 
         val candidates = dirs
             .flatMap { dir ->
@@ -295,19 +353,29 @@ object RoomDatabaseBackupManager {
                     f.isFile && isRoomDatabaseBackupFileName(f.name)
                 }?.toList() ?: emptyList()
             }
+            .distinctBy { file -> runCatching { file.canonicalPath }.getOrElse { file.absolutePath } }
 
         if (candidates.isEmpty()) return
 
-        val grouped = candidates.groupBy { it.name }
-
-        val deduped = grouped.mapNotNull { (_, files) ->
-            val sorted = files.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.absolutePath })
-            sorted.drop(1).forEach { it.delete() }
-            sorted.firstOrNull()
+        // DB-05 / DB-06: 不再按跨目录同名直接删除不同内容备份，也不允许裁剪刚生成的新备份。
+        val sorted = candidates.sortedWith(
+            compareByDescending<File> { file ->
+                val canon = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+                if (protectedCanonical != null && canon == protectedCanonical) 1 else 0
+            }
+                .thenByDescending { it.lastModified() }
+                .thenByDescending { it.name }
+                .thenByDescending { it.absolutePath }
+        )
+        sorted.drop(safeKeepLatest).forEach { candidate ->
+            val canon = runCatching { candidate.canonicalPath }.getOrElse { candidate.absolutePath }
+            if (protectedCanonical != null && canon == protectedCanonical) {
+                return@forEach
+            }
+            if (!candidate.delete()) {
+                AppLogger.w(TAG, "Failed to prune expired room DB backup: ${candidate.absolutePath}")
+            }
         }
-
-        val sorted = deduped.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
-        sorted.drop(safeKeepLatest).forEach { it.delete() }
     }
 
     private fun isRoomDatabaseBackupFileName(name: String): Boolean {
@@ -316,6 +384,9 @@ object RoomDatabaseBackupManager {
     }
 
     private fun writeZip(outputFile: File, entries: Map<String, File>) {
+        if (entries.isEmpty()) {
+            throw IOException("Cannot create database backup zip without entries")
+        }
         val buffer = ByteArray(64 * 1024)
         FileOutputStream(outputFile).use { fos ->
             // NonClosingOutputStream lets ZipOutputStream.use() emit the central directory,
@@ -323,7 +394,9 @@ object RoomDatabaseBackupManager {
             // so fos.fd.sync() executes while the file descriptor is still open.
             ZipOutputStream(BufferedOutputStream(NonClosingOutputStream(fos))).use { zos ->
                 entries.forEach { (entryName, file) ->
-                    if (!file.exists() || !file.isFile) return@forEach
+                    if (!file.exists() || !file.isFile) {
+                        throw IOException("Required backup entry file is missing: $entryName (${file.absolutePath})")
+                    }
 
                     zos.putNextEntry(ZipEntry(entryName))
                     BufferedInputStream(FileInputStream(file)).use { input ->

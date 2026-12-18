@@ -3436,7 +3436,7 @@
     <string name="backup_room_db_storage_policy">Save location: %1$s\nIndependent of the export directory. Turning off automatic backup keeps existing files and manual backup available. Backups may contain conversations; review before sharing.</string>
     <string name="backup_room_db_backup_now">Backup now</string>
     <string name="backup_room_db_restore_from_file">Restore from file</string>
-    <string name="backup_room_db_recent_auto_backups">Recent 3 backups (auto + manual, showing only 3)</string>
+    <string name="backup_room_db_recent_auto_backups">Recent backups (auto + manual, showing up to 5)</string>
     <string name="backup_room_db_restore_to_day">Restore to: %1$s</string>
     <string name="backup_room_db_backing_up">Backing up database…</string>
     <string name="backup_room_db_restoring">Restoring database…</string>
@@ -3452,7 +3452,7 @@
     <string name="backup_room_db_restore_confirm_action">Confirm restore</string>
     <string name="backup_room_db_restore_cancel_action">Cancel</string>
     <string name="backup_room_db_restart_title">App restart required</string>
-    <string name="backup_room_db_restart_message">Database restored. To avoid issues caused by old database connections, please restart the app now.</string>
+    <string name="backup_room_db_restart_message">Database restored. To ensure the restored data takes effect and prevent stale connections from writing, you must restart the app now.</string>
     <string name="backup_room_db_restart_now">Restart now</string>
     <string name="backup_room_db_restart_later">Later</string>
     <string name="backup_room_db_last_success">Last successful backup: %1$s</string>
@@ -3482,11 +3482,11 @@
     <string name="backup_raw_snapshot_progress_replacing_datastore">Writing datastore…</string>
     <string name="backup_raw_snapshot_progress_replacing_databases">Writing databases…</string>
     <string name="backup_raw_snapshot_restore_confirm_title">Confirm file snapshot restore</string>
-    <string name="backup_raw_snapshot_restore_confirm_message">This will overwrite current app data with the following backup:\n%1$s\n\nThis action cannot be undone. It is recommended to perform a backup before restoring.</string>
+    <string name="backup_raw_snapshot_restore_confirm_message">This will overwrite matching app data from the backup (local-only files are preserved) and requires an app restart:\n%1$s\n\nThis action cannot be undone. It is recommended to perform a backup before restoring.</string>
     <string name="backup_raw_snapshot_restore_confirm_action">Confirm restore</string>
     <string name="backup_raw_snapshot_restore_cancel_action">Cancel</string>
     <string name="backup_raw_snapshot_restart_title">App restart required</string>
-    <string name="backup_raw_snapshot_restart_message">File snapshot restored. To avoid issues caused by old caches/connections, please restart the app now.</string>
+    <string name="backup_raw_snapshot_restart_message">File snapshot restored. To ensure the restored data takes effect and prevent stale caches or connections from writing, you must restart the app now.</string>
     <string name="backup_raw_snapshot_restart_now">Restart now</string>
     <string name="backup_raw_snapshot_restart_later">Later</string>
 

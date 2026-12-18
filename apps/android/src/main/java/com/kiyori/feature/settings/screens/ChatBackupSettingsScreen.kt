@@ -6,9 +6,15 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,10 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.backup.RawSnapshotBackupManager
@@ -38,10 +46,13 @@ import com.ai.assistance.operit.ui.main.MainActivity
 import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.audit.ConversationAuditStorageSummary
 import com.kiyori.data.backup.BackupDirectoryStats
+import com.kiyori.data.backup.DataMaintenanceCoordinator
+import com.kiyori.data.backup.MaintenanceState
 import com.kiyori.data.backup.RoomDatabaseBackupManager
 import com.kiyori.data.backup.RoomDatabaseBackupPreferences
 import com.kiyori.data.backup.RoomDatabaseRestoreManager
 import com.kiyori.data.backup.scanBackupDirectoryStats
+import com.kiyori.platform.storage.KiyoriBackupPaths
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
@@ -155,6 +166,8 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     var isScanning by remember { mutableStateOf(false) }
 
     var pendingRawSnapshotRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var showRawSnapshotExportConfirmDialog by remember { mutableStateOf(false) }
+    var rawSnapshotIncludeModelCredentials by remember { mutableStateOf(false) }
     var showRawSnapshotRestoreConfirmDialog by remember { mutableStateOf(false) }
     var showRawSnapshotRestoreRestartDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -164,17 +177,22 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     var pendingRoomDbRestoreFile by remember { mutableStateOf<File?>(null) }
     var showRoomDbRestoreConfirmDialog by remember { mutableStateOf(false) }
     var showRoomDbRestoreRestartDialog by remember { mutableStateOf(false) }
+    var showModelConfigExportConfirmDialog by remember { mutableStateOf(false) }
     var showModelConfigExportWarning by remember { mutableStateOf(false) }
     var exportedModelConfigPath by remember { mutableStateOf("") }
 
+    // DB-04: 由全局维护协调器状态驱动强制重启与异常恢复对话框，避免配置变更/重建界面后用户被困。
+    val maintenanceState by DataMaintenanceCoordinator.state.collectAsState()
+    val maintenanceReason by DataMaintenanceCoordinator.maintenanceReason.collectAsState()
+
     val isRoomDbDailyBackupEnabled by roomDbBackupPreferences.enableDailyBackupFlow.collectAsState(initial = null)
     var isSavingDailyBackup by remember { mutableStateOf(false) }
+    var isSavingMaxBackupCount by remember { mutableStateOf(false) }
     var dailyBackupError by remember { mutableStateOf<String?>(null) }
     val roomDbLastSuccessTime by roomDbBackupPreferences.lastSuccessTimeFlow.collectAsState(initial = 0L)
     val roomDbLastError by roomDbBackupPreferences.lastErrorFlow.collectAsState(initial = "")
-    val roomDbMaxBackupCount by roomDbBackupPreferences.maxBackupCountFlow.collectAsState(
-        initial = RoomDatabaseBackupPreferences.DEFAULT_MAX_BACKUP_COUNT,
-    )
+    // DB-07: 未加载完成前保持 null，禁止按钮在默认值上误减并触发旧备份裁剪。
+    val roomDbMaxBackupCount by roomDbBackupPreferences.maxBackupCountFlow.collectAsState(initial = null)
 
     val profileIds by userPreferencesManager.memorySpaceListFlow.collectAsState(initial = listOf("default"))
     var allProfiles by remember { mutableStateOf<List<MemorySpace>>(emptyList()) }
@@ -200,6 +218,11 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
 
     // 关键数据库/整机恢复期间禁止返回，防止任务中断或产生半恢复状态。
     BackHandler(enabled = isCriticalOperationRunning) {}
+    BackHandler(
+        enabled =
+            maintenanceState == MaintenanceState.RESTART_REQUIRED ||
+                maintenanceState == MaintenanceState.RECOVERY_REQUIRED,
+    ) {}
 
     val refreshDirectoryStats: () -> Unit = {
         scope.launch {
@@ -579,26 +602,8 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                         modelConfigOperationState = modelConfigOperationState,
                         modelConfigOperationMessage = modelConfigOperationMessage,
                         onExportModelConfigs = {
-                            scope.launch {
-                                modelConfigOperationState = ModelConfigOperation.EXPORTING
-                                try {
-                                    val exportFile = exportModelConfigsToBackupFile(modelConfigManager)
-                                    exportedModelConfigPath = exportFile.absolutePath
-                                    showModelConfigExportWarning = true
-                                    modelConfigOperationState = ModelConfigOperation.EXPORTED
-                                    refreshDirectoryStats()
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (e: Exception) {
-                                    AppLogger.e("ChatBackupSettings", "Model config export failed", e)
-                                    modelConfigOperationState = ModelConfigOperation.FAILED
-                                    modelConfigOperationMessage =
-                                        resources.getString(
-                                            R.string.backup_export_failed_with_reason,
-                                            e.localizedMessage ?: e.toString(),
-                                        )
-                                }
-                            }
+                            // SNAP-12: 写入明文 API 密钥前先弹出风险确认对话框，经用户确认后再落盘。
+                            showModelConfigExportConfirmDialog = true
                         },
                         onImportModelConfigs = {
                             val intent =
@@ -618,6 +623,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                         isSavingDailyBackup = isSavingDailyBackup,
                         dailyBackupError = dailyBackupError,
                         roomDbMaxBackupCount = roomDbMaxBackupCount,
+                        isSavingMaxBackupCount = isSavingMaxBackupCount,
                         roomDbLastSuccessTime = roomDbLastSuccessTime,
                         roomDbLastError = roomDbLastError,
                         recentRoomDbBackups = directoryStats.recentRoomDbBackups,
@@ -642,19 +648,33 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                             }
                         },
                         onDecreaseMaxBackupCount = {
-                            val next = (roomDbMaxBackupCount - 1).coerceAtLeast(1)
+                            val current = roomDbMaxBackupCount ?: return@BackupSystemTab
+                            if (isSavingMaxBackupCount || current <= 1) return@BackupSystemTab
+                            val next = (current - 1).coerceAtLeast(1)
+                            isSavingMaxBackupCount = true
                             scope.launch {
-                                roomDbBackupPreferences.setMaxBackupCount(next)
-                                withContext(Dispatchers.IO) {
-                                    RoomDatabaseBackupManager.pruneExcessBackups(context)
+                                try {
+                                    roomDbBackupPreferences.setMaxBackupCount(next)
+                                    withContext(Dispatchers.IO) {
+                                        RoomDatabaseBackupManager.pruneExcessBackups(context)
+                                    }
+                                    refreshDirectoryStats()
+                                } finally {
+                                    isSavingMaxBackupCount = false
                                 }
-                                refreshDirectoryStats()
                             }
                         },
                         onIncreaseMaxBackupCount = {
-                            val next = (roomDbMaxBackupCount + 1).coerceAtMost(100)
+                            val current = roomDbMaxBackupCount ?: return@BackupSystemTab
+                            if (isSavingMaxBackupCount || current >= 100) return@BackupSystemTab
+                            val next = (current + 1).coerceAtMost(100)
+                            isSavingMaxBackupCount = true
                             scope.launch {
-                                roomDbBackupPreferences.setMaxBackupCount(next)
+                                try {
+                                    roomDbBackupPreferences.setMaxBackupCount(next)
+                                } finally {
+                                    isSavingMaxBackupCount = false
+                                }
                             }
                         },
                         onBackupRoomDbNow = {
@@ -699,53 +719,9 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                         rawSnapshotOperationState = rawSnapshotOperationState,
                         rawSnapshotOperationMessage = rawSnapshotOperationMessage,
                         onBackupRawSnapshotNow = {
-                            scope.launch {
-                                rawSnapshotOperationState = RawSnapshotOperation.BACKING_UP
-                                rawSnapshotOperationMessage =
-                                    resources.getString(R.string.backup_raw_snapshot_progress_preparing)
-                                try {
-                                    val outFile =
-                                        RawSnapshotBackupManager.exportToBackupDir(
-                                            context = context,
-                                            onProgress = { progress ->
-                                                val suffix = progress.percent?.let { " $it%" } ?: ""
-                                                rawSnapshotOperationMessage =
-                                                    when (progress.stage) {
-                                                        RawSnapshotBackupManager.ExportProgress.PREPARING ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_preparing)
-                                                        RawSnapshotBackupManager.ExportProgress.SCANNING_FILES ->
-                                                            progress.scannedFiles?.let { scanned ->
-                                                                resources.getString(
-                                                                    R.string.backup_raw_snapshot_progress_scanning_files_with_count,
-                                                                    scanned,
-                                                                )
-                                                            } ?: resources.getString(R.string.backup_raw_snapshot_progress_scanning_files)
-                                                        RawSnapshotBackupManager.ExportProgress.ZIPPING_FILES ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_zipping_files) + suffix
-                                                        RawSnapshotBackupManager.ExportProgress.ZIPPING_EXTERNAL_FILES ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_zipping_external_files) + suffix
-                                                        RawSnapshotBackupManager.ExportProgress.ZIPPING_SHARED_PREFS ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_zipping_shared_prefs)
-                                                        RawSnapshotBackupManager.ExportProgress.ZIPPING_DATASTORE ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_zipping_datastore)
-                                                        RawSnapshotBackupManager.ExportProgress.ZIPPING_DATABASES ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_zipping_databases)
-                                                        RawSnapshotBackupManager.ExportProgress.FINALIZING ->
-                                                            resources.getString(R.string.backup_raw_snapshot_progress_finalizing)
-                                                    }
-                                            },
-                                        )
-                                    rawSnapshotOperationState = RawSnapshotOperation.BACKUP_SUCCESS
-                                    rawSnapshotOperationMessage = outFile.absolutePath
-                                    refreshDirectoryStats()
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (e: Exception) {
-                                    AppLogger.e("ChatBackupSettings", "Raw snapshot backup failed", e)
-                                    rawSnapshotOperationState = RawSnapshotOperation.FAILED
-                                    rawSnapshotOperationMessage = e.localizedMessage ?: e.toString()
-                                }
-                            }
+                            // SNAP-01: 导出文件快照前先确认备份范围与敏感凭据策略（默认不包含模型 API 密钥）。
+                            rawSnapshotIncludeModelCredentials = false
+                            showRawSnapshotExportConfirmDialog = true
                         },
                         onRestoreRawSnapshotFromFile = {
                             val intent =
@@ -1073,6 +1049,40 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
         )
     }
 
+    if (showModelConfigExportConfirmDialog) {
+        ModelConfigExportWarningDialog(
+            exportPath = KiyoriBackupPaths.modelConfigPath().absolutePath,
+            onDismiss = { showModelConfigExportConfirmDialog = false },
+            onConfirm = {
+                showModelConfigExportConfirmDialog = false
+                scope.launch {
+                    modelConfigOperationState = ModelConfigOperation.EXPORTING
+                    try {
+                        val exportFile = exportModelConfigsToBackupFile(modelConfigManager)
+                        exportedModelConfigPath = exportFile.absolutePath
+                        modelConfigOperationState = ModelConfigOperation.EXPORTED
+                        modelConfigOperationMessage =
+                            resources.getString(
+                                R.string.backup_export_result_success,
+                                exportedModelConfigPath,
+                            )
+                        refreshDirectoryStats()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (e: Exception) {
+                        AppLogger.e("ChatBackupSettings", "Model config export failed", e)
+                        modelConfigOperationState = ModelConfigOperation.FAILED
+                        modelConfigOperationMessage =
+                            resources.getString(
+                                R.string.backup_export_failed_with_reason,
+                                e.localizedMessage ?: e.toString(),
+                            )
+                    }
+                }
+            },
+        )
+    }
+
     if (showModelConfigExportWarning) {
         ModelConfigExportWarningDialog(
             exportPath = exportedModelConfigPath,
@@ -1083,6 +1093,108 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                         R.string.backup_export_result_success,
                         exportedModelConfigPath,
                     )
+            },
+        )
+    }
+
+    if (showRawSnapshotExportConfirmDialog) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showRawSnapshotExportConfirmDialog = false },
+            title = { Text("确认生成文件快照备份") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text =
+                            "快照将导出至公共下载目录（${KiyoriBackupPaths.rawSnapshotPath().absolutePath}），" +
+                                "包含应用内部 files、shared_prefs、datastore、databases 及外部 files。" +
+                                "GitHub 凭据与大型终端环境默认排除；为降低明文密钥泄露风险，模型 API 密钥默认不包含。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { rawSnapshotIncludeModelCredentials = !rawSnapshotIncludeModelCredentials }
+                                .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = rawSnapshotIncludeModelCredentials,
+                            onCheckedChange = { rawSnapshotIncludeModelCredentials = it },
+                        )
+                        Text(
+                            text = "包含模型 API 密钥与配置（会以未加密形式打包）",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val includeCredentials = rawSnapshotIncludeModelCredentials
+                        showRawSnapshotExportConfirmDialog = false
+                        scope.launch {
+                            rawSnapshotOperationState = RawSnapshotOperation.BACKING_UP
+                            rawSnapshotOperationMessage =
+                                resources.getString(R.string.backup_raw_snapshot_progress_preparing)
+                            try {
+                                val outFile =
+                                    RawSnapshotBackupManager.exportToBackupDir(
+                                        context = context,
+                                        options = RawSnapshotBackupManager.SnapshotOptions(
+                                            includeTerminalData = false,
+                                            includeModelCredentials = includeCredentials,
+                                        ),
+                                        onProgress = { progress ->
+                                            val suffix = progress.percent?.let { " $it%" } ?: ""
+                                            rawSnapshotOperationMessage =
+                                                when (progress.stage) {
+                                                    RawSnapshotBackupManager.ExportProgress.PREPARING ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_preparing)
+                                                    RawSnapshotBackupManager.ExportProgress.SCANNING_FILES ->
+                                                        progress.scannedFiles?.let { scanned ->
+                                                            resources.getString(
+                                                                R.string.backup_raw_snapshot_progress_scanning_files_with_count,
+                                                                scanned,
+                                                            )
+                                                        } ?: resources.getString(R.string.backup_raw_snapshot_progress_scanning_files)
+                                                    RawSnapshotBackupManager.ExportProgress.ZIPPING_FILES ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_zipping_files) + suffix
+                                                    RawSnapshotBackupManager.ExportProgress.ZIPPING_EXTERNAL_FILES ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_zipping_external_files) + suffix
+                                                    RawSnapshotBackupManager.ExportProgress.ZIPPING_SHARED_PREFS ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_zipping_shared_prefs)
+                                                    RawSnapshotBackupManager.ExportProgress.ZIPPING_DATASTORE ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_zipping_datastore)
+                                                    RawSnapshotBackupManager.ExportProgress.ZIPPING_DATABASES ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_zipping_databases)
+                                                    RawSnapshotBackupManager.ExportProgress.FINALIZING ->
+                                                        resources.getString(R.string.backup_raw_snapshot_progress_finalizing)
+                                                }
+                                        },
+                                    )
+                                rawSnapshotOperationState = RawSnapshotOperation.BACKUP_SUCCESS
+                                rawSnapshotOperationMessage = outFile.absolutePath
+                                refreshDirectoryStats()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (e: Exception) {
+                                AppLogger.e("ChatBackupSettings", "Raw snapshot backup failed", e)
+                                rawSnapshotOperationState = RawSnapshotOperation.FAILED
+                                rawSnapshotOperationMessage = e.localizedMessage ?: e.toString()
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.backup_raw_snapshot_backup_now))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRawSnapshotExportConfirmDialog = false }) {
+                    Text(stringResource(R.string.backup_room_db_restore_cancel_action))
+                }
             },
         )
     }
@@ -1243,7 +1355,43 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
         )
     }
 
-    if (showRoomDbRestoreRestartDialog) {
+    val needsRestartForRoom =
+        showRoomDbRestoreRestartDialog ||
+            (maintenanceState == MaintenanceState.RESTART_REQUIRED && maintenanceReason == "room_db_restore")
+    val needsRestartForSnapshot =
+        showRawSnapshotRestoreRestartDialog ||
+            (maintenanceState == MaintenanceState.RESTART_REQUIRED && maintenanceReason != "room_db_restore")
+    val needsRecoveryRestart = maintenanceState == MaintenanceState.RECOVERY_REQUIRED
+
+    if (needsRecoveryRestart) {
+        KiyoriAlertDialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
+            title = { Text("数据恢复未完成，需要重启恢复") },
+            text = {
+                Text(
+                    "恢复或回滚确认未完成，系统已锁定写入并保留上一代回滚副本以保护数据。\n原因：${maintenanceReason ?: "recovery_required"}\n\n请立即重启应用以执行启动期恢复校验。",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val intent =
+                            Intent(context, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            }
+                        context.startActivity(intent)
+                        exitProcess(0)
+                    },
+                ) {
+                    Text(stringResource(R.string.backup_room_db_restart_now))
+                }
+            },
+        )
+    } else if (needsRestartForRoom) {
         // 恢复完成后旧 DAO/内存缓存已与磁盘代际不一致，必须立即重启进程以防继续写入破坏恢复结果。
         KiyoriAlertDialog(
             onDismissRequest = {},
@@ -1269,9 +1417,7 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                 }
             },
         )
-    }
-
-    if (showRawSnapshotRestoreRestartDialog) {
+    } else if (needsRestartForSnapshot) {
         KiyoriAlertDialog(
             onDismissRequest = {},
             properties = androidx.compose.ui.window.DialogProperties(

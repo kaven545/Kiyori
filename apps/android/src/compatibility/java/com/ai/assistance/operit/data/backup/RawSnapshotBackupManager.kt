@@ -11,8 +11,10 @@ import com.kiyori.data.backup.RestoreJournalEntry
 import com.kiyori.data.backup.RestoreRollbackIncompleteException
 import com.kiyori.data.backup.RestoreTransactionJournal
 import com.kiyori.data.backup.RestoreTransactionRecovery
+import com.kiyori.data.backup.RoomDatabaseBackupManager
 import com.kiyori.data.backup.RoomDatabaseRestoreManager
 import com.kiyori.data.backup.SqliteCandidateValidator
+import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.platform.storage.ArchiveExtractionBudget
 import com.kiyori.platform.storage.CountingInputStream
 import com.kiyori.platform.storage.KiyoriBackupPaths
@@ -25,8 +27,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -55,6 +62,11 @@ internal fun isSupportedSnapshotPackageName(packageName: String): Boolean =
 internal fun isGitHubCredentialSnapshotEntry(path: String): Boolean =
     path.startsWith("payload/files/datastore/github_auth_preferences.preferences_pb") ||
         path.startsWith("payload/datastore/github_auth_preferences.preferences_pb")
+
+/** 模型配置文件（含 API Key）默认不纳入整机文件快照，仅在用户显式勾选后包含（SNAP-01）。 */
+internal fun isModelCredentialSnapshotEntry(path: String): Boolean =
+    path.startsWith("payload/files/datastore/model_configs.preferences_pb") ||
+        path.startsWith("payload/datastore/model_configs.preferences_pb")
 
 object RawSnapshotBackupManager {
 
@@ -87,12 +99,41 @@ object RawSnapshotBackupManager {
         val packageName: String,
         val createdAt: Long,
         val includes: List<String>,
-        val includeTerminalData: Boolean = true
+        val includeTerminalData: Boolean = true,
+        val includeModelCredentials: Boolean = true
     )
 
     data class SnapshotOptions(
-        val includeTerminalData: Boolean = false
+        val includeTerminalData: Boolean = false,
+        val includeModelCredentials: Boolean = false
     )
+
+    private class ExportBudgetTracker {
+        var entryCount: Int = 0
+            private set
+        var totalUncompressedBytes: Long = 0L
+            private set
+
+        fun recordEntry(entryName: String, fileBytes: Long) {
+            entryCount++
+            if (entryCount > MAX_SNAPSHOT_ENTRIES) {
+                throw IOException(
+                    "Raw snapshot export exceeded maximum entry count ($MAX_SNAPSHOT_ENTRIES) at $entryName"
+                )
+            }
+            if (fileBytes > MAX_SNAPSHOT_SINGLE_FILE_BYTES) {
+                throw IOException(
+                    "Raw snapshot entry '$entryName' ($fileBytes bytes) exceeds single-file restore limit ($MAX_SNAPSHOT_SINGLE_FILE_BYTES bytes)"
+                )
+            }
+            totalUncompressedBytes += fileBytes
+            if (totalUncompressedBytes > MAX_SNAPSHOT_TOTAL_UNCOMPRESSED_BYTES) {
+                throw IOException(
+                    "Raw snapshot uncompressed total ($totalUncompressedBytes bytes) exceeds restore limit ($MAX_SNAPSHOT_TOTAL_UNCOMPRESSED_BYTES bytes)"
+                )
+            }
+        }
+    }
 
     enum class ExportProgress {
         PREPARING,
@@ -136,155 +177,250 @@ object RawSnapshotBackupManager {
         onProgress: ((ExportProgressInfo) -> Unit)? = null
     ): File = withContext(Dispatchers.IO) {
         mutex.withLock {
-            AppLogger.i(TAG, "export start (includeTerminalData=${options.includeTerminalData})")
+            AppLogger.i(
+                TAG,
+                "export start (includeTerminalData=${options.includeTerminalData}, includeModelCredentials=${options.includeModelCredentials})"
+            )
             withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.PREPARING)) }
             val exportDir = KiyoriBackupPaths.rawSnapshotDir()
-            val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
-            val outFile = File(exportDir, "$ZIP_PREFIX$timestamp.zip")
-            val tmpFile = File(exportDir, "${outFile.name}.tmp")
-
-            if (tmpFile.exists()) {
-                tmpFile.delete()
+            val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss_SSS"))
+            val uniqueSuffix = UUID.randomUUID().toString().substring(0, 4)
+            val outFile = File(exportDir, "$ZIP_PREFIX${timestamp}_${uniqueSuffix}.zip")
+            val tmpFile = File(exportDir, "${outFile.name}.${UUID.randomUUID()}.tmp")
+            val dbStagingDir = File(context.cacheDir, "raw_snapshot_db_stage_${UUID.randomUUID()}").apply {
+                check(mkdirs()) { "Unable to create raw snapshot DB staging dir" }
             }
-
-            val dataDir = context.dataDir
-            val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
-                "External files dir is unavailable"
-            }
-            val sharedPrefsDir = File(dataDir, "shared_prefs")
-            val datastoreDir = File(dataDir, "datastore")
-            val databasesDir = File(dataDir, "databases")
 
             try {
-                val sqliteDb = AppDatabase.getDatabase(context).openHelper.writableDatabase
-                sqliteDb.query("PRAGMA wal_checkpoint(FULL)").close()
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "wal_checkpoint failed", e)
-            }
+                val dataDir = context.dataDir
+                val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
+                    "External files dir is unavailable"
+                }
+                val sharedPrefsDir = File(dataDir, "shared_prefs")
+                val datastoreDir = File(dataDir, "datastore")
+                val databasesDir = File(dataDir, "databases")
 
-            val includes = listOf(
-                ENTRY_FILES,
-                ENTRY_EXTERNAL_FILES,
-                ENTRY_SHARED_PREFS,
-                ENTRY_DATASTORE,
-                ENTRY_DATABASES
-            )
-            val manifest = Manifest(
-                formatVersion = FORMAT_VERSION,
-                packageName = context.packageName,
-                createdAt = System.currentTimeMillis(),
-                includes = includes,
-                includeTerminalData = options.includeTerminalData
-            )
-
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(tmpFile))).use { zos ->
-                zos.putNextEntry(ZipEntry(ENTRY_MANIFEST))
-                zos.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
-                zos.closeEntry()
-
-                val alwaysExcluded = KiyoriPaths.rawSnapshotExcludedFilesTopLevelDirNames()
-                val excludedNames = if (options.includeTerminalData) {
-                    alwaysExcluded
+                // SNAP-02: 使用 RoomDatabaseBackupManager 同一一致性快照路径导出 app_database，
+                // 避免并发写入期间只做非严格 checkpoint 导致 DB/WAL 撕裂。
+                val liveAppDb = context.getDatabasePath("app_database")
+                val stagedAppDb = File(dbStagingDir, "app_database")
+                val hasConsistentAppDb = if (liveAppDb.isFile) {
+                    RoomDatabaseBackupManager.captureConsistentSnapshotToFile(context, stagedAppDb)
+                    true
                 } else {
-                    alwaysExcluded + terminalTopLevelDirNames
+                    false
                 }
-                withContext(Dispatchers.Main) {
-                    onProgress?.invoke(ExportProgressInfo(stage = ExportProgress.SCANNING_FILES, scannedFiles = 0))
-                }
-                val filesTotalCount = totalFilesForZip(
-                    dir = context.filesDir,
-                    entryPrefix = ENTRY_FILES,
-                    excludedTopLevelDirNames = excludedNames,
-                    onScannedCountChanged = { scanned ->
-                        if (onProgress != null) {
-                            mainHandler.post {
-                                onProgress.invoke(
-                                    ExportProgressInfo(stage = ExportProgress.SCANNING_FILES, scannedFiles = scanned)
-                                )
+
+                // 尽量对题库 SQLite 触发 TRUNCATE checkpoint（忽略不存在情况）。
+                val liveQbDir = File(context.filesDir, "Kiyori/question-bank")
+                if (liveQbDir.isDirectory) {
+                    for (qbName in listOf("catalog.sqlite3", "study_state.sqlite3")) {
+                        val qbFile = File(liveQbDir, qbName)
+                        if (qbFile.isFile) {
+                            runCatching {
+                                android.database.sqlite.SQLiteDatabase.openDatabase(
+                                    qbFile.absolutePath,
+                                    null,
+                                    android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+                                ).use { db ->
+                                    db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                                        cursor.moveToFirst()
+                                    }
+                                }
+                            }.onFailure { err ->
+                                AppLogger.w(TAG, "QuestionBank checkpoint skipped for $qbName: ${err.message}")
                             }
                         }
                     }
-                )
-                withContext(Dispatchers.Main) {
-                    onProgress?.invoke(
-                        ExportProgressInfo(stage = ExportProgress.SCANNING_FILES, scannedFiles = filesTotalCount)
-                    )
                 }
-                withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_FILES, 0)) }
-                val filesMs = measureTimeMillis {
-                    addDirToZip(
-                        zos = zos,
-                        dir = context.filesDir,
-                        entryPrefix = ENTRY_FILES,
-                        excludedTopLevelDirNames = excludedNames,
-                        totalFiles = filesTotalCount,
-                        onPercentChanged = { percent ->
-                            if (onProgress != null) {
-                                mainHandler.post {
-                                    onProgress.invoke(ExportProgressInfo(ExportProgress.ZIPPING_FILES, percent))
+
+                val includes = listOf(
+                    ENTRY_FILES,
+                    ENTRY_EXTERNAL_FILES,
+                    ENTRY_SHARED_PREFS,
+                    ENTRY_DATASTORE,
+                    ENTRY_DATABASES
+                )
+                val manifest = Manifest(
+                    formatVersion = FORMAT_VERSION,
+                    packageName = context.packageName,
+                    createdAt = System.currentTimeMillis(),
+                    includes = includes,
+                    includeTerminalData = options.includeTerminalData,
+                    includeModelCredentials = options.includeModelCredentials
+                )
+                val exportBudget = ExportBudgetTracker()
+
+                // SNAP-09: NonClosingOutputStream + fos.fd.sync() 保证完整落盘后再原子发布。
+                FileOutputStream(tmpFile).use { fos ->
+                    ZipOutputStream(BufferedOutputStream(NonClosingOutputStream(fos))).use { zos ->
+                        val manifestBytes = json.encodeToString(manifest).toByteArray(Charsets.UTF_8)
+                        exportBudget.recordEntry(ENTRY_MANIFEST, manifestBytes.size.toLong())
+                        zos.putNextEntry(ZipEntry(ENTRY_MANIFEST))
+                        zos.write(manifestBytes)
+                        zos.closeEntry()
+
+                        val alwaysExcluded = KiyoriPaths.rawSnapshotExcludedFilesTopLevelDirNames()
+                        val excludedNames = if (options.includeTerminalData) {
+                            alwaysExcluded
+                        } else {
+                            alwaysExcluded + terminalTopLevelDirNames
+                        }
+                        withContext(Dispatchers.Main) {
+                            onProgress?.invoke(ExportProgressInfo(stage = ExportProgress.SCANNING_FILES, scannedFiles = 0))
+                        }
+                        val filesTotalCount = totalFilesForZip(
+                            dir = context.filesDir,
+                            entryPrefix = ENTRY_FILES,
+                            excludedTopLevelDirNames = excludedNames,
+                            includeModelCredentials = options.includeModelCredentials,
+                            onScannedCountChanged = { scanned ->
+                                if (onProgress != null) {
+                                    mainHandler.post {
+                                        onProgress.invoke(
+                                            ExportProgressInfo(stage = ExportProgress.SCANNING_FILES, scannedFiles = scanned)
+                                        )
+                                    }
                                 }
                             }
+                        )
+                        withContext(Dispatchers.Main) {
+                            onProgress?.invoke(
+                                ExportProgressInfo(stage = ExportProgress.SCANNING_FILES, scannedFiles = filesTotalCount)
+                            )
                         }
-                    )
-                }
-                withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_FILES, 100)) }
-                AppLogger.i(TAG, "export add files done in ${filesMs}ms (excludedTopLevel=${excludedNames.size})")
-
-                val externalFilesTotalCount = totalFilesForZip(
-                    dir = externalFilesDir,
-                    entryPrefix = ENTRY_EXTERNAL_FILES,
-                    excludedTopLevelDirNames = emptySet()
-                )
-                withContext(Dispatchers.Main) {
-                    onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_EXTERNAL_FILES, 0))
-                }
-                val externalFilesMs = measureTimeMillis {
-                    addDirToZip(
-                        zos = zos,
-                        dir = externalFilesDir,
-                        entryPrefix = ENTRY_EXTERNAL_FILES,
-                        totalFiles = externalFilesTotalCount,
-                        onPercentChanged = { percent ->
-                            if (onProgress != null) {
-                                mainHandler.post {
-                                    onProgress.invoke(
-                                        ExportProgressInfo(ExportProgress.ZIPPING_EXTERNAL_FILES, percent)
-                                    )
+                        withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_FILES, 0)) }
+                        val filesMs = measureTimeMillis {
+                            addDirToZip(
+                                zos = zos,
+                                dir = context.filesDir,
+                                entryPrefix = ENTRY_FILES,
+                                excludedTopLevelDirNames = excludedNames,
+                                includeModelCredentials = options.includeModelCredentials,
+                                exportBudget = exportBudget,
+                                totalFiles = filesTotalCount,
+                                onPercentChanged = { percent ->
+                                    if (onProgress != null) {
+                                        mainHandler.post {
+                                            onProgress.invoke(ExportProgressInfo(ExportProgress.ZIPPING_FILES, percent))
+                                        }
+                                    }
                                 }
-                            }
+                            )
                         }
+                        withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_FILES, 100)) }
+                        AppLogger.i(TAG, "export add files done in ${filesMs}ms (excludedTopLevel=${excludedNames.size})")
+
+                        val externalFilesTotalCount = totalFilesForZip(
+                            dir = externalFilesDir,
+                            entryPrefix = ENTRY_EXTERNAL_FILES,
+                            excludedTopLevelDirNames = emptySet(),
+                            includeModelCredentials = options.includeModelCredentials
+                        )
+                        withContext(Dispatchers.Main) {
+                            onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_EXTERNAL_FILES, 0))
+                        }
+                        val externalFilesMs = measureTimeMillis {
+                            addDirToZip(
+                                zos = zos,
+                                dir = externalFilesDir,
+                                entryPrefix = ENTRY_EXTERNAL_FILES,
+                                includeModelCredentials = options.includeModelCredentials,
+                                exportBudget = exportBudget,
+                                totalFiles = externalFilesTotalCount,
+                                onPercentChanged = { percent ->
+                                    if (onProgress != null) {
+                                        mainHandler.post {
+                                            onProgress.invoke(
+                                                ExportProgressInfo(ExportProgress.ZIPPING_EXTERNAL_FILES, percent)
+                                            )
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        withContext(Dispatchers.Main) {
+                            onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_EXTERNAL_FILES, 100))
+                        }
+                        AppLogger.i(TAG, "export add external_files done in ${externalFilesMs}ms")
+
+                        withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_SHARED_PREFS)) }
+                        val sharedPrefsMs = measureTimeMillis {
+                            addDirToZip(
+                                zos = zos,
+                                dir = sharedPrefsDir,
+                                entryPrefix = ENTRY_SHARED_PREFS,
+                                includeModelCredentials = options.includeModelCredentials,
+                                exportBudget = exportBudget
+                            )
+                        }
+                        AppLogger.i(TAG, "export add shared_prefs done in ${sharedPrefsMs}ms")
+
+                        withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_DATASTORE)) }
+                        val datastoreMs = measureTimeMillis {
+                            addDirToZip(
+                                zos = zos,
+                                dir = datastoreDir,
+                                entryPrefix = ENTRY_DATASTORE,
+                                includeModelCredentials = options.includeModelCredentials,
+                                exportBudget = exportBudget
+                            )
+                        }
+                        AppLogger.i(TAG, "export add datastore done in ${datastoreMs}ms")
+
+                        withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_DATABASES)) }
+                        val databasesMs = measureTimeMillis {
+                            val skipNames = if (hasConsistentAppDb) {
+                                setOf("app_database", "app_database-wal", "app_database-shm", "app_database-journal")
+                            } else {
+                                emptySet()
+                            }
+                            if (hasConsistentAppDb && stagedAppDb.isFile) {
+                                addSingleFileToZip(zos, stagedAppDb, ENTRY_DATABASES + "app_database", exportBudget)
+                            }
+                            addDirToZip(
+                                zos = zos,
+                                dir = databasesDir,
+                                entryPrefix = ENTRY_DATABASES,
+                                excludedExactFileNames = skipNames,
+                                includeModelCredentials = options.includeModelCredentials,
+                                exportBudget = exportBudget
+                            )
+                        }
+                        AppLogger.i(TAG, "export add databases done in ${databasesMs}ms")
+                        zos.finish()
+                        zos.flush()
+                    }
+                    fos.flush()
+                    fos.fd.sync()
+                }
+
+                // SNAP-08: 导出后校验归档大小不超过恢复上限，拒绝生成无法恢复的超大快照。
+                if (!tmpFile.isFile || tmpFile.length() <= 0L) {
+                    throw IOException("Generated raw snapshot archive is missing or empty")
+                }
+                if (tmpFile.length() > MAX_SNAPSHOT_ARCHIVE_BYTES) {
+                    throw IOException(
+                        "Generated raw snapshot archive (${tmpFile.length()} bytes) exceeds restore limit ($MAX_SNAPSHOT_ARCHIVE_BYTES bytes)"
                     )
                 }
-                withContext(Dispatchers.Main) {
-                    onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_EXTERNAL_FILES, 100))
+
+                withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.FINALIZING)) }
+                if (outFile.exists()) {
+                    throw IOException("Raw snapshot output file already exists: ${outFile.absolutePath}")
                 }
-                AppLogger.i(TAG, "export add external_files done in ${externalFilesMs}ms")
+                try {
+                    Files.move(tmpFile.toPath(), outFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(tmpFile.toPath(), outFile.toPath())
+                }
 
-                withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_SHARED_PREFS)) }
-                val sharedPrefsMs = measureTimeMillis { addDirToZip(zos, sharedPrefsDir, ENTRY_SHARED_PREFS) }
-                AppLogger.i(TAG, "export add shared_prefs done in ${sharedPrefsMs}ms")
-
-                withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_DATASTORE)) }
-                val datastoreMs = measureTimeMillis { addDirToZip(zos, datastoreDir, ENTRY_DATASTORE) }
-                AppLogger.i(TAG, "export add datastore done in ${datastoreMs}ms")
-
-                withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.ZIPPING_DATABASES)) }
-                val databasesMs = measureTimeMillis { addDirToZip(zos, databasesDir, ENTRY_DATABASES) }
-                AppLogger.i(TAG, "export add databases done in ${databasesMs}ms")
+                AppLogger.i(TAG, "export done: ${outFile.absolutePath} (${outFile.length()} bytes)")
+                outFile
+            } finally {
+                runCatching { tmpFile.delete() }
+                runCatching { dbStagingDir.deleteRecursively() }
             }
-
-            withContext(Dispatchers.Main) { onProgress?.invoke(ExportProgressInfo(ExportProgress.FINALIZING)) }
-            if (outFile.exists()) {
-                outFile.delete()
-            }
-
-            if (!tmpFile.renameTo(outFile)) {
-                tmpFile.copyTo(outFile, overwrite = true)
-                tmpFile.delete()
-            }
-
-            AppLogger.i(TAG, "export done: ${outFile.absolutePath} (${outFile.length()} bytes)")
-            outFile
         }
     }
 
@@ -295,9 +431,9 @@ object RawSnapshotBackupManager {
     ) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val cacheZip = File.createTempFile("raw_snapshot_restore_", ".zip", context.cacheDir)
-            val workDir = File(context.cacheDir, "raw_snapshot_restore_work").apply {
-                if (exists()) deleteRecursively()
-                mkdirs()
+            // SNAP-05: 每次恢复使用独立隔离工作目录，防止固定路径残留或竞态污染。
+            val workDir = File(context.cacheDir, "raw_snapshot_restore_work_${UUID.randomUUID()}").apply {
+                check(mkdirs()) { "Unable to create raw snapshot restore work directory" }
             }
 
             try {
@@ -394,13 +530,20 @@ object RawSnapshotBackupManager {
                 // 在全局维护窗口屏障内关闭已知数据 owner 并执行替换；成功后保持维护锁直至进程重启，
                 // 防止用户在点击重启前后台协程或设置收集器把旧内存状态写回已恢复的目录。
                 var committedOrRolledBackCleanly = false
+                fun notifyRestoreStage(stage: RestoreProgress) {
+                    if (onProgress != null) {
+                        mainHandler.post { onProgress.invoke(stage) }
+                    }
+                }
                 DataMaintenanceCoordinator.withExclusiveMaintenance(
                     reason = "raw_snapshot_restore",
                     keepLockedAfterSuccess = true
                 ) {
                     AppDatabase.closeDatabase()
                     ObjectBoxManager.closeAll()
-                    AppLogger.i(TAG, "restore closed databases (room + objectbox) under maintenance barrier")
+                    // SNAP-03: 同步关闭题库活动 SQLite 连接，防止替换 files/Kiyori/question-bank 期间并发写入。
+                    QuestionBankWorkspace.closeActiveInstanceForMaintenance()
+                    AppLogger.i(TAG, "restore closed databases (room + objectbox + questionbank) under maintenance barrier")
 
                     try {
                         AppLogger.i(TAG, "restore replace dirs (preserveTerminalTopLevel=${preservedNames.isNotEmpty()})")
@@ -408,6 +551,18 @@ object RawSnapshotBackupManager {
                         persistJournal(RestoreTransactionJournal.PHASE_PREPARING)
                         DataMaintenanceCoordinator.markReplacing()
 
+                        // SNAP-04: 题库目录内 SQLite 同样需要清理过期 -wal/-shm/-journal sidecar。
+                        if (stagedQuestionBankDir.isDirectory) {
+                            cleanupStaleDatabaseSidecarsWithRollback(
+                                payloadDatabasesDir = stagedQuestionBankDir,
+                                liveDatabasesDir = File(context.filesDir, "Kiyori/question-bank"),
+                                rollbackDir = rollbackDir,
+                                rollbackEntries = rollbackEntries,
+                                persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
+                            )
+                        }
+
+                        notifyRestoreStage(RestoreProgress.REPLACING_FILES)
                         replaceDirContentsWithRollback(
                             fromDir = File(payloadDir, "files"),
                             toDir = context.filesDir,
@@ -418,6 +573,7 @@ object RawSnapshotBackupManager {
                         )
 
                         if (externalFilesPayloadDir.exists()) {
+                            notifyRestoreStage(RestoreProgress.REPLACING_EXTERNAL_FILES)
                             val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
                                 "External files dir is unavailable"
                             }
@@ -430,6 +586,7 @@ object RawSnapshotBackupManager {
                             )
                         }
 
+                        notifyRestoreStage(RestoreProgress.REPLACING_SHARED_PREFS)
                         replaceDirContentsWithRollback(
                             fromDir = File(payloadDir, "shared_prefs"),
                             toDir = File(context.dataDir, "shared_prefs"),
@@ -438,6 +595,7 @@ object RawSnapshotBackupManager {
                             persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
                         )
 
+                        notifyRestoreStage(RestoreProgress.REPLACING_DATASTORE)
                         replaceDirContentsWithRollback(
                             fromDir = File(payloadDir, "datastore"),
                             toDir = File(context.dataDir, "datastore"),
@@ -446,6 +604,7 @@ object RawSnapshotBackupManager {
                             persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
                         )
 
+                        notifyRestoreStage(RestoreProgress.REPLACING_DATABASES)
                         val liveDatabasesDir = File(context.dataDir, "databases")
                         cleanupStaleDatabaseSidecarsWithRollback(
                             payloadDatabasesDir = databasesPayloadDir,
@@ -461,13 +620,34 @@ object RawSnapshotBackupManager {
                             rollbackEntries = rollbackEntries,
                             persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
                         )
-                        persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+                        try {
+                            persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+                        } catch (journalErr: Exception) {
+                            throw RestoreRollbackIncompleteException(
+                                rollbackDir = rollbackDir,
+                                journalFile = journalFile,
+                                message = "Raw snapshot files were replaced, but confirming PHASE_COMMITTED journal failed; rollback artifacts preserved at ${rollbackDir.absolutePath}",
+                                cause = journalErr
+                            )
+                        }
                         committedOrRolledBackCleanly = true
+                    } catch (incomplete: RestoreRollbackIncompleteException) {
+                        throw incomplete
                     } catch (failure: Exception) {
                         AppLogger.e(TAG, "Raw snapshot replace failed; rolling back ${rollbackEntries.size} entries", failure)
                         val rollbackComplete = rollbackRecordedChanges(rollbackEntries, failure)
                         if (rollbackComplete) {
-                            runCatching { persistJournal(RestoreTransactionJournal.PHASE_COMMITTED) }
+                            try {
+                                persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+                            } catch (journalErr: Exception) {
+                                failure.addSuppressed(journalErr)
+                                throw RestoreRollbackIncompleteException(
+                                    rollbackDir = rollbackDir,
+                                    journalFile = journalFile,
+                                    message = "Raw snapshot rollback verified, but confirming PHASE_COMMITTED journal failed; rollback artifacts preserved at ${rollbackDir.absolutePath}",
+                                    cause = failure
+                                )
+                            }
                             committedOrRolledBackCleanly = true
                             throw failure
                         } else {
@@ -645,10 +825,34 @@ object RawSnapshotBackupManager {
             throw IllegalArgumentException("Backup package mismatch: ${manifest.packageName}")
         }
 
+        // SNAP-06: 拒绝仅含 manifest 的空快照包，避免无意义关闭数据库并触发进程重启。
+        if (extractedPayloadFiles <= 0) {
+            throw IllegalArgumentException("Invalid backup zip: archive contains no restorable payload files")
+        }
+
         // 在替换任何线上文件之前校验 payload/databases 下所有候选数据库（拒绝非 SQLite/损坏 WAL）。
         SqliteCandidateValidator.validateStagedDatabasesDirectory(File(payloadRoot, "databases"))
 
         return manifest
+    }
+
+    private fun addSingleFileToZip(
+        zos: ZipOutputStream,
+        file: File,
+        entryName: String,
+        exportBudget: ExportBudgetTracker
+    ) {
+        exportBudget.recordEntry(entryName, file.length())
+        val buffer = ByteArray(64 * 1024)
+        zos.putNextEntry(ZipEntry(entryName))
+        BufferedInputStream(FileInputStream(file)).use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                zos.write(buffer, 0, read)
+            }
+        }
+        zos.closeEntry()
     }
 
     private fun addDirToZip(
@@ -656,6 +860,9 @@ object RawSnapshotBackupManager {
         dir: File,
         entryPrefix: String,
         excludedTopLevelDirNames: Set<String> = emptySet(),
+        excludedExactFileNames: Set<String> = emptySet(),
+        includeModelCredentials: Boolean = false,
+        exportBudget: ExportBudgetTracker,
         totalFiles: Int = 0,
         onPercentChanged: ((Int) -> Unit)? = null
     ) {
@@ -674,7 +881,10 @@ object RawSnapshotBackupManager {
             if (!f.isFile) return@forEach
 
             val canonical = f.canonicalFile
-            if (shouldSkipForZip(canonical, baseCanonical, entryPrefix, excludedTopLevelDirNames)) {
+            if (excludedExactFileNames.contains(canonical.name)) {
+                return@forEach
+            }
+            if (shouldSkipForZip(canonical, baseCanonical, entryPrefix, excludedTopLevelDirNames, includeModelCredentials)) {
                 if (canonical.name == "lock.mdb" && canonical.parentFile?.name?.startsWith("objectbox") == true) {
                     AppLogger.w(TAG, "export skip objectbox lock file: ${canonical.absolutePath}")
                 }
@@ -689,6 +899,7 @@ object RawSnapshotBackupManager {
                 return@forEach
             }
 
+            exportBudget.recordEntry(entryName, canonical.length())
             zos.putNextEntry(ZipEntry(entryName))
             BufferedInputStream(FileInputStream(canonical)).use { input ->
                 while (true) {
@@ -734,7 +945,8 @@ object RawSnapshotBackupManager {
         canonical: File,
         baseCanonical: File,
         entryPrefix: String,
-        excludedTopLevelDirNames: Set<String>
+        excludedTopLevelDirNames: Set<String>,
+        includeModelCredentials: Boolean = false
     ): Boolean {
         if (!canonical.path.startsWith(baseCanonical.path + File.separator)) return true
 
@@ -747,6 +959,9 @@ object RawSnapshotBackupManager {
         val top = relNormalized.substringBefore('/', missingDelimiterValue = relNormalized)
         // 迁移可能尚未触发，旧的 GitHub 凭据文件及其临时文件也不能导出。
         if (isGitHubCredentialSnapshotEntry(entryPrefix + relNormalized)) {
+            return true
+        }
+        if (!includeModelCredentials && isModelCredentialSnapshotEntry(entryPrefix + relNormalized)) {
             return true
         }
         if (excludedTopLevelDirNames.isNotEmpty() && excludedTopLevelDirNames.contains(top)) {
@@ -783,6 +998,7 @@ object RawSnapshotBackupManager {
         dir: File,
         entryPrefix: String,
         excludedTopLevelDirNames: Set<String>,
+        includeModelCredentials: Boolean = false,
         onScannedCountChanged: ((Int) -> Unit)? = null
     ): Int {
         if (!dir.exists() || !dir.isDirectory) return 0
@@ -796,7 +1012,7 @@ object RawSnapshotBackupManager {
         }.forEach { f ->
             if (!f.isFile) return@forEach
             val canonical = f.canonicalFile
-            if (shouldSkipForZip(canonical, baseCanonical, entryPrefix, excludedTopLevelDirNames)) return@forEach
+            if (shouldSkipForZip(canonical, baseCanonical, entryPrefix, excludedTopLevelDirNames, includeModelCredentials)) return@forEach
             total++
 
             if (onScannedCountChanged != null) {
@@ -838,6 +1054,10 @@ object RawSnapshotBackupManager {
                         val backupCopy = File(rollbackDir, "rb_${rollbackEntries.size}_${liveSidecar.name}")
                         val sha = RestoreTransactionRecovery.sha256Hex(liveSidecar)
                         RestoreTransactionRecovery.copyWithSync(liveSidecar, backupCopy)
+                        // SNAP-11: 落盘后必须回读校验 SHA-256，确认回滚副本未损坏再标记 backupVerified。
+                        if (!backupCopy.isFile || RestoreTransactionRecovery.sha256Hex(backupCopy) != sha) {
+                            throw IOException("Rollback backup copy verification failed for ${liveSidecar.absolutePath}")
+                        }
                         rollbackEntries.add(
                             RestoreJournalEntry(
                                 targetPath = liveSidecar.absolutePath,
@@ -857,7 +1077,9 @@ object RawSnapshotBackupManager {
             // Write-ahead: persist all planned sidecar deletions AFTER fsyncing backups and BEFORE deleting live files.
             persistBeforeMutation()
             for (liveSidecar in sidecarsToDelete) {
-                liveSidecar.delete()
+                if (liveSidecar.exists() && !liveSidecar.delete()) {
+                    throw IOException("Failed to remove stale database sidecar: ${liveSidecar.absolutePath}")
+                }
             }
         }
     }
@@ -908,6 +1130,10 @@ object RawSnapshotBackupManager {
                 val sha = RestoreTransactionRecovery.sha256Hex(target)
                 val backupCopy = File(rollbackDir, "rb_${rollbackEntries.size}_${target.name}")
                 RestoreTransactionRecovery.copyWithSync(target, backupCopy)
+                // SNAP-11: 落盘后回读校验 SHA-256，防止坏副本导致回滚不可恢复。
+                if (!backupCopy.isFile || RestoreTransactionRecovery.sha256Hex(backupCopy) != sha) {
+                    throw IOException("Rollback backup copy verification failed for ${target.absolutePath}")
+                }
                 rollbackEntries.add(
                     RestoreJournalEntry(
                         targetPath = target.absolutePath,
