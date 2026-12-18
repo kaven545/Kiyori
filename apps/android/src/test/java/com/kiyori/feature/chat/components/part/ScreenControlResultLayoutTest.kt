@@ -3,6 +3,7 @@ package com.kiyori.feature.chat.components.part
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriTheme
 import com.kiyori.feature.chat.components.ManagedVirtualDisplayCard
 import com.kiyori.runtime.tools.agent.session.*
+import com.kiyori.ui.common.displays.VirtualDisplayFloatingWindowChrome
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +78,64 @@ class ScreenControlResultLayoutTest {
         rule.onNodeWithText("保留小窗").performClick()
         rule.runOnIdle { check(resumed == 1 && stopped == 1 && shown == 1 && closed == 0) }
         rule.onNodeWithContentDescription("销毁小窗").performClick()
+        rule.onNodeWithText("销毁小窗").performClick()
+        rule.runOnIdle { check(closed == 1) }
+    }
+
+    @Test fun floatingSmallWindowConfirmationsRenderInlineWithoutAndroidDialog() {
+        var closed = 0
+        val snapshot = AutomationSessionSnapshot(
+            runId = "run_overlay", stateRevision = 1, controlEpoch = 2,
+            owner = OwnerIdentity("chat:a", AutomationSource.CHAT, "a", "turn", "win"),
+            intentSummary = "测试小窗", targetAppPackage = "tv.danmaku.bili", targetAppLabel = "哔哩哔哩",
+            isHostedDisplay = true, displayId = 169, taskState = TaskState.ACTING,
+            controlState = ControlState.AI, displayState = DisplayState.READY, previewState = PreviewState.FLOATING,
+            outcomeState = OutcomeState.PENDING, cleanupState = CleanupState.NOT_NEEDED,
+            capabilities = UiCapabilities(inspectTree = true), executedSteps = 2, maxSteps = 20, currentStatusText = "点击投稿",
+        )
+        rule.setContent {
+            KiyoriTheme(lightColorScheme()) {
+                Box(Modifier.size(280.dp, 460.dp)) {
+                    VirtualDisplayFloatingWindowChrome(
+                        snapshot = snapshot,
+                        appDisplayName = "哔哩哔哩",
+                        currentPackageName = "tv.danmaku.bili",
+                        displayId = 169,
+                        isExpanded = false,
+                        showAuraGlow = false,
+                        blockedTouchHintVisible = false,
+                        onDragStart = { _, _ -> },
+                        onDragMove = { _, _ -> },
+                        onDragEnd = {},
+                        onResizeStart = { _, _, _ -> },
+                        onResizeMove = { _, _ -> },
+                        onResizeEnd = {},
+                        onCollapseToDocked = {},
+                        onToggleExpand = {},
+                        onMoveToMainConfirmed = {},
+                        onStopAndClose = { closed++ },
+                        onCancelAutoFinish = {},
+                        onLaunchAppInThisWindow = { _, _, done -> done() },
+                        onPause = {},
+                        onResumeOrHandBack = {},
+                        onTakeOver = {},
+                        onOpenSupplement = {},
+                        onSubmitSupplement = {},
+                        onCancelSupplement = {},
+                        onVirtualBack = {},
+                        previewContent = {},
+                    )
+                }
+            }
+        }
+        rule.onNodeWithContentDescription("关闭并销毁小窗").performClick()
+        rule.onNodeWithText("关闭并销毁小窗 #169？").assertIsDisplayed()
+        // 严禁使用 Android Dialog（无 Activity token 的 TYPE_APPLICATION_OVERLAY 会触发 BadTokenException）
+        rule.onAllNodes(isDialog()).assertCountEquals(0)
+        rule.onNodeWithText("保留小窗").performClick()
+        rule.onNodeWithText("关闭并销毁小窗 #169？").assertDoesNotExist()
+        rule.runOnIdle { check(closed == 0) }
+        rule.onNodeWithContentDescription("关闭并销毁小窗").performClick()
         rule.onNodeWithText("销毁小窗").performClick()
         rule.runOnIdle { check(closed == 1) }
     }

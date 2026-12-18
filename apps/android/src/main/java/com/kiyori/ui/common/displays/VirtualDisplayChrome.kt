@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +103,6 @@ import com.kiyori.runtime.tools.agent.session.ControlState
 import com.kiyori.runtime.tools.agent.session.LaunchableAppEntry
 import com.kiyori.runtime.tools.agent.session.TaskState
 import com.kiyori.runtime.tools.agent.session.VirtualDisplayAppCatalog
-import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.delay
 
 /**
@@ -282,7 +282,8 @@ fun VirtualDisplayFloatingWindowChrome(
         shadowElevation = 0.dp,
         border = if (showStaticAura) null else BorderStroke(0.85.dp, shellBorder),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
             // 极薄 28dp 系统小窗风一体化顶条：底层全幅挂原生 rawX/rawY 锚点拖拽，上层放左右极简按钮、AI 接管胶囊与居中细胶囊
             Box(
                 modifier = Modifier
@@ -610,57 +611,110 @@ fun VirtualDisplayFloatingWindowChrome(
                     )
                 }
             }
-        }
-    }
+            }
 
-    if (showCloseConfirm) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showCloseConfirm = false },
-            title = { Text("关闭并销毁小窗 #$displayId？") },
-            text = {
-                Text("当前小窗有 AI 任务正在运行。关闭会立即停止任务并销毁窗口；若只想停止 AI 保留应用，请点击控制栏中的「停止」。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+            // 悬浮小窗运行在 TYPE_APPLICATION_OVERLAY（无 Activity window token），
+            // 严禁调用 Android Dialog/KiyoriAlertDialog（会触发 WindowManager$BadTokenException），
+            // 统一使用窗内遮罩确认卡完成二次确认。
+            if (showCloseConfirm) {
+                OverlayConfirmScrim(
+                    title = "关闭并销毁小窗 #$displayId？",
+                    message = "当前小窗有 AI 任务正在运行。关闭会立即停止任务并销毁窗口；若只想停止 AI 保留应用，请点击控制栏中的「停止」。",
+                    confirmLabel = "销毁小窗",
+                    confirmColor = colors.error,
+                    dismissLabel = "保留小窗",
+                    onConfirm = {
                         showCloseConfirm = false
                         onStopAndClose()
                     },
-                ) {
-                    Text("销毁小窗", color = colors.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCloseConfirm = false }) {
-                    Text("保留小窗")
-                }
-            },
-        )
-    }
+                    onDismiss = { showCloseConfirm = false },
+                )
+            }
 
-    if (showMoveConfirm) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showMoveConfirm = false },
-            title = { Text("将应用移回主屏？") },
-            text = {
-                Text("移动后小窗将关闭，应用会切到你的手机主屏继续使用。已执行过的操作不会撤销。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+            if (showMoveConfirm) {
+                OverlayConfirmScrim(
+                    title = "将应用移回主屏？",
+                    message = "移动后小窗将关闭，应用会切到你的手机主屏继续使用。已执行过的操作不会撤销。",
+                    confirmLabel = "移回主屏",
+                    confirmColor = colors.primary,
+                    dismissLabel = "取消",
+                    onConfirm = {
                         showMoveConfirm = false
                         onMoveToMainConfirmed()
                     },
+                    onDismiss = { showMoveConfirm = false },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayConfirmScrim(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    confirmColor: Color,
+    dismissLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.52f))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = {},
+                ),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceContainerHigh,
+            border = BorderStroke(0.85.dp, colors.outlineVariant),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface,
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("移回主屏")
+                    TextButton(onClick = onDismiss) {
+                        Text(dismissLabel)
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    TextButton(onClick = onConfirm) {
+                        Text(confirmLabel, color = confirmColor, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showMoveConfirm = false }) {
-                    Text("取消")
-                }
-            },
-        )
+            }
+        }
     }
 }
 
