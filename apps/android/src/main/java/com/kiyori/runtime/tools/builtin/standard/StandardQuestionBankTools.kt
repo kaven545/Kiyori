@@ -274,7 +274,8 @@ class StandardQuestionBankTools internal constructor(
                     )
                     SearchMode.SEMANTIC -> {
                         val baseUrl = db.getSetting("vector_base_url")
-                        val apiKey = db.getSetting("vector_api_key")
+                        // BANK-19: 统一复用工作区的安全密钥读取逻辑，不再读取已清空的旧数据库字段。
+                        val apiKey = workspace.readVectorApiKey()
                         val model = db.getSetting("vector_model", "Qwen/Qwen3-Embedding-0.6B")
                         val vStatus = workspace.vectorIndex.loadStatus(db.getCatalogStats().totalQuestions)
                         checkArg(vStatus.ready && baseUrl.isNotBlank(), "语义向量索引尚未就绪，请先配置嵌入服务并构建向量索引")
@@ -292,7 +293,7 @@ class StandardQuestionBankTools internal constructor(
                         val baseUrl = db.getSetting("vector_base_url")
                         val status = workspace.vectorIndex.loadStatus(db.getCatalogStats().totalQuestions)
                         if (status.ready && baseUrl.isNotBlank()) {
-                            val apiKey = db.getSetting("vector_api_key")
+                            val apiKey = workspace.readVectorApiKey()
                             val model = db.getSetting("vector_model", "Qwen/Qwen3-Embedding-0.6B")
                             val fetchLimit = (limit * if (exam.isNotEmpty() || subject.isNotEmpty() || normalizedTypes.isNotEmpty()) 5 else 2).coerceIn(limit, 150)
                             val sem = workspace.vectorIndex.searchSemantic(query, baseUrl, apiKey, model, limit = fetchLimit)
@@ -360,6 +361,7 @@ class StandardQuestionBankTools internal constructor(
 
             "sample_questions" -> {
                 val count = input.optInt("count", 5).coerceIn(1, 50)
+                val requestedSolution = input.optBoolean("include_solution", true)
                 val items = db.sampleQuestions(
                     count = count,
                     collectionId = input.optString("collection_id").trim(),
@@ -367,11 +369,28 @@ class StandardQuestionBankTools internal constructor(
                     subject = input.optString("subject").trim(),
                     questionType = input.optString("question_type").trim(),
                     savedKind = input.optString("saved_kind").trim(),
-                    includeSolution = input.optBoolean("include_solution", true),
+                    includeSolution = requestedSolution,
                 )
+                // BANK-18: 对抽题结果施加与 search_questions 相同的进行中测试保密边界。
+                val activeTestQIds = if (requestedSolution) db.getActiveTestQuestionIds() else emptySet()
+                var secrecyCount = 0
+                val safeItems = items.map { q ->
+                    if (q.questionId in activeTestQIds) {
+                        secrecyCount++
+                        q.copy(answer = null, normalizedAnswer = null, point = null, explanation = null)
+                    } else q
+                }
                 JSONObject()
-                    .put("count", items.size)
-                    .put("questions", JSONArray(items.map(::serializeQuestion)))
+                    .put("count", safeItems.size)
+                    .put("test_secrecy_redacted_count", secrecyCount)
+                    .put(
+                        "questions",
+                        JSONArray(
+                            safeItems.map { q ->
+                                serializeQuestion(q).put("test_secrecy_enforced", q.questionId in activeTestQIds)
+                            },
+                        ),
+                    )
             }
 
             "create_collection" -> {
@@ -442,7 +461,12 @@ class StandardQuestionBankTools internal constructor(
                     sourceCode = if (input.has("source_code")) input.optString("source_code") else existing.sourceCode,
                 )
                 workspace.refreshAllSnapshot()
-                serializeQuestion(updated)
+                // BANK-18: 编辑回执同样执行测试保密边界，避免通过更新题目绕过隐藏答案保护。
+                val locked = db.isQuestionInActiveTestSession(updated.questionId, updated.occurrenceId)
+                val safeUpdated = if (locked) {
+                    updated.copy(answer = null, normalizedAnswer = null, point = null, explanation = null)
+                } else updated
+                serializeQuestion(safeUpdated).put("test_secrecy_enforced", locked)
             }
 
             "delete_question" -> {
@@ -480,6 +504,7 @@ class StandardQuestionBankTools internal constructor(
                     .put("occurrences_added", res.occurrencesAdded)
                     .put("images_added", res.imagesAdded)
                     .put("conflicts_recorded", res.conflictsRecorded)
+                    .put("skipped_rows", res.skippedRows)
                     .put("summary", res.summary)
             }
 

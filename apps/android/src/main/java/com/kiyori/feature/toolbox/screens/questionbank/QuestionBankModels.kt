@@ -548,6 +548,7 @@ data class ImportPreviewReport(
     val sqliteCollectionCount: Int = 0,
     val sqliteOccurrenceCount: Int = 0,
     val sqliteImageCount: Int = 0,
+    val previewId: String = java.util.UUID.randomUUID().toString(),
 )
 
 @Immutable

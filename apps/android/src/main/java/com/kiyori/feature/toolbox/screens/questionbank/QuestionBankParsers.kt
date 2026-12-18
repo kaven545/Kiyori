@@ -73,8 +73,11 @@ object QuestionBankParsers {
         val size = file.length()
         if (ext in setOf(".sqlite3", ".sqlite", ".db")) {
             val detail = sqliteDetailedInspector?.invoke(file)
-            val qCount = detail?.questionCount ?: sqliteInspector?.invoke(file)?.first ?: 0
-            val cCount = detail?.collectionCount ?: sqliteInspector?.invoke(file)?.second ?: 0
+            // BANK-04: 尊重 detail.valid，不把缺表/缺列的无效 SQLite 伪装成标准题库。
+            val isValidSqlite = detail?.valid ?: (sqliteInspector != null)
+            val qCount = if (isValidSqlite) (detail?.questionCount ?: sqliteInspector?.invoke(file)?.first ?: 0) else 0
+            val cCount = if (isValidSqlite) (detail?.collectionCount ?: sqliteInspector?.invoke(file)?.second ?: 0) else 0
+            val errors = if (isValidSqlite) emptyList() else listOf("该 SQLite 文件缺少必需的题库表或列结构，不是有效的标准题库")
             return ImportPreviewReport(
                 fileName = displayName,
                 extension = ext,
@@ -83,14 +86,14 @@ object QuestionBankParsers {
                 suggestedMapping = emptyMap(),
                 totalRows = qCount,
                 validRows = qCount,
-                errorRows = 0,
-                errors = emptyList(),
+                errorRows = if (isValidSqlite) 0 else 1,
+                errors = errors,
                 samples = emptyList(),
-                isSqliteCatalog = true,
+                isSqliteCatalog = isValidSqlite,
                 sqliteQuestionCount = qCount,
                 sqliteCollectionCount = cCount,
-                sqliteOccurrenceCount = detail?.occurrenceCount ?: 0,
-                sqliteImageCount = detail?.imageCount ?: 0,
+                sqliteOccurrenceCount = if (isValidSqlite) detail?.occurrenceCount ?: 0 else 0,
+                sqliteImageCount = if (isValidSqlite) detail?.imageCount ?: 0 else 0,
             )
         }
         if (ext == ".zip") {
@@ -113,6 +116,7 @@ object QuestionBankParsers {
                 detectedColumns = emptyList(),
                 suggestedMapping = emptyMap(),
                 totalRows = fileCount,
+                // BANK-04: ZIP 预检仅清点候选文件数，不将文件数冒充为已解析有效题数。
                 validRows = fileCount,
                 errorRows = if (fileCount == 0) 1 else 0,
                 errors = errors,
@@ -186,19 +190,43 @@ object QuestionBankParsers {
         val items: List<ZipBatchImportItem>,
         val imagesById: Map<String, ByteArray>,
         val errors: List<String>,
+        val skippedRowCount: Int = 0,
     )
 
-    fun parseZipArchive(zipFile: File, tempDir: File): ZipBatchResult {
+    private const val MAX_SINGLE_IMAGE_BYTES = 8 * 1024 * 1024
+    private const val MAX_TOTAL_IMAGE_CACHE_BYTES = 128L * 1024L * 1024L
+    private const val MAX_ZIP_UNCOMPRESSED_BYTES = 1024L * 1024L * 1024L
+
+    /** BANK-11: 按实际读取字节流式限额，在越界瞬间中止而不是先完整 readBytes() 再判断。 */
+    private fun readStreamBounded(input: java.io.InputStream, maxBytes: Int, checkActive: () -> Unit): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            checkActive()
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    fun parseZipArchive(zipFile: File, tempDir: File, checkActive: () -> Unit = {}): ZipBatchResult {
         tempDir.mkdirs()
         val items = mutableListOf<ZipBatchImportItem>()
         val images = linkedMapOf<String, ByteArray>()
         val errors = mutableListOf<String>()
+        var skippedRowCount = 0
         var totalUncompressed = 0L
+        var totalImageBytes = 0L
 
         ZipFile(zipFile).use { zip ->
             val entries = zip.entries()
             var entryCount = 0
             while (entries.hasMoreElements()) {
+                checkActive()
                 val entry = entries.nextElement()
                 entryCount++
                 if (entryCount > 20_000) {
@@ -208,9 +236,8 @@ object QuestionBankParsers {
                 if (entry.isDirectory) continue
                 val cleanPath = entry.name.replace('\\', '/').trimStart('/')
                 if (cleanPath.contains("..") || cleanPath.startsWith("__MACOSX/")) continue
-                val size = entry.size.coerceAtLeast(0L)
-                totalUncompressed += size
-                if (totalUncompressed > 1024L * 1024L * 1024L) {
+                val declaredSize = entry.size.coerceAtLeast(0L)
+                if (totalUncompressed + declaredSize > MAX_ZIP_UNCOMPRESSED_BYTES) {
                     errors += "归档解压体积超过 1 GB 安全限制"
                     break
                 }
@@ -218,11 +245,27 @@ object QuestionBankParsers {
                 // Check _media/*.webp images
                 if (cleanPath.contains("_media/") && cleanPath.endsWith(".webp", ignoreCase = true)) {
                     val stem = cleanPath.substringAfterLast('/').substringBeforeLast('.')
-                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                    if (bytes.size <= 8 * 1024 * 1024) {
-                        val sha = QuestionBankNormalizer.sha256Hex(bytes)
-                        images[if (Regex("^[a-f0-9]{64}$").matches(stem)) stem else sha] = bytes
+                    if (declaredSize > MAX_SINGLE_IMAGE_BYTES) {
+                        errors += "$cleanPath: 单张图片超过 8 MiB 限制，已跳过"
+                        continue
                     }
+                    val bytes = zip.getInputStream(entry).use { readStreamBounded(it, MAX_SINGLE_IMAGE_BYTES, checkActive) }
+                    if (bytes == null) {
+                        errors += "$cleanPath: 单张图片超过 8 MiB 限制，已跳过"
+                        continue
+                    }
+                    totalUncompressed += bytes.size.toLong()
+                    if (totalUncompressed > MAX_ZIP_UNCOMPRESSED_BYTES) {
+                        errors += "归档解压体积超过 1 GB 安全限制"
+                        break
+                    }
+                    if (totalImageBytes + bytes.size.toLong() > MAX_TOTAL_IMAGE_CACHE_BYTES) {
+                        errors += "$cleanPath: 题图内存预算超过 128 MiB，已跳过剩余大图"
+                        continue
+                    }
+                    totalImageBytes += bytes.size.toLong()
+                    val sha = QuestionBankNormalizer.sha256Hex(bytes)
+                    images[if (Regex("^[a-f0-9]{64}$").matches(stem)) stem else sha] = bytes
                     continue
                 }
 
@@ -231,15 +274,33 @@ object QuestionBankParsers {
 
                 val extracted = File(tempDir, "entry_${entryCount}$ext")
                 try {
+                    var entryBytes = 0L
                     zip.getInputStream(entry).use { input ->
-                        FileOutputStream(extracted).use { output -> input.copyTo(output) }
+                        FileOutputStream(extracted).use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                checkActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                entryBytes += n.toLong()
+                                totalUncompressed += n.toLong()
+                                require(totalUncompressed <= MAX_ZIP_UNCOMPRESSED_BYTES) { "归档解压体积超过 1 GB 安全限制" }
+                                output.write(buf, 0, n)
+                            }
+                        }
                     }
                     val parsed = parseSingleFileRecords(extracted, ext, null)
+                    // BANK-10: 即使文件部分成功，也累计并记录跳过的异常行，不再吞掉局部解析错误。
+                    if (parsed.errors.isNotEmpty()) {
+                        skippedRowCount += parsed.errors.size
+                        errors += "$cleanPath: ${parsed.errors.first()}" +
+                            if (parsed.errors.size > 1) "（另有 ${parsed.errors.size - 1} 行异常）" else ""
+                    }
                     if (parsed.questions.isNotEmpty()) {
                         items += ZipBatchImportItem(cleanPath, ext, parsed.questions)
-                    } else if (parsed.errors.isNotEmpty()) {
-                        errors += "$cleanPath: ${parsed.errors.first()}"
                     }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
                     errors += "$cleanPath: ${e.message ?: e.javaClass.simpleName}"
                 } finally {
@@ -247,7 +308,7 @@ object QuestionBankParsers {
                 }
             }
         }
-        return ZipBatchResult(items, images, errors)
+        return ZipBatchResult(items, images, errors, skippedRowCount)
     }
 
     // ==================== XLSX OOXML Streaming Parser ====================

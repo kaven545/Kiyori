@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,6 +142,7 @@ class QuestionBankWorkspace internal constructor(
     private val manageFolderNavGen = AtomicLong(0L)
     private val savedFolderNavGen = AtomicLong(0L)
     private val vectorBuildGen = AtomicLong(0L)
+    private val importGen = AtomicLong(0L)
 
     fun initializeAsync() {
         refreshOverviewAsync()
@@ -223,7 +225,8 @@ class QuestionBankWorkspace internal constructor(
         val activeConvId = _state.value.activeAiConversationId?.takeIf { id -> convs.any { it.conversationId == id } }
             ?: convs.firstOrNull()?.conversationId
         val activeMsgs = activeConvId?.let { db.listAiMessages(it) }.orEmpty()
-        val favIds = db.listStudyItems("favorite", limit = 2000).mapTo(HashSet()) { it.occurrenceId }
+        // BANK-17: 使用轻量全量收藏 ID 查询，解除 1000 条截断限制并过滤过期/已替换原题。
+        val favIds = db.listStudyItemOccurrenceIds("favorite")
 
         val restoredSearchPrefs = if (!prefsLoaded) {
             prefsLoaded = true
@@ -1575,29 +1578,56 @@ class QuestionBankWorkspace internal constructor(
     // ==================== Import, Builder & Export ====================
 
     fun cancelImport() {
+        importGen.incrementAndGet()
         importJob?.cancel()
     }
 
     fun stageImportFromUri(uri: Uri) {
         val ctx = appContext ?: return
-        importJob?.cancel()
+        val prevJob = importJob
+        prevJob?.cancel()
+        val gen = importGen.incrementAndGet()
+        // BANK-05: 选中新文件立即清空旧预检卡与旧暂存文件，防止失败后残留旧卡或继承旧替换选项。
+        _state.value.stagedImportFile?.delete()
+        _state.update {
+            it.copy(
+                importBusy = true,
+                importProgressText = "正在读取并预检文件…",
+                importPreview = null,
+                stagedImportFile = null,
+            )
+        }
         importJob = scope.launch {
-            _state.update { it.copy(importBusy = true, importProgressText = "正在读取并预检文件…") }
+            prevJob?.join()
+            if (importGen.get() != gen) return@launch
             try {
                 val displayName = resolveDisplayName(ctx, uri) ?: "import.xlsx"
                 val stagingDir = File(cacheDirProvider(), "import-staging").apply { mkdirs() }
                 stagingDir.listFiles()?.forEach { it.delete() }
                 val ext = displayName.substringAfterLast('.', "").lowercase().let { if (it.isEmpty()) "" else ".$it" }
-                val staged = File(stagingDir, "staged_${System.currentTimeMillis()}$ext")
+                val staged = File(stagingDir, "staged_${System.currentTimeMillis()}_${gen}$ext")
                 ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(staged).use { output -> input.copyTo(output) }
+                    FileOutputStream(staged).use { output ->
+                        val buf = ByteArray(128 * 1024)
+                        while (true) {
+                            ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                        }
+                    }
                 } ?: error("无法读取所选文件")
+                ensureActive()
 
                 val preview = QuestionBankParsers.previewFile(
                     file = staged,
                     displayName = displayName,
                     sqliteDetailedInspector = { db.inspectExternalCatalogSqliteDetailed(it) },
                 )
+                if (importGen.get() != gen) {
+                    staged.delete()
+                    return@launch
+                }
                 _state.update {
                     it.copy(
                         importBusy = false,
@@ -1607,14 +1637,18 @@ class QuestionBankWorkspace internal constructor(
                     )
                 }
             } catch (_: CancellationException) {
-                _state.update { it.copy(importBusy = false, importProgressText = "", bannerMessage = "已取消文件预检") }
+                if (importGen.get() == gen) {
+                    _state.update { it.copy(importBusy = false, importProgressText = "", bannerMessage = "已取消文件预检") }
+                }
             } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        importBusy = false,
-                        importProgressText = "",
-                        bannerMessage = "预检失败：${err.message}",
-                    )
+                if (importGen.get() == gen) {
+                    _state.update {
+                        it.copy(
+                            importBusy = false,
+                            importProgressText = "",
+                            bannerMessage = "预检失败：${err.message}",
+                        )
+                    }
                 }
             }
         }
@@ -1646,10 +1680,18 @@ class QuestionBankWorkspace internal constructor(
     ) {
         val file = _state.value.stagedImportFile ?: return
         val preview = _state.value.importPreview ?: return
-        importJob?.cancel()
+        val prevJob = importJob
+        prevJob?.cancel()
+        val gen = importGen.incrementAndGet()
         importJob = scope.launch {
+            prevJob?.join()
+            if (importGen.get() != gen) return@launch
             _state.update { it.copy(importBusy = true, importProgressText = "正在导入题库…") }
             try {
+                val checkActive = {
+                    if (importGen.get() != gen) throw CancellationException("Import superseded")
+                    if (!isActive) throw CancellationException("Import cancelled")
+                }
                 val result = importLocalFileSync(
                     file = file,
                     displayName = preview.fileName,
@@ -1659,28 +1701,39 @@ class QuestionBankWorkspace internal constructor(
                     title = title,
                     customMapping = customMapping ?: preview.suggestedMapping,
                     replaceExistingSqlite = replaceExistingSqlite,
-                    onProgress = { msg -> _state.update { it.copy(importProgressText = msg) } },
+                    onProgress = { msg ->
+                        if (importGen.get() == gen) {
+                            _state.update { it.copy(importProgressText = msg) }
+                        }
+                    },
+                    checkActive = checkActive,
                 )
                 file.delete()
                 refreshAllSnapshot()
-                _state.update {
-                    it.copy(
-                        importBusy = false,
-                        importProgressText = "",
-                        importPreview = null,
-                        stagedImportFile = null,
-                        bannerMessage = result.summary,
-                    )
+                if (importGen.get() == gen) {
+                    _state.update {
+                        it.copy(
+                            importBusy = false,
+                            importProgressText = "",
+                            importPreview = null,
+                            stagedImportFile = null,
+                            bannerMessage = result.summary,
+                        )
+                    }
                 }
             } catch (_: CancellationException) {
-                _state.update { it.copy(importBusy = false, importProgressText = "", bannerMessage = "已取消导入任务") }
+                if (importGen.get() == gen) {
+                    _state.update { it.copy(importBusy = false, importProgressText = "", bannerMessage = "已取消导入任务") }
+                }
             } catch (err: Exception) {
-                _state.update {
-                    it.copy(
-                        importBusy = false,
-                        importProgressText = "",
-                        bannerMessage = "导入失败：${err.message}",
-                    )
+                if (importGen.get() == gen) {
+                    _state.update {
+                        it.copy(
+                            importBusy = false,
+                            importProgressText = "",
+                            bannerMessage = "导入失败：${err.message}",
+                        )
+                    }
                 }
             }
         }
@@ -1702,65 +1755,80 @@ class QuestionBankWorkspace internal constructor(
         customMapping: Map<String, String>? = null,
         replaceExistingSqlite: Boolean = false,
         onProgress: (String) -> Unit = {},
+        checkActive: () -> Unit = {},
     ): ImportCommitResult {
+        checkActive()
         val ext = "." + displayName.substringAfterLast('.', "").lowercase()
         return when (ext) {
             ".sqlite3", ".sqlite", ".db" -> db.importExternalMedicalCatalogSqlite(
                 sourceFile = file,
                 replaceExisting = replaceExistingSqlite,
                 onProgress = onProgress,
+                checkActive = checkActive,
             )
             ".zip" -> {
                 onProgress("正在解压并解析 ZIP 题库目录…")
                 val tempDir = File(cacheDirProvider(), "zip-import-${System.currentTimeMillis()}")
                 try {
-                    val batch = QuestionBankParsers.parseZipArchive(file, tempDir)
+                    val batch = QuestionBankParsers.parseZipArchive(file, tempDir, checkActive = checkActive)
                     require(batch.items.isNotEmpty()) {
                         batch.errors.firstOrNull() ?: "ZIP 归档中未找到有效题目"
                     }
-                    var totalCols = 0
-                    var totalQs = 0
-                    var totalOccs = 0
-                    var totalImgs = 0
-                    var totalConflicts = 0
-                    var imagesUploaded = false
-                    batch.items.forEachIndexed { idx, item ->
-                        onProgress("正在导入 (${idx + 1}/${batch.items.size})：${item.relativePath}")
-                        val relPath = if (exam.isNotBlank() && !item.relativePath.startsWith("$exam/")) {
-                            "$exam/${item.relativePath}"
-                        } else item.relativePath
-                        val col = db.createOrGetCollection(relativePath = relPath, extension = item.extension)
-                        val r = db.addQuestionsToCollection(
-                            collectionId = col.collectionId,
-                            rawQuestions = item.questions,
-                            imagesById = if (!imagesUploaded) batch.imagesById else emptyMap(),
+                    // BANK-09: 整个 ZIP 批次在单一事务内原子提交，任一文件写入失败或取消则整批回滚，重试绝不重复追加。
+                    db.runCatalogAtomicBatch {
+                        var totalCols = 0
+                        var totalQs = 0
+                        var totalOccs = 0
+                        var totalImgs = 0
+                        var totalConflicts = 0
+                        var totalSkippedRows = batch.skippedRowCount
+                        var imagesUploaded = false
+                        batch.items.forEachIndexed { idx, item ->
+                            checkActive()
+                            onProgress("正在导入 (${idx + 1}/${batch.items.size})：${item.relativePath}")
+                            val relPath = if (exam.isNotBlank() && !item.relativePath.startsWith("$exam/")) {
+                                "$exam/${item.relativePath}"
+                            } else item.relativePath
+                            val col = db.createOrGetCollection(relativePath = relPath, extension = item.extension)
+                            val r = db.addQuestionsToCollection(
+                                collectionId = col.collectionId,
+                                rawQuestions = item.questions,
+                                imagesById = if (!imagesUploaded) batch.imagesById else emptyMap(),
+                            )
+                            imagesUploaded = true
+                            totalCols++
+                            totalQs += r.questionsAdded
+                            totalOccs += r.occurrencesAdded
+                            totalImgs += r.imagesAdded
+                            totalConflicts += r.conflictsRecorded
+                            totalSkippedRows += r.skippedRows
+                        }
+                        val skipNote = buildString {
+                            if (totalSkippedRows > 0) append("，跳过异常行 $totalSkippedRows 条")
+                            if (batch.errors.isNotEmpty()) append("（另有 ${batch.errors.size} 条文件/行提示）")
+                        }
+                        ImportCommitResult(
+                            collectionsAdded = totalCols,
+                            questionsAdded = totalQs,
+                            occurrencesAdded = totalOccs,
+                            imagesAdded = totalImgs,
+                            conflictsRecorded = totalConflicts,
+                            skippedRows = totalSkippedRows + batch.errors.size,
+                            summary = "ZIP 批量导入完成：$totalCols 个题集、$totalOccs 条原题（新增规范题 $totalQs 道）$skipNote",
                         )
-                        imagesUploaded = true
-                        totalCols++
-                        totalQs += r.questionsAdded
-                        totalOccs += r.occurrencesAdded
-                        totalImgs += r.imagesAdded
-                        totalConflicts += r.conflictsRecorded
                     }
-                    ImportCommitResult(
-                        collectionsAdded = totalCols,
-                        questionsAdded = totalQs,
-                        occurrencesAdded = totalOccs,
-                        imagesAdded = totalImgs,
-                        conflictsRecorded = totalConflicts,
-                        skippedRows = batch.errors.size,
-                        summary = "ZIP 批量导入完成：$totalCols 个题集、$totalOccs 条原题（新增规范题 $totalQs 道）",
-                    )
                 } finally {
                     tempDir.deleteRecursively()
                 }
             }
             else -> {
                 onProgress("正在解析 $displayName…")
+                checkActive()
                 val parsed = QuestionBankParsers.parseSingleFileRecords(file, ext, customMapping)
                 require(parsed.questions.isNotEmpty()) {
                     parsed.errors.firstOrNull() ?: "文件中未解析出有效题目"
                 }
+                checkActive()
                 val resolvedTitle = title.ifBlank { displayName.substringBeforeLast('.') }
                 val resolvedExam = exam.ifBlank { "导入题库" }
                 val parts = listOf(resolvedExam, collectionKind.trim(), subject.trim(), "$resolvedTitle$ext")
@@ -1774,7 +1842,13 @@ class QuestionBankWorkspace internal constructor(
                     extension = ext,
                 )
                 val r = db.addQuestionsToCollection(col.collectionId, parsed.questions)
-                r.copy(collectionsAdded = 1, summary = "已导入「$resolvedTitle」：${r.occurrencesAdded} 条原题（新增规范题 ${r.questionsAdded} 道）")
+                val totalSkipped = r.skippedRows + parsed.errors.size
+                val skipSuffix = if (totalSkipped > 0) "，另有 $totalSkipped 行未导入" else ""
+                r.copy(
+                    collectionsAdded = 1,
+                    skippedRows = totalSkipped,
+                    summary = "已导入「$resolvedTitle」：${r.occurrencesAdded} 条原题（新增规范题 ${r.questionsAdded} 道）$skipSuffix",
+                )
             }
         }
     }
@@ -1926,7 +2000,8 @@ class QuestionBankWorkspace internal constructor(
 
     private val vectorKeyVault: QuestionBankVectorKeyVault? = appContext?.let { QuestionBankVectorKeyVault(it) }
 
-    private fun readVectorApiKey(): String {
+    /** BANK-19: 暴露为 internal，供 AI 工具与 UI 共享同一安全密钥读取路径。 */
+    internal fun readVectorApiKey(): String {
         val vault = vectorKeyVault
         if (vault != null) {
             val stored = vault.readKey()
@@ -1963,19 +2038,31 @@ class QuestionBankWorkspace internal constructor(
         model: String,
         batchSize: Int = _state.value.vectorConfig.batchSize,
         concurrency: Int = _state.value.vectorConfig.concurrency,
+        clearApiKey: Boolean = false,
     ) {
         scope.launch {
             runCatching {
-                if (baseUrl.isNotBlank()) QuestionBankVectorIndex.deriveEmbeddingsUrl(baseUrl)
-                db.putSetting("vector_base_url", baseUrl.trim())
-                if (!apiKey.isNullOrBlank()) {
-                    writeVectorApiKey(apiKey.trim())
+                val trimmedUrl = baseUrl.trim()
+                if (trimmedUrl.isNotBlank()) QuestionBankVectorIndex.deriveEmbeddingsUrl(trimmedUrl)
+                val previousUrl = db.getSetting("vector_base_url").trim()
+                val endpointChanged = previousUrl.isNotEmpty() && !previousUrl.equals(trimmedUrl, ignoreCase = true)
+                db.putSetting("vector_base_url", trimmedUrl)
+                // BANK-20: 切换嵌入服务地址且未输入新密钥，或用户主动要求清除时，自动清除旧服务凭据，禁止将旧密钥发往新服务。
+                when {
+                    clearApiKey -> writeVectorApiKey("")
+                    !apiKey.isNullOrBlank() -> writeVectorApiKey(apiKey.trim())
+                    endpointChanged -> writeVectorApiKey("")
                 }
                 db.putSetting("vector_model", model.trim().ifBlank { "Qwen/Qwen3-Embedding-0.6B" })
                 db.putSetting("vector_batch_size", batchSize.coerceIn(8, 256).toString())
                 db.putSetting("vector_concurrency", concurrency.coerceIn(1, 8).toString())
                 vectorIndex.clearQueryCache()
-                _state.update { it.copy(vectorConfig = loadVectorConfig(), bannerMessage = "已保存语义嵌入服务配置") }
+                val msg = if (endpointChanged && apiKey.isNullOrBlank() && !clearApiKey) {
+                    "已切换服务地址并清除原服务密钥，如需鉴权请填写新服务密钥"
+                } else {
+                    "已保存语义嵌入服务配置"
+                }
+                _state.update { it.copy(vectorConfig = loadVectorConfig(), bannerMessage = msg) }
             }.onFailure { err -> emitBanner("保存配置失败：${err.message}") }
         }
     }
@@ -2199,6 +2286,18 @@ class QuestionBankWorkspace internal constructor(
     companion object {
         @Volatile
         private var instance: QuestionBankWorkspace? = null
+
+        /** SNAP-03: 在应用快照恢复维护窗口内排空后台作业并关闭长期存活的题库 SQLite 连接。 */
+        fun closeActiveInstanceForMaintenance() {
+            val active = instance ?: return
+            active.ftsStopRequested = true
+            active.vectorPauseRequested = true
+            active.importGen.incrementAndGet()
+            runCatching { active.importJob?.cancel() }
+            runCatching { active.ftsIndexJob?.cancel() }
+            runCatching { active.vectorBuildJob?.cancel() }
+            active.db.close()
+        }
 
         fun getInstance(context: Context): QuestionBankWorkspace {
             instance?.let { return it }

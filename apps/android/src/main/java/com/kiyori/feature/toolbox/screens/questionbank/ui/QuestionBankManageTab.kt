@@ -65,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -1293,6 +1294,9 @@ private fun QbIndexOptimizationSubPage(
         var model by remember { mutableStateOf(state.vectorConfig.model.ifBlank { "Qwen/Qwen3-Embedding-0.6B" }) }
         var concurrency by remember { mutableStateOf(state.vectorConfig.concurrency) }
         var batchSize by remember { mutableStateOf(state.vectorConfig.batchSize) }
+        var clearSavedKey by remember { mutableStateOf(false) }
+        val endpointChanged = state.vectorConfig.baseUrl.isNotBlank() &&
+            !state.vectorConfig.baseUrl.trim().equals(baseUrl.trim(), ignoreCase = true)
         val derivedPreview = remember(baseUrl) {
             runCatching { QuestionBankVectorIndex.deriveEmbeddingsUrl(baseUrl) }.getOrElse { "" }
         }
@@ -1312,6 +1316,13 @@ private fun QbIndexOptimizationSubPage(
                     if (derivedPreview.isNotBlank()) {
                         Text("请求地址：$derivedPreview", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
+                    if (endpointChanged && state.vectorConfig.hasApiKey && apiKey.isBlank()) {
+                        Text(
+                            "服务地址已变更：留空保存将自动清除旧服务密钥，防止凭据发往新服务。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     KiyoriOutlinedTextField(
                         value = model,
                         onValueChange = { model = it },
@@ -1321,11 +1332,32 @@ private fun QbIndexOptimizationSubPage(
                     )
                     KiyoriOutlinedTextField(
                         value = apiKey,
-                        onValueChange = { apiKey = it },
-                        label = { Text(if (state.vectorConfig.hasApiKey) "API 密钥（留空保持已存 ${state.vectorConfig.apiKeyMasked}）" else "API 密钥") },
+                        onValueChange = {
+                            apiKey = it
+                            if (it.isNotBlank()) clearSavedKey = false
+                        },
+                        label = {
+                            Text(
+                                when {
+                                    clearSavedKey -> "API 密钥（保存时将清除已存密钥）"
+                                    endpointChanged -> "新服务 API 密钥（可选，留空不沿用旧密钥）"
+                                    state.vectorConfig.hasApiKey -> "API 密钥（留空保持已存 ${state.vectorConfig.apiKeyMasked}）"
+                                    else -> "API 密钥"
+                                },
+                            )
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (state.vectorConfig.hasApiKey && !endpointChanged) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = clearSavedKey, onCheckedChange = { checked ->
+                                clearSavedKey = checked
+                                if (checked) apiKey = ""
+                            })
+                            Text("移除已保存密钥", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     Text("并发通道（越多构建越快，限流自动退避）", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(2, 4, 6).forEach { c ->
@@ -1358,6 +1390,7 @@ private fun QbIndexOptimizationSubPage(
                         model = model,
                         batchSize = batchSize,
                         concurrency = concurrency,
+                        clearApiKey = clearSavedKey,
                     )
                     showVectorDialog = false
                 })
@@ -1924,15 +1957,18 @@ private fun ImportPreviewCommitCard(
     busy: Boolean,
     workspace: QuestionBankWorkspace,
 ) {
-    var exam by remember(preview.fileName) { mutableStateOf("导入题库") }
-    var kind by remember(preview.fileName) { mutableStateOf("") }
-    var subject by remember(preview.fileName) { mutableStateOf("") }
-    var title by remember(preview.fileName) { mutableStateOf(preview.fileName.substringBeforeLast('.')) }
-    var replaceExisting by remember(preview.fileName) { mutableStateOf(false) }
-    var showMappingEditor by remember(preview.fileName) { mutableStateOf(false) }
-    var pickingFieldKey by remember { mutableStateOf<String?>(null) }
-    var showErrorDetails by remember { mutableStateOf(false) }
-    val customMapping = remember(preview.fileName, preview.suggestedMapping) {
+    val uiState by workspace.state.collectAsState()
+    val existingCollectionCount = uiState.catalogStats.totalCollections
+    // BANK-05: 以每次预检唯一 previewId 绑定状态，选择同名新文件绝不继承旧文件的“替换现有题库”勾选。
+    var exam by remember(preview.previewId) { mutableStateOf("导入题库") }
+    var kind by remember(preview.previewId) { mutableStateOf("") }
+    var subject by remember(preview.previewId) { mutableStateOf("") }
+    var title by remember(preview.previewId) { mutableStateOf(preview.fileName.substringBeforeLast('.')) }
+    var replaceExisting by remember(preview.previewId) { mutableStateOf(false) }
+    var showMappingEditor by remember(preview.previewId) { mutableStateOf(false) }
+    var pickingFieldKey by remember(preview.previewId) { mutableStateOf<String?>(null) }
+    var showErrorDetails by remember(preview.previewId) { mutableStateOf(false) }
+    val customMapping = remember(preview.previewId, preview.suggestedMapping) {
         mutableStateMapOf<String, String>().apply { putAll(preview.suggestedMapping) }
     }
 
@@ -1944,16 +1980,26 @@ private fun ImportPreviewCommitCard(
                 if (preview.sqliteOccurrenceCount > 0) append(" · ${preview.sqliteOccurrenceCount} 条原题")
                 if (preview.sqliteImageCount > 0) append(" · ${preview.sqliteImageCount} 张题图")
             }
-            preview.isZipArchive -> "ZIP 题库归档 · 有效 ${preview.validRows} 题 · 异常 ${preview.errorRows} 条"
+            preview.extension in setOf(".sqlite3", ".sqlite", ".db") -> "无效 SQLite 文件（缺少标准题库表或列结构，无法导入）"
+            // BANK-04: ZIP 预检准确展示候选文件数，不冒充为已解析有效题数。
+            preview.isZipArchive -> "ZIP 题库归档 · 发现 ${preview.totalRows} 份候选文件（导入时解析题数）"
             else -> "有效 ${preview.validRows} 题 / 共 ${preview.totalRows} 行 · 异常 ${preview.errorRows} 行"
         }
-        Text(summaryLine, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Text(
+            summaryLine,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (!preview.isSqliteCatalog && preview.extension in setOf(".sqlite3", ".sqlite", ".db")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        )
 
         if (preview.isSqliteCatalog) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = replaceExisting, onCheckedChange = { replaceExisting = it })
                 Text(
-                    "极速替换现有题库（数秒可用，绝不删除个人错题/收藏/笔记）；取消勾选则为增量合并",
+                    if (existingCollectionCount > 0) {
+                        "替换现有 $existingCollectionCount 份题集（保留独立学习库记录，按原题身份匹配）；取消勾选则为增量合并"
+                    } else {
+                        "导入为当前题库（增量合并与替换在空库时等价）"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -2091,11 +2137,22 @@ private fun ImportPreviewCommitCard(
                         replaceExistingSqlite = replaceExisting,
                     )
                 },
-                enabled = !busy && (preview.isSqliteCatalog || preview.validRows > 0),
+                enabled = !busy && (preview.isSqliteCatalog || (preview.validRows > 0 && preview.extension !in setOf(".sqlite3", ".sqlite", ".db"))),
+                colors = if (preview.isSqliteCatalog && replaceExisting && existingCollectionCount > 0) {
+                    ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
                 modifier = Modifier.weight(1f),
                 shape = KiyoriUiShapes.control,
             ) {
-                Text("确认导入题库")
+                Text(
+                    if (preview.isSqliteCatalog && replaceExisting && existingCollectionCount > 0) {
+                        "替换现有 $existingCollectionCount 份题集"
+                    } else {
+                        "确认导入题库"
+                    },
+                )
             }
         }
     }
