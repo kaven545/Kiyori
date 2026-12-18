@@ -992,9 +992,13 @@ class SubagentRuntimeCoordinator internal constructor(
 
     // 状态流只提示有新回合。终态和正文必须来自同一份回执，避免快速续发时读到下一条消息。
     private fun monitorExternalTurn(core: ChatServiceCore, chatId: String) {
+        // 先在 ownershipLock 之外读取活跃回执，严禁持 ownershipLock 跨模块调用 core/admissionCoordinator 造成锁序倒置。
+        val active = core.getActiveTurnReceipt(chatId) ?: return
         val turn = synchronized(ownershipLock) {
-            if (runningSlots.containsKey(chatId) || externalTurns.containsKey(chatId)) return
-            val active = core.getActiveTurnReceipt(chatId) ?: return
+            if (runningSlots.containsKey(chatId)) return
+            val existing = externalTurns[chatId]
+            if (existing != null && existing.receipt === active) return
+            if (existing != null) return
             ExternalTurn(active).apply {
                 guardrail = SubagentTurnGuardrailState(cachedDefaultBudget, clock = monotonicClock)
             }.also { externalTurns[chatId] = it }

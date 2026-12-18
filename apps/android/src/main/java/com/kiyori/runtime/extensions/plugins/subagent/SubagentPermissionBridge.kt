@@ -27,8 +27,8 @@ object SubagentPermissionBridge {
     var approvalOverrideHandler: (suspend (tool: AITool) -> Boolean?)? = null
 
     /**
-     * ACT-09：在 `MessageProcessingDelegate.submitUserMessage` 原子准入回执建立后、
-     * 发送协程真正启动前同步通知子智能体协调器，确保用户在子对话中直接发起的快速回合也能在首步前挂载预算护栏。
+     * ACT-09：在 `MessageProcessingDelegate.submitUserMessage` 原子准入回执建立后，
+     * 于发送 IO 协程离开 slot 锁后、首步模型/工具执行前通知子智能体协调器挂载预算护栏（禁止在 slot 锁内或主线程回调）。
      */
     @Volatile
     var onChatTurnAdmitted: ((chatId: String, receipt: ChatTurnSubmissionReceipt) -> Unit)? = null

@@ -279,4 +279,43 @@ class Wave6SubagentHardeningTest {
             db.close()
         }
     }
+
+    @Test
+    fun `ACT-09 activeReceipt is lock-free during tryAdmit preventing AB-BA ANR deadlock`() {
+        val admission = com.kiyori.platform.services.core.ChatTurnAdmissionCoordinator()
+        val chatId = "deadlock-regression-chat"
+        val enteredBind = java.util.concurrent.CountDownLatch(1)
+        val releaseBind = java.util.concurrent.CountDownLatch(1)
+        val observedReceipt = java.util.concurrent.atomic.AtomicReference<com.kiyori.platform.services.core.ChatTurnSubmissionReceipt?>()
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val admitFuture = executor.submit<com.kiyori.platform.services.core.ChatTurnSubmissionResult> {
+                admission.tryAdmit(chatId) {
+                    enteredBind.countDown()
+                    check(releaseBind.await(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                        "tryAdmit timed out waiting for reader"
+                    }
+                }
+            }
+            assertTrue(enteredBind.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            val readerFuture = executor.submit {
+                // 在主线程仍持有 slot 锁期间并发读取 activeReceipt 必须立即无锁返回，不得阻塞成 AB-BA 死锁。
+                observedReceipt.set(admission.activeReceipt(chatId))
+                releaseBind.countDown()
+            }
+            readerFuture.get(3, java.util.concurrent.TimeUnit.SECONDS)
+            val result = admitFuture.get(3, java.util.concurrent.TimeUnit.SECONDS)
+            assertTrue(result is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted)
+            val accepted = result as com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted
+            assertEquals(accepted.receipt.turnId, observedReceipt.get()?.turnId)
+            admission.releaseIfMatches(
+                chatId = chatId,
+                turnId = accepted.receipt.turnId,
+                finalState = com.ai.assistance.operit.data.model.InputProcessingState.Idle,
+            )
+        } finally {
+            releaseBind.countDown()
+            executor.shutdownNow()
+        }
+    }
 }

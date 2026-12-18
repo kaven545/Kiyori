@@ -1102,12 +1102,14 @@ class MessageProcessingDelegate(
             resetCurrentTurnToolInvocationCount(chatId)
             updateGlobalLoadingState()
             setChatInputProcessingState(chatId, processing)
-            // ACT-09：在发送协程启动前同步通知子智能体协调器，确保直接续聊在首步模型调用前即已挂载预算护栏。
-            com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
-                .onChatTurnAdmitted
-                ?.invoke(chatId, receipt)
 
             val sendJob = coroutineScope.launch(Dispatchers.IO) {
+                // ACT-09：切到 IO 协程、离开 slot 锁后、首步模型/工具执行前挂接外部回合护栏；
+                // 严禁在 tryAdmit(synchronized(slot)) 内或主线程同步回调 SubagentRuntimeCoordinator，
+                // 否则会与 startExternalTurnMonitor(ownershipLock -> activeReceipt) 形成 AB-BA 死锁导致主线程 ANR。
+                com.kiyori.runtime.extensions.plugins.subagent.SubagentPermissionBridge
+                    .onChatTurnAdmitted
+                    ?.invoke(chatId, receipt)
                 executeSendUserMessageTurn(
                     attachments = attachments,
                     chatId = chatId,

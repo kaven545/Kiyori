@@ -72,6 +72,7 @@ class ChatTurnAdmissionCoordinator {
     private class Slot {
         var sequence = 0L
         var phase = Phase.RUNNING
+        @Volatile
         var activeReceipt: ChatTurnSubmissionReceipt? = null
     }
 
@@ -157,7 +158,7 @@ class ChatTurnAdmissionCoordinator {
     }
 
     fun activeReceipt(chatId: String): ChatTurnSubmissionReceipt? {
-        val slot = slots[chatId] ?: return null
-        return synchronized(slot) { slot.activeReceipt }
+        // 无锁 volatile 读取：避免跨模块只读查询与 tryAdmit/releaseIfMatches 的 slot 临界区形成锁序倒置死锁。
+        return slots[chatId]?.activeReceipt
     }
 }
