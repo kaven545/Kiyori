@@ -17,14 +17,12 @@ private const val LOADING_INDICATION_DELAY_MS = 200L
  */
 @Composable
 internal fun rememberDelayedLoading(loading: Boolean, delayMillis: Long = LOADING_INDICATION_DELAY_MS): Boolean {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(loading) {
-        if (!loading) {
-            visible = false
-        } else {
-            delay(delayMillis)
-            visible = true
-        }
+    // 已结束的请求必须在当前组合立即隐藏指示器。重启或修改时长不能复用上次等待的结果。
+    if (!loading || delayMillis <= 0L) return loading
+    var visible by remember(delayMillis) { mutableStateOf(false) }
+    LaunchedEffect(delayMillis) {
+        delay(delayMillis)
+        visible = true
     }
     return visible
 }

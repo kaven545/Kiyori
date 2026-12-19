@@ -32,6 +32,7 @@
 - **跨领域能力契约**：`com.kiyori.capability.entitlement` 定义稳定模块标识规则（`KiyoriModuleId`，正则与服务端 `modules.key` 约束一致）、权威内置目录投影（`KiyoriEntitlementCatalog`）、只读准入状态机（`KiyoriEntitlementAccess`）及激活码规范化/剪贴板提取/脱敏工具（`KiyoriActivationCodeFormatter`）。业务模块只消费该能力契约，不接触凭据或 HTTP 实现。
 - **动态模块目录同步**：服务端提供只读 `GET /api/v1/catalog/modules`（并在 `GET /api/v1/auth/registration` 声明 `module_catalog_enabled`），`owner` 管理员可在 `/admin/plans` 凭 TOTP 在线注册新模块标识、调整展示名与启停状态并打包至新套餐版本；Android 客户端在线同步展示名，离线时回退本地内置映射。当前客户端仅对 `toolbox.model` 强制准入。
 - **通用跨进程准入与复用 UI**：`KiyoriEntitlementProvider` 面向同 UID 子进程支持任意合法模块标识查询（保持 `allowed` 布尔返回与 `:nightmare` 完全兼容）；`com.kiyori.ui.components` 提供共用 `KiyoriActivationCodeField`（自动大写、连字符规范化与聊天/邮件文本智能粘贴提取）、`KiyoriEntitlementStatusPill` 与 `KiyoriEntitlementGateSheet`，供未来任意授权模块一键接入激活引导。
+- 智能粘贴仅在用户点击时提取剪贴板首项的文本。只将识别出的完整激活码写入输入框，空值、非文本和不匹配的内容均保留原输入并给出提示，不解引用剪贴板 URI。手动编辑仍按原格式规范化。校验状态使用前置图标槽，粘贴按钮的位置不随输入变化。
 
 ## 运行与验收
 

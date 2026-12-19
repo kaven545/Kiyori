@@ -167,7 +167,7 @@
     <string name="kiyori_account_redeem_smart_paste">Tempel cerdas kode aktivasi</string>
     <string name="kiyori_account_redeem_paste_hint">Tempel pesan obrolan atau email yang berisi kode untuk mengekstraknya secara otomatis</string>
     <string name="kiyori_account_redeem_paste_detected">Kode aktivasi standar terdeteksi dan diisi</string>
-    <string name="kiyori_account_redeem_paste_unrecognized">Teks yang ditempel dinormalisasi; pastikan kode aktivasi lengkap</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">Kode aktivasi lengkap tidak ditemukan. Teks yang Anda masukkan tidak berubah.</string>
     <string name="kiyori_account_status_signed_out">Belum masuk</string>
     <string name="kiyori_account_access_summary">Hak akses, perangkat, sesi aktif, dan kode aktivasi</string>
     <string name="kiyori_account_security_summary">Nama panggilan, metode masuk, aktivitas keamanan, dan keluar</string>

@@ -1,6 +1,7 @@
 package com.kiyori.design.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
@@ -84,11 +85,13 @@ val KiyoriMaterialShapes =
 @Composable
 fun rememberKiyoriUiTokens(): KiyoriUiTokens {
     val scheme = MaterialTheme.colorScheme
+    return resolveKiyoriUiTokens(scheme)
+}
+
+internal fun resolveKiyoriUiTokens(scheme: ColorScheme): KiyoriUiTokens {
     val isDark = scheme.background.luminance() < 0.5f
-    val success = if (isDark) Color(0xFF8CCDB3) else Color(0xFF2C7A63)
-    val successContainer = if (isDark) Color(0xFF213A32) else Color(0xFFE6F2EE)
-    val warning = if (isDark) Color(0xFFFFC27A) else Color(0xFFAA642A)
-    val warningContainer = if (isDark) Color(0xFF433425) else Color(0xFFF8EEE4)
+    val success = resolveKiyoriSemanticColors(KiyoriSemanticTone.GREEN, isDark)
+    val warning = resolveKiyoriSemanticColors(KiyoriSemanticTone.ORANGE, isDark)
     return KiyoriUiTokens(
         colors =
             KiyoriUiColors(
@@ -106,10 +109,10 @@ fun rememberKiyoriUiTokens(): KiyoriUiTokens {
                 error = scheme.error,
                 errorContainer = scheme.errorContainer,
                 onError = scheme.onError,
-                success = success,
-                successContainer = successContainer,
-                warning = warning,
-                warningContainer = warningContainer,
+                success = success.content,
+                successContainer = success.container,
+                warning = warning.content,
+                warningContainer = warning.container,
             ),
     )
 }

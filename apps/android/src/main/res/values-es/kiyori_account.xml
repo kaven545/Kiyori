@@ -167,7 +167,7 @@
     <string name="kiyori_account_redeem_smart_paste">Pegar y detectar código de activación</string>
     <string name="kiyori_account_redeem_paste_hint">Pega un mensaje de chat o correo que contenga tu código para extraerlo automáticamente</string>
     <string name="kiyori_account_redeem_paste_detected">Código de activación estándar detectado y rellenado</string>
-    <string name="kiyori_account_redeem_paste_unrecognized">Texto pegado normalizado; comprueba que el código de activación esté completo</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">No se encontró un código de activación completo. Se conservó el texto original.</string>
     <string name="kiyori_account_status_signed_out">Sin iniciar sesión</string>
     <string name="kiyori_account_access_summary">Autorizaciones, dispositivos, sesiones activas y códigos de activación</string>
     <string name="kiyori_account_security_summary">Apodo, métodos de acceso, actividad de seguridad y cierre de sesión</string>

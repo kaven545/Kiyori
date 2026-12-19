@@ -74,7 +74,7 @@ internal class NativeDialogHarness(content: @Composable () -> Unit) : java.io.Cl
             it.config.getOrNull(SemanticsProperties.EditableText)?.text == text
     }
 
-    private fun nodes(): List<SemanticsNode> = buildList {
+    fun nodes(): List<SemanticsNode> = buildList {
         fun visit(node: SemanticsNode) { add(node); node.children.forEach(::visit) }
         fun findRoot(target: View) {
             if (target is ViewRootForTest) visit(target.semanticsOwner.rootSemanticsNode)

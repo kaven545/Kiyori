@@ -3,8 +3,6 @@ package com.kiyori.ui.components
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
@@ -15,12 +13,15 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,57 +67,43 @@ internal fun KiyoriActivationCodeField(
         label = { Text(label) },
         placeholder = { Text(placeholder) },
         leadingIcon = {
-            Icon(
-                imageVector = Icons.Outlined.Key,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-        trailingIcon = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                AnimatedContent(
-                    targetState = valid,
-                    transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
-                    label = "activationCodeValidIcon",
-                ) { isValid ->
-                    if (isValid) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = tokens.colors.success,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                IconButton(
-                    enabled = enabled,
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        val rawClip = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-                        val extracted = KiyoriActivationCodeFormatter.extractFromClipboard(rawClip)
-                        if (extracted != null) {
-                            onValueChange(extracted)
-                            onPasteResult?.invoke(true)
-                        } else if (!rawClip.isNullOrBlank()) {
-                            onValueChange(KiyoriActivationCodeFormatter.normalize(rawClip))
-                            onPasteResult?.invoke(false)
-                        } else {
-                            onPasteResult?.invoke(false)
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentPaste,
-                        contentDescription = pasteContentDescription,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            // 校验反馈复用钥匙所在的固定槽。末尾出现对勾会在最后一位输入时改变光标的可见宽度。
+            AnimatedContent(
+                targetState = valid,
+                transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
+                label = "activationCodeValidIcon",
+            ) { isValid ->
+                Icon(
+                    imageVector = if (isValid) Icons.Outlined.CheckCircle else Icons.Outlined.Key,
+                    contentDescription = null,
+                    tint = if (isValid && enabled) tokens.colors.success else LocalContentColor.current,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         },
-        supportingText = supportingText?.let { text -> { Text(text) } },
+        trailingIcon = {
+            IconButton(
+                enabled = enabled,
+                modifier = Modifier.size(tokens.touchTarget),
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    // 智能粘贴只解析用户主动提供的文本。不要读取 URI，也不要用邮件全文覆盖手工草稿。
+                    val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+                    val code = KiyoriActivationCodeFormatter.extractFromClipboard(text?.toString())
+                    if (code != null) onValueChange(code)
+                    onPasteResult?.invoke(code != null)
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentPaste,
+                    contentDescription = pasteContentDescription,
+                    modifier = Modifier.size(tokens.iconSize),
+                )
+            }
+        },
+        supportingText = supportingText?.let { text ->
+            { Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        },
         isError = isError,
         enabled = enabled,
         singleLine = true,

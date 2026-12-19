@@ -167,7 +167,7 @@
     <string name="kiyori_account_redeem_smart_paste">Tampal pintar kod pengaktifan</string>
     <string name="kiyori_account_redeem_paste_hint">Tampal mesej sembang atau e-mel yang mengandungi kod untuk mengekstraknya secara automatik</string>
     <string name="kiyori_account_redeem_paste_detected">Kod pengaktifan standard dikesan dan diisi</string>
-    <string name="kiyori_account_redeem_paste_unrecognized">Teks yang ditampal dinormalkan; pastikan kod pengaktifan lengkap</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">Kod pengaktifan lengkap tidak ditemukan. Input asal dikekalkan.</string>
     <string name="kiyori_account_status_signed_out">Belum log masuk</string>
     <string name="kiyori_account_access_summary">Hak akses, peranti, sesi aktif dan kod pengaktifan</string>
     <string name="kiyori_account_security_summary">Nama panggilan, kaedah log masuk, aktiviti keselamatan dan log keluar</string>

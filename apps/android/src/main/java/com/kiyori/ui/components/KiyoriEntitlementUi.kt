@@ -4,13 +4,16 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,8 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.capability.entitlement.KiyoriActivationCodeFormatter
 import com.kiyori.capability.entitlement.KiyoriEntitlementAccess
 import com.kiyori.capability.entitlement.KiyoriEntitlementCatalog
@@ -56,33 +65,34 @@ internal fun KiyoriEntitlementStatusPill(
 ) {
     val tokens = rememberKiyoriUiTokens()
     val reducedMotion = rememberKiyoriReducedMotion()
-    val (label, container, content, icon) =
+    val status =
         when (access) {
             is KiyoriEntitlementAccess.GrantedOnline ->
-                Quad("已授权", tokens.colors.successContainer, tokens.colors.success, Icons.Outlined.VerifiedUser)
+                EntitlementBadge("已授权", tokens.colors.successContainer, tokens.colors.success, Icons.Outlined.VerifiedUser)
             is KiyoriEntitlementAccess.GrantedOffline ->
-                Quad("离线有效", tokens.colors.successContainer, tokens.colors.success, Icons.Outlined.VerifiedUser)
+                EntitlementBadge("离线有效", tokens.colors.successContainer, tokens.colors.success, Icons.Outlined.VerifiedUser)
             is KiyoriEntitlementAccess.TransferPending ->
-                Quad("换绑冷却中", tokens.colors.warningContainer, tokens.colors.warning, Icons.Outlined.Schedule)
+                EntitlementBadge("换绑冷却中", tokens.colors.warningContainer, tokens.colors.warning, Icons.Outlined.Schedule)
             is KiyoriEntitlementAccess.Unconfigured ->
-                Quad("未配置服务", tokens.colors.subtleSurface, tokens.colors.secondaryText, Icons.Outlined.Lock)
+                EntitlementBadge("未配置服务", tokens.colors.subtleSurface, tokens.colors.secondaryText, Icons.Outlined.Lock)
             is KiyoriEntitlementAccess.Locked ->
                 when (access.reason) {
                     "license_expired" ->
-                        Quad("授权已过期", tokens.colors.warningContainer, tokens.colors.warning, Icons.Outlined.Schedule)
+                        EntitlementBadge("授权已过期", tokens.colors.warningContainer, tokens.colors.warning, Icons.Outlined.Schedule)
                     "signed_out" ->
-                        Quad("未登录", tokens.colors.subtleSurface, tokens.colors.secondaryText, Icons.Outlined.Lock)
+                        EntitlementBadge("未登录", tokens.colors.subtleSurface, tokens.colors.secondaryText, Icons.Outlined.Lock)
                     else ->
-                        Quad("需要激活", tokens.colors.accentContainer, tokens.colors.accent, Icons.Outlined.Lock)
+                        EntitlementBadge("需要激活", tokens.colors.accentContainer, MaterialTheme.colorScheme.onPrimaryContainer, Icons.Outlined.Lock)
                 }
         }
 
     AnimatedContent(
-        targetState = label to container,
+        // 退场图标和文字必须沿用旧状态的前景色，不能和新状态交叉配对。
+        targetState = status,
         transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
         label = "kiyoriEntitlementPill",
         modifier = modifier,
-    ) { (text, bg) ->
+    ) { (text, bg, content, icon) ->
         Surface(color = bg, shape = KiyoriUiShapes.pill) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -101,7 +111,12 @@ internal fun KiyoriEntitlementStatusPill(
     }
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class EntitlementBadge(
+    val label: String,
+    val container: Color,
+    val content: Color,
+    val icon: ImageVector,
+)
 
 /**
  * 面向所有未来授权模块的统一激活引导底部抽屉。
@@ -123,8 +138,9 @@ internal fun KiyoriEntitlementGateSheet(
 ) {
     val tokens = rememberKiyoriUiTokens()
     val reducedMotion = rememberKiyoriReducedMotion()
-    var codeInput by remember { mutableStateOf("") }
-    var pasteHint by remember { mutableStateOf<String?>(null) }
+    // 草稿仅属于正在激活的模块，不写入可恢复状态，也不跨模块带入。
+    var codeInput by remember(access.moduleKey) { mutableStateOf("") }
+    var pasteHint by remember(access.moduleKey) { mutableStateOf<String?>(null) }
 
     val moduleName = KiyoriEntitlementCatalog.resolveDisplayName(access.moduleKey, serverModuleNames)
     val moduleSummary = KiyoriEntitlementCatalog.resolveSummary(access.moduleKey)
@@ -141,26 +157,28 @@ internal fun KiyoriEntitlementGateSheet(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 长模块名与大字号下让徽标自然换行，避免先测量徽标后把标题压成一列单字。
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = moduleName,
+                        modifier = Modifier.padding(end = 12.dp).semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = tokens.colors.primaryText,
                     )
-                    Text(
-                        text = moduleSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.colors.secondaryText,
-                    )
+                    KiyoriEntitlementStatusPill(access = access)
                 }
-                Spacer(Modifier.width(12.dp))
-                KiyoriEntitlementStatusPill(access = access)
+                Text(
+                    text = moduleSummary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = tokens.colors.secondaryText,
+                )
             }
 
             Surface(
@@ -199,13 +217,16 @@ internal fun KiyoriEntitlementGateSheet(
                     Text(
                         text = errorMessage.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = tokens.colors.error,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
 
             if (signedIn && onRedeemCode != null && access !is KiyoriEntitlementAccess.Unconfigured) {
+                val detected = stringResource(R.string.kiyori_account_redeem_paste_detected)
+                val unrecognized = stringResource(R.string.kiyori_account_redeem_paste_unrecognized)
                 KiyoriActivationCodeField(
                     value = codeInput,
                     onValueChange = {
@@ -214,50 +235,54 @@ internal fun KiyoriEntitlementGateSheet(
                     },
                     label = "输入激活码",
                     placeholder = "例如 KIYORI-XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX",
-                    pasteContentDescription = "智能粘贴激活码",
+                    pasteContentDescription = stringResource(R.string.kiyori_account_redeem_smart_paste),
                     enabled = !busy,
-                    supportingText = pasteHint ?: "支持直接粘贴聊天或邮件中的激活码文本，将自动提取标准卡密",
+                    supportingText = pasteHint ?: stringResource(R.string.kiyori_account_redeem_paste_hint),
                     onDone = {
                         if (!busy && KiyoriActivationCodeFormatter.isValidFormat(codeInput)) {
                             onRedeemCode(codeInput)
                         }
                     },
                     onPasteResult = { found ->
-                        pasteHint = if (found) "已自动识别并填入标准激活码" else "未检测到完整标准格式，请核对卡密内容"
+                        pasteHint = if (found) detected else unrecognized
                     },
                 )
                 Button(
                     onClick = { onRedeemCode(codeInput) },
                     enabled = !busy && KiyoriActivationCodeFormatter.isValidFormat(codeInput),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = tokens.touchTarget),
                     shape = KiyoriUiShapes.control,
                 ) {
                     if (busy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text("立即激活并解锁模块")
+                    Text("立即激活并解锁模块", textAlign = TextAlign.Center)
                 }
             }
 
-            Row(
+            val minActionWidth = with(LocalDensity.current) {
+                MaterialTheme.typography.labelLarge.fontSize.toDp() * 6 + 48.dp
+            }
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (signedIn && onRefreshEntitlement != null) {
                     FilledTonalButton(
                         onClick = onRefreshEntitlement,
                         enabled = !busy,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).widthIn(min = minActionWidth).heightIn(min = tokens.touchTarget),
                         shape = KiyoriUiShapes.control,
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("刷新授权")
+                        Text("刷新授权", textAlign = TextAlign.Center)
                     }
                 }
                 OutlinedButton(
@@ -266,10 +291,10 @@ internal fun KiyoriEntitlementGateSheet(
                         onOpenAccountCenter()
                     },
                     enabled = !busy,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).widthIn(min = minActionWidth).heightIn(min = tokens.touchTarget),
                     shape = KiyoriUiShapes.control,
                 ) {
-                    Text(if (signedIn) "前往我的账号" else "登录 / 注册账号")
+                    Text(if (signedIn) "前往我的账号" else "登录 / 注册账号", textAlign = TextAlign.Center)
                 }
             }
 

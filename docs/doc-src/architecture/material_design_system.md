@@ -94,6 +94,9 @@ Typography与Shapes，阅读UI不另选独立引擎、玻璃材质或应用配�
 避免短屏/大字体时说明独占空间、字段可见区域归零，多行字段自身保留有界编辑滚动。
 详情的复制状态跟随具体正文，换一份详情不能沿用上一份“已复制”。
 
+自定义全窗内容使用 `KiyoriModalDialog` 时，遮罩和内容层分开命中。空白内容不得触发关闭，
+遮罩点击与无障碍关闭动作经过同一回调，空白层不向读屏暴露无名称按钮。
+
 描边输入框统一使用 `KiyoriOutlinedTextField`（String 与 `TextFieldValue` 两个重载），形状固定为
 `KiyoriUiShapes.field`（12dp）；Material 默认 4dp 与各页手写圆角不再出现。颜色仍可按领域投影传入
 （例如设置页 `kiyoriSettingsOutlinedTextFieldColors()`）。紧凑工具表单继续使用 `KiyoriCompactTextField`，
@@ -130,6 +133,11 @@ DSL 插件继承宿主主题与控件语义，内容和状态仍由插件契约�
 
 加载要说明正在进行的任务；可知进度用确定进度，未知时用等待说明。
 空态区分尚未配置、没有内容和搜索无匹配，并提供相应动作。
+
+`KiyoriStateMessage` 正文最大宽度 480dp。短窗口收紧图案和组间距，限定高度时可滚至恢复动作，
+列表项与已有纵向滚动内容交由外层滚动。标题、说明、操作保持顺序，操作至少 48dp。
+`rememberDelayedLoading` 只延迟显示，结束的同一帧立即隐藏，修改等待时长重新计时。
+成功与警告分别复用绿色和橙色语义前景及容器，错误信息使用 `onErrorContainer`。
 错误内联到相关输入或任务，保留上下文；Snackbar 用于简短反馈，Dialog 用于必要决策。
 `rememberKiyoriSnackbarFeedback` 由页面持有单一宿主，连续反馈取消前一显示或排队请求，仅显示最新消息；
 页面退出时由其组合 scope 取消，不能继续向已离开的页面排队。

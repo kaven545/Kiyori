@@ -167,7 +167,7 @@
     <string name="kiyori_account_redeem_smart_paste">Colar e detectar código de ativação</string>
     <string name="kiyori_account_redeem_paste_hint">Cole uma mensagem de conversa ou e-mail com o código para extraí-lo automaticamente</string>
     <string name="kiyori_account_redeem_paste_detected">Código de ativação padrão detectado e preenchido</string>
-    <string name="kiyori_account_redeem_paste_unrecognized">Texto colado normalizado; verifique se o código de ativação está completo</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">Não foi encontrado um código de ativação completo. O texto original foi mantido.</string>
     <string name="kiyori_account_status_signed_out">Não conectado</string>
     <string name="kiyori_account_access_summary">Autorizações, dispositivos, sessões ativas e códigos de ativação</string>
     <string name="kiyori_account_security_summary">Apelido, formas de acesso, atividade de segurança e sair</string>

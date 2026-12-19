@@ -46,6 +46,21 @@ class KiyoriColorAccessibilityTest {
         }
     }
 
+    @Test fun sharedFeedbackUsesTheReadableSemanticPairsOnBothThemes() {
+        for (dark in listOf(false, true)) {
+            val scheme = resolveKiyoriColorScheme(dark)
+            val tokens = resolveKiyoriUiTokens(scheme).colors
+            val success = resolveKiyoriSemanticColors(KiyoriSemanticTone.GREEN, dark)
+            val warning = resolveKiyoriSemanticColors(KiyoriSemanticTone.ORANGE, dark)
+            assertEquals(success.container, tokens.successContainer)
+            assertEquals(warning.container, tokens.warningContainer)
+            assertReadable(tokens.success, tokens.successContainer)
+            assertReadable(tokens.warning, tokens.warningContainer)
+            assertReadable(scheme.onPrimaryContainer, tokens.accentContainer)
+            assertReadable(scheme.onErrorContainer, tokens.errorContainer)
+        }
+    }
+
     @Test fun `semantic status text remains readable in light and dark containers`() {
         for (dark in listOf(false, true)) {
             for (tone in KiyoriSemanticTone.entries) {

@@ -166,7 +166,7 @@
     <string name="kiyori_account_redeem_smart_paste">智能粘贴激活码</string>
     <string name="kiyori_account_redeem_paste_hint">支持粘贴包含卡密的完整聊天或邮件文本，将自动提取标准激活码</string>
     <string name="kiyori_account_redeem_paste_detected">已自动识别并填入标准激活码</string>
-    <string name="kiyori_account_redeem_paste_unrecognized">已规范化粘贴内容，请核对是否为完整标准激活码</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">未找到完整的激活码，已保留原输入。</string>
     <string name="kiyori_account_status_signed_out">未登录</string>
     <string name="kiyori_account_access_summary">授权、设备、活跃会话与卡密激活</string>
     <string name="kiyori_account_security_summary">昵称、登录方式、安全动态与退出登录</string>
