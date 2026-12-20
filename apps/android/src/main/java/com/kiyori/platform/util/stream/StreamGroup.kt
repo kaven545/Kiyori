@@ -67,7 +67,6 @@ class StreamGroup<TAG>(
     suspend fun collect(collector: suspend (String) -> Unit) {
         StreamLogger.d("StreamGroup", "开始收集组[$tag]的元素")
         stream.collect { value ->
-            StreamLogger.v("StreamGroup", "组[$tag]收集到元素: $value")
             collector(value)
         }
         StreamLogger.d("StreamGroup", "完成组[$tag]的收集")

@@ -10,6 +10,39 @@ import org.junit.Test
 
 class AssistantReplayHistoryProjectionTest {
     @Test
+    fun largeClosedToolHistoryKeepsTheOriginalStringAndTruncatesOnlyUnfinishedTail() {
+        val body = buildString {
+            repeat(303) { n ->
+                append(call("query_memory", "c$n"))
+                append("""<tool_result name="query_memory" provider_call_id="c$n" status="success"><content>""")
+                append("资料".repeat(1_200))
+                append("</content></tool_result>")
+            }
+        }
+        val original = AssistantReplayHistoryProjector.project(body)
+        org.junit.Assert.assertSame(body, original.content)
+        assertFalse(original.changed)
+        assertEquals(AssistantReplayEligibility.REPLAYABLE, AssistantReplayHistoryProjector.projectedEligibility(original))
+        val pending = AssistantReplayHistoryProjector.project(body + call("query_memory", "next"))
+        assertEquals(body, pending.content)
+        assertEquals(1, pending.pendingToolCallCount)
+        assertEquals(AssistantReplayHistoryProjectionReason.MISSING_TOOL_RESULT, pending.reason)
+    }
+
+    @Test
+    fun progressRemovalAndParallelReorderingPreserveTheFollowingTransaction() {
+        val requests = call("query_memory", "a") + call("query_memory", "b")
+        val a = result("query_memory", "a")
+        val b = result("query_memory", "b")
+        val progress = """<tool_result name="query_memory" provider_call_id="a" provider_result_terminal="false"><content>working</content></tool_result>"""
+        val following = call("query_memory", "c") + result("query_memory", "c")
+        val input = (requests + progress + b + a + following).repeat(80)
+        val projection = AssistantReplayHistoryProjector.project(input)
+        assertEquals((requests + a + b + following).repeat(80), projection.content)
+        assertEquals(80, projection.reorderedTransactionCount)
+    }
+
+    @Test
     fun hiddenExamplesNeverCloseCallsOrInvalidateLaterContent() {
         val prefix = """<think>🔎 <tool> <tool_result name="x"> ${call("fake", "0")}</think>"""
         val calls = call("grep_code", "1") + call("read_file_part", "2")

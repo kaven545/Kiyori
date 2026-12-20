@@ -73,6 +73,24 @@ class MemoryDiaryPolicyTest {
     }
 
     /** 列表筛选走的是尾部扫描而不是完整解析；两条路径给出不同答案就会出现筛不出自己的日记。 */
+    @Test fun listPreviewMatchesDetailAcrossLegacyTextClosingAndLongUnicodeEntries() {
+        val date = at("2026-01-05 01:04")
+        for (text in listOf(
+            "", " 老日记\r\n下一行", "## 2026-12-01 00:00 · progress\rabc\r## 2026-12-02 00:00 · closed",
+            "开头\n## 2026-05-02 12:00 · 自定义\n   \n \n", "x".repeat(399) + "🌻",
+            "## 2026-05-02 12:00 · note\n\n    " + "abcdef\n".repeat(10000),
+        )) {
+            val parsed = MemoryDiaryPolicy.parse(text)
+            val preview = MemoryDiaryPolicy.preview(text, date)
+            assertEquals(parsed.entries.size, preview.count)
+            assertEquals(parsed.status, preview.status)
+            assertEquals(parsed.lastEntry?.rawPhase, preview.rawPhase)
+            assertEquals(parsed.lastEntry?.phase, preview.phase)
+            assertEquals(parsed.entries.firstOrNull()?.date ?: "2026-01-05", preview.firstDay)
+            assertEquals(MemoryDiaryPolicy.summary(text).take(400).dropLastWhile { it.isHighSurrogate() }, preview.text)
+        }
+    }
+
     @Test fun fastStatusAgreesWithFullParse() {
         val opened = MemoryDiaryPolicy.seed("开始", MemoryDiaryPolicy.PLAN, at("2026-09-15 09:00"))
         val closed = MemoryDiaryPolicy.append(opened, "收尾", MemoryDiaryPolicy.CLOSED, at("2026-09-15 18:00"))

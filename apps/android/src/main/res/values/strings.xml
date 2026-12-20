@@ -4079,16 +4079,8 @@
     <string name="toolreg_close_terminal_session_desc">关闭终端会话: %1$s</string>
     <string name="toolreg_input_in_terminal_session_desc">向终端会话「%1$s」写入输入（control=%2$s）</string>
     <string name="toolreg_get_terminal_session_screen_desc">获取终端会话「%1$s」当前屏幕内容（单屏）</string>
-    <string name="toolreg_query_memory_desc">查询记忆库: %1$s</string>
-    <string name="toolreg_get_memory_by_title_desc">根据标题获取记忆: %1$s</string>
 
     <string name="toolreg_update_user_profile_desc">更新用户资料文件：%1$s</string>
-    <string name="toolreg_create_memory_desc">创建记忆: %1$s</string>
-    <string name="toolreg_update_memory_desc">更新记忆: %1$s -&gt; %2$s</string>
-    <string name="toolreg_delete_memory_desc">删除记忆: %1$s</string>
-    <string name="toolreg_memory_folders_desc">记忆文件夹: %1$s</string>
-    <string name="toolreg_append_diary_desc">续写日记: %1$s</string>
-    <string name="toolreg_link_memories_desc">链接记忆: 「%1$s」 -&gt; 「%2$s」 (类型: %3$s)</string>
     <string name="toolreg_use_package_desc">使用工具包: %1$s</string>
     <string name="toolreg_calculate_desc">计算表达式: %1$s</string>
     <string name="toolreg_visit_web_search_link_desc">访问先前搜索结果中的链接 #%1$s (Visit Key: %2$s…)</string>
@@ -6910,4 +6902,16 @@
     <string name="table_dimensions_badge">%1$d 行 × %2$d 列</string>
     <string name="math_formula_preview_title">数学公式</string>
     <string name="math_formula_copy_latex">复制 LaTeX</string>
+
+    <string name="trace_page_range">%1$d–%2$d / %3$d</string>
+    <string name="trace_page_earlier">查看更早的步骤</string>
+    <string name="trace_page_later">查看后续步骤</string>
+    <string name="trace_page_latest">跟随最新步骤</string>
+
+    <string name="conversation_audit_export_preparing">正在准备审计快照…</string>
+    <string name="conversation_audit_export_verifying">正在校验事件 %1$d / %2$d</string>
+    <string name="conversation_audit_export_writing">正在脱敏并写入文件…</string>
+    <string name="conversation_audit_export_publishing">正在保存文件并记录导出…</string>
+    <string name="conversation_audit_export_cancelling">正在取消并清理临时文件…</string>
+    <string name="conversation_audit_export_cancel">取消导出</string>
 </resources>

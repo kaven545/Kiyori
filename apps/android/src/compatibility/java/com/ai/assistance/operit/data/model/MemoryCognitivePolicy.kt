@@ -28,6 +28,7 @@ object MemoryCognitivePolicy {
     const val PROP_REVISION = "cog.revision"
     const val PROP_AI_ENABLED = "cog.ai_enabled"
     const val PROP_RECORDED_AT = "cog.recorded_at"
+    const val PROP_CONTENT_FROM = "cog.content_from"
     const val PROP_ORIGIN = "cog.origin"
     const val PROP_EVIDENCE_REF = "cog.evidence_ref"
     const val PROP_PROJECT_SCOPE = "cog.project_scope"
@@ -80,10 +81,18 @@ object MemoryCognitivePolicy {
         val revision: Int = 0,
         val aiEnabled: Boolean = true,
         val recordedAtMs: Long? = null,
+        val contentFromMs: Long? = null,
         val origin: String? = null,
         val evidenceRef: String? = null,
         val projectScope: String? = null,
     ) {
+        // An in-place edit cannot recreate a deleted body. Never project its new text into an older query.
+        fun contentStart(memory: Memory): Long = contentFromMs ?: when {
+            revision <= 1 && recordedAtMs != null -> recordedAtMs
+            supersededAtMs != null && revision <= 2 -> recordedAtMs ?: memory.createdAt.time
+            else -> memory.updatedAt.time
+        }
+
         fun temporalStatus(nowMs: Long = System.currentTimeMillis()): String = when {
             !supersededByUuid.isNullOrBlank() && (supersededAtMs == null || nowMs >= supersededAtMs) -> TEMPORAL_SUPERSEDED
             validUntilMs != null && nowMs > validUntilMs -> TEMPORAL_EXPIRED
@@ -131,28 +140,34 @@ object MemoryCognitivePolicy {
             if (revision > 0) put(PROP_REVISION, revision.toString())
             if (!aiEnabled) put(PROP_AI_ENABLED, "false")
             recordedAtMs?.let { put(PROP_RECORDED_AT, it.toString()) }
+            contentFromMs?.let { put(PROP_CONTENT_FROM, it.toString()) }
             origin?.takeIf { it.isNotBlank() }?.let { put(PROP_ORIGIN, it) }
             evidenceRef?.takeIf { it.isNotBlank() }?.let { put(PROP_EVIDENCE_REF, it) }
             projectScope?.takeIf { it.isNotBlank() }?.let { put(PROP_PROJECT_SCOPE, it) }
         }
     }
 
-    fun read(memory: Memory): Snapshot {
-        val props = readPropertyMap(memory)
-        return fromPropertyMap(props)
+    fun read(memory: Memory): Snapshot = try {
+        fromPropertyMap(readPropertyMap(memory))
+    } catch (_: io.objectbox.exception.DbDetachedException) {
+        // Detached presentation objects have no property owner. They can be displayed locally,
+        // but cannot grant an Agent permission to read a stored entry.
+        Snapshot(aiEnabled = memory.id == 0L)
     }
 
     fun readPropertyMap(memory: Memory): Map<String, String> {
-        val relation = runCatching { memory.properties }.getOrNull() ?: return emptyMap()
-        return runCatching {
-            val map = linkedMapOf<String, String>()
-            for (prop in relation) {
-                if (prop.key.isNotBlank()) {
-                    map[prop.key] = prop.value
-                }
-            }
-            map
-        }.getOrDefault(emptyMap())
+        // A draft object may have no attached ToMany yet. A real database read failure must
+        // propagate instead of turning a disabled record into a default AI-visible one.
+        val relation = try {
+            memory.properties
+        } catch (_: UninitializedPropertyAccessException) {
+            return if (memory.id == 0L) emptyMap() else mapOf(PROP_AI_ENABLED to "false")
+        }
+        val map = linkedMapOf<String, String>()
+        for (prop in relation) {
+            if (prop.key.isNotBlank()) map[prop.key] = prop.value
+        }
+        return map
     }
 
     fun fromPropertyMap(properties: Map<String, String>): Snapshot {
@@ -166,8 +181,9 @@ object MemoryCognitivePolicy {
             supersededAtMs = properties[PROP_SUPERSEDED_AT]?.toLongOrNull(),
             conflictNote = properties[PROP_CONFLICT_NOTE]?.trim()?.takeIf { it.isNotEmpty() },
             revision = properties[PROP_REVISION]?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-            aiEnabled = !properties[PROP_AI_ENABLED].equals("false", ignoreCase = true),
+            aiEnabled = properties[PROP_AI_ENABLED]?.equals("true", ignoreCase = true) ?: true,
             recordedAtMs = properties[PROP_RECORDED_AT]?.toLongOrNull(),
+            contentFromMs = properties[PROP_CONTENT_FROM]?.toLongOrNull(),
             origin = properties[PROP_ORIGIN]?.trim()?.takeIf { it.isNotEmpty() },
             evidenceRef = properties[PROP_EVIDENCE_REF]?.trim()?.takeIf { it.isNotEmpty() },
             projectScope = properties[PROP_PROJECT_SCOPE]?.trim()?.takeIf { it.isNotEmpty() },

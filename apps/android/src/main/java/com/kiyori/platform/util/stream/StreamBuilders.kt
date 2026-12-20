@@ -24,7 +24,7 @@ fun <T> streamOf(value: T): Stream<T> = object : AbstractStream<T>() {
     private var activeCollector: StreamCollector<T>? = null
     
     override suspend fun collect(collector: StreamCollector<T>) {
-        StreamLogger.d("streamOf", "创建单值Stream: $value")
+        StreamLogger.d("streamOf", "创建单值Stream")
         activeCollector = collector
         if (!tryBuffer(value)) {
             collector.emit(value)
@@ -46,7 +46,6 @@ fun <T> streamOf(vararg values: T): Stream<T> = object : AbstractStream<T>() {
         StreamLogger.d("streamOf", "创建多值Stream, 元素数量: ${values.size}")
         activeCollector = collector
         for (value in values) {
-            StreamLogger.v("streamOf", "发射元素: $value")
             if (!tryBuffer(value)) {
                 collector.emit(value)
             }
@@ -69,7 +68,6 @@ fun <T> Collection<T>.asStream(): Stream<T> = object : AbstractStream<T>() {
         activeCollector = collector
         
         for (item in this@asStream) {
-            StreamLogger.v("Collection.asStream", "发射元素: $item")
             if (!tryBuffer(item)) {
                 collector.emit(item)
             }
@@ -93,7 +91,6 @@ fun <T> Sequence<T>.asStream(): Stream<T> = object : AbstractStream<T>() {
         var count = 0
         for (item in this@asStream) {
             count++
-            StreamLogger.v("Sequence.asStream", "发射元素[$count]: $item")
             if (!tryBuffer(item)) {
                 collector.emit(item)
             }

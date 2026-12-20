@@ -6,8 +6,8 @@ import com.kiyori.platform.storage.KiyoriPaths
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -41,8 +41,10 @@ class ConversationAuditPayloadStore(
                 "${payloadSha256.substring(0, 2)}${File.separator}$payloadSha256.audit"
             val finalFile = checkedFile(File(payloadsDir, relativePath))
             if (finalFile.exists()) {
+                val container = ConversationAuditPayloadContainer.decode(finalFile.readBytes())
                 val existing =
                     readMetadataFromFile(
+                    container = container,
                     file = finalFile,
                     payloadSha256 = payloadSha256,
                     mediaType = mediaType,
@@ -50,7 +52,9 @@ class ConversationAuditPayloadStore(
                     plainByteCount = bytes.size.toLong(),
                     createdAt = createdAt,
                 )
-                require(read(existing).contentEquals(bytes)) {
+                // Reuse the verified container instead of reopening the same file for an identical payload.
+                val decrypted = crypto.decrypt(container.ciphertext, existing.nonceBase64, existing.keyAlias)
+                require(matchesGzipContent(decrypted, bytes)) {
                     "Existing conversation audit payload content does not match its address"
                 }
                 return@withLock existing
@@ -90,29 +94,23 @@ class ConversationAuditPayloadStore(
             )
         }
 
-    fun read(payload: ConversationAuditPayloadEntity): ByteArray {
-        val file = checkedFile(File(rootDir, payload.relativePath))
-        require(file.isFile) {
-            "Conversation audit payload is missing: ${payload.payloadSha256}"
+    fun read(payload: ConversationAuditPayloadEntity): ByteArray =
+        requireNotNull(verificationReader().readVerified(payload, retain = true))
+
+    internal fun verificationReader() = VerificationReader(crypto.newPayloadDecryptor())
+
+    internal inner class VerificationReader(private val decryptor: ConversationAuditPayloadDecryptor) {
+        private val buffer = ByteArray(16 * 1024)
+
+        /** Only selected bodies are retained. Even omitted and oversized bodies must be fully verified. */
+        fun readVerified(payload: ConversationAuditPayloadEntity, retain: Boolean): ByteArray? {
+            val file = checkedFile(File(rootDir, payload.relativePath))
+            require(file.isFile) { "Conversation audit payload is missing: ${payload.payloadSha256}" }
+            val container = ConversationAuditPayloadContainer.decode(file.readBytes())
+            require(container.nonceBase64 == payload.nonceBase64) { "Conversation audit payload nonce metadata mismatch" }
+            val compressed = decryptor.decrypt(container.ciphertext, payload.nonceBase64, payload.keyAlias)
+            return verifyGzipBody(compressed, payload.plainByteCount, payload.payloadSha256, retain, buffer)
         }
-        val container = ConversationAuditPayloadContainer.decode(FileInputStream(file).use { it.readBytes() })
-        require(container.nonceBase64 == payload.nonceBase64) {
-            "Conversation audit payload nonce metadata mismatch"
-        }
-        val compressed =
-            crypto.decrypt(
-                ciphertext = container.ciphertext,
-                nonceBase64 = payload.nonceBase64,
-                keyAlias = payload.keyAlias,
-            )
-        val plaintext = gunzip(compressed)
-        require(plaintext.size.toLong() == payload.plainByteCount) {
-            "Conversation audit payload byte count mismatch"
-        }
-        require(ConversationAuditHasher.sha256(plaintext) == payload.payloadSha256) {
-            "Conversation audit payload hash mismatch"
-        }
-        return plaintext
     }
 
     fun delete(payload: ConversationAuditPayloadEntity) {
@@ -125,6 +123,7 @@ class ConversationAuditPayloadStore(
     }
 
     private fun readMetadataFromFile(
+        container: DecodedPayload,
         file: File,
         payloadSha256: String,
         mediaType: String,
@@ -132,7 +131,6 @@ class ConversationAuditPayloadStore(
         plainByteCount: Long,
         createdAt: Long,
     ): ConversationAuditPayloadEntity {
-        val container = ConversationAuditPayloadContainer.decode(FileInputStream(file).use { it.readBytes() })
         return ConversationAuditPayloadEntity(
             payloadSha256 = payloadSha256,
             relativePath = rootDir.toPath().relativize(file.toPath()).toString(),
@@ -161,9 +159,6 @@ class ConversationAuditPayloadStore(
         GZIPOutputStream(output).use { gzip -> gzip.write(bytes) }
         return output.toByteArray()
     }
-
-    private fun gunzip(bytes: ByteArray): ByteArray =
-        GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
 
     private object ConversationAuditPayloadContainer {
         private val magic = "KIYORI_AUDIT_PAYLOAD_V1\n".toByteArray(Charsets.US_ASCII)
@@ -215,4 +210,46 @@ class ConversationAuditPayloadStore(
     companion object {
         const val COMPRESSION_GZIP = "gzip"
     }
+}
+
+/** Validate length and digest even when the diagnostic budget excludes this body. */
+internal fun verifyGzipBody(
+    compressed: ByteArray,
+    expectedLength: Long,
+    expectedHash: String,
+    retain: Boolean,
+    buffer: ByteArray,
+): ByteArray? {
+    require(expectedLength >= 0 && buffer.isNotEmpty())
+    val digest = MessageDigest.getInstance("SHA-256")
+    val output = if (retain) ByteArrayOutputStream(minOf(expectedLength, 65536L).toInt()) else null
+    var size = 0L
+    GZIPInputStream(ByteArrayInputStream(compressed), 8192).use { input ->
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            size += count
+            require(size <= expectedLength) { "Conversation audit payload byte count mismatch" }
+            digest.update(buffer, 0, count)
+            output?.write(buffer, 0, count)
+        }
+    }
+    require(size == expectedLength) { "Conversation audit payload byte count mismatch" }
+    require(digest.digest().toHexString() == expectedHash) { "Conversation audit payload hash mismatch" }
+    return output?.toByteArray()
+}
+
+internal fun matchesGzipContent(compressed: ByteArray, expected: ByteArray): Boolean {
+    val buffer = ByteArray(8192)
+    var offset = 0
+    GZIPInputStream(ByteArrayInputStream(compressed), 8192).use { input ->
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count > expected.size - offset) return false
+            for (i in 0 until count) if (expected[offset + i] != buffer[i]) return false
+            offset += count
+        }
+    }
+    return offset == expected.size
 }

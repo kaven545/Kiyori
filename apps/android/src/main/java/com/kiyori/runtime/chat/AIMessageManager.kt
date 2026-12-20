@@ -1321,20 +1321,17 @@ object AIMessageManager {
         removeStatusTags: (String) -> String
     ): PromptTurn? {
         val replayProjection = AssistantReplayHistoryProjector.project(message.content)
-        if (!AssistantReplayHistoryProjector.isReplayable(replayProjection.content)) {
+        val eligibility = AssistantReplayHistoryProjector.projectedEligibility(replayProjection)
+        if (eligibility != AssistantReplayEligibility.REPLAYABLE) {
             AppLogger.d(
                 TAG,
                 "排除不可重放的 assistant 历史: timestamp=${message.timestamp}, " +
-                    "eligibility=${AssistantReplayHistoryProjector.eligibility(replayProjection.content)}"
+                    "eligibility=$eligibility"
             )
             return null
         }
 
         // 清理思考内容
-        val cleanedContent = ChatUtils.removeThinkingContent(replayProjection.content).trim()
-        val contentWithoutStatus = removeStatusTags(cleanedContent)
-
-        // 非角色隔离模式：直接返回 assistant 消息
         if (!isRoleScopedMode) {
             return PromptTurn(
                 kind = PromptTurnKind.ASSISTANT,
@@ -1343,6 +1340,10 @@ object AIMessageManager {
         }
 
         // 角色隔离模式：判断是当前角色还是其他角色
+        val cleanedContent = ChatUtils.removeThinkingContent(replayProjection.content).trim()
+        val contentWithoutStatus = removeStatusTags(cleanedContent)
+
+        // 非角色隔离模式：直接返回 assistant 消息
         val messageRoleName = message.roleName.trim()
         return if (messageRoleName == targetRoleName) {
             // 当前角色的消息：作为 assistant 返回

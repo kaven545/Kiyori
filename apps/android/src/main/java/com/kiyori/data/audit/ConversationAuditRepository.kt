@@ -513,20 +513,42 @@ class ConversationAuditRepository private constructor(
             }
         }
 
+    private data class VerificationInput(
+        val audit: ConversationAuditEntity,
+        val events: List<ConversationAuditEventEntity>,
+        val refsByEvent: Map<String, List<ConversationAuditEventPayloadEntity>>,
+        val payloadsBySha256: Map<String, ConversationAuditPayloadEntity>,
+        val seals: List<ConversationAuditSealEntity>,
+    )
+
+    /** Called under the chat lock. Verification and export consume exactly these same immutable rows. */
+    private suspend fun captureChain(chatId: String): VerificationInput {
+        val audit = requireNotNull(dao.getAudit(chatId)) { "Conversation audit does not exist: $chatId" }
+        return VerificationInput(
+            audit,
+            dao.getAllEvents(chatId),
+            dao.getEventPayloadsThroughSequence(chatId, audit.lastSequenceNumber).groupBy { it.eventId },
+            dao.getPayloadsThroughSequence(chatId, audit.lastSequenceNumber).associateBy { it.payloadSha256 },
+            dao.getAllSeals(chatId),
+        )
+    }
+
     suspend fun verify(chatId: String): ConversationAuditVerificationResult =
-        chatMutex(chatId).withLock {
-            verifyLocked(chatId)
+        withContext(Dispatchers.IO) {
+            payloadLifecycleLock.withReadLock {
+                val input = chatMutex(chatId).withLock { captureChain(chatId) }
+                verifyChain(input, payloadStore.verificationReader())
+            }
         }
 
-    private suspend fun verifyLocked(
-        chatId: String,
+    private suspend fun verifyChain(
+        input: VerificationInput,
+        reader: ConversationAuditPayloadStore.VerificationReader,
+        include: Set<String> = emptySet(),
+        onVerification: ((Int, Int) -> Unit)? = null,
         onPayloadVerified: ((ConversationAuditPayloadEntity, ByteArray) -> Unit)? = null,
     ): ConversationAuditVerificationResult {
-        val events = dao.getAllEvents(chatId)
-        val audit =
-            requireNotNull(dao.getAudit(chatId)) {
-                "Conversation audit does not exist: $chatId"
-            }
+        val (audit, events, refsByEvent, payloadsBySha256, seals) = input
         if (audit.eventCount != events.size.toLong()) {
             return ConversationAuditVerificationResult.Invalid(
                 eventId = null,
@@ -542,11 +564,12 @@ class ConversationAuditRepository private constructor(
 
         var previousHash = ConversationAuditHasher.EMPTY_CHAIN_SHA256
         val verifiedPayloadHashes = mutableSetOf<String>()
-        // 批量读取固定 cutoff 的关联，避免每个事件/正文都排队一次 Room 查询。
-        val refsByEvent = dao.getEventPayloadsThroughSequence(chatId, audit.lastSequenceNumber).groupBy { it.eventId }
-        val payloadsBySha256 = dao.getPayloadsThroughSequence(chatId, audit.lastSequenceNumber)
-            .associateBy { it.payloadSha256 }
-        for (event in events) {
+        val reportEvery = maxOf(1, (events.size + 99) / 100)
+        onVerification?.invoke(0, events.size)
+        for ((index, event) in events.withIndex()) {
+            if (event.sequenceNumber != index + 1L) {
+                return ConversationAuditVerificationResult.Invalid(eventId = event.eventId, reason = "sequence_mismatch")
+            }
             currentCoroutineContext().ensureActive()
             if (event.previousEventSha256 != previousHash) {
                 return ConversationAuditVerificationResult.Invalid(
@@ -564,8 +587,8 @@ class ConversationAuditRepository private constructor(
                             )
                 if (verifiedPayloadHashes.add(ref.payloadSha256)) {
                     try {
-                        val bytes = withContext(Dispatchers.IO) { payloadStore.read(payload) }
-                        onPayloadVerified?.invoke(payload, bytes)
+                        val bytes = reader.readVerified(payload, retain = ref.payloadSha256 in include)
+                        if (bytes != null) onPayloadVerified?.invoke(payload, bytes)
                     } catch (error: kotlinx.coroutines.CancellationException) {
                         throw error
                     } catch (error: ConversationAuditKeyUnavailableException) {
@@ -626,6 +649,9 @@ class ConversationAuditRepository private constructor(
                 )
             }
             previousHash = event.eventSha256
+            if ((index + 1) % reportEvery == 0 || index == events.lastIndex) {
+                onVerification?.invoke(index + 1, events.size)
+            }
         }
 
         val expectedChainHead =
@@ -640,7 +666,6 @@ class ConversationAuditRepository private constructor(
                 reason = "chain_head_mismatch",
             )
         }
-        val seals = dao.getAllSeals(chatId)
         val eventHashesBySequence = events.associate { event -> event.sequenceNumber to event.eventSha256 }
         val localContinuationSequence =
             events
@@ -666,6 +691,7 @@ class ConversationAuditRepository private constructor(
                 null
             }
         for (seal in seals) {
+            currentCoroutineContext().ensureActive()
             if (eventHashesBySequence[seal.sequenceNumber] != seal.rootSha256) {
                 return ConversationAuditVerificationResult.Invalid(
                     eventId = null,
@@ -803,113 +829,68 @@ class ConversationAuditRepository private constructor(
         chatId: String,
         sealReason: String,
         diagnosticsOnly: Boolean = false,
-    ): ConversationAuditExportSnapshot =
-        chatMutex(chatId).withLock {
-            database.withTransaction {
-                sealInsideTransaction(chatId, sealReason)
-            }
-            val chat = requireNotNull(database.chatDao().getChatById(chatId)) {
-                "Chat does not exist: $chatId"
-            }
-            val audit = requireNotNull(dao.getAudit(chatId)) {
-                "Conversation audit does not exist: $chatId"
-            }
-            val events =
-                if (audit.lastSequenceNumber == 0L) {
-                    emptyList()
-                } else {
-                    dao.getEventsThroughSequence(chatId, audit.lastSequenceNumber)
+        onVerification: ((Int, Int) -> Unit)? = null,
+    ): ConversationAuditExportSnapshot = withContext(Dispatchers.IO) {
+        // Keep referenced payloads alive during verification. Recording new turns only needs the
+        // shared lifecycle lock, so it can resume as soon as the fixed cutoff is captured.
+        payloadLifecycleLock.withReadLock {
+            val (input, snapshot) = chatMutex(chatId).withLock {
+                database.withTransaction { sealInsideTransaction(chatId, sealReason) }
+                val chat = requireNotNull(database.chatDao().getChatById(chatId)) { "Chat does not exist: $chatId" }
+                val chain = captureChain(chatId)
+                val (audit, events, refs, metadata, seals) = chain
+                require(audit.latestSealSequenceNumber == audit.lastSequenceNumber) {
+                    "Conversation audit export snapshot is not sealed at its chain head"
                 }
-            val eventIds = events.mapTo(mutableSetOf()) { event -> event.eventId }
-            val eventPayloads =
-                dao.getEventPayloadsThroughSequence(chatId, audit.lastSequenceNumber).groupBy { it.eventId }
-            val revisions =
-                dao.getAllRevisionsForChat(chatId)
-                    .filter { revision -> revision.auditEventId in eventIds }
-            val revisionIds = revisions.mapTo(mutableSetOf()) { revision -> revision.revisionId }
-            val projections =
-                dao.getAllProjectionsForChat(chatId)
-                    .filter { projection -> projection.currentRevisionId in revisionIds }
-            val seals =
-                dao.getAllSeals(chatId)
-                    .filter { seal -> seal.sequenceNumber <= audit.lastSequenceNumber }
-            require(audit.latestSealSequenceNumber == audit.lastSequenceNumber) {
-                "Conversation audit export snapshot is not sealed at its chain head"
-            }
-            val payloadHashes =
-                buildSet {
-                    eventPayloads.values.flatten().forEach { ref -> add(ref.payloadSha256) }
-                    revisions.forEach { revision -> add(revision.contentPayloadSha256) }
+                val eventIds = events.mapTo(hashSetOf()) { it.eventId }
+                val revisions = dao.getAllRevisionsForChat(chatId).filter { it.auditEventId in eventIds }
+                val revisionIds = revisions.mapTo(hashSetOf()) { it.revisionId }
+                val projections = dao.getAllProjectionsForChat(chatId).filter { it.currentRevisionId in revisionIds }
+                val payloads = metadata.mapValuesTo(linkedMapOf()) { (_, entity) ->
+                    ConversationAuditSnapshotPayload(entity, bytes = null)
                 }
-            val payloadMetadata = dao.getPayloadsThroughSequence(chatId, audit.lastSequenceNumber)
-                .associateBy { it.payloadSha256 }
-            val errorHashes = events.filter { it.category == "ERROR" || it.terminalState == "FAILED" }
-                .flatMap { eventPayloads[it.eventId].orEmpty() }.mapTo(mutableSetOf()) { it.payloadSha256 }
-            // Use the existing summary solely to prioritize bounded reads. Only a validated
-            // result envelope may establish a check outcome in the renderer.
-            val simulationHashes = events.asReversed().asSequence()
-                .filter { com.kiyori.platform.util.SmokeAssessment.matchesAuditSummary(it.summary) }
-                .take(16)
-                .flatMap { eventPayloads[it.eventId].orEmpty().asSequence() }
-                .filter { it.label == "tool_result" }
-                .map { it.payloadSha256 }.toSet()
-            var remainingDiagnosticBytes = 8 * 1024 * 1024L
-            val includedBodies = mutableSetOf<String>()
-            val payloads =
-                // 诊断文本只装载有界正文；完整包仍读取并验证全部原始字节。
-                // 在锁内做决定和读取，避免延迟加载与对话删除/回收产生文件生命周期竞态。
-                payloadHashes.sortedBy {
-                    when (it) {
-                        in errorHashes -> 0
-                        in simulationHashes -> 1
-                        else -> 2
+                for (revision in revisions) {
+                    val hash = revision.contentPayloadSha256
+                    if (hash !in payloads) {
+                        val entity = requireNotNull(dao.getPayload(hash)) { "Missing revision payload metadata: $hash" }
+                        payloads[hash] = ConversationAuditSnapshotPayload(entity, bytes = null)
                     }
-                }.associateWith { payloadSha256 ->
-                    val entity = requireNotNull(payloadMetadata[payloadSha256] ?: dao.getPayload(payloadSha256)) {
-                        "Conversation audit payload metadata is missing: $payloadSha256"
-                    }
-                    val includeBody = !diagnosticsOnly || (entity.encoding == "utf-8" &&
-                        entity.plainByteCount <= MAX_DIAGNOSTIC_PAYLOAD_BYTES && entity.plainByteCount <= remainingDiagnosticBytes)
-                    if (diagnosticsOnly && includeBody) remainingDiagnosticBytes -= entity.plainByteCount
-                    if (includeBody) includedBodies.add(payloadSha256)
-                    ConversationAuditSnapshotPayload(
-                        entity = entity,
-                        bytes = null,
-                    )
-                }.toMutableMap()
-            // 校验与快照共用同一次解密/解压。省略展示的正文仍校验，但不保留在堆中。
-            // 必须在同一聊天锁内完成，任何一项校验失败都不能发布导出文件。
-            val verification = verifyLocked(chatId) { entity, bytes ->
-                if (entity.payloadSha256 in includedBodies) {
-                    payloads[entity.payloadSha256] = ConversationAuditSnapshotPayload(entity, bytes)
                 }
+                chain to ConversationAuditExportSnapshot(
+                    chat = chat,
+                    messages = database.chatContentDao().getMessagesForChat(chatId),
+                    variants = database.chatContentDao().getVariantsForChat(chatId),
+                    audit = audit,
+                    cutoffEventId = events.lastOrNull()?.eventId,
+                    events = events,
+                    eventPayloads = refs,
+                    revisions = revisions,
+                    projections = projections,
+                    seals = seals,
+                    payloads = payloads,
+                    exportedAt = System.currentTimeMillis(),
+                )
+            }
+            val included = if (diagnosticsOnly) snapshot.diagnosticPayloadSelection() else snapshot.payloads.keys
+            val payloads = snapshot.payloads.toMutableMap()
+            val reader = payloadStore.verificationReader()
+            val verification = verifyChain(input, reader, included, onVerification) { entity, bytes ->
+                payloads[entity.payloadSha256] = ConversationAuditSnapshotPayload(entity, bytes)
             }
             require(verification is ConversationAuditVerificationResult.Valid) {
                 val invalid = verification as ConversationAuditVerificationResult.Invalid
                 "Conversation audit verification failed before export: ${invalid.reason}"
             }
-            for (hash in includedBodies) {
-                val payload = payloads.getValue(hash)
-                if (payload.bytes == null) {
-                    // 历史导入的 revision-only 正文也必须验证后才进入快照。
-                    payloads[hash] = payload.copy(bytes = withContext(Dispatchers.IO) { payloadStore.read(payload.entity) })
-                }
+            // Legacy archives may have detached revision payloads. Verify even omitted bodies.
+            for ((hash, payload) in snapshot.payloads) {
+                if (hash in input.payloadsBySha256) continue
+                currentCoroutineContext().ensureActive()
+                val bytes = reader.readVerified(payload.entity, retain = hash in included)
+                if (bytes != null) payloads[hash] = payload.copy(bytes = bytes)
             }
-            ConversationAuditExportSnapshot(
-                chat = chat,
-                messages = database.chatContentDao().getMessagesForChat(chatId),
-                variants = database.chatContentDao().getVariantsForChat(chatId),
-                audit = audit,
-                cutoffEventId = events.lastOrNull()?.eventId,
-                events = events,
-                eventPayloads = eventPayloads,
-                revisions = revisions,
-                projections = projections,
-                seals = seals,
-                payloads = payloads,
-                exportedAt = System.currentTimeMillis(),
-            )
+            snapshot.copy(payloads = payloads)
         }
+    }
 
     /**
      * 导入普通聊天归档 v3 或 `.kiyori-audit` 中的可移植审计。

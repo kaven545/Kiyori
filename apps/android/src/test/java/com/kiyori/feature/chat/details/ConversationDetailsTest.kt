@@ -12,6 +12,7 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ConversationAuditEntity
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
 import com.kiyori.data.audit.ConversationAuditExportFormat
+import com.kiyori.data.audit.ConversationAuditExportProgress
 import com.kiyori.data.audit.ConversationAuditLoadedPayload
 import com.kiyori.data.audit.ConversationAuditSearchMatch
 import com.kiyori.data.audit.ConversationAuditSearchPage
@@ -47,6 +48,8 @@ class ConversationDetailsTest {
     private var searches = 0
     private val notes = mutableListOf<String>()
     private val exports = mutableListOf<ConversationAuditExportFormat>()
+    private var holdExport = false
+    private var stoppedExport = false
     private var chat by mutableStateOf("chat")
     private var loading by mutableStateOf(false)
     private var generating by mutableStateOf(false)
@@ -71,7 +74,18 @@ class ConversationDetailsTest {
                             ConversationAuditSearchPage(listOf(ConversationAuditSearchMatch(event, "第二份访谈的日期")), 11, null)
                         },
                         onLoadOlderEvents = { older++ },
-                        onExport = { exports += it; exports.size == 2 },
+                        onExport = { format, report ->
+                            exports += format
+                            if (holdExport) {
+                                report(ConversationAuditExportProgress.Verifying(17, 42))
+                                try {
+                                    kotlinx.coroutines.awaitCancellation()
+                                } finally {
+                                    stoppedExport = true
+                                }
+                            }
+                            exports.size == 2
+                        },
                         onAddAnnotation = { notes += it; notes.size == 2 }, onClose = { fail() },
                         isLoading = loading, loadError = null, onRetryLoading = {}, chatId = chat,
                     )
@@ -196,6 +210,25 @@ class ConversationDetailsTest {
         assertTrue(notes.isEmpty() && exports.isEmpty())
     }
 
+    @Test fun auditProgressCanBeCancelledAndRetriedWithoutPublishingATemporary() {
+        holdExport = true
+        mount()
+        compose.onNodeWithText("审计").performClick()
+        compose.onNodeWithContentDescription("更多").performClick()
+        compose.onNodeWithText("导出对话审计").performClick()
+        compose.onNodeWithText("导出 AI 诊断", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("17 / 42", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("取消导出").performClick()
+        compose.runOnIdle {
+            assertTrue(stoppedExport)
+            holdExport = false
+        }
+        compose.onNodeWithText("导出未完成", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("导出完整审计包", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("取消导出").assertDoesNotExist()
+        assertEquals(2, exports.size)
+    }
+
     @Test fun failedNoteAndExportStayOpenAndRetryOnlyAfterExplicitAction() {
         mount()
         compose.onNodeWithText("审计").performClick()
@@ -302,7 +335,7 @@ class ConversationDetailsTest {
                         onLoadPayloads = { emptyList() },
                         onSearchEvents = { _, _ -> ConversationAuditSearchPage(emptyList(), 0, null) },
                         onLoadOlderEvents = {},
-                        onExport = { true },
+                        onExport = { _, _ -> true },
                         onAddAnnotation = { true },
                         onClose = {},
                         isLoading = false,

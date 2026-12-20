@@ -18,7 +18,9 @@ import com.kiyori.platform.util.markdown.SmartString
  * attempt arrive (only the recorded range may be removed, the retried tail must stay).
  */
 class TextStreamRevisionTracker(initialContent: String = "") {
-    private val rawBuffer = SmartString(initialContent)
+    // Until the first discarded attempt, raw and visible text are identical. A long successful
+    // response only needs one buffer, while the stable visible object is preserved on rollback.
+    private var rawBuffer: SmartString? = null
     private val visibleBuffer = SmartString(initialContent)
     private val savepoints = linkedMapOf<String, Int>()
     private val discardedRanges = mutableListOf<DiscardedRange>()
@@ -28,17 +30,36 @@ class TextStreamRevisionTracker(initialContent: String = "") {
     fun currentContent(): SmartString = visibleBuffer
 
     fun append(chunk: String): SmartString {
-        val start = rawBuffer.length
-        rawBuffer.append(chunk)
-        val end = start + chunk.length
-        val intersectsDiscardedRange =
-            discardedRanges.any { range -> range.start < end && range.end > start }
-        if (intersectsDiscardedRange) {
-            rebuildVisibleContent()
-        } else {
-            visibleBuffer.append(chunk)
-        }
+        appendVisibleDelta(chunk)
         return visibleBuffer
+    }
+
+    /** Emits only the surviving part of a chunk when a ROLLBACK reached the UI before its text. */
+    internal fun appendVisibleDelta(chunk: String): String {
+        val raw = rawBuffer
+        if (raw == null) {
+            visibleBuffer.append(chunk)
+            return chunk
+        }
+        val start = raw.length
+        raw.append(chunk)
+        val end = raw.length
+        if (discardedRanges.none { it.start < end && it.end > start }) {
+            visibleBuffer.append(chunk)
+            return chunk
+        }
+        val delta = buildString {
+            var cursor = start
+            for (range in discardedRanges) {
+                if (range.start >= end) break
+                if (range.end <= cursor) continue
+                if (cursor < range.start) append(chunk, cursor - start, range.start - start)
+                cursor = range.end.coerceAtMost(end)
+            }
+            if (cursor < end) append(chunk, cursor - start, chunk.length)
+        }
+        visibleBuffer.append(delta)
+        return delta
     }
 
     /**
@@ -59,18 +80,26 @@ class TextStreamRevisionTracker(initialContent: String = "") {
      * reject a ROLLBACK whose SAVEPOINT this consumer missed.
      */
     fun rollback(id: String, contentLength: Int, discardedLength: Int): SmartString? {
-        if (savepoints[id] == null) return null
+        if (!recordRollback(id, contentLength, discardedLength)) return null
         if (discardedLength > 0) {
-            discardedRanges += DiscardedRange(contentLength, contentLength + discardedLength)
             discardedRanges.sortBy { it.start }
             rebuildVisibleContent()
         }
-        savepoints.entries.removeAll { it.value > contentLength }
         return visibleBuffer
     }
 
+    private fun recordRollback(id: String, contentLength: Int, discardedLength: Int): Boolean {
+        if (savepoints[id] == null) return false
+        if (discardedLength > 0) {
+            if (rawBuffer == null) rawBuffer = SmartString(visibleBuffer.toString())
+            discardedRanges += DiscardedRange(contentLength, contentLength + discardedLength)
+        }
+        savepoints.entries.removeAll { it.value > contentLength }
+        return true
+    }
+
     fun replace(content: String) {
-        rawBuffer.replace(content)
+        rawBuffer = null
         visibleBuffer.replace(content)
         discardedRanges.clear()
         savepoints.entries.removeAll { it.value > content.length }
@@ -92,15 +121,21 @@ class TextStreamRevisionTracker(initialContent: String = "") {
             when (event.eventType) {
                 TextStreamEventType.SAVEPOINT -> savepoint(event.id, event.contentLength)
                 TextStreamEventType.ROLLBACK ->
-                    rollback(event.id, event.contentLength, event.discardedLength)
+                    recordRollback(event.id, event.contentLength, event.discardedLength)
             }
         }
+        discardedRanges.sortBy { it.start }
         rebuildVisibleContent()
         return visibleBuffer
     }
 
     private fun rebuildVisibleContent() {
-        val raw = rawBuffer.toString()
+        val raw = rawBuffer?.toString() ?: return
+        if (discardedRanges.isEmpty()) {
+            visibleBuffer.replace(raw)
+            rawBuffer = null
+            return
+        }
         val rawLength = raw.length
         val visible = StringBuilder(rawLength)
         var consumed = 0

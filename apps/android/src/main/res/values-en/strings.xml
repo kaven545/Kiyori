@@ -3778,16 +3778,8 @@
     <string name="toolreg_close_terminal_session_desc">Close terminal session: %1$s</string>
     <string name="toolreg_input_in_terminal_session_desc">Write input to terminal session [%1$s] (control=%2$s)</string>
     <string name="toolreg_get_terminal_session_screen_desc">Get current terminal screen content for session [%1$s] (single screen)</string>
-    <string name="toolreg_query_memory_desc">Query memory library: %1$s</string>
-    <string name="toolreg_get_memory_by_title_desc">Get memory by title: %1$s</string>
 
     <string name="toolreg_update_user_profile_desc">Update user profile document: %1$s</string>
-    <string name="toolreg_create_memory_desc">Create memory: %1$s</string>
-    <string name="toolreg_update_memory_desc">Update memory: %1$s -&gt; %2$s</string>
-    <string name="toolreg_delete_memory_desc">Delete memory: %1$s</string>
-    <string name="toolreg_memory_folders_desc">Memory folders: %1$s</string>
-    <string name="toolreg_append_diary_desc">Continue diary: %1$s</string>
-    <string name="toolreg_link_memories_desc">Link memories: [%1$s] -&gt; [%2$s] (type: %3$s)</string>
     <string name="toolreg_use_package_desc">Use tool package: %1$s</string>
     <string name="toolreg_calculate_desc">Calculate expression: %1$s</string>
     <string name="toolreg_visit_web_search_link_desc">Visit link #%1$s from previous search results (Visit Key: %2$s…)</string>
@@ -6929,4 +6921,16 @@
     <string name="table_dimensions_badge">%1$d rows × %2$d cols</string>
     <string name="math_formula_preview_title">Math Formula</string>
     <string name="math_formula_copy_latex">Copy LaTeX</string>
+
+    <string name="trace_page_range">%1$d–%2$d of %3$d</string>
+    <string name="trace_page_earlier">Earlier steps</string>
+    <string name="trace_page_later">Later steps</string>
+    <string name="trace_page_latest">Follow the latest steps</string>
+
+    <string name="conversation_audit_export_preparing">Preparing audit snapshot…</string>
+    <string name="conversation_audit_export_verifying">Verifying events %1$d / %2$d</string>
+    <string name="conversation_audit_export_writing">Redacting and writing the file…</string>
+    <string name="conversation_audit_export_publishing">Saving the file and recording the export…</string>
+    <string name="conversation_audit_export_cancelling">Cancelling and removing temporary files…</string>
+    <string name="conversation_audit_export_cancel">Cancel export</string>
 </resources>

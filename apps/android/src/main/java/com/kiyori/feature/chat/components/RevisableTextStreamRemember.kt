@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.platform.util.stream.MutableSharedStream
+import com.kiyori.platform.util.stream.MutableSharedStreamImpl
 import com.kiyori.platform.util.stream.SecondaryStreamObservation
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.platform.util.stream.TextStreamEventCarrier
@@ -24,15 +24,13 @@ import kotlinx.coroutines.sync.withLock
 fun rememberRevisableTextStream(sourceStream: Stream<String>?): Stream<String>? {
     val carrier = sourceStream as? TextStreamEventCarrier ?: return sourceStream
 
-    var displayStream by remember(sourceStream) {
-        mutableStateOf<Stream<String>?>(MutableSharedStream(replay = Int.MAX_VALUE))
-    }
+    val initialStream = remember(sourceStream) { MutableSharedStreamImpl<String>(replay = Int.MAX_VALUE) }
+    var displayStream by remember(sourceStream) { mutableStateOf<Stream<String>?>(initialStream) }
 
     LaunchedEffect(sourceStream) {
         val tracker = TextStreamRevisionTracker()
         val stateMutex = Mutex()
-        var currentDisplayStream = MutableSharedStream<String>(replay = Int.MAX_VALUE)
-        displayStream = currentDisplayStream
+        var currentDisplayStream = initialStream
         var observedChunks = 0
         var observedVisibleChars = 0
 
@@ -68,10 +66,11 @@ fun rememberRevisableTextStream(sourceStream: Stream<String>?): Stream<String>? 
                                     val snapshot = tracker.rollback(event.id, event.contentLength, event.discardedLength)
                                         ?.toString() ?: return@withLock
                                     val previous = currentDisplayStream
-                                    val replacement = MutableSharedStream<String>(replay = Int.MAX_VALUE)
+                                    val replacement = MutableSharedStreamImpl<String>(replay = Int.MAX_VALUE)
                                     if (snapshot.isNotEmpty()) replacement.emit(snapshot)
                                     currentDisplayStream = replacement
                                     displayStream = replacement
+                                    previous.close()
                                     previous.resetReplayCache()
                                 }
                             }
@@ -84,12 +83,13 @@ fun rememberRevisableTextStream(sourceStream: Stream<String>?): Stream<String>? 
                         observedChunks += 1
                         observedVisibleChars += chunk.length
                         stateMutex.withLock {
-                            tracker.append(chunk)
-                            currentDisplayStream.emit(chunk)
+                            val visible = tracker.appendVisibleDelta(chunk)
+                            if (visible.isNotEmpty()) currentDisplayStream.emit(visible)
                         }
                     }
                 } finally {
                     eventJob.cancelAndJoin()
+                    currentDisplayStream.close()
                     currentDisplayStream.resetReplayCache()
                     displayStream = null
                 }

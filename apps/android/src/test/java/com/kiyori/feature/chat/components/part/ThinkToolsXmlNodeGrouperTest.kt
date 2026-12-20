@@ -14,6 +14,22 @@ import org.junit.Test
 
 class ThinkToolsXmlNodeGrouperTest {
     @Test
+    fun repeatedThoughtsAndRevisedCallsKeepTheirExactGrouping() {
+        val grouper = grouper(ToolCollapseMode.ALL)
+        val thoughts = List(1200) { xmlNode("<think>step $it</think>") }
+        val first = xmlNode("<tool name='query_memory'/>")
+        val second = xmlNode("<tool name='create_memory'/>")
+        val oneCall = thoughts + first
+        assertEquals(oneCall.size, grouper.group(oneCall, "renderer").size)
+        val twoCalls = oneCall + second
+        assertTrue(grouper.group(twoCalls, "renderer").single() is MarkdownGroupedItem.Group)
+        val other = second.copy(content = "<other/>".padEnd(second.content.length))
+        assertEquals(twoCalls.size, grouper.group(oneCall + other, "renderer").size)
+        assertEquals(1, grouper.group(listOf(first), "renderer").size)
+        assertTrue(grouper.group(twoCalls, "renderer").single() is MarkdownGroupedItem.Group)
+    }
+
+    @Test
     fun `single OpenAI Web Search result becomes a level zero group in every mode`() {
         ToolCollapseMode.entries.forEach { mode ->
             val grouped =

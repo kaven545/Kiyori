@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.core.tools.MemoryQueryResultData
+import com.kiyori.runtime.api.chat.library.MemoryResultProjection
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.CloudEmbeddingConfig
 import com.ai.assistance.operit.data.model.DocumentChunk
@@ -29,8 +29,6 @@ import com.kiyori.data.repository.memory.MemoryActivityEvent
 import com.kiyori.data.repository.memory.MemoryProposal
 import com.kiyori.data.repository.memory.MemoryProposalAction
 import com.kiyori.data.repository.memory.MemoryProposalStatus
-import java.text.SimpleDateFormat
-import java.util.Locale
 import com.kiyori.feature.knowledge.screens.graph.model.Graph
 import com.kiyori.feature.knowledge.screens.graph.model.Node
 import com.kiyori.feature.knowledge.screens.graph.model.toPresentationGraph
@@ -46,6 +44,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,6 +63,9 @@ data class MemoryUiState(
         val sortByTitle: Boolean = false,
         val sortMode: MemorySearchSort = MemorySearchSort.RELEVANCE,
         val availableTags: List<String> = emptyList(),
+        val childFolderCounts: Map<String, Int> = emptyMap(),
+        val cardCognition: Map<Long, MemoryCognitivePolicy.Snapshot> = emptyMap(),
+        val diaryPreviews: Map<Long, MemoryDiaryPolicy.Preview> = emptyMap(),
         val linkCountByMemoryId: Map<Long, Int> = emptyMap(),
         val selectedMemoryNeighbors: List<MemoryRepository.MemoryNeighborLink> = emptyList(),
         val supersedesMemory: Memory? = null,
@@ -178,8 +181,10 @@ class MemoryViewModel(
     private var searchJob: Job? = null
     private var insightsJob: Job? = null
     private var embeddingUsageJob: Job? = null
+    private var settingsLoadJob: Job? = null
     private var folderJob: Job? = null
     private val simulationGeneration = AtomicLong(0)
+    private var simulationJob: Job? = null
     private val documentSearchGeneration = AtomicLong(0)
 
     /** 记忆库按空间 key 驻留于外围 ViewModelStore；不可见或切走空间时仅标记脏位，回到可见再合并刷新。 */
@@ -191,6 +196,8 @@ class MemoryViewModel(
     fun setScreenVisible(visible: Boolean) {
         val wasVisible = screenVisible
         screenVisible = visible
+        if (!visible) insightsJob?.cancel()
+        if (visible && !wasVisible) scheduleLazyInsightsRefresh()
         if (visible && !wasVisible && pendingExternalRefresh) {
             pendingExternalRefresh = false
             refreshCurrentSearch()
@@ -199,8 +206,7 @@ class MemoryViewModel(
     }
 
     init {
-        loadSearchSettings()
-        loadCloudEmbeddingSettings()
+        loadSettings(openAfterLoad = false)
         // 索引统计仅在设置打开时扫描，普通列表首屏不读取整库向量，也不阻塞于全库健康分析。
         loadMemoryGraph()
         loadFolderPaths()
@@ -233,7 +239,10 @@ class MemoryViewModel(
 
     private fun scheduleLazyInsightsRefresh() {
         insightsJob?.cancel()
+        if (!screenVisible) return
         insightsJob = viewModelScope.launch {
+            // 等待连续工具写入结束，避免每次追加日记都触发整库统计。
+            delay(800)
             try {
                 val insights = repository.getSpaceInsights(_uiState.value.searchConfig.decayHalfLifeDays)
                 _uiState.update { it.copy(insights = insights, isInsightsLoading = false) }
@@ -269,18 +278,25 @@ class MemoryViewModel(
             sortBy = effectiveSort,
         )
         val linkCounts = repository.getAllLinkCounts()
-        val availableTags = withContext(Dispatchers.IO) {
-            scopeMemories.flatMap { memory -> memory.tags.map { it.name } }.distinct().sorted()
-        }
-        val memories = withContext(Dispatchers.IO) {
-            scopeMemories.filter { memory ->
-                (snapshot.categoryFilter == null || MemoryLibraryPolicy.category(memory) == snapshot.categoryFilter) &&
-                    (snapshot.tagFilter == null || memory.tags.any { it.name == snapshot.tagFilter }) &&
-                    // 完结状态由正文的收尾小节推导，没有第二份状态字段可以和正文对不上。
-                    (snapshot.diaryStatusFilter == null ||
-                        (MemoryLibraryPolicy.kind(memory) == MemoryLibraryPolicy.DIARY &&
-                            MemoryDiaryPolicy.status(memory.content) == snapshot.diaryStatusFilter))
+        val tags = sortedSetOf<String>()
+        val cognition = mutableMapOf<Long, MemoryCognitivePolicy.Snapshot>()
+        val diaries = mutableMapOf<Long, MemoryDiaryPolicy.Preview>()
+        val (memories, childCounts) = withContext(Dispatchers.IO) {
+            val matches = scopeMemories.filter { memory ->
+                ensureActive()
+                val names = memory.tags.map { it.name }
+                tags.addAll(names)
+                if (snapshot.categoryFilter != null && MemoryLibraryPolicy.category(memory) != snapshot.categoryFilter) return@filter false
+                if (snapshot.tagFilter != null && snapshot.tagFilter !in names) return@filter false
+                val diary = if (MemoryLibraryPolicy.kind(memory) == MemoryLibraryPolicy.DIARY) {
+                    MemoryDiaryPolicy.preview(memory.content, memory.createdAt)
+                } else null
+                if (snapshot.diaryStatusFilter != null && diary?.status != snapshot.diaryStatusFilter) return@filter false
+                if (diary != null) diaries[memory.id] = diary
+                cognition[memory.id] = MemoryCognitivePolicy.read(memory)
+                true
             }
+            matches to MemoryFolderBrowsePolicy.childCounts(matches, snapshot.selectedFolderPath)
         }
         if (searchGeneration.get() == generation && _uiState.value.appliedSearchQuery == snapshot.appliedSearchQuery &&
             _uiState.value.selectedFolderPath == snapshot.selectedFolderPath &&
@@ -291,7 +307,10 @@ class MemoryViewModel(
             _uiState.update {
                 it.copy(
                     memories = memories,
-                    availableTags = availableTags,
+                    availableTags = tags.toList(),
+                    childFolderCounts = childCounts,
+                    cardCognition = cognition,
+                    diaryPreviews = diaries,
                     linkCountByMemoryId = linkCounts,
                 )
             }
@@ -921,18 +940,20 @@ class MemoryViewModel(
     }
 
     fun showSearchSettingsDialog(visible: Boolean) {
-        _uiState.update { it.copy(isSearchSettingsDialogVisible = visible) }
         if (visible) {
-            loadSearchSettings()
-            loadCloudEmbeddingSettings()
-            refreshEmbeddingDimensionUsage()
+            // Do not expose a transient default cloud config that could overwrite an existing key.
+            loadSettings(openAfterLoad = true)
+        } else {
+            settingsLoadJob?.cancel()
+            embeddingUsageJob?.cancel()
+            showSearchSimulationDialog(false)
+            _uiState.update { it.copy(isSearchSettingsDialogVisible = false, isEmbeddingUsageLoading = false) }
         }
     }
 
     fun openSearchSimulationDialog() {
         _uiState.update {
             it.copy(
-                isSearchSettingsDialogVisible = false,
                 isSearchSimulationDialogVisible = true,
                 searchSimulationQuery = it.searchQuery,
                 searchSimulationResult = null,
@@ -943,7 +964,10 @@ class MemoryViewModel(
     }
 
     fun showSearchSimulationDialog(visible: Boolean) {
-        if (!visible) simulationGeneration.incrementAndGet()
+        if (!visible) {
+            simulationGeneration.incrementAndGet()
+            simulationJob?.cancel()
+        }
         _uiState.update {
             it.copy(
                 isSearchSimulationDialogVisible = visible,
@@ -956,27 +980,43 @@ class MemoryViewModel(
     }
 
     fun onSearchSimulationQueryChange(newQuery: String) {
-        _uiState.update { it.copy(searchSimulationQuery = newQuery) }
+        if (_uiState.value.searchSimulationQuery == newQuery) return
+        simulationGeneration.incrementAndGet()
+        simulationJob?.cancel()
+        _uiState.update {
+            it.copy(
+                searchSimulationQuery = newQuery,
+                isSearchSimulationRunning = false,
+                searchSimulationResult = null,
+                searchSimulationPayloadPreview = "",
+                searchSimulationError = null,
+            )
+        }
     }
 
-    fun runSearchSimulation() {
+    fun runSearchSimulation(draft: MemorySearchConfig) {
         if (_uiState.value.isSearchSimulationRunning) return
         val generation = simulationGeneration.incrementAndGet()
         val querySnapshot = _uiState.value.searchSimulationQuery
-        val configSnapshot = _uiState.value.searchConfig
+        val configSnapshot = draft.normalized()
         val folderSnapshot = _uiState.value.selectedFolderPath.takeIf { it.isNotBlank() }
         val kindSnapshot = _uiState.value.libraryKind.takeUnless { it == MemoryLibraryPolicy.ALL }
         val archivedSnapshot = _uiState.value.showArchived
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isSearchSimulationRunning = true,
-                    searchSimulationError = null
-                )
-            }
+        if (querySnapshot.isBlank()) return
+        _uiState.update {
+            it.copy(
+                isSearchSimulationRunning = true,
+                searchSimulationResult = null,
+                searchSimulationPayloadPreview = "",
+                searchSimulationError = null,
+            )
+        }
+        simulationJob = viewModelScope.launch(Dispatchers.IO) {
 
             try {
-                val debugInfo = repository.searchMemoriesDebug(
+                val computation = repository.runSearchMemoriesWithDebug(
+                    collectPreviews = true,
+                    relevanceThreshold = 0.0,
                     query = querySnapshot,
                     folderPath = folderSnapshot,
                     scoreMode = configSnapshot.scoreMode,
@@ -991,45 +1031,23 @@ class MemoryViewModel(
                     prioritizePinned = configSnapshot.prioritizePinned,
                     aiUsableOnly = true,
                 )
-                // 与真实 Agent 工具 `MemoryQueryResultData.toString()` 使用完全一致的序列化投影，消除模拟与真实分叉。
-                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-                val nowMs = System.currentTimeMillis()
-                val infos = debugInfo.finalResultIds.take(5).mapNotNull { id ->
-                    val mem = repository.findMemoryById(id) ?: return@mapNotNull null
-                    val cog = MemoryCognitivePolicy.read(mem)
-                    val act = MemoryCognitivePolicy.computeActivation(
-                        mem,
-                        nowMs = nowMs,
+                val debugInfo = computation.debug
+                val scores = debugInfo.candidates.associateBy { it.memoryId }
+                val infos = computation.memories.take(5).map { memory ->
+                    MemoryResultProjection.entry(
+                        memoryRepository = repository,
+                        memory = memory,
+                        fullContent = false,
+                        includeLinks = false,
                         halfLifeDays = configSnapshot.decayHalfLifeDays,
-                        snapshot = cog,
-                    ).toFloat()
-                    MemoryQueryResultData.MemoryInfo(
-                        title = mem.title,
-                        content = mem.content.take(600),
-                        source = mem.source,
-                        tags = runCatching { mem.tags.map { it.name } }.getOrDefault(emptyList()),
-                        createdAt = sdf.format(mem.createdAt),
-                        uuid = mem.uuid,
-                        libraryKind = MemoryLibraryPolicy.kind(mem),
-                        category = MemoryLibraryPolicy.category(mem),
-                        updatedAt = sdf.format(mem.updatedAt),
-                        archived = mem.archived,
-                        folderPath = mem.folderPath.orEmpty(),
-                        credibility = mem.credibility,
-                        importance = mem.importance,
-                        pinned = cog.pinned,
-                        temporalStatus = cog.temporalStatus(nowMs),
-                        validFrom = cog.validFromMs?.let(MemoryCognitivePolicy::formatDate),
-                        validUntil = cog.validUntilMs?.let(MemoryCognitivePolicy::formatDate),
-                        supersededBy = cog.supersededByUuid,
-                        recallCount = cog.recallCount,
-                        activation = act,
-                        revision = cog.revision,
-                        aiEnabled = cog.aiEnabled,
-                        origin = MemoryCognitivePolicy.inferOrigin(mem, cog),
+                        includeArchivedNeighbors = archivedSnapshot,
+                        score = scores[memory.id],
+                        matchedChunks = computation.previewChunks[memory.id].orEmpty(),
                     )
                 }
-                val payloadPreview = MemoryQueryResultData(memories = infos).toString()
+                val payloadPreview = MemoryResultProjection.summary(
+                    debugInfo, computation.memories.size, infos.size, entireCurrentSpace = folderSnapshot == null,
+                ).copy(memories = infos).toString()
                 if (simulationGeneration.get() == generation) _uiState.update {
                     it.copy(
                         isSearchSimulationRunning = false,
@@ -1063,6 +1081,15 @@ class MemoryViewModel(
     ) {
         val normalizedSearchConfig = newConfig.normalized()
         val normalizedCloudConfig = newCloudConfig.normalized()
+        val cloudChanged = normalizedCloudConfig != _uiState.value.cloudEmbeddingConfig.normalized()
+        if (!normalizedSearchConfig.hasCandidateSource(normalizedCloudConfig.isReady())) {
+            _uiState.update { it.copy(error = context.getString(R.string.memory_no_search_source)) }
+            return
+        }
+        if ((normalizedCloudConfig.enabled || normalizedSearchConfig.vectorWeight > 0f) && !normalizedCloudConfig.isReady()) {
+            _uiState.update { it.copy(error = context.getString(R.string.memory_cloud_missing)) }
+            return
+        }
         val normalizedInterval =
             autoSaveIntervalMinutes.coerceIn(
                 MemorySearchSettingsPreferences.MIN_AUTO_SAVE_INTERVAL_MINUTES,
@@ -1078,7 +1105,7 @@ class MemoryViewModel(
                     searchSettingsPreferences.saveMemoryExtractionCustomRules(memoryExtractionCustomRules)
                     searchSettingsPreferences.saveAutoExtractReviewMode(autoExtractReviewMode)
                     searchSettingsPreferences.saveDefaultStartupKind(defaultStartupKind)
-                    repository.saveCloudEmbeddingConfig(normalizedCloudConfig)
+                    if (cloudChanged) repository.saveCloudEmbeddingConfig(normalizedCloudConfig)
                 }
                 _uiState.update { it.copy(searchConfig = normalizedSearchConfig,
                     cloudEmbeddingConfig = normalizedCloudConfig, autoSaveIntervalMinutes = normalizedInterval,
@@ -1087,7 +1114,7 @@ class MemoryViewModel(
                     defaultStartupKind = defaultStartupKind,
                     isSaving = false,
                     message = context.getString(R.string.settings_saved)) }
-                refreshEmbeddingDimensionUsage()
+                if (cloudChanged) refreshEmbeddingDimensionUsage()
                 refreshCurrentSearch()
             } catch (e: CancellationException) {
                 throw e
@@ -1102,37 +1129,31 @@ class MemoryViewModel(
         _uiState.update { it.copy(searchConfig = defaults) }
     }
 
-    private fun loadSearchSettings() {
-        viewModelScope.launch(Dispatchers.IO) {
+    private fun loadSettings(openAfterLoad: Boolean) {
+        settingsLoadJob?.cancel()
+        settingsLoadJob = viewModelScope.launch {
             try {
-                val config = searchSettingsPreferences.load()
-                val autoSaveIntervalMinutes = searchSettingsPreferences.loadAutoSaveIntervalMinutes()
-                val memoryExtractionCustomRules =
-                    searchSettingsPreferences.loadMemoryExtractionCustomRules()
-                val reviewMode = searchSettingsPreferences.loadAutoExtractReviewMode()
-                val startupKind = searchSettingsPreferences.loadDefaultStartupKind()
-                _uiState.update {
-                    it.copy(
-                        searchConfig = config,
-                        autoSaveIntervalMinutes = autoSaveIntervalMinutes,
-                        memoryExtractionCustomRules = memoryExtractionCustomRules,
-                        autoExtractReviewMode = reviewMode,
-                        defaultStartupKind = startupKind,
-                    )
+                val loaded = withContext(Dispatchers.IO) {
+                    val config = searchSettingsPreferences.load()
+                    val interval = searchSettingsPreferences.loadAutoSaveIntervalMinutes()
+                    val rules = searchSettingsPreferences.loadMemoryExtractionCustomRules()
+                    val mode = searchSettingsPreferences.loadAutoExtractReviewMode()
+                    val startup = searchSettingsPreferences.loadDefaultStartupKind()
+                    val cloud = repository.loadCloudEmbeddingConfig()
+                    val apply: (MemoryUiState) -> MemoryUiState = { state ->
+                        state.copy(
+                            searchConfig = config,
+                            autoSaveIntervalMinutes = interval,
+                            memoryExtractionCustomRules = rules,
+                            autoExtractReviewMode = mode,
+                            defaultStartupKind = startup,
+                            cloudEmbeddingConfig = cloud,
+                            isSearchSettingsDialogVisible = openAfterLoad,
+                        )
+                    }
+                    apply
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
-            }
-        }
-    }
-
-    private fun loadCloudEmbeddingSettings() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val config = repository.loadCloudEmbeddingConfig()
-                _uiState.update { it.copy(cloudEmbeddingConfig = config) }
+                _uiState.update(loaded)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

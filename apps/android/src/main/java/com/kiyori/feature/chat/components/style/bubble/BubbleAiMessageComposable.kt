@@ -65,7 +65,7 @@ import com.kiyori.feature.chat.components.part.CustomXmlRenderer
 import com.kiyori.feature.chat.components.part.ThinkToolsXmlNodeGrouper
 import com.kiyori.feature.chat.components.rememberRevisableTextStream
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
-import com.kiyori.platform.util.markdown.toCharStream
+import com.kiyori.ui.common.markdown.StreamMarkdownChunks
 import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.common.markdown.StreamMarkdownRendererState
 import com.kiyori.ui.components.kiyoriIconColor
@@ -354,9 +354,8 @@ fun BubbleAiMessageComposable(
                             key(message.timestamp) {
                                 val stream = rememberRevisableTextStream(message.contentStream)
                                 if (stream != null) {
-                                    val charStream = remember(stream) { stream.toCharStream() }
-                                    StreamMarkdownRenderer(
-                                        markdownStream = charStream,
+                                    StreamMarkdownChunks(
+                                        markdownStream = stream,
                                         textColor = textColor,
                                         backgroundColor = resolvedBubbleBackgroundColor,
                                         onLinkClick = rememberedOnLinkClick,
@@ -518,9 +517,8 @@ fun BubbleAiMessageComposable(
                             key(message.timestamp) {
                                 val stream = rememberRevisableTextStream(message.contentStream)
                                 if (stream != null) {
-                                    val charStream = remember(stream) { stream.toCharStream() }
-                                    StreamMarkdownRenderer(
-                                        markdownStream = charStream,
+                                    StreamMarkdownChunks(
+                                        markdownStream = stream,
                                         textColor = textColor,
                                         backgroundColor = resolvedBubbleBackgroundColor,
                                         onLinkClick = rememberedOnLinkClick,

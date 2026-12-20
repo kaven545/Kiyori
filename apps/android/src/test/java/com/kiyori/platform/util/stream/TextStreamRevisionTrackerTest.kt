@@ -114,4 +114,35 @@ class TextStreamRevisionTrackerTest {
 
         assertEquals("<tool_AB12 name=\"device_info\">\n</tool_AB12>", tracker.currentContent().toString())
     }
+
+    @Test
+    fun earlyRollbackFiltersOnlyTheOverlappingPartsOfEachUiDelta() {
+        val tracker = TextStreamRevisionTracker()
+        tracker.savepoint("first", 2)
+        tracker.rollback("first", 2, 5)
+        tracker.savepoint("second", 9)
+        tracker.rollback("second", 9, 2)
+        assertEquals("ab", tracker.appendVisibleDelta("ab01"))
+        assertEquals("", tracker.appendVisibleDelta("23"))
+        assertEquals("cdEF", tracker.appendVisibleDelta("4cd56EF"))
+        assertEquals("abcdEF", tracker.currentContent().toString())
+        assertEquals("ab01234cd56EF", tracker.applyEventHistory(emptyList()).toString())
+        assertEquals("ok", tracker.appendVisibleDelta("ok"))
+        assertEquals("ab01234cd56EFok", tracker.currentContent().toString())
+    }
+
+    @Test
+    fun finalReplayBuildsTheVisibleBufferOnceForManyRollbacks() {
+        val tracker = TextStreamRevisionTracker("ABCD".repeat(200_000))
+        val events = (0 until 100).flatMap {
+            listOf(
+                TextStreamEvent(TextStreamEventType.SAVEPOINT, "id$it", it * 4),
+                TextStreamEvent(TextStreamEventType.ROLLBACK, "id$it", it * 4, discardedLength = 3),
+            )
+        }
+        val original = tracker.currentContent()
+        assertSame(original, tracker.applyEventHistory(events))
+        assertEquals(1L, original.revision)
+        assertEquals("D".repeat(100) + "ABCD".repeat(199_900), original.toString())
+    }
 }

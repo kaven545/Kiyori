@@ -64,7 +64,9 @@ import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.platform.util.markdown.SmartString
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.platform.util.stream.StreamInterceptor
-import com.kiyori.platform.util.stream.share
+import com.kiyori.platform.util.stream.MutableSharedStreamImpl
+import com.kiyori.platform.util.stream.StreamGroup
+import com.kiyori.platform.util.stream.asFlow
 import com.kiyori.platform.util.stream.splitBy as streamSplitBy
 import com.kiyori.platform.util.stream.stream
 import com.kiyori.ui.common.displays.LatexCache
@@ -72,8 +74,10 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.noties.jlatexmath.JLatexMathDrawable
@@ -341,11 +345,33 @@ class StreamMarkdownRendererState {
     // 缓存转换后的稳定节点，避免不必要的对象创建
     val conversionCache = mutableStateMapOf<Long, Pair<Int, MarkdownNodeStable>>()
     // 保存流式渲染收集的完整内容，用于切换时判断是否需要重新解析
-    val collectedContent = SmartString()
+    var collectedContent = SmartString()
+        internal set
     // XML 节点对应的子流（仅流式渲染有效）
     val xmlNodeStreams = mutableStateMapOf<Int, Stream<String>>()
     // 标记流式 Markdown 解析是否自然结束；若因切换静态而被取消，则不能信任现有节点
     var streamParsingCompletedSuccessfully: Boolean = false
+
+    // 协程取消后的 finally 可能晚于下一次加载。只有当前流能刷新尾帧和关闭子流。
+    private var streamOwner: Any? = null
+
+    internal fun startStream(): Any {
+        reset()
+        return Any().also { streamOwner = it }
+    }
+
+    internal fun ownsStream(owner: Any): Boolean = streamOwner === owner
+
+    internal fun prepareStatic(content: String): Boolean {
+        streamOwner = null
+        xmlNodeStreams.clear()
+        if (streamParsingCompletedSuccessfully && collectedContent.length == content.length &&
+            collectedContent.toString() == content && areRenderNodesSynchronized(nodes, renderNodes, conversionCache)) {
+            return true
+        }
+        reset()
+        return false
+    }
     // 渲染器ID
     var rendererId: String = ""
         private set
@@ -361,11 +387,12 @@ class StreamMarkdownRendererState {
      * 重置所有状态（用于切换内容源时）
      */
     fun reset() {
+        streamOwner = null
         nodes.clear()
         renderNodes.clear()
         nodeAnimationStates.clear()
         conversionCache.clear()
-        collectedContent.clear()
+        collectedContent = SmartString()
         xmlNodeStreams.clear()
         streamParsingCompletedSuccessfully = false
     }
@@ -386,6 +413,57 @@ fun StreamMarkdownRenderer(
         enableDialogs: Boolean = true,
         fillMaxWidth: Boolean = true,
 ) {
+    RenderMarkdownStream(
+        markdownStream, modifier, textColor, fontSize, onLinkClick, xmlRenderer, nodeGrouper,
+        state, enableDialogs, fillMaxWidth,
+    ) { collected ->
+        StreamInterceptor<Char, Char>(markdownStream) { value ->
+            collected.append(value)
+            value
+        }.interceptedStream.nativeMarkdownSplitByBlock(flushIntervalMs = RENDER_INTERVAL_MS)
+    }
+}
+
+/** Keep model deltas intact. The legacy character entry point remains available to character producers. */
+@Composable
+fun StreamMarkdownChunks(
+        markdownStream: Stream<String>,
+        modifier: Modifier = Modifier,
+        textColor: Color = LocalContentColor.current,
+        fontSize: TextUnit = Unspecified,
+        backgroundColor: Color = MaterialTheme.colorScheme.surface,
+        onLinkClick: ((String) -> Unit)? = null,
+        xmlRenderer: XmlContentRenderer = remember { DefaultXmlRenderer() },
+        nodeGrouper: MarkdownNodeGrouper = NoopMarkdownNodeGrouper,
+        state: StreamMarkdownRendererState? = null,
+        enableDialogs: Boolean = true,
+        fillMaxWidth: Boolean = true,
+) {
+    RenderMarkdownStream(
+        markdownStream, modifier, textColor, fontSize, onLinkClick, xmlRenderer, nodeGrouper,
+        state, enableDialogs, fillMaxWidth,
+    ) { collected ->
+        StreamInterceptor<String, String>(markdownStream) { value ->
+            collected.append(value)
+            value
+        }.interceptedStream.nativeMarkdownSplitByBlock(flushIntervalMs = RENDER_INTERVAL_MS)
+    }
+}
+
+@Composable
+private fun RenderMarkdownStream(
+    markdownStream: Stream<*>,
+    modifier: Modifier,
+    textColor: Color,
+    fontSize: TextUnit,
+    onLinkClick: ((String) -> Unit)?,
+    xmlRenderer: XmlContentRenderer,
+    nodeGrouper: MarkdownNodeGrouper,
+    state: StreamMarkdownRendererState?,
+    enableDialogs: Boolean,
+    fillMaxWidth: Boolean,
+    splitBlocks: (SmartString) -> Stream<StreamGroup<MarkdownProcessorType?>>,
+) {
     // 使用传入的state或创建新的state
     val rendererState = state ?: remember { StreamMarkdownRendererState() }
     
@@ -403,61 +481,28 @@ fun StreamMarkdownRenderer(
     val xmlNodeStreams = rendererState.xmlNodeStreams
 
     // 当流实例变化时，获得一个稳定的渲染器ID
-    val rendererId = remember(markdownStream) { 
+    val rendererId = remember(markdownStream, rendererState) {
         val id = "renderer-${System.identityHashCode(markdownStream)}"
         rendererState.updateRendererId(id)
         id
     }
 
-    val batchUpdater =
-        remember(rendererId) {
-            BatchNodeUpdater(
-                nodes = nodes,
-                renderNodes = renderNodes,
-                conversionCache = conversionCache,
-                nodeAnimationStates = nodeAnimationStates,
-                xmlNodeStreams = xmlNodeStreams,
-                rendererId = rendererId,
-                scope = scope,
-            )
-        }
-
-    // 创建一个中间流，用于拦截和批处理渲染更新
-    val interceptedStream =
-            remember(markdownStream) {
-                // 移除时间计算变量和日志
-                // 先创建拦截器
-                val processor =
-                        StreamInterceptor<Char, Char>(
-                                sourceStream = markdownStream,
-                                onEach = { it } // 先使用简单的转发函数，后面再设置
-                        )
-
-                // 设置拦截器的onEach函数
-                processor.setOnEach { char ->
-                    // 收集字符到 state 的 collectedContent
-                    rendererState.collectedContent + char
-                    char
-                }
-
-                processor.interceptedStream
-            }
-
-    // 处理Markdown流的变化
-    LaunchedEffect(interceptedStream) {
-        // 移除时间计算变量和日志
-
-        // 重置状态
-        nodes.clear()
-        renderNodes.clear()
-        conversionCache.clear()
-        rendererState.collectedContent.clear()
-        xmlNodeStreams.clear()
-        rendererState.streamParsingCompletedSuccessfully = false
-
+    LaunchedEffect(markdownStream, rendererState) {
+        val owner = rendererState.startStream()
+        val batchUpdater = BatchNodeUpdater(
+            nodes = nodes,
+            renderNodes = renderNodes,
+            conversionCache = conversionCache,
+            nodeAnimationStates = nodeAnimationStates,
+            xmlNodeStreams = xmlNodeStreams,
+            rendererId = rendererId,
+            scope = scope,
+            canPublish = { rendererState.ownsStream(owner) },
+        )
+        val collected = SmartString()
         try {
             var pendingHtmlBreakCount = 0
-            interceptedStream.nativeMarkdownSplitByBlock(flushIntervalMs = RENDER_INTERVAL_MS).collect { blockGroup ->
+            splitBlocks(collected).asFlow().flowOn(Dispatchers.Default).collect { blockGroup ->
                 val blockType = blockGroup.tag ?: MarkdownProcessorType.PLAIN_TEXT
 
                 if (blockType == MarkdownProcessorType.HTML_BREAK) {
@@ -543,16 +588,26 @@ fun StreamMarkdownRenderer(
                         }
                     }
                 val nodeIndex = nodes.lastIndex
-                val blockStream: Stream<String> =
-                    if (tempBlockType == MarkdownProcessorType.XML_BLOCK) {
-                        blockGroup.stream.share(scope = scope, replay = Int.MAX_VALUE)
-                    } else {
-                        blockGroup.stream
-                    }
-
+                val blockStream = blockGroup.stream
                 if (tempBlockType == MarkdownProcessorType.XML_BLOCK) {
-                    xmlNodeStreams[nodeIndex] = blockStream
-                    batchUpdater.requestUpdate()
+                    // Completed XML already lives in the stable node. Retaining a replay stream and
+                    // a new collector for every prior call would grow with the entire tool history.
+                    val live = MutableSharedStreamImpl<String>(replay = Int.MAX_VALUE)
+                    xmlNodeStreams.clear()
+                    xmlNodeStreams[nodeIndex] = live
+                    try {
+                        blockStream.collect { chunk ->
+                            batchUpdater.appendBlockChunk(newNode, chunk)
+                            live.emit(chunk)
+                        }
+                    } catch (failure: Throwable) {
+                        live.close(failure)
+                        throw failure
+                    } finally {
+                        live.close()
+                    }
+                    pendingHtmlBreakCount = 0
+                    return@collect
                 }
 
                 if (isProtectedInlineCode) {
@@ -579,7 +634,8 @@ fun StreamMarkdownRenderer(
                 } else if (isInlineContainer) {
                     var pendingLineBreakState = PendingLineBreakState(count = pendingHtmlBreakCount)
 
-                    blockStream.nativeMarkdownSplitByInline(flushIntervalMs = RENDER_INTERVAL_MS).collect inlineGroupCollect@ { inlineGroup ->
+                    blockStream.nativeMarkdownSplitByInline(flushIntervalMs = RENDER_INTERVAL_MS)
+                        .asFlow().flowOn(Dispatchers.Default).collect inlineGroupCollect@ { inlineGroup ->
                         val originalInlineType = inlineGroup.tag ?: MarkdownProcessorType.PLAIN_TEXT
                         if (originalInlineType == MarkdownProcessorType.INLINE_CODE) {
                             val rawCode = StringBuilder()
@@ -666,25 +722,17 @@ fun StreamMarkdownRenderer(
 
                 pendingHtmlBreakCount = 0
             }
-            rendererState.streamParsingCompletedSuccessfully = true
+            if (rendererState.ownsStream(owner)) {
+                rendererState.collectedContent = collected
+                rendererState.streamParsingCompletedSuccessfully = true
+            }
         } catch (e: CancellationException) {
-            rendererState.streamParsingCompletedSuccessfully = false
             throw e
         } catch (e: Exception) {
-            rendererState.streamParsingCompletedSuccessfully = false
             AppLogger.e(TAG, "【流渲染】Markdown流处理异常: ${e.message}", e)
         } finally {
-            // 移除时间计算变量和日志
-            synchronizeRenderNodes(
-                nodes,
-                renderNodes,
-                conversionCache,
-                nodeAnimationStates,
-                xmlNodeStreams,
-                rendererId,
-                scope
-            )
-            // 移除最终同步耗时日志
+            batchUpdater.finish()
+            if (rendererState.ownsStream(owner)) xmlNodeStreams.clear()
         }
     }
 
@@ -693,7 +741,7 @@ fun StreamMarkdownRenderer(
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STREAMING) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(
-                    nodes = renderNodes,
+                    nodes = renderNodes.toList(),
                     rendererId = rendererId,
                     nodeAnimationStates = nodeAnimationStates,
                     textColor = textColor,
@@ -735,23 +783,23 @@ private object MarkdownNodeCache {
             .toInt()
 
     private val cache =
-        object : LruCache<String, List<MarkdownNode>>(maxCacheBytes) {
-            override fun sizeOf(key: String, value: List<MarkdownNode>): Int {
+        object : LruCache<String, List<MarkdownNodeStable>>(maxCacheBytes) {
+            override fun sizeOf(key: String, value: List<MarkdownNodeStable>): Int {
                 return (estimateStringBytes(key) + estimateNodeListBytes(value))
                     .coerceAtMost(Int.MAX_VALUE.toLong())
                     .toInt()
             }
         }
 
-    fun get(key: String): List<MarkdownNode>? {
+    fun get(key: String): List<MarkdownNodeStable>? {
         return cache.get(key)
     }
 
-    fun put(key: String, value: List<MarkdownNode>) {
+    fun put(key: String, value: List<MarkdownNodeStable>) {
         cache.put(key, value)
     }
 
-    private fun estimateNodeListBytes(nodes: List<MarkdownNode>): Long {
+    private fun estimateNodeListBytes(nodes: List<MarkdownNodeStable>): Long {
         var totalBytes = 64L
         nodes.forEach { node ->
             totalBytes += estimateNodeBytes(node)
@@ -759,9 +807,9 @@ private object MarkdownNodeCache {
         return totalBytes
     }
 
-    private fun estimateNodeBytes(node: MarkdownNode): Long {
+    private fun estimateNodeBytes(node: MarkdownNodeStable): Long {
         var totalBytes = 80L
-        totalBytes += estimateStringBytes(node.content.toString())
+        totalBytes += estimateStringBytes(node.content)
         totalBytes += 16L * node.children.size
         node.children.forEach { child ->
             totalBytes += estimateNodeBytes(child)
@@ -1005,97 +1053,35 @@ fun StreamMarkdownRenderer(
     val rendererState = state ?: remember(content) { StreamMarkdownRendererState() }
     
     // 使用流式版本相同的渲染器ID生成逻辑
-    val rendererId = remember(content) { 
+    val rendererId = remember(content, rendererState) {
         val id = "static-renderer-${content.hashCode()}"
         rendererState.updateRendererId(id)
         id
     }
 
-    // 使用与流式版本相同的节点列表结构
-    val nodes = rendererState.nodes
     val renderNodes = rendererState.renderNodes
-    // 添加节点动画状态映射表，与流式版本保持一致
     val nodeAnimationStates = rendererState.nodeAnimationStates
-    val scope = rememberCoroutineScope()
-    // 缓存转换后的稳定节点，避免不必要的对象创建
-    val conversionCache = rendererState.conversionCache
-    // XML 节点子流映射（静态渲染通常为空）
     val xmlNodeStreams = rendererState.xmlNodeStreams
 
-    // 当content字符串变化时，一次性完成解析
-    LaunchedEffect(content) {
-        // 先检查内容是否与流式渲染收集的内容一致，如果一致则跳过解析
-        val collectedContentStr = rendererState.collectedContent.toString()
-        val streamParsingCompleted = rendererState.streamParsingCompletedSuccessfully
-        val shouldReuseExistingNodes =
-            collectedContentStr == content &&
-                areRenderNodesSynchronized(nodes, renderNodes, conversionCache) &&
-                streamParsingCompleted
-
-        if (shouldReuseExistingNodes) {
-            // 从流式渲染切到静态渲染时，避免沿用已结束的 XML 子流导致子节点渲染异常
-            xmlNodeStreams.clear()
-            // 内容一致且已有节点，跳过解析
-            return@LaunchedEffect
-        }
-
-        xmlNodeStreams.clear()
-        
-        // 移除时间计算相关变量
-        val cachedNodes = MarkdownNodeCache.get(content)
-
-        if (cachedNodes != null) {
-            // 移除时间计算相关的日志
-            // 移除时间计算变量
-            nodes.clear()
-            nodes.addAll(cachedNodes)
-            renderNodes.clear()
-            renderNodes.addAll(cachedNodes.map { it.toStableNode() })
-            // 确保动画状态也被设置
-            val newStates = mutableMapOf<String, Boolean>()
-            cachedNodes.forEach { node ->
-                val nodeKey = "static-node-$rendererId-${node.stableId}"
-                newStates[nodeKey] = true
-            }
-            nodeAnimationStates.putAll(newStates)
-            // 移除应用缓存节点相关时间日志
-            return@LaunchedEffect
-        }
-
-        launch(Dispatchers.IO) {
-            try {
-                val parsedNodes = parseMarkdownToNodes(content)
-
-                // 将解析完成的节点添加到节点列表，并更新动画状态
-                withContext(Dispatchers.Main) {
-                    // 保存到缓存，这样下次渲染同样内容时可以直接使用
-                    MarkdownNodeCache.put(content, parsedNodes)
-
-                    // 更新UI状态
-                    // 清除现有节点
-                    nodes.clear()
-                    // 批量添加所有节点以减少UI重组次数
-                    nodes.addAll(parsedNodes)
-                    renderNodes.clear()
-                    renderNodes.addAll(parsedNodes.map { it.toStableNode() })
-                    // 清理转换缓存，因为内容已完全改变
-                    conversionCache.clear()
-
-                    // 更新所有节点的动画状态为可见
-                    val newStates = mutableMapOf<String, Boolean>()
-                    parsedNodes.forEach { node ->
-                        val nodeKey = "static-node-$rendererId-${node.stableId}"
-                        newStates[nodeKey] = true
-                    }
-                    nodeAnimationStates.putAll(newStates)
-
-                    // 移除UI更新时间相关日志
+    LaunchedEffect(content, rendererState) {
+        if (rendererState.prepareStatic(content)) return@LaunchedEffect
+        try {
+            // 只缓存不可变节点。哈希、解析、递归转换和缓存计费都不占用主线程。
+            val stable = withContext(Dispatchers.Default) {
+                MarkdownNodeCache.get(content) ?: run {
+                    val context = currentCoroutineContext()
+                    parseMarkdownToNodes(content).map { node ->
+                        context.ensureActive()
+                        node.toStableNode()
+                    }.also { MarkdownNodeCache.put(content, it) }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "【静态渲染】解析Markdown内容出错: ${e.message}", e)
             }
+            // 静态节点默认可见，避免为每个工具步骤建立额外的状态键和第二份可变语法树。
+            renderNodes.addAll(stable)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "【静态渲染】解析Markdown内容出错: ${e.message}", e)
         }
     }
 
@@ -1104,7 +1090,7 @@ fun StreamMarkdownRenderer(
         CompositionLocalProvider(LocalMarkdownRenderMode provides MarkdownRenderMode.STATIC) {
             key(rendererId) {
                 UnifiedMarkdownCanvas(
-                    nodes = renderNodes,
+                    nodes = renderNodes.toList(),
                     rendererId = rendererId,
                     nodeAnimationStates = nodeAnimationStates,
                     textColor = textColor,
@@ -1214,15 +1200,11 @@ private fun UnifiedMarkdownCanvas(
         }
     }
 
-    val tailNode = nodes.lastOrNull()
-    val groupingKey = remember(nodes.size, tailNode?.content?.length, tailNode?.type, rendererId, nodeGrouper) {
-        Triple(nodes.size, tailNode?.content?.length ?: -1, tailNode?.type)
+    // SnapshotStateList.toList() shares immutable storage. Mutable sublists retained by remember
+    // can otherwise become invalid between frames, or miss equal-length revisions.
+    val groupedItems = remember(nodes, rendererId, nodeGrouper) {
+        nodeGrouper.group(nodes, rendererId)
     }
-
-    val groupedItems =
-        remember(groupingKey, rendererId, nodeGrouper) {
-            nodeGrouper.group(nodes, rendererId)
-        }
     Column(modifier = modifier) {
         groupedItems.forEach { item ->
             when (item) {
@@ -1282,7 +1264,8 @@ internal class BatchNodeUpdater(
         private val nodeAnimationStates: MutableMap<String, Boolean>,
         private val xmlNodeStreams: MutableMap<Int, Stream<String>>,
         private val rendererId: String,
-        private val scope: CoroutineScope
+        private val scope: CoroutineScope,
+        private val canPublish: () -> Boolean = { true },
 ) {
     private val coordinator =
         RenderBatchCoordinator(
@@ -1291,10 +1274,23 @@ internal class BatchNodeUpdater(
             onFlush = ::performBatchUpdate,
         )
 
-    fun requestUpdate() = coordinator.requestUpdate()
+    private var dirtyFrom = Int.MAX_VALUE
+
+    fun requestUpdate() {
+        // Streaming only appends or extends the current block. An explicit structural edit below
+        // can widen this range, including a same-length replacement of an earlier node.
+        dirtyFrom = minOf(dirtyFrom, nodes.lastIndex.coerceAtLeast(0))
+        coordinator.requestUpdate()
+    }
+
+    fun finish() {
+        coordinator.cancelPending()
+        if (dirtyFrom != Int.MAX_VALUE || nodes.size != renderNodes.size) performBatchUpdate()
+    }
 
     fun requestStructuralUpdate(nodeIndex: Int) {
         // 类型或子节点变化可能保持相同内容长度，必须主动清理这一节点的稳定对象缓存。
+        dirtyFrom = minOf(dirtyFrom, nodeIndex.coerceAtLeast(0))
         nodes.getOrNull(nodeIndex)?.stableId?.let(conversionCache::remove)
         requestUpdate()
     }
@@ -1305,7 +1301,11 @@ internal class BatchNodeUpdater(
     }
 
     private fun performBatchUpdate() {
+        if (!canPublish()) return
+        val first = minOf(dirtyFrom, renderNodes.size, nodes.size)
+        dirtyFrom = Int.MAX_VALUE
         synchronizeRenderNodes(
+            first,
             nodes,
             renderNodes,
             conversionCache,
@@ -1319,6 +1319,7 @@ internal class BatchNodeUpdater(
 
 /** 同步渲染节点 - 确保所有节点都被渲染 在流处理完成或出现异常时调用，确保最终状态一致 */
 private fun synchronizeRenderNodes(
+    first: Int,
     nodes: SnapshotStateList<MarkdownNode>,
     renderNodes: SnapshotStateList<MarkdownNodeStable>,
     conversionCache: MutableMap<Long, Pair<Int, MarkdownNodeStable>>,
@@ -1330,55 +1331,36 @@ private fun synchronizeRenderNodes(
     val keysToAnimate = mutableListOf<String>()
 
     // 1. 更新现有节点并添加新节点
-    nodes.forEachIndexed { i, sourceNode ->
-        val contentLength = sourceNode.content.length
-        val cached = conversionCache[sourceNode.stableId]
-
-        val freshStableNode = sourceNode.toStableNode()
-        val stableNode = if (
-            cached != null &&
-                cached.first == contentLength &&
-                cached.second == freshStableNode
-        ) {
-            cached.second
-        } else {
-            freshStableNode.also {
-                conversionCache[sourceNode.stableId] = contentLength to it
-            }
+    val shrunk = renderNodes.size > nodes.size
+    for (i in first until nodes.size) {
+        val sourceNode = nodes[i]
+        val stableNode = sourceNode.toStableNode()
+        val previous = renderNodes.getOrNull(i)
+        if (previous === stableNode) continue
+        if (previous != null && previous.stableId != stableNode.stableId) {
+            conversionCache.remove(previous.stableId)
+            nodeAnimationStates.remove("node-$rendererId-${previous.stableId}")
         }
-
-        if (i < renderNodes.size) {
-            // 如果节点内容发生变化，则更新
-            if (renderNodes[i] != stableNode) {
-                renderNodes[i] = stableNode
-                // AppLogger.d(TAG, "【渲染性能】最终同步：替换节点 at index $i")
-            }
+        conversionCache[sourceNode.stableId] = sourceNode.content.length to stableNode
+        if (previous != null) {
+            renderNodes[i] = stableNode
         } else {
-            // 添加新节点
             renderNodes.add(stableNode)
             val nodeKey = "node-$rendererId-${sourceNode.stableId}"
-            nodeAnimationStates[nodeKey] = false // 准备播放动画
+            nodeAnimationStates[nodeKey] = false
             keysToAnimate.add(nodeKey)
         }
     }
 
-    // 2. 如果源列表变小，则移除多余的节点
-    while (renderNodes.size > nodes.size) {
-        renderNodes.removeAt(renderNodes.lastIndex)
+    if (shrunk) {
+        while (renderNodes.size > nodes.size) {
+            val removed = renderNodes.removeAt(renderNodes.lastIndex)
+            conversionCache.remove(removed.stableId)
+            nodeAnimationStates.remove("node-$rendererId-${removed.stableId}")
+        }
+        xmlNodeStreams.keys.filter { it !in nodes.indices }.forEach(xmlNodeStreams::remove)
     }
 
-    // 3. 清理多余的缓存条目
-    val liveStableIds = nodes.mapTo(mutableSetOf()) { it.stableId }
-    conversionCache.keys
-        .filterNot(liveStableIds::contains)
-        .forEach(conversionCache::remove)
-
-    // 4. 清理已被移除节点的 XML 子流
-    val keysToRemove = xmlNodeStreams.keys.filter { it !in nodes.indices }
-    keysToRemove.forEach { xmlNodeStreams.remove(it) }
-
-
-    // 启动所有新标记节点的动画
     if (keysToAnimate.isNotEmpty()) {
         scope.launch {
             // 等待下一帧，让 isVisible = false 的状态先生效

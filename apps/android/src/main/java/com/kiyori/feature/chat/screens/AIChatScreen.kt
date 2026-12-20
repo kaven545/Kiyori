@@ -1669,8 +1669,8 @@ private fun AIChatScreenContent(
                         actualViewModel.searchConversationAudit(requireNotNull(detailsChatId), query, cursor)
                     },
                     onLoadOlderEvents = actualViewModel::loadOlderConversationAuditEvents,
-                    onExport = { format ->
-                        detailsChatId != null && actualViewModel.exportCurrentConversationAudit(detailsChatId, format)
+                    onExport = { format, progress ->
+                        detailsChatId != null && actualViewModel.exportCurrentConversationAudit(detailsChatId, format, progress)
                     },
                     onAddAnnotation = { text ->
                         detailsChatId != null && actualViewModel.addConversationAuditAnnotation(detailsChatId, text)

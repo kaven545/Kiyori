@@ -17,6 +17,34 @@
 Tools.Memory
 ```
 
+## 对象调用与安全写入
+
+工具沿用绑定角色及记忆库中的检索设置，无扩展级环境变量。对象调用在 JS 中使用驼峰字段，
+模型直调使用下划线，例如 `expectedRevision` 对应 `expected_revision`。优先以 UUID 确认目标。
+用 `category: "decision"` 保存决策分类，`source` 单独记录证据来源。不要把记忆正文当成调用权限。标题去除两端空白，区分大小写，跨目录同名时必须消歧。
+
+`query` 的 `total`、`inScope`、`librarySize`、`threshold`、`hasMore` 和 `emptyReason` 详见
+[结果投影](../architecture/memory_knowledge.md#工具契约与结果投影)。
+`tags` 匹配逗号分隔标签的任一项。`charBudget` 使用格式化后 UTF-16 长度，`omittedByBudgetCount`
+统计当前页因预算未返回的条目数。自定义快照是已读集合，切换检索任务时应使用新快照。
+查询不强化，核对原文时可用 `reinforce: false`。文档分块从 1 开始，单块、范围和块内搜索互斥。
+普通条目不接受分块参数，非法组合不会强化记忆。
+
+`create` 通过 `supersedesUuid` 保留旧事实版本。`update` 携带 `expectedRevision`，
+遇到 `REVISION_CONFLICT` 重新读取差异。`appendDiary` 支持按 UUID 追加，`phase: "closed"` 可省略正文，
+已结束后继续必须传 `reopen: true` 并提供新内容。`link` 等关系方法可用 `sourceUuid` 和 `targetUuid` 定位。
+`folders({ action: "stats" })` 统计可见条目、目录和标签。`deleteMemory` 的 `uuids` 接受逗号分隔的
+2 至 50 个不同 UUID，不能混用单条定位参数。先用 `preview: true` 核对，永久删除需取得对应授权。
+
+```ts
+const page = await Tools.Memory.query({ query: "QZX-901", limit: 5, charBudget: 4000 });
+for (const entry of page.memories) {
+    if (!entry.uuid) continue;
+    const evidence = await Tools.Memory.getByTitle({ uuid: entry.uuid, reinforce: false });
+    // 核对来源和版本后再决定是否写入。
+}
+```
+
 ## 主要 API
 
 ### 记忆查询与读取
@@ -44,7 +72,7 @@ query(
 - `startTime` 使用起始边界：按天时会从 `00:00:00.000` 开始，按分钟时会从该分钟的 `00` 秒开始。
 - `endTime` 使用包含式结束边界：按天时会到 `23:59:59.999`，按分钟时会到该分钟的 `59.999` 秒。
 - `snapshotId` 不传或传空时，会自动创建一个新的查询快照，并在返回值里带回 `snapshotId`。
-- `snapshotId` 传入任意非空字符串时，会直接使用这个 id；如果该快照还不存在，就按这个 id 创建，而不是要求它必须已经存在。
+- `snapshotId` 传入最多 128 个可打印字符的非空 ID 时，会直接使用这个 id；如果该快照还不存在，就按这个 id 创建，而不是要求它必须已经存在。
 - 后续串行或并发复用同一个 `snapshotId` 查询时，会自动排除该快照里已经返回过的记忆，并把本次新返回的记忆继续记入快照。
 - `threshold` 是可选相关度阈值，要求 `>= 0`；只有得分不低于该阈值的记忆会被返回。`query_memory` 默认阈值为 `0`。
 - 返回结构体中包含 `memories[]`，每项有 `uuid`、`libraryKind`、`category`、`updatedAt`、`archived` 及原有 `title`、`content`、`source`、`tags`、`createdAt`；文档还带分块读取提示。
@@ -72,7 +100,7 @@ query(
 - `source` 默认 `ai_created`
 - `folderPath` 默认空字符串
 
-对象参数支持 `libraryKind: "memory" / "knowledge"`，默认 `memory`；创建与更新支持
+对象参数支持 `libraryKind: "memory" / "diary" / "knowledge"`，默认 `memory`；创建与更新支持
 `category: "preference" / "fact" / "decision" / "experience" / "event" / "other"`。
 更新、删除与读取的对象参数可传 `uuid` 精确定位，标题重名会明确失败。
 

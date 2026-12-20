@@ -2030,6 +2030,12 @@ export interface MemoryQueryResultMemoryInfo {
     aiEnabled?: boolean;
     /** Provenance origin key */
     origin?: string | null;
+    contentType?: string;
+    diaryStatus?: 'active' | 'closed' | null;
+    /** Weighted retrieval rank, not a probability. Omitted for wildcard browsing. */
+    score?: number | null;
+    exactMatch?: boolean;
+    conflictCount?: number;
 }
 
 /**
@@ -2046,6 +2052,16 @@ export interface MemoryQueryResultData {
     excludedBySnapshotCount?: number;
     /** Number of matched memories omitted due to char_budget */
     omittedByBudgetCount?: number;
+    emptyReason?: string | null;
+    historicalBodiesUnavailable?: number;
+    /** Matches before pagination and snapshot exclusion. */
+    total?: number | null;
+    /** AI-readable records after filters, before query scoring. */
+    inScope?: number | null;
+    /** AI-visible records before filters, only for current queries across the whole space. */
+    librarySize?: number | null;
+    threshold?: number | null;
+    hasMore?: boolean;
     /** Returns a formatted string representation */
     toString(): string;
 }
@@ -2054,6 +2070,9 @@ export interface MemoryQueryResultData {
  * Memory link result data
  */
 export interface MemoryLinkResultData {
+    linkId?: number;
+    sourceUuid?: string;
+    targetUuid?: string;
     /** The title of the source memory */
     sourceTitle: string;
     /** The title of the target memory */
@@ -2078,6 +2097,8 @@ export interface MemoryLinkQueryResultData {
     links: Array<{
         /** Link ID */
         linkId: number;
+        sourceUuid?: string;
+        targetUuid?: string;
         /** Source memory title */
         sourceTitle: string;
         /** Target memory title */

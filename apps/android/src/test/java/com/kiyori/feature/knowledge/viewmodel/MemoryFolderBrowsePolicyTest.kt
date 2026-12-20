@@ -40,8 +40,8 @@ class MemoryFolderBrowsePolicyTest {
 
     @Test fun folderCountIncludesDescendantsButNotSimilarSiblings() {
         val memories = listOf(memory(1, "项目"), memory(2, "项目/资料"), memory(3, "项目备份"), memory(4, null))
-        assertEquals(2, MemoryFolderBrowsePolicy.subtreeCount(memories, "项目"))
-        assertEquals(1, MemoryFolderBrowsePolicy.subtreeCount(memories, "项目备份"))
-        assertEquals(memories.size, MemoryFolderBrowsePolicy.subtreeCount(memories, ""))
+        assertEquals(mapOf("项目" to 2, "项目备份" to 1), MemoryFolderBrowsePolicy.childCounts(memories, ""))
+        assertEquals(mapOf("项目/资料" to 1), MemoryFolderBrowsePolicy.childCounts(memories, "项目"))
+        assertEquals(emptyMap<String, Int>(), MemoryFolderBrowsePolicy.childCounts(memories, "项目/资料"))
     }
 }

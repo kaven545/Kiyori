@@ -1514,6 +1514,7 @@ fun getJsToolsDefinition(): String {
                     if (options.title !== undefined && options.title !== null) params.title = options.title;
                     if (options.content !== undefined && options.content !== null) params.content = options.content;
                     if (options.phase !== undefined && options.phase !== null) params.phase = options.phase;
+                    if (options.reopen !== undefined && options.reopen !== null) params.reopen = options.reopen;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("append_diary", params);
@@ -1548,6 +1549,16 @@ fun getJsToolsDefinition(): String {
                     if (options.uuid !== undefined && options.uuid !== null) params.uuid = options.uuid;
                     return toolCall("update_memory", params);
                 },
+                folders: (options = {}) => {
+                    const params = {};
+                    if (options.action != null) params.action = options.action;
+                    if (options.path != null) params.path = options.path;
+                    if (options.targetPath != null) params.target_path = options.targetPath;
+                    if (options.offset != null) params.offset = options.offset;
+                    const caller = Tools.Memory._normalizeCallerCardId(options.callerCardId);
+                    if (caller !== undefined) params.caller_card_id = caller;
+                    return toolCall("memory_folders", params);
+                },
                 // 删除记忆
                 deleteMemory: (title, callerCardId) => {
                     const options =
@@ -1560,6 +1571,8 @@ fun getJsToolsDefinition(): String {
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     if (options.uuid !== undefined && options.uuid !== null) params.uuid = options.uuid;
+                    if (options.uuids != null) params.uuids = options.uuids;
+                    if (options.preview != null) params.preview = options.preview;
                     return toolCall("delete_memory", params);
                 },
                 // 批量移动记忆（按 UUID/标题列表和/或来源文件夹筛选）

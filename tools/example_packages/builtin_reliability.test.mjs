@@ -282,6 +282,47 @@ test('response persistence failure retains the completed HTTP identity and bound
     assert.equal(calls, 1);
 });
 
+test('memory package passes the published fields through the Android bridge without losing clears or scope', async () => {
+    const source = await readFile(new URL('../../apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsTools.kt', import.meta.url), 'utf8');
+    const bridge = source.slice(source.indexOf('Memory: {'), source.indexOf('calc: (expression)'));
+    const calls = [];
+    const context = vm.createContext({
+        toolCall: async (name, params) => {
+            calls.push({ name, params: JSON.parse(JSON.stringify(params)) });
+            return 'ok';
+        },
+    });
+    const Tools = vm.runInContext('var Tools = ({ ' + bridge + ' }); Tools', context);
+    const extension = await load('extended_memory_tools', { Tools, getCallerCardId: () => '  bound-role  ' });
+    const js = await readFile(new URL('../../apps/android/src/main/assets/packages/extended_memory_tools.js', import.meta.url), 'utf8');
+    // The isolated test compiler injects a marker omitted by extensions/tsconfig.json (moduleDetection=legacy).
+    const normalize = text => text.replaceAll('\r\n', '\n')
+        .replace('Object.defineProperty(exports, "__esModule", { value: true });\n', '');
+    assert.equal(normalize(js), normalize(compileExample(new URL('../../extensions/extended_memory_tools.ts', import.meta.url))));
+    const meta = JSON.parse(js.split('/* METADATA')[1].split('*/')[0]);
+    const endpoints = { source_uuid: 'a', target_uuid: 'b' };
+    for (const [name, params] of [
+        ['create_memory', { title: 't', content: 'body', category: 'decision', pinned: true, ai_enabled: false, valid_from: '2031-02-01', valid_until: '2031-02-02', folder_path: '', credibility: 0, supersedes_uuid: 'a', archive_superseded: false }],
+        ['update_memory', { uuid: 'a', category: 'fact', expected_revision: 1, archived: false, pinned: false, reinforce: false, ai_enabled: false, valid_until: '', tags: '', importance: 0 }],
+        ['update_memory', { uuid: 'a', expected_revision: 2, chunk_index: 1, content: 'new' }],
+        ['delete_memory', { uuids: 'a,b', preview: true }],
+        ['memory_folders', { action: 'stats', offset: 0 }],
+        ['append_diary', { uuid: 'd', phase: 'closed' }],
+        ['append_diary', { uuid: 'd', phase: 'progress', reopen: true, content: 'step' }],
+        ['link_memories', { ...endpoints, weight: 0 }],
+        ['query_memory_links', { ...endpoints, limit: 1 }],
+        ['update_memory_link', { ...endpoints, description: '' }],
+        ['delete_memory_link', endpoints],
+    ]) {
+        const schema = meta.tools.find(tool => tool.name === name);
+        assert.ok(schema);
+        for (const field of Object.keys(params)) assert.ok(schema.parameters.some(p => p.name === field), name + '.' + field);
+        for (const field of schema.parameters.filter(p => p.required)) assert.ok(field.name in params);
+        assert.equal((await extension.invoke(name, { ...params, caller_card_id: 'spoof' })).success, true);
+        assert.deepEqual(calls.splice(0), [{ name, params: { ...params, caller_card_id: 'bound-role' } }]);
+    }
+});
+
 test('simple wrappers complete even when the native bridge rejects with null', async () => {
     for (const [name, tool, globals] of [
         ['extended_http_tools', 'manage_cookies', { toolCall: async () => { throw null; } }],

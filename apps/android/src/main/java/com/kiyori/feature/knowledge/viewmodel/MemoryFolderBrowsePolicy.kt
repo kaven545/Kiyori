@@ -49,13 +49,18 @@ internal object MemoryFolderBrowsePolicy {
         return memories.filter { normalizeFolderPath(it.folderPath) == folder }
     }
 
-    /** 目录行的数量提示：包含子目录内容，与进入后逐级看到的总量一致。 */
-    fun subtreeCount(memories: List<Memory>, folderPath: String): Int {
-        val folder = normalizeFolderPath(folderPath) ?: return memories.size
-        return memories.count { memory ->
-            val path = normalizeFolderPath(memory.folderPath)
-            path == folder || path?.startsWith("$folder/") == true
+    /** 一次统计当前各直接子目录的整棵子树，目录行复用同一份结果。 */
+    fun childCounts(memories: List<Memory>, current: String): Map<String, Int> {
+        val prefix = normalizeFolderPath(current)?.let { "$it/" }.orEmpty()
+        val counts = mutableMapOf<String, Int>()
+        for (memory in memories) {
+            val path = normalizeFolderPath(memory.folderPath) ?: continue
+            if (!path.startsWith(prefix)) continue
+            val separator = path.indexOf('/', prefix.length)
+            val child = if (separator < 0) path else path.substring(0, separator)
+            counts[child] = (counts[child] ?: 0) + 1
         }
+        return counts
     }
 }
 

@@ -242,32 +242,34 @@ class MemoryGovernanceStore private constructor(
         persistLocked()
     }
 
-    fun purgeDeletedMemoryReferences(memoryUuid: String) = lock.withLock {
+    /** One deletion batch needs one ledger write, regardless of the number of selected entries. */
+    fun purgeDeletedMemoryReferences(uuids: Set<String>, byAi: Boolean) = lock.withLock {
         val now = System.currentTimeMillis()
-        var changed = false
-        val updatedProposals = _proposals.value.map { p ->
-            if (p.status == MemoryProposalStatus.PENDING &&
-                (p.targetUuid == memoryUuid || memoryUuid in p.mergeSourceUuids)
-            ) {
-                changed = true
-                p.copy(status = MemoryProposalStatus.EXPIRED, resolvedAtMs = now)
-            } else {
-                p
-            }
+        _proposals.value = _proposals.value.map { p ->
+            if (p.targetUuid in uuids || p.committedMemoryUuid in uuids || p.mergeSourceUuids.any { it in uuids }) {
+                p.copy(
+                    status = if (p.status == MemoryProposalStatus.PENDING) MemoryProposalStatus.EXPIRED else p.status,
+                    resolvedAtMs = p.resolvedAtMs ?: now,
+                    proposedContent = "", proposedTitle = "", targetTitle = null, targetContentSnapshot = null,
+                    proposedFolderPath = "", proposedTags = emptyList(), mergeSourceTitles = emptyList(), reason = "",
+                )
+            } else p
         }
-        val updatedActivities = _activities.value.map { a ->
-            if (a.targetUuid == memoryUuid && (a.summary.isNotBlank() || a.reversible)) {
-                changed = true
-                a.copy(summary = "", reversible = false)
-            } else {
-                a
-            }
+        val events = uuids.map { uuid ->
+            MemoryActivityEvent(
+                type = MemoryActivityType.DELETED,
+                targetUuid = uuid,
+                origin = if (byAi) "ai_created" else "user_manual",
+                timestampMs = now,
+            )
         }
-        if (changed) {
-            _proposals.value = updatedProposals
-            _activities.value = updatedActivities
-            persistLocked()
+        val previous = _activities.value.map { a ->
+            if (a.targetUuid in uuids || a.previousUuid in uuids) {
+                a.copy(targetTitle = "", summary = "", sourceRef = "", reversible = false)
+            } else a
         }
+        _activities.value = (events + previous).take(MAX_ACTIVITIES)
+        persistLocked()
     }
 
     private fun loadFromDisk() {

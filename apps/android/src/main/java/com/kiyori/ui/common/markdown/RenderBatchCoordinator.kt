@@ -39,4 +39,10 @@ internal class RenderBatchCoordinator(
                 }
             }
     }
+
+    fun cancelPending() {
+        updateJob?.cancel()
+        updateJob = null
+        appliedRevision = requestedRevision
+    }
 }

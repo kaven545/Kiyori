@@ -3165,15 +3165,8 @@
     <string name="toolreg_close_terminal_session_desc">Tutup sesi terminal: %1$s</string>
     <string name="toolreg_input_in_terminal_session_desc">Tulis input ke sesi terminal "%1$s" (control=%2$s)</string>
     <string name="toolreg_get_terminal_session_screen_desc">Dapatkan konten layar saat ini dari sesi terminal "%1$s" (satu layar)</string>
-    <string name="toolreg_query_memory_desc">Kueri bank memori: %1$s</string>
-    <string name="toolreg_get_memory_by_title_desc">Dapatkan memori berdasarkan judul: %1$s</string>
     <string name="toolreg_update_user_profile_desc">Perbarui dokumen profil pengguna: %1$s</string>
-    <string name="toolreg_create_memory_desc">Buat memori: %1$s</string>
-    <string name="toolreg_update_memory_desc">Perbarui memori: %1$s -&gt; %2$s</string>
-    <string name="toolreg_delete_memory_desc">Hapus memori: %1$s</string>
-    <string name="toolreg_memory_folders_desc">Folder memori: %1$s</string>
 
-    <string name="toolreg_link_memories_desc">Tautkan memori: "%1$s" -&gt; "%2$s" (Tipe: %3$s)</string>
     <string name="toolreg_use_package_desc">Gunakan paket alat: %1$s</string>
     <string name="toolreg_calculate_desc">Hitung ekspresi: %1$s</string>
     <string name="toolreg_visit_web_search_link_desc">Kunjungi tautan #%1$s dari hasil pencarian sebelumnya (Visit Key: %2$s…)</string>
@@ -5816,7 +5809,6 @@
     <string name="test_system_instruction_verified">Instruksi sistem terverifikasi</string>
     <string name="test_system_instruction_unverified">Endpoint tidak mengikuti instruksi sistem. Alat XML dan penemuan ekstensi dapat gagal; periksa dukungan protokol relay.</string>
     <string name="memory_error_append_diary">Gagal melanjutkan jurnal: %1$s</string>
-    <string name="toolreg_append_diary_desc">Lanjutkan jurnal: %1$s</string>
     <string name="web_session_reader_close">Keluar dari mode baca</string>
     <string name="web_session_reader_empty_hint">Halaman ini tidak memiliki paragraf isi yang dapat dikenali. Kembali ke halaman untuk melanjutkan dengan tata letak aslinya.</string>
     <string name="web_session_reader_empty_title">Tidak ada isi yang bisa diekstrak</string>
@@ -6199,4 +6191,16 @@
     <string name="chat_request_limit_detail">Berlaku untuk semua obrolan mulai giliran berikutnya. Default %1$d. Tindak lanjut alat dan pemulihan otomatis ikut dihitung. Permintaan terakhir untuk jawaban. Batas yang lebih tinggi dapat menambah biaya.</string>
     <string name="enhanced_finalizing_turn">Merangkum hasil dan pekerjaan tersisa…</string>
     <string name="enhanced_answer_required">Model tidak memberikan jawaban akhir. Permintaan berhenti tanpa menjalankan alat baru. Periksa progres tersimpan sebelum melanjutkan.</string>
+
+    <string name="trace_page_range">%1$d–%2$d dari %3$d</string>
+    <string name="trace_page_earlier">Langkah sebelumnya</string>
+    <string name="trace_page_later">Langkah berikutnya</string>
+    <string name="trace_page_latest">Ikuti langkah terbaru</string>
+
+    <string name="conversation_audit_export_preparing">Menyiapkan rekaman audit…</string>
+    <string name="conversation_audit_export_verifying">Memverifikasi peristiwa %1$d / %2$d</string>
+    <string name="conversation_audit_export_writing">Menyamarkan data sensitif dan menulis file…</string>
+    <string name="conversation_audit_export_publishing">Menyimpan file dan mencatat ekspor…</string>
+    <string name="conversation_audit_export_cancelling">Membatalkan dan menghapus file sementara…</string>
+    <string name="conversation_audit_export_cancel">Batalkan ekspor</string>
 </resources>

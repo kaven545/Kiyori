@@ -40,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +58,7 @@ import java.util.Locale
 @Composable
 fun MemorySearchSimulationDialog(
     query: String,
+    usesCloud: Boolean,
     isRunning: Boolean,
     result: MemorySearchDebugInfo?,
     payloadPreview: String = "",
@@ -102,7 +102,7 @@ fun MemorySearchSimulationDialog(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
+                item(key = "query", contentType = "query") {
                     KiyoriCompactTextField(
                         value = query,
                         onValueChange = onQueryChange,
@@ -113,10 +113,16 @@ fun MemorySearchSimulationDialog(
                         readOnly = isRunning,
                         shape = KiyoriUiShapes.field,
                     )
+                    Text(
+                        text = stringResource(if (usesCloud) R.string.memory_trial_cloud else R.string.memory_trial_local),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
 
                 if (isRunning) {
-                    item {
+                    item(key = "progress", contentType = "progress") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
                         }
@@ -124,7 +130,7 @@ fun MemorySearchSimulationDialog(
                 }
 
                 if (!error.isNullOrBlank()) {
-                    item {
+                    item(key = "error", contentType = "error") {
                         Text(
                             text = error,
                             color = MaterialTheme.colorScheme.error,
@@ -134,7 +140,7 @@ fun MemorySearchSimulationDialog(
                 }
 
                 if (result != null) {
-                    item {
+                    item(key = "tabs", contentType = "tabs") {
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             listOf(R.string.library_sim_tab_scores, R.string.library_sim_tab_payload).forEachIndexed { idx, labelRes ->
                                 SegmentedButton(
@@ -150,13 +156,13 @@ fun MemorySearchSimulationDialog(
                     }
 
                     if (activeTab == 0) {
-                        item { SummaryCard(result = result) }
+                        item(key = "summary", contentType = "summary") { SummaryCard(result = result) }
                         if (result.lexicalTokens.isNotEmpty()) {
-                            item { TokensCard(result = result) }
+                            item(key = "tokens", contentType = "tokens") { TokensCard(result = result) }
                         }
                         val topCandidates = result.candidates.take(30)
                         val maxTotal = topCandidates.maxOfOrNull { it.totalScore }?.coerceAtLeast(0.0001) ?: 1.0
-                        item {
+                        item(key = "counts", contentType = "counts") {
                             Text(
                                 text = stringResource(
                                     R.string.memory_search_simulation_top_candidates,
@@ -166,11 +172,11 @@ fun MemorySearchSimulationDialog(
                                 style = MaterialTheme.typography.titleSmall,
                             )
                         }
-                        itemsIndexed(topCandidates, key = { _, item -> item.memoryId }) { index, candidate ->
+                        itemsIndexed(topCandidates, key = { _, item -> item.memoryId }, contentType = { _, _ -> "candidate" }) { index, candidate ->
                             CandidateScoreCard(index = index, candidate = candidate, maxTotal = maxTotal)
                         }
                     } else {
-                        item {
+                        item(key = "payload", contentType = "payload") {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = KiyoriUiShapes.card,
@@ -178,7 +184,7 @@ fun MemorySearchSimulationDialog(
                             ) {
                                 SelectionContainer {
                                     Text(
-                                        text = payloadPreview.ifBlank { "No relevant memories found." },
+                                        text = payloadPreview.ifBlank { stringResource(R.string.library_no_results) },
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                         modifier = Modifier.padding(14.dp),
                                     )
@@ -350,7 +356,7 @@ private fun CandidateScoreCard(
                     Box(Modifier.weight((edge / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(MaterialTheme.colorScheme.secondary))
                 }
                 if (cogPos > 0.0) {
-                    Box(Modifier.weight((cogPos / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(Color(0xFFF59E0B)))
+                    Box(Modifier.weight((cogPos / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(MaterialTheme.colorScheme.onSurfaceVariant))
                 }
             }
 
@@ -363,8 +369,14 @@ private fun CandidateScoreCard(
                     candidate.cognitiveScore,
                     candidate.activationScore * 100.0,
                 ) + buildString {
-                    if (candidate.isPinned) append(" · PIN")
-                    if (candidate.temporalStatus != MemoryCognitivePolicy.TEMPORAL_ACTIVE) append(" · ${candidate.temporalStatus.uppercase(Locale.US)}")
+                    if (candidate.isPinned) append(" · ").append(stringResource(R.string.library_pinned_core))
+                    val temporalLabel = when (candidate.temporalStatus) {
+                        MemoryCognitivePolicy.TEMPORAL_EXPIRED -> R.string.library_temporal_expired
+                        MemoryCognitivePolicy.TEMPORAL_UPCOMING -> R.string.library_temporal_upcoming
+                        MemoryCognitivePolicy.TEMPORAL_SUPERSEDED -> R.string.library_temporal_superseded
+                        else -> null
+                    }
+                    if (temporalLabel != null) append(" · ").append(stringResource(temporalLabel))
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

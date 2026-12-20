@@ -2,26 +2,36 @@ package com.kiyori.data.audit
 
 import android.content.Context
 import com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus
-import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
-import com.ai.assistance.operit.data.model.ConversationAuditEventPayloadEntity
+import java.io.BufferedOutputStream
+import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.encodeToStream
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
+
+sealed interface ConversationAuditExportProgress {
+    data object Preparing : ConversationAuditExportProgress
+    data class Verifying(val completed: Int, val total: Int) : ConversationAuditExportProgress
+    data object Writing : ConversationAuditExportProgress
+    data object Publishing : ConversationAuditExportProgress
+}
 
 data class ConversationAuditExportResult(
     val file: File,
@@ -53,14 +63,19 @@ class ConversationAuditExporter(context: Context) {
         chatId: String,
         format: ConversationAuditExportFormat =
             ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN,
+        onProgress: (ConversationAuditExportProgress) -> Unit = {},
     ): ConversationAuditExportResult =
         exportMutex.withLock {
             withContext(Dispatchers.IO) {
+                onProgress(ConversationAuditExportProgress.Preparing)
                 val snapshot =
                     repository.createExportSnapshot(
                         chatId = chatId,
                         sealReason = "EXPORT_SNAPSHOT",
                         diagnosticsOnly = format == ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN,
+                        onVerification = { checked, total ->
+                            onProgress(ConversationAuditExportProgress.Verifying(checked, total))
+                        },
                     )
                 val exportDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(applicationContext, "conversation-audit")
                 val timestamp =
@@ -82,57 +97,68 @@ class ConversationAuditExporter(context: Context) {
                         ConversationAuditExportFormat.COMPLETE_AUDIT_PACKAGE ->
                             File(exportDir, "$baseName-complete-audit.kiyori-audit")
                     }
-                currentCoroutineContext().ensureActive()
+                val context = currentCoroutineContext()
+                context.ensureActive()
+                onProgress(ConversationAuditExportProgress.Writing)
+                val checkpoint = { context.ensureActive() }
+                val beforePublish = {
+                    context.ensureActive()
+                    onProgress(ConversationAuditExportProgress.Publishing)
+                }
                 when (format) {
                     ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN ->
-                        writeMarkdown(snapshot, target)
+                        writeMarkdown(snapshot, target, checkpoint, beforePublish)
                     ConversationAuditExportFormat.COMPLETE_AUDIT_PACKAGE ->
-                        writePackage(snapshot, target)
+                        writePackage(snapshot, target, checkpoint, beforePublish)
                 }
-                try {
-                    repository.appendEvent(
-                        ConversationAuditEventRequest(
-                            chatId = chatId,
-                            category = "IMPORT_EXPORT",
-                            eventType = "AUDIT_EXPORTED",
-                            preserveCompleteness = true,
-                            actor = "USER",
-                            summary =
-                                when (format) {
-                                    ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN ->
-                                        "已导出明文 AI 诊断 Markdown"
-                                    ConversationAuditExportFormat.COMPLETE_AUDIT_PACKAGE ->
-                                        "已导出完整签名审计包"
-                                },
-                            completeness =
-                                ConversationAuditCompletenessStatus.valueOf(
-                                    snapshot.audit.completenessStatus
-                                ),
-                            payloads =
-                                listOf(
-                                    ConversationAuditPayloadInput.text(
-                                        label = "export_manifest",
-                                        role = "metadata",
-                                        value =
-                                            JSONObject()
-                                                .put("file", target.name)
-                                                .put("format", format.name)
-                                                .put(
-                                                    "cutoffEventId",
-                                                    snapshot.cutoffEventId ?: JSONObject.NULL,
-                                                )
-                                                .put("eventCount", snapshot.events.size)
-                                                .toString(),
-                                        mediaType = "application/json",
-                                    )
-                                ),
+                // The file is now visible. Cancellation may clean up a temporary, but must not
+                // leave a published archive without its completion event and seal.
+                withContext(NonCancellable) {
+                    try {
+                        repository.appendEvent(
+                            ConversationAuditEventRequest(
+                                chatId = chatId,
+                                category = "IMPORT_EXPORT",
+                                eventType = "AUDIT_EXPORTED",
+                                preserveCompleteness = true,
+                                actor = "USER",
+                                summary =
+                                    when (format) {
+                                        ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN ->
+                                            "已导出明文 AI 诊断 Markdown"
+                                        ConversationAuditExportFormat.COMPLETE_AUDIT_PACKAGE ->
+                                            "已导出完整签名审计包"
+                                    },
+                                completeness =
+                                    ConversationAuditCompletenessStatus.valueOf(
+                                        snapshot.audit.completenessStatus
+                                    ),
+                                payloads =
+                                    listOf(
+                                        ConversationAuditPayloadInput.text(
+                                            label = "export_manifest",
+                                            role = "metadata",
+                                            value =
+                                                JSONObject()
+                                                    .put("file", target.name)
+                                                    .put("format", format.name)
+                                                    .put(
+                                                        "cutoffEventId",
+                                                        snapshot.cutoffEventId ?: JSONObject.NULL,
+                                                    )
+                                                    .put("eventCount", snapshot.events.size)
+                                                    .toString(),
+                                            mediaType = "application/json",
+                                        )
+                                    ),
+                            )
                         )
-                    )
-                    repository.seal(chatId, reason = "AUDIT_EXPORTED")
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    throw ConversationAuditExportRecordingException(target, error)
+                        repository.seal(chatId, reason = "AUDIT_EXPORTED")
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        throw ConversationAuditExportRecordingException(target, error)
+                    }
                 }
                 ConversationAuditExportResult(
                     file = target,
@@ -146,81 +172,31 @@ class ConversationAuditExporter(context: Context) {
     private fun writePackage(
         snapshot: ConversationAuditExportSnapshot,
         target: File,
+        checkpoint: () -> Unit,
+        beforePublish: () -> Unit,
     ) {
         writeConversationAuditExportFile(target) { temporary ->
             FileOutputStream(temporary).use { output ->
-                val zip = ZipOutputStream(output)
+                val zip = ZipOutputStream(output.buffered(64 * 1024)).apply { setLevel(Deflater.BEST_SPEED) }
                 try {
                     zip.writeEntry("manifest.json", manifest(snapshot).toString(2))
                     zip.writeEntry(
                         "chat.json",
                         snapshot.toCredentialRedactedChatJson(archiveJson),
                     )
-                    zip.writeEntry(
-                        "audit.json",
-                        archiveJson.encodeToString(
-                            snapshot.toOperitArchivedConversationAudit()
-                        ),
-                    )
-                    zip.writeEntry(
-                        "timeline.md",
-                        java.io.StringWriter().also { writer ->
-                            ConversationAuditMarkdownRenderer.write(snapshot, writer, inlinePayloads = false, externalShare = false)
-                        }.toString(),
-                    )
-                    zip.writeEntry(
-                        "events.jsonl",
-                        snapshot.events.joinToString("\n") { event ->
-                            ConversationAuditMarkdownRenderer.eventJson(
-                                event = event,
-                                refs = snapshot.eventPayloads[event.eventId].orEmpty(),
-                            ).toString()
-                        } + if (snapshot.events.isEmpty()) "" else "\n",
-                    )
-                    zip.writeEntry(
-                        "revisions.jsonl",
-                        snapshot.revisions.joinToString("\n") { revision ->
-                            JSONObject()
-                                .put("revisionId", revision.revisionId)
-                                .put("chatId", revision.chatId)
-                                .put("messageTimestamp", revision.messageTimestamp)
-                                .put("variantIndex", revision.variantIndex)
-                                .put("revisionNumber", revision.revisionNumber)
-                                .put("sender", revision.sender)
-                                .put("contentPayloadSha256", revision.contentPayloadSha256)
-                                .put(
-                                    "previousRevisionId",
-                                    revision.previousRevisionId ?: JSONObject.NULL,
-                                )
-                                .put("auditEventId", revision.auditEventId)
-                                .put("source", revision.source)
-                                .put("createdAt", revision.createdAt)
-                                .toString()
-                        } + if (snapshot.revisions.isEmpty()) "" else "\n",
-                    )
-                    zip.writeEntry(
-                        "projections.jsonl",
-                        snapshot.projections.joinToString("\n") { projection ->
-                            JSONObject()
-                                .put("chatId", projection.chatId)
-                                .put("messageTimestamp", projection.messageTimestamp)
-                                .put("variantIndex", projection.variantIndex)
-                                .put("currentRevisionId", projection.currentRevisionId)
-                                .put("estimatedTokenCount", projection.estimatedTokenCount)
-                                .put("updatedAt", projection.updatedAt)
-                                .toString()
-                        } + if (snapshot.projections.isEmpty()) "" else "\n",
-                    )
+                    zip.writeAuditRecords(snapshot, archiveJson, checkpoint)
                     zip.writeEntry("integrity.json", integrity(snapshot).toString(2))
                     zip.writeEntry("redaction-report.json", redactionReport().toString(2))
                     snapshot.payloads
                         .toSortedMap()
                         .forEach { (payloadSha256, payload) ->
+                            checkpoint()
                             zip.writeEntry(
                                 ConversationAuditMarkdownRenderer.payloadPath(payloadSha256, payload),
                                 requireNotNull(payload.bytes) { "Complete audit payload was omitted" },
                             )
                         }
+                    checkpoint()
                     zip.finish()
                     zip.flush()
                     output.fd.sync()
@@ -228,20 +204,27 @@ class ConversationAuditExporter(context: Context) {
                     zip.close()
                 }
             }
+            beforePublish()
         }
     }
 
     private fun writeMarkdown(
         snapshot: ConversationAuditExportSnapshot,
         target: File,
+        checkpoint: () -> Unit,
+        beforePublish: () -> Unit,
     ) {
         writeConversationAuditExportFile(target) { temporary ->
             FileOutputStream(temporary).use { output ->
                 val writer = output.bufferedWriter(Charsets.UTF_8)
-                ConversationAuditMarkdownRenderer.write(snapshot, writer, inlinePayloads = true, externalShare = true)
+                ConversationAuditMarkdownRenderer.write(
+                    snapshot, writer, inlinePayloads = true, externalShare = true, checkpoint = checkpoint,
+                )
+                checkpoint()
                 writer.flush()
                 output.fd.sync()
             }
+            beforePublish()
         }
     }
 
@@ -352,4 +335,81 @@ class ConversationAuditExporter(context: Context) {
     private companion object {
         val exportMutex = Mutex()
     }
+}
+
+/** Each entry is streamed into the same ZIP. Closing the writer would close the entire archive. */
+@OptIn(ExperimentalSerializationApi::class)
+internal fun ZipOutputStream.writeAuditRecords(
+    snapshot: ConversationAuditExportSnapshot,
+    json: Json,
+    checkpoint: () -> Unit,
+) {
+    checkpoint()
+    putNextEntry(ZipEntry("audit.json"))
+    val output = object : BufferedOutputStream(this, 32 * 1024) {
+        override fun write(bytes: ByteArray, off: Int, len: Int) {
+            checkpoint()
+            super.write(bytes, off, len)
+        }
+    }
+    json.encodeToStream(snapshot.toOperitArchivedConversationAudit(), output)
+    output.flush()
+    closeEntry()
+    writeAuditText("timeline.md") { writer ->
+        ConversationAuditMarkdownRenderer.write(
+            snapshot, writer, inlinePayloads = false, externalShare = false, checkpoint = checkpoint,
+        )
+    }
+    writeAuditText("events.jsonl") { writer ->
+        for (event in snapshot.events) {
+            checkpoint()
+            val row = ConversationAuditMarkdownRenderer.eventJson(
+                event = event,
+                refs = snapshot.eventPayloads[event.eventId].orEmpty(),
+            )
+            writer.append(row.toString()).append('\n')
+        }
+    }
+    writeAuditText("revisions.jsonl") { writer ->
+        for (revision in snapshot.revisions) {
+            checkpoint()
+            val row = JSONObject()
+                .put("revisionId", revision.revisionId)
+                .put("chatId", revision.chatId)
+                .put("messageTimestamp", revision.messageTimestamp)
+                .put("variantIndex", revision.variantIndex)
+                .put("revisionNumber", revision.revisionNumber)
+                .put("sender", revision.sender)
+                .put("contentPayloadSha256", revision.contentPayloadSha256)
+                .put(
+                    "previousRevisionId",
+                    revision.previousRevisionId ?: JSONObject.NULL,
+                )
+                .put("auditEventId", revision.auditEventId)
+                .put("source", revision.source)
+                .put("createdAt", revision.createdAt)
+            writer.append(row.toString()).append('\n')
+        }
+    }
+    writeAuditText("projections.jsonl") { writer ->
+        for (projection in snapshot.projections) {
+            checkpoint()
+            val row = JSONObject()
+                .put("chatId", projection.chatId)
+                .put("messageTimestamp", projection.messageTimestamp)
+                .put("variantIndex", projection.variantIndex)
+                .put("currentRevisionId", projection.currentRevisionId)
+                .put("estimatedTokenCount", projection.estimatedTokenCount)
+                .put("updatedAt", projection.updatedAt)
+            writer.append(row.toString()).append('\n')
+        }
+    }
+}
+
+private inline fun ZipOutputStream.writeAuditText(path: String, write: (BufferedWriter) -> Unit) {
+    putNextEntry(ZipEntry(path))
+    val writer = bufferedWriter(Charsets.UTF_8)
+    write(writer)
+    writer.flush()
+    closeEntry()
 }

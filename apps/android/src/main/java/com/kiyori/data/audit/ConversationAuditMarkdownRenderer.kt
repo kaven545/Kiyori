@@ -15,6 +15,7 @@ internal object ConversationAuditMarkdownRenderer {
         writer: java.io.Writer,
         inlinePayloads: Boolean,
         externalShare: Boolean,
+        checkpoint: () -> Unit = {},
     ) {
         val emittedPayloads = mutableSetOf<String>()
         writer.apply {
@@ -130,6 +131,7 @@ internal object ConversationAuditMarkdownRenderer {
             appendLine()
             val variantsByMessage = snapshot.variants.groupBy { it.messageTimestamp }
             snapshot.messages.sortedBy { it.orderIndex }.forEachIndexed { index, entity ->
+                checkpoint()
                 val variants = variantsByMessage[entity.timestamp].orEmpty()
                 val selected = variants.firstOrNull { it.variantIndex == entity.selectedVariantIndex }
                 require(entity.selectedVariantIndex == 0 || selected != null) { "Selected audit message variant is missing" }
@@ -224,6 +226,7 @@ internal object ConversationAuditMarkdownRenderer {
                 appendLine("- revisions: ${snapshot.revisions.size}")
                 appendLine("- projections: ${snapshot.projections.size}")
                 snapshot.revisions.forEach { revision ->
+                checkpoint()
                     appendLine(
                         "- revision=${revision.revisionId}, timestamp=${revision.messageTimestamp}, " +
                             "variant=${revision.variantIndex}, sender=${revision.sender}, " +
@@ -242,6 +245,7 @@ internal object ConversationAuditMarkdownRenderer {
             appendLine("## 审计事件时间线")
             appendLine()
             snapshot.events.forEach { event ->
+                checkpoint()
                 appendLine(
                     "### ${event.sequenceNumber}. ${event.category} / ${event.eventType}"
                 )
@@ -292,13 +296,10 @@ internal object ConversationAuditMarkdownRenderer {
             // JSON 字符串会转义换行，不会生成独立围栏行；逐事件写入避免整条时间线副本。
             appendLine("```jsonl")
             snapshot.events.forEach { event ->
-                appendLine(
-                    redactForReview(
-                        value = eventJson(event, snapshot.eventPayloads[event.eventId].orEmpty()).toString(),
-                        mediaType = "application/json",
-                        externalShare = externalShare,
-                    )
-                )
+                checkpoint()
+                val tree = eventJson(event, snapshot.eventPayloads[event.eventId].orEmpty())
+                val safe = ConversationAuditRedactor.redactJsonTree(tree)
+                appendLine(if (externalShare) ConversationAuditExternalShareRedactor.redactIdentifiers(safe).value else safe.value)
             }
             appendLine("```")
         }
@@ -355,11 +356,15 @@ internal object ConversationAuditMarkdownRenderer {
         }
 
     private fun markdownFence(value: String): String {
-        val longestRun =
-            Regex("`+")
-                .findAll(value)
-                .maxOfOrNull { match -> match.value.length }
-                ?: 0
+        var longestRun = 0
+        var from = 0
+        while (from < value.length) {
+            val start = value.indexOf('`', from)
+            if (start < 0) break
+            from = start + 1
+            while (from < value.length && value[from] == '`') from++
+            longestRun = maxOf(longestRun, from - start)
+        }
         return "`".repeat(maxOf(3, longestRun + 1))
     }
 
@@ -408,4 +413,30 @@ internal object ConversationAuditMarkdownRenderer {
         "payloads/$payloadSha256." +
             if (payload.entity.encoding.equals("utf-8", ignoreCase = true)) "txt" else "bin"
 
+}
+
+/** Preserve chronological order within each priority. Repeated references spend the budget once. */
+internal fun ConversationAuditExportSnapshot.diagnosticPayloadSelection(): Set<String> {
+    val selected = linkedSetOf<String>()
+    var remaining = 8 * 1024 * 1024L
+    fun consider(hash: String) {
+        if (hash in selected) return
+        val body = payloads.getValue(hash).entity
+        if (body.encoding == "utf-8" && body.plainByteCount in 0L..minOf(MAX_DIAGNOSTIC_PAYLOAD_BYTES, remaining)) {
+            selected.add(hash)
+            remaining -= body.plainByteCount
+        }
+    }
+    fun considerEvent(id: String, resultsOnly: Boolean = false) {
+        for (ref in eventPayloads[id].orEmpty()) {
+            if (!resultsOnly || ref.label == "tool_result") consider(ref.payloadSha256)
+        }
+    }
+    events.forEach { if (it.category == "ERROR" || it.terminalState == "FAILED") considerEvent(it.eventId) }
+    events.asReversed().asSequence()
+        .filter { com.kiyori.platform.util.SmokeAssessment.matchesAuditSummary(it.summary) }
+        .take(16).forEach { considerEvent(it.eventId, resultsOnly = true) }
+    events.forEach { considerEvent(it.eventId) }
+    revisions.forEach { consider(it.contentPayloadSha256) }
+    return selected
 }

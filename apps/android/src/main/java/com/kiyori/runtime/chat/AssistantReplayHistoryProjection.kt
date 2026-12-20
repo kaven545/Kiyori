@@ -103,8 +103,14 @@ object AssistantReplayHistoryProjector {
      * Classifies a projected assistant without inventing content. Thinking-only output is retained
      * as local evidence but must never become the next provider assistant turn.
      */
-    fun eligibility(content: String): AssistantReplayEligibility {
-        val projection = project(content)
+    fun eligibility(content: String): AssistantReplayEligibility =
+        projectedEligibility(project(content), content)
+
+    /** Use an already validated transaction projection instead of parsing it a second time. */
+    internal fun projectedEligibility(
+        projection: AssistantReplayHistoryProjection,
+        original: String = projection.content,
+    ): AssistantReplayEligibility {
         val contentWithoutThinking =
             ChatMarkupRegex.toolProtocolView(projection.content)
                 .replace(ChatMarkupRegex.metaTag, " ")
@@ -114,7 +120,7 @@ object AssistantReplayHistoryProjector {
         if (contentWithoutThinking.isNotBlank()) {
             return AssistantReplayEligibility.REPLAYABLE
         }
-        if (content.contains("<think", ignoreCase = true) && projection.content.isNotBlank()) {
+        if (original.contains("<think", ignoreCase = true) && projection.content.isNotBlank()) {
             return AssistantReplayEligibility.LOCAL_ONLY_REASONING
         }
         return AssistantReplayEligibility.NONE
@@ -144,7 +150,7 @@ object AssistantReplayHistoryProjector {
                     return@mapNotNull turn
                 }
                 val projection = project(turn.content)
-                projection.content.takeIf(::isReplayable)
+                projection.content.takeIf { projectedEligibility(projection) == AssistantReplayEligibility.REPLAYABLE }
                     ?.let { safeContent -> turn.copy(content = safeContent) }
             }
         }
@@ -161,16 +167,22 @@ object AssistantReplayHistoryProjector {
         var reorderedTransactionCount = 0
         var cursor = 0
 
-        while (cursor < content.length) {
-            val marker = TOOL_LIKE_TAG_MARKER.find(visible, cursor) ?: break
-            val invalidation = INVALIDATED_TOOL_ROUND.matchAt(content, marker.range.first)
+        // A matcher per tag can repeatedly hand the whole message to Android ICU. Keep one
+        // matcher per scan, and materialize the actual block only once (results can be huge).
+        val markers = TOOL_LIKE_TAG_MARKER.toPattern().matcher(visible)
+        val blocks = ChatMarkupRegex.toolOrToolResultBlock.toPattern().matcher(visible)
+        while (cursor < content.length && markers.find(cursor)) {
+            val markerStart = markers.start()
+            val invalidation = if (content.startsWith("<meta", markerStart)) {
+                INVALIDATED_TOOL_ROUND.matchAt(content, markerStart)
+            } else null
             if (invalidation != null) {
                 val start = transactionStart
                 // 普通警告不能闭合调用。只移除哈希精确匹配且尚无任何结果的整个调用组；
                 // 已执行、部分完成和内容被改写的组仍由下方严格协议拒绝。
                 if (start != null && !resultsStarted && transactionCalls.isNotEmpty() &&
-                    content.substring(cursor, marker.range.first).isBlank() &&
-                    toolRoundHash(content.substring(start, marker.range.first).trimEnd()) == invalidation.groupValues[1]
+                    content.substring(cursor, markerStart).isBlank() &&
+                    toolRoundHash(content.substring(start, markerStart).trimEnd()) == invalidation.groupValues[1]
                 ) {
                     replacements.add(ContentReplacement(start..invalidation.range.last, ""))
                     transactionCalls.clear()
@@ -186,9 +198,9 @@ object AssistantReplayHistoryProjector {
             }
             if (
                 transactionCalls.isNotEmpty() &&
-                    visible.substring(cursor, marker.range.first).isNotBlank()
+                    visible.substring(cursor, markerStart).isNotBlank()
             ) {
-                val betweenResults = content.substring(cursor, marker.range.first)
+                val betweenResults = content.substring(cursor, markerStart)
                 // 文件与预览工具将媒体链接放在结果信封外。只接纳紧随真实结果的纯媒体附件；
                 // 等全部调用闭合后再移到事务末尾，避免附件被误判为 assistant 文本边界。
                 if (
@@ -197,7 +209,7 @@ object AssistantReplayHistoryProjector {
                 ) {
                     transactionMediaSuffixes.add(betweenResults)
                     replacements.add(
-                        ContentReplacement(cursor until marker.range.first, "")
+                        ContentReplacement(cursor until markerStart, "")
                     )
                 } else {
                     return truncate(
@@ -211,11 +223,10 @@ object AssistantReplayHistoryProjector {
                     )
                 }
             }
-            val block = ChatMarkupRegex.toolOrToolResultBlock.matchAt(visible, marker.range.first)
-            if (block == null) {
+            if (!blocks.region(markerStart, visible.length).lookingAt()) {
                 return truncate(
                     content = content,
-                    index = transactionStart ?: marker.range.first,
+                    index = transactionStart ?: markerStart,
                     reason = AssistantReplayHistoryProjectionReason.INCOMPLETE_TOOL_MARKUP,
                     transactionCalls = transactionCalls,
                     replacements = replacements,
@@ -223,7 +234,9 @@ object AssistantReplayHistoryProjector {
                 )
             }
 
-            val tagName = ChatMarkupRegex.extractOpeningTagName(block.value)
+            val blockRange = markerStart until blocks.end()
+            val blockText = blocks.group()
+            val tagName = ChatMarkupRegex.extractOpeningTagName(blockText)
             when (ChatMarkupRegex.normalizeToolLikeTagName(tagName)) {
                 "tool" -> {
                     if (resultsStarted) {
@@ -238,10 +251,10 @@ object AssistantReplayHistoryProjector {
                             reorderedTransactionCount = reorderedTransactionCount,
                         )
                     }
-                    val toolName = extractToolName(block.value)
+                    val toolName = extractToolName(blockText)
                         ?: return truncate(
                             content = content,
-                            index = transactionStart ?: block.range.first,
+                            index = transactionStart ?: blockRange.first,
                             reason =
                                 AssistantReplayHistoryProjectionReason.TOOL_CALL_WITHOUT_NAME,
                             transactionCalls = transactionCalls,
@@ -249,9 +262,9 @@ object AssistantReplayHistoryProjector {
                             reorderedTransactionCount = reorderedTransactionCount,
                         )
                     if (transactionStart == null) {
-                        transactionStart = block.range.first
+                        transactionStart = blockRange.first
                     }
-                    val provider = ChatMarkupRegex.callProvider(block.value)
+                    val provider = ChatMarkupRegex.callProvider(blockText)
                     val protocolName = ChatMarkupRegex.protocolToolName(toolName, provider)
                     transactionCalls.add(
                         TransactionCall(
@@ -260,15 +273,15 @@ object AssistantReplayHistoryProjector {
                             descriptor =
                                 AssistantReplayPendingToolCall(
                                     name = protocolName,
-                                    providerCallId = extractProviderCallId(block.value),
-                                    acceptedResultNames = acceptedResultNames(toolName, block.value) + protocolName,
+                                    providerCallId = extractProviderCallId(blockText),
+                                    acceptedResultNames = acceptedResultNames(toolName, blockText) + protocolName,
                                 ),
                         )
                     )
                 }
 
                 "tool_result" -> {
-                    val start = transactionStart ?: block.range.first
+                    val start = transactionStart ?: blockRange.first
                     if (transactionCalls.none { it.result == null }) {
                         return truncate(
                             content = content,
@@ -280,9 +293,9 @@ object AssistantReplayHistoryProjector {
                             reorderedTransactionCount = reorderedTransactionCount,
                         )
                     }
-                    val resultCallId = extractProviderCallId(block.value)
-                    val explicitProviderToolName = extractProviderToolName(block.value)
-                    val displayName = extractToolName(block.value)
+                    val resultCallId = extractProviderCallId(blockText)
+                    val explicitProviderToolName = extractProviderToolName(blockText)
+                    val displayName = extractToolName(blockText)
                     // 旧宿主将直接包调用的目标同时写入两个名称。只修订同批唯一 ID 且目标
                     // 完全一致的直接调用，不能覆盖显式 package_proxy 的冲突身份。
                     val legacyDirectCall =
@@ -333,10 +346,10 @@ object AssistantReplayHistoryProjector {
                             reorderedTransactionCount = reorderedTransactionCount,
                         )
                     }
-                    if (!ChatMarkupRegex.isProviderTerminalToolResult(block.value)) {
-                        replacements.add(ContentReplacement(range = block.range, value = ""))
+                    if (!ChatMarkupRegex.isProviderTerminalToolResult(blockText)) {
+                        replacements.add(ContentReplacement(range = blockRange, value = ""))
                         resultsStarted = true
-                        cursor = block.range.last + 1
+                        cursor = blockRange.last + 1
                         continue
                     }
                     resultsStarted = true
@@ -348,23 +361,23 @@ object AssistantReplayHistoryProjector {
                     val matchedCall = transactionCalls[matchIndex].descriptor
                     val canonicalResult =
                         if (legacyDirectCall != null) {
-                            val attribute = PROVIDER_TOOL_NAME_ATTRIBUTE.find(block.value.substringBefore('>'))
+                            val attribute = PROVIDER_TOOL_NAME_ATTRIBUTE.find(blockText.substringBefore('>'))
                             val value = requireNotNull(attribute?.groups?.get(1))
-                            block.value.replaceRange(value.range, matchedCall.name)
+                            blockText.replaceRange(value.range, matchedCall.name)
                         } else if (explicitProviderToolName == null && resultName != matchedCall.name) {
-                            addProviderToolNameAttribute(block.value, matchedCall.name)
+                            addProviderToolNameAttribute(blockText, matchedCall.name)
                         } else {
-                            block.value
+                            blockText
                         }
                     transactionCalls[matchIndex].result =
-                        MatchedToolResult(range = block.range, value = canonicalResult)
-                    resultRanges.add(block.range)
+                        MatchedToolResult(range = blockRange, value = canonicalResult)
+                    resultRanges.add(blockRange)
                     if (transactionCalls.all { it.result != null }) {
                         val movedMedia = transactionMediaSuffixes.isNotEmpty()
                         if (transactionMediaSuffixes.isNotEmpty()) {
                             replacements.add(
                                 ContentReplacement(
-                                    (block.range.last + 1)..block.range.last,
+                                    (blockRange.last + 1)..blockRange.last,
                                     transactionMediaSuffixes.joinToString(""),
                                 )
                             )
@@ -383,7 +396,9 @@ object AssistantReplayHistoryProjector {
                         } else {
                             transactionCalls.forEach { call ->
                                 val result = requireNotNull(call.result)
-                                if (result.value != content.substring(result.range)) {
+                                if (result.value.length != result.range.last + 1 - result.range.first ||
+                                !content.regionMatches(result.range.first, result.value, 0, result.value.length)
+                            ) {
                                     replacements.add(
                                         ContentReplacement(
                                             range = result.range,
@@ -404,7 +419,7 @@ object AssistantReplayHistoryProjector {
                 else -> {
                     return truncate(
                         content = content,
-                        index = transactionStart ?: marker.range.first,
+                        index = transactionStart ?: markerStart,
                         reason = AssistantReplayHistoryProjectionReason.INCOMPLETE_TOOL_MARKUP,
                         transactionCalls = transactionCalls,
                         replacements = replacements,
@@ -412,7 +427,7 @@ object AssistantReplayHistoryProjector {
                     )
                 }
             }
-            cursor = block.range.last + 1
+            cursor = blockRange.last + 1
         }
 
         if (
@@ -577,19 +592,20 @@ object AssistantReplayHistoryProjector {
         endExclusive: Int,
         replacements: List<ContentReplacement>,
     ): String {
-        val projected = StringBuilder(content.substring(0, endExclusive))
-        replacements
-            .asSequence()
-            .filter { it.range.last < endExclusive }
-            .sortedByDescending { it.range.first }
-            .forEach { replacement ->
-                projected.replace(
-                    replacement.range.first,
-                    replacement.range.last + 1,
-                    replacement.value,
-                )
-            }
-        return projected.toString()
+        if (replacements.isEmpty()) return content.substring(0, endExclusive)
+        // Edits are disjoint source ranges. Copy unchanged spans forward once instead of moving
+        // the entire suffix for every removed progress report or reordered parallel result.
+        val projected = StringBuilder(endExclusive)
+        var cursor = 0
+        val edits = replacements.sortedWith(compareBy({ it.range.first }, { it.range.last }))
+        for (edit in edits) {
+            if (edit.range.last >= endExclusive) continue
+            check(edit.range.first >= cursor) { "Overlapping assistant replay edits" }
+            projected.append(content, cursor, edit.range.first)
+            projected.append(edit.value)
+            cursor = edit.range.last + 1
+        }
+        return projected.append(content, cursor, endExclusive).toString()
     }
 
     private data class TransactionCall(

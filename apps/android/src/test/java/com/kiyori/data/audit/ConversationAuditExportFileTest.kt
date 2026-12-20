@@ -10,6 +10,17 @@ import org.junit.rules.TemporaryFolder
 class ConversationAuditExportFileTest {
     @get:Rule val directory = TemporaryFolder()
 
+    @Test fun cancellationDuringWritingLeavesNeitherPartialNorFinalFile() {
+        val target = java.io.File(directory.root, "cancelled.kiyori-audit")
+        org.junit.Assert.assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            writeConversationAuditExportFile(target) {
+                it.writeText("partial archive")
+                throw kotlinx.coroutines.CancellationException("user cancelled")
+            }
+        }
+        assertEquals(emptyList<String>(), directory.root.list()!!.toList())
+    }
+
     @Test fun `failed writer removes partial output and staging`() {
         val target = File(directory.root, "audit.md")
         try {

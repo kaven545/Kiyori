@@ -52,6 +52,11 @@ object ConversationAuditRedactor {
         if (parsed !is JSONObject && parsed !is JSONArray) {
             throw IllegalArgumentException("Conversation audit JSON payload has an invalid root")
         }
+        return redactJsonTree(parsed)
+    }
+
+    /** An event built in memory already has a parsed tree. Never stringify it just to parse it again. */
+    internal fun redactJsonTree(parsed: Any): ConversationAuditRedactionResult {
         var replacements = 0
 
         fun redactNode(node: Any?): Any? =
@@ -90,40 +95,46 @@ object ConversationAuditRedactor {
     }
 
     private fun redactTextWithoutJson(value: String): ConversationAuditRedactionResult {
+        // These are necessary literals of the patterns below. Most JSON fields are IDs, labels or hashes.
         var replacements = 0
-        var redacted =
-            assignment.replace(value) { match ->
+        var redacted = value
+        if (':' in redacted || '=' in redacted) {
+            redacted = assignment.replace(redacted) { match ->
                 replacements++
                 "${match.groupValues[1]}${match.groupValues[2]}[REDACTED:credential]"
             }
-        redacted =
-            bearer.replace(redacted) {
+        }
+        if (redacted.contains("Bearer", ignoreCase = true)) {
+            redacted = bearer.replace(redacted) {
                 replacements++
                 "Bearer [REDACTED:credential]"
             }
-        redacted =
-            basicAuthorization.replace(redacted) {
+        }
+        if (redacted.contains("Basic", ignoreCase = true)) {
+            redacted = basicAuthorization.replace(redacted) {
                 replacements++
                 "Basic [REDACTED:credential]"
             }
-        redacted =
-            privateKeyBlock.replace(redacted) {
+        }
+        if ("-----" in redacted) {
+            redacted = privateKeyBlock.replace(redacted) {
                 replacements++
                 "[REDACTED:private-key]"
             }
-        redacted =
-            basicAuthUrl.replace(redacted) { match ->
+        }
+        if ('@' in redacted && "://" in redacted) {
+            redacted = basicAuthUrl.replace(redacted) { match ->
                 replacements++
                 "${match.groupValues[1]}[REDACTED:credential]@"
             }
-        return ConversationAuditRedactionResult(
-            value =
-                credentialUrlParameter.replace(redacted) { match ->
-                    replacements++
-                    "${match.groupValues[1]}%5BREDACTED:credential%5D"
-                },
-            replacementCount = replacements,
-        )
+        }
+        if ('?' in redacted || '&' in redacted) {
+            redacted = credentialUrlParameter.replace(redacted) { match ->
+                replacements++
+                "${match.groupValues[1]}%5BREDACTED:credential%5D"
+            }
+        }
+        return ConversationAuditRedactionResult(redacted, replacements)
     }
 }
 

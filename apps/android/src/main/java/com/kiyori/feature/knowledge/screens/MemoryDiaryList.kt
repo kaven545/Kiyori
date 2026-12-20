@@ -96,13 +96,10 @@ internal fun diaryDayLabel(day: String): String {
 }
 
 /** 一天可以写多篇日记，因此分组键是开篇日期而不是条目身份。 */
-internal fun groupDiariesByDay(memories: List<Memory>): List<Pair<String, List<Memory>>> =
-    memories.groupBy { MemoryDiaryPolicy.firstDay(it.content, it.createdAt) }
-        .toList()
-        .sortedByDescending { it.first }
-
 internal fun LazyListScope.diaryDayGroups(
-    memories: List<Memory>,
+    groups: List<Pair<String, List<Memory>>>,
+    diaries: Map<Long, MemoryDiaryPolicy.Preview>,
+    cognition: Map<Long, MemoryCognitivePolicy.Snapshot>,
     dateFormat: DateFormat,
     linkCounts: Map<Long, Int> = emptyMap(),
     selectionMode: Boolean = false,
@@ -110,12 +107,14 @@ internal fun LazyListScope.diaryDayGroups(
     onToggleSelect: (Long) -> Unit = {},
     onOpen: (Memory) -> Unit,
 ) {
-    groupDiariesByDay(memories).forEach { (day, entries) ->
-        item(key = "diary-day:$day") { DiaryDayHeader(day, entries.size) }
-        items(entries.size, key = { entries[it].id }) { index ->
+    groups.forEach { (day, entries) ->
+        item(key = "diary-day:$day", contentType = "day") { DiaryDayHeader(day, entries.size) }
+        items(entries.size, key = { entries[it].id }, contentType = { "diary" }) { index ->
             val item = entries[index]
             MemoryDiaryCard(
                 memory = item,
+                diary = diaries.getValue(item.id),
+                pinned = cognition.getValue(item.id).pinned,
                 dateFormat = dateFormat,
                 showFolder = false,
                 linkCount = linkCounts[item.id] ?: 0,
@@ -157,6 +156,8 @@ private fun DiaryDayHeader(day: String, count: Int) {
 @Composable
 internal fun MemoryDiaryCard(
     memory: Memory,
+    diary: MemoryDiaryPolicy.Preview,
+    pinned: Boolean,
     dateFormat: DateFormat,
     showFolder: Boolean,
     linkCount: Int = 0,
@@ -165,11 +166,7 @@ internal fun MemoryDiaryCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
 ) {
-    val diary = remember(memory.id, memory.content) { MemoryDiaryPolicy.parse(memory.content) }
-    val pinned = remember(memory.id, memory.updatedAt.time) { MemoryCognitivePolicy.isPinned(memory) }
-    val summary = remember(diary) {
-        (diary.entries.lastOrNull { it.body.isNotBlank() }?.body ?: diary.preface).take(400)
-    }
+    val summary = diary.text
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -203,7 +200,7 @@ internal fun MemoryDiaryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
-            val phase = diary.lastEntry?.let { diaryPhaseLabel(it.phase, it.rawPhase) }
+            val phase = diary.phase?.let { diaryPhaseLabel(it, diary.rawPhase) }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -211,7 +208,7 @@ internal fun MemoryDiaryCard(
             ) {
                 Text(
                     listOfNotNull(
-                        stringResource(R.string.library_diary_entries, diary.entries.size),
+                        stringResource(R.string.library_diary_entries, diary.count),
                         phase,
                         dateFormat.format(memory.updatedAt),
                     ).joinToString(" · "),

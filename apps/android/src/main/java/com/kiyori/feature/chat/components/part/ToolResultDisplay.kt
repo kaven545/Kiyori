@@ -12,8 +12,10 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.kiyori.runtime.extensions.plugins.memory.MemoryToolPresentation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +61,8 @@ fun ToolResultDisplay(
     // 显示详细内容的抽屉 - 统一复用 L2 ToolExecutionInspectorDrawer（后台线程异步格式化 JSON，修复 BUG-07）
     if (showDetailDialog && enableDialog) {
         ToolExecutionInspectorDrawer(
-            title = ToolCallPairingResolver.resolveHumanToolTitle(toolName),
+            title = MemoryToolPresentation.title(toolName)?.let { stringResource(it) }
+                ?: ToolCallPairingResolver.resolveHumanToolTitle(toolName),
             rawToolName = toolName,
             status = status,
             parsedParams = emptyList(),

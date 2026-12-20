@@ -45,6 +45,7 @@ import com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceBackupManager
 import com.ai.assistance.operit.util.WaifuMessageProcessor
 import com.kiyori.data.audit.ConversationAuditExportFormat
+import com.kiyori.data.audit.ConversationAuditExportProgress
 import com.kiyori.data.audit.ConversationAuditExportRecordingException
 import com.kiyori.data.audit.ConversationAuditExporter
 import com.kiyori.data.audit.ConversationAuditRepository
@@ -3805,10 +3806,11 @@ class ChatViewModel(
         chatId: String,
         format: ConversationAuditExportFormat =
             ConversationAuditExportFormat.AI_DIAGNOSTICS_MARKDOWN,
+        onProgress: (ConversationAuditExportProgress) -> Unit = {},
     ): Boolean {
         return try {
             check(currentChatId.value == chatId) { context.getString(R.string.chat_draft_changed_before_send) }
-            val result = conversationAuditExporter.export(chatId, format)
+            val result = conversationAuditExporter.export(chatId, format, onProgress)
             uiStateDelegate.showToast(context.getString(R.string.conversation_audit_exported, result.eventCount, result.file.absolutePath))
             true
         } catch (e: CancellationException) {

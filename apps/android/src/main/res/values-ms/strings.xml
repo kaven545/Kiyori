@@ -3127,8 +3127,6 @@
     <string name="toolreg_close_terminal_session_desc">Tutup sesi terminal: %1$s</string>
     <string name="toolreg_input_in_terminal_session_desc">Tulis input ke sesi terminal "%1$s" (kawalan=%2$s)</string>
     <string name="toolreg_get_terminal_session_screen_desc">Dapatkan kandungan skrin semasa sesi terminal "%1$s" (skrin tunggal)</string>
-    <string name="toolreg_query_memory_desc">Siasat pangkalan ingatan: %1$s</string>
-    <string name="toolreg_get_memory_by_title_desc">Dapatkan ingatan mengikut tajuk: %1$s</string>
 
     <string name="screen_ocr_selection_ocr_header">【Pemilihan Pengecaman】\n</string>
     <string name="screen_ocr_inline_instruction">Sila jangan baca fail, jawab soalan pengguna terus berdasarkan kandungan lampiran dan soalan pengguna</string>
@@ -3164,11 +3162,6 @@
     <string name="memory_search_keyword_weight">Pemberat Kata Kunci</string>
 
     <string name="toolreg_update_user_profile_desc">Kemas kini dokumen profil pengguna: %1$s</string>
-    <string name="toolreg_create_memory_desc">Cipta ingatan: %1$s</string>
-    <string name="toolreg_update_memory_desc">Kemas kini ingatan: %1$s -&gt; %2$s</string>
-    <string name="toolreg_delete_memory_desc">Padam ingatan: %1$s</string>
-    <string name="toolreg_memory_folders_desc">Folder ingatan: %1$s</string>
-    <string name="toolreg_link_memories_desc">Paut ingatan: 「%1$s」 -&gt; 「%2$s」 (Jenis: %3$s)</string>
     <string name="toolreg_use_package_desc">Gunakan pakej alat: %1$s</string>
     <string name="toolreg_calculate_desc">Kira ungkapan: %1$s</string>
     <string name="toolreg_visit_web_search_link_desc">Lawati pautan #%1$s dalam hasil carian sebelumnya (Visit Key: %2$s…)</string>
@@ -5811,7 +5804,6 @@
     <string name="test_system_instruction_verified">Arahan sistem disahkan</string>
     <string name="test_system_instruction_unverified">Endpoint tidak mematuhi arahan sistem. Alat XML dan penemuan sambungan mungkin gagal; semak sokongan protokol perantara.</string>
     <string name="memory_error_append_diary">Gagal menyambung jurnal: %1$s</string>
-    <string name="toolreg_append_diary_desc">Sambung jurnal: %1$s</string>
     <string name="web_session_reader_close">Keluar daripada mod bacaan</string>
     <string name="web_session_reader_empty_hint">Halaman ini tiada perenggan kandungan yang boleh dikenal pasti. Kembali ke halaman untuk terus melihat susun aturnya yang asal.</string>
     <string name="web_session_reader_empty_title">Tiada kandungan untuk diekstrak</string>
@@ -6194,4 +6186,16 @@
     <string name="chat_request_limit_detail">Terpakai pada semua sembang mulai giliran seterusnya. Lalai %1$d. Susulan alat dan pemulihan automatik dikira. Permintaan terakhir untuk jawapan. Had lebih tinggi mungkin meningkatkan kos.</string>
     <string name="enhanced_finalizing_turn">Merumuskan hasil dan baki kerja…</string>
     <string name="enhanced_answer_required">Model tidak memberikan jawapan akhir. Permintaan dihentikan tanpa menjalankan alat baharu. Semak kemajuan tersimpan sebelum meneruskan.</string>
+
+    <string name="trace_page_range">%1$d–%2$d daripada %3$d</string>
+    <string name="trace_page_earlier">Langkah terdahulu</string>
+    <string name="trace_page_later">Langkah seterusnya</string>
+    <string name="trace_page_latest">Ikut langkah terkini</string>
+
+    <string name="conversation_audit_export_preparing">Menyediakan petikan audit…</string>
+    <string name="conversation_audit_export_verifying">Mengesahkan peristiwa %1$d / %2$d</string>
+    <string name="conversation_audit_export_writing">Menyamarkan data sensitif dan menulis fail…</string>
+    <string name="conversation_audit_export_publishing">Menyimpan fail dan merekodkan eksport…</string>
+    <string name="conversation_audit_export_cancelling">Membatalkan dan memadam fail sementara…</string>
+    <string name="conversation_audit_export_cancel">Batalkan eksport</string>
 </resources>

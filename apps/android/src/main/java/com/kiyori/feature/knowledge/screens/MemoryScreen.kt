@@ -385,6 +385,7 @@ fun MemoryScreen() {
 
             if (uiState.isSearchSettingsDialogVisible) {
                 MemoryLibrarySettingsSheet(
+                    presetLabel = { it.labelResource() },
                     currentConfig = uiState.searchConfig,
                     autoSaveIntervalMinutes = uiState.autoSaveIntervalMinutes,
                     memoryExtractionCustomRules = uiState.memoryExtractionCustomRules,
@@ -410,20 +411,21 @@ fun MemoryScreen() {
                         )
                     },
                     onRebuild = { viewModel.rebuildVectorIndex() },
-                    onSimulateSearch = { viewModel.openSearchSimulationDialog() }
-                )
-            }
-
-            if (uiState.isSearchSimulationDialogVisible) {
-                MemorySearchSimulationDialog(
-                    query = uiState.searchSimulationQuery,
-                    isRunning = uiState.isSearchSimulationRunning,
-                    result = uiState.searchSimulationResult,
-                    payloadPreview = uiState.searchSimulationPayloadPreview,
-                    error = uiState.searchSimulationError,
-                    onQueryChange = { viewModel.onSearchSimulationQueryChange(it) },
-                    onRun = { viewModel.runSearchSimulation() },
-                    onDismiss = { viewModel.showSearchSimulationDialog(false) }
+                    onSimulateSearch = viewModel::openSearchSimulationDialog,
+                    showSimulation = uiState.isSearchSimulationDialogVisible,
+                    simulation = { draft ->
+                        MemorySearchSimulationDialog(
+                            query = uiState.searchSimulationQuery,
+                            usesCloud = draft.vectorWeight > 0f,
+                            isRunning = uiState.isSearchSimulationRunning,
+                            result = uiState.searchSimulationResult,
+                            payloadPreview = uiState.searchSimulationPayloadPreview,
+                            error = uiState.searchSimulationError,
+                            onQueryChange = viewModel::onSearchSimulationQueryChange,
+                            onRun = { viewModel.runSearchSimulation(draft) },
+                            onDismiss = { viewModel.showSearchSimulationDialog(false) },
+                        )
+                    },
                 )
             }
 

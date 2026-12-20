@@ -83,7 +83,7 @@ internal fun ExecutionTraceSummaryPill(
     summary: ExecutionTraceSummary,
     isLiveStreaming: Boolean,
     expanded: Boolean,
-    rotationDegrees: Float,
+    rotationDegrees: () -> Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -201,7 +201,7 @@ internal fun ExecutionTraceSummaryPill(
                 modifier =
                     Modifier
                         .size(18.dp)
-                        .graphicsLayer { rotationZ = rotationDegrees },
+                        .graphicsLayer { rotationZ = rotationDegrees() },
             )
         }
     }
@@ -213,7 +213,8 @@ private fun buildTraceSummaryHeadline(
     isActive: Boolean,
 ): String {
     if (isActive && !summary.activeStepTitle.isNullOrBlank()) {
-        return stringResource(R.string.trace_summary_active_step, summary.activeStepTitle)
+        val title = summary.activeMemoryTitle?.let { stringResource(it) } ?: summary.activeStepTitle
+        return stringResource(R.string.trace_summary_active_step, title)
     }
     val base =
         when {
@@ -249,6 +250,7 @@ internal fun PairedToolStepCard(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val successColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
+    val stepTitle = step.memoryTitleResource()?.let { stringResource(it) } ?: step.localizedTitle
     var showInspector by remember(step.stableKey) { mutableStateOf(false) }
 
     val indicator = when {
@@ -354,7 +356,7 @@ internal fun PairedToolStepCard(
                     )
 
                     Text(
-                        text = if (step.assessment != null) stringResource(R.string.trace_smoke_title) else step.localizedTitle,
+                        text = if (step.assessment != null) stringResource(R.string.trace_smoke_title) else stepTitle,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurface,
@@ -425,7 +427,7 @@ internal fun PairedToolStepCard(
                 if (!step.rawResultXml.isNullOrBlank()) append(step.rawResultXml)
             }.trim()
         ToolExecutionInspectorDrawer(
-            title = step.localizedTitle,
+            title = stepTitle,
             rawToolName = step.displayToolName,
             status = step.status,
             parsedParams = step.parsedParams,

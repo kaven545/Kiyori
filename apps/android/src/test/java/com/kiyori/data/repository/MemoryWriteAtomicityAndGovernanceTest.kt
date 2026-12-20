@@ -51,7 +51,7 @@ class MemoryWriteAtomicityAndGovernanceTest {
     val temporary = TemporaryFolder()
 
     @Test
-    fun sameTitleSupersessionIsAtomicAndPreservesHistoricalAsOfQuery() = withRepository { repository, _ ->
+    fun sameTitleSupersessionIsAtomicAndPreservesHistoricalAsOfQuery() = withRepository { repository, store ->
         val oldTime = 1_700_000_000_000L
         val oldFact = requireNotNull(
             repository.createMemory(
@@ -61,6 +61,16 @@ class MemoryWriteAtomicityAndGovernanceTest {
                 folderPath = "Kiyori",
             )
         )
+
+        // This fixture represents an entry that was actually recorded in the past, not just backdated.
+        oldFact.createdAt = Date(oldTime)
+        oldFact.updatedAt = Date(oldTime)
+        store.boxFor(Memory::class.java).put(oldFact)
+        val times = oldFact.properties.filter { it.key in setOf(
+            MemoryCognitivePolicy.PROP_RECORDED_AT, MemoryCognitivePolicy.PROP_CONTENT_FROM,
+        ) }
+        times.forEach { it.value = oldTime.toString() }
+        store.boxFor(com.ai.assistance.operit.data.model.MemoryProperty::class.java).put(times)
 
         val newFact = requireNotNull(
             repository.createMemory(
@@ -104,7 +114,7 @@ class MemoryWriteAtomicityAndGovernanceTest {
             aiUsableOnly = true,
             relevanceThreshold = 0.0,
         )
-        assertTrue(historicalHits.any { it.uuid == oldFact.uuid })
+        assertEquals(listOf(oldFact.uuid), historicalHits.map { it.uuid })
     }
 
     @Test

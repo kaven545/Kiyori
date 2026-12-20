@@ -50,7 +50,6 @@ import io.objectbox.Box
 import io.objectbox.kotlin.boxFor
 import io.objectbox.kotlin.query
 import io.objectbox.query.QueryBuilder
-import io.objectbox.query.QueryCondition
 import java.io.File
 import java.util.Date
 import java.util.Locale
@@ -275,9 +274,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
         var temporalStatus: String = MemoryCognitivePolicy.TEMPORAL_ACTIVE
     )
 
-    private data class SearchComputationResult(
+    internal data class SearchComputationResult(
         val memories: List<Memory>,
-        val debug: MemorySearchDebugInfo
+        val debug: MemorySearchDebugInfo,
+        val previewChunks: Map<Long, List<DocumentChunk>> = emptyMap(),
     )
 
     private data class ResolvedSearchWeights(
@@ -300,12 +300,13 @@ class MemoryRepository(private val context: Context, profileId: String) {
     private fun buildLexicalQueryTokens(query: String, keywords: List<String>): List<String> {
         val merged = linkedSetOf<String>()
         if (keywords.isNotEmpty()) {
+            if (MemoryRetrievalScorer.isIdentifier(query.trim())) merged.add(query.trim().lowercase(Locale.ROOT))
             keywords.forEach { merged.addAll(expandKeywordToken(it)) }
         } else {
             merged.addAll(expandKeywordToken(query))
         }
         return merged
-            .filter { shouldKeepRawLexicalToken(it) }
+            .filter { shouldKeepRawLexicalToken(it) || MemoryRetrievalScorer.isIdentifier(it) }
             .distinct()
             .sortedByDescending { it.length }
             .take(32)
@@ -796,46 +797,45 @@ class MemoryRepository(private val context: Context, profileId: String) {
         return text.any { ch -> ch.isLetterOrDigit() || ch.code in 0x4E00..0x9FFF }
     }
 
-    private fun buildWildcardRegex(token: String): Regex? {
-        if (!token.contains('*') || token == "*") return null
-        val parts = token
-            .split('*')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return null
-        val pattern = parts.joinToString(".*") { Regex.escape(it) }
-        return Regex(pattern, setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    }
+    private fun textMatchesLexicalToken(text: String, token: String): Boolean =
+        MemoryRetrievalScorer.textMatchesToken(text, token)
 
-    private fun textMatchesLexicalToken(text: String, token: String): Boolean {
-        val normalizedToken = token.trim()
-        if (normalizedToken.isBlank()) return false
-        val wildcardRegex = buildWildcardRegex(normalizedToken)
-        return if (wildcardRegex != null) {
-            wildcardRegex.containsMatchIn(text)
-        } else {
-            text.contains(normalizedToken, ignoreCase = true)
-        }
+    internal fun searchInlineChunks(chunks: List<String>, query: String, limit: Int): List<IndexedValue<String>> {
+        val keywords = splitSearchKeywords(query)
+        val tokens = (keywords + buildLexicalQueryTokens(query, keywords)).distinct().take(32)
+        return chunks.withIndex().mapNotNull { chunk ->
+            val matches = tokens.count { textMatchesLexicalToken(chunk.value, it) }
+            if (matches == 0) null else chunk to matches
+        }.sortedByDescending { it.second }.take(limit).map { it.first }
     }
 
     private fun queryLexicalCandidatesByFragments(
         rawQuery: String,
         fragments: List<String>,
-        scopedMemories: List<Memory>
+        scopedMemories: List<Memory>,
+        previewChunks: MutableMap<Long, MutableList<DocumentChunk>>?,
     ): List<MemoryRetrievalScorer.LexicalCandidate> {
         if (fragments.isEmpty() || scopedMemories.isEmpty()) return emptyList()
 
-        val scopedMemoryIds = scopedMemories.map { it.id }.toHashSet()
+        val scopedMemoryIds = scopedMemories.filter { it.isDocumentNode }.mapTo(hashSetOf()) { it.id }
         val chunkMatchesByFragment = HashMap<String, Set<Long>>(fragments.size)
 
         fragments.forEach { fragment ->
             // DB 先用最长字面片段缩小候选，再验证通配顺序；不能把 a*b 当成 ab。
             val anchor = fragment.split('*').maxByOrNull { it.length }.orEmpty()
-            val documentMatches = if (anchor.isNotEmpty()) {
+            val documentMatches = if (anchor.isNotEmpty() && scopedMemoryIds.isNotEmpty()) {
                 chunkBox.query(DocumentChunk_.content.contains(anchor, QueryBuilder.StringOrder.CASE_INSENSITIVE))
                     .build().use { query ->
                         query.find().asSequence()
-                            .filter { it.memory.targetId in scopedMemoryIds && textMatchesLexicalToken(it.content, fragment) }
+                            .filter {
+                                it.memory.targetId in scopedMemoryIds && if (MemoryRetrievalScorer.isIdentifier(fragment)) {
+                                    MemoryRetrievalScorer.containsIdentifier(it.content, fragment)
+                                } else textMatchesLexicalToken(it.content, fragment)
+                            }
+                            .onEach { chunk ->
+                                val matches = previewChunks?.getOrPut(chunk.memory.targetId) { mutableListOf() }
+                                if (matches != null && matches.size < 3 && matches.none { it.id == chunk.id }) matches.add(chunk)
+                            }
                             .map { it.memory.targetId }
                             .toHashSet()
                     }
@@ -944,7 +944,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
     // --- Memory CRUD Operations ---
 
     /** 必须在事实提交的同一事务调用；网络等待前的预检不能阻止两个并发创建。 */
-    private fun requireUniqueTitle(memory: Memory) {
+    private fun requireUniqueTitle(memory: Memory, aiOnly: Boolean = false) {
         if (memory.archived || isFolderPlaceholderMemory(memory)) return
         memoryBox.query(Memory_.title.equal(memory.title, QueryBuilder.StringOrder.CASE_SENSITIVE))
             .build().use { query ->
@@ -953,6 +953,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                         normalizeStoredFolderPath(existing.folderPath) == normalizeStoredFolderPath(memory.folderPath) &&
                         MemoryLibraryPolicy.kind(existing) == MemoryLibraryPolicy.kind(memory)
                 }?.let { existing ->
+                    if (aiOnly) requireAiAccess(existing)
                     throw IllegalArgumentException("同目录已存在同名条目（uuid: ${existing.uuid}），请更新已有条目或更换标题。")
                 }
             }
@@ -1105,10 +1106,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
         })
     }
 
+    private fun applyPinnedInTx(memory: Memory, pinned: Boolean) {
+        applyPropertiesInTx(memory, mapOf(
+            MemoryCognitivePolicy.PROP_PINNED to if (pinned) "true" else null,
+            MemoryCognitivePolicy.PROP_REVISION to (MemoryCognitivePolicy.revision(memory) + 1).toString(),
+        ))
+    }
+
     suspend fun setPinned(id: Long, pinned: Boolean): Memory = withContext(Dispatchers.IO) {
         store.callInTx(java.util.concurrent.Callable {
             val memory = requireNotNull(memoryBox.get(id)) { "条目已被删除" }
-            applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_PINNED to if (pinned) "true" else null))
+            applyPinnedInTx(memory, pinned)
             memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
             memoryBox.put(memory)
             memory
@@ -1155,7 +1163,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             var count = 0
             memoryIds.distinct().forEach { id ->
                 val memory = memoryBox.get(id) ?: return@forEach
-                applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_PINNED to if (pinned) "true" else null))
+                applyPinnedInTx(memory, pinned)
                 memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
                 memoryBox.put(memory)
                 count++
@@ -1168,9 +1176,16 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * 记录一次显式回忆/强化：更新 `lastAccessedAt` 并递增 `cog.recall_count`。
      * 不改动 `updatedAt`，避免破坏普通编辑的并发修订检查；仅在显式查阅或强化时调用，绝不在列表搜索中自动触发。
      */
-    suspend fun recordRecall(memoryId: Long): Int = withContext(Dispatchers.IO) {
+    private fun requireAiAccess(memory: Memory) {
+        if (!MemoryCognitivePolicy.isAiEnabled(memory) || isFolderPlaceholderMemory(memory)) {
+            throw SecurityException("POLICY_DENIED: This memory is disabled for AI use by the user.")
+        }
+    }
+
+    suspend fun recordRecall(memoryId: Long, aiOnly: Boolean = false): Int = withContext(Dispatchers.IO) {
         store.callInTx(java.util.concurrent.Callable {
             val memory = memoryBox.get(memoryId) ?: return@Callable 0
+            if (aiOnly) requireAiAccess(memory)
             val nextCount = MemoryCognitivePolicy.read(memory).recallCount + 1
             memory.lastAccessedAt = Date()
             applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_RECALL_COUNT to nextCount.toString()))
@@ -1310,6 +1325,13 @@ class MemoryRepository(private val context: Context, profileId: String) {
     }
 
     /** O(E) 一次性统计每个条目的图谱度（关联数），避免列表渲染 N+1 查询。 */
+    internal fun visibleConflictCount(memory: Memory, includeArchived: Boolean): Int {
+        fun allowed(peer: Memory?): Boolean = peer != null && (includeArchived || !peer.archived) &&
+            !isFolderPlaceholderMemory(peer) && MemoryCognitivePolicy.isAiEnabled(peer)
+        return memory.links.count { it.type.equals("contradicts", true) && allowed(it.target.target) } +
+            memory.backlinks.count { it.type.equals("contradicts", true) && allowed(it.source.target) }
+    }
+
     suspend fun getAllLinkCounts(): Map<Long, Int> = withContext(Dispatchers.IO) {
         val counts = HashMap<Long, Int>()
         linkBox.all.forEach { link ->
@@ -1404,7 +1426,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return A list of found Memory objects.
      */
     suspend fun findMemoriesByTitle(title: String): List<Memory> = withContext(Dispatchers.IO) {
-        memoryBox.query(Memory_.title.equal(title)).build().use { it.find() }
+        memoryBox.query(Memory_.title.equal(title, QueryBuilder.StringOrder.CASE_SENSITIVE)).build().use { it.find() }
     }
 
     /**
@@ -1414,42 +1436,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return True if deletion was successful, false otherwise.
      */
     suspend fun deleteMemory(memoryId: Long): Boolean = withContext(Dispatchers.IO) {
-        synchronized(indexLock) {
-            val memory = memoryBox.get(memoryId) ?: return@withContext false
-            // 先让派生缓存失效，再在一个事务内删除事实，异常不得留下孤儿块或半删除关系。
-            removeMemoryFromIndexInternal(memory)
-            try {
-                val removed = store.callInTx<Boolean> {
-                    val chunkIds = chunkBox.query(DocumentChunk_.memoryId.equal(memoryId)).build().use { it.findIds() }
-                    if (chunkIds.isNotEmpty()) chunkBox.remove(*chunkIds)
-                    val links = collectLinkIdsForDeletion(setOf(memoryId), includeDangling = false)
-                    if (links.isNotEmpty()) linkBox.removeByIds(links)
-                    memoryBox.remove(memoryId)
-                }
-                if (removed) {
-                    governanceStore.purgeDeletedMemoryReferences(memory.uuid)
-                    governanceStore.recordActivity(
-                        MemoryActivityEvent(
-                            type = MemoryActivityType.DELETED,
-                            targetUuid = memory.uuid,
-                            targetTitle = memory.title,
-                            origin = MemoryCognitivePolicy.ORIGIN_USER_MANUAL,
-                            reversible = false,
-                        )
-                    )
-                }
-                removed
-            } catch (failure: Throwable) {
-                // 事务回滚后条目仍然存在，索引必须跟着回滚，否则它会永久搜不到。
-                try {
-                    addMemoryToIndexInternal(memory)
-                } catch (cleanup: Exception) {
-                    if (cleanup is CancellationException) throw cleanup
-                    failure.addSuppressed(cleanup)
-                }
-                throw failure
-            }
-        }
+        val target = memoryBox.get(memoryId) ?: return@withContext false
+        deleteMemoriesByUuids(setOf(target.uuid))
     }
 
     private fun collectLinkIdsForDeletion(
@@ -1499,48 +1487,60 @@ class MemoryRepository(private val context: Context, profileId: String) {
         linkBox.get(linkId)
     }
 
-    suspend fun updateLink(linkId: Long, type: String, weight: Float, description: String): MemoryLink? = withContext(Dispatchers.IO) {
-        val link = findLinkById(linkId) ?: return@withContext null
-        val sourceMemory = link.source.target
+    private fun checkLinkAccess(link: MemoryLink) {
+        for (entry in listOf(link.source.target, link.target.target)) {
+            requireNotNull(entry) { "LINK_NOT_FOUND" }
+            requireAiAccess(entry)
+            require(!entry.archived) { "LINK_NOT_FOUND" }
+        }
+    }
 
-        link.type = type
+    private fun checkUniqueLink(source: Memory, targetId: Long, type: String, except: Long = 0) {
+        require(type.isNotBlank()) { "link_type cannot be empty" }
+        val duplicate = source.links.firstOrNull { it.id != except && it.target.targetId == targetId && it.type == type }
+        require(duplicate == null) { "LINK_ALREADY_EXISTS: link_id=${duplicate?.id}. Use update_memory_link." }
+    }
+
+    suspend fun updateLink(
+        linkId: Long,
+        type: String,
+        weight: Float,
+        description: String,
+        aiOnly: Boolean = false,
+        expected: MemoryLink? = null,
+    ): MemoryLink? = withContext(Dispatchers.IO) {
         require(weight.isFinite() && weight in 0f..1f) { "关系权重必须是 0 到 1 的有限数值" }
-        link.weight = weight
-        link.description = description
-        linkBox.put(link)
-
-        // 在更新link后，同样put其所属的source memory。
-        // 这是为了向ObjectBox明确指出，这个父实体的关系集合“脏了”，
-        // 以此来避免后续查询时拿到缓存的旧数据。
-        if (sourceMemory != null) {
-            memoryBox.put(sourceMemory)
-        }
-
-        link
+        store.callInTx(java.util.concurrent.Callable {
+            val link = linkBox.get(linkId) ?: return@Callable null
+            if (aiOnly) checkLinkAccess(link)
+            check(expected == null || link == expected) { "REVISION_CONFLICT: query the relation again." }
+            val source = requireNotNull(link.source.target)
+            checkUniqueLink(source, link.target.targetId, type.trim(), except = link.id)
+            link.type = type.trim()
+            link.weight = weight
+            link.description = ConversationAuditRedactor.redactText(description).value
+            linkBox.put(link)
+            // The memory list subscribes to its owning box. Touch only the current in-transaction instance.
+            memoryBox.put(source)
+            link
+        })
     }
 
-    suspend fun deleteLink(linkId: Long): Boolean = withContext(Dispatchers.IO) {
-        // 为了健壮性，在删除链接后，也更新其父实体。
-        val link = findLinkById(linkId)
-        val sourceMemory = link?.source?.target
-
-        val wasRemoved = linkBox.remove(linkId)
-
-        if (wasRemoved && sourceMemory != null) {
-            // 通过put源实体，我们确保它的ToMany关系缓存在其他线程或未来的查询中得到更新。
-            memoryBox.put(sourceMemory)
+    suspend fun deleteLink(linkId: Long, aiOnly: Boolean = false, expected: MemoryLink? = null): Boolean =
+        withContext(Dispatchers.IO) {
+            store.callInTx<Boolean> {
+                val link = linkBox.get(linkId) ?: return@callInTx false
+                if (aiOnly) checkLinkAccess(link)
+                check(expected == null || link == expected) { "REVISION_CONFLICT: query the relation again." }
+                val source = link.source.target
+                if (source != null) {
+                    source.links.removeAll { it.id == linkId }
+                    memoryBox.put(source)
+                }
+                linkBox.remove(linkId)
+            }
         }
-        wasRemoved
-    }
 
-    // --- Tagging Operations ---
-
-    /**
-     * Adds a tag to a memory.
-     * @param memory The memory to tag.
-     * @param tagName The name of the tag.
-     * @return The MemoryTag object.
-     */
     suspend fun addTagToMemory(memory: Memory, tagName: String): MemoryTag = withContext(Dispatchers.IO) {
         // Find existing tag or create a new one
         val tag =
@@ -1570,38 +1570,34 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param description A description of the link.
      */
     suspend fun linkMemories(
-            source: Memory,
-            target: Memory,
-            type: String,
-            weight: Float = MEDIUM_LINK,
-            description: String = ""
-    ) = withContext(Dispatchers.IO) {
-        // 自环没有检索意义，还会让图谱扩展把同一条目当成邻居反复加权。
+        source: Memory,
+        target: Memory,
+        type: String,
+        weight: Float = MEDIUM_LINK,
+        description: String = "",
+        aiOnly: Boolean = false,
+    ): MemoryLink = withContext(Dispatchers.IO) {
         require(source.id != target.id) { "不能把条目关联到它自己" }
-        // 检查链接是否已存在
-        val existingLink = source.links.find { link ->
-            link.target.target?.id == target.id && 
-            link.type == type
-        }
-        
-        if (existingLink != null) {
-            // 链接已存在，可以选择更新或直接返回
-            // 这里我们选择直接返回，不创建重复链接
-            com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Link already exists from memory ${source.id} to ${target.id} with type $type")
-            return@withContext
-        }
-        
-        // Coerce the weight to be within the valid range [0.0, 1.0] to ensure data integrity.
-        val sanitizedWeight = weight.coerceIn(0.0f, 1.0f)
-        val link = MemoryLink(type = type, weight = sanitizedWeight, description = description)
-        link.source.target = source
-        link.target.target = target
-
-        source.links.add(link)
-        memoryBox.put(source)
+        require(weight.isFinite() && weight in 0f..1f) { "关系权重必须是 0 到 1 的有限数值" }
+        store.callInTx(java.util.concurrent.Callable {
+            // A ToMany read before entering this transaction may not contain a concurrent insert.
+            val from = requireNotNull(memoryBox.get(source.id)) { "Source no longer exists" }
+            val to = requireNotNull(memoryBox.get(target.id)) { "Target no longer exists" }
+            if (aiOnly) {
+                requireAiAccess(from)
+                requireAiAccess(to)
+                require(!from.archived && !to.archived) { "Restore archived endpoints before linking." }
+            }
+            checkUniqueLink(from, to.id, type.trim())
+            val link = MemoryLink(type = type.trim(), weight = weight, description = ConversationAuditRedactor.redactText(description).value)
+            link.source.target = from
+            link.target.target = to
+            from.links.add(link)
+            memoryBox.put(from)
+            link
+        })
     }
 
-    /** Gets all outgoing links from a memory. */
     suspend fun getOutgoingLinks(memoryId: Long): List<MemoryLink> = withContext(Dispatchers.IO) {
         val memory = findMemoryById(memoryId)
         memory?.links?.reset()
@@ -1624,7 +1620,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
         sourceMemoryId: Long? = null,
         targetMemoryId: Long? = null,
         linkType: String? = null,
-        limit: Int = 20
+        limit: Int = 20,
+        aiOnly: Boolean = false,
     ): List<MemoryLink> = withContext(Dispatchers.IO) {
         cleanupDanglingLinksIfNeeded()
 
@@ -1651,6 +1648,11 @@ class MemoryRepository(private val context: Context, profileId: String) {
                     (normalizedType == null || link.type == normalizedType)
             }
             .sortedByDescending { it.id }
+            .filter { link ->
+                !aiOnly || listOf(link.source.target, link.target.target).all {
+                    it != null && !it.archived && !isFolderPlaceholderMemory(it) && MemoryCognitivePolicy.isAiEnabled(it)
+                }
+            }
             .take(validLimit)
             .toList()
     }
@@ -1780,7 +1782,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         ).debug
     }
 
-    private suspend fun runSearchMemoriesWithDebug(
+    internal suspend fun runSearchMemoriesWithDebug(
         query: String,
         folderPath: String? = null,
         scoreMode: MemoryScoreMode = MemoryScoreMode.BALANCED,
@@ -1807,6 +1809,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         archiveVisibility: MemoryLibraryPolicy.ArchiveVisibility? = null,
         aiUsableOnly: Boolean = false,
         aiDisabledOnly: Boolean = false,
+        collectPreviews: Boolean = false,
     ): SearchComputationResult = withContext(Dispatchers.IO) {
         val nowMs = System.currentTimeMillis()
         val effectiveCognitiveWeight = cognitiveWeight.coerceIn(0f, 2f).toDouble()
@@ -1832,8 +1835,15 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         // 历史时间点查询（as_of）在默认 active 视图下需允许命中“因版本替代而自动归档、但在该历史时刻仍有效”的旧事实；
         // 人工单纯归档且无替代记录的条目仍保持排除。
-        val searchableMemoriesInScope = memoriesInScope
+        var visibleBeforeFilters = 0
+        var historicalBodiesUnavailable = 0
+        val searchableMemoriesInScope = memoriesInScope.asSequence()
             .filterNot(::isFolderPlaceholderMemory)
+            .filter { memory ->
+                if (aiUsableOnly && !MemoryCognitivePolicy.isAiEnabled(memory)) return@filter false
+                visibleBeforeFilters++
+                true
+            }
             .filter { memory ->
                 if (MemoryLibraryPolicy.matches(memory, libraryKind, effectiveVisibility)) {
                     true
@@ -1855,6 +1865,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         val timeFilteredMemoriesInScope = searchableMemoriesInScope.filter { memory ->
             val createdAtMs = memory.createdAt.time
+            if (validAtMs != null && createdAtMs > validAtMs) return@filter false
             if (createdAtStartMs != null && createdAtMs < createdAtStartMs) return@filter false
             if (createdAtEndMs != null && createdAtMs > createdAtEndMs) return@filter false
             if (normalizedCategory != null && MemoryLibraryPolicy.category(memory) != normalizedCategory) return@filter false
@@ -1867,7 +1878,13 @@ class MemoryRepository(private val context: Context, profileId: String) {
             if (pinnedOnly || validAtMs != null || excludeExpired || aiUsableOnly || aiDisabledOnly) {
                 val snap = MemoryCognitivePolicy.read(memory)
                 val validityRefMs = validAtMs ?: nowMs
-                if (aiUsableOnly && !snap.aiEnabled) return@filter false
+                if (validAtMs != null) {
+                    if (snap.recordedAtMs != null && snap.recordedAtMs > validAtMs) return@filter false
+                    if (snap.contentStart(memory) > validAtMs) {
+                        historicalBodiesUnavailable++
+                        return@filter false
+                    }
+                }
                 if (aiDisabledOnly && snap.aiEnabled) return@filter false
                 if (pinnedOnly && !snap.pinned) return@filter false
                 if (validAtMs != null && !snap.isValidAt(validAtMs)) return@filter false
@@ -1876,7 +1893,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 }
             }
             true
-        }
+        }.toList()
 
         val keywords = splitSearchKeywords(query)
         val resolvedWeights = resolveSearchWeights(
@@ -1940,6 +1957,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 semanticKeywordNormFactor = debugSemanticKeywordNormFactor,
                 effectiveEdgeWeight = effectiveEdgeWeight,
                 memoriesInScopeCount = timeFilteredMemoriesInScope.size,
+                visibleBeforeFilters = visibleBeforeFilters,
+                historicalBodiesUnavailable = historicalBodiesUnavailable,
                 keywordMatchesCount = keywordMatchesCount,
                 tagMatchesCount = tagMatchesCount,
                 reverseContainmentMatchesCount = reverseContainmentMatchesCount,
@@ -1999,10 +2018,12 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
 
         // 1. Field-Weighted BM25 Lexical Search (Title 3x, Tag 2.2x, Chunk 1.2x, Content 1x + Exact Title Bonus)
+        val previewChunks = if (collectPreviews) mutableMapOf<Long, MutableList<DocumentChunk>>() else null
         val keywordResults = queryLexicalCandidatesByFragments(
             rawQuery = query,
             fragments = keywordTokensForLexicalMatch,
-            scopedMemories = memoriesToSearch
+            scopedMemories = memoriesToSearch,
+            previewChunks = previewChunks,
         )
 
         if (effectiveKeywordWeight > 0.0) {
@@ -2202,6 +2223,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
             parts.temporalStatus = temporalStatus
         }
 
+        // A literal project key in the body or an exact title should survive a low importance value,
+        // graph expansion and semantic matches. Respect an explicitly disabled keyword channel.
+        val exactIds = if (effectiveKeywordWeight > 0.0) keywordResults.asSequence()
+            .filter { it.exactTitleMatch || it.exactIdentifierMatch }.map { it.memory.id }.toSet() else emptySet()
+        val exactPriority = scores.values.maxOrNull() ?: 0.0
+        exactIds.forEach { id ->
+            scores[id]?.let { base ->
+                scores[id] = base + exactPriority
+                getScoreParts(id).keywordScore += exactPriority
+            }
+        }
         val filteredScores = scores.entries.filter { it.value >= effectiveRelevanceThreshold }
         val sortedScoresForLogging = scores.entries.sortedWith(
             compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key })
@@ -2220,6 +2252,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 semanticScore = parts.semanticScore,
                 edgeScore = parts.edgeScore,
                 totalScore = totalScore,
+                exactMatch = memoryId in exactIds,
                 passedThreshold = totalScore >= effectiveRelevanceThreshold,
                 cognitiveScore = parts.cognitiveScore,
                 activationScore = parts.activationScore,
@@ -2273,6 +2306,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         // deduplicateBySemantics(sortedMemories)
         SearchComputationResult(
             memories = sortedMemories,
+            previewChunks = previewChunks.orEmpty(),
             debug = debugInfo
         )
     }
@@ -2477,14 +2511,26 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param chunkId 要更新的区块ID。
      * @param newContent 新的文本内容。
      */
-    suspend fun updateDocument(memory: Memory, title: String, edits: Map<Long, String>) = withContext(Dispatchers.IO) {
+    suspend fun updateDocument(
+        memory: Memory,
+        title: String,
+        edits: Map<Long, String>,
+        expectedRevision: Int? = null,
+        aiOnly: Boolean = false,
+    ): Int = withContext(Dispatchers.IO) {
         require(title.isNotBlank()) { "标题不能为空" }
         val original = requireNotNull(memoryBox.get(memory.id)) { "文档已被删除" }
-        check(original.updatedAt == memory.updatedAt) { "文档已修改，请刷新后重试" }
+        if (aiOnly) requireAiAccess(original)
+        val revision = MemoryCognitivePolicy.revision(original)
+        check(original.updatedAt == memory.updatedAt && (expectedRevision == null || revision == expectedRevision)) {
+            "版本冲突：文档已修改，请刷新后重试"
+        }
         val oldChunks = loadChunksForDocument(original)
         require(edits.keys.all { id -> oldChunks.any { it.id == id } }) { "区块不属于当前文档" }
         val config = loadCloudEmbeddingConfig()
         val changed = oldChunks.filter { edits[it.id] != null && edits[it.id] != it.content }
+        val cleanTitle = ConversationAuditRedactor.redactText(title.trim()).value
+        if (changed.isEmpty() && original.title == cleanTitle) return@withContext revision
         val oldContents = changed.associate { it.id to it.content }
         changed.forEach { chunk ->
             val content = requireNotNull(edits[chunk.id])
@@ -2494,7 +2540,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             markEmbedding(chunk, config)
         }
         val expectedTime = original.updatedAt.time
-        original.title = title.trim()
+        original.title = cleanTitle
         original.content = oldChunks.firstOrNull()?.content?.take(1000) ?: original.content
         if (!hasCurrentEmbedding(original, config)) {
             original.embedding = generateEmbedding(generateTextForEmbedding(original), config)
@@ -2503,13 +2549,21 @@ class MemoryRepository(private val context: Context, profileId: String) {
         synchronized(indexLock) {
             addMemoryToIndexInternal(original)
             store.runInTx {
-            check(memoryBox.get(original.id)?.updatedAt?.time == expectedTime &&
-                oldContents.all { (id, content) -> chunkBox.get(id)?.content == content }) { "文档已修改，请刷新后重试" }
-            original.updatedAt = Date(maxOf(System.currentTimeMillis(), expectedTime + 1))
-            memoryBox.put(original)
-            chunkBox.put(changed)
+                val latest = requireNotNull(memoryBox.get(original.id)) { "文档已被删除" }
+                if (aiOnly) requireAiAccess(latest)
+                check(latest.updatedAt.time == expectedTime && MemoryCognitivePolicy.revision(latest) == revision &&
+                    oldContents.all { (id, content) -> chunkBox.get(id)?.content == content }) { "版本冲突：文档已修改，请刷新后重试" }
+                requireUniqueTitle(original, aiOnly)
+                original.updatedAt = Date(maxOf(System.currentTimeMillis(), expectedTime + 1))
+                applyPropertiesInTx(original, mapOf(
+                    MemoryCognitivePolicy.PROP_REVISION to (revision + 1).toString(),
+                    MemoryCognitivePolicy.PROP_CONTENT_FROM to original.updatedAt.time.toString(),
+                ))
+                memoryBox.put(original)
+                chunkBox.put(changed)
             }
         }
+        revision + 1
     }
 
     suspend fun updateChunk(chunkId: Long, newContent: String) = withContext(Dispatchers.IO) {
@@ -2809,13 +2863,31 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * 获取所有唯一的文件夹路径。
      * @return 所有唯一的文件夹路径列表。
      */
-    suspend fun getAllFolderPaths(): List<String> = withContext(Dispatchers.IO) {
+    /** Group only the current role's AI-visible data. Do not expose private titles or pending proposals. */
+    suspend fun aiLibraryStatistics(path: String?): List<String> = withContext(Dispatchers.IO) {
+        val records = (if (path == null) memoryBox.all else getMemoriesByFolderPath(path)).filter {
+            !isFolderPlaceholderMemory(it) && MemoryCognitivePolicy.isAiEnabled(it)
+        }
+        val archived = records.count { it.archived }
+        buildList {
+            add("total=${records.size} active=${records.size - archived} archived=$archived")
+            fun counts(label: String, groups: Map<String, Int>) {
+                for ((key, count) in groups.toSortedMap()) add("$label=${key.replace('\n', ' ')} count=$count")
+            }
+            counts("kind", records.groupingBy { MemoryLibraryPolicy.kind(it) }.eachCount())
+            counts("folder", records.groupingBy { it.folderPath.orEmpty().ifBlank { "/" } }.eachCount())
+            counts("tag", records.asSequence().flatMap { it.tags.asSequence() }.groupingBy { it.name }.eachCount())
+        }
+    }
+
+    suspend fun getAllFolderPaths(aiOnly: Boolean = false): List<String> = withContext(Dispatchers.IO) {
         val allMemories = memoryBox.all
         com.kiyori.platform.util.AppLogger.d("MemoryRepository", "getAllFolderPaths: Total memories: ${allMemories.size}")
         // 只返回真实目录：根（未归类）不是一个可重命名或删除的目录，由调用方用空路径表达，
         // 否则本地化文案会作为路径进入树、下拉框和工具参数。
         // 同时补全中间层级，"工作/项目A" 必然意味着存在 "工作"，逐级浏览不能少一层。
         val folderPaths = allMemories
+            .filter { !aiOnly || isFolderPlaceholderMemory(it) || MemoryCognitivePolicy.isAiEnabled(it) }
             .mapNotNull { normalizeStoredFolderPath(it.folderPath) }
             .flatMap { path ->
                 path.split('/').runningReduce { parent, name -> "$parent/$name" }
@@ -2859,7 +2931,13 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param newPath 新的文件夹路径。
      * @return 是否成功。
      */
-    suspend fun renameFolder(oldPath: String, newPath: String): Boolean = withContext(Dispatchers.IO) {
+    private fun markMovedInTx(memory: Memory) {
+        val revision = MemoryCognitivePolicy.revision(memory)
+        applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_REVISION to (revision + 1).toString()))
+        memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
+    }
+
+    suspend fun renameFolder(oldPath: String, newPath: String, aiOnly: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         validateFolderPath(oldPath)
         validateFolderPath(newPath)
         val old = normalizeStoredFolderPath(oldPath) ?: return@withContext false
@@ -2871,9 +2949,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
             require(all.none { normalizeStoredFolderPath(it.folderPath)?.let { path -> path == target || path.startsWith("$target/") } == true }) { "目标文件夹已存在" }
             val records = all.filter { normalizeStoredFolderPath(it.folderPath)?.let { path -> path == old || path.startsWith("$old/") } == true }
             require(records.isNotEmpty()) { "原文件夹已不存在" }
+            if (aiOnly) records.filterNot(::isFolderPlaceholderMemory).forEach(::requireAiAccess)
             records.forEach { memory ->
                 memory.folderPath = target + requireNotNull(normalizeStoredFolderPath(memory.folderPath)).removePrefix(old)
-                memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
+                markMovedInTx(memory)
             }
             memoryBox.put(records)
             true
@@ -2886,7 +2965,12 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param targetFolderPath 目标文件夹路径。
      * @return 是否成功。
      */
-    suspend fun moveMemoriesToFolder(memoryIds: List<Long>, targetFolderPath: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun moveMemoriesToFolder(
+        memoryIds: List<Long>,
+        targetFolderPath: String,
+        aiOnly: Boolean = false,
+        expectedSource: String? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
         validateFolderPath(targetFolderPath)
         require(memoryIds.isNotEmpty()) { "请选择要移动的条目" }
         val target = normalizeStoredFolderPath(targetFolderPath)
@@ -2894,6 +2978,16 @@ class MemoryRepository(private val context: Context, profileId: String) {
             val distinctIds = memoryIds.distinct()
             val movingIdSet = distinctIds.toSet()
             val records = distinctIds.map { requireNotNull(memoryBox.get(it)) { "条目已被删除，请刷新后重试" } }
+            if (aiOnly) records.forEach { entry ->
+                requireAiAccess(entry)
+                if (expectedSource != null) {
+                    val parent = normalizeStoredFolderPath(expectedSource)
+                    val actual = normalizeStoredFolderPath(entry.folderPath)
+                    check(actual == parent || (parent != null && actual?.startsWith("$parent/") == true)) {
+                        "Source folder changed. Refresh the selection."
+                    }
+                }
+            }
             val batchActiveKeys = mutableSetOf<Pair<String, String>>()
             records.forEach { memory ->
                 if (!memory.archived && !isFolderPlaceholderMemory(memory)) {
@@ -2910,6 +3004,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                                     normalizeStoredFolderPath(existing.folderPath) == target &&
                                     MemoryLibraryPolicy.kind(existing) == MemoryLibraryPolicy.kind(memory)
                             }?.let { existing ->
+                                if (aiOnly) requireAiAccess(existing)
                                 throw IllegalArgumentException(
                                     "目标目录已存在同名条目「${existing.title}」（uuid: ${existing.uuid}），请先重命名后再移动。"
                                 )
@@ -2917,10 +3012,11 @@ class MemoryRepository(private val context: Context, profileId: String) {
                         }
                 }
             }
-            val nowMs = System.currentTimeMillis()
             records.forEach {
-                it.folderPath = target
-                it.updatedAt = Date(maxOf(nowMs, it.updatedAt.time + 1))
+                if (normalizeStoredFolderPath(it.folderPath) != target) {
+                    it.folderPath = target
+                    markMovedInTx(it)
+                }
             }
             memoryBox.put(records)
             true
@@ -2980,6 +3076,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         evidenceRef: String? = null,
         projectScope: String? = null,
         recordActivity: Boolean = true,
+        aiOnly: Boolean = false,
     ): Memory? = withContext(Dispatchers.IO) {
         require(title.isNotBlank() && content.isNotBlank()) { "标题和正文不能为空" }
         if (validFromMs != null && validUntilMs != null) {
@@ -3011,6 +3108,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val preflightSupersededTarget = normalizedSupersedesUuid?.let { uuid ->
             requireNotNull(findMemoryByUuid(uuid)) { "要替代的原记忆不存在（uuid: $uuid）" }
         }
+        if (aiOnly && preflightSupersededTarget != null) requireAiAccess(preflightSupersededTarget)
+        val preflightRevision = preflightSupersededTarget?.let(MemoryCognitivePolicy::revision)
         val willReleaseSameTitle = preflightSupersededTarget != null &&
             archiveSuperseded &&
             !isFutureScheduled &&
@@ -3026,6 +3125,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                     MemoryLibraryPolicy.kind(existing) == libraryKind &&
                     existing.uuid != preflightSupersededTarget?.uuid
             }?.let { existing ->
+                if (aiOnly) requireAiAccess(existing)
                 throw IllegalArgumentException(
                     "同目录已存在同名条目（uuid: ${existing.uuid}）。请改用 update_memory(uuid=…) 更新，或换一个标题。"
                 )
@@ -3070,12 +3170,19 @@ class MemoryRepository(private val context: Context, profileId: String) {
                         memoryBox.query(Memory_.uuid.equal(uuid)).build().use { it.findFirst() }
                     ) { "要替代的原记忆不存在或已被删除（uuid: $uuid）" }
                 }
+                if (aiOnly && oldTarget != null) {
+                    requireAiAccess(oldTarget)
+                    check(MemoryCognitivePolicy.revision(oldTarget) == preflightRevision) {
+                        "REVISION_CONFLICT: re-read superseded entry."
+                    }
+                    check(oldTarget.updatedAt == preflightSupersededTarget?.updatedAt) { "REVISION_CONFLICT: re-read superseded entry." }
+                }
                 if (oldTarget != null && archiveSuperseded && !isFutureScheduled) {
                     // 先释放旧同名槽位，使合法同名事实换版在单事务内通过唯一性约束。
                     oldTarget.archived = true
                     memoryBox.put(oldTarget)
                 }
-                requireUniqueTitle(memory)
+                requireUniqueTitle(memory, aiOnly)
                 if (!normalizedTags.isNullOrEmpty()) {
                     normalizedTags.forEach { tagName ->
                         val tag =
@@ -3087,6 +3194,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 }
                 memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_REVISION, value = "1"))
                 memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_RECORDED_AT, value = txNow.toString()))
+                memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_CONTENT_FROM, value = txNow.toString()))
                 memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_ORIGIN, value = resolvedOrigin))
                 if (pinned) memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_PINNED, value = "true"))
                 if (!aiEnabled) memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_AI_ENABLED, value = "false"))
@@ -3156,12 +3264,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
         newAiEnabled: Boolean? = null,
         expectedRevision: Int? = null,
         recordActivity: Boolean = true,
+        aiOnly: Boolean = false,
     ): Memory? = withContext(Dispatchers.IO) {
         newFolderPath?.let(::validateFolderPath)
         require(!memory.isDocumentNode || newContent == memory.content) { "文档正文请按区块编辑，不能只覆盖摘要" }
         val expectedUpdatedAt = memory.updatedAt.time
         val draft = requireNotNull(memoryBox.get(memory.id)) { "条目已被删除" }
         check(draft.updatedAt.time == expectedUpdatedAt) { "条目已被其他操作修改，请刷新后重试" }
+        if (aiOnly) requireAiAccess(draft)
         val existingSnap = MemoryCognitivePolicy.read(draft)
         if (expectedRevision != null) {
             check(existingSnap.revision == expectedRevision) {
@@ -3180,12 +3290,23 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val sanitizedCredibility = newCredibility.coerceIn(0.0f, 1.0f)
         val sanitizedImportance = newImportance.coerceIn(0.0f, 1.0f)
         require(newTitle.isNotBlank() && newContent.isNotBlank()) { "标题和正文不能为空" }
-        val titleChanged = draft.title != newTitle
-        val contentChanged = draft.content != newContent
+        val sanitizedBody = if (draft.content == newContent) draft.content else ConversationAuditRedactor.redactText(newContent).value
+        val sanitizedOrigin = if (draft.source == newSource) draft.source else ConversationAuditRedactor.redactText(newSource).value
+        val contentChanged = draft.content != sanitizedBody
         val resolvedArchived = newArchived ?: draft.archived
         // 重命名、移动或恢复归档都可能撞上同目录同名条目；写入前拒绝，避免事后无法按标题定位。
         val nextFolder = normalizeStoredFolderPath(newFolderPath)
         val sanitizedTitle = ConversationAuditRedactor.redactText(newTitle.trim()).value
+        val titleChanged = draft.title != sanitizedTitle
+        val normalizedTags = newTags?.map(String::trim)?.filter(String::isNotEmpty)?.distinct()
+        if (!reinforce && !titleChanged && !contentChanged && draft.contentType == newContentType &&
+            draft.source == sanitizedOrigin && draft.credibility == sanitizedCredibility && draft.importance == sanitizedImportance &&
+            draft.archived == resolvedArchived && nextFolder == normalizeStoredFolderPath(draft.folderPath) &&
+            MemoryLibraryPolicy.kind(draft) == newLibraryKind && MemoryLibraryPolicy.category(draft) == newCategory &&
+            (newPinned == null || existingSnap.pinned == newPinned) && (newAiEnabled == null || existingSnap.aiEnabled == newAiEnabled) &&
+            resolvedValidFrom == existingSnap.validFromMs && resolvedValidUntil == existingSnap.validUntilMs &&
+            (normalizedTags == null || draft.tags.map { it.name }.toSet() == normalizedTags.toSet())
+        ) return@withContext draft
         if (!resolvedArchived && (titleChanged || nextFolder != normalizeStoredFolderPath(draft.folderPath) || draft.archived)) {
             findMemoriesByTitle(sanitizedTitle).firstOrNull { existing ->
                 existing.id != draft.id && !existing.archived &&
@@ -3202,9 +3323,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
         // 更新记忆属性
         draft.apply {
             title = sanitizedTitle
-            content = ConversationAuditRedactor.redactText(newContent).value
+            content = sanitizedBody
             contentType = newContentType
-            source = ConversationAuditRedactor.redactText(newSource).value
+            source = sanitizedOrigin
             libraryKind = newLibraryKind
             category = newCategory.ifBlank { "other" }
             credibility = sanitizedCredibility
@@ -3228,7 +3349,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         // 更新标签
         if (newTags != null) {
             draft.tags.clear() // 清除旧标签
-            newTags.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { tagName ->
+            normalizedTags.orEmpty().forEach { tagName ->
                 // Find existing tag or create a new one
                 val tag = tagBox.query(MemoryTag_.name.equal(tagName, QueryBuilder.StringOrder.CASE_SENSITIVE))
                     .build().use { it.findFirst() } ?: MemoryTag(name = tagName)
@@ -3243,6 +3364,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         val propertyUpdates = buildMap<String, String?> {
             put(MemoryCognitivePolicy.PROP_REVISION, nextRevision.toString())
+            if (contentChanged || titleChanged || memory.source != sanitizedOrigin || memory.contentType != newContentType) {
+                put(MemoryCognitivePolicy.PROP_CONTENT_FROM, draft.updatedAt.time.toString())
+            }
             if (newPinned != null) put(MemoryCognitivePolicy.PROP_PINNED, if (newPinned) "true" else null)
             if (newAiEnabled != null) put(MemoryCognitivePolicy.PROP_AI_ENABLED, if (newAiEnabled) null else "false")
             if (clearValidFrom) put(MemoryCognitivePolicy.PROP_VALID_FROM, null)
@@ -3257,13 +3381,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
             if (needsReEmbedding) addMemoryToIndexInternal(draft, previousDimension = previousDimension)
             store.runInTx {
                 val latest = requireNotNull(memoryBox.get(draft.id)) { "条目已被删除" }
-                check(latest.updatedAt.time == expectedUpdatedAt) { "条目已被其他操作修改，请刷新后重试" }
+                if (aiOnly) requireAiAccess(latest)
+                check(latest.updatedAt.time == expectedUpdatedAt) { "版本冲突：条目已被其他操作修改，请刷新后重试" }
                 if (expectedRevision != null) {
                     val latestRev = MemoryCognitivePolicy.read(latest).revision
                     check(latestRev == expectedRevision) { "版本冲突：条目已被其他操作修改，请刷新后重试" }
                 }
                 if (!draft.archived) {
-                    requireUniqueTitle(draft)
+                    requireUniqueTitle(draft, aiOnly)
                 }
                 applyPropertiesInTx(draft, propertyUpdates)
                 memoryBox.put(draft)
@@ -3298,6 +3423,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
         memory: Memory,
         body: String,
         phase: String = MemoryDiaryPolicy.NOTE,
+        aiOnly: Boolean = false,
+        reopen: Boolean = false,
     ): Memory? = withContext(Dispatchers.IO) {
         require(MemoryLibraryPolicy.kind(memory) == MemoryLibraryPolicy.DIARY) { "只有日记可以续写" }
         require(!memory.archived) { "已归档的日记需要先恢复才能续写" }
@@ -3306,10 +3433,20 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val current = requireNotNull(memoryBox.get(memory.id)) { "日记已被删除" }
         require(MemoryLibraryPolicy.kind(current) == MemoryLibraryPolicy.DIARY) { "只有日记可以续写" }
         require(!current.archived) { "已归档的日记需要先恢复才能续写" }
+        if (aiOnly) {
+            requireAiAccess(current)
+            val closed = MemoryDiaryPolicy.status(current.content) == MemoryDiaryPolicy.STATUS_CLOSED
+            require(!closed || (reopen && phase != MemoryDiaryPolicy.CLOSED)) {
+                "DIARY_CLOSED: use reopen=true with a non-closed phase to explicitly continue this diary."
+            }
+            require(!reopen || closed) { "The diary is active. Omit reopen." }
+        }
         updateMemory(
             memory = current,
             newTitle = current.title,
             newContent = MemoryDiaryPolicy.append(current.content, body, phase, Date()),
+            expectedRevision = MemoryCognitivePolicy.revision(current),
+            aiOnly = aiOnly,
             newLibraryKind = MemoryLibraryPolicy.DIARY,
         )
     }
@@ -3508,85 +3645,46 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param uuids 要删除的记忆的UUID集合。
      * @return 如果操作成功，返回true。
      */
-    suspend fun deleteMemoriesByUuids(uuids: Set<String>): Boolean = withContext(Dispatchers.IO) {
-        com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Attempting to delete memories with UUIDs: $uuids")
-        if (uuids.isEmpty()) {
-            com.kiyori.platform.util.AppLogger.d("MemoryRepo", "UUID set is empty, nothing to delete.")
-            return@withContext true
-        }
-
-        // 使用QueryBuilder动态构建OR查询
-        val builder = memoryBox.query()
-        // ObjectBox的QueryBuilder.equal()不支持字符串，我们必须从Property本身开始构建条件
-        if (uuids.isNotEmpty()) {
-            var finalCondition: QueryCondition<Memory> = Memory_.uuid.equal(uuids.first())
-            uuids.drop(1).forEach { uuid ->
-                finalCondition = finalCondition.or(Memory_.uuid.equal(uuid))
-            }
-            builder.apply(finalCondition)
-        }
-        val memoriesToDelete = builder.build().use { it.find() }
-
-        com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Found ${memoriesToDelete.size} memories to delete.")
-        if (memoriesToDelete.isEmpty()) {
-            return@withContext true
-        }
-
-        // 在一个事务中执行所有数据库写入操作
-        try {
+    suspend fun deleteMemoriesByUuids(
+        uuids: Set<String>,
+        aiOnly: Boolean = false,
+        expectedRevisions: Map<String, Int> = emptyMap(),
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (uuids.isEmpty()) return@withContext true
+        val deleted = ArrayList<Memory>(uuids.size)
+        synchronized(indexLock) {
+            // Resolve inside the write transaction. A vanished or newly private target aborts the whole request.
             store.runInTx {
-                // 1. 收集所有相关链接和区块的ID
-                val memoryIdsToDelete = memoriesToDelete.map { it.id }.toSet()
-                val linkIdsToDelete =
-                    collectLinkIdsForDeletion(memoryIdsToDelete, includeDangling = false)
-                        .toMutableSet()
-                val chunkIdsToDelete = mutableSetOf<Long>()
-                for (memory in memoriesToDelete) {
+                uuids.forEach { uuid ->
+                    val memory = memoryBox.query(Memory_.uuid.equal(uuid, QueryBuilder.StringOrder.CASE_SENSITIVE))
+                        .build().use { it.findUnique() }
+                    requireNotNull(memory) { "MEMORY_NOT_FOUND: refresh the selection before deleting." }
+                    if (aiOnly) requireAiAccess(memory)
+                    expectedRevisions[uuid]?.let {
+                        check(it == MemoryCognitivePolicy.revision(memory)) { "REVISION_CONFLICT: refresh the selection." }
+                    }
+                    deleted += memory
+                }
+                val ids = deleted.mapTo(mutableSetOf()) { it.id }
+                val links = collectLinkIdsForDeletion(ids, includeDangling = false)
+                if (links.isNotEmpty()) linkBox.removeByIds(links)
+                deleted.forEach { memory ->
+                    val props = memory.properties.map { it.id }
+                    if (props.isNotEmpty()) propertyBox.removeByIds(props)
                     if (memory.isDocumentNode) {
-                        memory.documentChunks.reset()
-                        memory.documentChunks.forEach { chunk -> chunkIdsToDelete.add(chunk.id) }
+                        val chunkIds = chunkBox.query(DocumentChunk_.memoryId.equal(memory.id)).build().use { it.findIds() }
+                        if (chunkIds.isNotEmpty()) chunkBox.remove(*chunkIds)
                     }
                 }
-                com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Found ${linkIdsToDelete.size} unique links and ${chunkIdsToDelete.size} chunks to delete.")
-
-                // 2. 批量删除链接和区块
-                if (linkIdsToDelete.isNotEmpty()) {
-                    linkBox.removeByIds(linkIdsToDelete)
-                    com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Bulk-deleted ${linkIdsToDelete.size} links.")
-                }
-                if (chunkIdsToDelete.isNotEmpty()) {
-                    chunkBox.removeByIds(chunkIdsToDelete)
-                    com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Bulk-deleted ${chunkIdsToDelete.size} chunks.")
-                }
-
-                // 3. 批量删除记忆本身
-                memoryBox.removeByIds(memoryIdsToDelete.toList())
-                com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Bulk-deleted ${memoriesToDelete.size} memories.")
+                memoryBox.removeByIds(ids.toList())
             }
-            com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Transaction completed successfully.")
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            com.kiyori.platform.util.AppLogger.e("MemoryRepo", "Error during bulk delete transaction.", e)
-            return@withContext false
+            rebuildAffectedMemoryVectorIndices(deleted.map { it.embedding?.vector?.size })
+            deleted.filter { it.isDocumentNode }.forEach { deleteIndexFileIfExists(it.chunkIndexFilePath?.let(::File)) }
         }
-
-        // 4. 条目已从库中移除，受影响维度只需重建一次；逐条重建会在批量删除时放大成 O(n²) 写入。
-        synchronized(indexLock) {
-            rebuildAffectedMemoryVectorIndices(memoriesToDelete.map { it.embedding?.vector?.size })
-            memoriesToDelete.filter { it.isDocumentNode }
-                .forEach { memory -> deleteIndexFileIfExists(memory.chunkIndexFilePath?.let(::File)) }
-        }
-        memoriesToDelete.forEach { memory ->
-            governanceStore.purgeDeletedMemoryReferences(memory.uuid)
-        }
-        com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Removed deleted memories from vector indices and cleaned up chunk index files.")
-
-        return@withContext true
+        governanceStore.purgeDeletedMemoryReferences(uuids, aiOnly)
+        true
     }
 
-    // --- Graph Export ---
-
-    /** Fetches all memories and their links without constructing UI presentation objects. */
     suspend fun getMemoryGraph(): MemoryGraph = withContext(Dispatchers.IO) {
         cleanupDanglingLinksIfNeeded()
         buildGraphFromMemories(memoryBox.all)
@@ -3665,7 +3763,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
     /**
      * 删除文件夹：将所有属于 folderPath 的记忆移动到根目录，并原子校验根目录活动标题唯一性。
      */
-    suspend fun deleteFolder(folderPath: String) {
+    suspend fun deleteFolder(folderPath: String, aiOnly: Boolean = false) {
         withContext(Dispatchers.IO) {
             // 根不是目录：删除根会把「解除归属」伪装成一次成功的目录删除。
             val normalizedTarget = requireNotNull(normalizeStoredFolderPath(folderPath)) { "根目录不能删除" }
@@ -3679,6 +3777,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 }
                 val placeholders = memories.filter(::isFolderPlaceholderMemory)
                 val realEntries = memories.filterNot(::isFolderPlaceholderMemory)
+                if (aiOnly) {
+                    require(memories.isNotEmpty()) { "Folder not found." }
+                    realEntries.forEach(::requireAiAccess)
+                }
                 val movingIds = realEntries.map { it.id }.toSet()
                 val rootActiveKeys = all
                     .filter { !it.archived && !isFolderPlaceholderMemory(it) && it.id !in movingIds && normalizeStoredFolderPath(it.folderPath) == null }
@@ -3692,10 +3794,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
                         }
                     }
                 }
-                val nowMs = System.currentTimeMillis()
                 realEntries.forEach { memory ->
                     memory.folderPath = null
-                    memory.updatedAt = Date(maxOf(nowMs, memory.updatedAt.time + 1))
+                    markMovedInTx(memory)
                 }
                 if (realEntries.isNotEmpty()) memoryBox.put(realEntries)
                 if (placeholders.isNotEmpty()) memoryBox.removeByIds(placeholders.map { it.id })

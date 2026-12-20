@@ -25,7 +25,15 @@ data class ConversationAuditSignature(
     val algorithm: String,
 )
 
+fun interface ConversationAuditPayloadDecryptor {
+    fun decrypt(ciphertext: ByteArray, nonceBase64: String, keyAlias: String): ByteArray
+}
+
 interface ConversationAuditCrypto {
+    /** Scoped to one verification pass. Keys are never exported or persisted by the reader. */
+    fun newPayloadDecryptor(): ConversationAuditPayloadDecryptor = ConversationAuditPayloadDecryptor(::decrypt)
+
+
     fun encrypt(plaintext: ByteArray): ConversationAuditEncryptedBytes
 
     fun decrypt(
@@ -63,10 +71,22 @@ class AndroidConversationAuditCrypto : ConversationAuditCrypto {
         )
     }
 
-    override fun decrypt(
+    override fun newPayloadDecryptor(): ConversationAuditPayloadDecryptor {
+        // One Keystore lookup per pass, but a new authenticated Cipher and nonce for every payload.
+        val key by lazy { requirePayloadKey() }
+        return ConversationAuditPayloadDecryptor { bytes, nonce, alias ->
+            decryptPayload(bytes, nonce, alias) { key }
+        }
+    }
+
+    override fun decrypt(ciphertext: ByteArray, nonceBase64: String, keyAlias: String): ByteArray =
+        decryptPayload(ciphertext, nonceBase64, keyAlias, ::requirePayloadKey)
+
+    private inline fun decryptPayload(
         ciphertext: ByteArray,
         nonceBase64: String,
         keyAlias: String,
+        getKey: () -> SecretKey,
     ): ByteArray {
         require(keyAlias == PAYLOAD_KEY_ALIAS) {
             "Unexpected conversation audit payload key alias: $keyAlias"
@@ -74,7 +94,7 @@ class AndroidConversationAuditCrypto : ConversationAuditCrypto {
         val cipher = Cipher.getInstance(PAYLOAD_CIPHER)
         cipher.init(
             Cipher.DECRYPT_MODE,
-            requirePayloadKey(),
+            getKey(),
             GCMParameterSpec(GCM_TAG_BITS, Base64.decode(nonceBase64, Base64.NO_WRAP)),
         )
         return cipher.doFinal(ciphertext)

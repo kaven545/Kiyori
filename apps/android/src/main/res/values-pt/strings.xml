@@ -12,4 +12,16 @@
     <string name="enable_responses_encrypted_reasoning_desc">Ativada por predefinição para manter o estado do raciocínio entre turnos nos serviços compatíveis com Responses. Desative se o intermediário rejeitar encrypted_content.</string>
     <string name="thinking_mode_required_badge">Obrigatório</string>
     <string name="thinking_mode_not_supported">O modelo atual não suporta o modo de raciocínio</string>
+
+    <string name="trace_page_range">%1$d–%2$d de %3$d</string>
+    <string name="trace_page_earlier">Passos anteriores</string>
+    <string name="trace_page_later">Passos seguintes</string>
+    <string name="trace_page_latest">Acompanhar os passos mais recentes</string>
+
+    <string name="conversation_audit_export_preparing">A preparar o instantâneo de auditoria…</string>
+    <string name="conversation_audit_export_verifying">A verificar eventos %1$d / %2$d</string>
+    <string name="conversation_audit_export_writing">A ocultar dados sensíveis e a gravar o ficheiro…</string>
+    <string name="conversation_audit_export_publishing">A guardar o ficheiro e a registar a exportação…</string>
+    <string name="conversation_audit_export_cancelling">A cancelar e a remover ficheiros temporários…</string>
+    <string name="conversation_audit_export_cancel">Cancelar exportação</string>
 </resources>

@@ -7,6 +7,7 @@ import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
+import com.kiyori.runtime.extensions.plugins.memory.MemoryToolPresentation
 import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 
 /**
@@ -77,6 +78,7 @@ data class ExecutionTraceSummary(
     val distinctToolNames: List<String>,
     val checkFailures: Int = 0,
     val reviewCount: Int = 0,
+    val activeMemoryTitle: Int? = null,
 )
 
 /**
@@ -91,6 +93,9 @@ data class ExecutionTraceSummary(
  */
 object ToolCallPairingResolver {
 
+    private val memoryIdentifiers = setOf(
+        "title", "old_title", "new_title", "uuid", "action", "source_uuid", "target_uuid", "link_id", "phase",
+    )
     private val attribute = Regex("""\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
     private val paramTagRegex =
@@ -101,14 +106,58 @@ object ToolCallPairingResolver {
         startOffset: Int,
         isStreamingNode: (absoluteIndex: Int) -> Boolean,
     ): List<ExecutionTraceEntry> {
+        val state = PairState()
+        slice.forEachIndexed { i, node ->
+            state.append(node, i, startOffset + i, isStreamingNode(startOffset + i))
+        }
+        return state.entries
+    }
+
+    /**
+     * Scoped to one group and one renderer. Only finished nodes enter the prefix. A provisional
+     * result may change status, conflict flags and name indexes, so preview it on a copy. Rollback
+     * and same-length edits are detected by identity of the immutable node, never by text length.
+     */
+    internal class TraceIndex(private val startOffset: Int) {
+        private var committed = PairState()
+        private val prefix = ArrayList<MarkdownNodeStable>()
+
+        @Synchronized
+        fun resolve(
+            nodes: List<MarkdownNodeStable>,
+            liveNodeIndex: Int?,
+            checkpoint: () -> Unit = {},
+        ): List<ExecutionTraceEntry> {
+            val fixedCount = if (liveNodeIndex == null) nodes.size
+                else (liveNodeIndex - startOffset).coerceIn(0, nodes.size)
+            if (prefix.size > fixedCount || prefix.indices.any { prefix[it] !== nodes[it] }) {
+                committed = PairState()
+                prefix.clear()
+            }
+            for (i in prefix.size until fixedCount) {
+                checkpoint()
+                committed.append(nodes[i], i, startOffset + i, isStreaming = false)
+                prefix += nodes[i]
+            }
+            if (fixedCount == nodes.size) return committed.entries.toList()
+            val preview = committed.copyForPreview()
+            for (i in fixedCount until nodes.size) {
+                checkpoint()
+                preview.append(nodes[i], i, startOffset + i, isStreaming = startOffset + i == liveNodeIndex)
+            }
+            return preview.entries
+        }
+    }
+
+    private class PairState {
         val entries = mutableListOf<ExecutionTraceEntry>()
-        val byId = mutableMapOf<String, Int>()
-        val ambiguous = mutableSetOf<String>()
-        val byName = mutableMapOf<String, LinkedHashSet<Int>>()
+        private val byId = mutableMapOf<String, Int>()
+        private val ambiguous = mutableSetOf<String>()
+        private val byName = mutableMapOf<String, LinkedHashSet<Int>>()
 
-        fun stepAt(index: Int) = entries[index] as ExecutionTraceEntry.PairedToolStep
+        private fun stepAt(index: Int) = entries[index] as ExecutionTraceEntry.PairedToolStep
 
-        fun indexNames(index: Int, add: Boolean) {
+        private fun indexNames(index: Int, add: Boolean) {
             val step = stepAt(index)
             for (name in setOf(step.rawToolName.lowercase(), step.displayToolName.lowercase())) {
                 if (add) byName.getOrPut(name) { linkedSetOf() }.add(index)
@@ -116,14 +165,22 @@ object ToolCallPairingResolver {
             }
         }
 
-        fun conflict(index: Int) {
+        private fun conflict(index: Int) {
             indexNames(index, false)
             entries[index] = stepAt(index).copy(hasConflict = true)
         }
 
-        slice.forEachIndexed { localIdx, node ->
-            if (node.type != MarkdownProcessorType.XML_BLOCK) return@forEachIndexed
-            val absoluteIdx = startOffset + localIdx
+        fun copyForPreview() = PairState().also { preview ->
+            preview.entries.addAll(entries)
+            preview.byId.putAll(byId)
+            preview.ambiguous.addAll(ambiguous)
+            byName.forEach { (name, indices) ->
+                if (indices.isNotEmpty()) preview.byName[name] = LinkedHashSet(indices)
+            }
+        }
+
+        fun append(node: MarkdownNodeStable, localIdx: Int, absoluteIdx: Int, isStreaming: Boolean) {
+            if (node.type != MarkdownProcessorType.XML_BLOCK) return
             val rawXml = node.content
             val rawTag = ChatMarkupRegex.extractOpeningTagName(rawXml)
             val tag = ChatMarkupRegex.normalizeToolLikeTagName(rawTag)
@@ -135,7 +192,7 @@ object ToolCallPairingResolver {
                             stableKey = "think-${node.stableId}-$localIdx",
                             nodeIndex = absoluteIdx,
                             rawXml = rawXml,
-                            isStreaming = isStreamingNode(absoluteIdx) || !isXmlNodeClosed(rawXml, rawTag),
+                            isStreaming = isStreaming || !isXmlNodeClosed(rawXml, rawTag),
                         )
                 }
 
@@ -146,7 +203,11 @@ object ToolCallPairingResolver {
                     val innerBody = extractInnerXmlBody(rawXml, rawTag)
                     val (displayName, normalizedParams) = normalizeToolDisplayForStrictProxy(rawToolName, innerBody)
                     val parsedParams = parseParams(normalizedParams)
-                    val conciseSummary = buildRedactedConciseSummary(parsedParams, normalizedParams)
+                    val conciseSummary = if (MemoryToolPresentation.title(displayName) != null) {
+                        // Never echo memory bodies or diary text into a collapsed trace pill.
+                        val identifiers = parsedParams.filter { it.name in memoryIdentifiers }
+                        buildRedactedConciseSummary(identifiers, "")
+                    } else buildRedactedConciseSummary(parsedParams, normalizedParams)
 
                     val step =
                         ExecutionTraceEntry.PairedToolStep(
@@ -199,7 +260,7 @@ object ToolCallPairingResolver {
                         if (prior.status != ToolStepStatus.RUNNING) {
                             // Late progress and idempotent replays cannot reopen a closed slot.
                             if (!isTerminal || (prior.status == stepStatus && prior.resultContent == resultContent)) {
-                                return@forEachIndexed
+                                return
                             }
                             conflict(exact)
                         }
@@ -266,8 +327,6 @@ object ToolCallPairingResolver {
                 }
             }
         }
-
-        return entries
     }
 
     fun summarize(entries: List<ExecutionTraceEntry>): ExecutionTraceSummary {
@@ -280,6 +339,7 @@ object ToolCallPairingResolver {
         var reviewCount = 0
         var unknownCount = 0
         var activeStepTitle: String? = null
+        var activeMemoryTitle: Int? = null
         val distinctNames = LinkedHashSet<String>()
 
         for (entry in entries) {
@@ -303,6 +363,7 @@ object ToolCallPairingResolver {
                     when (entry.status) {
                         ToolStepStatus.RUNNING -> {
                             runningCount++
+                            activeMemoryTitle = entry.memoryTitleResource()
                             activeStepTitle =
                                 if (entry.conciseParamSummary.isNotBlank()) {
                                     "${entry.localizedTitle} · ${entry.conciseParamSummary.take(28)}"
@@ -328,6 +389,7 @@ object ToolCallPairingResolver {
             reviewCount = reviewCount,
             unknownCount = unknownCount,
             activeStepTitle = activeStepTitle,
+            activeMemoryTitle = activeMemoryTitle,
             distinctToolNames = distinctNames.toList(),
         )
     }
@@ -387,9 +449,11 @@ object ToolCallPairingResolver {
     }
 
     internal fun extractToolResultContent(xml: String): String {
-        val contentMatch = ChatMarkupRegex.contentTag.find(xml)
-        if (contentMatch != null) {
-            return contentMatch.groupValues[1].trim()
+        val start = xml.indexOf("<content>", ignoreCase = true)
+        if (start >= 0) {
+            val body = start + "<content>".length
+            val end = xml.indexOf("</content>", body, ignoreCase = true)
+            if (end >= body) return xml.substring(body, end).trim()
         }
         val rawTag = ChatMarkupRegex.extractOpeningTagName(xml)
         return extractInnerXmlBody(xml, rawTag)
@@ -475,7 +539,6 @@ object ToolCallPairingResolver {
             lower.contains("screen_control") -> "AI 控屏"
             lower.contains("subagent") -> "子智能体"
             lower.contains("terminal") || lower.contains("shell") || lower.contains("command") -> "执行命令"
-            lower.contains("memory") -> "检索记忆"
             lower.contains("plan") -> "更新计划"
             lower.contains("use_package") -> "加载工具包"
             lower.contains("music") -> "音乐工具"
@@ -484,3 +547,6 @@ object ToolCallPairingResolver {
         }
     }
 }
+
+internal fun ExecutionTraceEntry.PairedToolStep.memoryTitleResource(): Int? =
+    MemoryToolPresentation.title(displayToolName) { key -> parsedParams.firstOrNull { it.name == key }?.value }

@@ -2917,14 +2917,7 @@
     <string name="toolreg_close_terminal_session_desc">Fechando sessão de terminal: %1$s</string>
     <string name="toolreg_input_in_terminal_session_desc">Gravando entrada na sessão de terminal \'%1$s\' (control=%2$s)</string>
     <string name="toolreg_get_terminal_session_screen_desc">Obtenha o conteúdo da tela atual da sessão de terminal "%1$s" (tela única)</string>
-    <string name="toolreg_query_memory_desc">Consultar banco de dados de perguntas: %1$s</string>
-    <string name="toolreg_get_memory_by_title_desc">Obtenha memória com base no título: %1$s</string>
     <string name="toolreg_update_user_profile_desc">Atualizar documento de perfil: %1$s</string>
-    <string name="toolreg_create_memory_desc">Criar memória: %1$s</string>
-    <string name="toolreg_update_memory_desc">Atualizar memória: %1$s -&gt; %2$s</string>
-    <string name="toolreg_delete_memory_desc">Excluir memória: %1$s</string>
-    <string name="toolreg_memory_folders_desc">Pastas de memória: %1$s</string>
-    <string name="toolreg_link_memories_desc">Memória de link: "%1$s" -&gt; "%2$s" (Tipo: %3$s)</string>
     <string name="toolreg_use_package_desc">Usando o kit de ferramentas: %1$s</string>
     <string name="toolreg_calculate_desc">Expressão calculada: %1$s</string>
     <string name="toolreg_visit_web_search_link_desc">Visite o link #%1$s dos resultados de pesquisa anteriores (Chave de visita: %2$s…)</string>
@@ -5696,7 +5689,6 @@
     <string name="test_system_instruction_verified">Instrução do sistema verificada</string>
     <string name="test_system_instruction_unverified">O endpoint não seguiu a instrução do sistema. As ferramentas XML e a descoberta de extensões podem falhar; verifique o protocolo do intermediário.</string>
     <string name="memory_error_append_diary">Falha ao continuar o diário: %1$s</string>
-    <string name="toolreg_append_diary_desc">Continuar o diário: %1$s</string>
     <string name="web_session_reader_close">Sair do modo de leitura</string>
     <string name="web_session_reader_empty_hint">Esta página não tem parágrafos de texto reconhecíveis. Volte à página para continuar navegando no layout original.</string>
     <string name="web_session_reader_empty_title">Nenhum texto para extrair</string>
@@ -6075,4 +6067,16 @@
     <string name="chat_request_limit_detail">Vale para todos os chats a partir do próximo turno. O padrão é %1$d. Inclui o retorno das ferramentas e a recuperação automática. A última solicitação fica reservada para a resposta. Um limite maior pode aumentar o custo.</string>
     <string name="enhanced_finalizing_turn">Resumindo resultados e tarefas pendentes…</string>
     <string name="enhanced_answer_required">O modelo não forneceu uma resposta final. As solicitações pararam sem executar novas ferramentas. Confira o progresso salvo antes de continuar.</string>
+
+    <string name="trace_page_range">%1$d–%2$d de %3$d</string>
+    <string name="trace_page_earlier">Passos anteriores</string>
+    <string name="trace_page_later">Passos seguintes</string>
+    <string name="trace_page_latest">Acompanhar os passos mais recentes</string>
+
+    <string name="conversation_audit_export_preparing">Preparando a captura da auditoria…</string>
+    <string name="conversation_audit_export_verifying">Verificando eventos %1$d / %2$d</string>
+    <string name="conversation_audit_export_writing">Ocultando dados confidenciais e gravando o arquivo…</string>
+    <string name="conversation_audit_export_publishing">Salvando o arquivo e registrando a exportação…</string>
+    <string name="conversation_audit_export_cancelling">Cancelando e removendo arquivos temporários…</string>
+    <string name="conversation_audit_export_cancel">Cancelar exportação</string>
 </resources>

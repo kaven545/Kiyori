@@ -42,7 +42,7 @@ import com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRender
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
 import com.kiyori.feature.chat.components.part.ThinkToolsXmlNodeGrouper
 import com.kiyori.feature.chat.components.rememberRevisableTextStream
-import com.kiyori.platform.util.markdown.toCharStream
+import com.kiyori.ui.common.markdown.StreamMarkdownChunks
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.common.markdown.StreamMarkdownRendererState
@@ -230,10 +230,8 @@ fun AiMessageComposable(
                     if (streamToRender != null) {
                         // 对于正在流式传输的消息，使用流式渲染器
                         // 将contentStream保存到本地变量以避免智能转换问题
-                        val charStream = remember(streamToRender) { streamToRender.toCharStream() }
-
-                        StreamMarkdownRenderer(
-                            markdownStream = charStream,
+                        StreamMarkdownChunks(
+                            markdownStream = streamToRender,
                             fontSize = chatMessageTextStyle().fontSize,
                             textColor = textColor,
                             backgroundColor = backgroundColor,

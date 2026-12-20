@@ -24,6 +24,8 @@ data class MemorySearchDebugInfo(
     val candidates: List<MemorySearchDebugCandidate>,
     val finalResultIds: List<Long>,
     val effectiveCognitiveWeight: Double = 0.0,
+    val visibleBeforeFilters: Int = 0,
+    val historicalBodiesUnavailable: Int = 0,
     val decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS
 )
 
@@ -38,6 +40,7 @@ data class MemorySearchDebugCandidate(
     val semanticScore: Double,
     val edgeScore: Double,
     val totalScore: Double,
+    val exactMatch: Boolean = false,
     val passedThreshold: Boolean,
     val cognitiveScore: Double = 0.0,
     val activationScore: Double = 0.0,

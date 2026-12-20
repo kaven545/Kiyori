@@ -111,6 +111,7 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ConversationAuditEntity
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
 import com.kiyori.data.audit.ConversationAuditExportFormat
+import com.kiyori.data.audit.ConversationAuditExportProgress
 import com.kiyori.data.audit.ConversationAuditLoadedPayload
 import com.kiyori.data.audit.ConversationAuditSearchMatch
 import com.kiyori.data.audit.ConversationAuditSearchPage
@@ -140,6 +141,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -201,7 +203,7 @@ fun ConversationDetailsScreen(
     onLoadPayloads: suspend (eventId: String) -> List<ConversationAuditLoadedPayload>,
     onSearchEvents: suspend (String, Long?) -> ConversationAuditSearchPage,
     onLoadOlderEvents: () -> Unit,
-    onExport: suspend (ConversationAuditExportFormat) -> Boolean,
+    onExport: suspend (ConversationAuditExportFormat, (ConversationAuditExportProgress) -> Unit) -> Boolean,
     onAddAnnotation: suspend (String) -> Boolean,
     onClose: () -> Unit,
     isLoading: Boolean,
@@ -2008,21 +2010,27 @@ private fun ExportMessagesDialog(
 @Composable
 private fun ExportConversationDialog(
     onDismiss: () -> Unit,
-    onExport: suspend (ConversationAuditExportFormat) -> Boolean,
+    onExport: suspend (ConversationAuditExportFormat, (ConversationAuditExportProgress) -> Unit) -> Boolean,
 ) {
     val colors = LocalKiyoriSettingsColors.current
     var isExporting by remember { mutableStateOf(false) }
     var exportFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val updates = remember { MutableStateFlow<ConversationAuditExportProgress>(ConversationAuditExportProgress.Preparing) }
+    val progress by updates.collectAsState()
+    var job by remember { mutableStateOf<Job?>(null) }
+    var cancelling by remember { mutableStateOf(false) }
     fun export(format: ConversationAuditExportFormat) {
         if (isExporting) return
         isExporting = true
         exportFailed = false
-        scope.launch {
+        updates.value = ConversationAuditExportProgress.Preparing
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                if (onExport(format)) onDismiss() else exportFailed = true
+                if (onExport(format) { updates.value = it }) onDismiss() else exportFailed = true
             } finally {
                 isExporting = false
+                cancelling = false
             }
         }
     }
@@ -2062,7 +2070,30 @@ private fun ExportConversationDialog(
                     description = stringResource(R.string.conversation_audit_export_package_description),
                     onClick = { export(ConversationAuditExportFormat.COMPLETE_AUDIT_PACKAGE) },
                 )
-                if (isExporting) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (isExporting) {
+                    val phase = progress
+                    val label = when (phase) {
+                        ConversationAuditExportProgress.Preparing -> stringResource(R.string.conversation_audit_export_preparing)
+                        is ConversationAuditExportProgress.Verifying -> stringResource(
+                            R.string.conversation_audit_export_verifying, phase.completed, phase.total,
+                        )
+                        ConversationAuditExportProgress.Writing -> stringResource(R.string.conversation_audit_export_writing)
+                        ConversationAuditExportProgress.Publishing -> stringResource(R.string.conversation_audit_export_publishing)
+                    }
+                    Text(
+                        text = if (cancelling) stringResource(R.string.conversation_audit_export_cancelling) else label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.secondaryText,
+                    )
+                    if (!cancelling && phase is ConversationAuditExportProgress.Verifying && phase.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { phase.completed.toFloat() / phase.total },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
                 if (exportFailed) {
                     Text(
                         text = stringResource(R.string.conversation_audit_export_failed_retry),
@@ -2073,8 +2104,19 @@ private fun ExportConversationDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !isExporting, onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
+            TextButton(
+                enabled = !isExporting || (!cancelling && progress != ConversationAuditExportProgress.Publishing),
+                onClick = {
+                    if (isExporting) {
+                        // Read the latest value even before the next Compose frame.
+                        if (updates.value != ConversationAuditExportProgress.Publishing) {
+                            cancelling = true
+                            job?.cancel()
+                        }
+                    } else onDismiss()
+                },
+            ) {
+                Text(stringResource(if (isExporting) R.string.conversation_audit_export_cancel else R.string.cancel))
             }
         },
     )

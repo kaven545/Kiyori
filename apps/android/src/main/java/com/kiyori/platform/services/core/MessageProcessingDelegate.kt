@@ -57,6 +57,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext
 import com.kiyori.runtime.api.chat.llmprovider.RequestThinkingQualityOverride
 import com.kiyori.runtime.api.chat.llmprovider.isModelOutputLimit
 import com.kiyori.runtime.chat.AIMessageManager
+import com.kiyori.runtime.chat.AssistantReplayEligibility
 import com.kiyori.runtime.chat.AssistantReplayHistoryProjector
 import com.kiyori.runtime.chat.AssistantTurnCancellationPolicy
 import com.kiyori.runtime.chat.AssistantTurnCancellationSource
@@ -2084,7 +2085,8 @@ class MessageProcessingDelegate(
             val autoReadBuffer = StringBuilder()
             var isFirstAutoReadSegment = true
             val autoReadStream =
-                if (!state.isWaifuModeEnabled) {
+                if (!state.isWaifuModeEnabled && getIsAutoReadEnabled()) {
+                    // Disabled speech must not run a second Markdown parser over every tool result.
                     WaifuMessageProcessor.streamTtsText(state.sharedCharStream)
                 } else {
                     null
@@ -2161,8 +2163,12 @@ class MessageProcessingDelegate(
                         ) {
                             stream.collect { char ->
                                 observedChars += 1
-                                autoReadBuffer.append(char)
-                                tryFlushAutoRead()
+                                if (getIsAutoReadEnabled()) {
+                                    autoReadBuffer.append(char)
+                                    tryFlushAutoRead()
+                                } else {
+                                    autoReadBuffer.clear()
+                                }
                             }
                         }
                     }
@@ -2327,11 +2333,11 @@ class MessageProcessingDelegate(
         contentSnapshot: String,
     ) {
         persistStreamingAuditSnapshot(state, contentSnapshot)
-        val projectedContent = AssistantReplayHistoryProjector.project(contentSnapshot).content
-        if (AssistantReplayHistoryProjector.isDurable(projectedContent)) {
+        val projection = AssistantReplayHistoryProjector.project(contentSnapshot)
+        if (AssistantReplayHistoryProjector.projectedEligibility(projection) != AssistantReplayEligibility.NONE) {
             addMessageToChat(
                 state.chatId,
-                state.aiMessage.copy(content = projectedContent)
+                state.aiMessage.copy(content = projection.content)
             )
         }
     }

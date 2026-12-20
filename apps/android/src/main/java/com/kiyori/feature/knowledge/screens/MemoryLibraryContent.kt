@@ -103,7 +103,6 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
-import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.ui.features.memory.screens.FolderCreateDialog
 import com.kiyori.app.ai.navigation.LocalTopBarActions
@@ -954,6 +953,8 @@ private fun ColumnScope.LibraryEmptyState(
 @Composable
 internal fun MemoryLibraryCard(
     memory: Memory,
+    cog: MemoryCognitivePolicy.Snapshot,
+    previewText: String,
     dateFormat: DateFormat,
     showFolder: Boolean = true,
     showKindBadge: Boolean = false,
@@ -970,20 +971,11 @@ internal fun MemoryLibraryCard(
     onMoveFolder: (() -> Unit)? = null,
     onArchive: (() -> Unit)? = null,
 ) {
-    val cog = remember(memory.id, memory.updatedAt.time, memory.lastAccessedAt.time) { MemoryCognitivePolicy.read(memory) }
     val temporalStatus = remember(cog) { cog.temporalStatus() }
     val origin = remember(memory, cog) { MemoryCognitivePolicy.inferOrigin(memory, cog) }
     val kind = remember(memory.id, memory.libraryKind, memory.isDocumentNode) { MemoryLibraryPolicy.kind(memory) }
     val activation = remember(memory, cog, decayHalfLifeDays) {
         MemoryCognitivePolicy.computeActivation(memory, halfLifeDays = decayHalfLifeDays, snapshot = cog)
-    }
-    val previewText = remember(memory.id, memory.content, kind) {
-        if (kind == MemoryLibraryPolicy.DIARY) {
-            val parsed = MemoryDiaryPolicy.parse(memory.content)
-            (parsed.entries.lastOrNull { it.body.isNotBlank() }?.body ?: parsed.preface).take(260)
-        } else {
-            memory.content.take(260)
-        }
     }
     var cardMenu by remember(memory.id) { mutableStateOf(false) }
 

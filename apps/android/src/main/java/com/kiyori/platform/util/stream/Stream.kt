@@ -92,7 +92,6 @@ interface Stream<T> {
         collect(
             object : StreamCollector<T> {
                 override suspend fun emit(value: T) {
-                    StreamLogger.v("Stream", "收集到元素: $value")
                     onEach(value)
                 }
             }
@@ -244,7 +243,6 @@ fun <T> Stream<T>.launchIn(scope: CoroutineScope, onEach: suspend (T) -> Unit = 
     StreamLogger.d("Stream.launchIn", "在协程作用域中启动Stream收集")
     return scope.launch {
         collect { value ->
-            StreamLogger.v("Stream.launchIn", "收集到元素: $value")
             onEach(value)
         }
     }

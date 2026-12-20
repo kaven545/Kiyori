@@ -121,22 +121,30 @@ fun ConversationAuditExportSnapshot.toOperitArchivedConversationAudit():
                     createdAt = seal.createdAt,
                 )
             },
-        payloads =
-            payloads
-                .toSortedMap()
-                .map { (payloadSha256, payload) ->
-                    OperitArchivedConversationAuditPayload(
-                        payloadSha256 = payloadSha256,
-                        plainByteCount = payload.entity.plainByteCount,
-                        mediaType = payload.entity.mediaType,
-                        encoding = payload.entity.encoding,
-                        createdAt = payload.entity.createdAt,
-                        bytesBase64 = Base64.getEncoder().encodeToString(
-                            requireNotNull(payload.bytes) { "Complete audit payload was omitted" }
-                        ),
-                    )
-                },
+        payloads = encodedPayloads(),
     )
+
+// The archive also contains a binary copy of each payload. Encoding the entire Base64 index
+// eagerly can retain a second copy of every body for the whole duration of an export.
+private fun ConversationAuditExportSnapshot.encodedPayloads(): List<OperitArchivedConversationAuditPayload> {
+    val ordered = payloads.entries.sortedBy { it.key }
+    require(ordered.all { it.value.bytes != null }) { "Complete audit payload was omitted" }
+    return object : AbstractList<OperitArchivedConversationAuditPayload>() {
+        override val size: Int get() = ordered.size
+
+        override fun get(index: Int): OperitArchivedConversationAuditPayload {
+            val (hash, payload) = ordered[index]
+            return OperitArchivedConversationAuditPayload(
+                payloadSha256 = hash,
+                plainByteCount = payload.entity.plainByteCount,
+                mediaType = payload.entity.mediaType,
+                encoding = payload.entity.encoding,
+                createdAt = payload.entity.createdAt,
+                bytesBase64 = Base64.getEncoder().encodeToString(requireNotNull(payload.bytes)),
+            )
+        }
+    }
+}
 
 fun ConversationAuditExportSnapshot.toOperitArchivedChat(
     includeAudit: Boolean,

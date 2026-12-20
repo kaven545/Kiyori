@@ -35,7 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
+import com.ai.assistance.operit.data.model.MemorySearchPreset
+import com.ai.assistance.operit.data.model.memoryExcerpt
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -113,6 +114,13 @@ private fun CrumbChip(label: String, current: Boolean, enabled: Boolean, onClick
     }
 }
 
+internal fun MemorySearchPreset.labelResource(): Int = when (this) {
+    MemorySearchPreset.EVERYDAY -> R.string.memory_preset_everyday
+    MemorySearchPreset.PRECISE -> R.string.memory_preset_precise
+    MemorySearchPreset.CONTINUITY -> R.string.memory_preset_continuity
+    MemorySearchPreset.SEMANTIC -> R.string.memory_preset_semantic
+}
+
 @Composable
 internal fun ColumnScope.MemoryFolderList(
     state: MemoryUiState,
@@ -135,13 +143,20 @@ internal fun ColumnScope.MemoryFolderList(
 
     // 全部视图（非搜索、非归档、位于根目录）顶部最多预展 2 条置顶核心锚点，主列表自动去重避免重复呈现。
     val showPinnedSection = isAllView && !searching && !state.showArchived && state.selectedFolderPath.isBlank()
-    val allPinnedEntries = remember(entries, showPinnedSection) {
-        if (showPinnedSection) entries.filter { MemoryCognitivePolicy.isPinned(it) } else emptyList()
+    val allPinnedEntries = remember(entries, showPinnedSection, state.cardCognition) {
+        if (showPinnedSection) entries.filter { state.cardCognition.getValue(it.id).pinned } else emptyList()
     }
     val previewPinned = remember(allPinnedEntries) { allPinnedEntries.take(2) }
     val previewPinnedIds = remember(previewPinned) { previewPinned.map { it.id }.toSet() }
     val mainEntries = remember(entries, previewPinnedIds) {
         if (previewPinnedIds.isEmpty()) entries else entries.filterNot { it.id in previewPinnedIds }
+    }
+
+    val dayGroups = remember(diaryGroups, mainEntries, state.diaryPreviews) {
+        if (!diaryGroups) emptyList()
+        else mainEntries.filter { it.id in state.diaryPreviews }
+            .groupBy { state.diaryPreviews.getValue(it.id).firstDay }
+            .toList().sortedByDescending { it.first }
     }
 
     // 范围切换回到结果起点，单纯刷新数据保持阅读位置。
@@ -165,7 +180,7 @@ internal fun ColumnScope.MemoryFolderList(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "list-summary-header") {
+            item(key = "list-summary-header", contentType = "summary") {
                 val effectiveSort = if (state.sortByTitle) MemorySearchSort.TITLE else state.sortMode
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
@@ -192,6 +207,16 @@ internal fun ColumnScope.MemoryFolderList(
                 }
             }
 
+            if (searching && state.appliedSearchQuery.isNotBlank()) {
+                item(key = "search-policy", contentType = "policy") {
+                    TextButton(onClick = { viewModel.showSearchSettingsDialog(true) }) {
+                        Text(stringResource(R.string.memory_preset_title))
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp))
+                        Text(stringResource(MemorySearchPreset.matching(state.searchConfig)?.labelResource()
+                            ?: R.string.memory_preset_custom), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             if (previewPinned.isNotEmpty()) {
                 item(key = "pinned-section-header") {
                     Row(
@@ -226,12 +251,14 @@ internal fun ColumnScope.MemoryFolderList(
                         }
                     }
                 }
-                items(previewPinned, key = { "pin-preview:${it.id}" }) { memory ->
+                items(previewPinned, key = { "pin-preview:${it.id}" }, contentType = { "card" }) { memory ->
                     val linkCount = state.linkCountByMemoryId[memory.id] ?: 0
                     val isSelected = memory.id in state.selectedMemoryIds
                     val isDetailActive = !state.isListSelectionMode && activeDetailId == memory.id
                     MemoryLibraryCard(
                         memory = memory,
+                        cog = state.cardCognition.getValue(memory.id),
+                        previewText = (state.diaryPreviews[memory.id]?.text ?: memory.content).memoryExcerpt(260),
                         dateFormat = dateFormat,
                         showFolder = false,
                         showKindBadge = true,
@@ -265,10 +292,10 @@ internal fun ColumnScope.MemoryFolderList(
                 }
             }
 
-            items(folders, key = { "folder:$it" }) { path ->
+            items(folders, key = { "folder:$it" }, contentType = { "folder" }) { path ->
                 FolderRow(
                     path = path,
-                    count = MemoryFolderBrowsePolicy.subtreeCount(state.memories, path),
+                    count = state.childFolderCounts[path] ?: 0,
                     onOpen = { viewModel.selectFolder(path) },
                 )
             }
@@ -276,7 +303,9 @@ internal fun ColumnScope.MemoryFolderList(
             // 日记按开篇日期分组：一天可以写多篇，日期抬头才是找回某次工作的入口。
             if (diaryGroups) {
                 diaryDayGroups(
-                    memories = mainEntries,
+                    groups = dayGroups,
+                    diaries = state.diaryPreviews,
+                    cognition = state.cardCognition,
                     dateFormat = dateFormat,
                     linkCounts = state.linkCountByMemoryId,
                     selectionMode = state.isListSelectionMode,
@@ -285,7 +314,7 @@ internal fun ColumnScope.MemoryFolderList(
                     onOpen = viewModel::selectMemory,
                 )
             } else {
-                items(mainEntries, key = { it.id }) { memory ->
+                items(mainEntries, key = { it.id }, contentType = { MemoryLibraryPolicy.kind(it) }) { memory ->
                     val linkCount = state.linkCountByMemoryId[memory.id] ?: 0
                     val isSelected = memory.id in state.selectedMemoryIds
                     val isDetailActive = !state.isListSelectionMode && activeDetailId == memory.id
@@ -293,6 +322,8 @@ internal fun ColumnScope.MemoryFolderList(
                     if (entryKind == MemoryLibraryPolicy.DIARY && !isAllView) {
                         MemoryDiaryCard(
                             memory = memory,
+                            diary = state.diaryPreviews.getValue(memory.id),
+                            pinned = state.cardCognition.getValue(memory.id).pinned,
                             dateFormat = dateFormat,
                             showFolder = searching,
                             linkCount = linkCount,
@@ -307,6 +338,8 @@ internal fun ColumnScope.MemoryFolderList(
                     } else {
                         MemoryLibraryCard(
                             memory = memory,
+                            cog = state.cardCognition.getValue(memory.id),
+                            previewText = (state.diaryPreviews[memory.id]?.text ?: memory.content).memoryExcerpt(260),
                             dateFormat = dateFormat,
                             showFolder = searching,
                             showKindBadge = isAllView,

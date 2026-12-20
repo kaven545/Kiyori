@@ -17,6 +17,15 @@ class ToolCallPairingResolverTest {
             stableId = id.toLong(),
         )
 
+    @Test fun collapsedMemoryTraceDoesNotExposeNoteContentsOrCallAWritingOperationASearch() {
+        val node = xmlNode("1", """<tool name="create_memory"><param name="content">private diary text</param><param name="title">testing</param></tool>""")
+        val entry = ToolCallPairingResolver.pairExecutionTrace(listOf(node), 0) { false }
+            .single() as ExecutionTraceEntry.PairedToolStep
+        assertFalse(entry.conciseParamSummary.contains("private diary text"))
+        assertTrue(entry.conciseParamSummary.contains("testing"))
+        assertEquals(com.ai.assistance.operit.R.string.library_new_memory, entry.memoryTitleResource())
+    }
+
     @Test
     fun pairExecutionTrace_distinguishesParallelIdenticalCallsAndNonTerminalProgress() {
         val nodes =
@@ -194,5 +203,66 @@ class ToolCallPairingResolverTest {
         val summary = ToolCallPairingResolver.summarize(steps)
         assertEquals(0, summary.failedCount)
         assertEquals(1, summary.checkFailures)
+    }
+
+    @Test
+    fun incrementalTraceReusesCompletedStepsAndReplaysOnlyTheLiveResult() {
+        val renderer = ToolCallPairingResolver.TraceIndex(7)
+        val nodes = ArrayList<MarkdownNodeStable>()
+        val content = "记忆".repeat(1_120)
+        var parsed = 0
+        repeat(303) { n ->
+            nodes += xmlNode((2 * n).toString(), """<tool name="query_memory" provider_call_id="id$n"></tool>""")
+            nodes += xmlNode((2 * n + 1).toString(),
+                """<tool_result name="query_memory" provider_call_id="id$n" status="success"><content>$content</content></tool_result>""")
+            val current = renderer.resolve(nodes, null) { parsed++ }
+            assertEquals(n + 1, current.size)
+        }
+        assertEquals(606, parsed)
+        val stable = renderer.resolve(nodes, null) { parsed++ }
+        assertEquals(606, parsed)
+        assertEquals(ToolCallPairingResolver.pairExecutionTrace(nodes, 7) { false }, stable)
+        assertEquals(303, ToolCallPairingResolver.summarize(stable).toolCallCount)
+        assertTrue(nodes.sumOf { it.content.length } > 728_479)
+    }
+
+    @Test
+    fun provisionalConflictRollbackAndEqualLengthEditMatchFullReplay() {
+        val index = ToolCallPairingResolver.TraceIndex(3)
+        val a = xmlNode("1", """<tool name="query_memory" provider_call_id="A"/>""")
+        val b = xmlNode("2", """<tool name="query_memory" provider_call_id="B"/>""")
+        val result = xmlNode("3", """<tool_result name="query_memory" provider_call_id="A" status="success"><content>A</content></tool_result>""")
+        fun verify(nodes: List<MarkdownNodeStable>, live: Int?) {
+            val expected = ToolCallPairingResolver.pairExecutionTrace(nodes, 3) { it == live }
+            assertEquals(expected, index.resolve(nodes, live))
+        }
+        verify(listOf(a), null)
+        verify(listOf(a, a), 4)
+        verify(listOf(a, b), 4)
+        verify(listOf(a, b, result), 5)
+        val changed = result.copy(content = result.content.replace("\"A\"", "\"B\""))
+        verify(listOf(a, b, changed), 5)
+        verify(listOf(a, b, changed), null)
+        verify(listOf(a, b, result), null)
+        verify(listOf(a, b), null)
+        verify(emptyList(), null)
+    }
+
+    @Test
+    fun olderTracePagesStayAnchoredAsResultsArriveAndCoverEveryEntry() {
+        val seen = mutableListOf<Int>()
+        var window = traceWindow(303, null)
+        assertEquals(303, window.end)
+        while (true) {
+            assertTrue(window.end - window.start <= TRACE_PAGE_SIZE)
+            seen.addAll(window.start until window.end)
+            if (window.start == 0) break
+            window = traceWindow(303, window.start)
+        }
+        assertEquals((0 until 303).toList(), seen.sorted())
+        assertEquals(15, traceWindow(310, window.newerEnd).end)
+        assertEquals(311, traceWindow(311, null).end)
+        assertFalse(traceWindow(303, null, showAll = true).paginated)
+        assertEquals(TraceWindow(0, 0, 0), traceWindow(0, 10))
     }
 }

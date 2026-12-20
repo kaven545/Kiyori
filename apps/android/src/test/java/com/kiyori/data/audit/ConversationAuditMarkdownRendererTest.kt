@@ -12,7 +12,13 @@ import com.ai.assistance.operit.data.model.MessageEntity
 import com.ai.assistance.operit.data.model.MessageVariantEntity
 import com.ai.assistance.operit.data.model.OperitArchivedChat
 import com.kiyori.data.model.*
+import java.io.ByteArrayOutputStream
 import java.io.StringWriter
+import java.util.Base64
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -142,6 +148,74 @@ class ConversationAuditMarkdownRendererTest {
             events = snapshot.events.map { it.copy(messageTimestamp = 1L, providerCallId = "same") },
         )
         assertEquals(1, Regex("ASSERTION_FAILED").findAll(render(repeated).substringBefore("## 当前对话")).count())
+    }
+
+    @Test fun diagnosticSelectionReservesTheLastFailureAndCountsSharedBodiesOnce() {
+        val original = snapshotWithPayload("x", 131)
+        val body = original.payloads.getValue(hash)
+        val events = original.events.mapIndexed { index, event ->
+            if (index == 130) event.copy(terminalState = "FAILED") else event
+        }
+        val hashes = events.indices.map { it.toString().padStart(64, '0') }
+        val snapshot = original.copy(
+            events = events,
+            payloads = hashes.associateWith { id ->
+                body.copy(entity = body.entity.copy(payloadSha256 = id, plainByteCount = 65_536), bytes = null)
+            },
+            eventPayloads = events.mapIndexed { i, event ->
+                val ref = original.eventPayloads.getValue(event.eventId).single()
+                event.eventId to listOf(ref.copy(payloadSha256 = hashes[if (i == 1) 0 else i]))
+            }.toMap(),
+        )
+        val selected = snapshot.diagnosticPayloadSelection()
+        assertEquals(128, selected.size)
+        assertTrue(hashes.last() in selected)
+        assertTrue(hashes[0] in selected)
+        assertFalse(hashes[129] in selected)
+        assertFalse(hashes[1] in selected)
+    }
+
+    @Test fun longConversationCanStreamToAWriterAndStopsAtTheNextCheckpoint() {
+        val snapshot = snapshotWithPayload("password=private-test-credential", 3_157)
+        val text = render(snapshot)
+        assertTrue(text.contains("\"sequenceNumber\":3157"))
+        assertFalse(text.contains("private-test-credential"))
+        assertEquals(3_156, text.split("[查看首次正文](#payload-$hash)").size - 1)
+        var checks = 0
+        assertThrows(CancellationException::class.java) {
+            ConversationAuditMarkdownRenderer.write(snapshot, StringWriter(), true, true) {
+                if (++checks == 12) throw CancellationException("cancel export")
+            }
+        }
+        assertEquals(12, checks)
+    }
+
+    @Test fun streamingPackageKeepsValidBoundariesRecordsAndPayloadBytes() {
+        val current = snapshotWithPayload("原始内容\n<script>🙂".repeat(8_000), 12)
+        val json = Json { encodeDefaults = true; prettyPrint = true }
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { it.writeAuditRecords(current, json) {} }
+        val decoded = linkedMapOf<String, String>()
+        ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                decoded[entry.name] = zip.readBytes().decodeToString()
+                zip.closeEntry()
+            }
+        }
+        assertEquals(
+            listOf("audit.json", "timeline.md", "events.jsonl", "revisions.jsonl", "projections.jsonl"),
+            decoded.keys.toList(),
+        )
+        val archive = json.decodeFromString<OperitArchivedConversationAudit>(decoded.getValue("audit.json"))
+        assertEquals(current.toOperitArchivedConversationAudit(), archive)
+        assertArrayEquals(
+            current.payloads.getValue(hash).bytes, Base64.getDecoder().decode(archive.payloads.single().bytesBase64),
+        )
+        val lines = decoded.getValue("events.jsonl").trimEnd().lines()
+        assertEquals(current.events.map { it.sequenceNumber }, lines.map { org.json.JSONObject(it).getLong("sequenceNumber") })
+        assertTrue(decoded.getValue("timeline.md").contains("\"sequenceNumber\":12"))
+        assertEquals("", decoded.getValue("projections.jsonl"))
     }
 
     private fun snapshotWithPayload(text: String, eventCount: Int): ConversationAuditExportSnapshot {

@@ -157,9 +157,60 @@ object MemoryDiaryPolicy {
         return latest?.takeIf { it.isNotBlank() } ?: diary.preface
     }
 
-    fun entryCount(content: String): Int = parse(content).entries.size
+    fun entryCount(content: String): Int = content.lineSequence().count { HEADER.matches(it) }
+
+    data class Preview(
+        val firstDay: String,
+        val status: String,
+        val count: Int,
+        val phase: String?,
+        val rawPhase: String?,
+        val text: String,
+    )
+
+    /** 同时供日期分组、筛选、普通卡片和日记卡片使用。只保留最新的非空节摘要。 */
+    fun preview(content: String, createdAt: Date): Preview {
+        var firstDay: String? = null
+        var phase: String? = null
+        var rawPhase: String? = null
+        var count = 0
+        val body = StringBuilder()
+        var text = ""
+        fun flush() {
+            if (body.isNotEmpty()) text = body.toString().trimEnd().memoryExcerpt(400)
+            body.setLength(0)
+        }
+        for (line in content.lineSequence()) {
+            val match = HEADER.matchEntire(line)
+            if (match != null) {
+                flush()
+                if (firstDay == null) firstDay = match.groupValues[1]
+                count++
+                rawPhase = match.groupValues[3].takeIf { it.isNotBlank() }
+                phase = normalizePhase(rawPhase)
+            } else if (body.length < 401) {
+                val next = if (body.isEmpty()) line.trimStart() else line
+                if (next.isNotEmpty() || body.isNotEmpty()) body.appendLine(next.take(401 - body.length))
+            }
+        }
+        flush()
+        return Preview(
+            firstDay ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(createdAt),
+            if (phase == CLOSED) STATUS_CLOSED else STATUS_ACTIVE,
+            count, phase, rawPhase, text,
+        )
+    }
 
     /** 分组用的日期键；没有任何记录时退回到条目自身的创建日期。 */
     fun firstDay(content: String, fallback: Date): String =
-        parse(content).entries.firstOrNull()?.date ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(fallback)
+        content.lineSequence().firstNotNullOfOrNull { HEADER.matchEntire(it)?.groupValues?.get(1) }
+            ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(fallback)
+}
+
+/** UI 预览和模型结果按 UTF-16 预算截断，不能在代理项中间切开。 */
+internal fun String.memoryExcerpt(limit: Int): String {
+    require(limit >= 0)
+    if (length <= limit) return this
+    val splitsPair = limit > 0 && this[limit - 1].isHighSurrogate() && this[limit].isLowSurrogate()
+    return substring(0, if (splitsPair) limit - 1 else limit)
 }

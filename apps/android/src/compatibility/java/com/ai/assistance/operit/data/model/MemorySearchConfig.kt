@@ -1,7 +1,5 @@
 package com.ai.assistance.operit.data.model
 
-
-
 enum class MemoryScoreMode {
     BALANCED,
     KEYWORD_FIRST,
@@ -26,6 +24,10 @@ data class MemorySearchConfig(
     val decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS,
     val prioritizePinned: Boolean = true
 ) {
+    /** Graph expansion and cognitive reranking cannot produce candidates on their own. */
+    fun hasCandidateSource(cloudReady: Boolean): Boolean =
+        keywordWeight > 0f || tagWeight > 0f || (cloudReady && vectorWeight > 0f)
+
     fun normalized(): MemorySearchConfig {
         return copy(
             keywordWeight = keywordWeight.coerceAtLeast(0.0f),
@@ -38,5 +40,45 @@ data class MemorySearchConfig(
                 MemoryCognitivePolicy.MAX_DECAY_HALF_LIFE_DAYS
             )
         )
+    }
+}
+
+/**
+ * Presets are ordinary values. Persisting a separate preset ID would get out of sync with manual edits.
+ * The semantic channel uses cosine similarity, whereas lexical scores start from reciprocal rank.
+ */
+enum class MemorySearchPreset(val config: MemorySearchConfig) {
+    EVERYDAY(MemorySearchConfig()),
+    PRECISE(
+        MemorySearchConfig(
+            scoreMode = MemoryScoreMode.KEYWORD_FIRST,
+            keywordWeight = 14f,
+            tagWeight = 7f,
+            edgeWeight = 0f,
+            cognitiveWeight = 0f,
+            prioritizePinned = false,
+        )
+    ),
+    CONTINUITY(
+        MemorySearchConfig(
+            keywordWeight = 10f,
+            tagWeight = 5f,
+            edgeWeight = 0.7f,
+            cognitiveWeight = 0.85f,
+            decayHalfLifeDays = 14,
+        )
+    ),
+    SEMANTIC(
+        MemorySearchConfig(
+            scoreMode = MemoryScoreMode.SEMANTIC_FIRST,
+            keywordWeight = 10f,
+            tagWeight = 3f,
+            vectorWeight = 0.18f,
+            edgeWeight = 0.25f,
+        )
+    );
+
+    companion object {
+        fun matching(config: MemorySearchConfig): MemorySearchPreset? = entries.firstOrNull { it.config == config }
     }
 }

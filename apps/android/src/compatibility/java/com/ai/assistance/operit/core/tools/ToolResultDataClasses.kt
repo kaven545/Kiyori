@@ -1443,6 +1443,13 @@ data class MemoryQueryResultData(
     val snapshotCreated: Boolean = false,
     val excludedBySnapshotCount: Int = 0,
     val omittedByBudgetCount: Int = 0,
+    val emptyReason: String? = null,
+    val historicalBodiesUnavailable: Int = 0,
+    val total: Int? = null,
+    val inScope: Int? = null,
+    val librarySize: Int? = null,
+    val threshold: Double? = null,
+    val hasMore: Boolean = false,
 ) : ToolResultData() {
 
     @Serializable
@@ -1473,6 +1480,11 @@ data class MemoryQueryResultData(
         val revision: Int = 0,
         val aiEnabled: Boolean = true,
         val origin: String? = null,
+        val contentType: String = "text/plain",
+        val diaryStatus: String? = null,
+        val score: Double? = null,
+        val exactMatch: Boolean = false,
+        val conflictCount: Int = 0,
     )
 
     companion object {
@@ -1480,6 +1492,8 @@ data class MemoryQueryResultData(
         fun formatMemoryInfo(memory: MemoryInfo): String {
             val flags = buildList {
                 if (memory.pinned) add("PINNED")
+                if (memory.exactMatch) add("EXACT")
+                if (memory.conflictCount > 0) add("CONFLICTS=${memory.conflictCount}")
                 if (memory.temporalStatus != "active") add(memory.temporalStatus.uppercase())
                 if (memory.archived) add("ARCHIVED")
                 if (!memory.aiEnabled) add("AI_DISABLED")
@@ -1490,6 +1504,7 @@ data class MemoryQueryResultData(
                 memory.supersededBy?.let { add("superseded_by=$it") }
             }.joinToString("; ")
             val cogLine = buildList {
+                memory.score?.let { add("score=${String.format(java.util.Locale.US, "%.6f", it)}") }
                 if (memory.revision > 0) add("rev=${memory.revision}")
                 if (memory.recallCount > 0) add("recalls=${memory.recallCount}")
                 memory.activation?.let { add("activation=${String.format(java.util.Locale.US, "%.2f", it)}") }
@@ -1497,7 +1512,9 @@ data class MemoryQueryResultData(
             }.joinToString("; ")
             return buildString {
                 appendLine("UUID: ${memory.uuid}${if (flags.isNotEmpty()) " [$flags]" else ""}")
-                appendLine("Kind: ${memory.libraryKind}; category: ${memory.category}; archived: ${memory.archived}")
+                append("Kind: ${memory.libraryKind}; category: ${memory.category}; archived: ${memory.archived}; content_type: ${memory.contentType}")
+                memory.diaryStatus?.let { append("; status: $it") }
+                appendLine()
                 appendLine("Credibility: ${memory.credibility}; importance: ${memory.importance}${if (cogLine.isNotEmpty()) "; $cogLine" else ""}")
                 if (temporalLine.isNotEmpty()) appendLine("Temporal: $temporalLine")
                 appendLine("Folder: ${memory.folderPath.ifBlank { "(root)" }}")
@@ -1516,22 +1533,37 @@ data class MemoryQueryResultData(
         }
     }
 
-    override fun toString(): String {
-        val snapshotSummary = buildList {
-            snapshotId?.takeIf { it.isNotBlank() }?.let {
-                add("Snapshot ID: $it")
-            }
-            if (snapshotCreated) {
-                add("Snapshot created: true")
-            }
-            if (excludedBySnapshotCount > 0) {
-                add("Excluded by snapshot: $excludedBySnapshotCount")
-            }
-            if (omittedByBudgetCount > 0) {
-                add("Omitted by char_budget: $omittedByBudgetCount (reuse snapshot_id to page more)")
-            }
-        }.joinToString("\n")
+    fun headerSummary(): String = buildList {
+        snapshotId?.takeIf { it.isNotBlank() }?.let {
+            add("Snapshot ID: $it")
+        }
+        if (snapshotCreated) {
+            add("Snapshot created: true")
+        }
+        if (excludedBySnapshotCount > 0) {
+            add("Excluded by snapshot: $excludedBySnapshotCount")
+        }
+        if (total != null && inScope != null) {
+            add(buildString {
+                append("Matches: $total / $inScope in scope")
+                librarySize?.let { append(", AI-visible library: $it") }
+                threshold?.let { append(", threshold: $it") }
+            })
+        }
+        emptyReason?.let { add("Reason: $it") }
+        if (historicalBodiesUnavailable > 0) {
+            add("HISTORY_UNAVAILABLE: $historicalBodiesUnavailable overwritten entries omitted. Use supersedes_uuid to retain versions.")
+        }
+        if (hasMore && omittedByBudgetCount == 0) {
+            add(if (snapshotId == null) "More matches available" else "More available: reuse snapshot_id")
+        }
+        if (omittedByBudgetCount > 0) {
+            add("Omitted by char_budget: $omittedByBudgetCount (reuse snapshot_id to page more)")
+        }
+    }.joinToString("\n")
 
+    override fun toString(): String {
+        val snapshotSummary = headerSummary()
         if (memories.isEmpty()) {
             return if (snapshotSummary.isBlank()) {
                 "No relevant memories found."
@@ -2427,10 +2459,14 @@ data class MemoryLinkResultData(
     val targetTitle: String,
     val linkType: String,
     val weight: Float,
-    val description: String
+    val description: String,
+    val linkId: Long? = null,
+    val sourceUuid: String? = null,
+    val targetUuid: String? = null,
 ) : ToolResultData() {
     override fun toString(): String {
-        return "Successfully linked memory: '$sourceTitle' -> '$targetTitle' (Type: $linkType, Strength: $weight)"
+        return "Link ${linkId ?: ""}: '$sourceTitle' -> '$targetTitle' (Type: $linkType, Strength: $weight)" +
+            if (sourceUuid != null && targetUuid != null) " source_uuid=$sourceUuid target_uuid=$targetUuid" else ""
     }
 }
 
@@ -2447,7 +2483,9 @@ data class MemoryLinkQueryResultData(
         val targetTitle: String,
         val linkType: String,
         val weight: Float,
-        val description: String
+        val description: String,
+        val sourceUuid: String? = null,
+        val targetUuid: String? = null,
     )
 
     override fun toString(): String {
@@ -2458,6 +2496,9 @@ data class MemoryLinkQueryResultData(
         sb.appendLine("Memory Links ($totalCount):")
         links.forEach { link ->
             sb.appendLine("- #${link.linkId}: '${link.sourceTitle}' -> '${link.targetTitle}' (Type: ${link.linkType}, Weight: ${link.weight})")
+            if (link.sourceUuid != null && link.targetUuid != null) {
+                sb.appendLine("  source_uuid=${link.sourceUuid} target_uuid=${link.targetUuid}")
+            }
             if (link.description.isNotBlank()) {
                 sb.appendLine("  Description: ${link.description}")
             }

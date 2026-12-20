@@ -33,34 +33,42 @@ object ConversationAuditExternalShareRedactor {
                 value = value,
                 mediaType = mediaType,
             )
+        return redactIdentifiers(credentialRedaction)
+    }
+
+    internal fun redactIdentifiers(
+        credentialRedaction: ConversationAuditRedactionResult,
+    ): ConversationAuditExternalShareRedactionResult {
         var replacementCount = credentialRedaction.replacementCount
-        var redacted =
-            identityAssignment.replace(credentialRedaction.value) { match ->
+        var redacted = credentialRedaction.value
+        if ((':' in redacted || '=' in redacted) && ('"' in redacted || '\'' in redacted)) {
+            redacted = identityAssignment.replace(redacted) { match ->
                 replacementCount++
-                match.groupValues[1] +
-                    pseudonym("IDENTITY", match.groupValues[2]) +
-                    match.groupValues[3]
+                match.groupValues[1] + pseudonym("IDENTITY", match.groupValues[2]) + match.groupValues[3]
             }
-        redacted =
-            email.replace(redacted) { match ->
+        }
+        if ('@' in redacted) {
+            redacted = email.replace(redacted) { match ->
                 replacementCount++
                 pseudonym("ACCOUNT", match.value)
             }
-        redacted =
-            windowsPrivatePath.replace(redacted) { match ->
+        }
+        if ('\\' in redacted) {
+            redacted = windowsPrivatePath.replace(redacted) { match ->
                 replacementCount++
                 pseudonym("PRIVATE_PATH", match.value)
             }
-        redacted =
-            unixHomePath.replace(redacted) { match ->
+        }
+        if ('/' in redacted) {
+            redacted = unixHomePath.replace(redacted) { match ->
                 replacementCount++
                 pseudonym("PRIVATE_PATH", match.value)
             }
-        redacted =
-            androidPrivatePath.replace(redacted) { match ->
+            redacted = androidPrivatePath.replace(redacted) { match ->
                 replacementCount++
                 pseudonym("PRIVATE_PATH", match.value)
             }
+        }
         return ConversationAuditExternalShareRedactionResult(
             value = redacted,
             replacementCount = replacementCount,
