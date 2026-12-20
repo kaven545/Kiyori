@@ -1,6 +1,7 @@
 package com.kiyori.app.ai.shell
 
 import com.kiyori.app.shell.KiyoriBrowserReturnTarget
+import com.kiyori.app.shell.KiyoriCleanupRequest
 import com.kiyori.app.shell.KiyoriShellBackResult
 import com.kiyori.app.shell.KiyoriShellChild
 import com.kiyori.app.shell.KiyoriShellState
@@ -16,6 +17,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KiyoriDataCleanupTest {
+    @Test
+    fun `later availability cannot add a category to the confirmation`() {
+        val request = KiyoriCleanupRequest(listOf(KiyoriCleanupCategory.CACHE), emptySet(), emptySet())
+        val ready = listOf(KiyoriCleanupCategory.CACHE, KiyoriCleanupCategory.PASSWORDS)
+        assertTrue(request.stillAvailable(ready))
+        assertEquals(listOf(KiyoriCleanupCategory.CACHE), request.categories)
+    }
+
+    @Test
+    fun `missing required category and empty confirmation both block execution`() {
+        val ready = listOf(KiyoriCleanupCategory.CACHE)
+        val request = KiyoriCleanupRequest(ready + KiyoriCleanupCategory.WEB_HISTORY, emptySet(), emptySet())
+        assertFalse(request.stillAvailable(ready))
+        assertFalse(request.copy(categories = emptyList()).stillAvailable(ready))
+    }
+
     @Test
     fun `sensitive categories are opt in`() {
         assertEquals(

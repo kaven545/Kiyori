@@ -97,7 +97,7 @@ data class MinutelyPrecipitation(
     val updatedTimeIso: String? = null,
 ) {
     val hasPrecipitation: Boolean
-        get() = points.any { it.precipMmPerHour > 0.01 }
+        get() = points.any { it.precipMmPerHour > 0.0 }
 }
 
 data class HourlyForecastItem(
@@ -240,17 +240,25 @@ data class WeatherBundle(
     val attribution: WeatherAttribution,
     val fetchedAtEpochMillis: Long,
 ) {
+    fun dayAtOffset(offset: Int): DailyForecastItem? =
+        daily.firstOrNull { WeatherTimeline.dayOffset(it.date, current.observedTimeIso) == offset }
+
     val todayHighC: Double?
-        get() = daily.firstOrNull()?.tempMaxC
+        get() = dayAtOffset(0)?.tempMaxC
 
     val todayLowC: Double?
-        get() = daily.firstOrNull()?.tempMinC
+        get() = dayAtOffset(0)?.tempMinC
+
+    /** 无数据源或请求失败时，空列表不能证明没有预警。 */
+    val alertsAvailable: Boolean
+        get() = alerts.isNotEmpty() ||
+            ("alerts" in attribution.sectionSources && "alerts" !in attribution.sectionWarnings)
 
     val highestAlertSeverity: AlertSeverity?
         get() = alerts.maxByOrNull { it.severity.rank }?.severity
 
     fun isStale(nowEpochMillis: Long, maxAgeMillis: Long = WEATHER_DISPLAY_STALE_AGE_MILLIS): Boolean =
-        nowEpochMillis - fetchedAtEpochMillis > maxAgeMillis
+        fetchedAtEpochMillis <= 0 || fetchedAtEpochMillis > nowEpochMillis || nowEpochMillis - fetchedAtEpochMillis > maxAgeMillis
 }
 
 enum class WeatherSourceMode(val titleZh: String, val subtitleZh: String) {
@@ -344,6 +352,7 @@ sealed interface WeatherHomeSummary {
         val highestAlertSeverity: AlertSeverity? = null,
         val aqiValue: Int? = null,
         val aqiCategory: String? = null,
+        val providerId: String? = null,
     ) : WeatherHomeSummary
     data class Unavailable(val reason: WeatherFailureReason, val message: String) : WeatherHomeSummary
 }

@@ -1,8 +1,10 @@
 package com.kiyori.runtime.browser.browser
 
+import com.kiyori.platform.protocol.HlsManifest
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -11,8 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.isActive
 
 internal data class BrowserM3u8DownloadResult(
     val finalUrl: String,
@@ -37,6 +38,7 @@ internal suspend fun downloadBrowserM3u8(
     onChunk: (Int) -> Unit = {},
     isCancelled: () -> Boolean = { false },
     filterAds: Boolean = false,
+    publishedDirectory: File = packageDirectory,
 ): BrowserM3u8DownloadResult {
     require(playlistUrl.isNotBlank()) { "Browser M3U8 playlist URL is blank" }
     require(!filterAds || packageOffline) { "HLS 广告过滤需要启用完整离线包装；仅保存远程播放列表无法过滤媒体" }
@@ -44,6 +46,8 @@ internal suspend fun downloadBrowserM3u8(
         "Unsupported browser download M3U8 thread count: $m3u8ThreadCount"
     }
 
+    var createdDirectory = false
+    var createdPlaylist = false
     val reportedBytes = AtomicLong(0L)
     val report: (Int) -> Unit = { bytes ->
         if (bytes != 0) {
@@ -52,13 +56,20 @@ internal suspend fun downloadBrowserM3u8(
         }
     }
 
+    fun writePlaylist(bytes: ByteArray) {
+        outputPlaylistFile.parentFile?.mkdirs()
+        check(outputPlaylistFile.createNewFile()) { "播放列表暂存文件已存在" }
+        createdPlaylist = true
+        outputPlaylistFile.writeBytes(bytes)
+    }
+
     return try {
         ensureBrowserM3u8Active(isCancelled)
         var playlist =
             transport.readTextWithRetry(
                 url = playlistUrl,
                 headers = headers,
-                maxBytes = BROWSER_DOWNLOAD_MAX_TEXT_RESPONSE_BYTES,
+                hlsManifest = true,
                 isCancelled = isCancelled,
             )
         require(isValidBrowserM3u8Playlist(playlist.content)) {
@@ -101,7 +112,7 @@ internal suspend fun downloadBrowserM3u8(
                     transport.readTextWithRetry(
                         url = variant.url,
                         headers = variantHeaders,
-                        maxBytes = BROWSER_DOWNLOAD_MAX_TEXT_RESPONSE_BYTES,
+                        hlsManifest = true,
                         isCancelled = isCancelled,
                     )
                 require(visitedPlaylistUrls.add(playlist.finalUrl) || playlist.finalUrl == variant.url) {
@@ -115,9 +126,10 @@ internal suspend fun downloadBrowserM3u8(
         }
 
         if (!packageOffline) {
+            currentCoroutineContext().ensureActive()
+            ensureBrowserM3u8Active(isCancelled)
             val playlistBytes = playlist.content.toByteArray(StandardCharsets.UTF_8)
-            outputPlaylistFile.parentFile?.mkdirs()
-            outputPlaylistFile.writeBytes(playlistBytes)
+            writePlaylist(playlistBytes)
             reportPlaylistBytes(playlistBytes.size.toLong(), report)
             return BrowserM3u8DownloadResult(
                 finalUrl = playlist.finalUrl,
@@ -127,46 +139,47 @@ internal suspend fun downloadBrowserM3u8(
             )
         }
 
-        deleteBrowserM3u8PackageDirectory(packageDirectory)
-        require(packageDirectory.mkdirs() || packageDirectory.isDirectory) {
-            "Unable to create browser M3U8 package directory: ${packageDirectory.absolutePath}"
-        }
-        val rewrite =
-            rewriteBrowserM3u8MediaPlaylist(
-                content = if(filterAds) filterBrowserM3u8Ads(playlist.content) else playlist.content,
-                baseUrl = playlist.finalUrl,
-                packageDirectoryUri = packageDirectoryUri(packageDirectory),
-            )
-        require(rewrite.resources.isNotEmpty()) {
-            "M3U8 播放列表不包含可离线保存的媒体资源"
-        }
-        val limiter = Semaphore(m3u8ThreadCount)
-        rewrite.resources.chunked(BROWSER_M3U8_RESOURCE_BATCH_SIZE).forEach { batch ->
-            coroutineScope {
-                batch.map { resource ->
-                    async(Dispatchers.IO) {
-                        limiter.withPermit {
-                            currentCoroutineContext().ensureActive()
-                            ensureBrowserM3u8Active(isCancelled)
-                            val destination = File(packageDirectory, resource.localFileName)
-                            // R2-23: 对每个 HLS 子资源（key/map/segment/audio/subtitle）按 origin 隔离凭据，
-                            // 绝不把主清单站点的 Cookie/Authorization 透传给跨域 CDN 或第三方密钥服务。
-                            val resourceHeaders = transport.scopeHeadersForTarget(
-                                sourceUrl = playlist.finalUrl,
-                                targetUrl = resource.sourceUrl,
-                                sourceHeaders = playlist.effectiveHeaders,
-                            )
-                            transport.downloadResourceWithRetry(
-                                url = resource.sourceUrl,
-                                headers = resourceHeaders,
-                                destination = destination,
-                                onChunk = report,
-                                isCancelled = isCancelled,
-                            )
+        // 先完成纯清单校验，不为无法包装的输入创建目录或请求任何子资源。
+        val rewrite = rewriteBrowserM3u8MediaPlaylist(
+            content = if (filterAds) filterBrowserM3u8Ads(playlist.content) else playlist.content,
+            baseUrl = playlist.finalUrl,
+            packageDirectoryUri = packageDirectoryUri(publishedDirectory),
+        )
+        currentCoroutineContext().ensureActive()
+        ensureBrowserM3u8Active(isCancelled)
+        require(packageDirectory.mkdirs()) { "无法独占创建 HLS 离线资源目录" }
+        createdDirectory = true
+        val mediaPlaylist = playlist
+        val next = AtomicInteger()
+        // 有限数量的工作协程按需领取资源。无批次屏障，慢分片不会挡住后续空闲槽位。
+        coroutineScope {
+            List(minOf(m3u8ThreadCount, rewrite.resources.size)) {
+                async(Dispatchers.IO) {
+                    val worker = currentCoroutineContext()
+                    while (true) {
+                        worker.ensureActive()
+                        ensureBrowserM3u8Active(isCancelled)
+                        val resource = rewrite.resources.getOrNull(next.getAndIncrement()) ?: break
+                        val destination = File(packageDirectory, resource.localFileName)
+                        val headersForResource = transport.scopeHeadersForTarget(
+                            sourceUrl = mediaPlaylist.finalUrl,
+                            targetUrl = resource.sourceUrl,
+                            sourceHeaders = mediaPlaylist.effectiveHeaders,
+                        )
+                        val bytes = transport.downloadResourceWithRetry(
+                            url = resource.sourceUrl,
+                            headers = headersForResource,
+                            destination = destination,
+                            onChunk = report,
+                            // 子任务失败会取消同组协程，外层任务此时可能仍处于活动状态。
+                            isCancelled = { !worker.isActive || isCancelled() },
+                        )
+                        if (bytes < resource.minimumBytes) {
+                            throw IOException("HLS 资源长度不足，无法覆盖清单声明的字节范围")
                         }
                     }
-                }.awaitAll()
-            }
+                }
+            }.awaitAll()
         }
         currentCoroutineContext().ensureActive()
         ensureBrowserM3u8Active(isCancelled)
@@ -174,8 +187,7 @@ internal suspend fun downloadBrowserM3u8(
             "M3U8 离线包资源不完整"
         }
         val playlistBytes = rewrite.playlistContent.toByteArray(StandardCharsets.UTF_8)
-        outputPlaylistFile.parentFile?.mkdirs()
-        outputPlaylistFile.writeBytes(playlistBytes)
+        writePlaylist(playlistBytes)
         reportPlaylistBytes(playlistBytes.size.toLong(), report)
         BrowserM3u8DownloadResult(
             finalUrl = playlist.finalUrl,
@@ -183,11 +195,14 @@ internal suspend fun downloadBrowserM3u8(
             isPackage = true,
             storedBytes = playlistBytes.size.toLong() + browserM3u8DirectorySizeBytes(packageDirectory),
         )
-    } catch (error: CancellationException) {
-        cleanupBrowserM3u8Artifacts(outputPlaylistFile, packageDirectory, reportedBytes, onChunk)
-        throw error
     } catch (error: Throwable) {
-        cleanupBrowserM3u8Artifacts(outputPlaylistFile, packageDirectory, reportedBytes, onChunk)
+        // 只回收本次成功创建的对象，解析失败或目录竞争时不得触及原有文件。
+        cleanupBrowserM3u8Artifacts(
+            outputPlaylistFile.takeIf { createdPlaylist },
+            packageDirectory.takeIf { createdDirectory },
+            reportedBytes,
+            onChunk,
+        )
         throw error
     }
 }
@@ -223,10 +238,8 @@ internal fun isCompleteBrowserM3u8Package(
             .distinct()
             .size == rewrite.resources.size &&
         rewrite.resources.all { resource ->
-            File(packageDirectory, resource.localFileName)
-                .takeIf(File::isFile)
-                ?.length()
-                ?.let { length -> length > 0L } == true
+            val file = File(packageDirectory, resource.localFileName)
+            file.isFile && file.length() >= resource.minimumBytes
         }
 
 internal fun renameBrowserM3u8Package(
@@ -240,12 +253,17 @@ internal fun renameBrowserM3u8Package(
     val renamedDirectory = browserM3u8PackageDirectoryFor(renamedPlaylistFile)
     require(currentDirectory.isDirectory) { "M3U8离线包目录不存在" }
     require(!renamedDirectory.exists()) { "目标文件名的M3U8离线包已存在" }
-    val originalPlaylist = currentPlaylistFile.readBytes()
-    val rewrittenPlaylist =
-        String(originalPlaylist, StandardCharsets.UTF_8)
-            .replace(packageDirectoryUri(currentDirectory), packageDirectoryUri(renamedDirectory))
-            .replace(currentDirectory.toURI().toString(), packageDirectoryUri(renamedDirectory))
-            .toByteArray(StandardCharsets.UTF_8)
+    val original = currentPlaylistFile.inputStream().use { HlsManifest.read(it) }
+    val oldPrefix = packageDirectoryUri(currentDirectory)
+    val legacyPrefix = currentDirectory.toURI().toString()
+    val newPrefix = packageDirectoryUri(renamedDirectory)
+    val rewrittenPlaylist = HlsManifest.rewriteReferences(original) { uri ->
+        when {
+            uri.startsWith(oldPrefix) -> newPrefix + uri.removePrefix(oldPrefix)
+            uri.startsWith(legacyPrefix) -> newPrefix + uri.removePrefix(legacyPrefix)
+            else -> uri
+        }
+    }.toByteArray(StandardCharsets.UTF_8)
 
     require(currentPlaylistFile.renameTo(renamedPlaylistFile)) { "重命名失败" }
     try {
@@ -254,7 +272,7 @@ internal fun renameBrowserM3u8Package(
         }
         renamedPlaylistFile.writeBytes(rewrittenPlaylist)
     } catch (error: Throwable) {
-        runCatching { renamedPlaylistFile.writeBytes(originalPlaylist) }
+        runCatching { renamedPlaylistFile.writeText(original, StandardCharsets.UTF_8) }
         runCatching {
             if (renamedDirectory.exists()) {
                 renamedDirectory.renameTo(currentDirectory)
@@ -266,13 +284,13 @@ internal fun renameBrowserM3u8Package(
 }
 
 private fun cleanupBrowserM3u8Artifacts(
-    outputPlaylistFile: File,
-    packageDirectory: File,
+    outputPlaylistFile: File?,
+    packageDirectory: File?,
     reportedBytes: AtomicLong,
     onChunk: (Int) -> Unit,
 ) {
-    runCatching { outputPlaylistFile.delete() }
-    runCatching { deleteBrowserM3u8PackageDirectory(packageDirectory) }
+    runCatching { outputPlaylistFile?.delete() }
+    packageDirectory?.let { runCatching { deleteBrowserM3u8PackageDirectory(it) } }
     var remaining = reportedBytes.getAndSet(0L).coerceAtLeast(0L)
     while (remaining > 0L) {
         val delta = minOf(remaining, Int.MAX_VALUE.toLong()).toInt()

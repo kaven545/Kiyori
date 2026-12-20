@@ -130,33 +130,59 @@ internal fun documentNovelParagraphs(text: String, heading: String? = null,
     if (isEmpty()) add(DocumentNovelParagraph(text.length, text.length, false, true))
 }
 
-internal data class DocumentBookMatch(val section: Int, val start: Int, val end: Int, val preview: String)
-internal data class DocumentBookSearch(val matches: List<DocumentBookMatch> = emptyList(), val truncated: Boolean = false)
+internal data class DocumentBookMatch(
+    val section: Int, val start: Int, val end: Int, val preview: String,
+    val endSection: Int = section,
+)
+internal data class DocumentBookSearch(
+    val matches: List<DocumentBookMatch> = emptyList(),
+    val truncated: Boolean = false,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
 
-/** 结果有界，扫描无整书字符串；取消在每段检查。 */
-internal fun searchDocumentBook(sections: List<DocumentSection>, search: DocumentSearch, limit: Int = 500,
-    checkActive: () -> Unit = {}): DocumentBookSearch {
+/** 搜索只保留命中坐标。摘要只回读命中的分片，连续命中复用最近一次读取的内容。 */
+internal fun searchDocumentBook(
+    sections: List<DocumentSection>,
+    search: DocumentSearch,
+    limit: Int = 500,
+    checkActive: () -> Unit = {},
+): DocumentBookSearch {
     if (search.query.isBlank()) return DocumentBookSearch()
     require(search.query.length <= 1024) { "搜索关键词请控制在 1024 字符内" }
-    val results = ArrayList<DocumentBookMatch>()
-    var previous = ""
-    sections.forEachIndexed { index, section ->
+    val checkpoint = Runnable { checkActive() }
+    val pattern = DocumentLiteralSearch(search.query, search.matchCase, search.wholeWord, checkpoint)
+    val cursor = pattern.cursor(limit, checkpoint)
+    scanDocumentSections(sections, cursor, DocumentKind.EPUB, checkpoint)
+    val result = cursor.finish()
+    val offsets = DocumentSectionMap(IntArray(sections.size) { index ->
+        if (index % 512 == 0) checkActive()
+        sections[index].textLength
+    })
+    var cachedIndex = -1
+    var cached = ""
+    fun load(index: Int): String {
         checkActive()
-        val text = section.readText()
-        val prefix = if (!section.chapterStart) previous.takeLast(search.query.length + 1) else ""
-        val searchable = prefix + text
-        val found = findDocumentMatches(searchable, search, limit + prefix.length + 1)
-        for (match in found.matches) {
-            if (match.end <= prefix.length) continue
-            if (results.size >= limit) return DocumentBookSearch(results, true)
-            val crossing = match.start < prefix.length
-            val start = if (crossing) previous.length - prefix.length + match.start else match.start - prefix.length
-            results += DocumentBookMatch(if (crossing) index - 1 else index, start, start + search.query.length,
-                searchable.substring((match.start - 24).coerceAtLeast(0), (match.end + 48).coerceAtMost(searchable.length)).replace('\n', ' '))
+        if (cachedIndex != index) {
+            cached = sections[index].readText()
+            cachedIndex = index
         }
-        previous = text
+        return cached
     }
-    return DocumentBookSearch(results)
+    val rows = result.hits.map { hit ->
+        val first = offsets.locate(hit.start)
+        val last = offsets.locate(hit.end - 1)
+        val preview = buildString {
+            for (index in first.section..last.section) {
+                val body = load(index)
+                val from = if (index == first.section) DocumentTextRules.snippetStart(body, first.offset, 24) else 0
+                val to = if (index == last.section) DocumentTextRules.snippetEnd(body, last.offset + 1, 48) else body.length
+                append(body, from, to)
+            }
+        }.replace('\n', ' ').replace('\r', ' ')
+        DocumentBookMatch(first.section, first.offset, last.offset + 1, preview, last.section)
+    }
+    return DocumentBookSearch(rows, result.truncated)
 }
 
 internal fun documentChapterStarts(sections: List<DocumentSection>, outline: List<DocumentOutlineEntry>): List<DocumentOutlineEntry> =

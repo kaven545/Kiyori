@@ -28,6 +28,8 @@ import com.kiyori.runtime.tools.builtin.PathValidator
 import com.kiyori.runtime.tools.builtin.accessbility.AccessibilityFileSystemTools
 import com.kiyori.runtime.tools.builtin.standard.FileMediaReadPolicy
 import com.kiyori.runtime.tools.builtin.standard.FileMediaReader
+import com.kiyori.runtime.tools.builtin.standard.FileTextWindow
+import com.kiyori.platform.util.prefixWithin
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
@@ -662,7 +664,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 var content = contentData.content
                 val isTruncated = content.length > ToolExecutionLimits.MAX_FILE_READ_BYTES
                 if (isTruncated) {
-                    content = content.substring(0, ToolExecutionLimits.MAX_FILE_READ_BYTES)
+                    content = content.prefixWithin(ToolExecutionLimits.MAX_FILE_READ_BYTES)
                 }
 
                 var contentWithLineNumbers = addLineNumbers(content)
@@ -806,10 +808,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
             // 3. 计算实际的行号范围（行号从1开始）
             val startLine = maxOf(1, startLineParam).coerceIn(1, maxOf(1, totalLines))
-            val endLine =
-                (endLineParam
-                        ?: (startLine + ToolExecutionLimits.DEFAULT_FILE_READ_PART_LINES - 1))
-                    .coerceIn(startLine, maxOf(1, totalLines))
+            val endLine = FileTextWindow.requestEnd(startLine, endLineParam).coerceAtMost(totalLines)
 
             if (totalLines == 0 || startLine > endLine) {
                 return ToolResult(
@@ -843,14 +842,9 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
             }
 
             val maxFileSizeBytes = ToolExecutionLimits.MAX_FILE_READ_BYTES
-            var content = partResult.stdout
-            val isTruncated = content.length > maxFileSizeBytes
-            if (isTruncated) {
-                content = content.substring(0, maxFileSizeBytes)
-            }
-
-            // addLineNumbers 接收 0-based 起始行索引；传入 1-based startLine 会导致行号整体 +1 偏移。
-            var contentWithLineNumbers = addLineNumbers(content, startLine - 1, totalLines, stripTrailingNewline = true)
+            val (lines, isTruncated) =
+                FileTextWindow.providerLines(partResult.stdout, endLine - startLine + 1, maxFileSizeBytes)
+            var contentWithLineNumbers = addLineNumbers(lines, startLine - 1, totalLines)
             if (isTruncated) {
                 contentWithLineNumbers += "\n\n... (file content truncated) ..."
             }
@@ -865,7 +859,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                                     partIndex = 0, // 保留兼容性，但不再使用
                                     totalParts = 1, // 保留兼容性，但不再使用
                                     startLine = startLine - 1, // To 0-indexed for response
-                                    endLine = endLine,
+                                    endLine = startLine - 1 + lines.size,
                                     totalLines = totalLines
                             ),
                     error = ""

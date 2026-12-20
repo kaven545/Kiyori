@@ -25,7 +25,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.runtime.tools.ToolExecutionLimits
 import com.kiyori.runtime.tools.ToolProgressBus
-import java.io.BufferedInputStream
+import kotlinx.coroutines.ensureActive
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -1551,25 +1551,6 @@ class SafFileSystemTools(
         return normalized.lines()
     }
 
-    private fun truncateLinesToCharLimit(lines: List<String>, maxChars: Int): Pair<List<String>, Boolean> {
-        if (lines.isEmpty()) return emptyList<String>() to false
-        val result = ArrayList<String>(lines.size)
-        var used = 0
-        for ((index, line) in lines.withIndex()) {
-            val separator = if (index > 0) 1 else 0
-            if (used + separator + line.length > maxChars) {
-                val remaining = (maxChars - used - separator).coerceAtLeast(0)
-                if (remaining > 0 || result.isEmpty()) {
-                    result.add(line.substring(0, minOf(remaining, line.length)))
-                }
-                return result to true
-            }
-            result.add(line)
-            used += separator + line.length
-        }
-        return result to false
-    }
-
     private fun addLineNumbers(lines: List<String>, startLineZeroBased: Int, totalLines: Int): String {
         if (lines.isEmpty()) return ""
         val maxLineNumber = maxOf(totalLines, startLineZeroBased + lines.size)
@@ -1586,19 +1567,8 @@ class SafFileSystemTools(
 
     private suspend fun readUpToBytes(uri: Uri, maxBytes: Int): Pair<ByteArray, Boolean> {
         return withContext(Dispatchers.IO) {
-            val buf = ByteArray(maxBytes + 1)
-            var total = 0
-            val input = contentResolver.openInputStream(uri) ?: return@withContext Pair(ByteArray(0), false)
-            BufferedInputStream(input).use { bis ->
-                while (total < buf.size) {
-                    val read = bis.read(buf, total, buf.size - total)
-                    if (read <= 0) break
-                    total += read
-                }
-            }
-            val truncated = total > maxBytes
-            val out = if (total <= maxBytes) buf.copyOf(total) else buf.copyOf(maxBytes)
-            Pair(out, truncated)
+            val input = contentResolver.openInputStream(uri) ?: error("Failed to open document stream")
+            input.use { FileTextWindow.readPrefix(it, maxBytes) }
         }
     }
 
@@ -1656,7 +1626,7 @@ class SafFileSystemTools(
                 if (bytes.isNotEmpty() && !FileUtils.isTextLike(bytes.take(512).toByteArray())) {
                     return@withContext ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "File does not appear to be a text file. Use readFileFull tool for special file types.")
                 }
-                val content = bytes.toString(Charsets.UTF_8)
+                val content = FileTextWindow.decodePrefix(bytes, truncated)
                 var contentWithLineNumbers = addLineNumbers(content)
                 if (truncated) {
                     contentWithLineNumbers += "\n\n... (file content truncated) ..."
@@ -1688,27 +1658,11 @@ class SafFileSystemTools(
                 val reader = openBufferedReader(uri)
                     ?: return@withContext ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Failed to open uri: $path")
 
-                val allLines = reader.use { it.readLines() }
-                val totalLines = allLines.size
-
-                val startLine = maxOf(1, startLineParam).coerceIn(1, maxOf(1, totalLines))
-                val endLine =
-                    (endLineParam
-                            ?: (startLine + ToolExecutionLimits.DEFAULT_FILE_READ_PART_LINES - 1))
-                        .coerceIn(startLine, maxOf(1, totalLines))
-                val startIndex = startLine - 1
-                val endExclusive = endLine
-
-                val selectedLines = if (totalLines > 0 && startIndex < totalLines) {
-                    allLines.subList(startIndex, minOf(endExclusive, totalLines))
-                } else {
-                    emptyList()
+                val window = reader.use {
+                    FileTextWindow.read(it, startLineParam, endLineParam, maxFileSizeBytes) { coroutineContext.ensureActive() }
                 }
-
-                val (boundedLines, isTruncated) = truncateLinesToCharLimit(selectedLines, maxFileSizeBytes)
-
-                var contentWithLineNumbers = addLineNumbers(boundedLines, startIndex, totalLines)
-                if (isTruncated) {
+                var contentWithLineNumbers = addLineNumbers(window.lines, window.startIndex, window.totalLines)
+                if (window.truncated) {
                     contentWithLineNumbers += "\n\n... (file content truncated) ..."
                 }
 
@@ -1720,9 +1674,9 @@ class SafFileSystemTools(
                         content = contentWithLineNumbers,
                         partIndex = 0,
                         totalParts = 1,
-                        startLine = startIndex,
-                        endLine = minOf(endExclusive, totalLines),
-                        totalLines = totalLines,
+                        startLine = window.startIndex,
+                        endLine = window.endLine,
+                        totalLines = window.totalLines,
                         env = envLabel
                     ),
                     error = ""

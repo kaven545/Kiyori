@@ -75,7 +75,7 @@ class ThemeAndBackupSettingsContractTest {
         val bubbleAi =
             repositoryFile("apps/android/src/main/java/com/kiyori/feature/chat/components/style/bubble/BubbleAiMessageComposable.kt")
                 .readText()
-        assertTrue(bubbleAi.contains("bubbleAiFontScale"))
+        assertTrue(bubbleAi.contains("displayConfig.aiTypography"))
         assertTrue(bubbleAi.contains("bubbleAiShowBubble"))
 
         val cursorUser =
@@ -87,7 +87,7 @@ class ThemeAndBackupSettingsContractTest {
         val cursorAi =
             repositoryFile("apps/android/src/main/java/com/kiyori/feature/chat/components/style/cursor/AiMessageComposable.kt")
                 .readText()
-        assertTrue(cursorAi.contains("bubbleAiFontScale"))
+        assertTrue(cursorAi.contains("displayConfig.aiTypography"))
 
         val themeTabs =
             repositoryFile("apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt")

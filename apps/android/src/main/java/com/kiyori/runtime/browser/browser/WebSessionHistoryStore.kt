@@ -17,14 +17,16 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.applyWebSessionBookmarkMutation
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.removeWebSessionHistoryEntries
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.resolveWebSessionHistoryMediaOrigin
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.shouldDeleteWebSessionHistoryEntry
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.updateWebSessionHistoryTitle
 import com.kiyori.capability.browser.presentation.KiyoriBrowserSearchSource
-import java.net.URI
-import java.net.URISyntaxException
+import com.kiyori.platform.logging.KiyoriLogger
+import java.io.IOException
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -35,6 +37,13 @@ import kotlinx.serialization.json.Json
 
 private val Context.webSessionHistoryDataStore: DataStore<Preferences> by
     preferencesDataStore(name = "web_session_browser_store")
+
+internal sealed interface BookmarkReadState {
+    val collection: WebSessionBookmarkCollection? get() = null
+    data object Loading : BookmarkReadState
+    data object Unreadable : BookmarkReadState
+    data class Ready(override val collection: WebSessionBookmarkCollection) : BookmarkReadState
+}
 
 internal class WebSessionHistoryStore private constructor(private val context: Context) {
 
@@ -63,34 +72,63 @@ internal class WebSessionHistoryStore private constructor(private val context: C
         encodeDefaults = true
     }
 
+    // 磁盘错误由订阅者显示，不能用空 Preferences 代替。写入只经过 DataStore.edit。
+    private val snapshots: Flow<Preferences?> =
+        context.webSessionHistoryDataStore.data.map<Preferences, Preferences?> { it }.catch { error ->
+            if (error !is IOException) throw error
+            KiyoriLogger.w("BrowserLibrary", "读取存储失败 type=${error.javaClass.simpleName}")
+            emit(null)
+        }
+
+    // 两个 JSON 字段来自同一次 Preferences 提交，避免界面组合新目录与旧书签。
+    val bookmarkStateFlow: Flow<BookmarkReadState> =
+        snapshots
+            .map { prefs -> prefs?.let { it[KEY_BOOKMARK_FOLDERS] to it[KEY_BOOKMARKS] } }
+            .distinctUntilChanged()
+            .map { snapshot ->
+                val (folders, bookmarks) = snapshot ?: return@map BookmarkReadState.Unreadable
+                readLibraryView("bookmarks") {
+                    val current = decodeBookmarkCollection(folders, bookmarks, sorted = true)
+                    // 目录统计随同快照在后台构建，打开抽屉不再同步遍历每一个子树。
+                    current.totals
+                    BookmarkReadState.Ready(current)
+                } ?: BookmarkReadState.Unreadable
+            }.flowOn(Dispatchers.Default)
+
     val bookmarksFlow: Flow<List<WebSessionBookmark>> =
-        context.webSessionHistoryDataStore.data.map { it[KEY_BOOKMARKS] }.distinctUntilChanged().map { encoded ->
-            decodeBookmarks(encoded)
-                .sortedWith(compareBy<WebSessionBookmark> { it.order }.thenByDescending { it.updatedAt })
-        }.flowOn(Dispatchers.Default)
+        bookmarkStateFlow.map { it.collection?.bookmarks.orEmpty() }.distinctUntilChanged()
 
     val bookmarkFoldersFlow: Flow<List<WebSessionBookmarkFolder>> =
-        context.webSessionHistoryDataStore.data.map { it[KEY_BOOKMARK_FOLDERS] }.distinctUntilChanged().map { encoded ->
-            decodeBookmarkFolders(encoded)
-                .sortedWith(compareBy<WebSessionBookmarkFolder> { it.order }.thenBy { it.createdAt })
+        bookmarkStateFlow.map { it.collection?.folders.orEmpty() }.distinctUntilChanged()
+
+    // null 快照表示存储读取失败。非空快照内缺少键才是首次使用。
+    private data class StoredRows(val json: String?)
+
+    private fun <T> observeRows(
+        key: Preferences.Key<String>,
+        section: String,
+        decode: (String?) -> List<T>,
+    ): Flow<List<T>?> =
+        snapshots.map { prefs -> prefs?.let { StoredRows(it[key]) } }.distinctUntilChanged().map { rows ->
+            rows?.let { readLibraryView(section) { decode(it.json) } }
         }.flowOn(Dispatchers.Default)
 
-    val historyFlow: Flow<List<WebSessionHistoryEntry>> =
-        context.webSessionHistoryDataStore.data.map { it[KEY_HISTORY] }.distinctUntilChanged().map { encoded ->
-            decodeHistory(encoded)
-                .sortedByDescending { it.visitedAt }
-        }.flowOn(Dispatchers.Default)
+    val historySnapshotFlow: Flow<List<WebSessionHistoryEntry>?> =
+        observeRows(KEY_HISTORY, "history") { raw -> decodeHistory(raw).sortedByDescending { it.visitedAt } }
+
+    val historyFlow: Flow<List<WebSessionHistoryEntry>> = historySnapshotFlow.map { it.orEmpty() }
 
     val searchEngineFlow: Flow<WebSessionSearchEngine> =
-        context.webSessionHistoryDataStore.data.map { it[KEY_SEARCH_ENGINE] }.distinctUntilChanged().map {
+        snapshots.map { it?.get(KEY_SEARCH_ENGINE) }.distinctUntilChanged().map {
             WebSessionSearchEngine.fromId(it)
         }
 
-    val searchHistoryFlow: Flow<List<WebSessionSearchRecord>> =
-        context.webSessionHistoryDataStore.data.map { it[KEY_SEARCH_HISTORY] }.distinctUntilChanged().map { encoded ->
-            decodeSearchHistory(encoded)
-                .sortedByDescending { it.createdAt }
-        }.flowOn(Dispatchers.Default)
+    val searchSnapshotFlow: Flow<List<WebSessionSearchRecord>?> =
+        observeRows(KEY_SEARCH_HISTORY, "search") { raw ->
+            decodeSearchHistory(raw).sortedByDescending { it.createdAt }
+        }
+
+    val searchHistoryFlow: Flow<List<WebSessionSearchRecord>> = searchSnapshotFlow.map { it.orEmpty() }
 
     suspend fun recordVisit(url: String, title: String, isReload: Boolean) {
         val normalizedUrl = normalizeUrl(url) ?: return
@@ -99,16 +137,20 @@ internal class WebSessionHistoryStore private constructor(private val context: C
             return
         }
 
-        val now = System.currentTimeMillis()
         context.webSessionHistoryDataStore.edit { preferences ->
-            val current = decodeHistory(preferences[KEY_HISTORY])
-            val normalizedTitle = normalizeTitle(title, normalizedUrl)
+            val current = readLibraryView("history") { decodeHistory(preferences[KEY_HISTORY]) } ?: return@edit
+            val now = System.currentTimeMillis()
+            val previous = current.firstOrNull {
+                it.category == WebSessionHistoryCategory.WEB && it.url == normalizedUrl
+            }
+            val normalizedTitle = title.trim().takeUnless { it.isEmpty() || it == normalizedUrl }
+                ?: previous?.title?.takeIf { it.isNotBlank() } ?: normalizedUrl
             val updated = buildList {
                 add(
                     WebSessionHistoryEntry(
                         url = normalizedUrl,
                         title = normalizedTitle,
-                        visitedAt = now,
+                        visitedAt = BrowserRecordOrder.visitTime(now, previous?.visitedAt),
                         category = WebSessionHistoryCategory.WEB,
                     )
                 )
@@ -131,16 +173,18 @@ internal class WebSessionHistoryStore private constructor(private val context: C
         val normalizedUri = normalizeHistoryTarget(uri) ?: return
         val normalizedSourcePageUrl =
             normalizeUrl(sourcePageUrl).orEmpty()
-        val now = System.currentTimeMillis()
         context.webSessionHistoryDataStore.edit { preferences ->
-            val current = decodeHistory(preferences[KEY_HISTORY])
+            val current = readLibraryView("history") { decodeHistory(preferences[KEY_HISTORY]) } ?: return@edit
+            val now = System.currentTimeMillis()
             val mediaOrigin = resolveWebSessionHistoryMediaOrigin(normalizedUri)
             val updated = buildList {
                 add(
                     WebSessionHistoryEntry(
                         url = normalizedUri,
                         title = normalizeTitle(title, normalizedUri),
-                        visitedAt = now,
+                        visitedAt = BrowserRecordOrder.visitTime(now, current.firstOrNull {
+                            it.category == WebSessionHistoryCategory.VIDEO && it.url == normalizedUri
+                        }?.visitedAt),
                         category = WebSessionHistoryCategory.VIDEO,
                         mediaOrigin = mediaOrigin,
                         sourcePageUrl = normalizedSourcePageUrl,
@@ -162,34 +206,11 @@ internal class WebSessionHistoryStore private constructor(private val context: C
 
     suspend fun updateTitle(url: String, title: String) {
         val normalizedUrl = normalizeUrl(url) ?: return
-        val normalizedTitle = normalizeTitle(title, normalizedUrl)
-
+        val normalizedTitle = title.trim().takeIf { it.isNotEmpty() && it != normalizedUrl } ?: return
         context.webSessionHistoryDataStore.edit { preferences ->
-            val history =
-                decodeHistory(preferences[KEY_HISTORY]).map { entry ->
-                    if (
-                        entry.category == WebSessionHistoryCategory.WEB &&
-                            entry.url == normalizedUrl &&
-                            normalizedTitle.isNotBlank()
-                    ) {
-                        entry.copy(title = normalizedTitle)
-                    } else {
-                        entry
-                    }
-                }
-
-            preferences[KEY_HISTORY] = json.encodeToString(history.take(MAX_HISTORY_ENTRIES))
-        }
-    }
-
-    suspend fun removeBookmark(url: String, secret: Boolean) {
-        val normalizedUrl = normalizeUrl(url) ?: return
-        context.webSessionHistoryDataStore.edit { preferences ->
-            val updated =
-                decodeBookmarks(preferences[KEY_BOOKMARKS]).filterNot { bookmark ->
-                    bookmark.url == normalizedUrl && bookmark.secret == secret
-                }
-            preferences[KEY_BOOKMARKS] = json.encodeToString(updated)
+            val current = readLibraryView("history") { decodeHistory(preferences[KEY_HISTORY]) } ?: return@edit
+            val updated = updateWebSessionHistoryTitle(current, normalizedUrl, normalizedTitle)
+            if (updated !== current) preferences[KEY_HISTORY] = json.encodeToString(updated)
         }
     }
 
@@ -197,11 +218,9 @@ internal class WebSessionHistoryStore private constructor(private val context: C
         // 已确认的书签操作属于应用级存储。关闭抽屉可以取消界面，底层事务继续提交。
         withContext(NonCancellable) {
             context.webSessionHistoryDataStore.edit { preferences ->
-                val current =
-                    WebSessionBookmarkCollection(
-                        folders = decodeBookmarkFolders(preferences[KEY_BOOKMARK_FOLDERS]),
-                        bookmarks = decodeBookmarks(preferences[KEY_BOOKMARKS]),
-                    )
+                val current = decodeBookmarkCollection(
+                    preferences[KEY_BOOKMARK_FOLDERS], preferences[KEY_BOOKMARKS],
+                )
                 val updated =
                     applyWebSessionBookmarkMutation(
                         collection = current,
@@ -214,40 +233,34 @@ internal class WebSessionHistoryStore private constructor(private val context: C
                     // 保存策略以原对象表示无效 URL、目标或文件夹；把拒绝交还给仍持有草稿的弹窗。
                     check(updated !== current) { "Bookmark editor target is no longer valid" }
                 }
-                preferences[KEY_BOOKMARK_FOLDERS] = json.encodeToString(updated.folders)
-                preferences[KEY_BOOKMARKS] = json.encodeToString(updated.bookmarks)
+                if (updated === current) return@edit
+                check(updated.validStructure()) { "书签目录或记录身份无效" }
+                if (current.folders != updated.folders) {
+                    preferences[KEY_BOOKMARK_FOLDERS] = json.encodeToString(updated.folders)
+                }
+                if (current.bookmarks != updated.bookmarks) {
+                    preferences[KEY_BOOKMARKS] = json.encodeToString(updated.bookmarks)
+                }
             }
         }
     }
 
-    suspend fun deleteHistory(
-        category: WebSessionHistoryCategory?,
-        cutoffTimeMillis: Long?,
-    ) {
-        context.webSessionHistoryDataStore.edit { preferences ->
-            val updated =
-                decodeHistory(preferences[KEY_HISTORY]).filterNot { entry ->
-                    shouldDeleteWebSessionHistoryEntry(
-                        entry = entry,
-                        category = category,
-                        cutoffTimeMillis = cutoffTimeMillis,
-                    )
-                }
-            preferences[KEY_HISTORY] = json.encodeToString(updated)
-        }
+    suspend fun deleteHistoryEntries(entryKeys: Set<WebSessionHistoryEntryKey>) {
+        removeHistorySnapshot(entryKeys)
     }
 
-    suspend fun deleteHistoryEntries(entryKeys: Set<WebSessionHistoryEntryKey>) {
-        if (entryKeys.isEmpty()) return
-        context.webSessionHistoryDataStore.edit { preferences ->
-            // Titles may be refreshed after a visit. URL, category, and visit time are the stable
-            // record identity, so exact deletion cannot accidentally remove a newer visit.
-            val updated =
-                removeWebSessionHistoryEntries(
-                    entries = decodeHistory(preferences[KEY_HISTORY]),
-                    entryKeys = entryKeys,
-                )
-            preferences[KEY_HISTORY] = json.encodeToString(updated)
+    suspend fun removeHistorySnapshot(entryKeys: Set<WebSessionHistoryEntryKey>): Int {
+        if (entryKeys.isEmpty()) return 0
+        val selected = entryKeys.toSet()
+        return withContext(NonCancellable) {
+            var removed = 0
+            context.webSessionHistoryDataStore.edit { preferences ->
+                val current = decodeHistory(preferences[KEY_HISTORY])
+                val updated = removeWebSessionHistoryEntries(current, selected)
+                removed = current.size - updated.size
+                if (removed > 0) preferences[KEY_HISTORY] = json.encodeToString(updated)
+            }
+            removed
         }
     }
 
@@ -274,13 +287,14 @@ internal class WebSessionHistoryStore private constructor(private val context: C
             return
         }
 
-        val now = System.currentTimeMillis()
         context.webSessionHistoryDataStore.edit { preferences ->
             val current = decodeSearchHistory(preferences[KEY_SEARCH_HISTORY])
+            val now = System.currentTimeMillis()
+            val recordId = BrowserRecordOrder.unusedId(now, current.mapTo(hashSetOf()) { it.id })
             val updated = buildList {
                 add(
                     WebSessionSearchRecord(
-                        id = now,
+                        id = recordId,
                         query = normalizedQuery,
                         targetUrl = normalizedTargetUrl,
                         createdAt = now,
@@ -301,58 +315,41 @@ internal class WebSessionHistoryStore private constructor(private val context: C
     }
 
     suspend fun deleteSearchHistory(records: Set<WebSessionSearchRecord>) {
-        if (records.isEmpty()) return
-        // 记录 ID 来自毫秒时间，不能单凭 ID 删除同毫秒的其他查询。只删除用户实际选中的快照，
-        // 即使选中了画面上的全部条目，也保留提交期间新写入的记录。
-        context.webSessionHistoryDataStore.edit { preferences ->
-            val raw = preferences[KEY_SEARCH_HISTORY] ?: return@edit
-            // 读失败必须让 DataStore 中止本次事务，不能把未能解码的原文写成空列表。
-            val current = json.decodeFromString<List<WebSessionSearchRecord>>(raw)
-            val updated = current.filterNot { it in records }
-            if (current.size != updated.size) preferences[KEY_SEARCH_HISTORY] = json.encodeToString(updated)
+        removeSearchSnapshot(records)
+    }
+
+    suspend fun removeSearchSnapshot(records: Set<WebSessionSearchRecord>): Int {
+        if (records.isEmpty()) return 0
+        val frozen = records.toSet()
+        var removed = 0
+        // 旧记录可能共用毫秒 ID。使用整条快照比较，避免删除刷新后同一查询的新记录。
+        withContext(NonCancellable) {
+            context.webSessionHistoryDataStore.edit { preferences ->
+                val current = decodeSearchHistory(preferences[KEY_SEARCH_HISTORY])
+                val updated = current.filterNot { it in frozen }
+                removed = current.size - updated.size
+                if (removed > 0) preferences[KEY_SEARCH_HISTORY] = json.encodeToString(updated)
+            }
         }
+        return removed
     }
 
     suspend fun clearSearchHistory() {
         context.webSessionHistoryDataStore.edit { preferences ->
-            preferences[KEY_SEARCH_HISTORY] = json.encodeToString(emptyList<WebSessionSearchRecord>())
+            val raw = preferences[KEY_SEARCH_HISTORY] ?: return@edit
+            if (decodeSearchHistory(raw).isNotEmpty()) {
+                preferences[KEY_SEARCH_HISTORY] = json.encodeToString(emptyList<WebSessionSearchRecord>())
+            }
         }
     }
 
-    private fun decodeBookmarks(raw: String?): List<WebSessionBookmark> {
-        return if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            runCatching { json.decodeFromString<List<WebSessionBookmark>>(raw) }.getOrElse { emptyList() }
-        }
-    }
+    private fun decodeHistory(raw: String?): List<WebSessionHistoryEntry> =
+        decodeStoredBrowserRows(json, raw)
 
-    private fun decodeHistory(raw: String?): List<WebSessionHistoryEntry> {
-        return if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            runCatching { json.decodeFromString<List<WebSessionHistoryEntry>>(raw) }.getOrElse { emptyList() }
-        }
-    }
+    private fun decodeSearchHistory(raw: String?): List<WebSessionSearchRecord> =
+        decodeStoredBrowserRows(json, raw)
 
-    private fun decodeBookmarkFolders(raw: String?): List<WebSessionBookmarkFolder> {
-        return if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            json.decodeFromString<List<WebSessionBookmarkFolder>>(raw)
-        }
-    }
-
-    private fun decodeSearchHistory(raw: String?): List<WebSessionSearchRecord> {
-        return if (raw.isNullOrBlank()) {
-            emptyList()
-        } else {
-            runCatching { json.decodeFromString<List<WebSessionSearchRecord>>(raw) }
-                .getOrElse { emptyList() }
-        }
-    }
-
-    private fun normalizeUrl(raw: String): String? = normalizeWebSessionBookmarkUrl(raw)
+    private fun normalizeUrl(raw: String): String? = BookmarkAddress.normalize(raw.trim(), false)
 
     private fun normalizeHistoryTarget(raw: String): String? {
         val trimmed = raw.trim()
@@ -369,37 +366,41 @@ internal class WebSessionHistoryStore private constructor(private val context: C
     }
 }
 
-internal fun normalizeWebSessionBookmarkUrl(raw: String): String? {
-    val trimmed = raw.trim()
-    if (trimmed.isBlank()) return null
-    val lower = trimmed.lowercase(Locale.ROOT)
-    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return null
+internal fun normalizeWebSessionBookmarkUrl(raw: String): String? =
+    BookmarkAddress.normalize(raw.trim(), true)
 
-    val uri =
-        try {
-            URI(trimmed)
-        } catch (error: URISyntaxException) {
-            return null
-        }
-    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
-    val host = uri.host?.lowercase(Locale.ROOT) ?: return null
-    val portPart =
-        when {
-            uri.port < 0 -> ""
-            scheme == "http" && uri.port == 80 -> ""
-            scheme == "https" && uri.port == 443 -> ""
-            else -> ":${uri.port}"
-        }
-    val path = uri.rawPath?.ifBlank { "/" } ?: "/"
-    return buildString {
-        append(scheme)
-        append("://")
-        append(host)
-        append(portPart)
-        append(path)
-        uri.rawQuery?.takeIf { it.isNotBlank() }?.let {
-            append('?')
-            append(it)
-        }
-    }
+private val BookmarkStoreJson = Json { ignoreUnknownKeys = true }
+
+/** 缺少键表示尚未保存。已有键的空白、损坏 JSON 或错误类型必须中止事务。 */
+internal inline fun <reified T> decodeStoredBrowserRows(json: Json, raw: String?): List<T> =
+    if (raw == null) emptyList() else json.decodeFromString<List<T>>(raw)
+
+internal fun decodeBookmarkCollection(
+    folders: String?,
+    bookmarks: String?,
+    sorted: Boolean = false,
+): WebSessionBookmarkCollection {
+    val folderRows = decodeStoredBrowserRows<WebSessionBookmarkFolder>(BookmarkStoreJson, folders)
+    val bookmarkRows = decodeStoredBrowserRows<WebSessionBookmark>(BookmarkStoreJson, bookmarks)
+    val collection = WebSessionBookmarkCollection(
+        folders = if (!sorted) folderRows else folderRows.sortedWith(
+            compareBy<WebSessionBookmarkFolder> { it.order }.thenBy { it.createdAt }.thenBy { it.id },
+        ),
+        bookmarks = if (!sorted) bookmarkRows else bookmarkRows.sortedWith(
+            compareBy<WebSessionBookmark> { it.order }.thenByDescending { it.updatedAt }.thenBy { it.id },
+        ),
+    )
+    require(collection.validStructure()) { "书签目录结构或记录身份无效" }
+    return collection
 }
+
+/** 读取失败与真正的空列表分开。只读投影和被动历史回调可报告失败，写事务不能消费替代数据。 */
+private inline fun <T> readLibraryView(section: String, action: () -> T): T? =
+    try {
+        action()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (invalid: IllegalArgumentException) {
+        KiyoriLogger.w("BrowserLibrary", "读取失败 section=$section type=${invalid.javaClass.simpleName}")
+        null
+    }

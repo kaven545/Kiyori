@@ -20,65 +20,80 @@ object VisualAnswerTextExtractor {
     const val WIDGET_FENCE_LANGUAGE = "kiyori-widget"
     const val VISUAL_FENCE_LANGUAGE = "kiyori-viz"
 
-    private val bearerRegex = Regex("""(?i)\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}""")
-    private val keyValueSecretRegex =
-        Regex(
-            """(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|secret|password|passwd|passwd_hash|authorization|cookie|set-cookie|private[_-]?key|client[_-]?secret)\b(\s*[:=]\s*["']?)([^"'\s,;}\]]{4,})(["']?)"""
-        )
-    private val sensitiveQueryParamRegex =
-        Regex("""(?i)([?&](?:api[_-]?key|key|token|access_token|secret|password|sig|signature|auth)=)([^&#\s]+)""")
-    private val openAiLikeKeyRegex = Regex("""\b(sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{16,}|gho_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,})\b""")
+    fun redactSensitiveText(input: String): String = ToolPreview.redact(input)
+
+    fun cleanMessageForCopy(content: String, includeVisualMarkdownTables: Boolean = true): String =
+        visibleReply(content, includeVisualMarkdownTables, forSpeech = false)
+
+    internal fun cleanMessageForSpeech(content: String): String =
+        visibleReply(content, markdownTables = false, forSpeech = true)
 
     /**
-     * Redacts common credentials, tokens, passwords, and sensitive query parameters from
-     * short tool parameter/result previews and accessibility descriptions.
+     * First protect literal Markdown, then remove complete outer envelopes, then restore
+     * surviving code in one pass. A fenced block may itself be inside a hidden tool result.
+     * Whitespace normalization must never run on source code.
      */
-    fun redactSensitiveText(input: String): String {
-        if (input.isBlank()) return input
-        return input
-            .replace(bearerRegex) { match -> "${match.groupValues[1]} [REDACTED]" }
-            .replace(keyValueSecretRegex) { match ->
-                "${match.groupValues[1]}${match.groupValues[2]}[REDACTED]${match.groupValues[4]}"
-            }
-            .replace(sensitiveQueryParamRegex) { match -> "${match.groupValues[1]}[REDACTED]" }
-            .replace(openAiLikeKeyRegex, "[REDACTED]")
-    }
-
-    /**
-     * Cleans a chat message for user copy / selection while preserving fenced & inline code
-     * examples intact and converting `kiyori-viz` blocks into clean readable Markdown/text.
-     */
-    fun cleanMessageForCopy(content: String, includeVisualMarkdownTables: Boolean = true): String {
-        if (content.isEmpty()) return ""
-        val segments = splitByCodeFences(content)
-        val out = StringBuilder(content.length)
-        for (segment in segments) {
-            when (segment) {
-                is MarkdownSegment.Text -> {
-                    out.append(stripProtocolMarkupOutsideInlineCode(segment.text))
-                }
+    private fun visibleReply(content: String, markdownTables: Boolean, forSpeech: Boolean): String {
+        if (content.isBlank()) return ""
+        val prefix = if ('\uE000' in content) "\uE000${java.util.UUID.randomUUID()}:" else "\uE000K"
+        val literals = arrayListOf<String>()
+        val masked = StringBuilder(content.length)
+        fun protect(value: String) {
+            masked.append(prefix).append(literals.size).append('\uE001')
+            literals.add(value)
+        }
+        for (part in splitByCodeFences(content)) {
+            when (part) {
+                is MarkdownSegment.Text -> maskInlineCode(part.text, masked, ::protect)
                 is MarkdownSegment.CodeFence -> {
-                    if (segment.language.equals(VISUAL_FENCE_LANGUAGE, ignoreCase = false)) {
-                        val rendered = formatVisualFenceAsReadableText(
-                            rawJson = segment.body,
-                            markdownTables = includeVisualMarkdownTables,
-                        )
-                        if (rendered.isNotBlank()) {
-                            if (out.isNotEmpty() && !out.endsWith("\n")) out.append('\n')
-                            out.append(rendered)
-                            if (!rendered.endsWith("\n")) out.append('\n')
-                        }
-                    } else if (segment.language == WIDGET_FENCE_LANGUAGE) {
-                        out.appendLine("交互演示")
-                    } else {
-                        out.append(segment.rawBlock)
+                    val value = when (part.language) {
+                        VISUAL_FENCE_LANGUAGE -> formatVisualFenceAsReadableText(part.body, markdownTables)
+                        WIDGET_FENCE_LANGUAGE -> "交互演示"
+                        else -> part.rawBlock.removeSuffix("\n").removeSuffix("\r")
                     }
+                    if (value.isNotEmpty()) protect(value)
+                    if (part.rawBlock.endsWith('\n')) masked.append('\n')
                 }
             }
         }
-        return out.toString()
-            .replace(Regex("""\n{3,}"""), "\n\n")
-            .trim()
+        val visible = stripProtocolMarkupRaw(masked.toString(), forSpeech)
+        val normalized = if (forSpeech) visible.trim() else visible.replace(excessNewlines, "\n\n").trim()
+        if (literals.isEmpty()) return normalized
+        return Regex(Regex.escape(prefix) + """([0-9]+)""" + "\uE001").replace(normalized) {
+            it.groupValues[1].toIntOrNull()?.let(literals::getOrNull) ?: it.value
+        }
+    }
+
+    private val excessNewlines = Regex("""\n{3,}""")
+    private val backticks = Regex("`+")
+
+    private fun maskInlineCode(text: String, out: StringBuilder, protect: (String) -> Unit) {
+        if ('`' !in text) {
+            out.append(text)
+            return
+        }
+        // Only a run of exactly the opening width can close a span. Index each run once.
+        val runs = backticks.findAll(text).map { it.range }.toList()
+        val next = IntArray(runs.size) { -1 }
+        val nearest = HashMap<Int, Int>()
+        for (i in runs.indices.reversed()) {
+            val width = runs[i].last - runs[i].first + 1
+            next[i] = nearest.put(width, i) ?: -1
+        }
+        var start = 0
+        var i = 0
+        while (i < runs.size) {
+            val close = next[i]
+            if (close < 0) {
+                i++
+                continue
+            }
+            out.append(text, start, runs[i].first)
+            start = runs[close].last + 1
+            protect(text.substring(runs[i].first, start))
+            i = close + 1
+        }
+        out.append(text, start, text.length)
     }
 
     /**
@@ -130,7 +145,17 @@ object VisualAnswerTextExtractor {
             when (val body = spec.body) {
                 is VisualBody.ReviewPrototype -> body.tabs.forEach { tab ->
                     appendLine("**${tab.label}**")
-                    tab.items.forEach { appendLine("- [${if (it.initialVerified) "x" else " "}] ${it.title}") }
+                    tab.items.forEach { item ->
+                        appendLine("- [${if (item.initialVerified) "x" else " "}] ${item.title}")
+                        item.entries.forEach { entry ->
+                            val label = listOfNotNull(
+                                entry.badge.takeIf { it.isNotBlank() }?.let { "[$it]" },
+                                entry.source.takeIf { it.isNotBlank() },
+                            ).joinToString(" ")
+                            val line = if (label.isNotEmpty()) "$label: ${entry.content}" else entry.content
+                            appendLine("  - $line")
+                        }
+                    }
                 }
                 is VisualBody.ChecklistCard -> body.items.forEach {
                     appendLine("- [${if (it.initialChecked) "x" else " "}] ${it.label}")
@@ -241,7 +266,9 @@ object VisualAnswerTextExtractor {
         val info = line.substring(indent + run)
         // Backtick info strings cannot contain backticks per CommonMark.
         if (ch == '`' && info.contains('`')) return null
-        val language = info.trim().takeWhile { !it.isWhitespace() }
+        // Additional info (for example a teaching block with a filename) is not a
+        // native card. Preserve the whole example when copying a message.
+        val language = info.trim()
         return OpeningFence(ch, run, language)
     }
 
@@ -257,46 +284,73 @@ object VisualAnswerTextExtractor {
         return true
     }
 
-    /**
-     * Strips protocol tags outside inline backtick spans (`...`) so inline examples like
-     * `` `<tool name="read_file"/>` `` stay intact.
-     */
-    private fun stripProtocolMarkupOutsideInlineCode(text: String): String {
-        if (!text.contains('`')) {
-            return stripProtocolMarkupRaw(text)
-        }
-        // Protect inline code spans with unique placeholders while stripping multi-line protocol tags.
-        val placeholders = mutableListOf<String>()
-        val protectedText = StringBuilder(text.length)
-        var i = 0
-        val n = text.length
-        while (i < n) {
-            if (text[i] == '`') {
-                var ticks = 0
-                while (i + ticks < n && text[i + ticks] == '`') ticks++
-                val delimiter = "`".repeat(ticks)
-                val closeIdx = text.indexOf(delimiter, i + ticks)
-                if (closeIdx >= 0) {
-                    val spanEnd = closeIdx + ticks
-                    val token = "\uE000KIYORI_INLINE_CODE_${placeholders.size}\uE001"
-                    placeholders += text.substring(i, spanEnd)
-                    protectedText.append(token)
-                    i = spanEnd
-                    continue
-                }
+    // Consume self-closing tags before looking for a paired close. Matching <tool/>
+    // against a later </tool> would otherwise erase the reply between two unrelated calls.
+    private val envelope = Regex(
+        """<(${ChatMarkupRegex.TOOL_RESULT_TAG_NAME_REGEX_SOURCE}|${ChatMarkupRegex.TOOL_TAG_NAME_REGEX_SOURCE}|think(?:ing)?|search|status|emotion|attachment|workspace_attachment)(?=[\s/>])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val reasoningClose = Regex("""</think(?:ing)?\s*>""", RegexOption.IGNORE_CASE)
+    private val toolNameAttribute = Regex("""\bname\s*=""", RegexOption.IGNORE_CASE)
+
+    private fun removeEnvelopes(text: String): String {
+        if ('<' !in text) return text
+        val visible = StringBuilder(text.length)
+        var cursor = 0
+        while (cursor < text.length) {
+            val opening = envelope.find(text, cursor) ?: break
+            val name = opening.groupValues[1]
+            val reasoning = name.equals("think", true) || name.equals("thinking", true)
+            val hiddenTail = reasoning || name.equals("search", true)
+            val end = headerEnd(text, opening.range.last + 1)
+            visible.append(text, cursor, opening.range.first)
+            if (end < 0) {
+                if (hiddenTail) return visible.toString()
+                visible.append(opening.value)
+                cursor = opening.range.last + 1
+                continue
             }
-            protectedText.append(text[i])
-            i++
+            if (text[end - 1] == '/') {
+                cursor = end + 1
+                continue
+            }
+            val close = if (reasoning) {
+                reasoningClose.find(text, end + 1)?.range?.last?.plus(1)
+            } else {
+                Regex("</${Regex.escape(name)}\\s*>", RegexOption.IGNORE_CASE)
+                    .find(text, end + 1)?.range?.last?.plus(1)
+            }
+            if (close != null) {
+                cursor = close
+            } else {
+                if (hiddenTail || ChatMarkupRegex.isToolResultTagName(name) ||
+                    (ChatMarkupRegex.isToolTagName(name) && toolNameAttribute.containsMatchIn(text.substring(opening.range.first, end)))) {
+                    return visible.toString()
+                }
+                visible.append(text, opening.range.first, end + 1)
+                cursor = end + 1
+            }
         }
-        var cleaned = stripProtocolMarkupRaw(protectedText.toString())
-        for (idx in placeholders.indices) {
-            cleaned = cleaned.replace("\uE000KIYORI_INLINE_CODE_${idx}\uE001", placeholders[idx])
-        }
-        return cleaned
+        return visible.append(text, cursor, text.length).toString()
     }
 
-    private fun stripProtocolMarkupRaw(text: String): String {
-        return text
+    private fun headerEnd(text: String, start: Int): Int {
+        var quote: Char? = null
+        for (i in start until text.length) {
+            val c = text[i]
+            if (quote != null) {
+                if (quote == c) quote = null
+            } else when (c) {
+                '"', '\'' -> quote = c
+                '<' -> return -1
+                '>' -> return i
+            }
+        }
+        return -1
+    }
+
+    private fun stripProtocolMarkupRaw(text: String, forSpeech: Boolean): String {
+        val reply = removeEnvelopes(text)
             .let(ChatMarkupRegex::removeGeminiThoughtSignatureMeta)
             .let(ChatMarkupRegex::removeGeminiContentPartsMeta)
             .let(ChatMarkupRegex::removeOpenAiResponsesReasoningMeta)
@@ -304,21 +358,6 @@ object VisualAnswerTextExtractor {
             .replace(ChatMarkupRegex.memoryTag, "")
             .replace(ChatMarkupRegex.replyToTag, "")
             .replace(ChatMarkupRegex.proxySenderTag, "")
-            .replace(ChatMarkupRegex.statusTag, "")
-            .replace(ChatMarkupRegex.statusSelfClosingTag, "")
-            .replace(ChatMarkupRegex.thinkTag, "")
-            .replace(ChatMarkupRegex.thinkSelfClosingTag, "")
-            .replace(ChatMarkupRegex.searchTag, "")
-            .replace(ChatMarkupRegex.searchSelfClosingTag, "")
-            .replace(ChatMarkupRegex.toolTag, "")
-            .replace(ChatMarkupRegex.toolSelfClosingTag, "")
-            .replace(ChatMarkupRegex.toolResultTag, "")
-            .replace(ChatMarkupRegex.toolResultSelfClosingTag, "")
-            .replace(ChatMarkupRegex.emotionTag, "")
-            .replace(ChatMarkupRegex.workspaceAttachmentTag, "")
-            .replace(ChatMarkupRegex.attachmentTag, "")
-            .replace(ChatMarkupRegex.attachmentSelfClosingTag, "")
-            .let(MediaLinkParser::removeImageLinks)
-            .let(MediaLinkParser::removeMediaLinks)
+        return if (forSpeech) reply else MediaLinkParser.removeAttachmentLinks(reply)
     }
 }

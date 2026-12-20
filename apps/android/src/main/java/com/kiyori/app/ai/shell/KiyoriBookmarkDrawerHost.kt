@@ -11,11 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkFolder
 import com.kiyori.feature.browser.WebSessionBookmarkSheet
 import com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
+import com.kiyori.runtime.browser.browser.BookmarkReadState
 import com.kiyori.runtime.browser.browser.WebSessionHistoryStore
 
 @Composable
@@ -38,8 +37,7 @@ internal fun KiyoriBookmarkDrawerHost(
 
     val context = LocalContext.current
     val store = remember(context) { WebSessionHistoryStore.getInstance(context) }
-    val bookmarks by store.bookmarksFlow.collectAsState(initial = emptyList<WebSessionBookmark>())
-    val folders by store.bookmarkFoldersFlow.collectAsState(initial = emptyList<WebSessionBookmarkFolder>())
+    val bookmarkState by store.bookmarkStateFlow.collectAsState(initial = BookmarkReadState.Loading)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val drawerLayout =
@@ -57,8 +55,7 @@ internal fun KiyoriBookmarkDrawerHost(
             modifier = Modifier.fillMaxSize(),
         ) {
             WebSessionBookmarkSheet(
-                folders = folders,
-                bookmarks = bookmarks,
+                bookmarkState = bookmarkState,
                 // 关闭动画会继续挂载 Sheet；此时必须撤销内部 BackHandler，
                 // 避免隐藏的文件夹、搜索或拖拽状态继续消费系统 Back。
                 systemBackEnabled = isVisible,

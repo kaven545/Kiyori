@@ -42,8 +42,12 @@ internal data class WorkspaceDocument(
     val needsRecovery get() = dirty || saveUnknown
     /** TXT 可编辑能力与阅读态的正文驻留解耦；大 TXT 进入编辑态时才加载完整缓冲。 */
     val hasTextBuffer get() = kind.editable && !content.readOnlyText
-    val editable get() = kind == DocumentKind.TEXT || (hasTextBuffer && text.length <= DOCUMENT_EDIT_LIMIT &&
-        text.toByteArray(Charsets.UTF_8).size <= DOCUMENT_EDIT_LIMIT)
+    // 同一份正文会在顶栏、画布、查找与工具抽屉多次判断，避免每次重组都扫描整份代码。
+    // 含非法代理对或 NUL 的文件必须优雅退回只读，不得在 Compose 重组期抛异常。
+    val editable by lazy {
+        kind == DocumentKind.TEXT || (hasTextBuffer && text.length <= DOCUMENT_EDIT_LIMIT &&
+            runCatching { DocumentTextRules.utf8Length(text) <= DOCUMENT_EDIT_LIMIT }.getOrDefault(false))
+    }
 }
 
 internal data class RecentDocument(val name: String, val source: String, val environment: String?, val section: Int, val offset: Int = 0, val favorite: Boolean = false,
@@ -92,7 +96,6 @@ internal class DocumentWorkspace internal constructor(
     private var initialized = false
     private var initializationJob: Job? = null
     private var storageHealthy = true
-    private var draftWriteSucceeded = false
     private var writing = false
     private var officeCameraInput: Pair<String, File>? = null
     private var textImportTicket: DocumentOfficeTextImportTicket? = null
@@ -199,7 +202,11 @@ internal class DocumentWorkspace internal constructor(
                     root.listFiles { file -> file.name.startsWith("source-") && (file.name.endsWith(".snapshot") || file.name.endsWith(".snapshot.reading")) }
                         ?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }?.forEach { it.delete() }
                     val file = AtomicFile(File(root, "state.json"))
-                    if (!file.baseFile.exists()) JSONObject() else JSONObject(file.openRead().use { String(readBounded(it, DOCUMENT_EDIT_LIMIT), Charsets.UTF_8) })
+                    if (!hasDocumentRecord(file.baseFile)) JSONObject() else file.openRead().use { stream ->
+                        val bytes = readBounded(stream, DOCUMENT_EDIT_LIMIT)
+                        val raw = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+                        readDocumentJson(raw)
+                    }
                 } }
                 fontSize = state.optInt("fontSize", 18).coerceIn(14, 30).toFloat()
                 softWrap = state.optBoolean("softWrap", true)
@@ -230,7 +237,7 @@ internal class DocumentWorkspace internal constructor(
                 bookmarks = (0 until minOf(savedBookmarks.length(), 100)).map { savedBookmarks.getJSONObject(it).let { row ->
                     DocumentBookmark(row.getString("source"), row.optString("environment").takeIf(String::isNotBlank), row.optInt("section").coerceAtLeast(0), row.optInt("offset").coerceAtLeast(0), row.optString("title").take(120), row.optInt("character", -1).takeIf { it >= 0 })
                 } }
-                recoveryAvailable = withContext(ioDispatcher) { File(root, "draft.json").isFile }
+                recoveryAvailable = withContext(ioDispatcher) { hasDocumentRecord(File(root, "draft.json")) }
                 settingsReady = true
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
@@ -282,13 +289,26 @@ internal class DocumentWorkspace internal constructor(
             error = "办公修改或操作结果尚未确认，请先导出副本，或明确关闭并放弃当前会话"
             return
         }
-        if (document?.needsRecovery != true) { visible = false; onHidden?.invoke(); return }
+        val current = document
+        if (current == null || (!current.needsRecovery && !recoveryAvailable && draftJob?.isActive != true)) {
+            visible = false
+            onHidden?.invoke()
+            return
+        }
         busy = true
-        persistDraft(immediate = true)
         scope.launch {
-            draftJob?.join()
-            busy = false
-            if (draftWriteSucceeded) { visible = false; onHidden?.invoke() }
+            try {
+                flushDraft(current)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = "草稿未能安全保存或清理，当前文档已保留"
+                return@launch
+            } finally {
+                busy = false
+            }
+            visible = false
+            onHidden?.invoke()
         }
     }
     fun clearDocument(discard: Boolean, hideAfter: Boolean = false, closeAll: Boolean = false) {
@@ -306,16 +326,12 @@ internal class DocumentWorkspace internal constructor(
                 initializationJob?.join()
                 check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 previousDraft?.join()
+                check(discard || closing != null || !recoveryAvailable) { "请先确认是否丢弃上次会话的草稿" }
                 // 逐个确认后台快照已清理再移除窗口；中途失败时保留尚未关闭的会话。
                 if (closeAll) parked.toList().forEach { closeParked(it.document.id) }
                 closeOffice()
                 withContext(ioDispatcher) { storageLock.withLock {
-                    val draft = File(root, "draft.json")
-                    AtomicFile(draft).delete()
-                    // AtomicFile.delete 与 File.delete 都可能只返回失败；不能据此宣布记录已清理。
-                    check(listOf(draft, File(root, "draft.json.bak"), File(root, "draft.json.new")).none { it.exists() }) {
-                        "Document recovery record could not be removed"
-                    }
+                    removeDocumentDraft(root)
                     check(snapshot == null || !snapshot.exists() || snapshot.delete()) { "Document snapshot could not be removed" }
                     snapshot?.let { documentNovelStore(it).delete() }
                 } }
@@ -511,11 +527,11 @@ internal class DocumentWorkspace internal constructor(
             try {
                 initializationJob?.join()
                 check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
-                check(!recoveryAvailable) { "请先恢复并处理现有草稿" }
+                awaitCleanDraft()
                 val kind = requireNotNull(DocumentKind.detect(name)) { "请提供支持的文档扩展名" }
                 require(kind.editable || kind == DocumentKind.DOCX) { "新建文档仅支持 Word (.docx)、文本、Markdown 或代码" }
                 require(name.isNotBlank() && name.none { it == '/' || it == '\\' || it.code < 32 }) { "文件名无效" }
-                validateEditableText(initialText)
+                if (kind.editable) validateBuffer(kind, initialText) else validateEditableText(initialText)
                 checkWindowCapacity()
                 checkOfficeCanPark()
                 cancelAi()
@@ -549,7 +565,8 @@ internal class DocumentWorkspace internal constructor(
                     message = "新 Word 文档请使用「导出副本」保存到目标位置"
                 } else {
                     document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
-                        kind, local, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN), ""), text = initialText)
+                        kind, local, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN,
+                            sectionLimit = if (kind == DocumentKind.TEXT) Int.MAX_VALUE else DOCUMENT_SECTION_LIMIT), ""), text = initialText)
                     presentationRequest = ++presentationSequence
                     officeOpenError = null
                     undo.clear(); redo.clear()
@@ -587,7 +604,7 @@ internal class DocumentWorkspace internal constructor(
             try {
                 initializationJob?.join()
                 check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
-                check(!recoveryAvailable || document != null) { "发现未保存草稿，请先恢复；关闭恢复后的文档可选择丢弃" }
+                awaitCleanDraft()
                 checkWindowCapacity(resuming = resumed != null)
                 checkOfficeCanPark()
                 val loaded = withContext(ioDispatcher) {
@@ -738,11 +755,23 @@ internal class DocumentWorkspace internal constructor(
     fun update(text: String) {
         val current = document ?: return
         if (busy || !current.editable || !current.hasTextBuffer || current.text == text) return
-        try { validateEditableText(text) } catch (failure: Exception) { error = failure.message; return }
-        if (current.kind != DocumentKind.TEXT && (text.length > DOCUMENT_EDIT_LIMIT || text.toByteArray(Charsets.UTF_8).size > DOCUMENT_EDIT_LIMIT)) {
-            error = "代码与 Markdown 编辑缓冲超过 1 MiB"; return
+        try {
+            validateBuffer(current.kind, text)
+            commitText(current, text, DocumentTextEdit.between(current.text, text))
+        } catch (failure: IllegalArgumentException) {
+            error = failure.message
         }
-        undo.addLast(DocumentTextEdit.between(current.text, text)); trimHistory(undo); redo.clear()
+    }
+
+    private fun validateBuffer(kind: DocumentKind, text: String) {
+        val size = DocumentTextRules.utf8Length(text)
+        require(kind == DocumentKind.TEXT || size <= DOCUMENT_EDIT_LIMIT) { "代码与 Markdown 编辑缓冲超过 1 MiB" }
+    }
+
+    private fun commitText(current: WorkspaceDocument, text: String, edit: DocumentTextEdit) {
+        undo.addLast(edit)
+        trimHistory(undo)
+        redo.clear()
         document = current.copy(text = text, revision = current.revision + 1, readingTarget = null, readingCharacter = null)
         persistDraft()
     }
@@ -837,7 +866,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     private fun trimHistory(history: ArrayDeque<DocumentTextEdit>) {
-        while (history.size > 50 || history.sumOf { it.length.toLong() } > 4L * DOCUMENT_EDIT_LIMIT) history.removeFirst()
+        while (history.size > 50 || history.sumOf { it.length } > DOCUMENT_HISTORY_LIMIT) history.removeFirst()
     }
 
     fun undoEdit() = restoreEdit(undo, redo, reverse = true)
@@ -1982,18 +2011,43 @@ internal class DocumentWorkspace internal constructor(
         else if (!navigateToReadingOffset(bookmark.section, bookmark.offset)) error = "书签位置不再适用于当前文档"
     }
 
-    fun replaceMatches(expectedRevision: Long, options: DocumentSearch, replacement: String, match: DocumentMatch? = null) {
+    /** 仅接受已展示的查找页。大文本不在主线程再次扫描，跨窗口同修订号也不能混用。 */
+    fun replaceMatches(page: DocumentFindPage, replacement: String, index: Int? = null) {
         val current = document ?: return
-        if (busy || !current.editable) return
-        try {
-            require(current.revision == expectedRevision) { "文档已改变，请重新查找" }
-            val results = findDocumentMatches(current.text, options)
-            require(!results.truncated || match != null) { "匹配超过 5000 项，请缩小范围后再全部替换" }
-            val selected = if (match == null) results.matches else listOf(match.also { require(it in results.matches) { "查找结果已失效" } })
-            if (selected.isEmpty()) return
-            update(replaceDocumentMatches(current.text, selected, replacement))
-            message = "已替换 ${selected.size} 处，可撤销"
-        } catch (failure: IllegalArgumentException) { error = failure.message }
+        if (busy || !current.editable || !current.hasTextBuffer) return
+        if (!page.belongsTo(current)) {
+            error = "文档已改变，请重新查找"
+            return
+        }
+        busy = true
+        message = null
+        error = null
+        scope.launch {
+            try {
+                val (edit, updated) = withContext(ioDispatcher) {
+                    val checkpoint = Runnable { coroutineContext.ensureActive() }
+                    val plan = page.plan(current, index, replacement, checkpoint)
+                    plan to plan.apply(current.text, false, checkpoint)
+                }
+                val latest = document
+                if (latest == null || !page.belongsTo(latest)) {
+                    error = "文档已改变，未提交替换"
+                } else if (edit.count() == 0) {
+                    message = "正文没有变化"
+                } else {
+                    commitText(latest, updated, DocumentTextEdit(edit))
+                    message = "已替换 ${edit.count()} 处，可撤销"
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: IllegalArgumentException) {
+                error = failure.message
+            } catch (failure: Exception) {
+                error = "替换未完成，原文已保留"
+            } finally {
+                busy = false
+            }
+        }
     }
 
     private fun rememberRecent(current: WorkspaceDocument) {
@@ -2032,60 +2086,99 @@ internal class DocumentWorkspace internal constructor(
             catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "阅读偏好保存失败" } }
     }
 
+    /** 旧窗口的延迟删除不能跨过新会话的首笔写入。启动时发现的草稿只能由用户恢复或明确丢弃。 */
+    private suspend fun awaitCleanDraft() {
+        val current = document
+        if (current == null) {
+            check(!recoveryAvailable) { "发现未保存草稿，请先恢复或明确丢弃" }
+        } else if (recoveryAvailable || draftJob?.isActive == true) {
+            check(!current.needsRecovery) { "请先处理当前文档的修改" }
+            flushDraft(current)
+        }
+    }
+
+    private suspend fun writeDraft(current: WorkspaceDocument) {
+        check(storageHealthy) { "私有记录不可写" }
+        withContext(ioDispatcher) {
+            storageLock.withLock {
+                val job = currentCoroutineContext()
+                persistDocumentDraft(root, current) { job.ensureActive() }
+            }
+        }
+        recoveryAvailable = current.needsRecovery
+    }
+
+    /** 保存、导出、关闭只等待自己捕获的修订，不消费其他任务的全局成功标记。 */
+    private suspend fun flushDraft(current: WorkspaceDocument) {
+        draftJob?.cancelAndJoin()
+        draftJob = null
+        writeDraft(current)
+    }
+
     private fun persistDraft(immediate: Boolean = false) {
         draftJob?.cancel()
-        draftWriteSucceeded = false
         val current = document ?: return
         draftJob = scope.launch {
             if (!immediate) delay(500)
             try {
-                check(storageHealthy) { "私有记录不可写" }
-                withContext(ioDispatcher) { storageLock.withLock {
-                    if (current.dirty || current.saveUnknown) {
-                        val job = currentCoroutineContext()
-                        val draft = DocumentTextDraft(JSONObject().put("name", current.name).put("source", current.source)
-                            .put("environment", current.environment.orEmpty()).put("kind", current.kind.name)
-                            .put("saveUnknown", current.saveUnknown).put("archivePreview", current.archivePreview), current.text, current.savedText)
-                        val file = AtomicFile(File(root, "draft.json"))
-                        val stream = file.startWrite()
-                        try { writeDocumentTextDraft(stream, draft) { job.ensureActive() }; file.finishWrite(stream) }
-                        catch (failure: Exception) { file.failWrite(stream); throw failure }
-                    }
-                    else AtomicFile(File(root, "draft.json")).delete()
-                } }
-                recoveryAvailable = current.dirty || current.saveUnknown
-                draftWriteSucceeded = true
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = "草稿保存失败，请及时另存文件" }
+                writeDraft(current)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (!current.needsRecovery) recoveryAvailable = true
+                error = if (current.needsRecovery) "草稿保存失败，请及时另存文件" else "旧草稿未能清理，请检查存储状态"
+            }
         }
     }
 
     fun restoreDraft() {
-        if (operationInProgress || needsRecovery) return
+        if (operationInProgress || document != null || !recoveryAvailable) return
         busy = true
+        error = null
         scope.launch {
+            var pendingSnapshot: File? = null
             try {
-                closeOffice()
+                initializationJob?.join()
+                check(settingsReady && storageHealthy)
                 val restored = withContext(ioDispatcher) { storageLock.withLock {
                     val job = currentCoroutineContext()
-                    val draft = AtomicFile(File(root, "draft.json")).openRead().use { readDocumentTextDraft(it) { job.ensureActive() } }
+                    val draft = AtomicFile(File(root, "draft.json")).openRead().use {
+                        readDocumentTextDraft(it) { job.ensureActive() }
+                    }
+                    val (name, source) = draft.requireIdentity()
                     val json = draft.metadata
-                    val text = draft.text; validateEditableText(text)
-                    val saved = draft.saved; validateEditableText(saved)
-                    val kind = DocumentKind.valueOf(json.getString("kind")); require(kind.editable)
-                    val snapshot = File.createTempFile("source-", ".snapshot", root).apply { writeText(saved, Charsets.UTF_8) }
-                    WorkspaceDocument(UUID.randomUUID().toString(), json.getString("name"), json.getString("source"),
-                        json.optString("environment").takeIf(String::isNotBlank), kind, snapshot,
-                        DocumentContent(documentTextSections(text, kind == DocumentKind.MARKDOWN,
-                            sectionLimit = if (kind == DocumentKind.TEXT) Int.MAX_VALUE else DOCUMENT_SECTION_LIMIT), text), text, saved,
+                    val kind = DocumentKind.valueOf(json.getString("kind"))
+                    require(kind.editable)
+                    validateBuffer(kind, draft.text)
+                    validateBuffer(kind, draft.saved)
+                    val sections = documentTextSections(draft.text, kind == DocumentKind.MARKDOWN,
+                        sectionLimit = if (kind == DocumentKind.TEXT) Int.MAX_VALUE else DOCUMENT_SECTION_LIMIT)
+                    val snapshot = File.createTempFile("source-", ".snapshot", root)
+                    pendingSnapshot = snapshot
+                    snapshot.writeText(draft.saved, Charsets.UTF_8)
+                    WorkspaceDocument(
+                        UUID.randomUUID().toString(), name, source,
+                        (json.opt("environment") as? String)?.takeIf(String::isNotBlank), kind, snapshot,
+                        DocumentContent(sections, draft.text), draft.text, draft.saved,
                         saveUnknown = json.optBoolean("saveUnknown", false),
-                        archivePreview = json.optBoolean("archivePreview", false))
+                        archivePreview = json.optBoolean("archivePreview", false),
+                    )
                 } }
-                document = restored; message = "已恢复私有草稿；原文件未改变"
+                document = restored
+                pendingSnapshot = null
+                message = if (restored.saveUnknown) "已恢复草稿，上次保存结果待确认，请检查目标文件"
+                    else "已恢复私有草稿；原文件未改变"
                 presentationRequest = ++presentationSequence
-                undo.clear(); redo.clear()
-            } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = "草稿无法恢复，已保留原记录" }
-            finally { busy = false }
+                undo.clear()
+                redo.clear()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = "草稿无法恢复，已保留原记录"
+            } finally {
+                pendingSnapshot?.let { withContext(NonCancellable + ioDispatcher) { it.delete() } }
+                busy = false
+            }
         }
     }
 
@@ -2095,60 +2188,100 @@ internal class DocumentWorkspace internal constructor(
         // ARC-01: 归档临时预览路径位于可回收 cacheDir，禁止原地保存为“持久副本”。
         if (current.archivePreview) { error = "压缩包预览内容不能保存在临时缓存中，请使用“选择位置”另存到持久目录"; return }
         if (!current.source.startsWith('/')) { error = "系统文件与新文档请使用导出副本"; return }
-        if (name.isBlank() || name in setOf(".", "..") || name.any { it == '/' || it == '\\' || it.code < 32 }) { error = "副本名称无效"; return }
-        val path = current.source.substringBeforeLast('/') + "/" + name
-        if (path == current.source) { error = "副本必须使用不同名称"; return }
-        busy = true; writing = true
-        scope.launch {
-            try {
-                document = current.copy(saveUnknown = true)
-                persistDraft(immediate = true); draftJob?.join()
-                check(draftWriteSucceeded && storageHealthy) { "无法保留写入恢复记录，未提交文件写入" }
-                val result = withContext(NonCancellable + ioDispatcher) {
-                    executeTool(AITool("create_file", listOf(ToolParameter("path", path),
-                        ToolParameter("new", current.text), ToolParameter("create_mode", "no_replace_text"), ToolParameter("environment", current.environment ?: "android"))))
-                }
-                val operation = result.result as? FileOperationData
-                check(result.success && operation?.successful == true && operation.stagingPath == null) {
-                    result.error ?: "保存结果未确认，请检查目标目录；不会自动重复写入"
-                }
-                document = current.copy(savedText = current.text)
-                message = "副本已保存：$path"; persistDraft()
-            } catch (failure: Exception) {
-                if (failure is CancellationException) throw failure
-                document = current.copy(saveUnknown = true)
-                error = (failure.message ?: "保存失败，请检查目录") + "；请检查目标文件，本会话不再提交写入。草稿保留。"
-                persistDraft(immediate = true)
-            }
-            finally { busy = false; writing = false; writeGeneration++ }
+        val path = try {
+            DocumentCopyTarget.sibling(current.source, name)
+        } catch (invalid: IllegalArgumentException) {
+            error = invalid.message
+            return
+        }
+        submitTextCopy(current, "副本已保存：$path") {
+            val result = executeTool(AITool("create_file", listOf(
+                ToolParameter("path", path),
+                ToolParameter("new", current.text),
+                ToolParameter("create_mode", "no_replace_text"),
+                ToolParameter("environment", current.environment ?: "android"),
+            )))
+            val operation = result.result as? FileOperationData
+            check(result.success && operation?.successful == true && operation.stagingPath == null)
         }
     }
 
-    fun exportCopy(uri: Uri, ticket: DocumentExportTicket? = null) {
-        val current = document ?: return
-        if (busy || !current.editable || !current.hasTextBuffer || current.saveUnknown) return
-        if (ticket != null && (ticket.identity != current.id || ticket.revision != current.revision)) {
+    fun textExportUnavailable() {
+        error = "无法打开保存位置选择器，请检查系统文件应用后重试"
+    }
+
+    fun exportCopy(uri: Uri, ticket: DocumentExportTicket) {
+        val current = document
+        if (current == null || ticket.identity != current.id || ticket.revision != current.revision) {
             error = "选择保存位置期间文档已改变，未写入文件；请重新导出。选择器创建的空文件可在目标位置移除。"
             return
         }
-        busy = true; writing = true
+        if (busy || !current.editable || !current.hasTextBuffer || current.saveUnknown) {
+            error = "当前状态不允许导出，未写入所选位置"
+            return
+        }
+        if (!DocumentCopyTarget.permitsExport(current.source, uri.toString())) {
+            error = "请选择不同于原文件的有效副本位置"
+            return
+        }
+        submitTextCopy(current, "已导出副本") {
+            val output = requireNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+            output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                var offset = 0
+                while (offset < current.text.length) {
+                    val count = minOf(8192, current.text.length - offset)
+                    writer.write(current.text, offset, count)
+                    offset += count
+                }
+            }
+        }
+    }
+
+    /** 只有进入第三方写入后才存在结果未知。私有记录准备失败时允许用户修复存储后手动再试。 */
+    private fun submitTextCopy(current: WorkspaceDocument, success: String, submit: suspend () -> Unit) {
+        busy = true
+        writing = true
+        message = null
+        error = null
         scope.launch {
             try {
-                document = current.copy(saveUnknown = true)
-                persistDraft(immediate = true); draftJob?.join()
-                check(draftWriteSucceeded && storageHealthy) { "无法保留写入恢复记录，未提交导出" }
-                withContext(NonCancellable + ioDispatcher) {
-                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { writer ->
-                        var offset = 0
-                        while (offset < current.text.length) {
-                            val count = minOf(8192, current.text.length - offset)
-                            writer.write(current.text, offset, count); offset += count
-                        }
+                val pending = current.copy(saveUnknown = true)
+                try {
+                    flushDraft(pending)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    // finishWrite 后的回读也可能失败。即使当前文本已干净，离开前仍须检查残留标记。
+                    recoveryAvailable = withContext(ioDispatcher) { hasDocumentRecord(File(root, "draft.json")) }
+                    error = "无法确认私有恢复记录，未提交外部写入。请检查存储后重试"
+                    return@launch
+                }
+                document = pending
+                // 已进入写入窗口。即使提供方在 close 时才报错，也必须保留提交前的恢复记录。
+                withContext(NonCancellable) delivery@{
+                    try {
+                        withContext(ioDispatcher) { submit() }
+                    } catch (failure: Exception) {
+                        error = "保存结果未确认，请检查目标文件。已保留草稿，本会话不再提交写入"
+                        if (failure is CancellationException) throw failure
+                        return@delivery
+                    }
+                    val saved = current.copy(savedText = current.text)
+                    document = saved
+                    message = success
+                    try {
+                        writeDraft(saved)
+                    } catch (failure: Exception) {
+                        recoveryAvailable = true
+                        error = "副本已保存，但旧恢复记录未能清除。请检查存储后再关闭文档"
+                        if (failure is CancellationException) throw failure
                     }
                 }
-                document = current.copy(savedText = current.text); message = "已导出副本"; persistDraft()
-            } catch (failure: Exception) { if (failure is CancellationException) throw failure; document = current.copy(saveUnknown = true); error = "导出未确认，目标可能不完整；请检查目标，本会话不再提交写入" }
-            finally { busy = false; writing = false; writeGeneration++ }
+            } finally {
+                busy = false
+                writing = false
+                writeGeneration++
+            }
         }
     }
 
@@ -2161,7 +2294,9 @@ internal class DocumentWorkspace internal constructor(
         }
         if (text.length > DOCUMENT_AI_LIMIT) { error = "所选内容超过 $DOCUMENT_AI_LIMIT 字符，请缩小范围"; return }
         val selected = range ?: DocumentMatch(0, current.text.length)
-        if (revise && (!current.editable || selected.start < 0 || selected.end !in selected.start..current.text.length ||
+        if (revise && (!current.editable || !current.hasTextBuffer || selected.start < 0 ||
+            selected.end !in selected.start..current.text.length ||
+            !DocumentTextRules.boundary(current.text, selected.start) || !DocumentTextRules.boundary(current.text, selected.end) ||
             text != current.text.substring(selected.start, selected.end))) { error = "修订范围已变化，请重新选择内容"; return }
         if (current.hasTextBuffer && text !in current.text) { error = "阅读内容已变化，请等待当前修订解析后再发送"; return }
         val ticket = generation
@@ -2200,14 +2335,31 @@ internal class DocumentWorkspace internal constructor(
     fun rejectProposal() { proposal = null }
     fun applyProposal() {
         val current = document ?: return
-        try { update(proposal?.applyTo(current.id, current.revision, current.text) ?: return); proposal = null }
-        catch (failure: Exception) { error = failure.message }
+        val suggestion = proposal ?: return
+        if (busy || !current.hasTextBuffer || !current.editable) return
+        message = null
+        error = null
+        try {
+            // 缓冲容量不足时仍允许用户查看、复制或拒绝建议，不提前消费提案。
+            val updated = suggestion.applyTo(current.id, current.revision, current.text)
+            validateBuffer(current.kind, updated)
+            if (updated != current.text) {
+                commitText(current, updated, DocumentTextEdit.between(current.text, updated))
+            } else {
+                message = "建议与当前正文一致，未改动"
+            }
+            proposal = null
+        } catch (failure: IllegalArgumentException) {
+            error = failure.message
+        }
     }
 
     private fun writeAtomic(name: String, content: String) {
         check(root.isDirectory || root.mkdirs()) { "无法建立私有文档目录" }
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= DOCUMENT_EDIT_LIMIT) { "偏好超过可恢复容量" }
         val file = AtomicFile(File(root, name)); val stream = file.startWrite()
-        try { stream.write(content.toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
+        try { stream.write(bytes); file.finishWrite(stream) }
         catch (failure: Exception) { file.failWrite(stream); throw failure }
     }
 
@@ -2220,10 +2372,16 @@ internal class DocumentWorkspace internal constructor(
 }
 
 internal fun readBounded(input: InputStream, limit: Int): ByteArray {
-    val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
+    require(limit >= 0)
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
     while (true) {
-        val count = input.read(buffer); if (count < 0) break
-        require(output.size() + count <= limit) { "文件超过读取上限" }
+        val remaining = limit - output.size()
+        val request = if (remaining < buffer.size) remaining + 1 else buffer.size
+        val count = input.read(buffer, 0, request)
+        if (count == -1) break
+        require(count in 1..request) { "文件读取未取得有效数据" }
+        require(count <= remaining) { "文件超过读取上限" }
         output.write(buffer, 0, count)
     }
     return output.toByteArray()

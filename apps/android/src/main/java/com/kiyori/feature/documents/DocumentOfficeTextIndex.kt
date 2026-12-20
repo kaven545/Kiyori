@@ -2,8 +2,6 @@ package com.kiyori.feature.documents
 
 import java.io.File
 import java.net.URI
-import kotlin.math.max
-import kotlin.math.min
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -40,6 +38,7 @@ internal data class DocumentOfficeSearchMatch(
     val matchStartInSnippet: Int = 0,
     val matchLength: Int = 0,
     val readingLocation: DocumentOfficeReadingLocation? = null,
+    val absoluteOffset: Int? = null,
 )
 
 internal data class DocumentOfficeCellData(
@@ -158,18 +157,22 @@ internal data class DocumentOfficeTextIndex(
         matchCase: Boolean = false,
         wholeWord: Boolean = false,
         limit: Int = 200,
+        checkpoint: Runnable = Runnable {},
     ): List<DocumentOfficeSearchMatch> {
         val needle = query.trim()
         if (needle.isEmpty() || limit <= 0) return emptyList()
         val results = ArrayList<DocumentOfficeSearchMatch>()
-        val searchSpec = DocumentSearch(query = needle, matchCase = matchCase, wholeWord = wholeWord)
+        val pattern = DocumentLiteralSearch(needle, matchCase, wholeWord, checkpoint)
         for (entry in searchEntries) {
+            checkpoint.run()
             if (results.size >= limit) break
-            val found = findDocumentMatches(entry.text, searchSpec, limit = limit - results.size)
-            for (match in found.matches) {
-                if (results.size >= limit) break
-                val snippetStart = max(0, match.start - 20)
-                val snippetEnd = min(entry.text.length, match.end + 36)
+            if (entry.text.length < needle.length) continue
+            val cursor = pattern.cursor(limit - results.size, checkpoint)
+            cursor.feed(entry.text)
+            for (hit in cursor.finish().hits) {
+                val match = DocumentMatch(hit.start.toInt(), hit.end.toInt())
+                val snippetStart = DocumentTextRules.snippetStart(entry.text, match.start, 20)
+                val snippetEnd = DocumentTextRules.snippetEnd(entry.text, match.end, 36)
                 val prefix = if (snippetStart > 0) "…" else ""
                 val suffix = if (snippetEnd < entry.text.length) "…" else ""
                 val core = entry.text.substring(snippetStart, snippetEnd).replace('\n', ' ')
@@ -182,6 +185,7 @@ internal data class DocumentOfficeTextIndex(
                     matchStartInSnippet = prefix.length + (match.start - snippetStart),
                     matchLength = match.end - match.start,
                     readingLocation = entry.readingOffset?.let { readingLocationAt(it + match.start) },
+                    absoluteOffset = entry.readingOffset?.plus(match.start),
                 )
             }
         }

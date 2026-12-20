@@ -1,6 +1,11 @@
 package com.kiyori.feature.chat.components.visual
 
 import android.annotation.SuppressLint
+import android.util.JsonReader
+import android.util.JsonToken
+import androidx.core.view.doOnLayout
+import java.io.IOException
+import java.io.StringReader
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -57,6 +62,25 @@ import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlin.math.abs
 
+// An array envelope allows scalars on Android versions that require a container at the root.
+internal fun isWidgetState(value: String): Boolean {
+    if (value.length !in 1..16384) return false
+    return try {
+        JsonReader(StringReader("[$value]")).use { reader ->
+            reader.beginArray()
+            if (!reader.hasNext()) return false
+            reader.skipValue()
+            if (reader.hasNext()) return false
+            reader.endArray()
+            reader.peek() == JsonToken.END_DOCUMENT
+        }
+    } catch (_: IOException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
+    }
+}
+
 /** One isolated document per card, reparented rather than reloaded when entering a dialog. */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -84,6 +108,8 @@ fun VisualSandboxWebViewCard(
     }
     val palette = rememberVisualEditorialPalette()
     val latestLink by rememberUpdatedState(onLinkClick)
+    val full = session.fullScreen && enableDialogs
+    val showingDialog by rememberUpdatedState(full)
     val isDarkTheme = palette.isDark
     val sandboxDocument =
         remember(session, htmlBody, textColor, colorScheme, isDarkTheme, allowInlineScripts) {
@@ -150,9 +176,13 @@ fun VisualSandboxWebViewCard(
                     if (payload.length > 16390) return@addWebMessageListener
                     when {
                         payload.startsWith("h:") -> payload.drop(2).toIntOrNull()?.takeIf { it > 0 }?.let {
-                            if (!session.fullScreen) reportedHeightDp = it.coerceAtMost(8192)
+                            if (!showingDialog) reportedHeightDp = it.coerceAtMost(8192)
                         }
-                        payload.startsWith("s:") && payload.length <= 16386 -> session.widgetState = payload.drop(2)
+                        payload.startsWith("s:") -> {
+                            val candidate = payload.drop(2)
+                            if (isWidgetState(candidate)) session.widgetState = candidate
+                            else android.util.Log.w("VisualSandbox", "invalid_widget_state")
+                        }
                         payload == "error" -> failed = true
                     }
                 }
@@ -199,7 +229,7 @@ fun VisualSandboxWebViewCard(
                 }
 
             // 智能手势仲裁：DOWN 时先保护 WebView 内的点击与横向滑块/画布不被外层 Pager 截胡；
-            // 一旦识别出明确的竖向滑动（|dy| > touchSlop && |dy| > |dx| * 1.2），立即交还外层聊天列表顺滑滚动。
+            // 一旦识别出明确的竖向滑动（|dy| > touchSlop && |dy| >= |dx|），立即交还外层聊天列表顺滑滚动。
             setOnTouchListener { view, event ->
                 horizontalGestureOwner.updateFromMotionEvent(event)
                 when (event.actionMasked) {
@@ -218,11 +248,12 @@ fun VisualSandboxWebViewCard(
                             view.parent?.requestDisallowInterceptTouchEvent(true)
                         } else if (!horizontalLocked && dy > touchSlop && dy >= dx) {
                             verticalLocked = true
-                            view.parent?.requestDisallowInterceptTouchEvent(session.fullScreen || view.canScrollVertically(if (event.y > downY) -1 else 1))
+                            view.parent?.requestDisallowInterceptTouchEvent(showingDialog || view.canScrollVertically(if (event.y > downY) -1 else 1))
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         horizontalLocked = false
+                        verticalLocked = false
                         view.parent?.requestDisallowInterceptTouchEvent(false)
                     }
                 }
@@ -243,7 +274,6 @@ fun VisualSandboxWebViewCard(
             }
         }
     }
-    val full = session.fullScreen && enableDialogs
     val inlineHeight = reportedHeightDp.dp.coerceIn(minHeight, maxInlineHeight)
     @Composable fun Content(expanded: Boolean) {
         Column(Modifier.fillMaxWidth()) {
@@ -269,6 +299,17 @@ fun VisualSandboxWebViewCard(
                                 (webView.parent as? ViewGroup)?.removeView(webView)
                                 addView(webView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                                 webView.onResume()
+                                if (!expanded && allowInlineScripts && supported) {
+                                    val frame = this
+                                    frame.doOnLayout {
+                                        if (!terminated && !showingDialog && webView.parent === frame && frame.width > 0) {
+                                            webView.evaluateJavascript(
+                                                "window.dispatchEvent(new Event('kiyori:measure'))",
+                                                null,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         },
                         onRelease = { frame ->

@@ -240,6 +240,18 @@ internal fun StandardBrowserSessionTools.resolveWebViewContext(fallbackContext: 
     }
 }
 
+private fun StandardBrowserSessionTools.persistHistory(write: suspend () -> Unit) {
+    ioScope.launch {
+        try {
+            write()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            AppLogger.e(WEBVIEW_SUPPORT_TAG, "History write failed: ${failure.javaClass.simpleName}")
+        }
+    }
+}
+
 @SuppressLint("ClickableViewAccessibility")
 internal fun StandardBrowserSessionTools.configureWebView(
     session: BrowserToolSession,
@@ -633,8 +645,12 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 refreshSessionUiOnMain(session.id)
                 scheduleBrowserRecoverySnapshotWrite()
                 if (session.profile.shouldPersistBrowserHistory && !session.transientMediaResolver) {
-                    ioScope.launch {
-                        historyStore.updateTitle(session.currentUrl, session.pageTitle)
+                    // URL 与标题必须来自同一次回调，不能在 IO 协程启动后再读取已导航的 session。
+                    val address = session.currentUrl
+                    val received = session.pageTitle
+                    val displayed = view?.url
+                    if (received.isNotBlank() && (displayed == null || displayed == address)) {
+                        persistHistory { historyStore.updateTitle(address, received) }
                     }
                 }
             }
@@ -1007,8 +1023,9 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 // Calling webpage media controls here would mutate site state during presentation changes.
                 injectMediaCandidateObserver(view, session.credentialDocumentToken)
                 if (session.profile.shouldPersistBrowserHistory && !session.transientMediaResolver) {
-                    ioScope.launch {
-                        historyStore.updateTitle(url, session.pageTitle)
+                    val received = session.pageTitle
+                    if (received.isNotBlank() && url == session.currentUrl) {
+                        persistHistory { historyStore.updateTitle(url, received) }
                     }
                 }
                 requestSessionThumbnailOnMain(session, force = true)
@@ -1110,9 +1127,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 notifySessionStateChanged(session)
                 refreshNavigationStateFromWebView(view, session)
                 if (session.profile.shouldPersistBrowserHistory && !session.transientMediaResolver) {
-                    ioScope.launch {
-                        historyStore.recordVisit(url, pageTitle, isReload)
-                    }
+                    persistHistory { historyStore.recordVisit(url, pageTitle, isReload) }
                 }
             }
 
@@ -1475,12 +1490,6 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
             ids.forEach { closeSession(it) }
         }
 
-        override fun onRemoveBookmark(url: String) {
-            ioScope.launch {
-                historyStore.removeBookmark(url, secret = false)
-            }
-        }
-
         override suspend fun onBookmarkMutation(mutation: WebSessionBookmarkMutation) {
             historyStore.applyBookmarkMutation(mutation)
         }
@@ -1563,19 +1572,8 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                 -> playHistoryMedia(entry)
             }
 
-        override fun onDeleteHistory(
-            category: WebSessionHistoryCategory?,
-            cutoffTimeMillis: Long?,
-        ) {
-            ioScope.launch {
-                historyStore.deleteHistory(category, cutoffTimeMillis)
-            }
-        }
-
-        override fun onDeleteHistoryEntries(entryKeys: Set<WebSessionHistoryEntryKey>) {
-            ioScope.launch {
-                historyStore.deleteHistoryEntries(entryKeys)
-            }
+        override suspend fun onDeleteHistoryEntries(entryKeys: Set<WebSessionHistoryEntryKey>) {
+            historyStore.deleteHistoryEntries(entryKeys)
         }
 
         override fun onClearNetworkLog() {
@@ -1796,7 +1794,8 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                             )
                         }
                     }.onFailure { error ->
-                        AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to persist browser search history", error)
+                        if (error is CancellationException) throw error
+                        AppLogger.e(WEBVIEW_SUPPORT_TAG, "Search history write failed: ${error.javaClass.simpleName}")
                     }
                 }
             } else {

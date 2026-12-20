@@ -27,27 +27,35 @@ data class MediaLinkTag(
 
 object MediaLinkParser {
     /** 工具信封外的媒体使用同一个有序解析器，不能按类型重排或丢失音视频。 */
-    fun extractAttachmentTags(message: String): List<MediaLinkTag> = linkPattern.findAll(message)
-        .map { match ->
-            val type = match.groupValues[1].lowercase()
-            MediaLinkTag(type, match.groupValues[2], if (type == "file") extractFileName(match) else null)
-        }.filter { it.id != "error" && (it.type != "file" || it.fileName != null) }
-        .distinctBy { "${it.type}:${it.id}" }.toList()
+    fun extractAttachmentTags(message: String): List<MediaLinkTag> =
+        MediaLinkScanner.spans(message).map { it.tag }
+            .filter { it.id != "error" && (it.type != "file" || it.fileName != null) }
+            .distinctBy { it.type to it.id }.toList()
 
-    fun removeAttachmentLinks(message: String): String = linkPattern.replace(message, "")
+    private inline fun replace(message: String, transform: (MediaLinkTag) -> String?): String {
+        var out: StringBuilder? = null
+        var copied = 0
+        for (span in MediaLinkScanner.spans(message)) {
+            val replacement = transform(span.tag) ?: continue
+            if (out == null) out = StringBuilder()
+            out.append(message, copied, span.start).append(replacement)
+            copied = span.end
+        }
+        return out?.append(message, copied, message.length)?.toString() ?: message
+    }
+
+    fun removeAttachmentLinks(message: String): String = replace(message) { "" }
 
     /** 不可用的旧附件保留显式事实说明，避免一个过期媒体池 ID 永久阻塞后续纯文本轮次。 */
     fun describeUnavailableAttachments(message: String, capabilities: ModelMediaInputCapabilities): String =
-        linkPattern.replace(message) { match ->
-            val type = match.groupValues[1].lowercase()
-            val id = match.groupValues[2]
+        replace(message) { (type, id) ->
             val supported = capabilities.supports(type)
             val available = supported && (if (type == "image") ImagePoolManager.getImage(id) != null
                 else MediaPoolManager.getMedia(id) != null)
             when {
                 !supported -> "[Media not provided: $type input is disabled or unsupported by the current model/API protocol. Its contents have not been read. Choose an explicit supported reading method if needed.]"
                 !available -> "[Media not provided: previous $type content is no longer available. Its contents have not been read in this request. Read or attach it again if needed.]"
-                else -> match.value
+                else -> null
             }
         }
 
@@ -68,155 +76,52 @@ object MediaLinkParser {
             require(available) { "${tag.type} content is no longer available; read the file or attach it again before continuing" }
         }
     }
-    // One encounter-ordered matcher prevents type-by-type scans from reordering mixed attachments.
-    // 起始标签采用最短匹配，让自闭合标签在自身的 /> 结束，不能吞掉后续配对标签及正文。
-    private val linkPattern = Regex(
-        """<link\b(?=[^>]*\btype\s*=\s*\\*["']?(image|audio|video|file)\\*["']?)(?=[^>]*\bid\s*=\s*\\*["']?([^"'\\\s>/]+)\\*["']?)[^>]*?(?:/>|>.*?</link>)""",
-        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-    )
 
-    private val fileNameAttributePattern = Regex(
-        """filename\s*=\s*\\*["']?([^"'\\>]+)\\*["']?""",
-        RegexOption.IGNORE_CASE,
-    )
-
-    private fun isMediaType(type: String): Boolean =
-        type.equals("audio", ignoreCase = true) ||
-            type.equals("video", ignoreCase = true) ||
-            type.equals("file", ignoreCase = true)
-
-    private fun matchesForType(message: String, type: String): Sequence<MatchResult> =
-        linkPattern.findAll(message).filter {
-            it.groupValues[1].equals(type, ignoreCase = true)
+    fun extractImageLinks(message: String): List<ImageLink> =
+        extractImageLinkIds(message).mapNotNull { id ->
+            val image = ImagePoolManager.getImage(id) ?: return@mapNotNull null
+            ImageLink("image", id, image.base64, image.mimeType)
         }
 
-    private fun matchesForMediaType(message: String): Sequence<MatchResult> =
-        linkPattern.findAll(message).filter { isMediaType(it.groupValues[1]) }
+    fun extractImageLinkIds(message: String): List<String> =
+        MediaLinkScanner.spans(message).map { it.tag }
+            .filter { it.type == "image" && it.id != "error" }.map { it.id }.distinct().toList()
 
-    private fun extractFileName(match: MatchResult): String? =
-        fileNameAttributePattern.find(match.value)
-            ?.groupValues
-            ?.get(1)
-            ?.let(::unescapeXml)
-            ?.takeIf { it.isNotBlank() }
-
-    fun extractImageLinks(message: String): List<ImageLink> {
-        val imageLinks = mutableListOf<ImageLink>()
-        val seenIds = mutableSetOf<String>()
-        for (match in matchesForType(message, "image")) {
-            val id = match.groupValues[2]
-            if (id == "error" || !seenIds.add(id)) continue
-            val imageData = ImagePoolManager.getImage(id) ?: continue
-            imageLinks.add(
-                ImageLink(
-                    type = "image",
-                    id = id,
-                    base64Data = imageData.base64,
-                    mimeType = imageData.mimeType
-                )
-            )
-        }
-        return imageLinks
-    }
-
-    fun extractImageLinkIds(message: String): List<String> {
-        val ids = mutableListOf<String>()
-        val seenIds = mutableSetOf<String>()
-        for (match in matchesForType(message, "image")) {
-            val id = match.groupValues[2]
-            if (id != "error" && seenIds.add(id)) {
-                ids.add(id)
-            }
-        }
-        return ids
-    }
-
-    fun removeImageLinks(message: String): String =
-        linkPattern.replace(message) { match ->
-            if (match.groupValues[1].equals("image", ignoreCase = true)) "" else match.value
-        }
+    fun removeImageLinks(message: String): String = replaceImageLinks(message) { "" }
 
     fun replaceImageLinks(message: String, replacer: (id: String) -> String): String =
-        linkPattern.replace(message) { match ->
-            if (!match.groupValues[1].equals("image", ignoreCase = true)) {
-                match.value
-            } else {
-                val id = match.groupValues[2]
-                if (id == "error") "" else replacer(id)
+        replace(message) { tag ->
+            when {
+                tag.type != "image" -> null
+                tag.id == "error" -> ""
+                else -> replacer(tag.id)
             }
         }
 
-    fun hasImageLinks(message: String): Boolean = matchesForType(message, "image").any()
+    fun hasImageLinks(message: String): Boolean = MediaLinkScanner.spans(message).any { it.tag.type == "image" }
 
-    fun extractMediaLinks(message: String): List<MediaLink> {
-        val links = mutableListOf<MediaLink>()
-        val seenIds = mutableSetOf<String>()
-        for (match in matchesForMediaType(message)) {
-            val type = match.groupValues[1].lowercase()
-            val id = match.groupValues[2]
-            if (id == "error") continue
-            val key = "$type:$id"
-            if (key in seenIds) continue
-            val fileName = if (type == "file") extractFileName(match) else null
-            if (type == "file" && fileName == null) continue
-            seenIds.add(key)
-            val mediaData = MediaPoolManager.getMedia(id) ?: continue
-            val limited = requireNotNull(MediaBase64Limiter.limitBase64ForAi(mediaData.base64, mediaData.mimeType)) {
+    fun extractMediaLinks(message: String): List<MediaLink> =
+        extractMediaLinkTags(message).mapNotNull { tag ->
+            val media = MediaPoolManager.getMedia(tag.id) ?: return@mapNotNull null
+            val limited = requireNotNull(MediaBase64Limiter.limitBase64ForAi(media.base64, media.mimeType)) {
                 "Media content cannot be prepared within the input limit; use an explicit smaller clip"
             }
-            links.add(
-                MediaLink(
-                    type = type,
-                    id = id,
-                    base64Data = limited.base64,
-                    mimeType = limited.mimeType,
-                    fileName = fileName,
-                )
-            )
+            MediaLink(tag.type, tag.id, limited.base64, limited.mimeType, tag.fileName)
         }
-        return links
-    }
 
-    fun extractMediaLinkTags(message: String): List<MediaLinkTag> {
-        val tags = mutableListOf<MediaLinkTag>()
-        val seenIds = mutableSetOf<String>()
-        for (match in matchesForMediaType(message)) {
-            val type = match.groupValues[1].lowercase()
-            val id = match.groupValues[2]
-            if (id == "error") continue
-            val key = "$type:$id"
-            if (key in seenIds) continue
-            val fileName = if (type == "file") extractFileName(match) else null
-            if (type == "file" && fileName == null) continue
-            seenIds.add(key)
-            tags.add(MediaLinkTag(type = type, id = id, fileName = fileName))
-        }
-        return tags
-    }
+    fun extractMediaLinkTags(message: String): List<MediaLinkTag> =
+        extractAttachmentTags(message).filterNot { it.type == "image" }
 
     fun replaceMediaLinks(message: String, replacer: (type: String, id: String) -> String): String =
-        linkPattern.replace(message) { match ->
-            val type = match.groupValues[1].lowercase()
-            val id = match.groupValues[2]
+        replace(message) { tag ->
             when {
-                !isMediaType(type) -> match.value
-                id == "error" -> ""
-                else -> replacer(type, id)
+                tag.type == "image" -> null
+                tag.id == "error" -> ""
+                else -> replacer(tag.type, tag.id)
             }
         }
 
-    fun removeMediaLinks(message: String): String =
-        linkPattern.replace(message) { match ->
-            if (isMediaType(match.groupValues[1])) "" else match.value
-        }
+    fun removeMediaLinks(message: String): String = replaceMediaLinks(message) { _, _ -> "" }
 
-    fun hasMediaLinks(message: String): Boolean = matchesForMediaType(message).any()
-
-    private fun unescapeXml(value: String): String =
-        value
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&amp;", "&")
+    fun hasMediaLinks(message: String): Boolean = MediaLinkScanner.spans(message).any { it.tag.type != "image" }
 }

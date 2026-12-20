@@ -21,6 +21,55 @@ import org.junit.Test
 
 class MessageProcessingDelegateTest {
     @Test
+    fun bindingFailureSettlesEveryPublishedHandleBeforePropagating() = runBlocking {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        val failure = IllegalStateException("binding failed")
+        lateinit var observed: ChatTurnSubmissionReceipt
+        var followUp: ChatTurnSubmissionResult? = null
+        val result = runCatching {
+            coordinator.tryAdmit("chat") {
+                observed = checkNotNull(coordinator.activeReceipt("chat"))
+                observed.terminalStateDeferred.invokeOnCompletion {
+                    followUp = coordinator.tryAdmit("chat")
+                }
+                throw failure
+            }
+        }
+        assertTrue(result.exceptionOrNull() === failure)
+        assertTrue(observed.streamDeferred.isCompleted)
+        assertTrue(observed.finalAssistantMessageDeferred.isCompleted)
+        assertTrue(observed.terminalStateDeferred.isCompleted)
+        assertNull(observed.streamDeferred.await())
+        assertNull(observed.finalAssistantMessageDeferred.await())
+        assertTrue(observed.terminalStateDeferred.await() is InputProcessingState.Error)
+        val next = (followUp as ChatTurnSubmissionResult.Accepted).receipt
+        assertTrue(next.turnId > observed.turnId)
+        assertNull(coordinator.beginCancellation("chat", observed.turnId))
+        assertTrue(coordinator.activeReceipt("chat") === next)
+        assertTrue(coordinator.releaseIfMatches("chat", next.turnId, InputProcessingState.Completed))
+    }
+
+    @Test
+    fun bindingExceptionAfterSynchronousCompletionCannotClearNewerReceipt() = runBlocking {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        lateinit var first: ChatTurnSubmissionReceipt
+        lateinit var next: ChatTurnSubmissionReceipt
+        val result = runCatching {
+            coordinator.tryAdmit("chat") { receipt ->
+                first = receipt
+                check(coordinator.releaseIfMatches("chat", receipt.turnId, InputProcessingState.Idle))
+                next = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+                error("late failure")
+            }
+        }
+        assertEquals("late failure", result.exceptionOrNull()?.message)
+        assertEquals(InputProcessingState.Idle, first.terminalStateDeferred.await())
+        assertFalse(coordinator.releaseIfMatches("chat", first.turnId, InputProcessingState.Idle))
+        assertTrue(coordinator.activeReceipt("chat") === next)
+        assertTrue(coordinator.releaseIfMatches("chat", next.turnId, InputProcessingState.Completed))
+    }
+
+    @Test
     fun completeInterruptedMessage_appliesTurnSnapshotAndCompletesPartialContent() {
         val message =
             ChatMessage(

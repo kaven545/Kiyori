@@ -245,7 +245,8 @@ internal fun EditorialPillButton(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
                 color = fg,
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -271,6 +272,7 @@ internal fun KiyoriEditorialSlider(
     modifier: Modifier = Modifier,
     accentFill: Boolean = false,
     compact: Boolean = false,
+    step: Double? = null,
 ) {
     val palette = rememberVisualEditorialPalette()
     val horizontalGestureOwner = rememberAiContentHorizontalGestureOwner()
@@ -278,8 +280,9 @@ internal fun KiyoriEditorialSlider(
     val pad = with(LocalDensity.current) { 11.dp.toPx() }
     val reducedMotion = rememberKiyoriReducedMotion()
 
-    val span = (max - min).takeIf { it > 0.0 } ?: 1.0
-    val fraction = ((value - min) / span).toFloat().coerceIn(0f, 1f)
+    val scale = remember(min, max, step) { VisualSliderScale(min, max, step) }
+    val fraction = scale.fraction(value)
+    val latestChange by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val thumbRadius by animateDpAsState(
         targetValue = if (isDragging) 11.5.dp else 10.dp,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
@@ -324,7 +327,15 @@ internal fun KiyoriEditorialSlider(
                         stateDescription = valueText
                         progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                         setProgress { next ->
-                            onValueChange(min + next.coerceIn(0f, 1f) * span)
+                            if (!next.isFinite()) return@setProgress false
+                            val fractionTarget = next.coerceIn(0f, 1f)
+                            var target = scale.at(fractionTarget)
+                            // TalkBack often requests a fraction smaller than one discrete step.
+                            if (step != null && target == value && fractionTarget != fraction) {
+                                target = scale.move(value, if (fractionTarget > fraction) 1 else -1)
+                            }
+                            if (target == value) return@setProgress false
+                            latestChange(target)
                             true
                         }
                     }
@@ -334,18 +345,20 @@ internal fun KiyoriEditorialSlider(
                             Key.DirectionRight, Key.DirectionUp -> 1
                             else -> return@onKeyEvent false
                         }
-                        if (event.type == KeyEventType.KeyDown)
-                            onValueChange((value + direction * span / 20).coerceIn(min, max))
+                        if (event.type == KeyEventType.KeyDown) {
+                            val target = scale.move(value, direction)
+                            if (target != value) latestChange(target)
+                        }
                         true
                     }
                     .focusable()
                     .ownAiContentHorizontalGestureOnTouch(horizontalGestureOwner, true)
-                    .visualDrag(min to max,
+                    .visualDrag(scale,
                         onStart = { isDragging = true },
                         onFinish = { isDragging = false },
                     ) { position, _, bounds ->
                         val f = ((position.x - pad) / (bounds.width - 2 * pad).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        onValueChange(min + f * span)
+                        latestChange(scale.at(f))
                     },
         ) {
             val padPx = 11.dp.toPx()

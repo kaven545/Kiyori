@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -65,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -605,7 +608,7 @@ private fun ReviewPrototypeView(
     val safeTabIdx = selectedTabIndex.coerceIn(0, body.tabs.lastIndex)
     val activeTab = body.tabs[safeTabIdx]
     val allItems = remember(body) { body.tabs.flatMap { it.items } }
-    val verifiedCount = allItems.count { verifiedMap[it.id] == true }
+    val verifiedCount = verifiedMap.values.count { it }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (body.breadcrumb.isNotBlank() || body.statusBadge.isNotBlank()) {
@@ -641,39 +644,64 @@ private fun ReviewPrototypeView(
             }
         }
 
-        // Full-width segmented tabs matching ChatGPT video (`变化 | 相同 | 待确认`)
+        // Adaptive segmented tabs with TalkBack tab semantics and balanced grid (2x2 for 4 tabs)
         if (body.tabs.size > 1) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                body.tabs.forEachIndexed { idx, tab ->
-                    val isSelected = idx == safeTabIdx
-                    Surface(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(EditorialTileShape)
-                                .clickable(role = Role.Tab) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    selectedTabIndex = idx
-                                },
-                        shape = EditorialTileShape,
-                        color = if (isSelected) palette.primaryBlueSoft else palette.card,
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center,
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val scaledMinTabWidth = 92.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val fitColumns = (maxWidth / scaledMinTabWidth).toInt().coerceIn(1, 3)
+                val columns = when {
+                    body.tabs.size <= fitColumns -> body.tabs.size
+                    body.tabs.size == 4 && fitColumns >= 2 -> 2
+                    else -> fitColumns
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    body.tabs.indices.chunked(columns).forEach { rowIndices ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) palette.primaryBlue else palette.mutedForeground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            rowIndices.forEach { idx ->
+                                val tab = body.tabs[idx]
+                                val isSelected = idx == safeTabIdx
+                                Surface(
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(EditorialTileShape)
+                                            .selectable(
+                                                selected = isSelected,
+                                                role = Role.Tab,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    selectedTabIndex = idx
+                                                },
+                                            ),
+                                    shape = EditorialTileShape,
+                                    color = if (isSelected) palette.primaryBlueSoft else palette.card,
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isSelected) palette.primaryBlue else palette.mutedForeground,
+                                            maxLines = 2,
+                                            textAlign = TextAlign.Center,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(columns - rowIndices.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -695,8 +723,9 @@ private fun ReviewPrototypeView(
                 )
             }
         } else {
-            activeTab.items.forEach { item ->
-                val isVerified = verifiedMap[item.id] == true
+            activeTab.items.forEachIndexed { itemIndex, item ->
+                val itemKey = reviewItemKey(safeTabIdx, itemIndex)
+                val isVerified = verifiedMap[itemKey] ?: item.initialVerified
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = EditorialInnerCardShape,
@@ -722,6 +751,7 @@ private fun ReviewPrototypeView(
                                 text =
                                     when {
                                         isVerified -> "已核对"
+                                        item.initialVerified || item.statusLabel == "已核对" -> "未核对"
                                         item.statusLabel.isNotBlank() -> item.statusLabel
                                         else -> "未核对"
                                     },
@@ -784,9 +814,10 @@ private fun ReviewPrototypeView(
                                     text = if (isVerified) "取消核对" else body.actionLabel,
                                     primary = !isVerified,
                                     useBlueAccent = !isVerified,
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        verifiedMap[item.id] = !isVerified
+                                        verifiedMap[itemKey] = !isVerified
                                     },
                                 )
                             }
@@ -798,27 +829,57 @@ private fun ReviewPrototypeView(
 
         // Bottom summary bar matching ChatGPT video (`已核对 2 / 3 项` + solid Cobalt Blue CTA)
         val primaryItem = activeTab.items.firstOrNull()
-        val primaryVerified = primaryItem?.let { verifiedMap[it.id] == true } == true
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "已核对 $verifiedCount / ${allItems.size} 项",
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = palette.mutedForeground,
-            )
-            if (primaryItem != null && activeTab.items.size == 1) {
-                EditorialPillButton(
-                    text = if (primaryVerified) "已核对 ✓" else body.actionLabel,
-                    primary = !primaryVerified,
-                    useBlueAccent = !primaryVerified,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        verifiedMap[primaryItem.id] = !primaryVerified
-                    },
-                )
+        val primaryKey = reviewItemKey(safeTabIdx, 0)
+        val primaryVerified = primaryItem != null && (verifiedMap[primaryKey] ?: primaryItem.initialVerified)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val stackBottomBar = maxWidth < 260.dp * fontScale ||
+                (maxOf(body.actionLabel.length, 4) > 8 && maxWidth < 320.dp * fontScale)
+            if (stackBottomBar && primaryItem != null && activeTab.items.size == 1) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "已核对 $verifiedCount / ${allItems.size} 项",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.mutedForeground,
+                    )
+                    EditorialPillButton(
+                        text = if (primaryVerified) "取消核对" else body.actionLabel,
+                        primary = !primaryVerified,
+                        useBlueAccent = !primaryVerified,
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            verifiedMap[primaryKey] = !primaryVerified
+                        },
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "已核对 $verifiedCount / ${allItems.size} 项",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = palette.mutedForeground,
+                    )
+                    if (primaryItem != null && activeTab.items.size == 1) {
+                        EditorialPillButton(
+                            text = if (primaryVerified) "取消核对" else body.actionLabel,
+                            primary = !primaryVerified,
+                            useBlueAccent = !primaryVerified,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                verifiedMap[primaryKey] = !primaryVerified
+                            },
+                        )
+                    }
+                }
             }
         }
     }

@@ -1,11 +1,12 @@
 package com.kiyori.runtime.browser.browser
 
-import java.net.URI
+import com.kiyori.platform.protocol.HlsAttributes
+import com.kiyori.platform.protocol.HlsManifest
 import java.util.Locale
 
+internal const val MAX_BROWSER_DOWNLOAD_RANGES = 4096
 internal const val MAX_BROWSER_M3U8_VARIANT_DEPTH = 4
-internal const val MAX_BROWSER_M3U8_RESOURCE_COUNT = 50_000
-internal const val BROWSER_M3U8_RESOURCE_BATCH_SIZE = 256
+internal const val MAX_BROWSER_M3U8_RESOURCE_COUNT = HlsManifest.MAX_RESOURCES
 
 internal data class BrowserDownloadByteRange(
     val index: Int,
@@ -25,6 +26,7 @@ internal data class BrowserM3u8ResourcePlan(
     val sourceUrl: String,
     val localFileName: String,
     val localUri: String,
+    val minimumBytes: Long = 1L,
 )
 
 internal data class BrowserM3u8RewriteResult(
@@ -44,7 +46,11 @@ internal fun buildBrowserDownloadRangePlan(
     chunkSizeKb: Int,
 ): List<BrowserDownloadByteRange> {
     require(totalBytes > 0L) { "Browser download total bytes must be positive: $totalBytes" }
-    val chunkBytes = resolveBrowserDownloadRangeChunkBytes(chunkSizeKb)
+    // 每段都要分配文件、快照和持久化记录。限制新计划规模，向上取整时避免 Long 溢出。
+    val chunkBytes = maxOf(
+        resolveBrowserDownloadRangeChunkBytes(chunkSizeKb),
+        (totalBytes - 1L) / MAX_BROWSER_DOWNLOAD_RANGES + 1L,
+    )
     val ranges = ArrayList<BrowserDownloadByteRange>()
     var startInclusive = 0L
     var index = 0
@@ -75,13 +81,11 @@ internal fun isCompleteBrowserDownloadRangePlan(
         return false
     }
     var nextStart = 0L
-    ordered.forEachIndexed { index, range ->
+    ordered.forEach { range ->
         if (range.startInclusive != nextStart || range.endInclusive < range.startInclusive) {
             return false
         }
-        if (range.endInclusive == Long.MAX_VALUE) {
-            return index == ordered.lastIndex && totalBytes == Long.MAX_VALUE
-        }
+        if (range.endInclusive >= totalBytes) return false
         nextStart = range.endInclusive + 1L
     }
     return nextStart == totalBytes
@@ -100,7 +104,7 @@ internal fun isBrowserDownloadM3u8Resource(
     }
     val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
     return extension == "m3u8" ||
-        url.substringBefore('?').lowercase(Locale.ROOT).endsWith(".m3u8")
+        url.substringBefore('?').substringBefore('#').endsWith(".m3u8", ignoreCase = true)
 }
 
 internal fun selectHighestBandwidthBrowserM3u8Variant(
@@ -108,107 +112,52 @@ internal fun selectHighestBandwidthBrowserM3u8Variant(
     baseUrl: String,
 ): BrowserM3u8Variant? {
     require(baseUrl.isNotBlank()) { "Browser M3U8 base URL is blank" }
-    var pendingBandwidth = -1L
-    var pendingVariantLine = ""
-    var hasPendingVariant = false
+    var pending: HlsAttributes? = null
     var selected: BrowserM3u8Variant? = null
-    content.lineSequence().forEach { rawLine ->
-        val line = rawLine.trim()
-        when {
-            line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true) -> {
-                hasPendingVariant = true
-                pendingVariantLine = line
-                pendingBandwidth = extractBrowserM3u8LongAttribute(line, "BANDWIDTH") ?: -1L
-            }
-            hasPendingVariant && line.isNotBlank() && !line.startsWith("#") -> {
-                val candidate =
-                    BrowserM3u8Variant(
-                        bandwidth = pendingBandwidth,
-                        url = resolveBrowserM3u8NetworkUrl(baseUrl, line),
-                        audioGroupId =
-                            extractBrowserM3u8StringAttribute(
-                                pendingVariantLine,
-                                "AUDIO",
-                            ),
-                        videoGroupId =
-                            extractBrowserM3u8StringAttribute(
-                                pendingVariantLine,
-                                "VIDEO",
-                            ),
-                        subtitlesGroupId =
-                            extractBrowserM3u8StringAttribute(
-                                pendingVariantLine,
-                                "SUBTITLES",
-                            ),
-                    )
-                if (selected == null || candidate.bandwidth > selected.bandwidth) {
-                    selected = candidate
+    var sawMedia = false
+    for (raw in content.lineSequence()) {
+        val line = raw.trim().removePrefix("\uFEFF")
+        if (line.isEmpty()) continue
+        if (line.startsWith("#")) {
+            when (HlsManifest.tagName(line)) {
+                "#EXT-X-STREAM-INF" -> {
+                    require(!sawMedia && pending == null) { "HLS 主清单包含混合媒体或缺少变体地址" }
+                    pending = HlsAttributes.parse(line)
                 }
-                hasPendingVariant = false
-                pendingVariantLine = ""
-                pendingBandwidth = -1L
+                "#EXTINF", "#EXT-X-PART", "#EXT-X-BYTERANGE" -> {
+                    require(pending == null && selected == null) { "HLS 主清单不能混入媒体分片" }
+                    sawMedia = true
+                }
             }
-            line.isNotBlank() && !line.startsWith("#") -> {
-                hasPendingVariant = false
-                pendingVariantLine = ""
-                pendingBandwidth = -1L
-            }
+            continue
+        }
+        val attributes = pending
+        if (attributes == null) {
+            require(selected == null) { "HLS 主清单包含未声明的变体地址" }
+            sawMedia = true
+            continue
+        }
+        pending = null
+        val bandwidth = attributes.required("BANDWIDTH").toLongOrNull()
+        require(bandwidth != null && bandwidth >= 0L) { "HLS 变体带宽无效" }
+        if (selected == null || bandwidth > selected.bandwidth) {
+            selected = BrowserM3u8Variant(
+                bandwidth = bandwidth,
+                url = resolveBrowserM3u8NetworkUrl(baseUrl, line),
+                audioGroupId = attributes.value("AUDIO"),
+                videoGroupId = attributes.value("VIDEO"),
+                subtitlesGroupId = attributes.value("SUBTITLES"),
+            )
         }
     }
+    require(pending == null) { "HLS 主清单末尾缺少变体地址" }
     return selected
 }
 
-internal fun extractBrowserM3u8UriAttribute(line: String): String? =
-    BROWSER_M3U8_URI_ATTRIBUTE_PATTERN.find(line)?.groupValues?.getOrNull(1)
+internal fun resolveBrowserM3u8NetworkUrl(baseUrl: String, value: String): String =
+    BrowserHlsPlan.resolve(baseUrl, value)
 
-internal fun extractBrowserM3u8StringAttribute(line: String, name: String): String? {
-    val pattern =
-        Regex(
-            "(?:^|[:,])\\s*${Regex.escape(name)}=(?:\"([^\"]*)\"|([^,]*))",
-            RegexOption.IGNORE_CASE,
-        )
-    val match = pattern.find(line) ?: return null
-    return match.groupValues.drop(1).firstOrNull(String::isNotBlank)?.trim()
-}
-
-internal fun extractBrowserM3u8LongAttribute(line: String, name: String): Long? {
-    // HLS attributes follow the tag's colon and subsequent attributes use commas.
-    val pattern = Regex("(?:^|[:,])\\s*${Regex.escape(name)}=(\\d+)", RegexOption.IGNORE_CASE)
-    return pattern.find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()
-}
-
-internal fun rewriteBrowserM3u8UriAttribute(line: String, replacementUri: String): String {
-    val match = BROWSER_M3U8_URI_ATTRIBUTE_PATTERN.find(line) ?: return line
-    return line.replaceRange(match.groups[1]!!.range, replacementUri)
-}
-
-internal fun resolveBrowserM3u8Url(baseUrl: String, value: String): String {
-    require(baseUrl.isNotBlank()) { "Browser M3U8 base URL is blank" }
-    require(value.isNotBlank()) { "Browser M3U8 URL value is blank" }
-    val resolved = URI(baseUrl).resolve(value)
-    // mpv 仅把 scheme:// 识别为协议。Java URI.resolve 会将 file:/// 收缩成
-    // file:/，随后离线分片被当作相对文件路径，导致 /file: 加载失败。
-    return if (resolved.scheme.equals("file", ignoreCase = true) && resolved.rawAuthority == null) {
-        "file://${resolved.rawPath}"
-    } else {
-        resolved.toString()
-    }
-}
-
-internal fun resolveBrowserM3u8NetworkUrl(baseUrl: String, value: String): String {
-    val resolved = resolveBrowserM3u8Url(baseUrl, value)
-    require(isBrowserDownloadNetworkUrl(resolved)) {
-        "Browser M3U8 resource must use HTTP or HTTPS"
-    }
-    return resolved
-}
-
-internal fun isValidBrowserM3u8Playlist(content: String): Boolean =
-    content
-        .lineSequence()
-        .map { line -> line.trim().removePrefix("\uFEFF") }
-        .firstOrNull(String::isNotBlank)
-        ?.equals("#EXTM3U", ignoreCase = true) == true
+internal fun isValidBrowserM3u8Playlist(content: String): Boolean = HlsManifest.hasHeader(content)
 
 internal fun browserM3u8ExternalRenditionUrls(
     content: String,
@@ -229,9 +178,10 @@ internal fun browserM3u8ExternalRenditionUrls(
         .map(String::trim)
         .filter { line -> line.startsWith("#EXT-X-MEDIA:", ignoreCase = true) }
         .mapNotNull { line ->
-            val type = extractBrowserM3u8StringAttribute(line, "TYPE")?.uppercase(Locale.ROOT)
-            val groupId = extractBrowserM3u8StringAttribute(line, "GROUP-ID")
-            val uri = extractBrowserM3u8UriAttribute(line)
+            val attributes = HlsAttributes.parse(line)
+            val type = attributes.value("TYPE")?.uppercase(Locale.ROOT)
+            val groupId = attributes.value("GROUP-ID")
+            val uri = attributes.value("URI")
             if (
                 type != null &&
                     groupId != null &&
@@ -247,18 +197,7 @@ internal fun browserM3u8ExternalRenditionUrls(
         .toList()
 }
 
-internal fun browserM3u8ResourceExtension(value: String): String {
-    val path = value.substringBefore('?').substringBefore('#')
-    val extension =
-        path.substringAfterLast('.', "")
-            .takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
-            ?.lowercase(Locale.ROOT)
-    return when {
-        extension.isNullOrBlank() -> ".bin"
-        extension == "jpeg" -> ".jpg"
-        else -> ".$extension"
-    }
-}
+internal fun browserM3u8ResourceExtension(value: String): String = BrowserHlsPlan.extension(value)
 
 internal fun browserM3u8PackageDirectoryName(playlistFileName: String): String {
     require(playlistFileName.isNotBlank()) { "Browser M3U8 playlist file name is blank" }
@@ -270,62 +209,11 @@ internal fun rewriteBrowserM3u8MediaPlaylist(
     baseUrl: String,
     packageDirectoryUri: String,
 ): BrowserM3u8RewriteResult {
-    require(baseUrl.isNotBlank()) { "Browser M3U8 base URL is blank" }
-    require(packageDirectoryUri.isNotBlank()) { "Browser M3U8 package directory URI is blank" }
-    val directoryUri =
-        if (packageDirectoryUri.endsWith('/')) packageDirectoryUri else "$packageDirectoryUri/"
-    val resources = mutableListOf<BrowserM3u8ResourcePlan>()
-    val resourcesBySourceUrl = linkedMapOf<String, BrowserM3u8ResourcePlan>()
-    val rewrittenLines = mutableListOf<String>()
-    var mediaIndex = 0
-    var sidecarIndex = 0
-    fun resourcePlan(sourceValue: String, media: Boolean): BrowserM3u8ResourcePlan {
-        val sourceUrl = resolveBrowserM3u8NetworkUrl(baseUrl, sourceValue)
-        return resourcesBySourceUrl.getOrPut(sourceUrl) {
-            require(resources.size < MAX_BROWSER_M3U8_RESOURCE_COUNT) {
-                "Browser M3U8 playlist exceeds $MAX_BROWSER_M3U8_RESOURCE_COUNT unique resources"
-            }
-            val localFileName =
-                if (media) {
-                    "segment_${mediaIndex++}${browserM3u8ResourceExtension(sourceValue)}"
-                } else {
-                    "resource_${sidecarIndex++}${browserM3u8ResourceExtension(sourceValue)}"
-                }
-            BrowserM3u8ResourcePlan(
-                sourceUrl = sourceUrl,
-                localFileName = localFileName,
-                localUri = resolveBrowserM3u8Url(directoryUri, localFileName),
-            ).also(resources::add)
-        }
-    }
-    content.lineSequence().forEach { rawLine ->
-        val line = rawLine.trim()
-        when {
-            line.isBlank() -> rewrittenLines += rawLine
-            line.startsWith("#EXT-X-KEY:", ignoreCase = true) ||
-                line.startsWith("#EXT-X-MAP:", ignoreCase = true) ||
-                line.startsWith("#EXT-X-PART:", ignoreCase = true) -> {
-                val sourceUri = extractBrowserM3u8UriAttribute(line)
-                if (sourceUri.isNullOrBlank()) {
-                    rewrittenLines += rawLine
-                } else {
-                    val plan = resourcePlan(sourceUri, media = false)
-                    rewrittenLines += rewriteBrowserM3u8UriAttribute(line, plan.localUri)
-                }
-            }
-            line.startsWith("#EXT-X-PRELOAD-HINT:", ignoreCase = true) ||
-                line.startsWith("#EXT-X-RENDITION-REPORT:", ignoreCase = true) -> Unit
-            line.startsWith("#") -> rewrittenLines += rawLine
-            else -> {
-                val plan = resourcePlan(line, media = true)
-                rewrittenLines += plan.localUri
-            }
-        }
-    }
+    val plan = BrowserHlsPlan.compile(content, baseUrl, packageDirectoryUri, MAX_BROWSER_M3U8_RESOURCE_COUNT)
     return BrowserM3u8RewriteResult(
-        playlistContent = rewrittenLines.joinToString("\n"),
-        resources = resources,
+        playlistContent = plan.text,
+        resources = plan.resources.map {
+            BrowserM3u8ResourcePlan(it.url, it.name, it.localUri, it.minimumBytes())
+        },
     )
 }
-
-private val BROWSER_M3U8_URI_ATTRIBUTE_PATTERN = Regex("URI=\"([^\"]+)\"")

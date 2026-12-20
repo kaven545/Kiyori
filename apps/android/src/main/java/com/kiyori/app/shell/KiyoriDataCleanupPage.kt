@@ -52,6 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserCredentialVault
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntryKey
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionSearchRecord
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.entryKey
 import com.kiyori.app.ai.shell.KiyoriCacheSweeper
 import com.kiyori.app.ai.shell.KiyoriCleanupCategory
 import com.kiyori.app.ai.shell.KiyoriCleanupOutcome
@@ -83,6 +86,16 @@ import kotlinx.coroutines.withContext
 
 private const val CLEANUP_TAG = "DataCleanup"
 
+/** 仅在确认弹窗存活期间持有，不进入 savedInstanceState。类别和浏览器记录均在打开时冻结。 */
+internal data class KiyoriCleanupRequest(
+    val categories: List<KiyoriCleanupCategory>,
+    val visits: Set<WebSessionHistoryEntryKey>,
+    val searches: Set<WebSessionSearchRecord>,
+) {
+    fun stillAvailable(available: List<KiyoriCleanupCategory>): Boolean =
+        categories.isNotEmpty() && available.containsAll(categories)
+}
+
 /**
  * 负一屏“清理”页：集中管理本机缓存、浏览痕迹与网站登录数据。
  *
@@ -106,16 +119,18 @@ internal fun KiyoriDataCleanupPage(
     val sweeper = remember { KiyoriCacheSweeper() }
     LaunchedEffect(documents) { documents.prepareSettings() }
 
-    val webHistory by historyStore.historyFlow.collectAsState(initial = emptyList())
-    val webSearches by historyStore.searchHistoryFlow.collectAsState(initial = emptyList())
-    // 读取失败不是零条记录；明确展示未知状态，用户仍可主动清除损坏的历史。
+    val webHistory by historyStore.historySnapshotFlow.collectAsState(initial = emptyList())
+    val webSearches by historyStore.searchSnapshotFlow.collectAsState(initial = emptyList())
+    // 浏览器损坏时保留原值。设置搜索仍遵循设置模块自己的显式清理规则。
     val settingsSearchCountResult by remember(settingsSearchStore) {
         settingsSearchStore.history.map { Result.success(it.size) }.catch { emit(Result.failure(it)) }
     }.collectAsState(initial = null)
     val settingsSearchCount = settingsSearchCountResult?.getOrNull()
     val vaultState by vault.state.collectAsState()
     val miniAppHistoryCount = documents.recent.count { !it.historyRemoved } + music.history.size
-    val searchCount = settingsSearchCount?.let { webSearches.size + it + music.searches.size }
+    val searchCount = webSearches?.let { rows ->
+        settingsSearchCount?.let { rows.size + it + music.searches.size }
+    }
 
     var cacheRefresh by remember { mutableIntStateOf(0) }
     var cacheBytes by remember { mutableStateOf<Long?>(null) }
@@ -127,17 +142,17 @@ internal fun KiyoriDataCleanupPage(
         mutableStateOf(kiyoriDefaultCleanupSelection.map { it.name })
     }
     val selected = selectedNames.mapNotNullTo(linkedSetOf()) { name -> KiyoriCleanupCategory.entries.firstOrNull { it.name == name } }
-    var confirming by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<KiyoriCleanupRequest?>(null) }
     var running by remember { mutableStateOf(false) }
     var lastOutcomes by remember { mutableStateOf<List<KiyoriCleanupOutcome>?>(null) }
 
     fun available(category: KiyoriCleanupCategory): Boolean = when (category) {
         KiyoriCleanupCategory.CACHE -> (cacheBytes ?: 0L) > 0L
-        KiyoriCleanupCategory.WEB_HISTORY -> webHistory.isNotEmpty()
+        KiyoriCleanupCategory.WEB_HISTORY -> !webHistory.isNullOrEmpty()
         KiyoriCleanupCategory.MINI_APP_HISTORY -> miniAppHistoryCount > 0
         KiyoriCleanupCategory.SEARCH_HISTORY ->
-            (searchCount ?: 0) > 0 || webSearches.isNotEmpty() || music.searches.isNotEmpty() ||
-                settingsSearchCountResult?.isFailure == true
+            webSearches != null && settingsSearchCountResult != null &&
+                ((searchCount ?: 0) > 0 || settingsSearchCountResult?.isFailure == true)
         // Cookie 数量无法廉价读取，始终允许清除。
         KiyoriCleanupCategory.COOKIES -> true
         KiyoriCleanupCategory.PASSWORDS -> vaultState.isAvailable && vaultState.credentials.isNotEmpty()
@@ -148,7 +163,7 @@ internal fun KiyoriDataCleanupPage(
         selectedNames = if (category in selected) selectedNames - category.name else selectedNames + category.name
     }
 
-    suspend fun clear(category: KiyoriCleanupCategory): KiyoriCleanupOutcome = try {
+    suspend fun clear(category: KiyoriCleanupCategory, request: KiyoriCleanupRequest): KiyoriCleanupOutcome = try {
         when (category) {
             KiyoriCleanupCategory.CACHE -> {
                 val freed = withContext(Dispatchers.IO) { sweeper.sweep(cacheRoots(appContext), System.currentTimeMillis()) }
@@ -157,8 +172,7 @@ internal fun KiyoriDataCleanupPage(
                 KiyoriCleanupOutcome(category, true, Formatter.formatShortFileSize(context, freed))
             }
             KiyoriCleanupCategory.WEB_HISTORY -> {
-                val count = webHistory.size
-                historyStore.deleteHistory(category = null, cutoffTimeMillis = null)
+                val count = historyStore.removeHistorySnapshot(request.visits)
                 KiyoriCleanupOutcome(category, true, "$count 条")
             }
             KiyoriCleanupCategory.MINI_APP_HISTORY -> withContext(Dispatchers.Main) {
@@ -171,11 +185,12 @@ internal fun KiyoriDataCleanupPage(
                 else KiyoriCleanupOutcome(category, false, music.error ?: documents.settingsError ?: "资料仍在读取，请稍后重试")
             }
             KiyoriCleanupCategory.SEARCH_HISTORY -> {
-                val count = searchCount
-                historyStore.clearSearchHistory()
+                // 音乐与设置沿用各自的清理接口。浏览器只提交确认时的精确记录。
+                val count = settingsSearchCount?.let { it + music.searches.size }
+                val removed = historyStore.removeSearchSnapshot(request.searches)
                 settingsSearchStore.clear()
                 withContext(Dispatchers.Main) { music.clearSearches() }
-                if (music.searches.isEmpty()) KiyoriCleanupOutcome(category, true, count?.let { "$it 条" } ?: "原记录数量未知")
+                if (music.searches.isEmpty()) KiyoriCleanupOutcome(category, true, count?.let { "${it + removed} 条" } ?: "原记录数量未知")
                 else KiyoriCleanupOutcome(category, false, music.error ?: "音乐搜索记录未清除")
             }
             KiyoriCleanupCategory.COOKIES -> {
@@ -196,14 +211,13 @@ internal fun KiyoriDataCleanupPage(
         KiyoriCleanupOutcome(category, false, "请重试")
     }
 
-    fun runCleanup() {
-        val targets = actionable.toList()
-        if (targets.isEmpty() || running) return
+    fun runCleanup(request: KiyoriCleanupRequest) {
+        if (!request.stillAvailable(actionable) || running) return
         running = true
         lastOutcomes = null
         scope.launch {
             try {
-                val outcomes = targets.map { clear(it) }
+                val outcomes = request.categories.map { clear(it, request) }
                 lastOutcomes = outcomes
                 feedback.show(summarizeKiyoriCleanup(outcomes))
             } finally {
@@ -223,7 +237,18 @@ internal fun KiyoriDataCleanupPage(
                 cacheText = cacheBytes?.let { Formatter.formatShortFileSize(context, it) } ?: "计算中…",
                 selectedCount = actionable.size,
                 running = running,
-                onClean = { confirming = true },
+                onClean = {
+                    val categories = actionable.toList()
+                    confirming = KiyoriCleanupRequest(
+                        categories,
+                        visits = if (KiyoriCleanupCategory.WEB_HISTORY in categories) {
+                            webHistory.orEmpty().mapTo(hashSetOf()) { it.entryKey() }
+                        } else emptySet(),
+                        searches = if (KiyoriCleanupCategory.SEARCH_HISTORY in categories) {
+                            webSearches.orEmpty().toSet()
+                        } else emptySet(),
+                    )
+                },
             )
         }
         lastOutcomes?.let { outcomes -> item {
@@ -260,7 +285,7 @@ internal fun KiyoriDataCleanupPage(
                     icon = Icons.Rounded.History,
                     role = KiyoriIconRole.BROWSER,
                     description = "浏览器访问过的网页与在线播放记录",
-                    value = "${webHistory.size} 条",
+                    value = webHistory?.let { "${it.size} 条" } ?: "读取失败，已保留",
                     checked = KiyoriCleanupCategory.WEB_HISTORY in selected,
                     enabled = !running && available(KiyoriCleanupCategory.WEB_HISTORY),
                     onToggle = ::toggle,
@@ -281,10 +306,16 @@ internal fun KiyoriDataCleanupPage(
                     category = KiyoriCleanupCategory.SEARCH_HISTORY,
                     icon = Icons.AutoMirrored.Rounded.ManageSearch,
                     role = KiyoriIconRole.LINK,
-                    description = if (settingsSearchCountResult?.isFailure == true)
-                        "设置搜索记录读取失败，可主动清除；网页与音乐搜索记录仍保留其实际状态"
-                    else "网页搜索、设置搜索与音乐搜索记录",
-                    value = searchCount?.let { "$it 条" } ?: if (settingsSearchCountResult?.isFailure == true) "部分数量未知" else "读取中…",
+                    description = when {
+                        webSearches == null -> "浏览器搜索记录读取失败，本次不清理搜索记录"
+                        settingsSearchCountResult?.isFailure == true -> "设置搜索记录读取失败，仍可主动清除"
+                        else -> "网页搜索、设置搜索与音乐搜索记录"
+                    },
+                    value = when {
+                        webSearches == null || settingsSearchCountResult?.isFailure == true -> "部分数量未知"
+                        searchCount == null -> "读取中…"
+                        else -> "$searchCount 条"
+                    },
                     checked = KiyoriCleanupCategory.SEARCH_HISTORY in selected,
                     enabled = !running && available(KiyoriCleanupCategory.SEARCH_HISTORY),
                     onToggle = ::toggle,
@@ -319,22 +350,29 @@ internal fun KiyoriDataCleanupPage(
         item { Spacer(Modifier.heightIn(min = 24.dp)) }
     }
 
-    if (confirming) {
-        val sensitive = actionable.filter { it.sensitive }
+    confirming?.let { request ->
+        val sensitive = request.categories.filter { it.sensitive }
+        val ready = request.stillAvailable(actionable)
         KiyoriConfirmDialog(
-            onDismiss = { confirming = false },
+            onDismiss = { confirming = null },
             title = "清理所选数据？",
-            message = actionable.joinToString("、") { it.title },
+            message = request.categories.joinToString("、") { item ->
+                if (item == KiyoriCleanupCategory.WEB_HISTORY) "${item.title}（${request.visits.size} 条）" else item.title
+            },
             destructive = sensitive.isNotEmpty(),
-            confirmEnabled = actionable.isNotEmpty(),
+            confirmEnabled = ready && !running,
             confirmText = "清理",
-            onConfirm = { confirming = false; runCleanup() },
+            onConfirm = {
+                confirming = null
+                runCleanup(request)
+            },
             extraContent = {
-                    if (sensitive.isNotEmpty()) Text(
-                        "${sensitive.joinToString("、") { it.title }}清除后无法恢复，网站需要重新登录。",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                if (!ready) Text("所选项目已变化，请取消后重新选择", color = MaterialTheme.colorScheme.error)
+                if (sensitive.isNotEmpty()) Text(
+                    "${sensitive.joinToString("、") { it.title }}清除后无法恢复，网站需要重新登录。",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             },
         )
     }

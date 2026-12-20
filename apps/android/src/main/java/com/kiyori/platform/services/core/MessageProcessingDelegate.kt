@@ -89,6 +89,49 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** 输入框只展示当前对话。切换、定向写入与按快照消费必须作为整体执行，不能跨对话读取展示值。 */
+internal class ChatComposerDrafts {
+    private val drafts = mutableMapOf<String, TextFieldValue>()
+    private var activeId: String? = null
+    private val visible = MutableStateFlow(TextFieldValue(""))
+    val current = visible.asStateFlow()
+
+    @Synchronized
+    fun select(chatId: String?) {
+        if (activeId == chatId) return
+        val unbound = visible.value.takeIf { activeId == null && it.text.isNotEmpty() }
+        activeId = chatId
+        if (!chatId.isNullOrBlank() && unbound != null && chatId !in drafts) drafts[chatId] = unbound
+        visible.value = chatId?.let { drafts[it] } ?: TextFieldValue("")
+    }
+
+    @Synchronized
+    fun edit(value: TextFieldValue) {
+        val id = activeId
+        if (id == null) visible.value = value else put(id, value)
+    }
+
+    @Synchronized
+    fun put(chatId: String, value: TextFieldValue) {
+        if (chatId.isBlank()) return
+        if (value.text.isEmpty()) drafts.remove(chatId) else drafts[chatId] = value
+        if (activeId == chatId) visible.value = value
+    }
+
+    @Synchronized
+    fun textFor(chatId: String): String = drafts[chatId]?.text.orEmpty()
+
+    @Synchronized
+    fun matches(chatId: String, text: String): Boolean = activeId == chatId && visible.value.text == text
+
+    @Synchronized
+    fun consume(chatId: String, expectedText: String): Boolean {
+        if (drafts[chatId]?.text.orEmpty() != expectedText) return false
+        put(chatId, TextFieldValue(""))
+        return true
+    }
+}
+
 /** 委托类，负责处理消息处理相关功能 */
 class MessageProcessingDelegate(
         private val context: Context,
@@ -301,11 +344,8 @@ class MessageProcessingDelegate(
     private val conversationAuditGson: Gson =
         GsonBuilder().disableHtmlEscaping().serializeNulls().create()
 
-    private val _userMessage = MutableStateFlow(TextFieldValue(""))
-    val userMessage: StateFlow<TextFieldValue> = _userMessage.asStateFlow()
-    private val userMessageDraftsByChatId = ConcurrentHashMap<String, TextFieldValue>()
-    @Volatile
-    private var activeDraftChatId: String? = null
+    private val composerDrafts = ChatComposerDrafts()
+    val userMessage: StateFlow<TextFieldValue> = composerDrafts.current
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -862,82 +902,20 @@ class MessageProcessingDelegate(
         AppLogger.d(TAG, "MessageProcessingDelegate初始化: 创建滚动事件流")
     }
 
-    fun setActiveDraftChat(chatId: String?) {
-        val previousChatId = activeDraftChatId
-        if (previousChatId == chatId) {
-            return
-        }
+    fun setActiveDraftChat(chatId: String?) = composerDrafts.select(chatId)
 
-        val currentValue = _userMessage.value
-        if (previousChatId != null) {
-            saveUserMessageDraft(previousChatId, currentValue)
-        }
+    fun updateUserMessage(message: String) = composerDrafts.edit(TextFieldValue(message))
 
-        activeDraftChatId = chatId
-        if (chatId == null) {
-            _userMessage.value = TextFieldValue("")
-            return
-        }
+    fun updateUserMessage(value: TextFieldValue) = composerDrafts.edit(value)
 
-        val savedDraft = userMessageDraftsByChatId[chatId]
-        if (savedDraft != null) {
-            _userMessage.value = savedDraft
-            return
-        }
+    fun setDraftForChat(chatId: String, value: TextFieldValue) = composerDrafts.put(chatId, value)
 
-        if (previousChatId == null && currentValue.text.isNotEmpty()) {
-            saveUserMessageDraft(chatId, currentValue)
-            _userMessage.value = currentValue
-            return
-        }
+    internal fun draftTextForChat(chatId: String): String = composerDrafts.textFor(chatId)
 
-        _userMessage.value = TextFieldValue("")
-    }
+    internal fun matchesActiveDraft(chatId: String, text: String) = composerDrafts.matches(chatId, text)
 
-    fun updateUserMessage(message: String) {
-        setUserMessageDraft(TextFieldValue(message))
-    }
-
-    fun updateUserMessage(value: TextFieldValue) {
-        setUserMessageDraft(value)
-    }
-
-    /** CHAT-11：按真实目标 chatId 定向写入草稿，不依赖当前 UI 选择是否已切换。 */
-    fun setDraftForChat(chatId: String, value: TextFieldValue) {
-        if (chatId.isBlank()) return
-        saveUserMessageDraft(chatId, value)
-        if (activeDraftChatId == chatId) {
-            _userMessage.value = value
-        }
-    }
-
-    private fun setUserMessageDraft(value: TextFieldValue) {
-        _userMessage.value = value
-        val chatId = activeDraftChatId
-        if (chatId != null) {
-            saveUserMessageDraft(chatId, value)
-        }
-    }
-
-    private fun saveUserMessageDraft(chatId: String, value: TextFieldValue) {
-        if (value.text.isEmpty()) {
-            userMessageDraftsByChatId.remove(chatId)
-            return
-        }
-
-        userMessageDraftsByChatId[chatId] = value
-    }
-
-    private fun clearUserMessageDraft(chatId: String, expectedText: String? = null) {
-        val currentText = if (activeDraftChatId == chatId) _userMessage.value.text
-            else userMessageDraftsByChatId[chatId]?.text.orEmpty()
-        // 等待压缩时允许编辑草稿；只消费本次实际发送的文本。
-        if (expectedText != null && currentText != expectedText) return
-        userMessageDraftsByChatId.remove(chatId)
-        if (activeDraftChatId == chatId) {
-            _userMessage.value = TextFieldValue("")
-        }
-    }
+    internal fun consumeSubmittedDraft(chatId: String, expectedText: String) =
+        composerDrafts.consume(chatId, expectedText)
 
     fun scrollToBottom() {
         _scrollToBottomEvent.tryEmit(Unit)
@@ -1085,7 +1063,7 @@ class MessageProcessingDelegate(
         require(persistedGroupInput == null || suppressUserMessageInHistory) {
             "Persisted user input requires suppressUserMessageInHistory=true"
         }
-        val rawMessageText = messageTextOverride ?: _userMessage.value.text
+        val rawMessageText = messageTextOverride ?: draftTextForChat(chatId)
         // 群组编排模式下，允许空消息（后续成员不需要用户消息）
         if (rawMessageText.isBlank() && attachments.isEmpty() && !isAutoContinuation && !isGroupOrchestrationTurn) {
             AppLogger.d(
@@ -1099,7 +1077,7 @@ class MessageProcessingDelegate(
         val originalMessageText = rawMessageText.trim()
         return admissionCoordinator.tryAdmit(chatId) { receipt ->
             if (messageTextOverride == null || consumeComposerDraft) {
-                clearUserMessageDraft(chatId, expectedText = rawMessageText)
+                consumeSubmittedDraft(chatId, expectedText = rawMessageText)
             }
             chatRuntime.currentTurnOptions = turnOptions
             chatRuntime.isLoading.value = true

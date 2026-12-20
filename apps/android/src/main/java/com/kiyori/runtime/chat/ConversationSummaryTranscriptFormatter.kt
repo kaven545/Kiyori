@@ -3,6 +3,8 @@ package com.kiyori.runtime.chat
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.kiyori.platform.util.ChatMarkupRegex
+import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 
 /**
  * Deterministic, protocol-free transcript projector for conversation summarization.
@@ -41,9 +43,7 @@ object ConversationSummaryTranscriptFormatter {
     }
 
     fun formatMessageForSummary(text: String): String {
-        val visualNormalized =
-            com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
-                .replaceVisualFencesForSpeechOrSummary(text)
+        val visualNormalized = VisualAnswerTextExtractor.replaceVisualFencesForSpeechOrSummary(text)
         val visible = stripHiddenContent(visualNormalized)
         if ('<' !in visible) return visible.trim()
         val out = StringBuilder(visible.length)
@@ -74,10 +74,15 @@ object ConversationSummaryTranscriptFormatter {
     /** Hook 可改写历史和角色，发送前仍须按摘要请求的纯文本契约处理。 */
     fun sanitizeSummaryPromptTurns(turns: List<PromptTurn>): List<PromptTurn> =
         turns.mapNotNull { turn ->
+            // A hook can inject Markdown without a single XML delimiter.
             val content = when {
-                '<' !in turn.content -> turn.content
-                turn.kind == PromptTurnKind.SYSTEM ->
-                    escapeResidualProtocolTags(turn.content.replace(hiddenTags, " "))
+                turn.kind == PromptTurnKind.SYSTEM -> {
+                    val plain = VisualAnswerTextExtractor.replaceVisualFencesForSpeechOrSummary(turn.content)
+                    escapeResidualProtocolTags(plain.replace(hiddenTags, " "))
+                }
+                '<' !in turn.content -> escapeResidualProtocolTags(
+                    VisualAnswerTextExtractor.replaceVisualFencesForSpeechOrSummary(turn.content)
+                )
                 else -> formatMessageForSummary(turn.content)
             }
             when (turn.kind) {
@@ -139,7 +144,7 @@ object ConversationSummaryTranscriptFormatter {
         val renderedParams =
             if (parsedParams.isEmpty()) {
                 val body = extractInnerXmlBody(block)
-                val condensedBody = condenseParamValue(decodeBasicXmlEntities(body))
+                val condensedBody = condenseParamValue(ToolPreview.redact(decodeBasicXmlEntities(body)))
                 if (condensedBody.isBlank()) "" else " $condensedBody"
             } else if (displayParams.isEmpty()) {
                 ""
@@ -148,7 +153,8 @@ object ConversationSummaryTranscriptFormatter {
                 val omitted = (displayParams.size - visible.size).coerceAtLeast(0)
                 val joined =
                     visible.joinToString("; ") { (key, value) ->
-                        "$key=${condenseParamValue(value)}"
+                        val safe = ToolPreview.parameter(key, value)
+                        "$key=${condenseParamValue(safe)}"
                     }
                 if (omitted > 0) " $joined; ...+$omitted" else " $joined"
             }
@@ -174,7 +180,7 @@ object ConversationSummaryTranscriptFormatter {
                 ?.getOrNull(1)
                 ?.trim()
                 ?.ifBlank { null }
-        val cleanedPayload = ConversationToolResultPruner.payloadIn(extractInnerXmlBody(block)).trim()
+        val cleanedPayload = ToolPreview.redact(ConversationToolResultPruner.payloadIn(extractInnerXmlBody(block)).trim())
 
         val header =
             if (status != null) {

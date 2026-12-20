@@ -5,6 +5,7 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.matche
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.shouldReconcileBrowserDownloadInstalledPackage
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -12,6 +13,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserDownloadPolicyTest {
+    @Test
+    fun `system suspension cannot replace a user stop or escalate record deletion`() {
+        val control = BrowserDownloadActiveControl(Job())
+        control.markStop(BrowserDownloadWorkerStopAction.PAUSE)
+        control.markStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND)
+        assertEquals(BrowserDownloadStatus.PAUSED, browserDownloadStoppedStatus(BrowserDownloadStatus.QUEUED, control.stopAction))
+        control.markStop(BrowserDownloadWorkerStopAction.CANCEL)
+        control.markStop(BrowserDownloadWorkerStopAction.PAUSE)
+        assertEquals(BrowserDownloadStatus.CANCELED, browserDownloadStoppedStatus(BrowserDownloadStatus.DOWNLOADING, control.stopAction))
+        control.markStop(BrowserDownloadWorkerStopAction.DELETE_RECORD)
+        control.markStop(BrowserDownloadWorkerStopAction.DELETE_WITH_FILE)
+        assertEquals(BrowserDownloadWorkerStopAction.DELETE_RECORD, control.stopAction)
+        control.job.cancel()
+    }
+
+    @Test
+    fun `late network suspension cannot requeue paused or terminal tasks`() {
+        val suspendAction = BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND
+        BrowserDownloadStatus.entries.forEach { status ->
+            val eligible = status in setOf(BrowserDownloadStatus.QUEUED, BrowserDownloadStatus.CONNECTING, BrowserDownloadStatus.DOWNLOADING)
+            assertEquals(if (eligible) BrowserDownloadStatus.QUEUED else null, browserDownloadStoppedStatus(status, suspendAction))
+        }
+    }
+
     @Test
     fun `queue selection is FIFO and excludes active tasks`() {
         val entries =
@@ -502,6 +527,35 @@ class BrowserDownloadPolicyTest {
         assertTrue(isCompleteBrowserDownloadSegmentPlan(valid, totalBytes = 20L))
         assertFalse(isCompleteBrowserDownloadSegmentPlan(gap, totalBytes = 20L))
         assertFalse(isCompleteBrowserDownloadSegmentPlan(valid, totalBytes = 21L))
+    }
+
+    @Test
+    fun `query only playlist references retain the filename and raw query`() {
+        assertEquals(
+            "https://example.com/videos/get?part=1%2B2&part=3",
+            resolveBrowserM3u8NetworkUrl("https://example.com/videos/get?old=1#fragment", "?part=1%2B2&part=3"),
+        )
+    }
+
+    @Test
+    fun `dot files retain their basename during rename and suffix changes`() {
+        assertEquals(".env", browserDownloadRenameInput(".env", BrowserDownloadRenameMode.RENAME))
+        assertEquals("", browserDownloadRenameInput(".env", BrowserDownloadRenameMode.SUFFIX))
+        assertEquals(".env.txt", buildBrowserDownloadRenameTarget(".env", BrowserDownloadRenameMode.SUFFIX, "txt"))
+        assertEquals(".config", buildBrowserDownloadRenameTarget(".env", BrowserDownloadRenameMode.RENAME, ".config"))
+    }
+
+    @Test
+    fun `very large ranges stay bounded and never include the byte past the end`() {
+        val ranges = buildBrowserDownloadRangePlan(Long.MAX_VALUE, chunkSizeKb = 256)
+        assertTrue(ranges.size <= MAX_BROWSER_DOWNLOAD_RANGES)
+        assertTrue(isCompleteBrowserDownloadRangePlan(ranges, Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE - 1, ranges.last().endInclusive)
+        assertFalse(isCompleteBrowserDownloadRangePlan(
+            listOf(BrowserDownloadByteRange(0, 0L, Long.MAX_VALUE)),
+            Long.MAX_VALUE,
+        ))
+        assertFalse(isCompleteBrowserDownloadSegmentPlan(listOf(segment(0, 0L, Long.MAX_VALUE)), Long.MAX_VALUE))
     }
 
     @Test

@@ -1,6 +1,9 @@
 package com.ai.assistance.operit.core.tools.defaultTool.websession.browser
 
 import androidx.compose.runtime.Immutable
+import com.kiyori.runtime.browser.browser.BookmarkFolderIndex
+import com.kiyori.runtime.browser.browser.BookmarkMergePlan
+import com.kiyori.runtime.browser.browser.BrowserRecordOrder
 import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
 import kotlinx.serialization.Serializable
 
@@ -23,7 +26,66 @@ internal data class WebSessionBookmarkArchive(
 internal data class WebSessionBookmarkCollection(
     val folders: List<WebSessionBookmarkFolder>,
     val bookmarks: List<WebSessionBookmark>,
+) {
+    // copy() 创建新快照时不会继承旧索引。目录计数按原始所属目录一次汇总。
+    val index by lazy { folders.folderIndex() }
+    val totals by lazy {
+        val direct = bookmarks.asSequence()
+            .filter { index.accepts(it.folderId, it.secret) }
+            .mapNotNull { it.folderId }
+            .groupingBy { it }
+            .eachCount()
+        index.counts(direct)
+    }
+
+    fun validStructure(): Boolean {
+        if (!index.isValid || folders.any { it.title.isBlank() }) return false
+        val occupied = folders.mapTo(hashSetOf()) { it.id }
+        return bookmarks.all { occupied.add(it.id) && index.accepts(it.folderId, it.secret) }
+    }
+}
+
+private fun List<WebSessionBookmarkFolder>.folderIndex(): BookmarkFolderIndex =
+    BookmarkFolderIndex(map {
+        BookmarkFolderIndex.Folder(it.id, it.parentId, it.title, it.secret, it.order, it.createdAt)
+    })
+
+/** 只冻结即将受影响的项。无关文件夹的修改无需让用户重新确认。 */
+internal data class BookmarkRemoval(
+    val folders: Map<Long, WebSessionBookmarkFolder>,
+    val bookmarks: Map<Long, WebSessionBookmark>,
+    val keepFolders: Boolean,
 )
+
+internal fun WebSessionBookmarkCollection.folderRemoval(
+    folder: WebSessionBookmarkFolder,
+    keepFolders: Boolean,
+): BookmarkRemoval {
+    val ids = index.descendants(folder.id) + folder.id
+    val affected = folders.filter { it.id in ids && it.secret == folder.secret }.associateBy { it.id }
+    check(affected[folder.id] == folder) { "书签文件夹已变更" }
+    return BookmarkRemoval(
+        affected,
+        bookmarks.filter { it.folderId in ids && it.secret == folder.secret }.associateBy { it.id },
+        keepFolders,
+    )
+}
+
+private fun WebSessionBookmarkCollection.removeConfirmed(removal: BookmarkRemoval): WebSessionBookmarkCollection {
+    val ids = removal.folders.keys
+    check(removal.bookmarks.isNotEmpty() || ids.isNotEmpty())
+    // 在 DataStore.edit 内读取最新内容，检查新增子目录、移入、移动、编辑和同 ID 重建。
+    if (ids.isNotEmpty()) {
+        val actual = folders.filter { it.id in ids || it.parentId in ids }.associateBy { it.id }
+        check(actual == removal.folders) { "文件夹结构已变化，请重新确认" }
+    }
+    val current = bookmarks.filter { it.id in removal.bookmarks || it.folderId in ids }.associateBy { it.id }
+    check(current == removal.bookmarks) { "待删除的书签已变化，请重新确认" }
+    return copy(
+        folders = if (removal.keepFolders) folders else folders.filterNot { it.id in ids },
+        bookmarks = bookmarks.filterNot { it.id in removal.bookmarks },
+    )
+}
 
 internal data class WebSessionBookmarkFolderTreeEntry(
     val id: Long,
@@ -39,7 +101,7 @@ internal sealed interface WebSessionBookmarkMutation {
 
     data class MoveFolder(val folderId: Long, val parentId: Long?) : WebSessionBookmarkMutation
 
-    data class DeleteFolder(val folderId: Long, val secret: Boolean) : WebSessionBookmarkMutation
+    data class RemoveConfirmed(val removal: BookmarkRemoval) : WebSessionBookmarkMutation
 
     data class SaveBookmark(val draft: WebSessionBookmarkDraft, val secret: Boolean) :
         WebSessionBookmarkMutation
@@ -50,11 +112,6 @@ internal sealed interface WebSessionBookmarkMutation {
     data class MoveBookmark(val bookmarkId: Long, val folderId: Long?) : WebSessionBookmarkMutation
 
     data class SetBookmarkSecret(val bookmarkId: Long, val secret: Boolean) :
-        WebSessionBookmarkMutation
-
-    data class DeleteBookmark(val bookmarkId: Long) : WebSessionBookmarkMutation
-
-    data class DeleteBookmarksInFolder(val folderId: Long?, val secret: Boolean) :
         WebSessionBookmarkMutation
 
     data class SetFolderOrder(
@@ -87,16 +144,12 @@ internal fun applyWebSessionBookmarkMutation(
             collection.createFolder(mutation.title, mutation.parentId, mutation.secret, now).first
         is WebSessionBookmarkMutation.RenameFolder -> collection.renameFolder(mutation.folderId, mutation.title)
         is WebSessionBookmarkMutation.MoveFolder -> collection.moveFolder(mutation.folderId, mutation.parentId)
-        is WebSessionBookmarkMutation.DeleteFolder -> collection.deleteFolder(mutation.folderId, mutation.secret)
+        is WebSessionBookmarkMutation.RemoveConfirmed -> collection.removeConfirmed(mutation.removal)
         is WebSessionBookmarkMutation.SaveBookmark -> collection.saveBookmark(mutation.draft, mutation.secret, now)
         is WebSessionBookmarkMutation.UpdateBookmark -> collection.updateBookmark(mutation.bookmarkId, mutation.draft, now)
         is WebSessionBookmarkMutation.MoveBookmark -> collection.moveBookmark(mutation.bookmarkId, mutation.folderId)
         is WebSessionBookmarkMutation.SetBookmarkSecret ->
             collection.setBookmarkSecret(mutation.bookmarkId, mutation.secret)
-        is WebSessionBookmarkMutation.DeleteBookmark ->
-            collection.copy(bookmarks = collection.bookmarks.filterNot { it.id == mutation.bookmarkId })
-        is WebSessionBookmarkMutation.DeleteBookmarksInFolder ->
-            collection.deleteBookmarksInFolder(mutation.folderId, mutation.secret)
         is WebSessionBookmarkMutation.SetFolderOrder ->
             collection.setFolderOrder(mutation.parentId, mutation.secret, mutation.orderedIds)
         is WebSessionBookmarkMutation.SetBookmarkOrder ->
@@ -106,60 +159,26 @@ internal fun applyWebSessionBookmarkMutation(
         is WebSessionBookmarkMutation.ImportArchive -> collection.importArchive(mutation.archive, mutation.secret, now)
     }
 
-internal fun WebSessionBookmarkCollection.canMoveFolder(folderId: Long, parentId: Long?): Boolean {
-    if (folderId == parentId) return false
-    val folder = folders.firstOrNull { it.id == folderId } ?: return false
-    val invalidIds = descendantFolderIds(folderId) + folderId
-    if (parentId != null && parentId in invalidIds) return false
-    val parent = parentId?.let { id -> folders.firstOrNull { it.id == id } ?: return false }
-    return parent == null || parent.secret == folder.secret
-}
+internal fun WebSessionBookmarkCollection.canMoveFolder(folderId: Long, parentId: Long?): Boolean =
+    index.canMove(folderId, parentId)
 
-internal fun WebSessionBookmarkCollection.descendantFolderIds(folderId: Long): Set<Long> {
-    val descendants = mutableSetOf<Long>()
-    fun visit(parentId: Long) {
-        folders.filter { it.parentId == parentId }.forEach { child ->
-            if (descendants.add(child.id)) visit(child.id)
-        }
-    }
-    visit(folderId)
-    return descendants
-}
+internal fun WebSessionBookmarkCollection.descendantFolderIds(folderId: Long): Set<Long> =
+    index.descendants(folderId)
 
-internal fun WebSessionBookmarkCollection.bookmarkCount(folderId: Long, secret: Boolean): Int {
-    val includedIds = descendantFolderIds(folderId) + folderId
-    return bookmarks.count { it.secret == secret && it.folderId in includedIds }
-}
+internal fun WebSessionBookmarkCollection.bookmarkCount(folderId: Long, secret: Boolean): Int =
+    if (index.accepts(folderId, secret)) totals[folderId] ?: 0 else 0
 
 internal fun buildWebSessionBookmarkFolderTree(
     folders: List<WebSessionBookmarkFolder>,
     secret: Boolean,
-): List<WebSessionBookmarkFolderTreeEntry> {
-    val foldersByParent =
-        folders
-            .filter { folder -> folder.secret == secret }
-            .groupBy { folder -> folder.parentId }
-    val result = mutableListOf<WebSessionBookmarkFolderTreeEntry>()
-    val visited = mutableSetOf<Long>()
+): List<WebSessionBookmarkFolderTreeEntry> = folders.folderIndex().treeEntries(secret)
 
-    fun appendChildren(parentId: Long?, depth: Int) {
-        foldersByParent[parentId]
-            .orEmpty()
-            .sortedWith(
-                compareBy<WebSessionBookmarkFolder> { folder -> folder.order }
-                    .thenBy { folder -> folder.createdAt }
-                    .thenBy { folder -> folder.id },
-            ).forEach { folder ->
-                if (visited.add(folder.id)) {
-                    result += WebSessionBookmarkFolderTreeEntry(folder.id, folder.title, depth)
-                    appendChildren(folder.id, depth + 1)
-                }
-            }
+internal fun BookmarkFolderIndex.treeEntries(secret: Boolean): List<WebSessionBookmarkFolderTreeEntry> =
+    ordered().mapNotNull { entry ->
+        val folder = entry.folder
+        if (folder.secret != secret) null
+        else WebSessionBookmarkFolderTreeEntry(folder.id, folder.title, entry.depth)
     }
-
-    appendChildren(parentId = null, depth = 0)
-    return result
-}
 
 internal fun WebSessionBookmarkCollection.buildBookmarkArchive(
     folderId: Long?,
@@ -191,24 +210,11 @@ internal fun WebSessionBookmarkCollection.buildBookmarkArchive(
 
 internal fun isValidWebSessionBookmarkArchive(archive: WebSessionBookmarkArchive): Boolean {
     if (archive.version != WEB_SESSION_BOOKMARK_ARCHIVE_VERSION) return false
-    if (archive.folders.any { it.title.isBlank() }) return false
-    if (archive.bookmarks.any { normalizeWebSessionBookmarkUrl(it.url) == null }) return false
-
-    val allIds = archive.folders.map { it.id } + archive.bookmarks.map { it.id }
-    if (allIds.distinct().size != allIds.size) return false
-    val folderById = archive.folders.associateBy { it.id }
-    if (archive.folders.any { it.parentId != null && it.parentId !in folderById }) return false
-    if (archive.bookmarks.any { it.folderId != null && it.folderId !in folderById }) return false
-
-    archive.folders.forEach { folder ->
-        val visited = mutableSetOf<Long>()
-        var current: Long? = folder.id
-        while (current != null) {
-            if (!visited.add(current)) return false
-            current = folderById[current]?.parentId
-        }
-    }
-    return true
+    // 导出只覆盖一个空间。混合来源不能整份强制映射到普通空间。
+    val sourceSpace = archive.folders.firstOrNull()?.secret ?: archive.bookmarks.firstOrNull()?.secret
+    if (archive.folders.any { it.secret != sourceSpace }) return false
+    if (archive.bookmarks.any { it.secret != sourceSpace || normalizeWebSessionBookmarkUrl(it.url) == null }) return false
+    return WebSessionBookmarkCollection(archive.folders, archive.bookmarks).validStructure()
 }
 
 private fun WebSessionBookmarkCollection.createFolder(
@@ -257,17 +263,6 @@ private fun WebSessionBookmarkCollection.moveFolder(
     val order = nextFolderOrder(parentId, folder.secret)
     return copy(
         folders = folders.map { if (it.id == folderId) it.copy(parentId = parentId, order = order) else it },
-    )
-}
-
-private fun WebSessionBookmarkCollection.deleteFolder(
-    folderId: Long,
-    secret: Boolean,
-): WebSessionBookmarkCollection {
-    val deletedIds = descendantFolderIds(folderId) + folderId
-    return copy(
-        folders = folders.filterNot { it.secret == secret && it.id in deletedIds },
-        bookmarks = bookmarks.filterNot { it.secret == secret && it.folderId in deletedIds },
     )
 }
 
@@ -325,24 +320,31 @@ private fun WebSessionBookmarkCollection.updateBookmark(
         }
     val target = withFolder.first
     val folderId = withFolder.second
+    // 编辑不能通过覆盖目标 URL 静默删除另一条书签。冲突由编辑器保留草稿并提示。
+    if ((folderId != original.folderId || normalizedUrl != original.url) &&
+        target.hasConflict(original, folderId, original.secret, normalizedUrl)
+    ) throw BookmarkAddressConflict()
     val updated =
         original.copy(
+            order = if (original.folderId == folderId) original.order else target.nextBookmarkOrder(folderId, original.secret),
             title = normalizedBookmarkTitle(draft.title, normalizedUrl),
             url = normalizedUrl,
             iconUrl = draft.iconUrl.trim(),
             folderId = folderId,
             updatedAt = now,
         )
-    return target.copy(
-        bookmarks =
-            target.bookmarks
-                .filterNot {
-                    it.id != bookmarkId &&
-                        it.url == normalizedUrl &&
-                        it.folderId == folderId &&
-                        it.secret == original.secret
-                }.map { if (it.id == bookmarkId) updated else it },
-    )
+    return target.copy(bookmarks = target.bookmarks.map { if (it.id == bookmarkId) updated else it })
+}
+
+internal class BookmarkAddressConflict : IllegalArgumentException("目标文件夹中已有该网址，请选择其他文件夹")
+
+private fun WebSessionBookmarkCollection.hasConflict(
+    source: WebSessionBookmark,
+    folderId: Long?,
+    secret: Boolean,
+    url: String = source.url,
+): Boolean = bookmarks.any {
+    it.id != source.id && it.folderId == folderId && it.secret == secret && it.url == url
 }
 
 private fun WebSessionBookmarkCollection.moveBookmark(
@@ -352,6 +354,7 @@ private fun WebSessionBookmarkCollection.moveBookmark(
     val bookmark = bookmarks.firstOrNull { it.id == bookmarkId } ?: return this
     if (folderId != null && folders.none { it.id == folderId && it.secret == bookmark.secret }) return this
     if (bookmark.folderId == folderId) return this
+    if (hasConflict(bookmark, folderId, bookmark.secret)) throw BookmarkAddressConflict()
     val order = nextBookmarkOrder(folderId, bookmark.secret)
     return copy(
         bookmarks = bookmarks.map { if (it.id == bookmarkId) it.copy(folderId = folderId, order = order) else it },
@@ -364,6 +367,7 @@ private fun WebSessionBookmarkCollection.setBookmarkSecret(
 ): WebSessionBookmarkCollection {
     val bookmark = bookmarks.firstOrNull { it.id == bookmarkId } ?: return this
     if (bookmark.secret == secret) return this
+    if (hasConflict(bookmark, null, secret)) throw BookmarkAddressConflict()
     return copy(
         bookmarks =
             bookmarks.map {
@@ -376,26 +380,13 @@ private fun WebSessionBookmarkCollection.setBookmarkSecret(
     )
 }
 
-private fun WebSessionBookmarkCollection.deleteBookmarksInFolder(
-    folderId: Long?,
-    secret: Boolean,
-): WebSessionBookmarkCollection {
-    val includedIds = folderId?.let { descendantFolderIds(it) + it }
-    return copy(
-        bookmarks =
-            bookmarks.filterNot {
-                it.secret == secret &&
-                    if (includedIds == null) it.folderId == null else it.folderId in includedIds
-            },
-    )
-}
-
 private fun WebSessionBookmarkCollection.setFolderOrder(
     parentId: Long?,
     secret: Boolean,
     orderedIds: List<Long>,
 ): WebSessionBookmarkCollection {
-    val orderById = orderedIds.withIndex().associate { (index, id) -> id to index.toLong() }
+    val siblings = folders.filter { it.parentId == parentId && it.secret == secret }
+    val orderById = BrowserRecordOrder.permutation(siblings.map { it.id }, orderedIds)
     return copy(
         folders =
             folders.map { folder ->
@@ -413,7 +404,8 @@ private fun WebSessionBookmarkCollection.setBookmarkOrder(
     secret: Boolean,
     orderedIds: List<Long>,
 ): WebSessionBookmarkCollection {
-    val orderById = orderedIds.withIndex().associate { (index, id) -> id to index.toLong() }
+    val siblings = bookmarks.filter { it.folderId == folderId && it.secret == secret }
+    val orderById = BrowserRecordOrder.permutation(siblings.map { it.id }, orderedIds)
     return copy(
         bookmarks =
             bookmarks.map { bookmark ->
@@ -452,21 +444,13 @@ private fun WebSessionBookmarkCollection.addFolderToHome(
     val source = bookmarks.filter { !it.secret && it.folderId in includedIds }
     if (source.isEmpty()) return this
     val withHome = createFolder(HOME_NAVIGATION_FOLDER_TITLE, null, false, now)
-    var target = withHome.first
-    source.forEachIndexed { index, bookmark ->
-        target =
-            target.saveBookmark(
-                WebSessionBookmarkDraft(
-                    title = bookmark.title,
-                    url = bookmark.url,
-                    iconUrl = bookmark.iconUrl,
-                    folderId = withHome.second,
-                ),
-                secret = false,
-                now = now + index,
-            )
-    }
-    return target
+    return withHome.first.mergeBookmarks(
+        incoming = source.sortedBy { it.order },
+        incomingFolders = emptyList(),
+        secret = false,
+        now = now,
+        fixedDestination = requireNotNull(withHome.second),
+    )
 }
 
 private fun WebSessionBookmarkCollection.importArchive(
@@ -474,54 +458,82 @@ private fun WebSessionBookmarkCollection.importArchive(
     secret: Boolean,
     now: Long,
 ): WebSessionBookmarkCollection {
-    require(isValidWebSessionBookmarkArchive(archive)) { "Invalid bookmark archive" }
-    var target = this
-    val newIdByOldId = mutableMapOf<Long, Long?>()
-    val pendingFolders = archive.folders.toMutableList()
-    var nextTimestamp = now
-    while (pendingFolders.isNotEmpty()) {
-        val ready =
-            pendingFolders
-                .filter { it.parentId == null || newIdByOldId.containsKey(it.parentId) }
-                .sortedBy { it.order }
-        require(ready.isNotEmpty()) { "Bookmark archive contains a cyclic folder graph" }
-        ready.forEach { folder ->
-            val parentId = folder.parentId?.let { newIdByOldId.getValue(it) }
-            val created = target.createFolder(folder.title, parentId, secret, nextTimestamp++)
-            target = created.first
-            newIdByOldId[folder.id] = requireNotNull(created.second)
-            pendingFolders.remove(folder)
+    require(isValidWebSessionBookmarkArchive(archive)) { "书签备份结构无效" }
+    return mergeBookmarks(
+        incoming = archive.bookmarks.sortedBy { it.order },
+        incomingFolders = archive.folders,
+        secret = secret,
+        now = now,
+    )
+}
+
+private fun WebSessionBookmarkCollection.mergeBookmarks(
+    incoming: List<WebSessionBookmark>,
+    incomingFolders: List<WebSessionBookmarkFolder>,
+    secret: Boolean,
+    now: Long,
+    fixedDestination: Long? = null,
+): WebSessionBookmarkCollection {
+    val plan = BookmarkMergePlan(index, secret, now)
+    val result = bookmarks.associateByTo(linkedMapOf()) { it.id }
+    val manualOrder = compareBy<WebSessionBookmark> { it.order }.thenByDescending { it.updatedAt }.thenBy { it.id }
+    for (item in bookmarks.sortedWith(manualOrder)) {
+        plan.includeBookmark(item.id, item.folderId, item.secret, item.url, item.order)
+    }
+    plan.mapFolders(incomingFolders.folderIndex())
+    val created = plan.newFolders().map { folder ->
+        WebSessionBookmarkFolder(
+            id = folder.id, title = folder.title, parentId = folder.parentId,
+            secret = secret, createdAt = now, order = folder.order,
+        )
+    }
+    val occurrences = hashMapOf<Pair<Long?, String>, Int>()
+    for (item in incoming) {
+        val url = requireNotNull(normalizeWebSessionBookmarkUrl(item.url))
+        val parent = fixedDestination ?: plan.destinationOf(item.folderId)
+        // 导入要保留旧备份中的重复项。发送到主页仍按网址合并快捷方式。
+        val position = if (fixedDestination == null) {
+            val key = parent to url
+            val occurrence = occurrences[key] ?: 0
+            occurrences[key] = occurrence + 1
+            plan.place(parent, url, occurrence)
+        } else {
+            plan.place(parent, url)
         }
+        val previous = result[position.id]
+        val title = normalizedBookmarkTitle(item.title, url)
+        val icon = item.iconUrl.trim()
+        if (previous != null && previous.title == title && previous.iconUrl == icon) continue
+        result[position.id] = WebSessionBookmark(
+            id = position.id,
+            url = url,
+            title = title,
+            iconUrl = icon,
+            folderId = parent,
+            createdAt = previous?.createdAt ?: now,
+            updatedAt = now,
+            order = position.order,
+            secret = secret,
+        )
     }
-    archive.bookmarks.sortedBy { it.order }.forEach { bookmark ->
-        val folderId = bookmark.folderId?.let { newIdByOldId.getValue(it) }
-        target =
-            target.saveBookmark(
-                WebSessionBookmarkDraft(
-                    title = bookmark.title,
-                    url = bookmark.url,
-                    iconUrl = bookmark.iconUrl,
-                    folderId = folderId,
-                ),
-                secret = secret,
-                now = nextTimestamp++,
-            )
-    }
-    return target
+    return copy(folders = folders + created, bookmarks = result.values.toList())
 }
 
 private fun WebSessionBookmarkCollection.nextBookmarkStorageId(now: Long): Long {
-    val used = (folders.map { it.id } + bookmarks.map { it.id }).toHashSet()
-    var candidate = now
-    while (candidate in used) candidate++
-    return candidate
+    val used = folders.mapTo(hashSetOf()) { it.id }
+    bookmarks.mapTo(used) { it.id }
+    return BrowserRecordOrder.unusedId(now, used)
 }
 
 private fun WebSessionBookmarkCollection.nextFolderOrder(parentId: Long?, secret: Boolean): Long =
-    (folders.filter { it.parentId == parentId && it.secret == secret }.maxOfOrNull { it.order } ?: -1L) + 1L
+    BrowserRecordOrder.appendAfter(
+        folders.asSequence().filter { it.parentId == parentId && it.secret == secret }.maxOfOrNull { it.order } ?: -1L,
+    )
 
 private fun WebSessionBookmarkCollection.nextBookmarkOrder(folderId: Long?, secret: Boolean): Long =
-    (bookmarks.filter { it.folderId == folderId && it.secret == secret }.maxOfOrNull { it.order } ?: -1L) + 1L
+    BrowserRecordOrder.appendAfter(
+        bookmarks.asSequence().filter { it.folderId == folderId && it.secret == secret }.maxOfOrNull { it.order } ?: -1L,
+    )
 
 private fun normalizedBookmarkTitle(rawTitle: String, url: String): String =
     rawTitle.trim().ifBlank { url.substringAfter("://").substringBefore('/').ifBlank { url } }

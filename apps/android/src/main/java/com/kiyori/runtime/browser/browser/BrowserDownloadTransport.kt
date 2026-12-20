@@ -6,12 +6,12 @@ import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyLogStore
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.platform.network.OutboundCredentialPolicy
+import com.kiyori.platform.protocol.HlsManifest
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
@@ -293,13 +293,9 @@ internal class BrowserDownloadTransport(
                             "Too many redirects while downloading ($MAX_DOWNLOAD_REDIRECTS)",
                         )
                     }
-                    val nextUri = runCatching { URI(currentUrl).resolve(locationHeader.trim()) }.getOrNull()
-                        ?: throw BrowserDownloadNonRetryableException("Invalid redirect location: $locationHeader")
-                    val nextScheme = nextUri.scheme?.lowercase()
-                    if (nextScheme != "http" && nextScheme != "https") {
-                        throw BrowserDownloadNonRetryableException("Unsupported redirect scheme: $nextScheme")
-                    }
-                    val nextUrl = nextUri.toString()
+                    // 使用实际请求 URL 解析相对 Location。URI.resolve("?…") 会丢失末段文件名。
+                    val nextUrl = request.url.resolve(locationHeader.trim())?.toString()
+                        ?: throw BrowserDownloadNonRetryableException("Invalid HTTP redirect location")
                     currentHeaders = OutboundCredentialPolicy.filterHeadersForTarget(
                         sourceOrigin = currentOrigin,
                         targetUrl = nextUrl,
@@ -345,7 +341,7 @@ internal class BrowserDownloadTransport(
         useRangeRequest: Boolean = false,
         isCancelled: () -> Boolean = { false },
     ): BrowserDownloadProbeResult =
-        executeWithRetry(operation = "probe", targetUrl = url, isCancelled = isCancelled) {
+        executeWithRetry(operation = "probe", isCancelled = isCancelled) {
             if (useRangeRequest) {
                 probeWithRange(url, headers, headResult = null, isCancelled = isCancelled)
             } else {
@@ -370,7 +366,7 @@ internal class BrowserDownloadTransport(
                 fallbackToRange = true
                 return@withCancellableCall null
             }
-            if (!head.isSuccessful) {
+            if (head.code != 200) {
                 throw browserDownloadHttpException(head.code, "probing download metadata")
             }
             BrowserDownloadProbeResult(
@@ -417,7 +413,6 @@ internal class BrowserDownloadTransport(
         var attemptBytes = 0L
         return executeWithRetry(
             operation = "range",
-            targetUrl = url,
             isCancelled = isCancelled,
             onAttemptFailure = {
                 rollbackFile(destination, initialLength, append)
@@ -458,7 +453,6 @@ internal class BrowserDownloadTransport(
         var attemptBytes = 0L
         return executeWithRetry(
             operation = "stream",
-            targetUrl = url,
             isCancelled = isCancelled,
             onAttemptFailure = {
                 rollbackFile(destination, initialLength, append)
@@ -502,10 +496,11 @@ internal class BrowserDownloadTransport(
         url: String,
         headers: Map<String, String> = emptyMap(),
         maxBytes: Long = BROWSER_DOWNLOAD_MAX_TEXT_RESPONSE_BYTES,
+        hlsManifest: Boolean = false,
         isCancelled: () -> Boolean = { false },
     ): BrowserDownloadTextResult =
-        executeWithRetry(operation = "text", targetUrl = url, isCancelled = isCancelled) {
-            require(maxBytes > 0L) { "Browser download text limit must be positive" }
+        executeWithRetry(operation = "text", isCancelled = isCancelled) {
+            require(maxBytes in 1L until Long.MAX_VALUE) { "Browser download text limit must be positive" }
             withCancellableCall(
                 url = url,
                 headers = headers,
@@ -513,7 +508,7 @@ internal class BrowserDownloadTransport(
                 isCancelled = isCancelled,
             ) { redirected ->
                 val response = redirected.response
-                if (!response.isSuccessful) {
+                if (response.code != 200) {
                     throw browserDownloadHttpException(response.code, "reading download content")
                 }
                 val body = response.body
@@ -529,13 +524,15 @@ internal class BrowserDownloadTransport(
                         "The download text response exceeded $maxBytes bytes.",
                     )
                 }
-                val charset =
-                    body.contentType()?.charset(StandardCharsets.UTF_8)
-                        ?: StandardCharsets.UTF_8
                 BrowserDownloadTextResult(
                     finalUrl = redirected.finalUrl,
                     mimeType = response.header("Content-Type") ?: body.contentType()?.toString().orEmpty(),
-                    content = String(source.readByteArray(), charset),
+                    content = if (hlsManifest) {
+                        HlsManifest.decode(source.readByteArray())
+                    } else {
+                        val charset = body.contentType()?.charset(StandardCharsets.UTF_8) ?: StandardCharsets.UTF_8
+                        String(source.readByteArray(), charset)
+                    },
                     effectiveHeaders = redirected.effectiveHeaders,
                 )
             }
@@ -568,8 +565,8 @@ internal class BrowserDownloadTransport(
                 206 -> {
                     val contentRange = parseContentRange(response.header("Content-Range"))
                     if (contentRange.startInclusive != 0L || contentRange.endInclusive != 0L) {
-                        throw IOException(
-                            "Range probe returned an unexpected Content-Range: ${response.header("Content-Range")}",
+                        throw BrowserDownloadNonRetryableException(
+                            "Range probe returned an unexpected Content-Range",
                         )
                     }
                     BrowserDownloadProbeResult(
@@ -625,6 +622,9 @@ internal class BrowserDownloadTransport(
             if (response.code == 200 && !ifRangeValidator.isNullOrBlank()) {
                 throw BrowserDownloadRepresentationChangedException()
             }
+            if (response.code in RETRYABLE_BROWSER_DOWNLOAD_HTTP_STATUS_CODES) {
+                throw browserDownloadHttpException(response.code, "downloading byte range")
+            }
             if (response.code != 206) {
                 throw BrowserDownloadNonRetryableException(
                     "Expected HTTP 206 for range $startInclusive-$endInclusive, received ${response.code}",
@@ -642,7 +642,7 @@ internal class BrowserDownloadTransport(
                     contentRange.endInclusive != endInclusive
             ) {
                 throw BrowserDownloadNonRetryableException(
-                    "Range response does not match requested bytes: ${response.header("Content-Range")}",
+                    "Range response does not match requested bytes",
                 )
             }
             if (expectedTotalBytes != null && contentRange.totalBytes != expectedTotalBytes) {
@@ -694,7 +694,7 @@ internal class BrowserDownloadTransport(
             isCancelled = isCancelled,
         ) { redirected ->
             val response = redirected.response
-            if (!response.isSuccessful) {
+            if (response.code != 200) {
                 throw browserDownloadHttpException(response.code, "downloading content")
             }
             val body = response.body
@@ -791,7 +791,6 @@ internal class BrowserDownloadTransport(
 
     private fun <T> executeWithRetry(
         operation: String,
-        targetUrl: String,
         isCancelled: () -> Boolean = { false },
         onAttemptFailure: () -> Unit = {},
         action: () -> T,
@@ -811,8 +810,7 @@ internal class BrowserDownloadTransport(
                 onAttemptFailure()
                 KiyoriNetworkProxyLogStore.error(
                     "浏览器下载",
-                    "请求不可重试 operation=$operation url=$targetUrl " +
-                        "type=${error::class.java.simpleName} message=${error.message.orEmpty()}",
+                    "请求不可重试 operation=$operation type=${error::class.java.simpleName}",
                 )
                 throw error
             } catch (error: IOException) {
@@ -832,13 +830,13 @@ internal class BrowserDownloadTransport(
                     KiyoriNetworkProxyLogStore.warning(
                         "浏览器下载",
                         "$levelMessage operation=$operation attempt=$attempt/$BROWSER_DOWNLOAD_TRANSPORT_RETRY_COUNT " +
-                            "url=$targetUrl type=${error::class.java.simpleName} message=${error.message.orEmpty()}",
+                            "type=${error::class.java.simpleName}",
                     )
                 } else {
                     KiyoriNetworkProxyLogStore.error(
                         "浏览器下载",
                         "$levelMessage operation=$operation attempt=$attempt/$BROWSER_DOWNLOAD_TRANSPORT_RETRY_COUNT " +
-                            "url=$targetUrl type=${error::class.java.simpleName} message=${error.message.orEmpty()}",
+                            "type=${error::class.java.simpleName}",
                     )
                 }
                 if (attempt < BROWSER_DOWNLOAD_TRANSPORT_RETRY_COUNT) {
@@ -909,18 +907,20 @@ internal class BrowserDownloadTransport(
         val match =
             CONTENT_RANGE_PATTERN.matchEntire(value?.trim().orEmpty())
                 ?: throw BrowserDownloadNonRetryableException(
-                    "Missing or invalid Content-Range: $value",
+                    "Missing or invalid Content-Range",
                 )
         val totalBytes =
             match.groups[3]?.value?.toLongOrNull()
                 ?: throw BrowserDownloadNonRetryableException(
-                    "Content-Range total length is unknown: $value",
+                    "Content-Range total length is unknown",
                 )
-        val startInclusive = match.groups[1]!!.value.toLong()
-        val endInclusive = match.groups[2]!!.value.toLong()
+        val startInclusive = match.groupValues[1].toLongOrNull()
+            ?: throw BrowserDownloadNonRetryableException("Invalid Content-Range start")
+        val endInclusive = match.groupValues[2].toLongOrNull()
+            ?: throw BrowserDownloadNonRetryableException("Invalid Content-Range end")
         if (endInclusive < startInclusive || totalBytes <= endInclusive) {
             throw BrowserDownloadNonRetryableException(
-                "Content-Range bounds are invalid: $value",
+                "Content-Range bounds are invalid",
             )
         }
         return ContentRange(

@@ -184,48 +184,21 @@ object WeatherUnits {
 
     /** 从 ISO 时间字符串（如 2026-12-18T07:30+08:00 或 2026-12-18T07:30）提取 HH:mm。 */
     fun extractHourMinute(iso: String?): String {
-        if (iso.isNullOrBlank()) return "--:--"
-        val tIndex = iso.indexOf('T')
-        if (tIndex >= 0 && iso.length >= tIndex + 6) {
-            return iso.substring(tIndex + 1, tIndex + 6)
-        }
-        return if (iso.length >= 5) iso.takeLast(5) else iso
+        val time = WeatherTimeline.localTime(iso) ?: return "--:--"
+        return time.toString().take(5)
     }
 
     /** 从 ISO 时间字符串提取小时（0..23）。 */
-    fun extractHourOfDay(iso: String?): Int? {
-        val hhmm = extractHourMinute(iso)
-        return hhmm.substringBefore(':').toIntOrNull()?.takeIf { it in 0..23 }
-    }
+    fun extractHourOfDay(iso: String?): Int? = WeatherTimeline.localTime(iso)?.hour
 
-    /** 从 HH:mm 计算当日分钟数（0..1439）。 */
-    fun minutesOfDay(isoOrHhMm: String?): Int? {
-        val hhmm = extractHourMinute(isoOrHhMm)
-        val parts = hhmm.split(':')
-        if (parts.size < 2) return null
-        val h = parts[0].toIntOrNull() ?: return null
-        val m = parts[1].toIntOrNull() ?: return null
-        if (h !in 0..23 || m !in 0..59) return null
-        return h * 60 + m
-    }
+    fun minutesOfDay(isoOrHhMm: String?): Int? =
+        WeatherTimeline.localTime(isoOrHhMm)?.let { it.hour * 60 + it.minute }
 
     fun formatDailyDayLabel(dateStr: String, index: Int): String {
         if (index == 0) return "今天"
         if (index == 1) return "明天"
-        val parsed = runCatching {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateStr.take(10))
-        }.getOrNull() ?: return dateStr.takeLast(5)
-        val cal = Calendar.getInstance().apply { time = parsed }
-        return when (cal.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.MONDAY -> "周一"
-            Calendar.TUESDAY -> "周二"
-            Calendar.WEDNESDAY -> "周三"
-            Calendar.THURSDAY -> "周四"
-            Calendar.FRIDAY -> "周五"
-            Calendar.SATURDAY -> "周六"
-            Calendar.SUNDAY -> "周日"
-            else -> dateStr.takeLast(5)
-        }
+        val day = WeatherTimeline.date(dateStr)?.dayOfWeek ?: return dateStr.takeLast(5)
+        return "周" + "一二三四五六日"[day.value - 1]
     }
 
     fun formatShortDate(dateStr: String): String {

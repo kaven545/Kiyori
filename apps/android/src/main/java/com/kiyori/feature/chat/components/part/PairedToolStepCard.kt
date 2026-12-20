@@ -49,7 +49,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSemanticAccentColor
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
-import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 import com.kiyori.ui.common.markdown.PooledImageRenderer
 
 /**
@@ -116,7 +116,7 @@ internal fun ExecutionTraceSummaryPill(
                 width = 0.75.dp,
                 color =
                     when {
-                        summary.failedCount > 0 -> colorScheme.error.copy(alpha = 0.35f)
+                        summary.failedCount + summary.checkFailures > 0 -> colorScheme.error.copy(alpha = 0.35f)
                         isActive -> colorScheme.primary.copy(alpha = 0.35f)
                         else -> colorScheme.outlineVariant.copy(alpha = 0.32f)
                     },
@@ -139,7 +139,7 @@ internal fun ExecutionTraceSummaryPill(
                         color = colorScheme.primary,
                     )
                 }
-                summary.failedCount > 0 -> {
+                summary.failedCount + summary.checkFailures > 0 -> {
                     Icon(
                         imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = null,
@@ -147,7 +147,7 @@ internal fun ExecutionTraceSummaryPill(
                         modifier = Modifier.size(16.dp),
                     )
                 }
-                summary.unknownCount > 0 -> {
+                summary.unknownCount + summary.reviewCount > 0 -> {
                     Icon(
                         imageVector = Icons.Outlined.HelpOutline,
                         contentDescription = null,
@@ -184,7 +184,7 @@ internal fun ExecutionTraceSummaryPill(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color =
-                        if (summary.failedCount > 0 && !isActive) {
+                        if (summary.failedCount + summary.checkFailures > 0 && !isActive) {
                             colorScheme.error
                         } else {
                             colorScheme.onSurface.copy(alpha = 0.86f)
@@ -228,11 +228,11 @@ private fun buildTraceSummaryHeadline(
             else ->
                 stringResource(R.string.trace_summary_default)
         }
-    return when {
-        summary.failedCount > 0 -> "$base · ${stringResource(R.string.trace_summary_failed_suffix, summary.failedCount)}"
-        summary.unknownCount > 0 -> "$base · ${stringResource(R.string.trace_summary_unknown_suffix, summary.unknownCount)}"
-        else -> base
-    }
+    val failures = if (summary.failedCount > 0) stringResource(R.string.trace_summary_failed_suffix, summary.failedCount) else null
+    val checks = if (summary.checkFailures > 0) stringResource(R.string.trace_smoke_failures, summary.checkFailures) else null
+    val review = if (summary.reviewCount > 0) stringResource(R.string.trace_smoke_review, summary.reviewCount) else null
+    val unknown = if (summary.unknownCount > 0) stringResource(R.string.trace_summary_unknown_suffix, summary.unknownCount) else null
+    return listOfNotNull(base, failures, checks, review, unknown).joinToString(" · ")
 }
 
 /**
@@ -251,18 +251,28 @@ internal fun PairedToolStepCard(
     val successColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
     var showInspector by remember(step.stableKey) { mutableStateOf(false) }
 
-    val resultPreviewLine =
+    val indicator = when {
+        step.hasConflict -> ToolStepStatus.UNKNOWN
+        step.assessment?.failed == true -> ToolStepStatus.FAILED
+        step.assessment?.needsReview == true -> ToolStepStatus.UNKNOWN
+        else -> step.status
+    }
+    val note = when {
+        step.hasConflict -> stringResource(R.string.trace_smoke_conflict)
+        step.linkedByName -> stringResource(R.string.trace_smoke_legacy_link)
+        else -> null
+    }
+    val preview = step.assessment?.label() ?:
         remember(step.resultContent, step.status) {
             val content = step.resultContent.orEmpty().trim()
             if (content.isEmpty()) {
                 ""
             } else {
-                VisualAnswerTextExtractor.redactSensitiveText(
-                    content.replace(Regex("\\s+"), " ").take(110),
-                )
+                ToolPreview.compact(content, 110)
             }
         }
 
+    val resultPreviewLine = listOfNotNull(note, preview.takeIf { it.isNotBlank() }).joinToString(" · ")
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -277,7 +287,7 @@ internal fun PairedToolStepCard(
                     },
             shape = KiyoriUiShapes.control,
             color =
-                if (step.status == ToolStepStatus.FAILED) {
+                if (indicator == ToolStepStatus.FAILED) {
                     colorScheme.errorContainer.copy(alpha = 0.22f)
                 } else {
                     colorScheme.surfaceContainerLowest
@@ -286,7 +296,7 @@ internal fun PairedToolStepCard(
                 BorderStroke(
                     width = 0.75.dp,
                     color =
-                        if (step.status == ToolStepStatus.FAILED) {
+                        if (indicator == ToolStepStatus.FAILED) {
                             colorScheme.error.copy(alpha = 0.40f)
                         } else {
                             colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -302,7 +312,7 @@ internal fun PairedToolStepCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    when (step.status) {
+                    when (indicator) {
                         ToolStepStatus.RUNNING -> {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(13.dp),
@@ -344,7 +354,7 @@ internal fun PairedToolStepCard(
                     )
 
                     Text(
-                        text = step.localizedTitle,
+                        text = if (step.assessment != null) stringResource(R.string.trace_smoke_title) else step.localizedTitle,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurface,
@@ -375,17 +385,17 @@ internal fun PairedToolStepCard(
                     }
                 }
 
-                if (resultPreviewLine.isNotBlank() && !step.isSpecializedResult) {
+                if (resultPreviewLine.isNotBlank() && (!step.isSpecializedResult || note != null)) {
                     Text(
                         text = resultPreviewLine,
                         style = MaterialTheme.typography.labelSmall,
                         color =
-                            if (step.status == ToolStepStatus.FAILED) {
+                            if (indicator == ToolStepStatus.FAILED) {
                                 colorScheme.error
                             } else {
                                 colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                             },
-                        maxLines = 1,
+                        maxLines = if (step.assessment != null || note != null) 3 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 22.dp),
                     )

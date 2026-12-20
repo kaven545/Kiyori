@@ -863,18 +863,19 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
     val haptic = LocalHapticFeedback.current
     val unitSuffix = if (body.unit.isNotEmpty()) " ${body.unit}" else ""
 
-    var selectedTaskLabel by LocalVisualSession.current.task
-    val baseDuration = remember(body, selectedTaskLabel) {
-        body.spans.firstOrNull { it.label == selectedTaskLabel }?.duration ?: 10.0
-    }
-    var adjustedDuration by LocalVisualSession.current.duration
-
+    val session = LocalVisualSession.current
+    var selectedIndex by session.taskIndex
+    val selected = body.spans.getOrNull(selectedIndex) ?: return
+    var adjustedDuration by session.duration
     val minDur = 0.0
-    val maxDur = max(baseDuration * 2.5, baseDuration + 1.0)
-    val computedLanes = remember(body, selectedTaskLabel, adjustedDuration) {
-        body.adjusted(selectedTaskLabel, adjustedDuration).spans
-            .groupBy { it.lane?.ifBlank { null } ?: "执行轨道" }
-            .map { (name, spans) -> Triple(name, spans, spans.maxOf { it.start + it.duration }) }
+    val maxDur = timelineMaxDuration(selected.duration)
+    val durations = session.timelineDurations()
+    val computedLanes = remember(body, durations) {
+        body.adjusted(durations).spans.withIndex()
+            .groupBy { it.value.lane }
+            .map { (name, spans) ->
+                Triple(name ?: "执行轨道", spans, spans.maxOf { it.value.start + it.value.duration })
+            }
     }
 
     val globalMaxEnd = remember(computedLanes) {
@@ -886,7 +887,8 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                 raw <= 200 -> 50.0
                 else -> 100.0
             }
-        (ceil(raw / step) * step).coerceAtLeast(1.0)
+        val rounded = ceil(raw / step) * step
+        if (rounded.isFinite()) rounded.coerceAtLeast(1.0) else raw
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -912,8 +914,8 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                     )
                 }
 
-                spans.forEach { span ->
-                    val isSelected = span.label == selectedTaskLabel
+                spans.forEach { (index, span) ->
+                    val isSelected = index == selectedIndex
                     val startFrac = (span.start / globalMaxEnd).toFloat().coerceIn(0f, 1f)
                     val widthFrac = (span.duration / globalMaxEnd).toFloat().coerceIn(0f, 1f - startFrac)
                     Row(
@@ -921,10 +923,13 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                             .fillMaxWidth()
                             .clip(EditorialTileShape)
                             .background(if (isSelected) editorial.card.copy(alpha = 0.7f) else Color.Transparent)
+                            .semantics {
+                                this.selected = isSelected
+                                stateDescription = "$laneName · ${VisualAnswerParser.formatCompactNumber(span.duration)}$unitSuffix"
+                            }
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedTaskLabel = span.label
-                                adjustedDuration = body.spans.first { it.label == span.label }.duration
+                                selectedIndex = index
                             }
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -984,7 +989,7 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 for (tick in 0..4) {
-                    val v = globalMaxEnd * tick / 4.0
+                    val v = globalMaxEnd * (tick / 4.0)
                     Text(
                         text = VisualAnswerParser.formatCompactNumber(v),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -996,15 +1001,22 @@ internal fun TimelineSpansChartView(body: VisualBody.Timeline) {
         }
 
         // Interactive bottleneck duration slider (recomputes serial vs parallel savings live!)
-        if (selectedTaskLabel.isNotBlank()) {
-            KiyoriEditorialSlider(
-                label = "${selectedTaskLabel}耗时",
-                valueText = "${VisualAnswerParser.formatCompactNumber(adjustedDuration)}$unitSuffix",
-                value = adjustedDuration,
-                min = minDur,
-                max = maxDur,
-                onValueChange = { adjustedDuration = (round(it * 100) / 100).coerceIn(minDur, maxDur) },
-            )
+        KiyoriEditorialSlider(
+            label = listOfNotNull(selected.lane, "${selected.label}耗时").joinToString(" · "),
+            valueText = "${VisualAnswerParser.formatCompactNumber(adjustedDuration)}$unitSuffix",
+            value = adjustedDuration,
+            min = minDur,
+            max = maxDur,
+            onValueChange = {
+                adjustedDuration = (if (it < 1e12) round(it * 100) / 100 else it).coerceIn(minDur, maxDur)
+            },
+        )
+        if (body.spans.indices.any { durations[it] != body.spans[it].duration }) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = session::resetTimeline) {
+                    Text(stringResource(R.string.visual_reset_initial))
+                }
+            }
         }
 
         // Live comparison insight if 2 lanes exist (e.g., Serial vs Parallel)
@@ -1545,7 +1557,7 @@ private fun BeakerUnit(
 internal fun FormulaCalculatorView(body: VisualBody.FormulaCalculator) {
     val editorial = rememberVisualEditorialPalette()
     val values = LocalVisualSession.current.inputs
-    val isModified = body.inputs.any { abs((values[it.id] ?: it.defaultValue) - it.defaultValue) > 1e-6 }
+    val isModified = body.inputs.any { (values[it.id] ?: it.defaultValue) != it.defaultValue }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val varMap = body.inputs.associate { it.id to (values[it.id] ?: it.defaultValue) }
@@ -1594,10 +1606,8 @@ internal fun FormulaCalculatorView(body: VisualBody.FormulaCalculator) {
                 value = current,
                 min = input.min,
                 max = input.max,
-                onValueChange = { raw ->
-                    val snapped = input.min + round((raw - input.min) / input.step) * input.step
-                    values[input.id] = snapped.coerceIn(input.min, input.max)
-                },
+                step = input.step,
+                onValueChange = { values[input.id] = it },
             )
         }
 

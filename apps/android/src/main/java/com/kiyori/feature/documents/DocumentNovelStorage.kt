@@ -4,7 +4,6 @@ import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.InputStreamReader
-import java.io.RandomAccessFile
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
 
@@ -14,12 +13,7 @@ internal fun documentNovelStore(snapshot: File) = File(snapshot.parentFile, snap
 internal data class DocumentNovelImage(val archive: File, val path: String, val description: String)
 
 internal data class DocumentStoredText(val file: File, val offset: Long, val length: Int) {
-    fun read(): String = RandomAccessFile(file, "r").use { input ->
-        input.seek(offset)
-        val bytes = ByteArray(length * 2)
-        input.readFully(bytes)
-        String(bytes, Charsets.UTF_16BE)
-    }
+    fun read(): String = DocumentSectionReader {}.use { it.read(file, offset, length) }
 }
 
 /** 全书只驻留标题和 Long 文件偏移；正文每段最多 12K 字符，避免一章撑大 Compose 的测量。 */

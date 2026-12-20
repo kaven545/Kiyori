@@ -426,6 +426,7 @@ class RustResponsesRoomToolIntegrationTest {
         val permission = mock<ToolPermissionSystem>()
         val packages = mock<PackageManager>()
         whenever(packages.getAvailablePackages()).thenReturn(emptyMap())
+        whenever(packages.toolPkgSubpackageByPackageNameInternal).thenReturn(mutableMapOf())
         whenever(handler.getToolPermissionSystem()).thenReturn(permission)
         whenever(permission.checkToolPermission(any())).thenReturn(true)
         whenever(handler.checkToolInterception(any())).thenReturn(AIToolHookDecision.Allow)
@@ -445,7 +446,7 @@ class RustResponsesRoomToolIntegrationTest {
             ToolExecutionManager.executeInvocations(listOf(invocation), context, handler, packages, collector, callerChatId = "chat")
         }.exceptionOrNull()
         assertNotNull(failure)
-        assertEquals(1, calls.get())
+        assertEquals("Unexpected early failure: ${failure?.stackTraceToString()}", 1, calls.get())
         assertEquals("", output.toString())
         org.mockito.kotlin.verify(handler, org.mockito.kotlin.never()).notifyToolExecutionResult(any(), any())
         val stored = database.toolInvocationLedgerDao().getInvocation("p", "r", "commit-failure")
@@ -476,10 +477,14 @@ class RustResponsesRoomToolIntegrationTest {
         val auditField = ConversationAuditRepository::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
         val historyClass = com.kiyori.data.repository.ChatHistoryManager::class.java
         val managerField = historyClass.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        val subagentField = com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator::class.java
+            .getDeclaredField("INSTANCE").apply { isAccessible = true }
         val previousManager = managerField.get(null)
+        val previousSubagent = subagentField.get(null)
         val previousDb = dbField.get(null)
         val previousAudit = auditField.get(null)
         managerField.set(null, null)
+        subagentField.set(null, null)
         dbField.set(null, database)
         auditField.set(null, audit)
         try {
@@ -504,6 +509,7 @@ class RustResponsesRoomToolIntegrationTest {
                     }
                 }
             }
+            subagentField.set(null, previousSubagent)
             dbField.set(null, previousDb)
             auditField.set(null, previousAudit)
             database.close()

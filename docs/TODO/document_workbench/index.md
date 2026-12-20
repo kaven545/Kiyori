@@ -4,6 +4,43 @@ status: verification_pending
 
 # 统一文档工作台
 
+## 2026-12-19 第四轮 · 文档查找、编辑与恢复
+
+基线 `0c21349d27`，沿用开发分支 `codex/review-reliability-20261219`，状态 `verification_pending`。
+
+1. 检查磁盘分片、全文缓冲和 Office 索引的查找范围，统一字符边界、结果位置、取消和失效规则。见[查看页](03_format_viewer.md)。
+2. 复核替换、撤销、AI 建议和编辑容量的提交条件，覆盖超限、空命中与跨修订。见[工作台](02_professional_workbench.md)。
+3. 核对草稿发现、读写、另存与导出回执，区分提交前失败、外部结果未知和本地收尾异常。保留版本 2 草稿、旧 JSON 和现有唯一工作区。
+4. 用宿主差分测试、边界输入、工作区回归和设备清单验证。范围不含原生办公引擎、外部阅读器、应用版本与下载模块。
+
+### 本轮验证记录
+
+| 范围 | 用例 | 状态 |
+| --- | --- | --- |
+| `DocumentLiteralSearchTest` | 16 项，含 5000 轮随机分片与朴素整串扫描比对、重叠候选、组合符号、大小写和取消 | 独立 JVM 通过 |
+| `DocumentSectionReaderTest` | 9 项，含跨缓冲代理对、空分片、超过 Int 的累计坐标、截断与停止读取 | 独立 JVM 通过 |
+| `DocumentEditBatchTest` | 15 项，含 3000 轮替换、反向恢复与 UTF-8 长度比对，500 万字符间隔与超大扩展预检 | 独立 JVM 通过 |
+| `DocumentDraftCodecTest` | 14 项，含精确版本 2 字节布局、所有截断前缀、等长旧文件回执、旧 JSON 和大草稿 | 独立 JVM 通过 |
+| `DocumentCopyTargetTest` | 6 项，含同一文档的树授权 URI、加号与空格、根目录和同名冲突 | 独立 JVM 通过 |
+| `DocumentFindPageTest`、`DocumentWorkspaceTest`、`DocumentTextDraftTest`、`KiyoriSearchFieldLayoutTest` | 新增 13、11、3、1 项，另更新工作区替换测试与阅读翻页设备测试调用 | 未执行 |
+
+JDK 21 以 Java 17 语言级别编译 7 个生产文件，临时测试副本去除 JUnit 注解并使用独立断言运行器，`-Xss256k -Xmx192m` 下通过 60 项。单元测试与 Debug 构建按顺序执行下列命令，均在下载 Gradle 9.9.2 时遇到 `Network is unreachable`，未开始 Kotlin 编译或 Android 测试。没有生成 `build/android/app/outputs/apk/debug/app-debug.apk`。后续应在具备仓库规定工具链和 Android SDK 的完整检出中复验。
+
+```bash
+./gradlew :app:testDebugUnitTest --tests 'com.kiyori.feature.documents.*' --tests 'com.kiyori.ui.components.KiyoriSearchFieldLayoutTest' --no-daemon --console=plain
+./gradlew :app:assembleDebug --no-daemon --console=plain
+```
+
+### 合并前现场检查
+
+| 场景 | 操作与判据 |
+| --- | --- |
+| 磁盘 TXT 与 EPUB | 用跨三片、带 emoji 的短语，在首章查找末章内容。逐处确认跳转与高亮，取消后切换文件，无旧结果残留 |
+| Markdown 与代码 | 两倍字体、小窗口和键盘展开时验证清空、上下跳转、空值替换确认及取消。超限后原文与撤销历史不变 |
+| Office | 在超过 200 处命中的样本里选择第 31、200 项，观察卡片跟随、片段高亮、工作表及幻灯片定位 |
+| 草稿恢复 | 在可丢弃的测试数据上模拟预写失败、外部返回前中断、已确认后删除失败和重启。逐项核对工作台提示、恢复内容及目标目录的副本数量 |
+| 选择器 | 旋转屏幕、取消、切换窗口以及同源 URI 返回。无效回调不应写入。系统提供方已经创建的空文件需在目标处核查 |
+
 ## 2026-12-09 Word 浮动底栏背景修复
 
 - 目标：保留「编辑、阅读模式」等胶囊和独立 AI 按钮，消除其下方额外整条宿主背景。

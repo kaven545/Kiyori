@@ -4,6 +4,8 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.kiyori.feature.toolbox.weather.data.WeatherHttpClient
+import com.kiyori.feature.toolbox.weather.data.weatherResult
+import kotlinx.coroutines.CancellationException
 import com.kiyori.feature.toolbox.weather.domain.AirPollutant
 import com.kiyori.feature.toolbox.weather.domain.AirQualityInfo
 import com.kiyori.feature.toolbox.weather.domain.AlertSeverity
@@ -14,6 +16,7 @@ import com.kiyori.feature.toolbox.weather.domain.HourlyForecastItem
 import com.kiyori.feature.toolbox.weather.domain.LifeIndex
 import com.kiyori.feature.toolbox.weather.domain.MinutelyPoint
 import com.kiyori.feature.toolbox.weather.domain.MinutelyPrecipitation
+import com.kiyori.feature.toolbox.weather.domain.WeatherPrecipitation
 import com.kiyori.feature.toolbox.weather.domain.QWeatherConnectivityResult
 import com.kiyori.feature.toolbox.weather.domain.WeatherAlert
 import com.kiyori.feature.toolbox.weather.domain.WeatherAttribution
@@ -22,6 +25,7 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherCondition
 import com.kiyori.feature.toolbox.weather.domain.WeatherCoordinates
 import com.kiyori.feature.toolbox.weather.domain.WeatherFailureReason
 import com.kiyori.feature.toolbox.weather.domain.WeatherLocation
+import com.kiyori.feature.toolbox.weather.domain.WeatherTimeline
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.isValidWeatherTemperature
 import java.util.Locale
@@ -85,7 +89,7 @@ internal class QWeatherProvider(
         val (baseUrl, apiKey) = requireCredentials()
 
         val resolvedLoc = if (location.qweatherLocationId.isNullOrBlank()) {
-            runCatching { reverseLookupCity(baseUrl, apiKey, location.latitude, location.longitude) }
+            weatherResult { reverseLookupCity(baseUrl, apiKey, location.latitude, location.longitude) }
                 .getOrNull()
                 ?.let { geo ->
                     location.copy(
@@ -106,7 +110,7 @@ internal class QWeatherProvider(
             fetchJson(baseUrl, apiKey, "/weather/v1/current/$coordPath", mapOf("localTime" to "true", "lang" to "zh"))
         }
         val hourlyDeferred = async {
-            runCatching {
+            weatherResult {
                 fetchJson(
                     baseUrl,
                     apiKey,
@@ -116,7 +120,7 @@ internal class QWeatherProvider(
             }
         }
         val dailyDeferred = async {
-            runCatching {
+            weatherResult {
                 fetchJson(
                     baseUrl,
                     apiKey,
@@ -126,17 +130,17 @@ internal class QWeatherProvider(
             }
         }
         val aqiDeferred = async {
-            runCatching {
+            weatherResult {
                 fetchJson(baseUrl, apiKey, "/airquality/v1/current/$coordPath", mapOf("lang" to "zh"))
             }
         }
         val alertsDeferred = async {
-            runCatching {
+            weatherResult {
                 fetchJson(baseUrl, apiKey, "/weatheralert/v1/current/$coordPath", mapOf("localTime" to "true", "lang" to "zh"))
             }
         }
         val minutelyDeferred = async {
-            runCatching {
+            weatherResult {
                 fetchJson(baseUrl, apiKey, "/v7/minutely/5m", mapOf("location" to coordQuery, "lang" to "zh"))
             }
         }
@@ -145,7 +149,7 @@ internal class QWeatherProvider(
             if (locId.isNullOrBlank()) {
                 Result.success(null)
             } else {
-                runCatching {
+                weatherResult {
                     fetchJson(
                         baseUrl,
                         apiKey,
@@ -157,42 +161,30 @@ internal class QWeatherProvider(
         }
 
         val currentRoot = currentDeferred.await()
-        val dailyResult = dailyDeferred.await()
-        val dailyList = dailyResult.getOrNull()?.let { parseDailyV1(it) }.orEmpty()
-        val todayAstro = dailyList.firstOrNull()?.astro
-        val current = parseCurrentV1(currentRoot, todayAstro)
-
-        val hourlyResult = hourlyDeferred.await()
-        val hourlyList = hourlyResult.getOrNull()?.let { parseHourlyV1(it, todayAstro) }.orEmpty()
-
-        val aqiResult = aqiDeferred.await()
-        val airQuality = aqiResult.getOrNull()?.let { parseAirQualityV1(it) }
-
-        val alertsResult = alertsDeferred.await()
-        val alerts = alertsResult.getOrNull()?.let { parseAlertsV1(it) }.orEmpty()
-
-        val minutelyResult = minutelyDeferred.await()
-        val minutely = minutelyResult.getOrNull()?.let { parseMinutelyV7(it) }
-
-        val indicesResult = indicesDeferred.await()
-        val indices = indicesResult.getOrNull()?.let { parseIndicesV7(it) }.orEmpty()
-
         val sectionSources = linkedMapOf("current" to displayName)
         val sectionWarnings = linkedMapOf<String, String>()
-        if (hourlyList.isNotEmpty()) sectionSources["hourly"] = displayName
-        else if (hourlyResult.isFailure) sectionWarnings["hourly"] = safeMessage(hourlyResult.exceptionOrNull(), apiKey)
 
-        if (dailyList.isNotEmpty()) sectionSources["daily"] = displayName
-        else if (dailyResult.isFailure) sectionWarnings["daily"] = safeMessage(dailyResult.exceptionOrNull(), apiKey)
+        // 解析也属于可选分区。单个结构损坏不应使实况和其他并行请求一起失效。
+        fun <T> section(key: String, result: Result<JsonObject?>, parse: (JsonObject) -> T?): T? {
+            val parsed = weatherResult { result.getOrThrow()?.let(parse) }
+            val value = parsed.getOrNull()
+            if (parsed.isFailure) sectionWarnings[key] = safeMessage(parsed.exceptionOrNull(), apiKey)
+            else if (value != null) sectionSources[key] = displayName
+            else if (result.getOrNull() != null) sectionWarnings[key] = "该分区暂无有效数据"
+            return value
+        }
 
-        if (airQuality != null) sectionSources["airQuality"] = displayName
-        else if (aqiResult.isFailure) sectionWarnings["airQuality"] = safeMessage(aqiResult.exceptionOrNull(), apiKey)
-
-        if (alertsResult.isSuccess) sectionSources["alerts"] = displayName
-        else sectionWarnings["alerts"] = safeMessage(alertsResult.exceptionOrNull(), apiKey)
-
-        if (minutely != null) sectionSources["minutely"] = displayName
-        if (indices.isNotEmpty()) sectionSources["indices"] = displayName
+        val dailyList = section("daily", dailyDeferred.await()) { parseDailyV1(it).ifEmpty { null } }.orEmpty()
+        val validTime = currentRoot.stringOrNull("validTime")
+        val todayAstro = dailyList.firstOrNull { WeatherTimeline.dayOffset(it.date, validTime) == 0 }?.astro
+        val current = parseCurrentV1(currentRoot, todayAstro)
+        val hourlyList = section("hourly", hourlyDeferred.await()) {
+            parseHourlyV1(it, todayAstro, dailyList.associateBy { day -> day.date }).ifEmpty { null }
+        }.orEmpty()
+        val airQuality = section("airQuality", aqiDeferred.await(), ::parseAirQualityV1)
+        val alerts = section("alerts", alertsDeferred.await(), ::parseAlertsV1).orEmpty()
+        val minutely = section("minutely", minutelyDeferred.await(), ::parseMinutelyV7)
+        val indices = section("indices", indicesDeferred.await()) { parseIndicesV7(it).ifEmpty { null } }.orEmpty()
 
         WeatherBundle(
             location = resolvedLoc,
@@ -399,6 +391,8 @@ internal class QWeatherProvider(
                 conditionText = current.conditionText,
                 message = "连接成功 · ${beijing.name} ${current.conditionText} ${current.temperatureC.roundToInt()}°C（${latency}ms）",
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             QWeatherConnectivityResult(
                 success = false,
@@ -441,6 +435,8 @@ internal class QWeatherProvider(
             .build()
         val response = try {
             WeatherHttpClient.executeGet(request, httpClient)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             throw WeatherProviderException(
                 reason = WeatherFailureReason.NETWORK_UNAVAILABLE,
@@ -578,12 +574,18 @@ internal class QWeatherProvider(
             )
         }
 
-        internal fun parseHourlyV1(root: JsonObject, todayAstro: AstroInfo?): List<HourlyForecastItem> {
+        internal fun parseHourlyV1(
+            root: JsonObject,
+            todayAstro: AstroInfo?,
+            days: Map<String, DailyForecastItem> = emptyMap(),
+        ): List<HourlyForecastItem> {
             val hours = root.getAsJsonArray("hours") ?: return emptyList()
             return hours.mapNotNull { elem ->
                 if (!elem.isJsonObject) return@mapNotNull null
                 val obj = elem.asJsonObject
                 val timeIso = obj.stringOrNull("forecastTime") ?: return@mapNotNull null
+                val date = WeatherTimeline.hour(timeIso)?.toLocalDate()?.toString() ?: return@mapNotNull null
+                val astro = if (days.isEmpty()) todayAstro else days[date]?.astro
                 val tempC = obj.getAsJsonObject("temperature")?.doubleOrNull("value")
                     ?.takeIf(::isValidWeatherTemperature) ?: return@mapNotNull null
                 val condObj = obj.getAsJsonObject("condition")
@@ -597,7 +599,7 @@ internal class QWeatherProvider(
                     feelsLikeC = obj.getAsJsonObject("feelsLike")?.doubleOrNull("value")?.takeIf(::isValidWeatherTemperature),
                     condition = cond,
                     conditionText = condText,
-                    isDay = WeatherUnits.inferIsDay(timeIso, todayAstro?.sunriseIso, todayAstro?.sunsetIso),
+                    isDay = WeatherUnits.inferIsDay(timeIso, astro?.sunriseIso, astro?.sunsetIso),
                     precipProbabilityPercent = parsePercentFractionOrWhole(precipObj?.doubleOrNull("probability")),
                     precipMm = precipObj?.getAsJsonObject("amount")?.doubleOrNull("value")?.takeIf { it >= 0.0 },
                     windSpeedKmh = parseSpeedKmh(windObj?.getAsJsonObject("speed")),
@@ -620,6 +622,7 @@ internal class QWeatherProvider(
                     ?.takeIf(::isValidWeatherTemperature) ?: return@mapNotNull null
                 val minT = obj.getAsJsonObject("temperatureMin")?.doubleOrNull("value")
                     ?.takeIf(::isValidWeatherTemperature) ?: return@mapNotNull null
+                if (minT > maxT || WeatherTimeline.date(date) == null) return@mapNotNull null
                 val dayObj = obj.getAsJsonObject("daytime")
                 val nightObj = obj.getAsJsonObject("nighttime")
                 val dayCondObj = dayObj?.getAsJsonObject("condition")
@@ -673,6 +676,7 @@ internal class QWeatherProvider(
                 val date = obj.stringOrNull("fxDate") ?: return@mapNotNull null
                 val maxT = obj.stringOrNull("tempMax")?.toDoubleOrNull()?.takeIf(::isValidWeatherTemperature) ?: return@mapNotNull null
                 val minT = obj.stringOrNull("tempMin")?.toDoubleOrNull()?.takeIf(::isValidWeatherTemperature) ?: return@mapNotNull null
+                if (minT > maxT || WeatherTimeline.date(date) == null) return@mapNotNull null
                 val dayCond = WeatherCondition.fromQWeatherCode(obj.stringOrNull("iconDay"))
                 val nightCond = obj.stringOrNull("iconNight")?.let { WeatherCondition.fromQWeatherCode(it) }
                 val sunrise = obj.stringOrNull("sunrise")
@@ -757,20 +761,21 @@ internal class QWeatherProvider(
         }
 
         internal fun parseAlertsV1(root: JsonObject): List<WeatherAlert> {
-            val alerts = root.getAsJsonArray("alerts") ?: return emptyList()
-            return alerts.mapNotNull { elem ->
+            val alerts = root.get("alerts")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?: throw WeatherProviderException(WeatherFailureReason.INVALID_RESPONSE, "预警响应缺少有效列表")
+            val parsed = alerts.mapNotNull { elem ->
                 if (!elem.isJsonObject) return@mapNotNull null
                 val obj = elem.asJsonObject
                 val headline = obj.stringOrNull("headline")
                     ?: obj.stringOrNull("title")
-                    ?: obj.getAsJsonObject("eventType")?.stringOrNull("name")
+                    ?: obj.get("eventType")?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("name")
                     ?: return@mapNotNull null
-                val colorCode = obj.getAsJsonObject("color")?.stringOrNull("code").orEmpty()
+                val colorCode = obj.get("color")?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("code").orEmpty()
                 val severityRaw = obj.stringOrNull("severity")
                 WeatherAlert(
                     id = obj.stringOrNull("id").orEmpty().ifBlank { headline.hashCode().toString() },
                     title = headline,
-                    eventType = obj.getAsJsonObject("eventType")?.stringOrNull("name").orEmpty(),
+                    eventType = obj.get("eventType")?.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("name").orEmpty(),
                     severity = AlertSeverity.parse(severityRaw, colorCode),
                     colorCode = colorCode,
                     senderName = obj.stringOrNull("senderName").orEmpty(),
@@ -781,6 +786,10 @@ internal class QWeatherProvider(
                     instruction = obj.stringOrNull("instruction"),
                 )
             }
+            if (alerts.size() > 0 && parsed.isEmpty()) {
+                throw WeatherProviderException(WeatherFailureReason.INVALID_RESPONSE, "预警列表无法解析")
+            }
+            return parsed
         }
 
         internal fun parseIndicesV7(root: JsonObject): List<LifeIndex> {
@@ -807,27 +816,19 @@ internal class QWeatherProvider(
                 if (!elem.isJsonObject) return@mapNotNull null
                 val obj = elem.asJsonObject
                 val fxTime = obj.stringOrNull("fxTime") ?: return@mapNotNull null
-                val precip = obj.stringOrNull("precip")?.toDoubleOrNull()
-                    ?: obj.doubleOrNull("precip")
-                    ?: 0.0
+                val precip = obj.doubleOrNull("precip")?.takeIf { it >= 0.0 } ?: return@mapNotNull null
                 MinutelyPoint(
                     timeIso = fxTime,
-                    precipMmPerHour = precip.coerceAtLeast(0.0),
+                    precipMmPerHour = precip,
                     type = obj.stringOrNull("type").orEmpty().ifBlank { "rain" },
                 )
             }
-            val summary = root.stringOrNull("summary").orEmpty()
-            if (summary.isBlank() && points.isEmpty()) return null
-            return MinutelyPrecipitation(
-                summary = summary.ifBlank { if (points.any { it.precipMmPerHour > 0.01 }) "未来两小时有降水" else "未来两小时无降水" },
-                points = points,
-                updatedTimeIso = root.stringOrNull("updateTime"),
-            )
+            return WeatherPrecipitation.forecast(root.stringOrNull("summary"), points, root.stringOrNull("updateTime"))
         }
 
         /** 和风 v1 的 humidity / cloudCover / probability 为 0..1 小数，同时兼容 0..100 百分数。 */
         internal fun parsePercentFractionOrWhole(raw: Double?): Int? {
-            if (raw == null || !raw.isFinite() || raw < 0.0) return null
+            if (raw == null || !raw.isFinite() || raw !in 0.0..100.0) return null
             val pct = if (raw <= 1.0) (raw * 100.0).roundToInt() else raw.roundToInt()
             return pct.coerceIn(0, 100)
         }

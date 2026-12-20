@@ -23,12 +23,12 @@ import androidx.compose.ui.unit.sp
 /** 安全投影，不复用会执行工具卡或自动加载远端图片的聊天渲染器。 */
 @Composable
 internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: Float, lineSpacing: Float,
-    source: String, search: DocumentSearch?, narration: IntRange?, narrationTint: Color,
+    matches: List<DocumentMatch>, narration: IntRange?, narrationTint: Color,
     modifier: Modifier = Modifier, onTextLayout: (TextLayoutResult) -> Unit,
     onLink: (String) -> Unit, displayStart: Int = 0, displayEnd: Int = projection.text.length) {
     val colors = MaterialTheme.colorScheme
     val latestOnLink by rememberUpdatedState(onLink)
-    val styled = remember(projection, size, lineSpacing, colors, source, search, narration, narrationTint, displayStart, displayEnd) { buildAnnotatedString {
+    val styled = remember(projection, size, lineSpacing, colors, matches, narration, narrationTint, displayStart, displayEnd) { buildAnnotatedString {
         append(projection.text.substring(displayStart, displayEnd))
         fun local(offset: Int) = offset.coerceIn(displayStart, displayEnd) - displayStart
         projection.spans.forEach { span ->
@@ -52,7 +52,7 @@ internal fun DocumentMarkdownText(projection: DocumentMarkdownProjection, size: 
                 addStyle(ParagraphStyle(lineHeight = ((size + (7 - span.level) * 1.5f) * lineSpacing).sp), start, end)
             }
         }
-        if (search != null) findDocumentMatches(source, search).matches.forEach { match ->
+        matches.forEach { match ->
             val start = local(projection.displayOffset(match.start))
             val end = local(projection.displayOffset(match.end))
             if (start < end) addStyle(SpanStyle(background = colors.tertiaryContainer), start, end)

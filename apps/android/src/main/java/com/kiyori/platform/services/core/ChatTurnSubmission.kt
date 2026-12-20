@@ -86,7 +86,7 @@ class ChatTurnAdmissionCoordinator {
         bindRuntime: (ChatTurnSubmissionReceipt) -> Unit = {},
     ): ChatTurnSubmissionResult {
         val slot = slotFor(chatId)
-        synchronized(slot) {
+        val (failedReceipt, failure) = synchronized(slot) {
             val current = slot.activeReceipt
             if (current != null) {
                 return ChatTurnSubmissionResult.Busy(chatId, current.turnId)
@@ -100,17 +100,22 @@ class ChatTurnAdmissionCoordinator {
             slot.activeReceipt = receipt
             try {
                 bindRuntime(receipt)
+                return ChatTurnSubmissionResult.Accepted(receipt)
             } catch (error: Throwable) {
-                slot.activeReceipt = null
-                throw error
+                // 同步完成回调可能已经释放旧回合，甚至受理了下一轮。只撤回自己的绑定。
+                if (slot.activeReceipt === receipt) slot.activeReceipt = null
+                receipt to error
             }
-            return ChatTurnSubmissionResult.Accepted(receipt)
         }
+        // activeReceipt 可在绑定期间被无锁读取。清空槽位后仍须唤醒已取得回执的等待者；
+        // 完成 Deferred 可能同步触发下一次发送，不能持有 slot 锁。
+        failedReceipt.completeTerminal(InputProcessingState.Error("对话回合启动失败"))
+        throw failure
     }
 
     /** 一旦取消接管，发送 Job 的 finally 不能先于 join 和部分消息持久化解除准入。 */
     fun beginCancellation(chatId: String, expectedTurnId: Long?): ChatTurnSubmissionReceipt? {
-        val slot = slotFor(chatId)
+        val slot = slots[chatId] ?: return null
         synchronized(slot) {
             val receipt = slot.activeReceipt ?: return null
             if (slot.phase != Phase.RUNNING ||
@@ -129,7 +134,7 @@ class ChatTurnAdmissionCoordinator {
         fromCancellation: Boolean = false,
         beforeRelease: () -> Unit = {},
     ): Boolean {
-        val slot = slotFor(chatId)
+        val slot = slots[chatId] ?: return false
         val released = synchronized(slot) {
             val current = slot.activeReceipt ?: return false
             val expectedPhase = if (fromCancellation) Phase.CANCELLING else Phase.RUNNING

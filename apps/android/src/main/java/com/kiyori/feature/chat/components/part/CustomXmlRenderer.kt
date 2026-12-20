@@ -87,8 +87,7 @@ class CustomXmlRenderer(
     private data class ToolResultRenderState(
         val toolName: String,
         val isSuccess: Boolean,
-        val isTerminal: Boolean,
-        val isStatusUnknown: Boolean,
+        val status: ToolStepStatus,
         val resultContent: String,
     )
 
@@ -955,27 +954,32 @@ class CustomXmlRenderer(
         val context = LocalContext.current
 
         val renderState =
-            run {
-                val openingTag = content.substringBefore('>')
-                val nameMatch = ChatMarkupRegex.nameAttr.find(openingTag)
-                val toolName = nameMatch?.groupValues?.get(1) ?: ""
-                val statusMatch = ChatMarkupRegex.statusAttr.find(openingTag)
-                val rawStatus = statusMatch?.groupValues?.get(1)?.trim()?.lowercase()
-                val isTerminal = ChatMarkupRegex.isProviderTerminalToolResult(content)
-                val isStatusUnknown = rawStatus.isNullOrEmpty()
-                val isSuccess = isTerminal && rawStatus == "success"
-                val contentMatch = ChatMarkupRegex.contentTag.find(content)
-                val resultContent = contentMatch?.groupValues?.get(1)?.trim() ?: ""
+            remember(content) {
+                val openingTag = ToolCallPairingResolver.extractOpeningTagHeader(content)
+                val toolName = ToolCallPairingResolver.extractAttr(openingTag, "name").orEmpty()
+                val rawStatus = ToolCallPairingResolver.extractAttr(openingTag, "status")
+                val isTerminal = ToolCallPairingResolver.isTerminalResult(openingTag)
+                val status = ToolCallPairingResolver.resolveResultStatus(isTerminal, rawStatus)
+                val resultContent = ToolCallPairingResolver.extractToolResultContent(content)
 
                 ToolResultRenderState(
                     toolName = toolName,
-                    isSuccess = isSuccess,
-                    isTerminal = isTerminal,
-                    isStatusUnknown = isStatusUnknown,
+                    isSuccess = status == ToolStepStatus.SUCCESS,
+                    status = status,
                     resultContent = resultContent,
                 )
             }
         val toolName = renderState.toolName.ifBlank { stringResource(R.string.unknown_tool) }
+        if (renderState.status == ToolStepStatus.RUNNING || renderState.status == ToolStepStatus.UNKNOWN) {
+            ToolResultDisplay(
+                toolName = toolName,
+                result = renderState.resultContent,
+                status = renderState.status,
+                modifier = modifier,
+                enableDialog = enableDialogs,
+            )
+            return
+        }
         val webSearchParseResult =
             remember(renderState.toolName, renderState.isSuccess, renderState.resultContent) {
                 if (renderState.isSuccess) {
@@ -1129,7 +1133,7 @@ class CustomXmlRenderer(
         } else {
             // 如果是错误状态，尝试提取错误信息
             val errorContent =
-                    if (!renderState.isSuccess) {
+                    if (renderState.status == ToolStepStatus.FAILED) {
                         val errorMatch = ChatMarkupRegex.errorTag.find(renderState.resultContent)
                         errorMatch?.groupValues?.get(1)?.trim() ?: renderState.resultContent
                     } else {
@@ -1179,7 +1183,7 @@ class CustomXmlRenderer(
                             renderInstanceKey = renderInstanceKey,
                         )
 
-                    isOpenAIWebSearch && !renderState.isSuccess ->
+                    isOpenAIWebSearch && renderState.status == ToolStepStatus.FAILED ->
                         OpenAIWebSearchFailureDisplay(
                             failure =
                                 OpenAIWebSearchResultPresentationPolicy
@@ -1195,6 +1199,7 @@ class CustomXmlRenderer(
                         toolName = toolName,
                         result = errorContent,
                         isSuccess = renderState.isSuccess,
+                        status = renderState.status,
                         onCopyResult = {},
                         enableDialog = enableDialogs
                 )

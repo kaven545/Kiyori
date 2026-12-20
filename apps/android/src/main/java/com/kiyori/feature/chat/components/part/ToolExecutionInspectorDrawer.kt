@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.platform.util.SmokeAssessment
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSemanticAccentColor
@@ -177,6 +178,26 @@ internal fun ToolExecutionInspectorDrawer(
                     )
                 }
                 ToolInspectorStatusPill(status = status)
+            }
+
+            val assessment = remember(rawToolName, status, resultText) {
+                if (status == ToolStepStatus.SUCCESS) SmokeAssessment.parse(rawToolName, resultText) else null
+            }
+            if (assessment != null) {
+                Text(
+                    text = assessment.label(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (assessment.failed) colorScheme.error else colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val requested = assessment?.framesRequested
+            if (assessment != null && requested != null) {
+                Text(
+                    text = stringResource(R.string.trace_smoke_detail, assessment.framesRun, requested),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                )
             }
 
             // Segmented tabs: Input / Output / Raw XML

@@ -15,13 +15,14 @@
   tools: [
     {
       name: webapp_smoke
-      description: { zh: "对可信本地 Canvas HTML 运行有界、确定性的 Node 模拟：驱动 RAF/虚拟定时器、派发点击、观察 fillText/console 与异常。返回 ok、framesRun、observed、crashes、logPath。不是浏览器、视觉或安全沙箱；不支持 module/网络/完整 DOM，遇到未支持能力明确失败。之后用 browser:screenshot 和 read_file(direct_image=true) 检查真实页面。", en: "Bounded deterministic Canvas HTML simulation for trusted local code: drives RAF/timers, clicks, fillText/console and crashes. Returns ok, framesRun, observed, crashes, logPath. Not a browser, visual test or security sandbox. Unsupported modules/network/DOM fail explicitly. Follow with browser:screenshot and read_file(direct_image=true)." }
+      description: { zh: "对可信本地 Canvas HTML 运行有界、确定性的 Node 模拟：驱动 RAF/虚拟定时器、派发点击、观察 Canvas 文字、console 和动态文本赋值。用 checks 断言静态标题、交互和有效写入。检查 data.ok 和 assessment；ran_only 仅代表跑完。logFile 可作为 read_file 的 Linux 参数。不是浏览器、视觉或安全沙箱；不支持 module/网络/完整 DOM，遇到未支持能力明确失败。之后用 browser:screenshot 和 read_file(direct_image=true) 检查真实页面。", en: "Bounded deterministic Canvas HTML simulation for trusted local code: drives RAF/timers, clicks, Canvas text, console and text assignments. Use checks for static text, controls and writes. Inspect data.ok and assessment; ran_only means no assertions. Read Linux logs with read_file(logFile). Not a browser, visual test or security sandbox. Unsupported modules/network/DOM fail explicitly. Follow with browser:screenshot and read_file(direct_image=true)." }
       parameters: [
         {"name": "entry", "type": "string", "required": true, "description": {"zh": "Linux 绝对路径或本地共享挂载中的 HTML 路径", "en": "Absolute Linux or locally mounted HTML path"}},
         {"name": "frames", "type": "number", "required": false, "description": {"zh": "驱动帧数，1..12000，默认 6000", "en": "Frames to drive, 1..12000; default 6000"}},
         {"name": "clicks", "type": "array", "required": false, "description": {"zh": "点击序列 [{x,y,frame?,selector?}]；默认第 0 帧。selector 可单独使用（直接命中该节点）或与 x/y 并用；只给 x/y 时按 CSS 坐标命中页面元素并派发 pointer/click 事件", "en": "Events [{x,y,frame?,selector?}], default frame=0. selector may be used alone to target that element or together with x/y; x/y alone hit-tests the page element at those CSS coordinates and dispatches pointer/click events"}},
         {"name": "watch", "type": "array", "required": false, "description": {"zh": "只观察这些区分大小写的文本片段；缺失本身不算失败", "en": "Case-sensitive text fragments to observe; absence alone is not a failure"}},
-        {"name": "expect", "type": "array", "required": false, "description": {"zh": "必须出现的文本片段；缺失会使 ok=false", "en": "Required text fragments; missing observations make ok=false"}},
+        {"name": "expect", "type": "array", "required": false, "description": {"zh": "必需的动态文本片段（fillText/strokeText、console、文本赋值），不含初始 HTML；缺失使 ok=false", "en": "Required dynamic fragments (fillText/strokeText, console, text assignment). Excludes initial HTML. Missing observations make ok=false"}},
+        {"name":"checks","type":"array","required":false,"description":{"zh":"最多 32 项帧末检查。每项必填 frame（从 0 开始）和 kind。text 用 selector、equals；attribute 另加 name；canvasOp 用 op=putImageData 和 minCount（累计有效写入）。","en":"Up to 32 end-of-frame checks. Each requires frame (zero-based) and kind. text: selector, equals. attribute: also name. canvasOp: op=putImageData, minCount (cumulative effective writes)."}},
         {"name": "canvasStub", "type": "string", "required": false, "description": {"zh": "full（默认）或 minimal；有限 API 集，未知方法明确失败", "en": "full (default) or minimal; finite API set, unknown methods fail"}},
         {"name": "width", "type": "number", "required": false, "description": {"zh": "CSS 视口宽度，默认 390", "en": "CSS viewport width, default 390"}},
         {"name": "height", "type": "number", "required": false, "description": {"zh": "CSS 视口高度，默认 844", "en": "CSS viewport height, default 844"}},
@@ -370,6 +371,7 @@
 
 // 仅描述序列化后在 Node 中使用的 API，不把 Node 全局注入 QuickJS 工具类型环境。
 interface SmokeNodeModules {
+  crypto: { createHash(name: "sha256"): { update(text: string): void; digest(encoding: "hex"): string } };
   fs: { realpathSync(path: string): string; readFileSync(path: string, encoding: "utf8"): string; mkdirSync(path: string, options: { recursive: boolean }): void; writeFileSync(path: string, value: string, encoding: "utf8"): void };
   path: { dirname(path: string): string; resolve(...paths: string[]): string; sep: string };
   vm: { createContext(sandbox: object, options: { microtaskMode: string }): object; runInContext(code: string, context: object, options: { timeout: number; filename?: string }): void };
@@ -420,7 +422,7 @@ const codeRunner = (function () {
     diagnostic_cleanup_error?: string;
   }
 
-  async function executeSourceCommand(command: string, phase: string, path: string, source?: string, artifactRoot?: string, workingDirectory?: string, language?: string): Promise<SourceOutput> {
+  async function executeSourceCommand(command: string, phase: string, path: string, source?: string, artifactRoot?: string, workingDirectory?: string, language?: string, validateStdout?: (value: string) => void): Promise<SourceOutput> {
     const startedAt = Date.now();
     const capture = `/tmp/code_runner_${createTempToken("capture")}`;
     // 两个 tee 同时消费独立文件描述符，实时终端仍可见；不用顺序读取管道，
@@ -457,6 +459,16 @@ const codeRunner = (function () {
       const error = new Error(`${phase} ${result.timedOut ? "执行超时" : diagnosticReadError && result.exitCode === 0 ? "执行成功但诊断读取失败" : "执行失败"}（exitCode=${result.exitCode}）\n${stderr || result.output}\n${diagnosticReadError ?? ""}`);
       Object.assign(error, { execution: details });
       throw error;
+    }
+    // Validate before deleting the capture. PTY output can mix diagnostics into a JSON response.
+    if (validateStdout) {
+      try {
+        validateStdout(stdout ?? "");
+      } catch (error) {
+        retainedSources.add(path);
+        details.script_preview.retained = true;
+        throw Object.assign(new Error("Invalid smoke stdout; captured streams retained"), { execution: details });
+      }
     }
     // 普通成功结果已完整内联，不积累两份永久临时日志；失败或超限输出才保留供分段读取。
     if ((stdout?.length ?? 0) + (stderr?.length ?? 0) <= 24000) {
@@ -1181,15 +1193,16 @@ int main() {
     }
 
     // 先锁定本次产物目标，再安装依赖、写暂存源码或编译。
-    const artifactRoot = resolveArtifactRoot();
+    return runNodeAtRoot(script, params.node_flags || "", resolveArtifactRoot());
+  }
 
+  async function runNodeAtRoot(script: string, nodeFlags: string, artifactRoot: string, validateStdout?: (output: string) => void) {
     const { workspaceDir } = await ensurePersistentNodeWorkspace();
-    const nodeFlags = params.node_flags || "";
     const tempFileName = `temp_script_node_${createTempToken("node")}.js`;
     const tempFilePath = `${workspaceDir}/${tempFileName}`;
     try {
       await writeTextFile(tempFilePath, script);
-      return await executeSourceCommand(`NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} ${tempFilePath}`.trim(), "node run", tempFilePath, script, artifactRoot, undefined, "javascript");
+      return await executeSourceCommand(`NODE_PATH=${workspaceDir}/node_modules node ${nodeFlags} ${tempFilePath}`.trim(), "node run", tempFilePath, script, artifactRoot, undefined, "javascript", validateStdout);
     } finally {
       if (!retainedSources.delete(tempFilePath)) await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
     }
@@ -1562,7 +1575,13 @@ edition = "2021"
   }
 
   // 此函数会序列化后交给 Node；必须自包含，不捕获 QuickJS/Android 全局状态。
-  function webappSmokeRuntime(options: { entry: string; frames?: number; clicks?: { x: number; y: number; frame?: number; selector?: string }[]; watch?: string[]; expect?: string[]; canvasStub?: string; width?: number; height?: number; seed?: number; logPath: string }) {
+  type SmokeCheck = { frame: number } & (
+    { kind: "text"; selector: string; equals: string } |
+    { kind: "attribute"; selector: string; name: string; equals: string } |
+    { kind: "canvasOp"; op: "putImageData"; minCount: number }
+  );
+
+  function webappSmokeRuntime(options: { entry: string; frames?: number; clicks?: { x: number; y: number; frame?: number; selector?: string }[]; watch?: string[]; expect?: string[]; checks?: SmokeCheck[]; canvasStub?: string; width?: number; height?: number; seed?: number; logPath: string }) {
     const fs = require("fs"), path = require("path"), vm = require("vm"), Buffer = require("buffer").Buffer;
     const frames = options.frames ?? 6000, width = options.width ?? 390, height = options.height ?? 844;
     const watches = [...new Set([...(options.watch ?? []), ...(options.expect ?? [])])], clicks = options.clicks ?? [];
@@ -1611,16 +1630,73 @@ edition = "2021"
       };
     };
     const basic = "save restore scale rotate translate transform setTransform resetTransform clearRect fillRect strokeRect beginPath closePath moveTo lineTo bezierCurveTo quadraticCurveTo arc arcTo ellipse rect fill stroke clip drawImage setLineDash";
-    const full = basic + " roundRect reset drawFocusIfNeeded scrollPathIntoView putImageData";
+    const full = basic + " roundRect reset drawFocusIfNeeded scrollPathIntoView";
+    const capabilities = new Map<string, { api: string; firstFrame: number; count: number }>();
+    let unsupportedCount = 0, bufferBytes = 0, overBudget = false;
+    const canvasOps = { imageBuffers: 0, putImageData: 0 };
+    // Keep coverage outside page control flow: a page may catch a failed drawing operation.
+    function unsupported(api: string): never {
+      unsupportedCount++;
+      const name = /^[A-Za-z0-9_]{1,80}$/.test(api) ? api : "unknown";
+      const prior = capabilities.get(name);
+      if (prior) prior.count++;
+      else if (capabilities.size < 16) capabilities.set(name, { api: name, firstFrame: frame, count: 1 });
+      throw new Error("Unsupported Canvas API: " + name);
+    }
+    class SmokeImageData {
+      readonly data: Uint8ClampedArray;
+      readonly width: number;
+      readonly height: number;
+      constructor(input: number | Uint8ClampedArray, size: number, rows?: number) {
+        const allocate = typeof input === "number";
+        if (!allocate && (!ArrayBuffer.isView(input) || Object.prototype.toString.call(input) !== "[object Uint8ClampedArray]")) {
+          throw new TypeError("Expected RGBA8 data");
+        }
+        const w = allocate ? input : size;
+        const h = allocate ? size : rows ?? input.length / 4 / w;
+        if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w <= 0 || h <= 0) {
+          throw new RangeError("ImageData dimensions must be positive integers");
+        }
+        if (w > 4194304 / h || (allocate && bufferBytes + w * h * 4 > 67108864)) {
+          overBudget = true;
+          throw new RangeError("Smoke ImageData budget exceeded");
+        }
+        if (!allocate && input.length !== w * h * 4) throw new RangeError("ImageData length mismatch");
+        if ((allocate && arguments.length !== 2) || arguments.length > 3) unsupported("ImageDataSettings");
+        this.width = w;
+        this.height = h;
+        this.data = allocate ? new Uint8ClampedArray(w * h * 4) : input;
+        if (allocate) bufferBytes += this.data.byteLength;
+        canvasOps.imageBuffers++;
+      }
+    }
     const makeContext = canvas => {
       const state: Record<PropertyKey, object | string | number | boolean | undefined> = { canvas, globalAlpha: 1, fillStyle: "#000", strokeStyle: "#000", font: "10px sans-serif", lineWidth: 1, globalCompositeOperation: "source-over", textAlign: "start", textBaseline: "alphabetic", lineCap: "butt", lineJoin: "miter", shadowBlur: 0, shadowColor: "rgba(0,0,0,0)", shadowOffsetX: 0, shadowOffsetY: 0, imageSmoothingEnabled: true };
       for (const method of (options.canvasStub === "minimal" ? basic : full).split(" ")) state[method] = noop;
+      if (options.canvasStub !== "minimal") {
+        state.createImageData = function(first: SmokeImageData | number, height?: number) {
+          if (first instanceof SmokeImageData && arguments.length === 1) return new SmokeImageData(first.width, first.height);
+          if (typeof first !== "number" || typeof height !== "number" || arguments.length !== 2) unsupported("createImageDataSettings");
+          return new SmokeImageData(first, height);
+        };
+        state.putImageData = (image: SmokeImageData, ...coords: number[]) => {
+          if (!(image instanceof SmokeImageData) || ![2, 6].includes(coords.length) || !coords.every(Number.isFinite)) {
+            throw new TypeError("Invalid putImageData arguments");
+          }
+          const [dx, dy, x = 0, y = 0, w = image.width, h = image.height] = coords.map(Math.trunc);
+          const left = Math.max(0, -dx, Math.min(x, x + w));
+          const top = Math.max(0, -dy, Math.min(y, y + h));
+          const right = Math.min(image.width, (canvas.width ?? 300) - dx, Math.max(x, x + w));
+          const bottom = Math.min(image.height, (canvas.height ?? 150) - dy, Math.max(y, y + h));
+          if (right > left && bottom > top) canvasOps.putImageData++;
+        };
+      }
       state.fillText = state.strokeText = value => { const text = String(value); record(text); if (rendered.size < 200) rendered.add(text.slice(0, 200)); };
       state.measureText = value => ({ width: String(value).length * 6, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
       state.createLinearGradient = state.createRadialGradient = state.createConicGradient = () => ({ addColorStop: noop });
       state.getLineDash = () => [];
       // 像素/几何查询不能用假值证明正确，要求真实浏览器验证。
-      return new Proxy(state, { get(target, key) { if (key in target || typeof key === "symbol") return target[key]; throw new Error(`Unsupported Canvas API: ${String(key)}`); }, set(target, key, value) { target[key] = value; return true; } });
+      return new Proxy(state, { get(target, key) { if (key in target || typeof key === "symbol") return target[key]; return unsupported(String(key)); }, set(target, key, value) { target[key] = value; return true; } });
     };
     const camelCase = (name: string) => name.startsWith("--") ? name : name.replace(/-([a-z])/g, (_, char) => char.toUpperCase());
     const splitCssTokens = (value: any) => {
@@ -1770,27 +1846,33 @@ edition = "2021"
       return splitSelectorList(selector).map(part => { const parsed = parseComplexSelector(part); if (!parsed) throw new Error(`Unsupported DOM selector: ${selector}`); return parsed; });
     };
     let dispatchBubbling: (target: any, event: any) => void = noop;
-    const elements = new Map<string, any>();
+
     let layoutRects = new Map<any, any>();
     let styleCache = new Map<any, any>();
     let layoutOrderList: any[] = [];
     let layoutIndex = new Map<any, number>();
-    let layoutReady = false;
     function textOf(node: any): string {
-      if (!node) return "";
-      let value = node.__ownText ?? "";
-      for (const child of node.children ?? []) if (child && child.__tag) value += textOf(child);
-      return value;
+      return node.nodeType === 3 ? node.data : node.__nodes.map(textOf).join("");
+    }
+    function textNode(data: string) {
+      return {
+        nodeType: 3, data, __parent: null as ReturnType<typeof makeElement> | null,
+        get textContent() { return this.data; },
+        get parentNode() { return this.__parent; },
+        get parentElement() { return this.__parent; },
+      };
     }
     function removeFromParent(parent: any, child: any) {
-      const index = parent.__children.indexOf(child);
-      if (index >= 0) parent.__children.splice(index, 1);
+      const index = parent.__nodes.indexOf(child);
+      if (index < 0) throw new Error("Not a child");
+      parent.__nodes.splice(index, 1);
+      if (child.__tag) parent.__children.splice(parent.__children.indexOf(child), 1);
       child.__parent = null;
       return child;
     }
     const makeElement = (tag: string, id = "", attributes: Record<string, string> = {}) => {
       const normalizedTag = String(tag).toLowerCase();
-      let ownText = "", classNameValue = "", elementId = id;
+      let classNameValue = "", elementId = id;
       const attrs = new Map<string, string>();
       const childList: any[] = [];
       const dataset: Record<string, string> = {};
@@ -1827,10 +1909,8 @@ edition = "2021"
         const name = String(rawName).toLowerCase();
         const value = String(rawValue ?? "");
         if (name === "id") {
-          if (elementId && elements.get(elementId) === element) elements.delete(elementId);
           elementId = value;
           attrs.set("id", value);
-          if (value) elements.set(value, element);
         } else if (name === "class") setClassName(value);
         else if (name === "style") {
           for (const key of Object.keys(style)) if (typeof style[key] !== "function") delete style[key];
@@ -1847,7 +1927,9 @@ edition = "2021"
       element.__tag = normalizedTag;
       element.__parent = null;
       element.__children = childList;
-      element.__ownText = "";
+      const nodes: typeof childList = [];
+      element.__nodes = nodes;
+      element.nodeType = 1;
       Object.defineProperty(element, "tagName", { get: () => normalizedTag.toUpperCase(), enumerable: true });
       Object.defineProperty(element, "nodeName", { get: () => normalizedTag.toUpperCase(), enumerable: true });
       Object.defineProperty(element, "id", { get: () => elementId, set: value => syncAttribute("id", value), enumerable: true });
@@ -1855,22 +1937,29 @@ edition = "2021"
       Object.defineProperty(element, "parentNode", { get: () => element.__parent, enumerable: true });
       Object.defineProperty(element, "parentElement", { get: () => element.__parent, enumerable: true });
       Object.defineProperty(element, "children", { get: () => childList, enumerable: true });
-      Object.defineProperty(element, "childNodes", { get: () => childList, enumerable: true });
+      Object.defineProperty(element, "childNodes", { get: () => nodes, enumerable: true });
       Object.defineProperty(element, "childElementCount", { get: () => childList.length, enumerable: true });
-      Object.defineProperty(element, "firstChild", { get: () => childList[0] ?? null, enumerable: true });
-      Object.defineProperty(element, "lastChild", { get: () => childList[childList.length - 1] ?? null, enumerable: true });
+      Object.defineProperty(element, "firstChild", { get: () => nodes[0] ?? null, enumerable: true });
+      Object.defineProperty(element, "lastChild", { get: () => nodes[nodes.length - 1] ?? null, enumerable: true });
       Object.defineProperty(element, "firstElementChild", { get: () => childList[0] ?? null, enumerable: true });
       Object.defineProperty(element, "lastElementChild", { get: () => childList[childList.length - 1] ?? null, enumerable: true });
-      Object.defineProperty(element, "textContent", { get: () => textOf(element), set: value => { for (const child of [...childList]) removeFromParent(element, child); ownText = String(value); element.__ownText = ownText; record(ownText); } });
-      Object.defineProperty(element, "innerText", { get: () => textOf(element), set: value => { for (const child of [...childList]) removeFromParent(element, child); ownText = String(value); element.__ownText = ownText; record(ownText); } });
+      const clear = () => {
+        for (const child of nodes) child.__parent = null;
+        nodes.length = childList.length = 0;
+      };
+      const assignText = (value: string) => {
+        clear();
+        appendOwnText(element, String(value ?? ""));
+        record(textOf(element));
+      };
+      for (const prop of ["textContent", "innerText"]) Object.defineProperty(element, prop, { get: () => textOf(element), set: assignText });
       Object.defineProperty(element, "innerHTML", {
         get: () => textOf(element),
         set: value => {
-          for (const child of [...childList]) removeFromParent(element, child);
-          ownText = ""; element.__ownText = "";
+          clear();
           const source = String(value ?? "");
           if (/<[a-zA-Z!]/.test(source)) parseHtmlInto(source, element);
-          else { ownText = decodeEntities(source); element.__ownText = ownText; if (ownText) record(ownText); }
+          else assignText(decodeEntities(source));
         },
       });
       Object.assign(element, {
@@ -1881,38 +1970,36 @@ edition = "2021"
         removeAttribute(name: string) {
           const key = String(name).toLowerCase();
           attrs.delete(key);
-          if (key === "id") { if (elementId && elements.get(elementId) === element) elements.delete(elementId); elementId = ""; }
+          if (key === "id") { elementId = ""; }
           else if (key === "class") setClassName("");
           else if (key === "style") { for (const prop of Object.keys(style)) if (typeof style[prop] !== "function") delete style[prop]; }
           else if (key.startsWith("data-")) delete dataset[key.slice(5).replace(/-([a-z])/g, (_, char) => char.toUpperCase())];
           else if (key === "hidden") element.hidden = false;
           else if (key === "disabled") element.disabled = false;
-          layoutReady = false;
         },
-        appendChild(child: any) {
-          if (!child) return child;
+        appendChild(child: any) { return element.insertBefore(child, null); },
+        append(...items: any[]) {
+          for (const item of items) element.appendChild(typeof item === "string" ? textNode(item) : item);
+        },
+        insertBefore(child: any, reference: any) {
+          if (reference != null && reference.__parent !== element) throw new Error("Not a child");
+          if (child === reference) return child;
+          if (child.contains?.(element)) throw new Error("Cyclic DOM");
           if (child.__parent) removeFromParent(child.__parent, child);
           child.__parent = element;
-          childList.push(child);
-          if (child.id) elements.set(child.id, child);
-          layoutReady = false;
+          if (reference == null) {
+            nodes.push(child);
+            if (child.__tag) childList.push(child);
+          } else {
+            const index = nodes.indexOf(reference);
+            if (child.__tag) childList.splice(nodes.slice(0, index).filter(n => n.__tag).length, 0, child);
+            nodes.splice(index, 0, child);
+          }
           return child;
         },
-        append(...nodes: any[]) { for (const node of nodes) { if (typeof node === "string") { ownText += node; element.__ownText = ownText; } else element.appendChild(node); } },
-        insertBefore(newNode: any, reference: any) {
-          if (!reference) return element.appendChild(newNode);
-          const index = childList.indexOf(reference);
-          if (index < 0) return element.appendChild(newNode);
-          if (newNode.__parent) removeFromParent(newNode.__parent, newNode);
-          newNode.__parent = element;
-          childList.splice(index, 0, newNode);
-          if (newNode.id) elements.set(newNode.id, newNode);
-          layoutReady = false;
-          return newNode;
-        },
-        removeChild(child: any) { removeFromParent(element, child); layoutReady = false; return child; },
-        replaceChildren(...nodes: any[]) { for (const child of [...childList]) removeFromParent(element, child); for (const node of nodes) element.appendChild(node); layoutReady = false; },
-        remove() { if (element.__parent) removeFromParent(element.__parent, element); layoutReady = false; },
+        removeChild(child: any) { return removeFromParent(element, child); },
+        replaceChildren(...items: any[]) { clear(); element.append(...items); },
+        remove() { if (element.__parent) removeFromParent(element.__parent, element); },
         contains(other: any) { for (let node = other; node; node = node.__parent) if (node === element) return true; return false; },
         matches(selector: string) { return parseSelectorList(selector).some(parts => matchesComplex(element, parts, parts.length - 1)); },
         closest(selector: string) { const list = parseSelectorList(selector); for (let node = element; node && node.__tag; node = node.__parent) if (list.some(parts => matchesComplex(node, parts, parts.length - 1))) return node; return null; },
@@ -1930,7 +2017,7 @@ edition = "2021"
       });
       for (const [name, value] of Object.entries(attributes ?? {})) syncAttribute(name, value);
       const context = normalizedTag === "canvas" ? makeContext(element) : null;
-      if (context) Object.defineProperty(element, "getContext", { value: (kind: string) => { if (kind !== "2d") throw new Error(`Unsupported canvas context: ${kind}`); return context; } });
+      if (context) Object.defineProperty(element, "getContext", { value: (kind: string) => { if (kind !== "2d") unsupported("context_" + kind); return context; } });
       for (const property of ["clientWidth", "clientHeight", "offsetWidth", "offsetHeight", "scrollWidth", "scrollHeight"]) {
         Object.defineProperty(element, property, { get: () => { const rect = layoutRectOf(element); return property.includes("Width") ? rect.width : rect.height; } });
       }
@@ -2040,9 +2127,8 @@ edition = "2021"
       return result;
     }
     const voidTags = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
-    function parseHtmlInto(source: string, root: any) {
+    function parseHtmlInto(source: string, root: any, initial = false) {
       const stack: any[] = [root];
-      const lower = source.toLowerCase();
       let inHead = false, i = 0;
       while (i < source.length) {
         const lt = source.indexOf("<", i);
@@ -2087,9 +2173,13 @@ edition = "2021"
           continue;
         }
         if (["script", "style", "title", "textarea", "noscript", "template"].includes(tag)) {
-          const closeIndex = lower.indexOf("</" + tag, i);
-          if (closeIndex >= 0) { const closeEnd = source.indexOf(">", closeIndex); i = closeEnd < 0 ? source.length : closeEnd + 1; }
-          else i = source.length;
+          const closing = new RegExp("</" + tag + "\\s*>", "ig");
+          closing.lastIndex = i;
+          const end = closing.exec(source);
+          if (!end) throw new Error("Unclosed HTML block: " + tag);
+          if (initial && tag === "script") collectScript(parseAttributes(match[2]), source.slice(i, end.index));
+          if (initial && tag === "style") parseCssSheet(source.slice(i, end.index));
+          i = closing.lastIndex;
           continue;
         }
         if (inHead) {
@@ -2104,42 +2194,48 @@ edition = "2021"
     }
     function appendOwnText(element: any, text: string) {
       if (!element || element.__ignore || !text) return;
-      element.__ownText = (element.__ownText ?? "") + text;
+      element.appendChild(textNode(text));
     }
+    // Identify exactly the decoded sources executed by the simulator. Exclude ephemeral
+    // paths so the same artifact can be checked in another working directory.
+    const digest = (text: string) => {
+      const hash = require("crypto").createHash("sha256");
+      hash.update(text);
+      return hash.digest("hex");
+    };
+    const dependencies: string[] = [];
+    let scriptBytes = 0;
     const scripts: { code: string; filename: string }[] = [];
     const entry = fs.realpathSync(options.entry), root = path.dirname(entry);
     const html = fs.readFileSync(entry, "utf8");
     if (Buffer.byteLength(html) > 2_000_000) throw new Error("HTML exceeds 2 MB smoke limit");
-    const attr = (attrs: any, name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(attrs)?.slice(1).find(value => value !== undefined);
-    const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-    for (const match of html.matchAll(scriptPattern)) {
-      const type = attr(match[1], "type")?.toLowerCase();
+    function collectScript(attrs: Record<string, string>, inline: string) {
+      const type = attrs.type?.trim().toLowerCase();
       if (type && !["text/javascript", "application/javascript"].includes(type)) {
-        if (type === "module" || type === "importmap") throw new Error(`Unsupported script type: ${type}`);
-        continue;
+        if (type === "module" || type === "importmap") throw new Error("Unsupported script type: " + type);
+        return;
       }
-      const src = attr(match[1], "src");
-      if (src) {
-        if (/^(?:[a-z]+:|\/\/|\/)/i.test(src)) throw new Error("Unsupported external script; use same-directory local classic scripts");
+      const src = attrs.src;
+      if (src !== undefined) {
+        if (!src || /^(?:[a-z]+:|\/)/i.test(src)) throw new Error("Unsupported external script; use same-directory local classic scripts");
         const resolved = fs.realpathSync(path.resolve(root, src));
-        if (!resolved.startsWith(root + path.sep)) throw new Error("Script escapes entry directory");
+        if (!resolved.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) throw new Error("Script escapes entry directory");
         const code = fs.readFileSync(resolved, "utf8");
         if (Buffer.byteLength(code) > 2_000_000) throw new Error("Script exceeds 2 MB smoke limit");
+        scriptBytes += Buffer.byteLength(code);
+        if (scriptBytes > 8_000_000) throw new Error("Local scripts exceed 8 MB aggregate smoke limit");
+        dependencies.push(digest(code));
         scripts.push({ code, filename: resolved });
-      } else scripts.push({ code: match[2], filename: `${entry}:inline-${scripts.length + 1}` });
+      } else scripts.push({ code: inline, filename: entry + ":inline-" + (scripts.length + 1) });
     }
-    // 不从脚本字符串中的 HTML 片段伪造 DOM；style 块仅作为样式表解析。
-    const markup = html.replace(scriptPattern, "");
-    for (const match of markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) parseCssSheet(match[1]);
-    cssRules.sort((a, b) => a.specificity[0] - b.specificity[0] || a.specificity[1] - b.specificity[1] || a.specificity[2] - b.specificity[2] || a.order - b.order);
     const documentElement = makeElement("html");
     const head = makeElement("head");
     const body = makeElement("body");
     documentElement.appendChild(head);
     documentElement.appendChild(body);
-    parseHtmlInto(markup, body);
-    const firstCanvas = queryAllElements("canvas")[0];
-    if (firstCanvas) elements.set("__canvas", firstCanvas);
+    parseHtmlInto(html, body, true);
+    cssRules.sort((a, b) => a.specificity[0] - b.specificity[0] || a.specificity[1] - b.specificity[1] || a.specificity[2] - b.specificity[2] || a.order - b.order);
+
     function queryAllElements(selector: string, root: any = documentElement, descendantsOnly = false) {
       const partsList = parseSelectorList(selector);
       const found: any[] = [];
@@ -2157,12 +2253,22 @@ edition = "2021"
     function select(selector: string) {
       if (typeof selector !== "string" || !selector.trim()) throw new Error(`Unsupported DOM selector: ${String(selector)}`);
       const trimmed = selector.trim();
-      if (/^#[\w-]+$/.test(trimmed)) return elements.get(trimmed.slice(1)) ?? null;
       return queryAllElements(trimmed)[0] ?? null;
     }
     const document = Object.assign(eventTarget(), {
       body, documentElement, head, readyState: "complete", hidden: false,
-      getElementById: (id: any) => elements.get(String(id)) ?? null,
+      getElementById: (id: string) => {
+        if (!id) return null;
+        // Traverse only connected nodes, in tree order, including after moves and ID changes.
+        const stack = [documentElement];
+        while (stack.length) {
+          const node = stack.pop();
+          if (node.id === id) return node;
+          for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+        }
+        return null;
+      },
+      createTextNode: (value: string) => textNode(String(value)),
       querySelector: (selector: string) => select(selector) ?? null,
       querySelectorAll: (selector: string) => queryAllElements(selector),
       getElementsByTagName: (tag: string) => queryAllElements(tag),
@@ -2366,7 +2472,7 @@ edition = "2021"
         if (!rect || rect.width <= 0 || rect.height <= 0) continue;
         const style = resolveStyle(el);
         if (String(style.visibility ?? "").toLowerCase() === "hidden" || String(style.pointerEvents ?? "").toLowerCase() === "none") continue;
-        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+        if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
         const position = String(style.position ?? "static").toLowerCase();
         const rawZ = style.zIndex !== undefined ? parseFloat(style.zIndex) : NaN;
         const z = Number.isFinite(rawZ) ? rawZ : (position !== "static" ? 1 : 0);
@@ -2694,13 +2800,21 @@ edition = "2021"
     const math = Object.create(Math);
     math.random = () => { random ^= random << 13; random ^= random >>> 17; random ^= random << 5; return (random >>> 0) / 4294967296; };
     const timer = (fn, delay, repeat) => { if (typeof fn !== "function") throw new Error("String timers are unsupported"); const id = ++nextId; timers.set(id, { fn, at: now + Math.max(0, Number(delay) || 0), delay: Math.max(1, Number(delay) || 0), repeat }); return id; };
+    // A fixed timestamp during a frame makes cooperative renderers spin until the VM timeout.
+    // Advance only the high-resolution clock by deterministic quanta, never into the next frame.
+    let sample = 0;
+    const targets: string[] = [];
     const sandbox = Object.assign(eventTarget(), {
+      ...(options.canvasStub === "minimal" ? {} : { ImageData: SmokeImageData }),
       document, console: { log, info: log, warn: log, error: log, debug: log }, Math: math,
       innerWidth: width, innerHeight: height, devicePixelRatio: 1,
       navigator: { userAgent: "Kiyori Canvas smoke simulation", maxTouchPoints: 1 },
       PointerEvent: SmokeEvent, MouseEvent: SmokeEvent, Event: SmokeEvent,
-      getComputedStyle: element => ({ ...resolveStyle(element) }),
-      performance: { now: () => now }, Date: class extends Date { constructor(...args) { super(args.length ? args[0] : now); } static now() { return now; } },
+      getComputedStyle: element => {
+        const style = resolveStyle(element);
+        return { ...style, getPropertyValue: (name: string) => style[camelCase(name)] ?? "" };
+      },
+      performance: { now: () => now + Math.min(sample++ * 0.25, 16.5) }, Date: class extends Date { constructor(...args) { super(args.length ? args[0] : now); } static now() { return now; } },
       localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: key => storage.delete(key), clear: () => storage.clear() },
       requestAnimationFrame: fn => { const id = ++nextId; raf.set(id, fn); return id; },
       cancelAnimationFrame: id => raf.delete(id),
@@ -2708,11 +2822,17 @@ edition = "2021"
       setInterval: (fn, delay = 0) => timer(fn, delay, true), clearInterval: id => timers.delete(id),
       __step: () => {
         for (const click of clicks.filter(click => (click.frame ?? 0) === frame)) {
-          const target = click.selector ? select(click.selector) : hitTest(click.x, click.y) ?? elements.get("__canvas") ?? document.body;
+          if (!click.selector && (click.x < 0 || click.y < 0 || click.x >= width || click.y >= height)) {
+            targets.push("outside");
+            continue;
+          }
+          const target = click.selector ? select(click.selector) : hitTest(click.x, click.y) ?? document.body;
           if (!target) throw new Error("Click target not found");
-          const rect = layoutRectOf(target);
-          const clientX = click.x ?? rect.left + rect.width / 2;
-          const clientY = click.y ?? rect.top + rect.height / 2;
+          targets.push(target === document.body ? "background" : target.__tag);
+          // A coordinate hit already has both coordinates. Do not lay out the whole DOM twice.
+          const rect = click.x === undefined || click.y === undefined ? layoutRectOf(target) : null;
+          const clientX = click.x ?? rect!.left + rect!.width / 2;
+          const clientY = click.y ?? rect!.top + rect!.height / 2;
           for (const type of ["pointerdown", "pointerup", "click"]) {
             const event = new SmokeEvent(type, { clientX, clientY, pointerId: 1, button: 0, buttons: type === "pointerdown" ? 1 : 0, target });
             dispatchBubbling(target, event);
@@ -2720,13 +2840,18 @@ edition = "2021"
         }
         let tasks = 0;
         for (const [id, item] of timers) if (item.at <= now) {
-          if (++tasks > 1000) throw new Error("Timer task limit exceeded");
+          if (++tasks > 1000) { overBudget = true; throw new Error("Timer task limit exceeded"); }
           if (item.repeat) item.at = now + item.delay; else timers.delete(id);
           item.fn();
         }
-        const callbacks = [...raf.values()]; raf.clear();
-        if (callbacks.length > 1000) throw new Error("RAF callback limit exceeded");
-        for (const fn of callbacks) fn(now);
+        const callbacks = [...raf.keys()];
+        if (callbacks.length > 1000) { overBudget = true; throw new Error("RAF callback limit exceeded"); }
+        for (const id of callbacks) {
+          const fn = raf.get(id);
+          if (!fn) continue;
+          raf.delete(id);
+          fn(now);
+        }
       },
     });
     Object.assign(sandbox, { window: sandbox, self: sandbox });
@@ -2738,29 +2863,77 @@ edition = "2021"
       if (!event.propagationStopped && target !== sandbox) sandbox.dispatchEvent(event);
     };
     const context = vm.createContext(sandbox, { microtaskMode: "afterEvaluate" });
+    const checks = (options.checks ?? []).map(check => ({ check, status: "not_run", actual: null as string | number | null }));
+    const entrySha256 = digest(html);
+    const evidence = {
+      version: 1, environment: "linux", entrySha256, dependencyCount: dependencies.length,
+      sourceSha256: dependencies.length ? digest(JSON.stringify([entrySha256, ...dependencies])) : entrySha256,
+      planSha256: digest(JSON.stringify({ version: 1, frames, width, height, seed: random,
+        canvasStub: options.canvasStub ?? "full", clicks, watch: options.watch ?? [],
+        expect: options.expect ?? [], checks: options.checks ?? [] })),
+      widthCss: width, heightCss: height, visualVerification: "pending",
+    };
+    let timedOut = false;
     const started = Date.now();
     try {
       if (!scripts.length) throw new Error("No executable classic scripts found");
       for (const script of scripts) vm.runInContext(script.code, context, { filename: script.filename, timeout: 1000 });
       vm.runInContext("document.dispatchEvent({type:'DOMContentLoaded'}); window.dispatchEvent({type:'load'});", context, { timeout: 100 });
       for (frame = 0; frame < frames; frame++) {
-        if (Date.now() - started > 15000) throw new Error("Smoke wall-clock limit exceeded (15s)");
+        if (Date.now() - started > 15000) {
+          timedOut = true;
+          throw new Error("Smoke wall-clock limit exceeded (15s)");
+        }
         now = frame * 1000 / 60;
+        if (frame > 0) sample = 0;
         vm.runInContext("__step()", context, { timeout: 100 });
+        for (const item of checks) {
+          const check = item.check;
+          if (check.frame !== frame) continue;
+          if (check.kind === "canvasOp") {
+            item.actual = canvasOps[check.op];
+            item.status = item.actual >= check.minCount ? "passed" : "failed";
+          } else {
+            const nodes = queryAllElements(check.selector);
+            const actual = nodes.length !== 1 ? null : check.kind === "text" ? textOf(nodes[0]) : nodes[0].getAttribute(check.name);
+            item.actual = actual?.slice(0, 200) ?? null;
+            item.status = actual === check.equals ? "passed" : "failed";
+          }
+        }
         framesRun++;
       }
-    } catch (error) { crashes.push(String(error.stack ?? error).slice(0, 4000)); }
-    const missing = (options.expect ?? []).filter(word => observed[word].count === 0);
-    const result = { ok: crashes.length === 0 && missing.length === 0 && framesRun === frames,
-      mode: "canvas-simulation", framesRun, observed, missing, crashes,
-      renderedText: [...rendered], logPath: options.logPath,
-      limitations: "Trusted local classic JS only; simulated DOM/Canvas/timers with minimal static CSS layout/hit-testing (not a full layout engine), no pixels/network/audio/modules. Not a browser or security sandbox; verify screenshot and real interaction separately." };
+    } catch (error) {
+      timedOut = timedOut || error?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT";
+      crashes.push(String(error?.stack ?? error).slice(0, 4000));
+    }
+    const expected = [...new Set(options.expect ?? [])];
+    const missing = expected.filter(word => observed[word].count === 0);
+    const requiredCount = expected.length + checks.length;
+    const missingCount = missing.length + checks.filter(item => item.status !== "passed").length;
+    const outcome = overBudget ? "budget_exceeded" : unsupportedCount ? "incomplete" :
+      crashes.length || framesRun !== frames ? (timedOut ? "timeout" : "runtime_error") :
+      missingCount ? "assertion_failed" : requiredCount ? "checked" : "ran_only";
+    const assessment = { version: 1, outcome, framesRequested: frames, requiredCount, missingCount, unsupportedCount };
+    const result = { ok: outcome === "checked" || outcome === "ran_only",
+      mode: "canvas-simulation", framesRun, assessment, evidence,
+      logFile: { path: options.logPath, environment: "linux" }, logPath: options.logPath,
+      canvasOps, unsupported: [...capabilities.values()], targets, checks, observed, missing, crashes,
+      renderedText: [...rendered],
+      limitations: "Trusted local classic JS only; virtual performance.now (+0.25 ms/read, capped per frame), simulated DOM/Canvas/timers with minimal static CSS layout/hit-testing (not a full layout engine), no pixels/network/audio/modules. Not a browser or security sandbox; verify screenshot and real interaction separately." };
     fs.mkdirSync(path.dirname(options.logPath), { recursive: true });
-    fs.writeFileSync(options.logPath, JSON.stringify({ ...result, logs }, null, 2), "utf8");
-    console.log(JSON.stringify(result));
+    fs.writeFileSync(options.logPath, JSON.stringify({ ...result, dependencies, logs }, null, 2), "utf8");
+    // Bound both the Linux capture (bytes) and the Android inline projection (UTF-16).
+    const serialized = JSON.stringify(result);
+    if (serialized.length <= 22000 && Buffer.byteLength(serialized) <= 30000) console.log(serialized);
+    else console.log(JSON.stringify({
+      ok: result.ok, mode: result.mode, framesRun, assessment, evidence, logFile: result.logFile, logPath: result.logPath,
+      canvasOps, detailsTruncated: true, observed: {}, missing: missing.slice(0, 3), crashes: crashes.map(c => c.slice(0, 500)),
+      renderedText: [], omitted: { observed: watches.length, renderedText: rendered.size, checks: checks.length,
+        missing: Math.max(0, missing.length - 3) }, limitations: result.limitations,
+    }));
   }
 
-  async function webapp_smoke(params: { entry: string; frames?: number; clicks?: { x?: number; y?: number; frame?: number; selector?: string }[]; watch?: string[]; expect?: string[]; canvasStub?: string; width?: number; height?: number; seed?: number }) {
+  async function webapp_smoke(params: { entry: string; frames?: number; clicks?: { x?: number; y?: number; frame?: number; selector?: string }[]; watch?: string[]; expect?: string[]; checks?: SmokeCheck[]; canvasStub?: string; width?: number; height?: number; seed?: number }) {
     const frames = params.frames ?? 6000;
     if (typeof params.entry !== "string" || !params.entry.startsWith("/") || /[\0\r\n]/.test(params.entry)) throw new Error("entry must be an absolute Linux HTML path");
     if (!Number.isInteger(frames) || frames < 1 || frames > 12000) throw new Error("frames must be 1..12000");
@@ -2782,9 +2955,34 @@ edition = "2021"
         if (!Number.isInteger(click.frame ?? 0) || (click.frame ?? 0) < 0 || (click.frame ?? 0) >= frames) throw new Error("Invalid click frame: frame must be an integer within range for selector and x/y clicks");
       }
     }
-    const logPath = `${resolveArtifactRoot()}/code-runner/smoke-${createTempToken("webapp")}.json`;
-    const output = await run_javascript_node({ script: `(${webappSmokeRuntime.toString()})(${JSON.stringify({ ...params, frames, logPath })});` });
-    return JSON.parse(output.output.trim());
+    if (params.checks !== undefined) {
+      if (!Array.isArray(params.checks) || params.checks.length > 32) throw new Error("At most 32 checks");
+      for (const check of params.checks) {
+        if (!check || !Number.isInteger(check.frame) || check.frame < 0 || check.frame >= frames) throw new Error("Invalid check frame");
+        if (check.kind === "canvasOp") {
+          if (check.op !== "putImageData" || !Number.isSafeInteger(check.minCount) || check.minCount < 1) throw new Error("Invalid canvasOp check");
+        } else if ((check.kind !== "text" && check.kind !== "attribute") ||
+          typeof check.selector !== "string" || !check.selector.trim() || check.selector.length > 200 ||
+          typeof check.equals !== "string" || check.equals.length > 200 ||
+          (check.kind === "attribute" && (typeof check.name !== "string" || !check.name.trim() || check.name.length > 200))) {
+          throw new Error("Invalid text/attribute check");
+        }
+      }
+    }
+    const root = resolveArtifactRoot();
+    const logPath = root.replace(/\/+$/, "") + "/code-runner/smoke-" + createTempToken("webapp") + ".json";
+    const script = "(" + webappSmokeRuntime.toString() + ")(" + JSON.stringify({ ...params, frames, logPath }) + ");";
+    let result: { ok: boolean; framesRun: number; stderrPreview?: string } | undefined;
+    const execution = await runNodeAtRoot(script, "", root, stdout => {
+      const parsed = JSON.parse(stdout);
+      if (typeof parsed?.ok !== "boolean" || !Number.isInteger(parsed.framesRun) || parsed.framesRun < 0 || parsed.framesRun > frames) {
+        throw new Error("Invalid smoke result");
+      }
+      result = parsed;
+    });
+    if (!result) throw new Error("Missing smoke assessment");
+    if (execution.stderr) result.stderrPreview = execution.stderr.slice(0, 500);
+    return result;
   }
 
   function wrap(func: (params: any) => Promise<any>) {

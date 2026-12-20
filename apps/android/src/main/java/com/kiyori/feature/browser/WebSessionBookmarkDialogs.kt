@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BookmarkAddressConflict
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
@@ -72,15 +74,18 @@ internal fun WebSessionBookmarkEditorDialog(
     var bookmarkUrl by remember(initialDraft) { mutableStateOf(initialDraft.url) }
     var bookmarkIconUrl by remember(initialDraft) { mutableStateOf(initialDraft.iconUrl) }
     var selectedFolderId by remember(initialDraft) { mutableStateOf(initialDraft.folderId) }
-    var folderText by remember(initialDraft, folderOptions) {
-        mutableStateOf(folderOptions.firstOrNull { it.id == initialDraft.folderId }?.title ?: "/")
+    var typedFolder by remember(initialDraft) { mutableStateOf<String?>(null) }
+    val selectedFolder = remember(selectedFolderId, folderOptions) {
+        folderOptions.firstOrNull { it.id == selectedFolderId }
     }
-    var folderTextEdited by remember(initialDraft) { mutableStateOf(false) }
+    val folderMissing = typedFolder == null && selectedFolderId != null && selectedFolder == null
+    val folderText = typedFolder ?: selectedFolder?.title ?: if (folderMissing) "" else "/"
     var showFolderPicker by remember { mutableStateOf(false) }
     var showIconField by remember(initialDraft) { mutableStateOf(initialDraft.iconUrl.isNotBlank()) }
     val scope = rememberCoroutineScope()
     var saving by remember(initialDraft) { mutableStateOf(false) }
-    var saveError by remember(initialDraft) { mutableStateOf(false) }
+    var saveError by remember(initialDraft) { mutableStateOf<String?>(null) }
+    val writeError = stringResource(R.string.kiyori_settings_operation_failed)
     val validUrl = normalizeWebSessionBookmarkUrl(bookmarkUrl)
 
     WebSessionBrowserModalDialog(onDismissRequest = { if (!saving) onDismiss() }) {
@@ -134,11 +139,20 @@ internal fun WebSessionBookmarkEditorDialog(
                     KiyoriOutlinedTextField(
                         value = folderText,
                         onValueChange = {
-                            folderText = it
+                            typedFolder = it
                             selectedFolderId = null
-                            folderTextEdited = true
+                            saveError = null
                         },
                         label = { Text("书签文件夹") },
+                        isError = folderMissing,
+                        supportingText = {
+                            Text(when {
+                                folderMissing -> "原文件夹已不存在，请重新选择"
+                                typedFolder != null && folderText.isNotBlank() && folderText.trim() != "/" ->
+                                    "将在根目录使用或创建这个文件夹"
+                                else -> "输入名称或从列表选择，/ 表示根目录"
+                            })
+                        },
                         enabled = !saving,
                         singleLine = true,
                         trailingIcon = {
@@ -148,9 +162,9 @@ internal fun WebSessionBookmarkEditorDialog(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (saveError) {
+                    saveError?.let { message ->
                         Text(
-                            text = stringResource(R.string.kiyori_settings_operation_failed),
+                            text = message,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -164,13 +178,13 @@ internal fun WebSessionBookmarkEditorDialog(
                 ) {
                     TextButton(onClick = onDismiss, enabled = !saving) { Text("取消") }
                     Button(
-                        enabled = validUrl != null && !saving,
+                        enabled = validUrl != null && !folderMissing && !saving,
                         onClick = {
                             if (saving) return@Button
                             val normalizedFolder = folderText.trim()
                             val newFolderTitle =
                                 if (
-                                    folderTextEdited &&
+                                    typedFolder != null &&
                                         normalizedFolder.isNotBlank() &&
                                         normalizedFolder != "/"
                                 ) {
@@ -186,7 +200,7 @@ internal fun WebSessionBookmarkEditorDialog(
                                 newFolderTitle = newFolderTitle,
                             )
                             saving = true
-                            saveError = false
+                            saveError = null
                             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                 try {
                                     onConfirm(draft)
@@ -196,7 +210,7 @@ internal fun WebSessionBookmarkEditorDialog(
                                     throw cancelled
                                 } catch (failure: Exception) {
                                     AppLogger.e("WebSessionBookmarkEditor", "Bookmark write failed: ${failure.javaClass.simpleName}")
-                                    saveError = true
+                                    saveError = if (failure is BookmarkAddressConflict) failure.message else writeError
                                 } finally {
                                     saving = false
                                 }
@@ -217,8 +231,8 @@ internal fun WebSessionBookmarkEditorDialog(
             onDismiss = { showFolderPicker = false },
             onSelect = { option ->
                 selectedFolderId = option?.id
-                folderText = option?.title ?: "/"
-                folderTextEdited = false
+                typedFolder = null
+                saveError = null
                 showFolderPicker = false
             },
         )
@@ -259,6 +273,7 @@ private fun WebSessionBookmarkPickerRow(
     depth: Int,
     onClick: () -> Unit,
 ) {
+    val indent = (20 + depth.coerceIn(0, 5) * 16).dp
     Column {
         Box(
             modifier =
@@ -266,13 +281,16 @@ private fun WebSessionBookmarkPickerRow(
                     .fillMaxWidth()
                     .heightIn(min = WebSessionBrowserPopupItemHeight)
                     .clickable(onClick = onClick)
-                    .padding(start = (20 + depth * 24).dp, end = 20.dp),
+                    .padding(start = indent, end = 20.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = if (depth <= 5) title else "第 ${depth + 1} 层 · $title",
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         HorizontalDivider(
-            modifier = Modifier.padding(start = (20 + depth * 24).dp, end = 20.dp),
+            modifier = Modifier.padding(start = indent, end = 20.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
         )
     }
@@ -367,8 +385,8 @@ internal fun WebSessionBookmarkOptionsDialog(
             title = title,
             modifier = Modifier.widthIn(min = 300.dp, max = 360.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                options.forEachIndexed { index, option ->
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).padding(vertical = 8.dp)) {
+                itemsIndexed(options) { index, option ->
                     Box(
                         modifier =
                             Modifier
@@ -391,21 +409,50 @@ internal fun WebSessionBookmarkConfirmDialog(
     title: String,
     message: String,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: suspend () -> Unit,
 ) {
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
+    val scope = rememberCoroutineScope()
+    var committing by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    WebSessionBrowserModalDialog(onDismissRequest = { if (!committing) onDismiss() }) {
         WebSessionBrowserDialogSurface(
             icon = Icons.Filled.Warning,
             tone = WebSessionBrowserMenuTone.BOOKMARKS,
             title = title,
             modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(message, style = MaterialTheme.typography.bodyMedium)
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Text(message, style = MaterialTheme.typography.bodyMedium)
+                    failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+                if (committing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
-                    TextButton(onClick = onConfirm) { Text("确定") }
+                    TextButton(onClick = onDismiss, enabled = !committing) { Text("取消") }
+                    TextButton(
+                        enabled = !committing,
+                        onClick = {
+                            if (committing) return@TextButton
+                            committing = true
+                            failure = null
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                try {
+                                    onConfirm()
+                                    ensureActive()
+                                    onDismiss()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (changed: IllegalStateException) {
+                                    failure = "书签已变化，请取消后重新选择"
+                                } catch (error: Exception) {
+                                    failure = "删除失败，请检查存储状态后重试"
+                                } finally {
+                                    committing = false
+                                }
+                            }
+                        },
+                    ) { Text("确认删除", color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

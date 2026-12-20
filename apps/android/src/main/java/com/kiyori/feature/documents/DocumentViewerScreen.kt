@@ -76,6 +76,8 @@ import com.kiyori.ui.components.KiyoriSearchField
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -148,7 +150,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var notice by remember { mutableStateOf<String?>(null) }
     var pendingLink by remember(document.id, document.revision) { mutableStateOf<String?>(null) }
     var interaction by remember(document.id) { mutableStateOf(EditorInteractionState()) }
-    var editor by remember { mutableStateOf<NativeCodeEditor?>(null) }
+    var editor by remember(document.id) { mutableStateOf<NativeCodeEditor?>(null) }
     var officeKeyboardRequest by remember(document.id) { mutableIntStateOf(0) }
     var officeComposingText by remember(document.id, mode) { mutableStateOf("") }
     var lastWordCount by remember(document.id) { mutableStateOf<Int?>(null) }
@@ -176,10 +178,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         scanToken?.let { token -> if (uri == null) workspace.finishOfficeTextImport(token, null) else workspace.scanOfficeText(token, uri) }
         scanToken = null
     } }
-    var search by remember { mutableStateOf(DocumentSearch()) }
-    var replacement by rememberSaveable(document.id) { mutableStateOf("") }
-    var showReplace by rememberSaveable { mutableStateOf(false) }
-    var matchIndex by remember(document.id, search) { mutableIntStateOf(0) }
+    var search by remember(document.id) { mutableStateOf(DocumentSearch()) }
+    // 用户可能粘贴大段文本。替换内容与查找词仅属于当前文档，不进入系统状态 Bundle。
+    var replacement by remember(document.id) { mutableStateOf("") }
+    var showReplace by remember(document.id) { mutableStateOf(false) }
     var readingError by remember(document.id, document.revision) { mutableStateOf<String?>(null) }
     var preparingReading by remember(document.id, document.revision) { mutableStateOf(document.hasTextBuffer) }
     val clipboard = LocalClipboard.current
@@ -233,7 +235,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val visibleSectionIndex by remember(readingScroll) { derivedStateOf { readingScroll.firstVisibleItemIndex } }
     val liveReadingCharacter = remember(document.id) { mutableStateOf<DocumentReadingViewportCharacter?>(null) }
     val sectionLengths = remember(sections) { sections.map { it.textLength } }
-    val needsSectionText = panel == DocumentViewerPanel.AI || find
+    val needsSectionText = panel == DocumentViewerPanel.AI
     val contextSection = sections.getOrNull(
         if (panel == DocumentViewerPanel.AI && novel && mode == DocumentViewerMode.READ) aiAnchor?.first ?: sectionIndex
         else sectionIndex,
@@ -260,18 +262,46 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             catch (failure: Exception) { workspace.reportReadingError(document.id, failure) }
         }
     }
-    val searchable = if (document.hasTextBuffer) document.text else sectionText
-    val results by produceState(DocumentSearchResult(emptyList()), searchable, search) {
-        value = if (document.kind.office) DocumentSearchResult(emptyList())
-        else withContext(Dispatchers.Default) { findDocumentMatches(searchable, search) }
+    val officeIndex = workspace.officeIndex
+    val usesEditor = !document.kind.office && document.hasTextBuffer && document.editable &&
+        mode != DocumentViewerMode.READ
+    val readyForSearch = when {
+        document.kind.office -> officeIndex != null
+        usesEditor -> true
+        else -> !preparingReading && readingError == null && sections.isNotEmpty()
     }
-    val officeSearchResults by produceState<List<DocumentOfficeSearchMatch>>(emptyList(), workspace.officeIndex, search, document.kind) {
-        value = if (document.kind.office && search.query.isNotBlank()) {
-            withContext(Dispatchers.Default) {
-                workspace.officeIndex?.search(search.query, search.matchCase, search.wholeWord).orEmpty()
+    // produceState 仅更换 effect 的键仍会在首帧暴露旧值。重建整个结果状态，阻断旧偏移和替换。
+    val findState by key(document.id, document.revision, document.hasTextBuffer, sections, officeIndex,
+        search, find, readyForSearch, usesEditor) {
+        val run = find && readyForSearch && search.query.isNotEmpty() &&
+            (!document.kind.office || search.query.isNotBlank())
+        produceState(DocumentFindState(loading = run)) {
+            if (!run) return@produceState
+            val options = search
+            try {
+                delay(120)
+                val dispatcher = if (document.hasTextBuffer || document.kind.office) Dispatchers.Default else Dispatchers.IO
+                value = withContext(dispatcher) {
+                    val checkpoint = Runnable { coroutineContext.ensureActive() }
+                    if (document.kind.office) {
+                        requireNotNull(officeIndex).findPage(options, checkpoint)
+                    } else {
+                        val result = DocumentFindPage.scan(document, sections, options, checkpoint)
+                        if (!usesEditor && !result.canNavigateReading()) {
+                            DocumentFindState(error = "阅读排版与当前正文不一致，请重新进入阅读模式")
+                        } else DocumentFindState(page = result)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                value = DocumentFindState(error = "查找未完成，请核对查找词和文档读取状态")
             }
-        } else emptyList()
+        }
     }
+    val page = findState.page
+    val officeSearchResults = findState.office
+    var matchIndex by remember(document.id, search, findState) { mutableIntStateOf(-1) }
 
     val navigation = remember(document.id) { DocumentCanvasNavigation() }
     val selectingOfficeText by remember(navigation) { derivedStateOf { navigation.snapshot.selectionEdge != null } }
@@ -313,21 +343,23 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
 
     fun selectOfficeMatch(index: Int) {
-        if (officeSearchResults.isEmpty()) return
-        matchIndex = (index + officeSearchResults.size) % officeSearchResults.size
-        jumpToOfficeMatch(officeSearchResults[matchIndex])
+        if (index !in officeSearchResults.indices) return
+        matchIndex = index
+        jumpToOfficeMatch(officeSearchResults[index])
     }
 
     fun selectMatch(index: Int) {
-        if (results.matches.isEmpty()) return
-        matchIndex = (index + results.matches.size) % results.matches.size
-        val match = results.matches[matchIndex]
-        if (mode == DocumentViewerMode.EDIT) editor?.selectRange(match.start, match.end)
-        else if (document.hasTextBuffer) {
-            var offset = 0
-            val target = sections.indexOfFirst { item -> val contains = match.start < offset + item.text.length; offset += item.text.length; contains }
-            if (target >= 0) workspace.navigateToText(target, match.start - sections.take(target).sumOf { it.text.length })
-        } else workspace.navigateToText(sectionIndex, match.start)
+        val result = page ?: return
+        if (index !in 0 until result.count || workspace.busy) return
+        if (usesEditor) {
+            val active = editor ?: return
+            val match = result.editorMatch(index)
+            active.selectRange(match.start, match.end)
+        } else {
+            val target = result.location(index)
+            workspace.navigateToText(target.section, target.offset)
+        }
+        matchIndex = index
     }
 
     val narration = rememberDocumentNarration(document.id, sections, workspace::selectSection,
@@ -606,20 +638,22 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                         DocumentOfficeFindBar(
                             search = search,
                             onSearch = { search = it },
-                            loading = workspace.officeIndexLoading && workspace.officeIndex == null,
-                            error = workspace.officeIndexError, truncated = workspace.officeIndex?.truncated == true,
+                            loading = findState.loading || (workspace.officeIndexLoading && officeIndex == null),
+                            error = workspace.officeIndexError ?: findState.error, truncated = officeIndex?.truncated == true,
+                            moreMatches = findState.officeMore,
                             matches = officeSearchResults,
                             matchIndex = matchIndex,
                             onSelect = ::selectOfficeMatch,
                             onClose = { find = false },
                         )
                     } else {
-                        DocumentViewerFindBar(mode, search, { search = it }, results, matchIndex,
+                        DocumentViewerFindBar(
+                            mode, search, { search = it }, findState, matchIndex,
                             replacement, { replacement = it }, showReplace, { showReplace = it },
-                            enabled = !preparingReading && readingError == null, busy = workspace.busy,
+                            enabled = !workspace.busy && readyForSearch && (!usesEditor || editor != null),
                             onSelect = ::selectMatch, onClose = { find = false },
-                            onReplaceCurrent = { results.matches.getOrNull(matchIndex)?.let { workspace.replaceMatches(document.revision, search, replacement, it) } },
-                            onReplaceAll = { workspace.replaceMatches(document.revision, search, replacement) })
+                            onReplace = { index -> page?.let { workspace.replaceMatches(it, replacement, index) } },
+                        )
                     }
                 } } else null,
             )
@@ -744,7 +778,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                         )
                     } else {
                         DocumentReadingCanvas(
-                            workspace, document, sections, sectionIndex, readingScroll, search, find,
+                            workspace, document, sections, sectionIndex, readingScroll, findState.highlights,
                             narrationRange = narration.state.range.takeIf { narration.state.active },
                             narrationSection = narration.state.section.takeIf { narration.state.active },
                             paper = paper, onLink = { pendingLink = it },
@@ -798,7 +832,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 preparingReading -> Box(inset, Alignment.Center) { CircularProgressIndicator() }
                 readingError != null -> Text(readingError.orEmpty(), Modifier.padding(padding).padding(24.dp), color = MaterialTheme.colorScheme.error)
                 else -> DocumentReadingCanvas(
-                    workspace, document, sections, sectionIndex, readingScroll, search, find,
+                    workspace, document, sections, sectionIndex, readingScroll, findState.highlights,
                     narrationRange = narration.state.range.takeIf { narration.state.active },
                     narrationSection = narration.state.section.takeIf { narration.state.active },
                     paper = paper, onLink = { pendingLink = it },
@@ -1249,6 +1283,7 @@ internal fun DocumentOfficeFindBar(
     matchIndex: Int,
     onSelect: (Int) -> Unit,
     onClose: () -> Unit,
+    moreMatches: Boolean = false,
 ) {
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         KiyoriSearchField(
@@ -1283,21 +1318,27 @@ internal fun DocumentOfficeFindBar(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    if (matches.isEmpty()) "0" else "${matchIndex.coerceIn(0, matches.lastIndex) + 1}/${matches.size}",
+                    documentMatchLabel(matchIndex, matches.size, moreMatches),
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, matches.isNotEmpty()) { onSelect(matchIndex - 1) }
-                DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, matches.isNotEmpty()) { onSelect(matchIndex + 1) }
+                DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, matches.isNotEmpty()) { onSelect(nextDocumentMatch(matchIndex, matches.size, false)) }
+                DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, matches.isNotEmpty()) { onSelect(nextDocumentMatch(matchIndex, matches.size, true)) }
             }
         }
         if (matches.isNotEmpty()) {
+            val cards = rememberLazyListState()
+            LaunchedEffect(matchIndex, matches) {
+                if (matchIndex in matches.indices) cards.scrollToItem(matchIndex)
+                else cards.scrollToItem(0)
+            }
             LazyRow(
                 Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                state = cards,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(matches.take(30)) { idx, match ->
-                    val selected = idx == matchIndex.coerceIn(0, matches.lastIndex)
+                itemsIndexed(matches) { idx, match ->
+                    val selected = idx == matchIndex
                     Surface(
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = KiyoriUiShapes.control,
@@ -1317,7 +1358,7 @@ internal fun DocumentOfficeFindBar(
                             )
                             val highlightBg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color(0x55FFD54F)
                             val highlightText = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                            val highlightedSnippet = remember(match.snippet, match.matchStartInSnippet, match.matchLength, selected) {
+                            val highlightedSnippet = remember(match.snippet, match.matchStartInSnippet, match.matchLength, highlightBg, highlightText) {
                                 buildAnnotatedString {
                                     val start = match.matchStartInSnippet.coerceIn(0, match.snippet.length)
                                     val end = (start + match.matchLength).coerceIn(start, match.snippet.length)
@@ -1619,35 +1660,89 @@ private fun DocumentViewerEditQuickBar(
     }
 }
 
+internal fun documentMatchLabel(index: Int, count: Int, more: Boolean): String {
+    val total = if (more) "$count+" else count.toString()
+    return if (index in 0 until count) "${index + 1}/$total" else "共 $total 处"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DocumentViewerFindBar(mode: DocumentViewerMode, search: DocumentSearch, onSearch: (DocumentSearch) -> Unit,
-    results: DocumentSearchResult, matchIndex: Int, replacement: String, onReplacement: (String) -> Unit,
-    showReplace: Boolean, onShowReplace: (Boolean) -> Unit, enabled: Boolean, busy: Boolean,
-    onSelect: (Int) -> Unit, onClose: () -> Unit, onReplaceCurrent: () -> Unit, onReplaceAll: () -> Unit) {
-    val active = mode == DocumentViewerMode.EDIT || enabled
+internal fun DocumentViewerFindBar(
+    mode: DocumentViewerMode, search: DocumentSearch, onSearch: (DocumentSearch) -> Unit,
+    state: DocumentFindState, matchIndex: Int, replacement: String, onReplacement: (String) -> Unit,
+    showReplace: Boolean, onShowReplace: (Boolean) -> Unit, enabled: Boolean,
+    onSelect: (Int) -> Unit, onClose: () -> Unit, onReplace: (Int?) -> Unit,
+) {
+    val count = state.page?.count ?: 0
+    val more = state.page?.truncated == true
+    val active = enabled && count > 0 && !state.loading
+    var confirmAll by remember(state.page, replacement, mode) { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-        KiyoriSearchField(search.query, { onSearch(search.copy(query = it)) }, Modifier.fillMaxWidth(), singleLine = true,
-            label = "查找文字", trailingIcon = { DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose) })
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
-            Spacer(Modifier.width(6.dp))
-            FilterChip(search.wholeWord, { onSearch(search.copy(wholeWord = !search.wholeWord)) }, label = { Text("整词") })
-            Spacer(Modifier.weight(1f))
-            Text(if (results.matches.isEmpty()) "0" else "${matchIndex.coerceAtMost(results.matches.lastIndex) + 1}/${results.matches.size}${if (results.truncated) "+" else ""}",
-                style = MaterialTheme.typography.labelMedium)
-            DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, results.matches.isNotEmpty() && active) { onSelect(matchIndex - 1) }
-            DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, results.matches.isNotEmpty() && active) { onSelect(matchIndex + 1) }
-        }
-        if (mode == DocumentViewerMode.EDIT) {
-            TextButton(onClick = { onShowReplace(!showReplace) }) { Text(if (showReplace) "收起替换" else "替换文字") }
-            if (showReplace) {
-                KiyoriOutlinedTextField(replacement, onReplacement, Modifier.fillMaxWidth(), label = { Text("替换为") }, singleLine = true)
+        KiyoriSearchField(
+            search.query, { onSearch(search.copy(query = it)) }, Modifier.fillMaxWidth(), singleLine = true,
+            label = "在文档中查找", trailingWidth = if (search.query.isEmpty()) 48.dp else 96.dp,
+            trailingIcon = {
                 Row {
-                    TextButton(onClick = onReplaceCurrent, enabled = !busy && results.matches.isNotEmpty()) { Text("替换当前") }
-                    TextButton(onClick = onReplaceAll, enabled = !busy && results.matches.isNotEmpty() && !results.truncated) { Text("全部替换") }
+                    if (search.query.isNotEmpty()) {
+                        DocumentIconButton("清空查找词", Icons.AutoMirrored.Outlined.Backspace) {
+                            onSearch(search.copy(query = ""))
+                        }
+                    }
+                    DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose)
+                }
+            },
+        )
+        FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
+                FilterChip(search.wholeWord, { onSearch(search.copy(wholeWord = !search.wholeWord)) }, label = { Text("整词") })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else if (state.error == null) Text(documentMatchLabel(matchIndex, count, more),
+                    modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium)
+                DocumentIconButton("上一个匹配", Icons.Outlined.KeyboardArrowUp, active) {
+                    onSelect(nextDocumentMatch(matchIndex, count, false))
+                }
+                DocumentIconButton("下一个匹配", Icons.Outlined.KeyboardArrowDown, active) {
+                    onSelect(nextDocumentMatch(matchIndex, count, true))
                 }
             }
         }
+        state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        if (more) Text(
+            if (mode == DocumentViewerMode.EDIT) "仅显示前 5000 处，请缩小范围后再全部替换" else "仅显示前 5000 处",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (mode == DocumentViewerMode.EDIT) {
+            TextButton(onClick = { onShowReplace(!showReplace) }) { Text(if (showReplace) "收起替换" else "替换文字") }
+            if (showReplace) {
+                KiyoriOutlinedTextField(replacement, onReplacement, Modifier.fillMaxWidth(),
+                    label = { Text("替换为（留空即删除）") }, singleLine = true)
+                FlowRow {
+                    TextButton(onClick = { onReplace(matchIndex) }, enabled = active && matchIndex in 0 until count) {
+                        Text("替换当前")
+                    }
+                    TextButton(onClick = { confirmAll = true }, enabled = active && !more) { Text("全部替换") }
+                }
+            }
+        }
+    }
+    if (confirmAll) {
+        KiyoriAlertDialog(
+            onDismissRequest = { confirmAll = false },
+            title = { Text(if (replacement.isEmpty()) "删除全部匹配文字？" else "替换全部匹配文字？") },
+            text = { Text("本次涉及 $count 处匹配。成功后可一次撤销，原文件不会改变。") },
+            confirmButton = {
+                TextButton(enabled = active && !more, onClick = { confirmAll = false; onReplace(null) }) {
+                    Text(if (replacement.isEmpty()) "确认删除" else "确认替换")
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("取消") } },
+        )
     }
 }
 

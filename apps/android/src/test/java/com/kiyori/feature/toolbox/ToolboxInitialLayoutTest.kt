@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], qualifiers = "zh-rCN", application = Application::class)
 class ToolboxInitialLayoutTest {
     @get:Rule val rule = createComposeRule()
 

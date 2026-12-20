@@ -48,7 +48,7 @@ class DocumentReadingPageAndroidTest {
                     scroll = rememberLazyListState()
                     DocumentViewerScaffold(chrome, topBar = { Spacer(Modifier.height(56.dp)) },
                         bottomBar = { Spacer(Modifier.height(128.dp)) }, hideStatusBar = true, hideNavigationBar = true) { _, _ ->
-                        DocumentReadingCanvas(workspace, document, sections, 0, scroll, DocumentSearch(""), false,
+                        DocumentReadingCanvas(workspace, document, sections, 0, scroll, null,
                             null, null, workspace.editorPreferences.novel.colors(), {}, { _, _ -> }, { chrome = !chrome }, {},
                             null, 0, PaddingValues(0.dp), modifier = Modifier.testTag("reader"))
                     }

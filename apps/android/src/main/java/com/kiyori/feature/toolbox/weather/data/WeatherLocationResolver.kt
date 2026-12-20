@@ -26,7 +26,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -137,8 +136,8 @@ internal class WeatherLocationResolver(
         }
         for (provider in orderedProviders) {
             val timeoutMs = if (provider == LocationManager.GPS_PROVIDER) 6_000L else 4_500L
-            val loc = runCatching {
-                withTimeout(timeoutMs) {
+            val loc = weatherResult {
+                withTimeoutOrNull(timeoutMs) {
                     suspendCancellableCoroutine<Location?> { cont ->
                         val signal = CancellationSignal()
                         cont.invokeOnCancellation { signal.cancel() }
@@ -164,7 +163,7 @@ internal class WeatherLocationResolver(
     }
 
     private suspend fun requestIpFallbackLocation(): IpLocationResult? = withContext(Dispatchers.IO) {
-        val geoJs = runCatching {
+        val geoJs = weatherResult {
             val req = Request.Builder()
                 .url(GEOJS_IP_URL)
                 .header("Accept", "application/json")
@@ -176,7 +175,7 @@ internal class WeatherLocationResolver(
         }.getOrNull()
         if (geoJs != null) return@withContext geoJs
 
-        runCatching {
+        weatherResult {
             val req = Request.Builder()
                 .url(IPWHOIS_URL)
                 .header("Accept", "application/json")
@@ -199,7 +198,7 @@ internal class WeatherLocationResolver(
         // 1. 和风官方逆地理（若已配置和风，同时顺带拿到准确 Location ID 与行政区划）
         if (qweatherProvider?.isConfigured() == true) {
             val qwCity = withTimeoutOrNull(4_000L) {
-                runCatching { qweatherProvider.reverseLookup(coordinates.latitude, coordinates.longitude) }.getOrNull()
+                weatherResult { qweatherProvider.reverseLookup(coordinates.latitude, coordinates.longitude) }.getOrNull()
             }
             if (qwCity != null) {
                 return@withContext qwCity.copy(
@@ -214,7 +213,7 @@ internal class WeatherLocationResolver(
         // 2. Android 系统 Geocoder
         val geocoderCity = if (Geocoder.isPresent()) {
             withTimeoutOrNull(3_500L) {
-                runCatching {
+                weatherResult {
                     val addr = geocoder.getFromLocation(coordinates.latitude, coordinates.longitude, 1)?.singleOrNull()
                     val cityName = pickCityName(addr?.locality, addr?.subAdminArea, addr?.adminArea)
                     if (cityName != null) {
@@ -235,7 +234,7 @@ internal class WeatherLocationResolver(
 
         // 3. BigDataCloud 免 Key 中文逆地理
         val bdcCity = withTimeoutOrNull(4_500L) {
-            runCatching {
+            weatherResult {
                 val url = BIGDATACLOUD_REVERSE_GEOCODE_URL.toHttpUrl().newBuilder()
                     .addQueryParameter("latitude", coordinates.latitude.toString())
                     .addQueryParameter("longitude", coordinates.longitude.toString())

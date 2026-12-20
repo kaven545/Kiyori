@@ -1,0 +1,17 @@
+<resources>
+    <string name="trace_smoke_checked">Simulation checks passed · %1$d frames</string>
+    <string name="trace_smoke_ran_only">Ran %1$d frames without assertions</string>
+    <string name="trace_smoke_assertion_failed">Unmet simulation checks · %1$d</string>
+    <string name="trace_smoke_incomplete">Unsupported feature · incomplete simulation</string>
+    <string name="trace_smoke_budget_exceeded">Simulation budget exceeded</string>
+    <string name="trace_smoke_timeout">Simulation timed out</string>
+    <string name="trace_smoke_runtime_error">Simulation runtime error</string>
+    <string name="trace_smoke_legacy">Legacy run · unknown check coverage</string>
+    <string name="trace_smoke_unavailable">Simulation outcome unavailable</string>
+    <string name="trace_smoke_conflict">Conflicting records · inspect original</string>
+    <string name="trace_smoke_legacy_link">Matched by name</string>
+    <string name="trace_smoke_failures">Failed simulations · %1$d</string>
+    <string name="trace_smoke_review">Needs review · %1$d</string>
+    <string name="trace_smoke_detail">Tool completed · %1$d/%2$d simulated frames · visual review pending</string>
+    <string name="trace_smoke_title">Page simulation</string>
+</resources>

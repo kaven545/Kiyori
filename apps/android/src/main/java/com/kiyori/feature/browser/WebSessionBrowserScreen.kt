@@ -62,20 +62,19 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.Browse
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionAdMarkingOverlay
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmark
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkFolder
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BookmarkRemoval
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkMutation
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserHostState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserNetworkEntry
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserSheetRoute
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntry
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntryKey
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPendingDialogState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionSearchRecord
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionUserscriptWorkbenchTab
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.areBrowserHomeUrlsEquivalent
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.buildWebSessionBookmarkFolderTree
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.treeEntries
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.currentPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.popBrowserPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.pushBrowserPluginRoute
@@ -92,6 +91,7 @@ import com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer
 import com.kiyori.feature.browser.chrome.WebSessionBrowserMenuDrawer
 import com.kiyori.feature.browser.chrome.WebSessionBrowserTabOverview
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
+import com.kiyori.runtime.browser.browser.BookmarkReadState
 import com.kiyori.runtime.browser.browser.BrowserAdBlockState
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticScope
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
@@ -147,9 +147,8 @@ internal fun WebSessionBrowserScreen(
     browserSettings: WebSessionBrowserSettings,
     adBlockState: BrowserAdBlockState,
     networkProxyEnabled: Boolean,
-    bookmarks: List<WebSessionBookmark>,
-    bookmarkFolders: List<WebSessionBookmarkFolder>,
-    globalHistory: List<WebSessionHistoryEntry>,
+    bookmarkState: BookmarkReadState,
+    globalHistory: List<WebSessionHistoryEntry>?,
     searchEngine: WebSessionSearchEngine,
     searchHistory: List<WebSessionSearchRecord>,
     userscriptUiState: WebSessionUserscriptUiState,
@@ -172,14 +171,12 @@ internal fun WebSessionBrowserScreen(
     onExitBrowser: () -> Unit,
     onCloseCurrentTab: () -> Unit,
     onCloseAllTabs: (WebSessionProfile) -> Unit,
-    onRemoveBookmark: (String) -> Unit,
     onBookmarkMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenExternalUrl: (String) -> Unit,
     onOpenHistoryEntry: (WebSessionHistoryEntry) -> Boolean,
-    onDeleteHistory: (WebSessionHistoryCategory?, Long?) -> Unit,
-    onDeleteHistoryEntries: (Set<WebSessionHistoryEntryKey>) -> Unit,
+    onDeleteHistoryEntries: suspend (Set<WebSessionHistoryEntryKey>) -> Unit,
     onClearNetworkLog: () -> Unit,
     onClearMediaCandidates: () -> Unit,
     onClearDiagnosticLog: (BrowserDiagnosticScope) -> Unit,
@@ -409,19 +406,14 @@ internal fun WebSessionBrowserScreen(
             }
         }
     }
+    val bookmarkCollection = bookmarkState.collection
     val currentBookmarkUrl =
         remember(browserState.currentUrl) { normalizeWebSessionBookmarkUrl(browserState.currentUrl) }
-    val isBookmarked =
-        remember(currentBookmarkUrl, bookmarks) {
-            currentBookmarkUrl != null &&
-                bookmarks.any { bookmark -> !bookmark.secret && bookmark.url == currentBookmarkUrl }
-        }
-    val bookmarkFolderOptions =
-        remember(bookmarkFolders) {
-            buildWebSessionBookmarkFolderTree(bookmarkFolders, secret = false).map { entry ->
-                WebSessionBookmarkFolderOption(entry.id, entry.title, entry.depth)
-            }
-        }
+    val currentBookmarks = remember(currentBookmarkUrl, bookmarkCollection) {
+        bookmarkCollection?.bookmarks.orEmpty().filter { !it.secret && it.url == currentBookmarkUrl }
+    }
+    val isBookmarked = currentBookmarks.isNotEmpty()
+    var pendingRemoval by remember { mutableStateOf<List<WebSessionBookmark>?>(null) }
     var addBookmarkDraft by remember { mutableStateOf<WebSessionBookmarkDraft?>(null) }
     val dismissSheet = {
         onHostStateChange { current ->
@@ -949,11 +941,11 @@ internal fun WebSessionBrowserScreen(
                 WebSessionBrowserMenuDrawer(
                     isVisible = activeSheetRoute == WebSessionBrowserSheetRoute.MENU,
                     isBookmarked = isBookmarked,
-                    canAddBookmark = browserState.activeSessionId != null && currentBookmarkUrl != null,
+                    canAddBookmark = bookmarkCollection != null && browserState.activeSessionId != null && currentBookmarkUrl != null,
                     hasPage = pageTools.hasPage,
                     onAddBookmark = {
                         if (isBookmarked) {
-                            onRemoveBookmark(browserState.currentUrl)
+                            pendingRemoval = currentBookmarks
                         } else {
                             currentBookmarkUrl?.let { url ->
                                 addBookmarkDraft =
@@ -1076,8 +1068,7 @@ internal fun WebSessionBrowserScreen(
                         WebSessionBrowserDrawerContent(
                             sheetRoute = drawerRoute,
                             browserState = browserState,
-                            bookmarks = bookmarks,
-                            bookmarkFolders = bookmarkFolders,
+                            bookmarkState = bookmarkState,
                             globalHistory = globalHistory,
                             userscriptUiState = userscriptUiState,
                             browserSettings = browserSettings,
@@ -1088,7 +1079,6 @@ internal fun WebSessionBrowserScreen(
                             onOpenBookmarkInTab = ::openBookmarkInTabFromBrowser,
                             onOpenUrl = onOpenUrl,
                             onOpenHistoryEntry = ::openHistoryEntryFromBrowser,
-                            onDeleteHistory = onDeleteHistory,
                             onDeleteHistoryEntries = onDeleteHistoryEntries,
                             onClearNetworkLog = onClearNetworkLog,
                             onClearMediaCandidates = onClearMediaCandidates,
@@ -1293,7 +1283,27 @@ internal fun WebSessionBrowserScreen(
                 onDismiss = dismissSheet,
             )
         }
+        pendingRemoval?.let { frozen ->
+            WebSessionBookmarkConfirmDialog(
+                title = "取消书签",
+                message = if (frozen.size == 1) {
+                    "确定移除“${frozen.first().title}”吗？"
+                } else {
+                    "普通空间有 ${frozen.size} 条相同网址的书签。确定全部移除吗？如需单独移除，请在书签列表操作。"
+                },
+                onDismiss = { pendingRemoval = null },
+                onConfirm = {
+                    val selection = BookmarkRemoval(emptyMap(), frozen.associateBy { it.id }, keepFolders = true)
+                    onBookmarkMutation(WebSessionBookmarkMutation.RemoveConfirmed(selection))
+                },
+            )
+        }
         addBookmarkDraft?.let { draft ->
+            val bookmarkFolderOptions = remember(bookmarkCollection) {
+                bookmarkCollection?.index?.treeEntries(false).orEmpty().map { entry ->
+                    WebSessionBookmarkFolderOption(entry.id, entry.title, entry.depth)
+                }
+            }
             WebSessionBookmarkEditorDialog(
                 title = "新增书签",
                 tone = WebSessionBrowserMenuTone.ADD_BOOKMARK,
@@ -1528,9 +1538,8 @@ private fun PendingDialogOverlay(
 private fun WebSessionBrowserDrawerContent(
     sheetRoute: WebSessionBrowserSheetRoute,
     browserState: com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserState,
-    bookmarks: List<WebSessionBookmark>,
-    bookmarkFolders: List<WebSessionBookmarkFolder>,
-    globalHistory: List<WebSessionHistoryEntry>,
+    bookmarkState: BookmarkReadState,
+    globalHistory: List<WebSessionHistoryEntry>?,
     userscriptUiState: WebSessionUserscriptUiState,
     browserSettings: WebSessionBrowserSettings,
     adBlockState: BrowserAdBlockState,
@@ -1540,8 +1549,7 @@ private fun WebSessionBrowserDrawerContent(
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     onOpenHistoryEntry: (WebSessionHistoryEntry) -> Boolean,
-    onDeleteHistory: (WebSessionHistoryCategory?, Long?) -> Unit,
-    onDeleteHistoryEntries: (Set<WebSessionHistoryEntryKey>) -> Unit,
+    onDeleteHistoryEntries: suspend (Set<WebSessionHistoryEntryKey>) -> Unit,
     onClearNetworkLog: () -> Unit,
     onClearMediaCandidates: () -> Unit,
     onClearDiagnosticLog: (BrowserDiagnosticScope) -> Unit,
@@ -1626,8 +1634,9 @@ private fun WebSessionBrowserDrawerContent(
 
         WebSessionBrowserSheetRoute.HISTORY ->
             WebSessionHistorySheet(
-                entries = globalHistory,
-                bookmarkFolders = bookmarkFolders,
+                entries = globalHistory.orEmpty(),
+                historyReadFailed = globalHistory == null,
+                bookmarkFolders = bookmarkState.collection?.folders.orEmpty(),
                 systemBackEnabled = LocalWebSessionBrowserSystemBackEnabled.current,
                 onOpenEntry = { entry ->
                     onOpenHistoryEntry(entry).also { accepted ->
@@ -1639,15 +1648,13 @@ private fun WebSessionBrowserDrawerContent(
                     onDismiss()
                 },
                 onBookmarkMutation = onBookmarkMutation,
-                onDeleteHistory = onDeleteHistory,
                 onDeleteHistoryEntries = onDeleteHistoryEntries,
                 modifier = Modifier.fillMaxSize(),
             )
 
         WebSessionBrowserSheetRoute.BOOKMARKS ->
             WebSessionBookmarkSheet(
-                folders = bookmarkFolders,
-                bookmarks = bookmarks,
+                bookmarkState = bookmarkState,
                 systemBackEnabled = LocalWebSessionBrowserSystemBackEnabled.current,
                 onMutation = onBookmarkMutation,
                 onOpenBookmark = { url ->

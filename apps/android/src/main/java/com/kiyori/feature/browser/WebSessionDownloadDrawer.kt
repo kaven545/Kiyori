@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +31,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -108,9 +109,11 @@ import com.kiyori.runtime.browser.browser.browserDownloadBatchSelectionEligible
 import com.kiyori.runtime.browser.browser.browserDownloadCategory
 import com.kiyori.runtime.browser.browser.browserDownloadDisplayUrl
 import com.kiyori.runtime.browser.browser.browserDownloadDrawerActions
+import com.kiyori.runtime.browser.browser.browserDownloadRenameError
 import com.kiyori.runtime.browser.browser.browserDownloadRenameInput
 import com.kiyori.runtime.browser.browser.buildBrowserDownloadRenameTarget
 import com.kiyori.runtime.browser.browser.buildBrowserDownloadSections
+import com.kiyori.runtime.browser.browser.confirmedBrowserDownloadTargets
 import com.kiyori.runtime.browser.browser.filterBrowserDownloadDrawerItems
 import com.kiyori.runtime.browser.browser.formatBytes
 import com.kiyori.runtime.browser.browser.isBrowserDownloadNetworkUrl
@@ -400,7 +403,7 @@ internal fun WebSessionDownloadSheet(
                                                     if (batchMode) {
                                                         "确认删除已选择的 ${targets.size} 项下载吗？"
                                                     } else if (selectedTab == BrowserDownloadDrawerTab.DOWNLOADED) {
-                                                        "确认清理当前列表中的 ${targets.size} 个已下载文件吗？"
+                                                        "确认清理当前列表中的 ${targets.size} 条下载记录吗？"
                                                     } else {
                                                         "确认清理 ${targets.size} 条失败或已取消任务吗？"
                                                     },
@@ -537,33 +540,50 @@ internal fun WebSessionDownloadSheet(
     }
 
     deleteRequest?.let { request ->
-        DownloadDeleteManyDialog(
-            message = request.message,
-            canDeleteCompletedFiles = request.items.any { item -> item.status == "completed" && item.canDeleteFile },
+        fun confirmDelete(withFiles: Boolean) {
+            if (deleteRequest !== request) return
+            deleteRequest = null
+            val targets = confirmedBrowserDownloadTargets(request.items, uiState.tasks, BrowserDownloadBatchAction.DELETE)
+            if (targets == null) {
+                snackbarFeedback.show("任务状态或保存位置已变化，请重新确认删除范围")
+                return
+            }
+            targets.forEach { item ->
+                onDeleteDownload(item.id, withFiles && item.status == "completed" && item.canDeleteFile)
+            }
+            leaveBatchMode()
+        }
+        val fileCount = request.items.count { it.status == "completed" && it.canDeleteFile }
+        DownloadConfirmationDialog(
+            title = "删除下载记录",
+            message = request.message + when {
+                fileCount > 0 -> " 可同时删除其中 $fileCount 个已保存文件。"
+                else -> " 未完成的下载将停止并清除临时分片。"
+            },
+            confirmLabel = if (fileCount > 0) "同时删除文件" else "删除记录",
             onDismiss = { deleteRequest = null },
-            onDeleteRecordsOnly = {
-                request.items.forEach { item -> onDeleteDownload(item.id, false) }
-                deleteRequest = null
-                leaveBatchMode()
-            },
-            onDeleteWithFiles = {
-                request.items.forEach { item -> onDeleteDownload(item.id, true) }
-                deleteRequest = null
-                leaveBatchMode()
-            },
+            onRecordsOnly = if (fileCount > 0) ({ confirmDelete(false) }) else null,
+            onConfirm = { confirmDelete(fileCount > 0) },
         )
     }
 
     cancelRequest?.let { items ->
-        DownloadDeleteManyDialog(
-            message = "确认取消已选择的 ${items.size} 项下载任务吗？",
-            canDeleteCompletedFiles = false,
+        DownloadConfirmationDialog(
+            title = "取消下载",
+            message = "停止已选择的 ${items.size} 项下载并保留任务记录？",
+            confirmLabel = "取消下载",
             onDismiss = { cancelRequest = null },
-            onDeleteRecordsOnly = { cancelRequest = null },
-            onDeleteWithFiles = {
-                items.forEach { item -> onCancelDownload(item.id) }
-                cancelRequest = null
-                leaveBatchMode()
+            onConfirm = {
+                if (cancelRequest === items) {
+                    cancelRequest = null
+                    val targets = confirmedBrowserDownloadTargets(items, uiState.tasks, BrowserDownloadBatchAction.CANCEL)
+                    if (targets == null) {
+                        snackbarFeedback.show("任务状态已变化，请重新选择要取消的下载")
+                    } else {
+                        targets.forEach { onCancelDownload(it.id) }
+                        leaveBatchMode()
+                    }
+                }
             },
         )
     }
@@ -677,15 +697,9 @@ internal fun WebSessionDownloadSheet(
             item = item,
             mode = renameMode,
             onDismiss = { renameItem = null },
-            onConfirm = { value ->
-                val targetName = buildBrowserDownloadRenameTarget(item.fileName, renameMode, value)
-                if (targetName.isBlank()) {
-                    false
-                } else {
-                    onRenameDownload(item.id, targetName, renameMode)
-                    renameItem = null
-                    true
-                }
+            onConfirm = { targetName ->
+                onRenameDownload(item.id, targetName, renameMode)
+                renameItem = null
             },
         )
     }
@@ -926,14 +940,25 @@ private fun DownloadDrawerTaskCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    .then(
+                        if (batchMode) {
+                            Modifier.toggleable(
+                                value = selected,
+                                enabled = batchSelectionEnabled,
+                                role = Role.Checkbox,
+                                onValueChange = { onClick() },
+                            )
+                        } else {
+                            Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                        },
+                    )
                     .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (batchMode) {
                     Icon(
                         imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = if (selected) "已选择" else "未选择",
+                        contentDescription = null,
                         tint =
                             when {
                                 selected -> DownloadAccentColor
@@ -1183,56 +1208,46 @@ private fun DownloadSortDialog(
 }
 
 @Composable
-private fun DownloadDeleteManyDialog(
+private fun DownloadConfirmationDialog(
+    title: String,
     message: String,
-    canDeleteCompletedFiles: Boolean,
+    confirmLabel: String,
     onDismiss: () -> Unit,
-    onDeleteRecordsOnly: () -> Unit,
-    onDeleteWithFiles: () -> Unit,
+    onRecordsOnly: (() -> Unit)? = null,
+    onConfirm: () -> Unit,
 ) {
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
             icon = Icons.Filled.Warning,
             tone = WebSessionBrowserMenuTone.DOWNLOADS,
-            title = "温馨提示",
+            title = title,
             modifier = Modifier.fillMaxWidth(0.86f),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                }
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                    DialogActionCell(
-                        if (canDeleteCompletedFiles) "仅删除记录" else "取消",
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        if (canDeleteCompletedFiles) onDeleteRecordsOnly else onDismiss,
-                        Modifier.weight(1f),
-                    )
-                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                    DialogActionCell(
-                        if (canDeleteCompletedFiles) "删除文件" else "确定",
-                        MaterialTheme.colorScheme.onSurface,
-                        onDeleteWithFiles,
-                        Modifier.weight(1f),
-                    )
+                onRecordsOnly?.let { action ->
+                    DialogActionCell("仅删除记录", MaterialTheme.colorScheme.onSurface, action)
                 }
+                DialogActionCell(confirmLabel, MaterialTheme.colorScheme.error, onConfirm)
+                DialogActionCell("返回", MaterialTheme.colorScheme.onSurfaceVariant, onDismiss)
             }
         }
     }
 }
 
 @Composable
-private fun DialogActionCell(
-    title: String,
-    color: Color,
-    onClick: () -> Unit,
-    modifier: Modifier,
-) {
-    Box(modifier = modifier.fillMaxSize().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun DialogActionCell(title: String, color: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick).padding(10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(title, color = color, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
     }
 }
@@ -1290,12 +1305,13 @@ private fun RenameBrowserDownloadDialog(
     item: BrowserDownloadItem,
     mode: BrowserDownloadRenameMode,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Boolean,
+    onConfirm: (String) -> Unit,
 ) {
-    var input by remember(item.id, mode) {
+    var input by rememberSaveable(item.id, item.fileName, mode) {
         mutableStateOf(browserDownloadRenameInput(item.fileName, mode))
     }
-    var showError by remember(item.id, mode) { mutableStateOf(false) }
+    val error = remember(item.fileName, mode, input) { browserDownloadRenameError(item.fileName, mode, input) }
+    val target = buildBrowserDownloadRenameTarget(item.fileName, mode, input)
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
             icon = Icons.Outlined.Download,
@@ -1306,31 +1322,23 @@ private fun RenameBrowserDownloadDialog(
             Column(modifier = Modifier.fillMaxWidth().imePadding().padding(18.dp)) {
                 KiyoriOutlinedTextField(
                     value = input,
-                    onValueChange = {
-                        input = it
-                        showError = false
-                    },
+                    onValueChange = { input = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    isError = showError,
-                    supportingText = if (showError) {
-                        { Text("输入内容不能为空") }
-                    } else {
-                        null
+                    isError = error != null,
+                    supportingText = {
+                        Text(error ?: "保存为 $target")
                     },
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("取消") }
                     TextButton(
-                        onClick = {
-                            if (!onConfirm(input)) {
-                                showError = true
-                            }
-                        },
+                        enabled = error == null && target != item.fileName,
+                        onClick = { onConfirm(target) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("确定", color = DownloadAccentColor)
+                        Text("确定")
                     }
                 }
             }

@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.core.tools.defaultTool.websession.browser
 
-import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
+import com.kiyori.runtime.browser.browser.BookmarkAddress
+import com.kiyori.runtime.browser.browser.BrowserRecordOrder
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -40,7 +41,7 @@ internal enum class WebSessionHistoryDeleteRange(
     ;
 
     fun cutoffTimeMillis(nowMillis: Long): Long? =
-        durationMillis?.let { duration -> nowMillis - duration }
+        durationMillis?.let { duration -> BrowserRecordOrder.cutoff(nowMillis, duration) }
 }
 
 internal enum class WebSessionHistoryActionKind {
@@ -74,7 +75,7 @@ internal fun WebSessionHistoryEntry.entryKey(): WebSessionHistoryEntryKey =
 internal fun WebSessionHistoryEntry.validSourcePageUrl(): String? =
     sourcePageUrl
         .takeIf { actionKind() == WebSessionHistoryActionKind.VIDEO }
-        ?.let(::normalizeWebSessionBookmarkUrl)
+        ?.let { BookmarkAddress.normalize(it.trim(), false) }
 
 internal fun filterWebSessionHistoryEntries(
     entries: List<WebSessionHistoryEntry>,
@@ -108,6 +109,32 @@ internal fun shouldDeleteWebSessionHistoryEntry(
 ): Boolean =
     (category == null || entry.category == category) &&
         (cutoffTimeMillis == null || entry.visitedAt >= cutoffTimeMillis)
+
+/** 范围删除和单项删除共用稳定身份，筛选结果之外、确认期间新增或重访的记录不进入目标。 */
+internal fun historyDeletionKeys(
+    visible: List<WebSessionHistoryEntry>,
+    category: WebSessionHistoryCategory?,
+    range: WebSessionHistoryDeleteRange,
+    now: Long,
+): Set<WebSessionHistoryEntryKey> {
+    val cutoff = range.cutoffTimeMillis(now)
+    return visible.asSequence()
+        .filter { shouldDeleteWebSessionHistoryEntry(it, category, cutoff) }
+        .map { it.entryKey() }
+        .toCollection(linkedSetOf())
+}
+
+internal fun updateWebSessionHistoryTitle(
+    current: List<WebSessionHistoryEntry>,
+    url: String,
+    title: String,
+): List<WebSessionHistoryEntry> {
+    val trimmed = title.trim()
+    if (trimmed.isBlank() || trimmed == url) return current
+    val index = current.indexOfFirst { it.category == WebSessionHistoryCategory.WEB && it.url == url }
+    if (index < 0 || current[index].title == trimmed) return current
+    return current.toMutableList().apply { this[index] = current[index].copy(title = trimmed) }
+}
 
 internal fun removeWebSessionHistoryEntries(
     entries: List<WebSessionHistoryEntry>,

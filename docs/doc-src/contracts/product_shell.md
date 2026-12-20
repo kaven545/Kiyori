@@ -90,12 +90,14 @@ Back 直接回负一屏，更深子页先逐级弹出。Browser workspace 挂起
 | 类别 | owner 与动作 | 默认勾选 |
 | --- | --- | --- |
 | 缓存 | `KiyoriCacheSweeper` 清理 `cacheDir` / `externalCacheDir`，再以临时 `WebView.clearCache(true)` 释放网页缓存 | 是 |
-| 网页浏览历史 | `WebSessionHistoryStore.deleteHistory(null, null)` | 是 |
+| 网页浏览历史 | `WebSessionHistoryStore.removeHistorySnapshot` | 是 |
 | 小程序历史记录 | `DocumentWorkspace.removeHistoryRecords`（收藏保留）与 `MusicWorkspace.clearHistory` | 是 |
-| 搜索记录 | 浏览器 `clearSearchHistory`、`SettingsSearchHistoryStore.clear`、`MusicWorkspace.clearSearches` | 是 |
+| 搜索记录 | 浏览器 `removeSearchSnapshot`、`SettingsSearchHistoryStore.clear`、`MusicWorkspace.clearSearches` | 是 |
 | Cookie 与登录状态 | `CookiePrivacyManager.clearAllCookies`、`WebStorage.deleteAllData`、HTTP 认证 | 否 |
 | 网页账号密码 | `BrowserCredentialVault.clearAll`；保险库不可用时禁用 | 否 |
 
+- 弹窗打开时固定可执行类别、浏览器访问键和浏览器搜索记录。后来加载完成的类别不自动加入。所选类别失效需重新确认。
+- 浏览器读取失败时，相应清理项保留原数据并显示原因。浏览器按确认过的记录精确匹配，其他模块沿用各自清理接口，不保证跨模块回滚。
 - 缓存清理不进入 `Kiyori/`（ToolPkg 缓存与构建事务由模块回收）和 `WebView/`（Chromium 索引），
   不跟随符号链接，并保留 5 分钟内修改过的条目，避免删除拍照、分享、上传等进行中的临时文件。
 - Cookie 与密码属于敏感类别，需要主动勾选；确认弹窗以错误色提示不可恢复。产品账号（GitHub、哔哩哔哩等）不在清理范围。

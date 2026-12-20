@@ -51,6 +51,7 @@ import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -68,8 +69,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -77,7 +76,6 @@ import org.json.JSONObject
 private const val DOWNLOAD_SUPPORT_TAG = "BrowserDownloadSupport"
 private const val BROWSER_DOWNLOAD_STATE_FILE = "browser_download_tasks.json"
 internal const val BROWSER_DOWNLOAD_TYPE_HTTP = "http"
-private const val MAX_BROWSER_DOWNLOAD_FILE_NAME_LENGTH = 180
 internal const val MAX_PENDING_BROWSER_DOWNLOAD_REQUESTS = 32
 internal const val MIN_BROWSER_DOWNLOAD_SEGMENT_BYTES = 1024L * 1024L
 
@@ -103,39 +101,6 @@ internal enum class BrowserDownloadAction {
     RETRY,
     DELETE_RECORD,
     DELETE_WITH_FILE
-}
-
-internal enum class BrowserDownloadRenameMode {
-    RENAME,
-    SUFFIX,
-}
-
-internal fun browserDownloadRenameInput(
-    fileName: String,
-    mode: BrowserDownloadRenameMode,
-): String =
-    when (mode) {
-        BrowserDownloadRenameMode.RENAME -> fileName.substringBeforeLast('.', fileName)
-        BrowserDownloadRenameMode.SUFFIX -> fileName.substringAfterLast('.', "")
-    }
-
-internal fun buildBrowserDownloadRenameTarget(
-    fileName: String,
-    mode: BrowserDownloadRenameMode,
-    rawInput: String,
-): String {
-    val input = rawInput.trim().removePrefix(".")
-    if (input.isBlank()) {
-        return ""
-    }
-    return when (mode) {
-        BrowserDownloadRenameMode.RENAME -> {
-            val extension = fileName.substringAfterLast('.', "")
-            if (input.contains('.') || extension.isBlank()) input else "$input.$extension"
-        }
-        BrowserDownloadRenameMode.SUFFIX ->
-            "${fileName.substringBeforeLast('.', fileName)}.$input"
-    }
 }
 
 internal data class BrowserDownloadQueueEntry(
@@ -232,6 +197,7 @@ internal fun isCompleteBrowserDownloadSegmentPlan(
         if (segment.startInclusive != nextStart || segment.endInclusive < segment.startInclusive) {
             return false
         }
+        if (segment.endInclusive >= totalBytes) return false
         nextStart = segment.endInclusive + 1L
     }
     return nextStart == totalBytes
@@ -315,7 +281,7 @@ internal data class BrowserDownloadTaskRecord(
     fun snapshot(): BrowserDownloadTaskRecord =
         copy(
             headers = LinkedHashMap(headers),
-            segments = segments.map { it.copy() }.toMutableList()
+            segments = segments.toMutableList()
         )
 
     fun activeOrPending(): Boolean =
@@ -474,21 +440,43 @@ internal data class BrowserDownloadTaskRecord(
     }
 }
 
-private enum class BrowserDownloadWorkerStopAction {
-    PAUSE,
-    CANCEL,
-    DELETE_RECORD,
-    DELETE_WITH_FILE,
-    RUNTIME_SUSPEND,
+internal enum class BrowserDownloadWorkerStopAction(val priority: Int) {
+    RUNTIME_SUSPEND(0),
+    PAUSE(1),
+    CANCEL(2),
+    DELETE_RECORD(3),
+    DELETE_WITH_FILE(3),
 }
 
-private data class BrowserDownloadActiveControl(
-    val job: Job,
-    @Volatile var stopAction: BrowserDownloadWorkerStopAction? = null,
-    @Volatile var transport: BrowserDownloadTransport? = null,
-) {
+internal fun browserDownloadStoppedStatus(
+    current: BrowserDownloadStatus,
+    action: BrowserDownloadWorkerStopAction?,
+): BrowserDownloadStatus? {
+    if (current == BrowserDownloadStatus.COMPLETED || current == BrowserDownloadStatus.FAILED ||
+        current == BrowserDownloadStatus.CANCELED
+    ) return null
+    return when (action) {
+        BrowserDownloadWorkerStopAction.CANCEL -> BrowserDownloadStatus.CANCELED
+        BrowserDownloadWorkerStopAction.PAUSE -> BrowserDownloadStatus.PAUSED
+        BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND ->
+            BrowserDownloadStatus.QUEUED.takeUnless { current == BrowserDownloadStatus.PAUSED }
+        else -> null
+    }
+}
+
+internal class BrowserDownloadActiveControl(val job: Job) {
+    @Volatile var stopAction: BrowserDownloadWorkerStopAction? = null
+        private set
+    @Volatile var transport: BrowserDownloadTransport? = null
+
+    @Synchronized
+    fun markStop(action: BrowserDownloadWorkerStopAction) {
+        // 系统网络回调不能覆盖用户意图。相同优先级保留第一次选择，禁止扩大删除范围。
+        if (action.priority > (stopAction?.priority ?: -1)) stopAction = action
+    }
+
     fun requestStop(action: BrowserDownloadWorkerStopAction, reason: String) {
-        stopAction = action
+        markStop(action)
         // R2-24: 立即取消该任务独享 transport 的所有在途 OkHttp Call 与退避等待，真正唤醒阻塞读取。
         transport?.cancelActiveRequests()
         job.cancel(CancellationException(reason))
@@ -520,6 +508,7 @@ internal class BrowserDownloadManager private constructor(
     private val persistenceLock = Any()
     private val tasks = LinkedHashMap<String, BrowserDownloadTaskRecord>()
     private val transientReservedDestinationPaths = mutableSetOf<String>()
+    private val pendingDeletionIds = mutableSetOf<String>() // schedulerLock
     private val activeControls = ConcurrentHashMap<String, BrowserDownloadActiveControl>()
     private val inlinePayloads = ConcurrentHashMap<String, BrowserDownloadInlinePayload>()
     private val stateFile = AtomicFile(File(appContext.filesDir, BROWSER_DOWNLOAD_STATE_FILE))
@@ -607,11 +596,7 @@ internal class BrowserDownloadManager private constructor(
                     .filterKeys { taskId -> taskId in runtimeTaskIds }
                     .values
                     .toList()
-                    .also { currentControls ->
-                    currentControls.forEach { control ->
-                        control.stopAction = BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND
-                    }
-                }
+                    .onEach { it.markStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND) }
             }
         controls.forEach { control ->
             control.requestStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND, "download runtime stopped")
@@ -650,12 +635,12 @@ internal class BrowserDownloadManager private constructor(
                 runtimeExecutionEnabled = false
                 activeControls.values.toList().also { currentControls ->
                     currentControls.forEach { control ->
-                        control.stopAction = BrowserDownloadWorkerStopAction.PAUSE
+                        control.markStop(BrowserDownloadWorkerStopAction.PAUSE)
                     }
                 }
             }
         controls.forEach { control ->
-            control.job.cancel(CancellationException("pause all requested"))
+            control.requestStop(BrowserDownloadWorkerStopAction.PAUSE, "pause all requested")
         }
         val now = System.currentTimeMillis()
         synchronized(tasks) {
@@ -704,30 +689,12 @@ internal class BrowserDownloadManager private constructor(
                         .filterKeys { taskId -> taskId in blockedTaskIds }
                         .values
                         .toList()
-                        .also { blockedControls ->
-                            blockedControls.forEach { control ->
-                                control.stopAction =
-                                    BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND
-                            }
-                        }
+                        .onEach { it.markStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND) }
                 }
             controls.forEach { control ->
                 control.requestStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND, "download network policy changed")
             }
-            val now = System.currentTimeMillis()
-            synchronized(tasks) {
-                blockedTaskIds.forEach { taskId ->
-                    tasks[taskId]?.let { task ->
-                        task.status = BrowserDownloadStatus.QUEUED
-                        task.updatedAt = now
-                        task.speedBytesPerSecond = 0L
-                        task.downloadedBytes = computeDownloadedBytes(task)
-                    }
-                }
-            }
-            publishTaskSnapshots()
-            persistState(force = true)
-            dispatchUiRefresh(force = true)
+            // 由原 worker 完成回调交还队列。过期的网络快照不能重新激活已完成或已暂停任务。
         }
         scheduleQueuedTasks()
     }
@@ -935,9 +902,10 @@ internal class BrowserDownloadManager private constructor(
         val task =
             synchronized(tasks) {
                 val destination = resolveUniqueApplicationDestinationFileLocked(suggestedFileName)
+                val taskId = UUID.randomUUID().toString()
                 val reservedTask =
                     BrowserDownloadTaskRecord(
-                        id = UUID.randomUUID().toString(),
+                        id = taskId,
                         sessionId = sessionId,
                         type = type,
                         sourceUrl = sourceUrl,
@@ -972,7 +940,7 @@ internal class BrowserDownloadManager private constructor(
                                     index = 0,
                                     startInclusive = 0L,
                                     endInclusive = bytes.size.toLong() - 1L,
-                                    tempPath = buildSinglePartPath(destination).absolutePath,
+                                    tempPath = buildDownloadPartPath(destination, taskId).absolutePath,
                                 ),
                             ),
                     )
@@ -1324,10 +1292,11 @@ internal class BrowserDownloadManager private constructor(
                             tasks.values.any { current ->
                                 current.id != taskId &&
                                     current.destinationPath.isNotBlank() &&
-                                    File(current.destinationPath).absolutePath == normalizedPath
+                                    browserDownloadPathsConflict(File(current.destinationPath).absolutePath, normalizedPath)
                             }
                         require(!ownedByAnotherTask) { "目标文件名已由其他下载任务预留" }
-                        require(transientReservedDestinationPaths.add(normalizedPath)) {
+                        require(transientReservedDestinationPaths.none { browserDownloadPathsConflict(it, normalizedPath) } &&
+                            transientReservedDestinationPaths.add(normalizedPath)) {
                             "目标文件名正在被其他文件操作使用"
                         }
                         reservedRenamePath = normalizedPath
@@ -1337,7 +1306,7 @@ internal class BrowserDownloadManager private constructor(
                     } else {
                         require(renamedFile.absolutePath != currentFile.absolutePath) { "文件名未发生变化" }
                         require(!renamedFile.exists()) { "目标文件已存在" }
-                        require(currentFile.renameTo(renamedFile)) { "重命名失败" }
+                        NativeNoReplaceCommit.commit(currentFile.toPath(), renamedFile.toPath())
                     }
                     updateCompletedTaskLocation(
                         taskId,
@@ -1494,7 +1463,7 @@ internal class BrowserDownloadManager private constructor(
                 temporaryOutput =
                     File(
                         outputFile.parentFile,
-                        ".${outputFile.name}.${UUID.randomUUID()}.partial",
+                        ".kiyori-${UUID.randomUUID()}.partial",
                     )
                 val response =
                     FFmpegRuntimeClient.getInstance(appContext).executeArguments(
@@ -1654,6 +1623,7 @@ internal class BrowserDownloadManager private constructor(
             }
             return
         }
+        require(task.destinationPath.isNotBlank()) { "下载文件位置无效" }
         val file = File(task.destinationPath)
         if (task.isM3u8Package) {
             deleteBrowserM3u8PackageDirectory(browserM3u8PackageDirectoryFor(file))
@@ -1719,67 +1689,53 @@ internal class BrowserDownloadManager private constructor(
         return launchBrowserExternalIntent(appContext, intent)
     }
 
-    private fun pauseTask(taskId: String) {
-        val control = activeControls[taskId]
-        if (control != null) {
-            control.requestStop(BrowserDownloadWorkerStopAction.PAUSE, "pause requested")
-            return
-        }
-        mutateTask(taskId, eventStatus = "paused") { task ->
-            if (task.activeOrPending()) {
-                task.status = BrowserDownloadStatus.PAUSED
-                task.speedBytesPerSecond = 0L
-                task.errorMessage = null
+    private fun pauseTask(taskId: String) = stopTaskForUser(taskId, BrowserDownloadWorkerStopAction.PAUSE)
+
+    private fun cancelTask(taskId: String) = stopTaskForUser(taskId, BrowserDownloadWorkerStopAction.CANCEL)
+
+    private fun stopTaskForUser(taskId: String, action: BrowserDownloadWorkerStopAction) {
+        // 和派发共用锁顺序。查找控制器和队列状态变更之间不能启动另一个 worker。
+        val decision: Pair<BrowserDownloadActiveControl?, BrowserDownloadTaskRecord?> = synchronized(schedulerLock) {
+            if (taskId in pendingDeletionIds) return
+            val active = activeControls[taskId]
+            synchronized(tasks) {
+                val task = tasks[taskId] ?: return
+                val status = browserDownloadStoppedStatus(task.status, action) ?: return
+                if (active != null) {
+                    active.markStop(action)
+                    active to null
+                } else {
+                    task.status = status
+                    task.speedBytesPerSecond = 0L
+                    task.updatedAt = System.currentTimeMillis()
+                    task.errorMessage = null
+                    null to task.snapshot()
+                }
             }
         }
-        scheduleQueuedTasks()
-    }
-
-    private fun cancelTask(taskId: String) {
-        val control = activeControls[taskId]
-        if (control != null) {
-            control.requestStop(BrowserDownloadWorkerStopAction.CANCEL, "cancel requested")
-            return
-        }
-        mutateTask(taskId, eventStatus = "canceled") { task ->
-            if (task.status != BrowserDownloadStatus.COMPLETED) {
-                task.status = BrowserDownloadStatus.CANCELED
-                task.speedBytesPerSecond = 0L
-                task.errorMessage = null
-            }
-        }
-        scheduleQueuedTasks()
-    }
-
-    private fun resumeTask(taskId: String) {
-        val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-        if (!task.supportsResumeAction()) {
-            return
-        }
-        if (!task.supportsResume && !task.musicPayloadReady && !task.mediaPayloadReady) {
-            clearTemporaryArtifacts(task)
-        }
-        mutateTask(taskId, eventStatus = "queued") { current ->
-            current.status = BrowserDownloadStatus.QUEUED
-            current.errorMessage = null
-            current.speedBytesPerSecond = 0L
-            current.completedAt = null
-            current.downloadedBytes = if (current.supportsResume || current.musicPayloadReady || current.mediaPayloadReady) current.downloadedBytes else 0L
-            resetSegmentsForRestart(current)
-        }
-        if (
-            task.type != BROWSER_DOWNLOAD_TYPE_HTTP ||
-                requestRuntimeExecution(taskId)
-        ) {
+        val (control, stopped) = decision
+        control?.requestStop(action, "user requested $action")
+        if (stopped != null) {
+            notifyTaskChanged(stopped, buildTaskEvent(stopped, stopped.status.wireName), forceUi = true)
             scheduleQueuedTasks()
         }
     }
 
+    private fun resumeTask(taskId: String) {
+        restartTask(taskId, retry = false)
+    }
+
     private fun retryTask(taskId: String) {
-        val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-        if (!task.supportsRetry()) {
-            return
-        }
+        restartTask(taskId, retry = true)
+    }
+
+    private fun restartTask(taskId: String, retry: Boolean) {
+        val task = synchronized(schedulerLock) {
+            if (taskId in pendingDeletionIds) return
+            synchronized(tasks) { tasks[taskId]?.snapshot() }
+        } ?: return
+        val allowed = if (retry) task.supportsRetry() else task.supportsResumeAction()
+        if (!allowed) return
         if (!task.supportsResume && !task.musicPayloadReady && !task.mediaPayloadReady) {
             clearTemporaryArtifacts(task)
         }
@@ -1819,24 +1775,28 @@ internal class BrowserDownloadManager private constructor(
     }
 
     private fun deleteTask(taskId: String, deleteFile: Boolean) {
-        val control = activeControls[taskId]
-        if (control != null) {
-            val stopAction =
-                if (deleteFile) {
-                    BrowserDownloadWorkerStopAction.DELETE_WITH_FILE
-                } else {
-                    BrowserDownloadWorkerStopAction.DELETE_RECORD
-                }
-            scope.launch {
-                runCatching {
-                    control.requestStop(stopAction, "delete requested")
-                    control.job.join()
-                }
-                deleteTaskArtifacts(taskId, deleteFile)
-            }
-            return
+        val control = synchronized(schedulerLock) {
+            if (!pendingDeletionIds.add(taskId)) return
+            activeControls[taskId]
         }
-        deleteTaskArtifacts(taskId, deleteFile)
+        // join 与移除记录之间仍可能收到调度请求，整个删除期间都必须排除这个 ID。
+        val removeFile = deleteFile && synchronized(tasks) {
+            tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED
+        }
+        if (control != null) {
+            val action = if (removeFile) BrowserDownloadWorkerStopAction.DELETE_WITH_FILE
+                else BrowserDownloadWorkerStopAction.DELETE_RECORD
+            control.requestStop(action, "delete requested")
+        }
+        // 文档提供方的查询和删除可能长时间阻塞，不能占用抽屉点击回调。
+        scope.launch {
+            try {
+                control?.job?.join()
+                deleteTaskArtifacts(taskId, removeFile)
+            } finally {
+                synchronized(schedulerLock) { pendingDeletionIds.remove(taskId) }
+            }
+        }
     }
 
     private fun scheduleQueuedTasks() {
@@ -1865,7 +1825,7 @@ internal class BrowserDownloadManager private constructor(
                     }
                 selectQueuedBrowserDownloadTaskIds(
                     entries = queueEntries,
-                    activeTaskIds = activeControls.keys.toSet(),
+                    activeTaskIds = activeControls.keys + pendingDeletionIds,
                     availableSlots = availableSlots,
                 ).map { taskId ->
                     val job =
@@ -1899,10 +1859,28 @@ internal class BrowserDownloadManager private constructor(
         )
 
     private fun onWorkerCompleted(taskId: String, completedJob: Job) {
-        synchronized(schedulerLock) {
-            if (activeControls[taskId]?.job === completedJob) {
-                activeControls.remove(taskId)
+        val stopped = synchronized(schedulerLock) {
+            val control = activeControls[taskId]?.takeIf { it.job === completedJob } ?: return
+            // LAZY 协程在首次执行前也能被取消，此时协程体内的 catch 不会运行。
+            // 移除控制器之前先提交停止结果，避免排队中的任务被立即重新派发。
+            val result = synchronized(tasks) completion@ {
+                val task = tasks[taskId] ?: return@completion null
+                val status = browserDownloadStoppedStatus(task.status, control.stopAction)
+                    ?: return@completion null
+                task.status = status
+                task.updatedAt = System.currentTimeMillis()
+                task.errorMessage = null
+                task.speedBytesPerSecond = 0L
+                task.musicProcessing = false
+                task.snapshot()
             }
+            activeControls.remove(taskId)
+            result
+        }
+        if (stopped != null) {
+            runCatching {
+                notifyTaskChanged(stopped, buildTaskEvent(stopped, stopped.status.wireName), forceUi = true)
+            }.onFailure { logBrowserDownloadOperationFailure("Failed to notify stopped download", it, task = stopped) }
         }
         scheduleQueuedTasks()
     }
@@ -2013,18 +1991,19 @@ internal class BrowserDownloadManager private constructor(
 
                     val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return@use
                     if (task.supportsResume && task.segments.size > 1) {
-                        val limiter =
-                            Semaphore(
-                                resolveBrowserDownloadSegmentThreadCount(
-                                    totalBytes = task.totalBytes,
-                                    supportsRanges = true,
-                                    requestedThreadCount = task.threadCount,
-                                ),
-                            )
+                        val workerCount = resolveBrowserDownloadSegmentThreadCount(
+                            totalBytes = task.totalBytes,
+                            supportsRanges = true,
+                            requestedThreadCount = task.threadCount,
+                        )
+                        // 分片计划在本轮固定。只启动并发上限数量的协程，避免大量挂起任务占用内存。
+                        val next = AtomicInteger()
                         coroutineScope {
-                            task.segments.map { segment ->
+                            List(minOf(workerCount, task.segments.size)) {
                                 async(Dispatchers.IO) {
-                                    limiter.withPermit {
+                                    while (true) {
+                                        ensureActive()
+                                        val segment = task.segments.getOrNull(next.getAndIncrement()) ?: break
                                         downloadSegment(
                                             taskId = taskId,
                                             task = task,
@@ -2078,7 +2057,6 @@ internal class BrowserDownloadManager private constructor(
         transport: BrowserDownloadTransport,
         onChunk: (Int) -> Unit
     ) {
-        val currentTask = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
         val segmentFile = File(segment.tempPath)
         val expectedLength = segment.expectedLength()
         val existingBytes = segmentFile.takeIf { it.exists() }?.length() ?: 0L
@@ -2093,17 +2071,17 @@ internal class BrowserDownloadManager private constructor(
             return
         }
 
-        if (!currentTask.supportsResume && segmentFile.exists()) {
+        if (!task.supportsResume && segmentFile.exists()) {
             segmentFile.delete()
         }
 
         val startInclusive =
-            if (currentTask.supportsResume) {
+            if (task.supportsResume) {
                 segment.startInclusive + existingBytes
             } else {
                 segment.startInclusive
             }
-        val append = currentTask.supportsResume && existingBytes > 0L
+        val append = task.supportsResume && existingBytes > 0L
         val endInclusive = segment.endInclusive.takeIf { it >= 0L }
         val coroutineContext = currentCoroutineContext()
         val isCancelled = {
@@ -2118,11 +2096,11 @@ internal class BrowserDownloadManager private constructor(
                 endInclusive = endInclusive,
                 destination = segmentFile,
                 append = append,
-                expectedTotalBytes = currentTask.totalBytes.takeIf { it > 0L },
+                expectedTotalBytes = task.totalBytes.takeIf { it > 0L },
                 ifRangeValidator =
                     resolveBrowserDownloadIfRangeValidator(
-                        etag = currentTask.resourceEtag,
-                        lastModified = currentTask.resourceLastModified,
+                        etag = task.resourceEtag,
+                        lastModified = task.resourceLastModified,
                     ),
                 onChunk = onChunk,
                 isCancelled = isCancelled,
@@ -2134,7 +2112,7 @@ internal class BrowserDownloadManager private constructor(
                 destination = segmentFile,
                 bufferSizeBytes = task.chunkSizeKb * 1024,
                 append = append,
-                expectedLength = currentTask.totalBytes.takeIf { it > 0L },
+                expectedLength = task.totalBytes.takeIf { it > 0L },
                 onChunk = onChunk,
                 isCancelled = isCancelled,
             )
@@ -2157,6 +2135,8 @@ internal class BrowserDownloadManager private constructor(
             preparedTask.segments.singleOrNull()?.let { segment -> File(segment.tempPath) }
                 ?: throw IOException("M3U8 playlist staging file is missing")
         val packageDirectory = browserM3u8PackageDirectoryFor(File(preparedTask.destinationPath))
+        val stagingDirectory = browserM3u8StagingDirectory(preparedTask)
+        var packagePublished = false
         val speedLock = Any()
         var bytesAtLastSample = currentDownloadedBytes(taskId)
         var sampledAt = System.currentTimeMillis()
@@ -2185,7 +2165,8 @@ internal class BrowserDownloadManager private constructor(
                     filterAds = preparedTask.filterM3u8Ads,
                     m3u8ThreadCount = preparedTask.m3u8ThreadCount,
                     outputPlaylistFile = playlistPart,
-                    packageDirectory = packageDirectory,
+                    packageDirectory = stagingDirectory,
+                    publishedDirectory = packageDirectory,
                     onChunk = onChunk,
                     isCancelled = {
                         activeControls[taskId]?.stopAction != null || !coroutineContext.isActive
@@ -2201,9 +2182,19 @@ internal class BrowserDownloadManager private constructor(
                 }
             }
             updateTaskSpeed(taskId, 0L)
+            if (result.isPackage) {
+                // 清单引用最终目录；只有分片校验通过后才发布，绝不接管同名目录。
+                NativeNoReplaceCommit.commit(stagingDirectory.toPath(), packageDirectory.toPath())
+                packagePublished = true
+            }
             mergeCompletedTask(taskId)
         } catch (error: Throwable) {
-            clearM3u8RuntimeArtifacts(taskId)
+            if (synchronized(tasks) { tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED }) throw error
+            if (packagePublished) {
+                runCatching { deleteBrowserM3u8PackageDirectory(packageDirectory) }
+                    .onFailure { error.addSuppressed(it) }
+            }
+            clearTemporaryArtifacts(preparedTask)
             mutateTask(taskId, forcePersist = false, forceUi = false) { current ->
                 current.totalBytes = 0L
                 current.downloadedBytes = 0L
@@ -2222,18 +2213,20 @@ internal class BrowserDownloadManager private constructor(
                 throw IOException("Unable to remove previous M3U8 staging file: ${segmentFile.absolutePath}")
             }
         }
-        deleteBrowserM3u8PackageDirectory(browserM3u8PackageDirectoryFor(destination))
-        if (previous.status != BrowserDownloadStatus.COMPLETED) {
-            if (destination.exists() && !destination.delete()) {
-                throw IOException("Unable to remove previous M3U8 playlist: ${destination.absolutePath}")
-            }
-        }
+        if (previous.isM3u8Package) deleteBrowserM3u8PackageDirectory(browserM3u8StagingDirectory(previous))
         mutateTask(taskId, forcePersist = true, forceUi = true) { current ->
             current.totalBytes = 0L
             current.downloadedBytes = 0L
             current.supportsResume = false
             current.isM3u8Package = packageOffline
             if (packageOffline) {
+                if (browserM3u8PackageDirectoryName(current.fileName).toByteArray().size > 255) {
+                    // 为 .files 和可能的重名编号预留空间，普通下载仍可使用完整 255 字节。
+                    val shorter = BrowserDownloadFiles.candidate(current.fileName, 0, 255 - ".files (2147483647)".length)
+                    val target = resolveUniqueApplicationDestinationFileLocked(shorter)
+                    current.destinationPath = target.absolutePath
+                    current.fileName = target.name
+                }
                 current.targetDirectoryUri = null
             }
             current.segments.clear()
@@ -2242,26 +2235,14 @@ internal class BrowserDownloadManager private constructor(
                     index = 0,
                     startInclusive = 0L,
                     endInclusive = -1L,
-                    tempPath = buildSinglePartPath(destination).absolutePath,
+                    tempPath = buildDownloadPartPath(destination, taskId).absolutePath,
                 )
         }
     }
 
-    private fun clearM3u8RuntimeArtifacts(taskId: String) {
-        val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-        task.segments.forEach { segment ->
-            runCatching { File(segment.tempPath).delete() }
-        }
-        runCatching {
-            deleteBrowserM3u8PackageDirectory(
-                browserM3u8PackageDirectoryFor(File(task.destinationPath)),
-            )
-        }.onFailure { cleanupError ->
-            AppLogger.w(
-                DOWNLOAD_SUPPORT_TAG,
-                "Failed to clean incomplete browser M3U8 package: ${cleanupError.message}",
-            )
-        }
+    private fun browserM3u8StagingDirectory(task: BrowserDownloadTaskRecord): File {
+        require(task.id.matches(Regex("[0-9a-fA-F-]{36}"))) { "下载任务标识无效" }
+        return File(File(task.destinationPath).parentFile, ".kiyori-hls-${task.id}")
     }
 
     internal fun resolveTargetCookieProviderForProfile(cookieProfile: String?): ((String) -> String?)? {
@@ -2355,7 +2336,7 @@ internal class BrowserDownloadManager private constructor(
                         index = 0,
                         startInclusive = 0L,
                         endInclusive = -1L,
-                        tempPath = buildSinglePartPath(destination).absolutePath
+                        tempPath = buildDownloadPartPath(destination, taskId).absolutePath
                     )
                 return@mutateTask
             }
@@ -2376,7 +2357,7 @@ internal class BrowserDownloadManager private constructor(
                         index = plan.index,
                         startInclusive = plan.startInclusive,
                         endInclusive = plan.endInclusive,
-                        tempPath = buildSegmentPartPath(destination, plan.index).absolutePath,
+                        tempPath = buildDownloadPartPath(destination, taskId, plan.index).absolutePath,
                     )
                 }
         }
@@ -2394,9 +2375,15 @@ internal class BrowserDownloadManager private constructor(
         }
 
     private fun incrementDownloadedBytes(taskId: String, delta: Long) {
-        mutateTask(taskId, forcePersist = false, forceUi = false) { task ->
+        // 分片回调只改计数，沿用 UI 与持久化的节流窗口，避免每个缓冲区都复制完整计划。
+        synchronized(tasks) {
+            val task = tasks[taskId] ?: return
             task.downloadedBytes += delta
+            task.updatedAt = System.currentTimeMillis()
         }
+        publishTaskSnapshots(force = false)
+        dispatchUiRefresh(force = false)
+        persistState(force = false)
     }
 
     private fun updateTaskSpeed(taskId: String, speedBytesPerSecond: Long) {
@@ -2485,27 +2472,26 @@ internal class BrowserDownloadManager private constructor(
                 original.copy(destinationPath = destination.absolutePath, fileName = destination.name,
                     segments = mutableListOf(BrowserDownloadSegmentRecord(0, 0, processed.audio.length() - 1, processed.audio.absolutePath)))
             } else original
-            val initialLocation =
-                if (task.targetDirectoryUri.isNullOrBlank()) {
-                    mergeTaskSegmentsToDefaultFile(task)
-                } else {
-                    mergeTaskSegmentsToDocumentTree(task, requireNotNull(task.targetDirectoryUri))
+            currentCoroutineContext().ensureActive()
+            val autoTransfer = shouldAutoTransferBrowserDownload(
+                autoTransferEnabled = task.autoTransferToPublicDirectory,
+                hasCustomDirectory = !task.targetDirectoryUri.isNullOrBlank(),
+                isM3u8Package = task.isM3u8Package,
+            )
+            val savedLocation = when {
+                autoTransfer -> {
+                    // 直接在最终目录暂存并提交，避免公共目录写入失败时已消耗原分片。
+                    val directory = browserDownloadPublicDirectory()
+                    check(directory.isDirectory || directory.mkdirs()) { "公开下载目录不可用" }
+                    val target = if (lyrics != null) {
+                        File(directory, musicPairedFileName(task.fileName) { File(directory, it).exists() })
+                    } else {
+                        resolveUniqueBrowserDownloadFile(directory, task.fileName)
+                    }
+                    mergeTaskSegmentsToFile(task, target)
                 }
-            val savedLocation = try {
-                if (
-                    shouldAutoTransferBrowserDownload(
-                        autoTransferEnabled = task.autoTransferToPublicDirectory,
-                        hasCustomDirectory = !task.targetDirectoryUri.isNullOrBlank(),
-                        isM3u8Package = task.isM3u8Package,
-                    )
-                ) {
-                    transferCompletedTaskToPublicDirectory(initialLocation, pairedLyrics = lyrics != null)
-                } else {
-                    initialLocation
-                }
-            } catch (failure: Exception) {
-                if (staging != null && initialLocation.absolutePath.isNotBlank()) File(initialLocation.absolutePath).delete()
-                throw failure
+                task.targetDirectoryUri.isNullOrBlank() -> mergeTaskSegmentsToFile(task, File(task.destinationPath))
+                else -> mergeTaskSegmentsToDocumentTree(task, requireNotNull(task.targetDirectoryUri))
             }
             val lyricLocation = try {
                 lyrics?.let { saveMusicLyrics(task, savedLocation, it) }
@@ -2516,19 +2502,12 @@ internal class BrowserDownloadManager private constructor(
                 throw failure
             }
             inlinePayloads.remove(taskId)
-            if (savedLocation.absolutePath.isNotBlank()) {
-                MediaScannerConnection.scanFile(
-                    appContext,
-                    arrayOf(savedLocation.absolutePath),
-                    arrayOf(resolveTaskMimeType(task)),
-                    null,
-                )
-            }
             mutateTask(taskId, eventStatus = "completed") { current ->
                 current.destinationPath = savedLocation.absolutePath
                 current.destinationUri = savedLocation.uri?.toString()
                 current.fileName = savedLocation.displayName
                 current.musicLyricLocation = lyricLocation
+                current.segments.clear()
                 current.musicProcessing = false
                 current.status = BrowserDownloadStatus.COMPLETED
                 current.completedAt = System.currentTimeMillis()
@@ -2545,8 +2524,14 @@ internal class BrowserDownloadManager private constructor(
                     current.downloadedBytes = savedLocation.fileSizeBytes
                 }
             }
-            if (staging != null) {
-                original.segments.forEach { File(it.tempPath).delete() }
+            // 发布后不能因媒体索引或清理失败将任务倒退到 FAILED。
+            deleteMergedTaskSegments(original)
+            if (savedLocation.absolutePath.isNotBlank()) {
+                runCatching {
+                    MediaScannerConnection.scanFile(
+                        appContext, arrayOf(savedLocation.absolutePath), arrayOf(resolveTaskMimeType(task)), null,
+                    )
+                }.onFailure { logBrowserDownloadOperationFailure("Failed to scan download", it, task = task) }
             }
         } finally {
             // 仅清理由本任务 UUID 命名的缓存，原分片在失败时保留。
@@ -2574,69 +2559,13 @@ internal class BrowserDownloadManager private constructor(
         catch (failure: Exception) { file.delete(); throw failure }
     }
 
-    private fun transferCompletedTaskToPublicDirectory(
-        sourceLocation: BrowserDownloadSavedLocation,
-        pairedLyrics: Boolean = false,
-    ): BrowserDownloadSavedLocation {
-        require(sourceLocation.uri == null && sourceLocation.absolutePath.isNotBlank()) {
-            "Automatic public transfer requires an application-directory file"
-        }
-        val sourceFile = File(sourceLocation.absolutePath)
-        require(sourceFile.exists()) { "Completed browser download is missing" }
-        val targetFile = reserveUniquePublicDestinationFile(sourceLocation.displayName, pairedLyrics)
-        try {
-            sourceFile.inputStream().use { input ->
-                targetFile.outputStream().use { output ->
-                    input.copyTo(output)
-                    output.flush()
-                }
-            }
-        } catch (error: Throwable) {
-            // The public copy is not the task owner until the entire file is durable. Keeping a
-            // partial target would expose a corrupt download that no task record can resume.
-            targetFile.delete()
-            throw error
-        }
-        if (!sourceFile.delete()) {
-            targetFile.delete()
-            throw IOException("Unable to remove application-directory download after public transfer")
-        }
-        return BrowserDownloadSavedLocation(
-            uri = null,
-            absolutePath = targetFile.absolutePath,
-            displayName = targetFile.name,
-            fileSizeBytes = targetFile.length(),
-        )
-    }
-
-    private fun mergeTaskSegmentsToDefaultFile(
+    private fun mergeTaskSegmentsToFile(
         task: BrowserDownloadTaskRecord,
+        destinationFile: File,
     ): BrowserDownloadSavedLocation {
-        val destinationFile = File(task.destinationPath)
         destinationFile.parentFile?.mkdirs()
-        if (task.segments.size == 1) {
-            val partFile = requireDownloadPartFile(task, task.segments.first())
-            if (destinationFile.exists() && !destinationFile.delete()) {
-                throw IOException("Unable to replace existing download file: ${destinationFile.name}")
-            }
-            if (!partFile.renameTo(destinationFile)) {
-                partFile.copyTo(destinationFile, overwrite = true)
-                if (!partFile.delete()) {
-                    throw IOException("Unable to remove merged download part: ${partFile.name}")
-                }
-            }
-        } else {
-            FileOutputStream(destinationFile, false).use { output ->
-                task.segments.sortedBy { it.index }.forEach { segment ->
-                    val partFile = requireDownloadPartFile(task, segment)
-                    partFile.inputStream().use { input ->
-                        input.copyTo(output)
-                    }
-                }
-                output.flush()
-            }
-            deleteMergedTaskSegments(task)
-        }
+        val parts = task.segments.sortedBy { it.index }.map { requireDownloadPartFile(task, it) }
+        BrowserDownloadFiles.publish(parts, destinationFile, NativeNoReplaceCommit::commit)
         return BrowserDownloadSavedLocation(
             uri = null,
             absolutePath = destinationFile.absolutePath,
@@ -2680,7 +2609,6 @@ internal class BrowserDownloadManager private constructor(
                 }
             throw error
         }
-        deleteMergedTaskSegments(task)
         return BrowserDownloadSavedLocation(
             uri = targetDocument.uri,
             absolutePath = "",
@@ -2713,7 +2641,7 @@ internal class BrowserDownloadManager private constructor(
         task.segments.forEach { segment ->
             val partFile = File(segment.tempPath)
             if (partFile.exists() && !partFile.delete()) {
-                throw IOException("Unable to remove merged download part: ${partFile.name}")
+                AppLogger.w(DOWNLOAD_SUPPORT_TAG, "Unable to remove merged download part index=${segment.index}")
             }
         }
     }
@@ -2773,6 +2701,10 @@ internal class BrowserDownloadManager private constructor(
     }
 
     private suspend fun handleTaskError(taskId: String, error: Throwable) {
+        if (synchronized(tasks) { tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED }) {
+            logBrowserDownloadOperationFailure("Failed to notify completed download", error, taskId = taskId)
+            return
+        }
         if (error is CancellationException) {
             handleTaskCancellation(taskId, error)
             return
@@ -2813,40 +2745,21 @@ internal class BrowserDownloadManager private constructor(
     }
 
     private fun handleTaskCancellation(taskId: String, error: CancellationException) {
-        when (activeControls[taskId]?.stopAction) {
-            BrowserDownloadWorkerStopAction.PAUSE ->
-                mutateTask(taskId, eventStatus = "paused") { task ->
-                    task.status = BrowserDownloadStatus.PAUSED
-                    task.errorMessage = null
-                    task.speedBytesPerSecond = 0L
-                }
-
-            BrowserDownloadWorkerStopAction.CANCEL ->
-                mutateTask(taskId, eventStatus = "canceled") { task ->
-                    task.status = BrowserDownloadStatus.CANCELED
-                    task.errorMessage = null
-                    task.speedBytesPerSecond = 0L
-                }
-
-            BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND ->
-                mutateTask(taskId, eventStatus = "queued") { task ->
-                    task.status = BrowserDownloadStatus.QUEUED
-                    task.errorMessage = null
-                    task.speedBytesPerSecond = 0L
-                    task.downloadedBytes = computeDownloadedBytes(task)
-                }
-
-            BrowserDownloadWorkerStopAction.DELETE_RECORD,
-            BrowserDownloadWorkerStopAction.DELETE_WITH_FILE -> Unit
-            null -> failTask(taskId, error)
-        }
+        // 显式停止由 onWorkerCompleted 单次提交，包括尚未进入协程体的取消。
+        if (activeControls[taskId]?.stopAction == null) failTask(taskId, error)
     }
 
     private fun deleteTaskArtifacts(taskId: String, deleteFile: Boolean) {
         val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
         // A record owns every partial file. Keeping those files after the record is removed makes
         // them unreachable and can block the same destination name on the next download.
-        clearTaskFiles(task, includeDestinationFile = deleteFile)
+        try {
+            clearTaskFiles(task, includeDestinationFile = deleteFile)
+        } catch (error: Exception) {
+            logBrowserDownloadOperationFailure("Failed to delete download", error, task = task)
+            mutateTask(taskId) { it.errorMessage = "文件删除失败，已保留记录。请检查目录权限和文件状态。" }
+            return
+        }
         synchronized(tasks) {
             tasks.remove(taskId)
         }
@@ -2859,49 +2772,29 @@ internal class BrowserDownloadManager private constructor(
     }
 
     private fun clearTemporaryArtifacts(task: BrowserDownloadTaskRecord) {
-        clearTaskFiles(task, includeDestinationFile = task.status != BrowserDownloadStatus.COMPLETED)
+        clearTaskFiles(task, includeDestinationFile = false)
     }
 
     private fun clearTaskFiles(task: BrowserDownloadTaskRecord, includeDestinationFile: Boolean) {
-        task.segments.forEach { segment ->
-            runCatching { File(segment.tempPath).delete() }
-        }
-        if (includeDestinationFile) {
-            task.musicLyricLocation?.let { location ->
-                runCatching {
-                    val uri = location.toUri()
-                    if (uri.scheme == "content") appContext.contentResolver.delete(uri, null, null)
-                    else if (uri.scheme == "file") File(requireNotNull(uri.path)).delete()
-                }.onFailure { logBrowserDownloadOperationFailure("Failed to delete music lyrics", it, task = task) }
+        // 未完成任务只预留名称，目标路径并不证明所有权。已完成任务的旧分片名也可能被复用。
+        if (task.status != BrowserDownloadStatus.COMPLETED) {
+            deleteMergedTaskSegments(task)
+            if (task.isM3u8Package) {
+                runCatching { deleteBrowserM3u8PackageDirectory(browserM3u8StagingDirectory(task)) }
+                    .onFailure { logBrowserDownloadOperationFailure("Failed to remove HLS staging", it, task = task) }
             }
-            runCatching {
-                task.destinationUri?.takeIf { it.isNotBlank() }?.let { uriString ->
-                    val uri = uriString.toUri()
-                    if (uri.scheme.equals("content", ignoreCase = true)) {
-                        appContext.contentResolver.delete(uri, null, null)
-                    } else if (uri.scheme.equals("file", ignoreCase = true)) {
-                        File(uri.path.orEmpty()).delete()
-                    }
-                } ?: File(task.destinationPath).delete()
-            }.onFailure { error ->
-                logBrowserDownloadOperationFailure(
-                    operation = "Failed to delete browser download file",
-                    error = error,
-                    task = task,
-                )
+            return
+        }
+        if (!includeDestinationFile) return
+        task.musicLyricLocation?.let { location ->
+            val uri = location.toUri()
+            when (uri.scheme) {
+                "content" -> deleteBrowserDownloadContentFile(appContext, uri, allowMissing = true)
+                "file" -> deleteBrowserDownloadLocalFile(File(requireNotNull(uri.path)), allowMissing = true)
+                else -> throw IOException("歌词文件位置无效")
             }
         }
-        if (task.isM3u8Package && (includeDestinationFile || task.status != BrowserDownloadStatus.COMPLETED)) {
-            runCatching {
-                deleteBrowserM3u8PackageDirectory(browserM3u8PackageDirectoryFor(File(task.destinationPath)))
-            }.onFailure { error ->
-                logBrowserDownloadOperationFailure(
-                    operation = "Failed to delete browser M3U8 package directory",
-                    error = error,
-                    task = task,
-                )
-            }
-        }
+        deleteTaskLocation(task)
     }
 
     private fun computeDownloadedBytes(task: BrowserDownloadTaskRecord): Long =
@@ -2930,7 +2823,7 @@ internal class BrowserDownloadManager private constructor(
                     index = 0,
                     startInclusive = 0L,
                     endInclusive = task.totalBytes - 1L,
-                    tempPath = buildSinglePartPath(destination).absolutePath
+                    tempPath = buildDownloadPartPath(destination, task.id).absolutePath
                 )
             task.threadCount = 1
             return
@@ -2942,7 +2835,7 @@ internal class BrowserDownloadManager private constructor(
                     index = 0,
                     startInclusive = 0L,
                     endInclusive = -1L,
-                    tempPath = buildSinglePartPath(destination).absolutePath
+                    tempPath = buildDownloadPartPath(destination, task.id).absolutePath
                 )
         }
     }
@@ -3418,15 +3311,10 @@ internal fun StandardBrowserSessionTools.startManualBrowserDownload(
         "Invalid manual browser download URL or file name"
     }
     val session = getActiveSessionOnMain()
-    val fileName =
-        sanitizeFileName(
-            resolveManualBrowserDownloadFileName(
-                requestedFileName = requestedFileName,
-                url = normalizedUrl,
-                requestedSuffix = requestedSuffix,
-            ),
-        )
-    val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val fileName = resolveManualBrowserDownloadFileName(requestedFileName, normalizedUrl, requestedSuffix)
+    val destinationName = if (engine == BrowserDownloadEngine.INTERNAL) normalizeBrowserDownloadFileName(fileName)
+        else sanitizeFileName(fileName)
+    val extension = destinationName.substringAfterLast('.', "").lowercase(Locale.ROOT)
     val mimeType =
         extension.takeIf { value -> value.isNotBlank() }
             ?.let { value -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(value) }
@@ -3452,7 +3340,7 @@ internal fun StandardBrowserSessionTools.startManualBrowserDownload(
             requestId = UUID.randomUUID().toString(),
             sessionId = requestSessionId,
             url = normalizedUrl,
-            fileName = fileName,
+            fileName = destinationName,
             mimeType = mimeType,
             contentLength = -1L,
             headers = headers.toMap(),
@@ -3744,7 +3632,7 @@ internal fun buildBrowserDownloadUiState(
                         task.status == BrowserDownloadStatus.PAUSED,
                 canRetry = task.supportsRetry(),
                 canDelete = true,
-                canDeleteFile = browserDownloadSavedLocation(task).isNotBlank(),
+                canDeleteFile = task.status == BrowserDownloadStatus.COMPLETED && browserDownloadSavedLocation(task).isNotBlank(),
                 canOpenFile = task.status == BrowserDownloadStatus.COMPLETED,
                 canOpenLocation = task.status == BrowserDownloadStatus.COMPLETED,
                 canRedownload =
@@ -3827,17 +3715,13 @@ private fun launchBrowserExternalIntent(context: Context, intent: Intent): Boole
     }
 }
 
-private fun reserveUniquePublicDestinationFile(suggestedFileName: String, pairedLyrics: Boolean = false): File {
+private fun reserveUniquePublicDestinationFile(suggestedFileName: String): File {
     val directory = KiyoriPaths.browserDownloadsDir()
     require(directory.isDirectory || directory.mkdirs()) {
         "Unable to create public browser download directory: ${directory.absolutePath}"
     }
     while (true) {
-        val candidate = if (pairedLyrics) File(directory, musicPairedFileName(suggestedFileName) { File(directory, it).exists() })
-            else resolveUniqueBrowserDownloadFile(
-                directory = directory,
-                suggestedFileName = suggestedFileName,
-            )
+        val candidate = resolveUniqueBrowserDownloadFile(directory, suggestedFileName)
         if (candidate.createNewFile()) {
             return candidate
         }
@@ -3854,7 +3738,14 @@ internal fun browserDownloadApplicationDirectory(context: Context): File {
 
 internal fun browserDownloadPublicDirectory(): File = KiyoriPaths.browserDownloadsDir()
 
-private fun resolveUniqueBrowserDownloadFile(
+internal fun browserDownloadPathsConflict(first: String, second: String): Boolean {
+    fun derived(path: String, base: String): Boolean =
+        path == "$base.part" || path == "$base.files" ||
+            (path.startsWith("$base.part.") && path.substring(base.length + 6).toIntOrNull() != null)
+    return first == second || derived(first, second) || derived(second, first)
+}
+
+internal fun resolveUniqueBrowserDownloadFile(
     directory: File,
     suggestedFileName: String,
     reservedPaths: Set<String> = emptySet(),
@@ -3862,16 +3753,20 @@ private fun resolveUniqueBrowserDownloadFile(
     require(directory.isDirectory || directory.mkdirs()) {
         "Unable to create browser download directory: ${directory.absolutePath}"
     }
-    val availableName =
-        resolveAvailableBrowserDownloadFileName(suggestedFileName) { candidateName ->
-            val candidate = File(directory, candidateName)
-            candidate.absolutePath in reservedPaths ||
-                candidate.exists() ||
-                directory.list()?.any { entryName ->
-                    entryName == "$candidateName.part" ||
-                        entryName.startsWith("$candidateName.part.")
-                } == true
+    // 一次枚举识别遗留分片和离线包，避免每次编号都重新读取目录。
+    val entries = directory.list()?.toSet() ?: throw IOException("无法读取下载目录")
+    val occupied = entries.toMutableSet()
+    entries.forEach { name ->
+        when {
+            name.endsWith(".files") -> occupied.add(name.removeSuffix(".files"))
+            name.endsWith(".part") -> occupied.add(name.removeSuffix(".part"))
+            name.substringAfterLast(".part.", "").toIntOrNull() != null -> occupied.add(name.substringBeforeLast(".part."))
         }
+    }
+    val availableName = resolveAvailableBrowserDownloadFileName(suggestedFileName) { name ->
+        val candidate = File(directory, name)
+        name in occupied || reservedPaths.any { browserDownloadPathsConflict(candidate.absolutePath, it) }
+    }
     return File(directory, availableName)
 }
 
@@ -3890,73 +3785,15 @@ internal fun resolveBrowserDownloadSavedLocation(
     destinationUri: String?,
 ): String = destinationUri?.takeIf { it.isNotBlank() } ?: destinationPath
 
-internal fun normalizeBrowserDownloadFileName(fileName: String): String {
-    val sanitized =
-        fileName
-            .replace(Regex("[\\x00-\\x1F\\x7F\\\\/:*?\"<>|]"), "_")
-            .trim()
-            .trimEnd(' ', '.')
-            .ifBlank { "download" }
-    if (sanitized.length <= MAX_BROWSER_DOWNLOAD_FILE_NAME_LENGTH) {
-        return sanitized
-    }
-    val extension =
-        sanitized.substringAfterLast('.', "")
-            .takeIf { value -> value.isNotBlank() }
-            ?.let { value -> ".$value" }
-            .orEmpty()
-    val base = sanitized.removeSuffix(extension)
-    val maximumBaseLength =
-        (MAX_BROWSER_DOWNLOAD_FILE_NAME_LENGTH - extension.length).coerceAtLeast(1)
-    return base.take(maximumBaseLength).trimEnd(' ', '.') + extension
+private fun resolveAvailableDocumentName(directory: DocumentFile, displayName: String): String =
+    resolveAvailableBrowserDownloadFileName(displayName) { directory.findFile(it) != null }
+
+// 临时文件的长度独立于最终名称。续传沿用已持久化的 tempPath，包括旧格式的分片。
+private fun buildDownloadPartPath(destination: File, taskId: String, index: Int? = null): File {
+    require(taskId.matches(Regex("[0-9a-fA-F-]{36}"))) { "下载任务标识无效" }
+    val suffix = if (index == null) "" else ".$index"
+    return File(destination.parentFile, ".kiyori-$taskId.part$suffix")
 }
-
-internal fun resolveAvailableBrowserDownloadFileName(
-    suggestedFileName: String,
-    isUnavailable: (String) -> Boolean,
-): String {
-    val normalized = normalizeBrowserDownloadFileName(suggestedFileName)
-    val dotIndex = normalized.lastIndexOf('.')
-    val base = if (dotIndex > 0) normalized.substring(0, dotIndex) else normalized
-    val extension = if (dotIndex > 0) normalized.substring(dotIndex) else ""
-    var index = 0
-    while (true) {
-        val suffix = if (index == 0) "" else " ($index)"
-        val maximumBaseLength =
-            (MAX_BROWSER_DOWNLOAD_FILE_NAME_LENGTH - extension.length - suffix.length)
-                .coerceAtLeast(1)
-        val candidate =
-            base.take(maximumBaseLength).trimEnd(' ', '.') + suffix + extension
-        if (!isUnavailable(candidate)) {
-            return candidate
-        }
-        index += 1
-    }
-}
-
-private fun resolveAvailableDocumentName(directory: DocumentFile, displayName: String): String {
-    val baseName = displayName.substringBeforeLast('.', displayName)
-    val extension = displayName.substringAfterLast('.', "")
-    var index = 0
-    while (true) {
-        val candidate =
-            when {
-                index == 0 -> displayName
-                extension.isBlank() -> "$baseName ($index)"
-                else -> "$baseName ($index).$extension"
-            }
-        if (directory.findFile(candidate) == null) {
-            return candidate
-        }
-        index += 1
-    }
-}
-
-private fun buildSinglePartPath(destination: File): File =
-    File(destination.parentFile, "${destination.name}.part")
-
-private fun buildSegmentPartPath(destination: File, index: Int): File =
-    File(destination.parentFile, "${destination.name}.part.$index")
 
 private fun decodeInlineDownloadBytes(rawData: String): ByteArray {
     if (rawData.startsWith("data:", ignoreCase = true)) {

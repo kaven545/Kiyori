@@ -2,6 +2,8 @@ package com.kiyori.runtime.extensions.plugins.visualanswer
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONException
+import org.json.JSONTokener
 
 /**
  * Strict bounded v1 schema models and validator for `kiyori-viz` fenced blocks.
@@ -215,8 +217,7 @@ object VisualAnswerParser {
     private val idPattern = Regex("""^[A-Za-z0-9_-]{1,48}$""")
 
     fun parse(rawJson: String): VisualAnswerParseOutcome {
-        val bytes = rawJson.toByteArray(Charsets.UTF_8)
-        if (bytes.size > MAX_BLOCK_BYTES) {
+        if (rawJson.length > MAX_BLOCK_BYTES || rawJson.toByteArray(Charsets.UTF_8).size > MAX_BLOCK_BYTES) {
             return VisualAnswerParseOutcome.Invalid("图表数据超过 48 KiB 上限")
         }
         val trimmed = rawJson.trim()
@@ -229,12 +230,19 @@ object VisualAnswerParser {
 
         val root =
             try {
-                JSONObject(trimmed)
-            } catch (_: Throwable) {
+                val reader = JSONTokener(trimmed)
+                val result = reader.nextValue()
+                if (result !is JSONObject || reader.nextClean() != '\u0000' || '\u0000' in trimmed) {
+                    return VisualAnswerParseOutcome.Invalid("图表声明必须是单个 JSON 对象")
+                }
+                result
+            } catch (_: JSONException) {
                 return VisualAnswerParseOutcome.Invalid("图表 JSON 格式不完整")
             }
 
-        val version = root.optInt("v", 1)
+        val version = if (root.has("v")) {
+            exactInt(root.opt("v")) ?: return VisualAnswerParseOutcome.Invalid("图表版本必须是整数")
+        } else 1
         if (version != 1) {
             return VisualAnswerParseOutcome.UnsupportedVersion(version)
         }
@@ -444,8 +452,8 @@ object VisualAnswerParser {
             val spans =
                 (0 until spansArr.length()).map { idx ->
                     val obj = spansArr.optJSONObject(idx) ?: throw IllegalArgumentException("span 格式错误")
-                    val id = obj.optString("id", "s$idx").trim().take(32)
-                    val label = obj.optString("label", id).trim().take(60)
+                    val id = obj.optString("id", "s$idx").trim().take(32).ifBlank { "s$idx" }
+                    val label = obj.optString("label", id).trim().take(60).ifBlank { id }
                     val start = obj.optDouble("start", Double.NaN)
                     val duration = obj.optDouble("duration", Double.NaN)
                     require(start.isFinite() && start >= 0.0 && duration.isFinite() && duration >= 0.0 && (start + duration * 2.5).isFinite()) {
@@ -454,6 +462,13 @@ object VisualAnswerParser {
                     val lane = obj.optString("lane", "").trim().takeIf { it.isNotEmpty() }?.take(32)
                     TimelineSpan(id, label, start, duration, lane)
                 }
+            // A complete chain can grow when several sliders are edited. Validate the
+            // combined bound before the model ever reaches a canvas or an export.
+            for (lane in spans.groupBy { it.lane }.values) {
+                val latest = lane.maxOf { it.start + it.duration }
+                val growth = lane.sumOf { maxOf(it.duration * 1.5, 1.0) }
+                require((latest + growth).isFinite()) { "timeline 轨道调整范围超限" }
+            }
             return VisualBody.Timeline(unit = unit, spans = spans, steps = emptyList())
         }
 
@@ -533,7 +548,7 @@ object VisualAnswerParser {
             (0 until inputsArr.length()).map { idx ->
                 val obj = inputsArr.optJSONObject(idx) ?: throw IllegalArgumentException("input 格式错误")
                 val id = obj.optString("id", "").trim()
-                val label = obj.optString("label", id).trim().take(40)
+                val label = obj.optString("label", id).trim().take(40).ifBlank { id }
                 val min = obj.optDouble("min", Double.NaN)
                 val max = obj.optDouble("max", Double.NaN)
                 val step = obj.optDouble("step", 1.0)
@@ -581,8 +596,8 @@ object VisualAnswerParser {
     private fun parseGrid(data: JSONObject): VisualBody.GridPathfinder {
         val template = data.optString("template", "").trim().lowercase()
         require(template == "shortest_path_v1") { "不支持的网格模板: $template" }
-        val rows = data.optInt("rows", -1)
-        val cols = data.optInt("cols", -1)
+        val rows = exactInt(data.opt("rows")) ?: throw IllegalArgumentException("grid 行数必须是整数")
+        val cols = exactInt(data.opt("cols")) ?: throw IllegalArgumentException("grid 列数必须是整数")
         require(rows in 2..MAX_GRID_DIM && cols in 2..MAX_GRID_DIM) { "grid 尺寸超限" }
         val start = parseGridCell(data.optJSONArray("start"), rows, cols, "start")
         val end = parseGridCell(data.optJSONArray("end"), rows, cols, "end")
@@ -605,8 +620,8 @@ object VisualAnswerParser {
         name: String,
     ): VisualAnswerGeometryEngine.GridCell {
         require(arr != null && arr.length() == 2) { "grid 缺少合法坐标 $name" }
-        val r = arr.optInt(0, -1)
-        val c = arr.optInt(1, -1)
+        val r = exactInt(arr.opt(0)) ?: throw IllegalArgumentException("grid 坐标 $name 必须是整数")
+        val c = exactInt(arr.opt(1)) ?: throw IllegalArgumentException("grid 坐标 $name 必须是整数")
         require(r in 0 until rows && c in 0 until cols) { "grid 坐标 $name 越界" }
         return VisualAnswerGeometryEngine.GridCell(r, c)
     }
@@ -634,7 +649,8 @@ object VisualAnswerParser {
         require(rowsArr.length() in 1..16) { "comparison 行数应在 1..16" }
         val cols = (0 until colsArr.length()).map { colsArr.optString(it, "").trim().take(40) }
         val recommended = if (data.has("recommended") && !data.isNull("recommended")) {
-            data.optInt("recommended", -1).takeIf { it in cols.indices }
+            exactInt(data.opt("recommended"))?.takeIf { it in cols.indices }
+                ?: throw IllegalArgumentException("comparison 推荐列必须是有效的从 0 开始的整数索引")
         } else {
             null
         }
@@ -696,12 +712,13 @@ object VisualAnswerParser {
         val tabs =
             (0 until tabsArr.length()).map { tIdx ->
                 val tabObj = tabsArr.optJSONObject(tIdx) ?: throw IllegalArgumentException("review tab 格式错误")
-                val tabId = tabObj.optString("id", "tab_$tIdx").trim().take(24)
-                val tabLabel = tabObj.optString("label", "分组 ${tIdx + 1}").trim().take(24)
+                val tabId = tabObj.optString("id", "tab_$tIdx").trim().take(24).ifBlank { "tab_$tIdx" }
+                val tabLabel = tabObj.optString("label", "分组 ${tIdx + 1}").trim().take(24).ifBlank { "分组 ${tIdx + 1}" }
                 val itemsArr = tabObj.optJSONArray("items")
                 val items =
                     if (itemsArr != null) {
-                        (0 until itemsArr.length().coerceAtMost(12)).mapNotNull { iIdx ->
+                        require(itemsArr.length() <= 12) { "review 每组最多 12 项" }
+                        (0 until itemsArr.length()).mapNotNull { iIdx ->
                             val itemObj = itemsArr.optJSONObject(iIdx) ?: return@mapNotNull null
                             val itemTitle = itemObj.optString("title", "").trim().take(60)
                             if (itemTitle.isEmpty()) return@mapNotNull null
@@ -711,7 +728,8 @@ object VisualAnswerParser {
                             val entriesArr = itemObj.optJSONArray("entries")
                             val entries =
                                 if (entriesArr != null) {
-                                    (0 until entriesArr.length().coerceAtMost(6)).mapNotNull { eIdx ->
+                                    require(entriesArr.length() <= 6) { "review 每项最多 6 条对照" }
+                                    (0 until entriesArr.length()).mapNotNull { eIdx ->
                                         val eObj = entriesArr.optJSONObject(eIdx) ?: return@mapNotNull null
                                         val content = eObj.optString("content", eObj.optString("text", "")).trim().take(160)
                                         if (content.isEmpty()) return@mapNotNull null
@@ -745,6 +763,20 @@ object VisualAnswerParser {
             tabs = tabs,
             actionLabel = actionLabel,
         )
+    }
+
+    // optInt silently truncates fractions and can wrap an oversized coordinate.
+    private fun exactInt(raw: Any?): Int? = when (raw) {
+        is Int -> raw
+        is String -> raw.toIntOrNull()
+        is Number -> raw.toString().toBigDecimalOrNull()?.let {
+            try {
+                it.intValueExact()
+            } catch (_: ArithmeticException) {
+                null
+            }
+        }
+        else -> null
     }
 
     private fun readFiniteDouble(arr: JSONArray, index: Int): Double {

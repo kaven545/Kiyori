@@ -52,7 +52,6 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserSheetRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserState
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntry
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntryKey
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPageSourceState
@@ -109,15 +108,13 @@ internal class WebSessionBrowserHost(
         fun onOpenDownloadSettings()
         fun onCloseCurrentTab()
         fun onCloseAllTabs(profile: WebSessionProfile)
-        fun onRemoveBookmark(url: String)
         suspend fun onBookmarkMutation(mutation: WebSessionBookmarkMutation)
         fun onOpenBookmarkInTab(url: String, active: Boolean)
         fun onOpenUrl(url: String)
         fun onOpenExternalUrl(url: String)
         fun onBuildImageRequestHeaders(url: String, pageUrl: String): Map<String, String>
         fun onOpenHistoryEntry(entry: WebSessionHistoryEntry): Boolean
-        fun onDeleteHistory(category: WebSessionHistoryCategory?, cutoffTimeMillis: Long?)
-        fun onDeleteHistoryEntries(entryKeys: Set<WebSessionHistoryEntryKey>)
+        suspend fun onDeleteHistoryEntries(entryKeys: Set<WebSessionHistoryEntryKey>)
         fun onClearNetworkLog()
         fun onClearMediaCandidates()
         fun onClearDiagnosticLog(scope: BrowserDiagnosticScope)
@@ -302,9 +299,8 @@ internal class WebSessionBrowserHost(
         onExitBrowser: () -> Unit,
         modifier: Modifier = Modifier,
     ) {
-        val bookmarks by store.bookmarksFlow.collectAsState(initial = emptyList())
-        val bookmarkFolders by store.bookmarkFoldersFlow.collectAsState(initial = emptyList())
-        val history by store.historyFlow.collectAsState(initial = emptyList())
+        val bookmarkState by store.bookmarkStateFlow.collectAsState(initial = BookmarkReadState.Loading)
+        val history by store.historySnapshotFlow.collectAsState(initial = emptyList())
         val searchEngine by store.searchEngineFlow.collectAsState(initial = WebSessionSearchEngine.DEFAULT)
         val searchHistory by store.searchHistoryFlow.collectAsState(initial = emptyList())
         val userscriptUiState by userscriptStore.state.collectAsState()
@@ -358,8 +354,7 @@ internal class WebSessionBrowserHost(
             browserSettings = browserSettings,
             adBlockState = adBlockState,
             networkProxyEnabled = networkProxyEnabled,
-            bookmarks = bookmarks,
-            bookmarkFolders = bookmarkFolders,
+            bookmarkState = bookmarkState,
             globalHistory = history,
             searchEngine = searchEngine,
             searchHistory = searchHistory,
@@ -383,13 +378,11 @@ internal class WebSessionBrowserHost(
             onExitBrowser = onExitBrowser,
             onCloseCurrentTab = callbacks::onCloseCurrentTab,
             onCloseAllTabs = callbacks::onCloseAllTabs,
-            onRemoveBookmark = callbacks::onRemoveBookmark,
             onBookmarkMutation = callbacks::onBookmarkMutation,
             onOpenBookmarkInTab = callbacks::onOpenBookmarkInTab,
             onOpenUrl = callbacks::onOpenUrl,
             onOpenExternalUrl = callbacks::onOpenExternalUrl,
             onOpenHistoryEntry = callbacks::onOpenHistoryEntry,
-            onDeleteHistory = callbacks::onDeleteHistory,
             onDeleteHistoryEntries = callbacks::onDeleteHistoryEntries,
              onClearNetworkLog = callbacks::onClearNetworkLog,
              onClearMediaCandidates = callbacks::onClearMediaCandidates,

@@ -125,6 +125,25 @@ class ConversationAuditMarkdownRendererTest {
         assertFalse(packaged.contains("never-export-this"))
     }
 
+    @Test fun smokeIndexSeparatesAssertionsFromExecutionAndExcludesPageText() {
+        val result = """{"success":true,"data":{"mode":"canvas-simulation","framesRun":6,"ok":false,"missing":["page-title"],"crashes":[]}}"""
+        val payload = org.json.JSONObject().put("success", true).put("toolName", "code_runner:webapp_smoke").put("result", result)
+        val base = snapshotWithPayload(payload.toString(), 20)
+        val snapshot = base.copy(
+            events = base.events.map { it.copy(eventType = "TOOL_CALL_COMPLETED", terminalState = "COMPLETED") },
+            eventPayloads = base.eventPayloads.mapValues { (_, refs) -> refs.map { it.copy(label = "tool_result") } },
+        )
+        val index = render(snapshot).substringBefore("## 当前对话")
+        assertEquals(16, Regex("ASSERTION_FAILED").findAll(index).count())
+        assertFalse(index.contains("page-title"))
+        assertFalse(index.contains("## 失败与中断索引"))
+        assertTrue(index.contains("[20](#payload-$hash)"))
+        val repeated = snapshot.copy(
+            events = snapshot.events.map { it.copy(messageTimestamp = 1L, providerCallId = "same") },
+        )
+        assertEquals(1, Regex("ASSERTION_FAILED").findAll(render(repeated).substringBefore("## 当前对话")).count())
+    }
+
     private fun snapshotWithPayload(text: String, eventCount: Int): ConversationAuditExportSnapshot {
         val bytes = text.toByteArray()
         val payload = ConversationAuditPayloadEntity(hash, "payload", bytes.size.toLong(), 100,

@@ -3,10 +3,39 @@ fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
 status: verification_pending
 date: 2026-08-15
-updated: 2026-08-16
+updated: 2026-12-19
 ---
 
 # 在线视频播放可靠性、兼容性与快速启动方案
+
+## 2026-12-19 第二轮方案二 · 在线清单与播放会话
+
+状态 `verification_pending`。本节只修改已走 `PlayerMediaStreamBridge` 的播放请求和既有本地 HLS 会话。后文早期阶段的构建证据不覆盖本轮。直连 mpv、播放器进程、系统代理选择和解码器仍由原组件管理。
+
+### 长清单与并发刷新
+
+旧实现每登记一项就按 4,096 个入口淘汰。超过该数量时，首段地址可能在清单交给播放器前已返回 404。基线按 URL 单独索引，同一地址的不同请求身份也会复用同一条目。
+
+`apps/android/src/main/java/com/kiyori/runtime/player/PlayerHlsResources.java` 采用以下生命周期。
+
+| 入口 | 执行约束 | 失败时可观察行为 |
+| --- | --- | --- |
+| `rewrite`（46） | 以 URL 和已过滤请求头作为资源身份，在临时表内去重。写入者顺序处理，解析期间允许继续查询 | 属性、地址、容量或改写长度错误时不提交，旧入口与访问顺序不变 |
+| `commit`（84） | 复用仍被引用的 ID，仅从旧条目按访问顺序回收，随后一次提交本批 | 锁内无网络和清单解析。累计上限为 50,000 项及 16,777,216 个 URL 字符，清单正文另受 8 MiB 限制 |
+| `lookup`（42）与 `close`（115） | 关闭会话先标记关闭再清空双向索引，迟到的改写在提交前重新检查 | 已关闭会话不再注册资源，失效地址无法命中 |
+
+上限覆盖单份可接受的清单。切换多个超长音视频列表后，被新清单完全挤出的旧资源仍可能失效。应在设备上往返切换音轨和清晰度，验证播放器重载行为和峰值内存。
+
+### 请求和响应边界
+
+兼容入口为 `apps/android/src/compatibility/java/com/ai/assistance/operit/core/player/runtime/PlayerMediaResolver.kt`。
+
+- `requestHeaders`（141）复制源请求头，去除旧范围、条件和逐跳字段。`forward`（334）按本次播放器请求发送范围，手动处理最多 10 次重定向。`resolveResource`（365）对重定向和清单引用使用同一来源策略。从 A 跳到 B 再返回 A 时，已移除的 A 身份不会自动补回。
+- `writeResponse`（379）只对覆盖整个清单的 206 执行改写，按新正文返回 200 和新长度。清单 HEAD 不沿用原始长度。改写后清除旧验证器、范围和缓存元数据，标明清单类型与 `no-store`。普通媒体保留上游范围响应。
+- `isManifest`（464）通过类型、路径及从头返回的正文识别无后缀清单。`rewriteHlsManifest`（480）先校验清单头，再应用既有过滤规则和批量注册。标题、注释和自定义字段中的 URI 字样不会被替换。
+- `apps/android/src/main/java/com/kiyori/runtime/player/PlayerHlsLocalReference.java` 的 `normalize`（12）以原文件为基址解析相对路径，保留带签名的网络 URL。解码本地路径后再次检查换行与双引号，避免破坏会话副本。原清单和原分片不写回。
+
+复核脚本与失败判据见[第二轮验收](10_validation_build_git_and_device_acceptance.md)。本轮没有为需要跨站登录的源自动获取另一站点的 Cookie。
 
 ## 状态与权威边界
 

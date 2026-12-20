@@ -73,7 +73,7 @@ class KiyoriCommittedResponsesStreamTest {
             assertEquals(0, detail.getInt("cache_write_tokens"))
             for (bucket in listOf(usage, detail)) {
                 assertFalse(bucket.has("old"))
-                assertEquals(2, bucket.getInt("new"))
+                assertFalse(bucket.has("new"))
             }
         }
         KiyoriCommittedResponsesStream(execution).use { stream ->

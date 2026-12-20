@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
 import com.kiyori.runtime.browser.browser.BrowserDownloadSettings
+import com.kiyori.runtime.browser.browser.normalizeBrowserDownloadFileName
 import com.kiyori.runtime.browser.browser.resolveManualBrowserDownloadFileName
 import com.kiyori.runtime.browser.browser.validateBrowserManualDownload
 import com.kiyori.ui.components.KiyoriFolderIcon
@@ -93,6 +94,9 @@ internal fun AddBrowserDownloadDialog(
     }
     val proposedName = remember(url, fileName, suffix) {
         resolveManualBrowserDownloadFileName(fileName, url, suffix)
+    }
+    val previewName = remember(proposedName, engine) {
+        if (engine == BrowserDownloadEngine.INTERNAL) normalizeBrowserDownloadFileName(proposedName) else proposedName
     }
     val submit: () -> Unit = {
         if (!submitting && !pasting) {
@@ -226,7 +230,7 @@ internal fun AddBrowserDownloadDialog(
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text("文件命名 · 可选", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        if (url.isBlank() && fileName.isBlank()) "默认从链接识别文件名" else proposedName,
+                                        if (url.isBlank() && fileName.isBlank()) "默认从链接识别文件名" else previewName,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -236,6 +240,15 @@ internal fun AddBrowserDownloadDialog(
                                 Icon(if (namingExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                                     contentDescription = if (namingExpanded) "收起文件命名" else "展开文件命名")
                             }
+                        }
+                        if (previewName != proposedName && validation.fileNameError == null) {
+                            Text(
+                                "内置下载器将按上方名称保存，为分片文件预留空间。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                            )
                         }
                         AnimatedVisibility(visible = namingExpanded) {
                             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),

@@ -133,8 +133,6 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
     var searchExpanded by remember { mutableStateOf(initialTab == 2) }
     var menuExpanded by remember { mutableStateOf(false) }
     var reverseOrder by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<DocumentBookmark?>(null) }
     var locateRequest by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -153,23 +151,29 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
     val currentRow = filtered.indexOf(currentEntry).coerceAtLeast(0)
     val list = rememberLazyListState(currentRow)
     val marks = workspace.bookmarks.filter { it.source == document.source && it.environment == document.environment }
-    val found by produceState(DocumentBookSearch(), tab, query, sections) {
-        value = DocumentBookSearch(); error = null; searching = false
-        if (tab != 2 || query.isBlank()) return@produceState
-        searching = true
-        try {
-            delay(300)
-            value = withContext(Dispatchers.IO) { searchDocumentBook(sections, DocumentSearch(query)) { ensureActive() } }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { error = "搜索失败：${failure.message ?: failure.javaClass.simpleName}" }
-        finally { searching = false }
+    val found by key(document.id, document.revision, tab, query, sections) {
+        val term = query
+        val active = tab == 2 && term.isNotBlank()
+        produceState(DocumentBookSearch(loading = active)) {
+            if (!active) return@produceState
+            try {
+                delay(300)
+                value = withContext(Dispatchers.IO) {
+                    searchDocumentBook(sections, DocumentSearch(term)) { ensureActive() }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                value = DocumentBookSearch(error = "全书搜索未完成，请检查关键词与文档读取状态")
+            }
+        }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             DocumentIconButton(if (searchExpanded) "返回目录" else "返回阅读", Icons.AutoMirrored.Outlined.ArrowBack,
                 onClick = { if (searchExpanded) closeSearch() else onDismiss() })
             if (searchExpanded) {
-                KiyoriSearchField(query, { query = it.take(1024) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
+                KiyoriSearchField(query, { query = it.take(if (it.length > 1024 && !DocumentTextRules.boundary(it, 1024)) 1023 else 1024) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     placeholder = if (tab == 0) "筛选章节" else "搜索全书")
@@ -212,8 +216,8 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
         }
         HorizontalDivider()
         workspace.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
-        if (searching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-        error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
+        if (found.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        found.error?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error) }
         when (tab) {
             0 -> {
                 LaunchedEffect(query, reverseOrder, locateRequest) {
@@ -253,7 +257,8 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
                 item { Text(when {
                     query.isBlank() -> "输入文字，在全书范围搜索。"
-                    searching -> "正在扫描正文…"
+                    found.loading -> "正在扫描正文…"
+                    found.error != null -> "未取得搜索结果"
                     found.truncated -> "找到至少 ${found.matches.size} 处，请缩小关键词范围。"
                     else -> "找到 ${found.matches.size} 处"
                 }, Modifier.padding(8.dp), style = MaterialTheme.typography.labelMedium) }

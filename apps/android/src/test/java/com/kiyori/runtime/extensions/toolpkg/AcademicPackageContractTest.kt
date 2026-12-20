@@ -140,7 +140,8 @@ class AcademicPackageContractTest {
                 }
                 .toSet()
 
-        assertEquals(packages.keys, academicIds)
+        // Academic 分类包含五项学术检索包及内置题库包 question_bank。
+        assertEquals(packages.keys + "question_bank", academicIds)
     }
 
     @Test

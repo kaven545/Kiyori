@@ -2,6 +2,54 @@
 
 [VERIFICATION PENDING]
 
+## 2026-12-19 第二轮方案一 · HLS 离线包完整性
+
+状态 `verification_pending`。基线 `a04f138858`。本轮定位以 `apps/android/src/main/java/com/kiyori/runtime/browser/browser/` 为根。文件重命名与任务元数据仍由原有下载管理器发起。仅保存远程播放列表时不获取子资源。
+
+### 需要修复的用户路径
+
+1. 主清单中 `CODECS`、音轨组名或签名参数含逗号。旧属性查找可能把引号里的内容识别为字段。`BrowserDownloadM3u8Policy.kt` 的 `selectHighestBandwidthBrowserM3u8Variant`（110）现在逐行配对声明与 URI，用准确的 `BANDWIDTH` 选择，带宽并列保留第一项。遇到缺失下一行、媒体和主清单混排或依赖外部音轨时终止离线包装。
+2. 同一 MP4 被索引成两段，分别使用 `4@0` 和 `4`。旧检查允许 7 字节的文件进入完成状态。`BrowserHlsPlan.java` 的 `compile`（45）、`rewriteAttribute`（169）和 `register`（185）按解析后的完整 URL 去重，分别维护媒体、MAP、PART 的前序位置。每个文件的最低可用长度取所有右开端点的最大值，未声明范围时至少 1 字节。
+3. 用户启用过滤并删除中间组。`BrowserDownloadM3u8AdPolicy.kt` 的 `filterBrowserM3u8Ads`（6）保留原分组阈值，主清单继续选流。`BrowserHlsVod.java` 的 `finishSegment`（162）在完整时间线上展开隐式范围，`render`（176）再重建保留段。初始化段使用自身声明时的 KEY，媒体段保留原始序号对应的 IV。未删组时保留原文，部分清单和增量清单不进入过滤。
+4. 用户为已下载包改名。`BrowserDownloadM3u8Runtime.kt` 的 `renameBrowserM3u8Package`（245）只修改以旧目录为前缀的协议资源字段和分片行，兼容 `file:/` 与 `file:///`。注释、标题及远端 URL 的查询内容保持不变。
+
+### 下载执行与失败恢复
+
+- `BrowserDownloadTransport.kt` 的 `readTextWithRetry`（495）给 HLS 入口增加严格 UTF-8 解码，保留通用文本的原字符集策略。离线输入上限仍为 4 MiB，改写结果不超过本地会话可读的 8 MiB。主清单深度与循环检测继续生效。
+- `BrowserDownloadM3u8Runtime.kt` 的 `downloadBrowserM3u8`（30）先编译计划再独占创建目录。第 153 行的原子索引让固定数量的协程按需领取下一项，取消判断同时覆盖下载任务和当前工作协程。分片失败先等待同组结束，再回退净进度并清理本次创建的文件。
+- 每次传输完成检查长度，写清单前由 `isCompleteBrowserM3u8Package`（231）复核实际文件。完整资源仍使用整文件请求，未引入跨任务资源缓存。字节范围校验能发现资源过短，无法证明源站内容正确或媒体可解码。
+- 需要真实设备复核的条件包括弱网取消、空间耗尽、含汉字与井号的目录、相邻广告组以及独立音轨。按[第二轮验收](10_validation_build_git_and_device_acceptance.md)记录结果，保留失败包操作前后的文件清单，不保存带身份的地址。
+
+## 2026-12-19 方案二 · 文件发布、重名与离线包
+
+本轮集中处理内部下载保存失败造成的数据损坏。代码位于
+`apps/android/src/main/java/com/kiyori/runtime/browser/browser/`，状态 `verification_pending`。
+本节记录实施和复验，长期行为以[媒体与下载契约](../../doc-src/contracts/media_downloads.md)为准。
+
+### 风险与实现
+
+| 复现方式 | 旧代码问题 | 候选版本落点 |
+| --- | --- | --- |
+| 入队后，另一个写入者先创建同名目标 | 单分片先删目标再改名，多分片直接打开最终文件并截断 | `BrowserDownloadSupport.kt` 的 `mergeTaskSegmentsToFile`（2598）和 `BrowserDownloadFiles.java` 的 `publish`（60）将提交委托给 `NativeNoReplaceCommit`。单分片同目录直接提交，其余情况先写独占暂存文件 |
+| 保存至公共目录时空间不足 | 原流程先消耗应用目录分片，再复制到公共目录，失败后重试缺少已完成的输入 | `mergeCompletedTask`（2440）在最终目录合并。只有任务完成后才回收原分片。SAF 仍使用 provider 提供的输出流 |
+| 失败后重试，或仅删除旧记录 | 原逻辑按预留路径删除未完成目标，也会触碰已完成记录中的历史分片名 | `clearTaskFiles`（2813）区分两种所有权，未完成只清理暂存，完成只按明确选择删除成品。`deleteTaskArtifacts`（2787）在目标删除失败时保留记录和可见提示 |
+| 下载带长中文、表情或复合后缀的文件 | 只限制字符数；编号与临时后缀使文件超长，可能切断代理对 | `BrowserDownloadFiles.candidate`（34）同时计算 UTF-8 字节和 UTF-16 单元。`buildDownloadPartPath`（3854）按 UUID 命名。`resolveUniqueBrowserDownloadFile`（3788）一次读取目录并识别旧分片与离线包 |
+| HLS 目录已存在、清单错误或分片失败 | 在确认资源之前删除同名目录，清理阶段也会触及未创建的路径 | `runM3u8Task`（2158）、`configureTaskForM3u8`（2243）和 `BrowserDownloadM3u8Runtime.kt` 的 `downloadBrowserM3u8`（29）分离任务暂存目录和清单引用路径，资源校验完成后先提交目录，再提交清单 |
+
+### 文件系统验收
+
+1. 用 `BrowserDownloadFilesTest` 验证同名抢占、缺段、中途异常、长名称、旧分片和跨目录输出。模拟提交失败必须保留输入，目录中不能遗留可见的半成品。该测试注入提交函数，JNI 能力须独立验证。
+2. Android 上分别选应用目录和公共下载目录，开始普通下载、分片下载和带封面的音乐任务。临近提交时创建同名文件并记录摘要。预期冲突明确失败，原文件不变，任务可在处理冲突后重试。不支持原子提交的卷应显式报错。
+3. 选 SAF 目录，验证成功、provider 返回空流、删除返回零行和授权失效。失败时检查记录是否仍在，成品删除失败后允许改为仅删记录。对已删除的歌词文件另测幂等清理。
+4. 用 `BrowserDownloadM3u8RuntimeTest` 验证已有目录与播放列表不受影响。在设备上中断分片、恢复、打开离线包并转换 MP4，检查 URI 指向最终目录，包含空格和中文的资源可读。
+5. 强制终止进程分别模拟目录提交前、目录提交后但清单提交前、成品发布后但任务快照写入前。单次原子改名不能同时提交多个目录项和 JSON。遇到孤立文件先保留原件并核对任务归属，禁止按名称批量清除。
+
+### 回滚边界
+
+已有任务继续消费记录中的 `temp_path`。版本切换前停止后台任务，保留原 JSON、应用文件与公共目录。
+回滚到基线会恢复旧的覆盖风险；存在冲突时先复制出待核对数据。没有执行 Android 覆盖安装、真实 SAF、
+外部存储卷或 FFmpeg 实测。
+
 ## 2026-07-29 文件下载器阶段封板
 
 本阶段以现有 `BrowserDownloadManager` 为唯一任务、队列、调度、持久化和文件 owner，完成数据

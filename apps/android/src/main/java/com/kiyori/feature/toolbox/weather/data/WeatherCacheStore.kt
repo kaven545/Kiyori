@@ -17,10 +17,9 @@ import com.kiyori.feature.toolbox.weather.domain.DailyForecastItem
 import com.kiyori.feature.toolbox.weather.domain.HourlyForecastItem
 import com.kiyori.feature.toolbox.weather.domain.LifeIndex
 import com.kiyori.feature.toolbox.weather.domain.MinutelyPoint
-import com.kiyori.feature.toolbox.weather.domain.MinutelyPrecipitation
+import com.kiyori.feature.toolbox.weather.domain.WeatherPrecipitation
 import com.kiyori.feature.toolbox.weather.domain.WEATHER_AUTO_LOCATION_ID
 import com.kiyori.feature.toolbox.weather.domain.WEATHER_BUNDLE_SCHEMA_VERSION
-import com.kiyori.feature.toolbox.weather.domain.WEATHER_DISPLAY_STALE_AGE_MILLIS
 import com.kiyori.feature.toolbox.weather.domain.WeatherAlert
 import com.kiyori.feature.toolbox.weather.domain.WeatherAttribution
 import com.kiyori.feature.toolbox.weather.domain.WeatherBundle
@@ -44,6 +43,7 @@ internal class WeatherCacheStore(context: Context) {
         if (!raw.isNullOrBlank()) {
             decodeHomeSummary(raw, nowEpochMillis)?.let { return it }
         }
+        if (raw != null) return null
         val legacyRaw = legacyPrefs.getString(LEGACY_KEY_SNAPSHOT, null)
         if (!legacyRaw.isNullOrBlank()) {
             return decodeLegacyHomeSummary(legacyRaw, nowEpochMillis)
@@ -51,9 +51,10 @@ internal class WeatherCacheStore(context: Context) {
         return null
     }
 
-    fun writeHomeSummaryFast(summary: WeatherHomeSummary.Available) {
+    fun writeHomeSummaryFast(summary: WeatherHomeSummary.Available?) {
         prefs.edit {
-            putString(KEY_HOME_SUMMARY, encodeHomeSummary(summary))
+            // 空标记也覆盖旧版摘要，避免删除城市后重启再次显示旧城市。
+            putString(KEY_HOME_SUMMARY, summary?.let(::encodeHomeSummary).orEmpty())
         }
     }
 
@@ -62,9 +63,9 @@ internal class WeatherCacheStore(context: Context) {
         return decodeBundle(raw, nowEpochMillis)
     }
 
-    fun writeBundle(slotId: String, bundle: WeatherBundle) {
+    fun writeEncodedBundle(slotId: String, encoded: String) {
         prefs.edit {
-            putString(bundleKey(slotId), encodeBundle(bundle))
+            putString(bundleKey(slotId), encoded)
         }
     }
 
@@ -86,6 +87,7 @@ internal class WeatherCacheStore(context: Context) {
             JsonObject().apply {
                 addProperty("schemaVersion", WEATHER_BUNDLE_SCHEMA_VERSION)
                 addProperty("cityId", summary.cityId)
+                summary.providerId?.let { addProperty("providerId", it) }
                 addProperty("cityName", summary.cityName)
                 addProperty("temperatureC", summary.temperatureC)
                 addProperty("condition", summary.condition.name)
@@ -108,7 +110,7 @@ internal class WeatherCacheStore(context: Context) {
             val tempC = root.doubleOrNull("temperatureC")?.takeIf(::isValidWeatherTemperature) ?: return null
             val condition = WeatherCondition.fromNameOrNull(root.stringOrNull("condition")) ?: return null
             val observedAt = root.get("observedAtEpochMillis")?.asLong ?: return null
-            if (observedAt <= 0L || observedAt > nowEpochMillis + 60_000L) return null
+            if (!WeatherCachePolicy.displayable(observedAt, nowEpochMillis)) return null
             val alertSeverity = root.stringOrNull("alertSeverity")
                 ?.let { runCatching { AlertSeverity.valueOf(it) }.getOrNull() }
             WeatherHomeSummary.Available(
@@ -120,11 +122,12 @@ internal class WeatherCacheStore(context: Context) {
                 isDay = root.get("isDay")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true,
                 observedAtEpochMillis = observedAt,
                 isRefreshing = false,
-                isStale = nowEpochMillis - observedAt > WEATHER_DISPLAY_STALE_AGE_MILLIS,
+                isStale = !WeatherCachePolicy.fresh(observedAt, nowEpochMillis),
                 isCurrentLocation = root.get("isCurrentLocation")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: true,
                 highestAlertSeverity = alertSeverity,
                 aqiValue = root.intOrNull("aqiValue"),
                 aqiCategory = root.stringOrNull("aqiCategory"),
+                providerId = root.stringOrNull("providerId"),
             )
         }.getOrNull()
 
@@ -138,7 +141,7 @@ internal class WeatherCacheStore(context: Context) {
             val tempC = root.doubleOrNull("temperatureCelsius")?.takeIf(::isValidWeatherTemperature) ?: return null
             val condition = WeatherCondition.fromLegacyVisualName(root.stringOrNull("visual")) ?: return null
             val observedAt = root.get("observedAtEpochMillis")?.asLong ?: return null
-            if (observedAt <= 0L || observedAt > nowEpochMillis + 60_000L) return null
+            if (!WeatherCachePolicy.displayable(observedAt, nowEpochMillis)) return null
             val isManual = root.get("isManualLocation")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
             WeatherHomeSummary.Available(
                 cityId = WEATHER_AUTO_LOCATION_ID,
@@ -149,7 +152,7 @@ internal class WeatherCacheStore(context: Context) {
                 isDay = true,
                 observedAtEpochMillis = observedAt,
                 isRefreshing = false,
-                isStale = nowEpochMillis - observedAt > WEATHER_DISPLAY_STALE_AGE_MILLIS,
+                isStale = !WeatherCachePolicy.fresh(observedAt, nowEpochMillis),
                 isCurrentLocation = !isManual,
             )
         }.getOrNull()
@@ -320,7 +323,7 @@ internal class WeatherCacheStore(context: Context) {
             val root = JsonParser.parseString(json).asJsonObject
             if (root.intOrNull("schemaVersion") != WEATHER_BUNDLE_SCHEMA_VERSION) return null
             val fetchedAt = root.get("fetchedAtEpochMillis")?.asLong ?: return null
-            if (fetchedAt <= 0L || fetchedAt > nowEpochMillis + 60_000L) return null
+            if (!WeatherCachePolicy.displayable(fetchedAt, nowEpochMillis)) return null
             val location = root.getAsJsonObject("location")?.let(WeatherConfigStore::decodeLocation) ?: return null
             val cObj = root.getAsJsonObject("current") ?: return null
             val tempC = cObj.doubleOrNull("temperatureC")?.takeIf(::isValidWeatherTemperature) ?: return null
@@ -347,16 +350,17 @@ internal class WeatherCacheStore(context: Context) {
 
             val minutely = root.getAsJsonObject("minutely")?.let { m ->
                 val points = m.getAsJsonArray("points")?.mapNotNull { elem ->
+                    if (!elem.isJsonObject) return@mapNotNull null
                     val p = elem.asJsonObject
                     val t = p.stringOrNull("timeIso") ?: return@mapNotNull null
                     MinutelyPoint(
                         timeIso = t,
-                        precipMmPerHour = p.doubleOrNull("precipMmPerHour") ?: 0.0,
+                        precipMmPerHour = p.doubleOrNull("precipMmPerHour") ?: return@mapNotNull null,
                         type = p.stringOrNull("type") ?: "rain",
                     )
                 }.orEmpty()
-                MinutelyPrecipitation(
-                    summary = m.stringOrNull("summary").orEmpty(),
+                WeatherPrecipitation.forecast(
+                    summary = m.stringOrNull("summary"),
                     points = points,
                     updatedTimeIso = m.stringOrNull("updatedTimeIso"),
                 )

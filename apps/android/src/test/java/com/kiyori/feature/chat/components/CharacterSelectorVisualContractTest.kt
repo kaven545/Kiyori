@@ -53,11 +53,11 @@ class CharacterSelectorVisualContractTest {
             ).readText()
         val characterSwitcher =
             source
-                .substringAfter("// Character Switcher")
+                .substringAfter("// 角色切换入口")
                 .substringBefore("Text(")
 
         assertFalse(source.contains("KiyoriSemanticTone.PINK"))
-        assertTrue(source.contains("kiyoriIconColors(Icons.Rounded.Person)"))
+        assertTrue(source.contains("KiyoriSemanticTone.BLUE.resolveColors()"))
         assertTrue(characterSwitcher.contains("activeCharacterAvatarUri == null"))
         assertTrue(characterSwitcher.contains("characterColors.container"))
         assertTrue(characterSwitcher.contains("Color.Transparent"))

@@ -58,7 +58,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [28], application = Application::class)
+@Config(manifest = Config.NONE, sdk = [28], qualifiers = "zh-rCN", application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnimeScreenTest {
@@ -785,7 +785,7 @@ class AnimeScreenTest {
             ui.click("我的")
             assertTrue(ui.texts().contains("登录 Bangumi"))
             assertTrue(ui.texts().contains("不登录也可正常使用番剧"))
-            assertTrue(ui.texts().contains("粘贴视频链接，解析并播放"))
+            assertTrue(ui.nodes().any { ui.containsLabel(it, "粘贴视频链接，解析并播放") })
             ui.assertNoVerticalTextOverflow(); ui.screenshot("personal-home-${dark}-${font}x")
             ui.click("登录 Bangumi")
             assertTrue(ui.texts().contains("Access Token"))

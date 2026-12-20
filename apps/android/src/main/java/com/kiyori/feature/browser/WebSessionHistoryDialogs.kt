@@ -229,9 +229,11 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
     onConfirm: () -> Unit,
     titleOverride: String? = null,
     messageOverride: String? = null,
+    deleting: Boolean = false,
+    failed: Boolean = false,
 ) {
     val deleteColors = KiyoriSemanticTone.RED.resolveColors()
-    WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
+    WebSessionBrowserModalDialog(onDismissRequest = { if (!deleting) onDismiss() }) {
         WebSessionBrowserDialogSurface(
             icon = Icons.Filled.Warning,
             tone = WebSessionBrowserMenuTone.HISTORY,
@@ -263,17 +265,22 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
                                 entryTitle,
                             )
                         },
+                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (failed) {
+                    Text("移除失败，请检查存储状态后重试", color = MaterialTheme.colorScheme.error)
+                }
+                if (deleting) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = onDismiss, enabled = !deleting) {
                         Text(stringResource(R.string.web_session_history_delete_cancel))
                     }
-                    TextButton(onClick = onConfirm) {
+                    TextButton(onClick = onConfirm, enabled = !deleting) {
                         Text(
                             text = titleOverride ?: stringResource(R.string.web_session_history_delete_confirm),
                             color = deleteColors.content,

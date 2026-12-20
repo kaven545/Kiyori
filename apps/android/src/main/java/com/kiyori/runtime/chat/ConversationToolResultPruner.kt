@@ -87,7 +87,7 @@ object ConversationToolResultPruner {
         var report = ConversationToolResultPruningReport()
         val projected =
             ChatMarkupRegex.toolResultAnyPattern.replace(content) { match ->
-                val result = projectResultBlock(match.value, effectiveLimit)
+                val result = projectResultBlock(match.value, match.groups[2]!!.range.first - match.range.first - 1, effectiveLimit)
                 report += result.report
                 result.content
             }
@@ -110,28 +110,32 @@ object ConversationToolResultPruner {
             return emptyList<String>() to ConversationToolResultPruningReport()
         }
 
-        var resultBlockCount = 0
-        var estimatedCappedTotalChars = 0L
+        val lengths = ArrayList<Int>()
         for (content in contents) {
             if (content.isBlank()) continue
             for (match in ChatMarkupRegex.toolResultAnyPattern.findAll(content)) {
-                val payloadLength = payloadIn(match.groupValues[2]).length
-                if (payloadLength == 0) continue
-                resultBlockCount += 1
-                estimatedCappedTotalChars += payloadLength.coerceAtMost(MAX_PAYLOAD_CHARS)
+                val length = payloadIn(match.groupValues[2]).length
+                if (length > 0) lengths.add(length.coerceAtMost(MAX_PAYLOAD_CHARS))
             }
         }
 
-        val perResultLimit =
-            if (
-                resultBlockCount == 0 ||
-                    estimatedCappedTotalChars <= maxTotalToolResultChars.toLong()
-            ) {
-                MAX_PAYLOAD_CHARS
-            } else {
-                // 总预算优先。固定的单条下限会让大量结果再次撑破摘要窗口。
-                maxTotalToolResultChars.coerceAtLeast(0) / resultBlockCount
+        // A short acknowledgement should not consume the same share as a long result.
+        // Freeze short payloads first, then share the remainder among the unsatisfied
+        // results. The cap includes omission markers and is independent of message order.
+        val budget = maxTotalToolResultChars.coerceAtLeast(0)
+        var perResultLimit = MAX_PAYLOAD_CHARS
+        if (lengths.sumOf { it.toLong() } > budget.toLong()) {
+            lengths.sort()
+            var remaining = budget
+            for ((index, length) in lengths.withIndex()) {
+                val share = remaining / (lengths.size - index)
+                if (length > share) {
+                    perResultLimit = share
+                    break
+                }
+                remaining -= length
             }
+        }
 
         var aggregateReport = ConversationToolResultPruningReport()
         val projectedList =
@@ -150,9 +154,9 @@ object ConversationToolResultPruner {
 
     private fun projectResultBlock(
         block: String,
+        openingEnd: Int,
         maxPayloadChars: Int,
     ): ConversationToolResultPruningResult {
-        val openingEnd = block.indexOf('>')
         val closingStart = block.lastIndexOf("</")
         if (openingEnd < 0 || closingStart <= openingEnd) {
             return ConversationToolResultPruningResult(

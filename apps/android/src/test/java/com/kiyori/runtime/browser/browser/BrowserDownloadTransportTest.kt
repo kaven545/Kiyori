@@ -648,6 +648,88 @@ class BrowserDownloadTransportTest {
         }
     }
 
+    @Test
+    fun `query only redirect keeps the requested file path and escaped query`() {
+        LoopbackServer().use { server ->
+            server.handle("/files/item") { exchange ->
+                if (exchange.requestURI.rawQuery == null) {
+                    exchange.respond(302, headers = mapOf("Location" to "?ticket=a%2Bb"))
+                } else {
+                    exchange.respond(200, body = exchange.requestURI.rawQuery.toByteArray())
+                }
+            }
+            server.start()
+            newTransport().use { transport ->
+                val result = transport.readTextWithRetry(server.url("/files/item"))
+                assertEquals("ticket=a%2Bb", result.content)
+                assertEquals(server.url("/files/item?ticket=a%2Bb"), result.finalUrl)
+            }
+        }
+    }
+
+    @Test
+    fun `unrequested partial responses never become complete files or playlists`() {
+        LoopbackServer().use { server ->
+            server.handle("/partial") { exchange ->
+                exchange.respond(206, byteArrayOf(7), mapOf("Content-Range" to "bytes 0-0/40"))
+            }
+            server.start()
+            val url = server.url("/partial")
+            val destination = temporaryFolder.root.resolve("partial.bin")
+            newTransport().use { transport ->
+                assertThrows(BrowserDownloadNonRetryableException::class.java) { transport.probe(url) }
+                assertThrows(BrowserDownloadNonRetryableException::class.java) { transport.readTextWithRetry(url) }
+                assertThrows(BrowserDownloadNonRetryableException::class.java) {
+                    transport.downloadResourceWithRetry(url, emptyMap(), destination)
+                }
+                assertFalse(destination.exists())
+            }
+        }
+    }
+
+    @Test
+    fun `range retries transient failures without duplicating the stored prefix`() {
+        val count = AtomicInteger()
+        LoopbackServer().use { server ->
+            server.handle("/range") { exchange ->
+                if (count.incrementAndGet() == 1) exchange.respond(503)
+                else exchange.respond(206, byteArrayOf(3, 4), mapOf("Content-Range" to "bytes 2-3/4"))
+            }
+            server.start()
+            val destination = temporaryFolder.newFile("retry.part")
+            destination.writeBytes(byteArrayOf(1, 2))
+            newTransport().use { transport ->
+                transport.downloadRangeWithRetry(
+                    server.url("/range"), emptyMap(), 2L, 3L, destination, append = true, expectedTotalBytes = 4L,
+                )
+            }
+            assertEquals(2, count.get())
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), destination.readBytes())
+        }
+    }
+
+    @Test
+    fun `invalid range numbers and redirect headers surface bounded errors`() {
+        LoopbackServer().use { server ->
+            server.handle("/bad-range") { exchange ->
+                exchange.respond(206, byteArrayOf(1), mapOf("Content-Range" to "bytes 0-9223372036854775808/9"))
+            }
+            server.handle("/bad-location") { exchange ->
+                exchange.respond(302, headers = mapOf("Location" to "file:///private?token=private-value"))
+            }
+            server.start()
+            newTransport().use { transport ->
+                listOf("/bad-range", "/bad-location").forEach { path ->
+                    val error = assertThrows(BrowserDownloadNonRetryableException::class.java) {
+                        transport.probe(server.url(path), useRangeRequest = true)
+                    }
+                    assertFalse(error.message.orEmpty().contains("private-value"))
+                    assertFalse(error.message.orEmpty().contains("9223372036854775808"))
+                }
+            }
+        }
+    }
+
     private fun newTransport(
         enableHttp2: Boolean = true,
         retryDelay: (Long) -> Unit = {},

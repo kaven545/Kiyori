@@ -37,4 +37,39 @@ class DocumentTextDraftTest {
         assertEquals(after, change.apply(before, false))
         assertEquals(before, change.apply(after, true))
     }
+
+    @Test fun `backup alone is recoverable but uncommitted temporary output is not`() {
+        val root = java.nio.file.Files.createTempDirectory("record-test").toFile()
+        try {
+            val base = java.io.File(root, "draft.json")
+            java.io.File(root, "draft.json.new").writeText("partial")
+            assertFalse(hasDocumentRecord(base))
+            java.io.File(root, "draft.json.bak").writeText("previous")
+            assertTrue(hasDocumentRecord(base))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun `legacy records reject nontext fields and trailing payload`() {
+        val invalid = listOf(
+            """{"text":12,"savedText":"ok"}""",
+            """{"text":"ok","savedText":false}""",
+            """{"text":"ok","savedText":""} {}""",
+        )
+        invalid.forEach { raw ->
+            assertThrows(IllegalArgumentException::class.java) { readDocumentTextDraft(raw.byteInputStream()) }
+        }
+    }
+
+    @Test fun `bounded read probes only one extra byte and rejects stalled streams`() {
+        val stream = ByteArrayInputStream(ByteArray(99))
+        assertThrows(IllegalArgumentException::class.java) { readBounded(stream, 7) }
+        assertEquals(91, stream.available())
+        val stalled = object : java.io.InputStream() {
+            override fun read(): Int = 0
+            override fun read(bytes: ByteArray, offset: Int, length: Int): Int = 0
+        }
+        assertThrows(IllegalArgumentException::class.java) { readBounded(stalled, 3) }
+    }
 }

@@ -256,8 +256,17 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     })
     if (save && current != null) DocumentSaveDialog(current, workspace.busy,
         onDismiss = { save = false }, onSave = { workspace.saveCopy(it); save = false }, onExport = {
-            exportIdentity = current.id; exportRevision = current.revision
-            export.launch(it); save = false
+            if (exportIdentity == null) {
+                exportIdentity = current.id
+                exportRevision = current.revision
+                try {
+                    export.launch(it)
+                    save = false
+                } catch (failure: Exception) {
+                    exportIdentity = null
+                    workspace.textExportUnavailable()
+                }
+            }
         })
     if (close || closeDocument) KiyoriAlertDialog(onDismissRequest = { close = false; closeDocument = false },
         icon = { Icon(Icons.Outlined.EditNote, null) }, title = { Text(if (closeDocument) "关闭当前文档？" else "保留修改后返回？") },

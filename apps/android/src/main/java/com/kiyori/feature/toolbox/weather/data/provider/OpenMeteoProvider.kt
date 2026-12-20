@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.kiyori.feature.toolbox.weather.data.WeatherHttpClient
+import com.kiyori.feature.toolbox.weather.data.weatherResult
 import com.kiyori.feature.toolbox.weather.domain.AirPollutant
 import com.kiyori.feature.toolbox.weather.domain.AirQualityInfo
 import com.kiyori.feature.toolbox.weather.domain.AstroInfo
@@ -16,6 +17,7 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherCondition
 import com.kiyori.feature.toolbox.weather.domain.WeatherCoordinates
 import com.kiyori.feature.toolbox.weather.domain.WeatherFailureReason
 import com.kiyori.feature.toolbox.weather.domain.WeatherLocation
+import com.kiyori.feature.toolbox.weather.domain.WeatherTimeline
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.isValidWeatherTemperature
 import java.util.Locale
@@ -59,10 +61,11 @@ internal class OpenMeteoProvider(
         val clampedHours = hourlyHours.coerceIn(1, 168)
 
         val forecastDeferred = async {
-            fetchForecastJson(location.latitude, location.longitude, clampedDays)
+            // forecast_days 从当地午夜计数，预留最多 23 个已过去的小时。
+            fetchForecastJson(location.latitude, location.longitude, maxOf(clampedDays, (clampedHours + 23 + 23) / 24))
         }
         val aqiDeferred = async {
-            runCatching { fetchAirQualityJson(location.latitude, location.longitude) }
+            weatherResult { fetchAirQualityJson(location.latitude, location.longitude) }
         }
 
         val forecastJson = forecastDeferred.await()
@@ -78,7 +81,7 @@ internal class OpenMeteoProvider(
         val sectionWarnings = linkedMapOf<String, String>()
         if (airQuality != null) {
             sectionSources["airQuality"] = "Open-Meteo CAMS"
-        } else if (aqiResult.isFailure) {
+        } else {
             sectionWarnings["airQuality"] = "空气质量暂不可用"
         }
 
@@ -87,7 +90,7 @@ internal class OpenMeteoProvider(
             current = parsedForecast.current,
             minutely = null,
             hourly = parsedForecast.hourly,
-            daily = parsedForecast.daily,
+            daily = parsedForecast.daily.take(clampedDays),
             airQuality = airQuality,
             alerts = emptyList(),
             lifeIndices = emptyList(),
@@ -138,7 +141,7 @@ internal class OpenMeteoProvider(
             all.filter {
                 it.admin.contains(filter, ignoreCase = true) ||
                     it.country.contains(filter, ignoreCase = true)
-            }.ifEmpty { all }
+            }
         }
     }
 
@@ -256,7 +259,7 @@ internal class OpenMeteoProvider(
                     WeatherFailureReason.INVALID_RESPONSE,
                     "Open-Meteo 温度值无效",
                 )
-            val weatherCode = currentObj.intOrNull("weather_code")
+            val weatherCode = currentObj.doubleOrNull("weather_code")?.exactCode()
                 ?: throw WeatherProviderException(
                     WeatherFailureReason.INVALID_RESPONSE,
                     "Open-Meteo 缺少 weather_code",
@@ -271,8 +274,12 @@ internal class OpenMeteoProvider(
             val windSpeed = currentObj.doubleOrNull("wind_speed_10m")?.takeIf { it >= 0.0 }
             val tz = root.stringOrNull("timezone").orEmpty()
 
-            val hourlyAll = parseHourly(root.getAsJsonObject("hourly"), currentTimeIso, maxHours)
-            val matchedCurrentHour = hourlyAll.firstOrNull()
+            val hourly = root.getAsJsonObject("hourly")
+            val hourlyAll = parseHourly(hourly, currentTimeIso, maxHours)
+            val currentIndex = hourly?.getAsJsonArray("time")?.let { times ->
+                (0 until times.size()).firstOrNull { WeatherTimeline.sameHour(times.stringAtOrNull(it), currentTimeIso) }
+            }
+            fun observed(key: String): Double? = currentIndex?.let { hourly.getAsJsonArray(key)?.doubleAtOrNull(it) }
             val dailyList = parseDaily(root.getAsJsonObject("daily"))
 
             val current = CurrentWeather(
@@ -287,10 +294,10 @@ internal class OpenMeteoProvider(
                 windDirectionDegrees = currentObj.intOrNull("wind_direction_10m")?.takeIf { it in 0..360 },
                 windScale = windSpeed?.let { WeatherUnits.kmhToBeaufort(it) },
                 pressureHpa = currentObj.doubleOrNull("surface_pressure")?.takeIf { it in 800.0..1100.0 },
-                visibilityKm = matchedCurrentHour?.let { null } ?: extractCurrentVisibilityKm(root.getAsJsonObject("hourly"), currentTimeIso),
+                visibilityKm = observed("visibility")?.takeIf { it >= 0.0 }?.div(1000.0),
                 cloudCoverPercent = currentObj.intOrNull("cloud_cover")?.takeIf { it in 0..100 },
-                dewPointC = extractCurrentDewPointC(root.getAsJsonObject("hourly"), currentTimeIso),
-                uvIndex = matchedCurrentHour?.uvIndex,
+                dewPointC = observed("dew_point_2m")?.takeIf(::isValidWeatherTemperature),
+                uvIndex = observed("uv_index")?.takeIf { it >= 0.0 },
                 precipitationMm = currentObj.doubleOrNull("precipitation")?.takeIf { it >= 0.0 },
                 observedTimeIso = currentTimeIso,
             )
@@ -309,35 +316,6 @@ internal class OpenMeteoProvider(
                 message = "解析 Open-Meteo 响应失败：${error.message.orEmpty()}",
                 cause = error,
             )
-        }
-
-        private fun findCurrentHourIndex(times: JsonArray, currentTimeIso: String?): Int {
-            if (currentTimeIso.isNullOrBlank()) return 0
-            val hourPrefix = currentTimeIso.take(13) // yyyy-MM-ddTHH
-            for (i in 0 until times.size()) {
-                val t = times[i]?.asString.orEmpty()
-                if (t.startsWith(hourPrefix) || t >= hourPrefix) {
-                    return i
-                }
-            }
-            return 0
-        }
-
-        private fun extractCurrentVisibilityKm(hourlyObj: JsonObject?, currentTimeIso: String?): Double? {
-            if (hourlyObj == null) return null
-            val times = hourlyObj.getAsJsonArray("time") ?: return null
-            val vis = hourlyObj.getAsJsonArray("visibility") ?: return null
-            val idx = findCurrentHourIndex(times, currentTimeIso)
-            val meters = vis.doubleAtOrNull(idx) ?: return null
-            return if (meters >= 0.0) meters / 1000.0 else null
-        }
-
-        private fun extractCurrentDewPointC(hourlyObj: JsonObject?, currentTimeIso: String?): Double? {
-            if (hourlyObj == null) return null
-            val times = hourlyObj.getAsJsonArray("time") ?: return null
-            val dews = hourlyObj.getAsJsonArray("dew_point_2m") ?: return null
-            val idx = findCurrentHourIndex(times, currentTimeIso)
-            return dews.doubleAtOrNull(idx)?.takeIf(::isValidWeatherTemperature)
         }
 
         private fun parseHourly(
@@ -359,15 +337,17 @@ internal class OpenMeteoProvider(
             val pressures = hourlyObj.getAsJsonArray("surface_pressure")
             val isDays = hourlyObj.getAsJsonArray("is_day")
 
-            val startIdx = findCurrentHourIndex(times, currentTimeIso)
+            val currentHour = WeatherTimeline.hour(currentTimeIso)
             val total = minOf(times.size(), temps.size(), codes.size())
-            val endIdx = (startIdx + maxHours).coerceAtMost(total)
-            val result = ArrayList<HourlyForecastItem>((endIdx - startIdx).coerceAtLeast(0))
-            for (i in startIdx until endIdx) {
+            val result = ArrayList<HourlyForecastItem>(minOf(total, maxHours.coerceAtLeast(0)))
+            for (i in 0 until total) {
+                if (result.size >= maxHours) break
                 val timeIso = times.stringAtOrNull(i) ?: continue
+                val hour = WeatherTimeline.hour(timeIso) ?: continue
+                if (currentHour != null && hour < currentHour) continue
                 val temp = temps.doubleAtOrNull(i)?.takeIf(::isValidWeatherTemperature) ?: continue
-                val code = codes.intAtOrNull(i) ?: continue
-                val cond = WeatherCondition.fromWmoCode(code) ?: WeatherCondition.PARTLY_CLOUDY
+                val code = codes.doubleAtOrNull(i)?.exactCode() ?: continue
+                val cond = WeatherCondition.fromWmoCode(code) ?: continue
                 result.add(
                     HourlyForecastItem(
                         timeIso = timeIso,
@@ -376,7 +356,7 @@ internal class OpenMeteoProvider(
                         condition = cond,
                         conditionText = cond.defaultLabelZh,
                         isDay = isDays?.intAtOrNull(i)?.let { it == 1 } ?: WeatherUnits.inferIsDay(timeIso),
-                        precipProbabilityPercent = precipProbs?.intAtOrNull(i)?.coerceIn(0, 100),
+                        precipProbabilityPercent = precipProbs?.intAtOrNull(i)?.takeIf { it in 0..100 },
                         precipMm = precips?.doubleAtOrNull(i)?.takeIf { it >= 0.0 },
                         windSpeedKmh = winds?.doubleAtOrNull(i)?.takeIf { it >= 0.0 },
                         windDirectionDegrees = windDirs?.intAtOrNull(i)?.takeIf { it in 0..360 },
@@ -409,8 +389,8 @@ internal class OpenMeteoProvider(
                 val date = dates.stringAtOrNull(i) ?: continue
                 val maxT = maxTemps.doubleAtOrNull(i)?.takeIf(::isValidWeatherTemperature) ?: continue
                 val minT = minTemps.doubleAtOrNull(i)?.takeIf(::isValidWeatherTemperature) ?: continue
-                val cond = codes.intAtOrNull(i)?.let { WeatherCondition.fromWmoCode(it) }
-                    ?: WeatherCondition.PARTLY_CLOUDY
+                if (minT > maxT || WeatherTimeline.date(date) == null) continue
+                val cond = codes.doubleAtOrNull(i)?.exactCode()?.let { WeatherCondition.fromWmoCode(it) } ?: continue
                 val rise = sunrises?.stringAtOrNull(i)
                 val set = sunsets?.stringAtOrNull(i)
                 result.add(
@@ -420,7 +400,7 @@ internal class OpenMeteoProvider(
                         dayConditionText = cond.defaultLabelZh,
                         tempMaxC = maxT,
                         tempMinC = minT,
-                        precipProbabilityPercent = precipProbs?.intAtOrNull(i)?.coerceIn(0, 100),
+                        precipProbabilityPercent = precipProbs?.intAtOrNull(i)?.takeIf { it in 0..100 },
                         precipMm = precipSums?.doubleAtOrNull(i)?.takeIf { it >= 0.0 },
                         windSpeedKmh = windMax?.doubleAtOrNull(i)?.takeIf { it >= 0.0 },
                         windDirectionDegrees = windDirs?.intAtOrNull(i)?.takeIf { it in 0..360 },
@@ -509,6 +489,8 @@ internal class OpenMeteoProvider(
         }.getOrDefault(emptyList())
     }
 }
+
+private fun Double.exactCode(): Int? = toInt().takeIf { it.toDouble() == this }
 
 internal fun JsonObject.stringOrNull(key: String): String? =
     get(key)?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }

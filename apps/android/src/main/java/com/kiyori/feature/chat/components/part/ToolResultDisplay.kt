@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.platform.util.SmokeAssessment
+import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 import org.json.JSONArray
 import org.json.JSONObject
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -43,7 +45,8 @@ fun ToolResultDisplay(
         isSuccess: Boolean = true,
         onCopyResult: () -> Unit = {},
         modifier: Modifier = Modifier,
-        enableDialog: Boolean = true  // 新增参数：是否启用弹窗功能，默认启用
+        enableDialog: Boolean = true,
+        status: ToolStepStatus = if (isSuccess) ToolStepStatus.SUCCESS else ToolStepStatus.FAILED,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -58,7 +61,7 @@ fun ToolResultDisplay(
         ToolExecutionInspectorDrawer(
             title = ToolCallPairingResolver.resolveHumanToolTitle(toolName),
             rawToolName = toolName,
-            status = if (isSuccess) ToolStepStatus.SUCCESS else ToolStepStatus.FAILED,
+            status = status,
             parsedParams = emptyList(),
             rawParamsText = "",
             resultText = result,
@@ -67,36 +70,52 @@ fun ToolResultDisplay(
         )
     }
 
+    val assessment = remember(toolName, status, result) {
+        if (status == ToolStepStatus.SUCCESS) SmokeAssessment.parse(toolName, result) else null
+    }
+    val label = when (status) {
+        ToolStepStatus.RUNNING -> localizedResources.getString(R.string.tool_status_running)
+        ToolStepStatus.UNKNOWN -> localizedResources.getString(R.string.tool_status_unknown)
+        else -> assessment?.label()
+    }
+    if (label != null) {
+        Row(
+            modifier = modifier.fillMaxWidth()
+                .clickable(enabled = hasContent && enableDialog) { showDetailDialog = true }
+                .padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "$toolName · $label",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (assessment?.failed == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (hasContent) {
+                IconButton(onClick = {
+                    context.copyPlainTextToClipboard("Kiyori tool result", result)
+                    onCopyResult()
+                }) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = localizedResources.getString(R.string.copy))
+                }
+            }
+        }
+        return
+    }
+
     val summaryText =
         if (hasContent) {
-            result.take(200)
+            remember(result) { ToolPreview.compact(result, 200) }
         } else if (isSuccess) {
             localizedResources.getString(R.string.execution_success)
         } else {
             localizedResources.getString(R.string.execution_failed)
         }
-    val semanticResultText = remember(result, hasContent) {
-        if (!hasContent) {
-            ""
-        } else {
-            result
-                .replace("\n", " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-                .let { normalized ->
-                    if (normalized.length <= 20) normalized else normalized.take(20) + "..."
-                }
-        }
-    }
-    val semanticDescription = remember(toolName, summaryText, semanticResultText, isSuccess, hasContent, resourceConfiguration) {
+    val semanticDescription = remember(toolName, summaryText, isSuccess, resourceConfiguration) {
         val resultLabel = localizedResources.getString(R.string.tool_execution_result)
         val statusLabel =
             if (isSuccess) localizedResources.getString(R.string.success) else localizedResources.getString(R.string.failed)
-        if (hasContent && semanticResultText.isNotBlank()) {
-            "$resultLabel: $toolName, $statusLabel, $semanticResultText"
-        } else {
-            "$resultLabel: $toolName, $statusLabel, $summaryText"
-        }
+        "$resultLabel: $toolName, $statusLabel, $summaryText"
     }
 
     val imageIds = remember(result) { MediaLinkParser.extractImageLinkIds(result) }

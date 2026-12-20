@@ -34,6 +34,31 @@ class KiyoriPersonalDataProjectionTest {
         val keys = projectKiyoriPersonalData(emptyList(), listOf(local, linux), emptyList(), false).documents.keys
         assertEquals(2, keys.size)
     }
+    @Test fun `confirmed removal checks progress and track metadata but ignores unrelated rows`() {
+        val result = projectKiyoriPersonalData(emptyList(), listOf(local, linux), listOf(track), false)
+        val selected = result.entries.filter { it.title != linux.name }.map { it.entryKey() }.toSet()
+        val request = result.removal(selected)
+        assertEquals(listOf(local), request.documents)
+        assertEquals(listOf(track), request.tracks)
+        assertTrue(request.matches(listOf(local), listOf(track)))
+        assertFalse(request.matches(listOf(local.copy(section = 7)), listOf(track)))
+        assertFalse(request.matches(listOf(local), listOf(track.copy(title = "已更新"))))
+        assertFalse(request.matches(listOf(linux), listOf(track)))
+    }
+
+    @Test fun `same address in different owners never broadens selection`() {
+        val doc = projectKiyoriPersonalData(emptyList(), listOf(local), emptyList(), false).entries.single()
+        val web = WebSessionHistoryEntry(doc.url, "网页", 42L, WebSessionHistoryCategory.WEB)
+        val result = projectKiyoriPersonalData(listOf(web), listOf(local), emptyList(), false)
+        val request = result.removal(setOf(web.entryKey()))
+        assertEquals(setOf(web.entryKey()), request.browser)
+        assertTrue(request.documents.isEmpty())
+        assertTrue(result.removal(setOf(doc.entryKey())).browser.isEmpty())
+        assertThrows(IllegalStateException::class.java) {
+            result.removal(setOf(web.copy(visitedAt = 43L).entryKey()))
+        }
+    }
+
     @Test fun `favorites mode is saved by shell and history entry resets the mode`() {
         val favorites = KiyoriShellState().openHistoryDrawer(favorites = true)
         assertTrue(restoreKiyoriShellState(favorites.toKiyoriShellSaveableValues()).historyDrawerFavorites)

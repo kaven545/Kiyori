@@ -44,9 +44,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +70,8 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.WeatherWorkspaceState
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStatusBarSurface
+import com.kiyori.feature.toolbox.weather.domain.WeatherCityPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -83,22 +90,41 @@ internal fun WeatherCityManageScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var searchQuery by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    var searchResults by remember { mutableStateOf<List<WeatherLocation>>(emptyList()) }
-
-    LaunchedEffect(searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            searchResults = emptyList()
-            searching = false
-            return@LaunchedEffect
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val query = searchQuery.trim()
+    var searchAttempt by remember { mutableIntStateOf(0) }
+    var searching by remember(query) { mutableStateOf(query.isNotEmpty()) }
+    var failed by remember(query) { mutableStateOf(false) }
+    var searchResults by remember(query) {
+        mutableStateOf(if (query.isBlank()) emptyList() else WeatherLocationResolver.searchOfflineCities(query))
+    }
+    val atCapacity = workspaceState.config.savedCities.size >= WeatherCityPolicy.MAX_SAVED_CITIES
+    var addError by remember(query, atCapacity) { mutableStateOf<String?>(null) }
+    fun choose(city: WeatherLocation) {
+        val id = try {
+            repository.addAndSelectCity(city)
+        } catch (error: IllegalArgumentException) {
+            addError = error.message
+            return
         }
-        searchResults = WeatherLocationResolver.searchOfflineCities(q)
-        delay(260L)
+        onSelectSlot(id)
+        onBack()
+    }
+
+    LaunchedEffect(query, searchAttempt, workspaceState.config.sourceMode, workspaceState.qweatherStatus) {
+        if (query.isEmpty()) return@LaunchedEffect
+        failed = false
         searching = true
-        searchResults = repository.searchCities(q)
-        searching = false
+        try {
+            delay(260L)
+            searchResults = repository.searchCities(query)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            searching = false
+        }
     }
 
     val tempUnit = workspaceState.config.temperatureUnit
@@ -172,8 +198,45 @@ internal fun WeatherCityManageScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (atCapacity || addError != null) {
+                        item("city_limit") {
+                            Text(
+                                text = addError ?: WeatherCityPolicy.LIMIT_MESSAGE,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (failed) {
+                        item("search_error") {
+                            Surface(
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "在线搜索失败，请检查网络或天气数据源",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { searchAttempt++ }) {
+                                        Text("重试", color = MaterialTheme.colorScheme.onErrorContainer)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (searchQuery.isNotBlank()) {
-                        if (searchResults.isEmpty() && !searching) {
+                        if (searchResults.isEmpty() && !searching && !failed) {
                             item("empty_search") {
                                 Surface(
                                     shape = KiyoriUiShapes.card,
@@ -192,11 +255,8 @@ internal fun WeatherCityManageScreen(
                             itemsIndexed(searchResults, key = { idx, c -> "${c.id}_$idx" }) { _, city ->
                                 val alreadySaved = workspaceState.config.savedCities.any { it.isSamePlaceAs(city) }
                                 Surface(
-                                    onClick = {
-                                        val addedId = repository.addAndSelectCity(city)
-                                        onSelectSlot(addedId)
-                                        onBack()
-                                    },
+                                    enabled = alreadySaved || !atCapacity,
+                                    onClick = { choose(city) },
                                     shape = KiyoriUiShapes.card,
                                     color = MaterialTheme.colorScheme.surface,
                                     modifier = Modifier.fillMaxWidth(),
@@ -208,10 +268,11 @@ internal fun WeatherCityManageScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
+                                        val itemEnabled = alreadySaved || !atCapacity
                                         Icon(
                                             imageVector = Icons.Outlined.LocationOn,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = if (itemEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
@@ -229,9 +290,9 @@ internal fun WeatherCityManageScreen(
                                             }
                                         }
                                         Text(
-                                            text = if (alreadySaved) "已添加 · 查看" else "添加",
+                                            text = if (alreadySaved) "已添加 · 查看" else if (atCapacity) "已满" else "添加",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = if (itemEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Medium,
                                         )
                                     }
@@ -316,7 +377,7 @@ internal fun WeatherCityManageScreen(
                         if (manualSlots.isNotEmpty()) {
                             item("saved_header") {
                                 Text(
-                                    text = "已添加城市（${manualSlots.size}）",
+                                    text = "已添加城市（${manualSlots.size}/${WeatherCityPolicy.MAX_SAVED_CITIES}）",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(top = 4.dp, start = 4.dp),
@@ -359,11 +420,8 @@ internal fun WeatherCityManageScreen(
                                     WeatherLocationResolver.OFFLINE_CITIES.take(18).forEach { preset ->
                                         val exists = workspaceState.config.savedCities.any { it.isSamePlaceAs(preset) }
                                         Surface(
-                                            onClick = {
-                                                val id = repository.addAndSelectCity(preset)
-                                                onSelectSlot(id)
-                                                onBack()
-                                            },
+                                            enabled = exists || !atCapacity,
+                                            onClick = { choose(preset) },
                                             shape = KiyoriUiShapes.control,
                                             color = if (exists) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                                             border = BorderStroke(
@@ -376,7 +434,7 @@ internal fun WeatherCityManageScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
-                                                if (!exists) {
+                                                if (!exists && !atCapacity) {
                                                     Icon(
                                                         imageVector = Icons.Outlined.Add,
                                                         contentDescription = null,

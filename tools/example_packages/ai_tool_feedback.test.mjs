@@ -355,3 +355,251 @@ test('full smoke package validates inputs and serializes a working Node preset',
     assert.equal(completions.at(-1).success, false);
     assert.equal(calls.length, count);
 });
+
+test('RGBA8 writes are observed, unknown APIs caught by page code still limit coverage', t => {
+    const r = smoke(t, `<canvas id="c"></canvas><script>
+        const ctx = document.getElementById('c').getContext('2d');
+        const a = ctx.createImageData(2,3);
+        a.data[0] = 300;
+        const b = ctx.createImageData(a);
+        const data = new Uint8ClampedArray(24);
+        const c = new ImageData(data, 2);
+        if (a.data[0]!==255 || a.data.length!==24 || b.data[0]!==0 ||
+            c.data!==data || c.height!==3 || !(a instanceof ImageData)) throw Error('buffer');
+        ctx.putImageData(a,0,0,0,0,2,2);
+        ctx.putImageData(a,0,0,100,100,1,1);
+    </script>`, { frames: 2, checks: [{kind:'canvasOp', op:'putImageData', minCount:1, frame:0}] });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.canvasOps.putImageData,1);
+    assert.equal(r.assessment.outcome,'checked');
+    assert.equal(r.logFile.path, r.logPath);
+    assert.equal(r.logFile.environment,'linux');
+    for(const [canvasStub,expr] of [['minimal','ctx.createImageData(1,1)'],['full','ctx.getImageData(0,0,1,1)'],['full','ctx.madeUp()']]){
+        const failure=smoke(t, `<canvas></canvas><script>const ctx=document.querySelector('canvas').getContext('2d');
+          try{`+expr+`}catch(e){} console.log('finished')</script>`, {canvasStub,expect:['finished']});
+        assert.equal(failure.ok,false);
+        assert.equal(failure.assessment.outcome,'incomplete');
+        assert.equal(failure.unsupported.length,1);
+    }
+    for (const args of ['0,1','2.5,1','new Uint8ClampedArray(5),1','999999,999999']) {
+        const result = smoke(t, '<script>new ImageData('+args+')</script>');
+        assert.equal(result.ok,false);
+    }
+});
+
+test('scheduled checks read the connected DOM at the specified frame only', t => {
+    const html=`<h1>Static</h1><button id="b">A<b>B</b>C</button><script>
+      const b=document.getElementById('b');
+      b.append('D');
+      b.onclick=()=>Promise.resolve().then(()=>b.setAttribute('data-active','yes'));
+    </script>`;
+    const result=smoke(t,html,{frames:3, clicks:[{selector:'#b',frame:1}], checks:[
+        {frame:0,kind:'text',selector:'h1',equals:'Static'},
+        {frame:0,kind:'text',selector:'#b',equals:'ABCD'},
+        {frame:1,kind:'attribute',selector:'#b',name:'data-active',equals:'yes'},
+    ],watch:['Static']});
+    assert.equal(result.ok,true,JSON.stringify(result));
+    assert.equal(result.observed.Static.count,0);
+    assert.equal(result.assessment.requiredCount,3);
+    assert.equal(smoke(t,html,{checks:[{frame:0,kind:'text',selector:'h1',equals:'Other'}]}).ok,false);
+});
+
+test('no click on blank canvas space or detached IDs, no commented or inert scripts', t => {
+    const r=smoke(t,`<!-- <script>console.log('GHOST')</script> --><template><script>console.log("GHOST")</script></template>
+        <canvas style="width:32px;height:32px"></canvas><div><button id="b">x</button></div><script>
+        document.querySelector('canvas').onclick=()=>console.log('GHOST');
+        const div=document.querySelector('div'); div.remove();
+        if(document.getElementById('b')||document.querySelector('#b'))throw Error('stale');
+        document.body.appendChild(div);
+        if(!document.getElementById('b'))throw Error('not reattached');
+        console.log('LIVE');
+        </script>`,{clicks:[{x:330,y:720}],watch:['GHOST'],expect:['LIVE']});
+    assert.equal(r.ok,true,JSON.stringify(r));
+    assert.equal(r.observed.GHOST.count,0);
+    assert.equal(smoke(t,`<button id="b">x</button><script>document.getElementById('b').remove()</script>`,{clicks:[{selector:'#b'}]}).ok,false);
+});
+
+test('cancel within RAF suppresses a later callback and new work waits one frame', t => {
+    const r=smoke(t,`<script>
+      requestAnimationFrame(()=>{cancelAnimationFrame(b);requestAnimationFrame(()=>console.log('NEXT'))});
+      const b=requestAnimationFrame(()=>console.log('LATE'));
+    </script>`,{frames:2,watch:['LATE'],expect:['NEXT']});
+    assert.equal(r.observed.LATE.count,0);
+    assert.equal(r.observed.NEXT.firstFrame,1);
+});
+
+test('widget bridge uses one activation, respects page keys and remeasures after reparenting', async () => {
+    const file = '../../apps/android/src/main/java/com/kiyori/feature/chat/components/visual/VisualWidgetRuntime.kt';
+    const bootstrap = readFileSync(new URL(file, import.meta.url), 'utf8')
+        .split('<script>')[1].split('</script>')[0].replace('$encoded', 'bnVsbA==');
+    const events = {}, queue = [], sent = [], calls = [];
+    let vertical = false, focus, resize;
+    const group = { querySelectorAll: () => tabs, getAttribute: () => vertical ? 'vertical' : 'horizontal' };
+    const tabs = ['one', 'two', 'disabled', 'nested', 'hidden'].map(name => {
+        const attrs = {};
+        const tab = {
+            disabled: name === 'disabled', hidden: name === 'hidden', classList: { toggle() {} },
+            closest: selector => selector === '[role=tablist]' ? (name === 'nested' ? {} : group) :
+                selector === '[role=tab]' ? tab : null,
+            getAttribute: key => attrs[key], setAttribute: (key, value) => attrs[key] = value,
+            focus: () => { focus = name; },
+            click: () => { calls.push(name); events.click({ target: tab }); }
+        };
+        return tab;
+    });
+    const listen = (name, handler) => { events[name] = handler; };
+    const window = { addEventListener: listen, VisualEvents: { postMessage: message => sent.push(message) } };
+    const document = { addEventListener: listen, body: { getBoundingClientRect: () => ({ height: 360 }) } };
+    vm.runInNewContext(bootstrap, { document, window, TextDecoder, atob,
+        ResizeObserver: class { constructor(fn) { resize = fn; } observe() {} },
+        requestAnimationFrame: fn => queue.push(fn) });
+    events.DOMContentLoaded();
+    const drain = () => { while (queue.length) queue.shift()(); };
+    drain();
+    resize();
+    drain();
+    events['kiyori:measure']();
+    events['kiyori:measure']();
+    drain();
+    assert.deepEqual(sent, ['h:360', 'h:360']);
+    const key = (target, key, options = {}) => events.keydown({ target, key,
+        preventDefault() { this.defaultPrevented = true; }, ...options });
+    for (const option of ['defaultPrevented', 'ctrlKey', 'shiftKey', 'isComposing']) key(tabs[0], 'ArrowRight', { [option]: true });
+    key(tabs[0], 'ArrowDown');
+    key(tabs[0], 'ArrowRight');
+    assert.deepEqual(calls, ['two']);
+    assert.equal(focus, 'two');
+    assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
+    assert.equal(tabs[0].tabIndex, -1);
+    vertical = true;
+    key(tabs[1], 'ArrowDown');
+    key(tabs[0], 'End');
+    key(tabs[1], 'Home');
+    assert.deepEqual(calls, ['two', 'one', 'two', 'one']);
+    await window.openai.setWidgetState({ tab: 'one' });
+    await assert.rejects(window.openai.setWidgetState('x'.repeat(16383)), /Invalid widget state/);
+    window.VisualEvents.postMessage = () => { throw Error('bridge unavailable'); };
+    await assert.rejects(window.openai.setWidgetState({ tab: 'two' }), /bridge unavailable/);
+    assert.equal(window.openai.widgetState.tab, 'one');
+});
+
+const mathWidget = readFileSync(new URL('./fixtures/math-viz-widget.html', import.meta.url), 'utf8');
+
+test('math widget completes progressive writes and all four panels on one version', t => {
+    const outcome = smoke(t, mathWidget, { frames: 420, clicks: [
+        { frame: 110, selector: '#mwZoom' }, { frame: 112, selector: '#mwUndo' },
+        { frame: 120, selector: '#tabChaos' }, { frame: 145, selector: '#mwPlay' },
+        { frame: 146, selector: '#mwStep' }, { frame: 148, selector: '#mwPlay' },
+        { frame: 150, selector: '#tabFourier' }, { frame: 190, selector: '#tabPrime' },
+    ], checks: [
+        { frame: 0, kind: 'text', selector: '#mwTitle', equals: '数学的四种面孔' },
+        { frame: 100, kind: 'canvasOp', op: 'putImageData', minCount: 3 },
+        { frame: 100, kind: 'text', selector: '#mwStatus', equals: '绘制完成' },
+        { frame: 111, kind: 'text', selector: '#mwBadge', equals: '×2.3' },
+        { frame: 113, kind: 'text', selector: '#mwBadge', equals: '×1.0' },
+        { frame: 130, kind: 'attribute', selector: '#tabChaos', name: 'aria-selected', equals: 'true' },
+        { frame: 147, kind: 'text', selector: '#mwStatus', equals: '已暂停' },
+        { frame: 160, kind: 'attribute', selector: '#mwCv', name: 'aria-label', equals: '方波逼近' },
+        { frame: 191, kind: 'attribute', selector: '#tabPrime', name: 'aria-selected', equals: 'true' },
+        { frame: 419, kind: 'text', selector: '#mwStatus', equals: '绘制完成' },
+    ] });
+    assert.equal(outcome.assessment.outcome, 'checked', JSON.stringify(outcome));
+});
+
+test('math widget restores slider, handles rejected saves and exposes drawing failures', t => {
+    const bridge = '<script>window.openai={widgetState:{tab:"fourier",fourierN:17},setWidgetState:async()=>{throw Error("offline")}}</script>';
+    const outcome = smoke(t, mathWidget.replace('<script>', bridge+'<script>'), { frames: 5,
+        clicks: [{ selector: '#tabChaos', frame: 2 }],
+        checks: [
+            { frame: 0, kind: 'text', selector: '#mwNVal', equals: '17' },
+            { frame: 0, kind: 'attribute', selector: '#tabFourier', name: 'aria-selected', equals: 'true' },
+            { frame: 3, kind: 'text', selector: '#mwSave', equals: '本次设置未保存' },
+        ] });
+    assert.equal(outcome.ok, true, JSON.stringify(outcome));
+    const minimal = smoke(t, mathWidget, { frames: 5, canvasStub: 'minimal', watch: ['绘制失败'] });
+    assert.equal(minimal.assessment.outcome, 'incomplete');
+    assert.ok(minimal.observed['绘制失败'].count > 0);
+});
+
+test('smoke evidence follows source dependencies, viewport and plan rather than temporary paths', t => {
+    const html = '<script src="app.js"></script>';
+    const run = (code, width = 390) => smoke(t, html, { width, frames: 2 }, {'app.js': code}).evidence;
+    const first = run('void 0');
+    assert.deepEqual(first, run('void 0'));
+    assert.equal(first.entrySha256, run('void 1').entrySha256);
+    assert.notEqual(first.sourceSha256, run('void 1').sourceSha256);
+    assert.notEqual(first.planSha256, run('void 0', 240).planSha256);
+    assert.equal(first.visualVerification, 'pending');
+});
+
+test('large reports preserve check failures and readable evidence in the log', t => {
+    const r = smoke(t, '<canvas></canvas><script>const c=document.querySelector("canvas").getContext("2d");' +
+        'for(let i=0;i<200;i++) c.fillText(i+"数".repeat(200),0,0)</script>',
+        { frames: 2, expect: ['missing'] });
+    assert.equal(r.detailsTruncated, true);
+    assert.equal(r.assessment.outcome, 'assertion_failed');
+    assert.ok(Buffer.byteLength(JSON.stringify(r)) < 30000);
+    assert.ok(JSON.stringify(r).length < 22000);
+    const log = JSON.parse(readFileSync(r.logFile.path));
+    assert.equal(log.renderedText.length, 200);
+    assert.deepEqual(log.evidence, r.evidence);
+    assert.deepEqual(log.assessment, r.assessment);
+});
+
+test('math widget cancellations never zoom and a completed drawing has no queued work', t => {
+    const instrumented = mathWidget.replace('syncUI();\nrestart(enter);', `
+        syncUI();
+        restart(enter);
+        const send = (type,x) => cvs.dispatchEvent(new PointerEvent(type,{pointerId:1,button:0,clientX:x,clientY:20}));
+        send('pointerdown',20); send('pointercancel',20); send('pointerup',20);
+        send('pointerdown',20); send('pointermove',50); send('pointerup',20);
+        if(fractal.canUndo()) throw Error('unexpected zoom');
+        setTimeout(()=>console.log('fractal idle='+String(complete() && raf === null)),1700);
+        setTimeout(()=>console.log('prime idle='+String(complete() && raf === null)),5400);
+    `);
+    const result = smoke(t, instrumented, {width:240, height:760, frames:360,
+        clicks:[{selector:'#tabPrime',frame:120}], expect:['fractal idle=true','prime idle=true']});
+    assert.equal(result.ok,true,JSON.stringify(result));
+});
+
+test('math widget fixed-time trajectories, harmonic table and spiral are reproducible', () => {
+    // Extract the actual fixture closures. Replace only the drawing pass when checking the pendulum.
+    const section = (from, to) => {
+        const start = mathWidget.indexOf(from), end = mathWidget.indexOf(to, start);
+        assert.ok(start >= 0 && end > start);
+        return mathWidget.slice(start, end);
+    };
+    const integrator = section('var NP =', '  function draw(){') +
+        section('  function tick(dt, ts){\n    if (!pend.length)', '    draw();') + '}\n';
+    const pendulum = vm.runInNewContext(integrator + `
+        (fps => {
+            init();
+            for(let frame=0; frame<fps*2; frame++) tick(1/fps);
+            let reference=[2.4,2.4,0,0];
+            for(let i=0;i<1920;i++) reference=rk4(reference,1/960);
+            const error = Math.max(...pend[0].s.map((x,i)=>Math.abs(x-reference[i])));
+            const energy = ([a,b,u,v]) => u*u + 0.5*v*v + u*v*Math.cos(a-b) - G*(2*Math.cos(a)+Math.cos(b));
+            return { steps, error, energyDrift: Math.abs(energy(pend[0].s)-energy([2.4,2.4,0,0])), pend };
+        })
+    `, { SERIES:['red'], document:{getElementById:()=>({})} });
+    const result = pendulum(60);
+    assert.equal(result.steps, 960);
+    assert.ok(result.error < 1e-5, String(result.error));
+    assert.ok(result.energyDrift < 1e-5, String(result.energyDrift));
+    for (const fps of [30,120]) assert.deepEqual(pendulum(fps), result);
+    const table = vm.runInNewContext('let N;' + section('var period =', '  function enter(){') +
+        'n=>{setN(n); return period}');
+    for (const n of [3,9,20]) {
+        const period = table(n);
+        assert.equal(period[0],0);
+        for (let i=0; i<512; i++) assert.ok(Math.abs(period[i]+period[i+512]) < 1e-12);
+        const peak = Array.from({length:n},(_,k)=>4*(-1)**k/(Math.PI*(2*k+1))).reduce((a,b)=>a+b,0);
+        assert.ok(Math.abs(period[256]-peak) < 1e-12);
+    }
+    const cells = vm.runInNewContext('var n,cells;' + section('function build(nn)', '  function reset(){') +
+        'build(141);cells');
+    assert.equal(cells.length,19881);
+    assert.equal(cells.filter(c=>c.p).length,2248);
+    assert.equal(new Set(cells.map(c=>c.x+','+c.y)).size,19881);
+    assert.ok(cells.every(c=>Math.min(c.x,c.y)>=0 && Math.max(c.x,c.y)<141));
+});

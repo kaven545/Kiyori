@@ -14,9 +14,13 @@ import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import okhttp3.ConnectionPool
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
@@ -60,30 +64,40 @@ internal object WeatherHttpClient {
     suspend fun executeGet(
         request: Request,
         okHttpClient: OkHttpClient = client,
-    ): HttpTextResponse = withContext(Dispatchers.IO) {
-        var lastError: IOException? = null
-        for (attempt in 0..TRANSIENT_RETRY_COUNT) {
+    ): HttpTextResponse {
+        var retries = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
             try {
-                return@withContext okHttpClient.newCall(request).execute().use { response ->
-                    val text = response.body.string()
-                    HttpTextResponse(
-                        code = response.code,
-                        isSuccessful = response.isSuccessful,
-                        body = text,
-                    )
-                }
-            } catch (error: CancellationException) {
-                throw error
+                return awaitResponse(okHttpClient.newCall(request))
             } catch (error: IOException) {
-                lastError = error
-                val canRetry = attempt < TRANSIENT_RETRY_COUNT && isTransientNetworkFailure(error)
-                if (!canRetry) throw error
-                okHttpClient.connectionPool.evictAll()
+                currentCoroutineContext().ensureActive()
+                if (retries >= TRANSIENT_RETRY_COUNT || !isTransientNetworkFailure(error)) throw error
+                retries++
                 delay(TRANSIENT_RETRY_DELAY_MILLIS)
             }
         }
-        throw lastError ?: IOException("Unexpected empty retry state")
     }
+
+    /** 取消只终止本次 Call，连接建立和读取响应体都受协程生命周期约束。 */
+    private suspend fun awaitResponse(call: Call): HttpTextResponse =
+        suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = try {
+                        response.use { Result.success(HttpTextResponse(it.code, it.isSuccessful, it.body.string())) }
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                    continuation.resumeWith(result)
+                }
+            })
+        }
 
     /** 识别只读 GET 中可安全重试的瞬态连接/TLS EOF 故障；证书校验错误绝不重试。 */
     internal fun isTransientNetworkFailure(error: Throwable): Boolean {
@@ -126,4 +140,13 @@ internal object WeatherHttpClient {
         val redacted = if (key.isNotEmpty()) raw.replace(key, "[REDACTED]") else raw
         return redacted.take(300)
     }
+}
+
+/** 可选分区的普通错误由调用方投影为缺失状态；用户取消和系统级错误必须向上传播。 */
+internal inline fun <T> weatherResult(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    Result.failure(error)
 }

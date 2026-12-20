@@ -7,7 +7,7 @@
         "zh": "扩展与平台编辑器",
         "en": "Extension & Platform Editor"
     }
-  description: { "zh": "读取和修改 Kiyori 平台配置、模型与功能绑定、沙箱脚本启停与外部包管理，面向高级配置自动化与自扩展开发。", "en": "Inspect and modify Kiyori platform settings, model bindings, sandbox package states, and external extension files." }
+  description: { "zh": "读取和修改 Kiyori 平台配置、模型与功能绑定、沙箱脚本启停与外部包管理，用于配置自动化与自扩展开发。", "en": "Inspect and modify Kiyori platform settings, model bindings, sandbox package states, and external extension files." }
 
   enabledByDefault: true
 

@@ -1,5 +1,142 @@
 # 验证、构建、Git 与真机验收
 
+## 2026-12-19 第三轮 · 资料与清理验收
+
+基线 `1d15333c5a`，状态 `verification_pending`。范围见[书签专项](../kiyori_browser_bookmarks/index.md)和[历史删除方案](07_browser_menu_capabilities.md)。
+
+| 项目 | 覆盖内容 | 本次证据 |
+| --- | --- | --- |
+| `BookmarkFolderIndexTest` 9 项 | 20000 层深链、环、父级缺失、跨空间、随机森林与朴素算法比对 | 宿主通过 |
+| `BookmarkMergePlanTest` 11 项 | 5000 个同名目录、同址多记录、重复导入、目标空间、顺序和 ID 边界 | 宿主通过 |
+| `BookmarkArchiveIOTest` 10 项 | 文件与文本限额、UTF-8、零进展、精确读取上界和输出错误 | 宿主通过 |
+| `BrowserRecordOrderTest` 9 项 | 地址、范围截止、重访时钟、拖动和 ID 冲突 | 宿主通过 |
+| `BrowserLibraryTransactionTest` 17 项 | 旧字段、严格解码、子树并发变化、导入往返、重访与标题 | 已编写，未执行 |
+| `BrowserModalUiTest` 新增 4 项 | 原目标消失、输入保留、失败弹窗、不可读书签 | 已编写，未执行 |
+| `KiyoriDataCleanupTest` 与 `KiyoriPersonalDataProjectionTest` 各新增 2 项 | 类别变化、文档进度、歌曲更新与同地址不同分类 | 已编写，未执行 |
+
+宿主使用 JDK 21 对五个生产 Java 文件以 Java 17 语言级别编译。测试临时副本使用等价断言和反射执行，`-Xss256k -Xmx192m` 下 39 项通过，未经过 Gradle 或 JUnit。另复跑前两轮 HLS 的 30 项宿主检查与文件名随机输入、顺序合并、冲突和回滚。临时运行器不进入仓库。
+
+本机串行尝试下列命令，均在下载 Gradle 9.9.2 时报告 `Network is unreachable`，没有启动 Kotlin 编译、单测或 APK 打包。未生成 `build/android/app/outputs/apk/debug/app-debug.apk`，尚无真机结果。
+
+```bash
+./gradlew :app:testDebugUnitTest --tests 'com.kiyori.runtime.browser.browser.*' --tests 'com.kiyori.feature.browser.Browser*Test' --tests 'com.kiyori.app.ai.shell.Kiyori*Test' --tests 'com.ai.assistance.operit.core.tools.defaultTool.websession.browser.*' --no-daemon --console=plain
+./gradlew :app:assembleDebug --no-daemon --console=plain
+```
+
+### 合并前设备检查
+
+使用可丢弃的测试资料，保留原文件及同级目录清单。按下表分别检查浏览器与负一屏入口，退出应用再打开复查持久结果。
+
+| 场景 | 操作 | 失败判据 |
+| --- | --- | --- |
+| 备份往返 | 同级放两个同名目录，同一目录放两条同址旧书签。导出后连续导入空库两次 | 目录折叠、标题丢失、第二次条目数增加或越过选定空间 |
+| 系统选择器 | 从秘密空间打开文件选择器后旋转。随后分别取消和完成导入，再在导出时重建 | 导入落在普通空间、取消产生写入、导出快照丢失却报告成功 |
+| 并发确认 | 另一窗口向待删子树移入新书签，再确认删除。改为修改无关目录后重试 | 第一种删除成功或第二种错误阻断。失败后草稿及确认状态丢失 |
+| 搜索与时间 | 只搜索到两条网页，选择过去一小时，在确认前重访其中一条 | 隐藏结果、同网址视频或后来的访问消失。零条范围可点击 |
+| 负一屏 | 清理弹窗打开后增加搜索记录，再等未加载的类别就绪。批量移除时改动文档进度 | 扩大类别、浏览器新搜索消失或已变化的文档被移除 |
+| 无效输入 | 分别使用截断 JSON、无效 UTF-8、超限文件和损坏偏好，再触发网页标题更新 | 部分合并、损坏数据被空列表替换，或日志出现原始输入与网址 |
+
+## 2026-12-19 第二轮方案三 · HLS 合并前验收
+
+基线 `a04f138858`，当前状态 `verification_pending`。本节验证[离线包](05_download_center_and_settings.md)和[播放会话](13_player_online_playback_reliability_and_compatibility.md)。先区分纯 JVM 逻辑、Android 连接层和设备解码，再判断能否合并。
+
+### 本轮证据
+
+| 范围 | 已执行的检查 | 结果与限制 |
+| --- | --- | --- |
+| 共享协议 | `HlsManifestTest.java` 10 项，覆盖 BOM、引号、重复属性、三种换行、UTF-8、输入与输出长度及偏移溢出 | 通过 |
+| 离线计划与过滤 | `BrowserHlsPlanTest.java` 11 项，覆盖签名路径、去重、范围、增量清单、过滤后的 MAP、序号和残缺输入 | 通过 |
+| 播放会话 | `PlayerHlsResourcesTest.java` 9 项，覆盖 6,000 条地址、失败回滚、身份隔离、并发关闭、相对路径和解码后的控制字符 | 通过 |
+| 额外压力实验 | 固定随机种子 `20261219`，5,000 组显式与隐式范围、5,000 次精确属性替换。192 MiB 堆内登记 50,000 个资源，尝试 50,001 项并复查旧地址 | 全部匹配，超限请求被拒绝，旧地址仍逐个可读。此实验在宿主临时程序中运行 |
+| 下载文件回归 | 重跑上一轮文件名边界、合并、目标冲突、失败恢复、符号链接和跨目录发布检查 | 宿主通过，未调用设备 JNI |
+| Android 集成 | `BrowserDownloadM3u8RuntimeTest.kt` 新增 6 项，`PlayerMediaProxyBridgePolicyTest.kt` 新增 4 项 | Gradle Wrapper 下载 9.9.2 时网络不可达，未进入编译或测试 |
+
+宿主使用 JDK 21 按 Java 17 源与目标级别编译 7 个生产类。因本地无 JUnit 依赖，30 项检查在临时副本中移除测试注解、替换断言导入，由独立执行器调用原测试方法。未改动生产源码和仓库内的 JUnit 测试入口。这些结果无法覆盖 Kotlin、OkHttp、Robolectric 或 Android 插件。
+
+### 构建与文档检查记录
+
+- 定向测试与 Debug 构建均在下载 Gradle 发行包阶段停止，错误为 `Network is unreachable`。未取得 `build/android/app/outputs/apk/debug/app-debug.apk`，安装、签名与设备联调待验。
+- 当前工作区按需检出源码与文档。`.venv/bin/python -B ci/script/check_documentation.py --base a04f138858` 在缺少其余文档时报告断链和目录缺项。单独使用同一检查器复核本轮 5 份文档的格式、链接、锚点和导航均通过。合并时需在完整工作区复跑全量检查。
+
+### 完整工程复跑
+
+在具备仓库指定工具链与依赖的完整工作区按顺序运行。检查 XML 中实际执行数量、失败和跳过项，确认 Debug 产物来自当前提交。
+
+```bash
+./gradlew :app:testDebugUnitTest --tests 'com.kiyori.runtime.browser.browser.*' --tests 'com.kiyori.runtime.player.*' --tests 'com.kiyori.platform.protocol.*' --tests 'com.kiyori.feature.anime.AnimeHlsBridgeTest' --no-daemon --console=plain
+./gradlew :app:assembleDebug --no-daemon --console=plain
+```
+
+### 设备操作与失败判据
+
+| 场景 | 操作 | 预期结果 |
+| --- | --- | --- |
+| 长清单 | 打开超过 4,096 段的点播源，播放首段，拖至末段再回到首段 | 同一清单的地址持续可读，首次加载没有因会话表淘汰导致的 404 |
+| 重定向与切源 | 在两个受控测试源之间跳转，使用虚构的身份字段，切换音轨后关闭播放 | 新来源不接收原身份，关闭后地址失效。记录字段是否存在，禁止记录真实值 |
+| 完整与截短范围 | 分别返回整份 206 清单、残缺 206 清单和媒体分片局部 206 | 完整清单重写为 200，残缺清单失败，分片保留 Content-Range 和原字节 |
+| 共享资源 | 同一资源声明两段 4 字节范围，先只提供 7 字节再提供 8 字节 | 首次失败不留清单、目录或正进度，重试成功且资源只计一次 |
+| 过滤与本地播放 | 过滤中间短组，保存、改名、断网重播、合并 MP4，对照删除点前后的画面和声音 | 无额外网络请求，跳转后不重复片段，初始化段可读，合并失败时源包仍可打开 |
+| 取消与恢复 | 让一个分片持续缓慢返回，另一个分片失败或主动取消，然后重试 | 工作协程全部退出后清理暂存，净进度回滚，已存在的同名文件保持原样 |
+
+## 2026-12-19 方案三 · 下载抽屉与合并验收
+
+适用于浏览器、负一屏、哔哩哔哩复用的下载面板。状态 `verification_pending`。
+本轮仅调整确认、选择和文件名处理。入口导航、下载引擎设置、系统下载列表不变。
+
+### 交互设计与代码定位
+
+- `apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt` 的 `confirmDelete`（542）原来在未显示文件选项时也会传入删除文件标记。现在“删除记录”只移除记录与未完成分片；“同时删除文件”只对已确认、已完成且可删除文件的任务生效。“返回”不执行任何写操作。
+- 同文件 `DownloadConfirmationDialog`（1216）让取消下载和删除使用不同操作文案。危险操作使用错误色，保留清晰的返回按钮。操作纵向排列，最小高度 48 dp，整段内容可滚动。任务卡（950）仅在批量模式暴露复选框语义，未获资格的卡片禁用，图标不重复播报。
+- `apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadDrawerPolicy.kt` 的 `confirmedBrowserDownloadTargets`（313）按任务 ID 从最新 UI 快照取值。删除前逐项比对状态、名称、位置、完成时间与文件权限；取消只要求当前仍可取消。任一项过期时整批不派发并提示重选。派发后每个任务独立处理，不承诺跨任务事务。
+- 同文件 `browserDownloadDrawerActions`（196）将运行时提供的 `canResume` 映射到已取消任务。`validateBrowserManualDownload`（357）拒绝单独的点作为扩展名。`.env` 添加 `txt` 时保留主名，重命名和后缀输入遵循相同语义。
+
+### 设备操作矩阵
+
+| 场景 | 操作 | 应观察的结果 |
+| --- | --- | --- |
+| 弹窗期间下载完成 | 对下载中的任务选择批量删除，等待其中一项完成再确认 | 原选择失效，提示重选，文件和其他任务均保留 |
+| 仅删除记录 | 在已下载页搜索并勾选两项，确认前先点一次返回，再选择仅删记录 | 返回时无调用；仅删除目标记录，文件管理器中两份文件仍可读 |
+| 批量取消 | 混合排队、下载、失败、已取消任务，全选后等待排队项进入下载再确认 | 只对仍可取消项发取消操作，失败项不能选；恢复操作可用，无删除调用 |
+| 移动与重命名 | 展示删除弹窗后，在另一个入口改变任务保存位置或名称 | 旧确认失效，新位置没有被旧选择删除 |
+| 读屏和短屏 | Android 横屏、200% 字体、TalkBack，依次聚焦卡片、选项和返回 | 读出复选框状态与禁用状态，无重复图标播报，所有动作可滚动到达 |
+| 存储异常 | 删除 SAF 文件前撤销授权 | 保留记录和错误说明，恢复权限后重试，或明确选择仅删除记录 |
+
+### 本轮证据与本地合并顺序
+
+2026-12-19 在稀疏工作区对生产 `BrowserDownloadFiles.java` 使用 JDK 21 的编译器按 Java 17
+源级别和字节码目标做独立验证。1 万组随机文件名各检查 3 个编号，另测扩展名及字节边界。
+真实临时目录验证了有序合并、单段和多段冲突、提交失败清理、符号链接输入、跨目录与零字节文件。
+测试使用注入的文件移动函数，不代表 Android JNI 或 Android 文件系统已验收。
+
+新增 19 个 JUnit 用例，分布在 `BrowserDownloadFilesTest`、`BrowserDownloadPolicyTest`、
+`BrowserDownloadTransportTest`、`BrowserDownloadM3u8RuntimeTest`、`BrowserDownloadDrawerPolicyTest`。
+定向单测与 Debug 构建都在下载 Gradle 9.9.2 时遇到 `Network is unreachable`，没有进入编译，未生成 APK。
+本机缺少合同 JDK 27、Android SDK 与完整依赖。`git diff --cached --check` 通过。
+全仓文档检查受稀疏检出限制，未物化的链接目标和目录条目被报告缺失。补齐本轮文档引用的目标后，
+复用仓库检查器逐份复核 4 份改动文档，样式、链接、锚点和页内导航未见问题。全仓检查仍待完整工作树复验。
+
+合并前在具备固定依赖和子模块的本地工作树依次执行下列检查。
+
+```bash
+git fetch origin codex/review-reliability-20261219
+git diff --check 3dcb5ec043 origin/codex/review-reliability-20261219
+git diff --stat 3dcb5ec043 origin/codex/review-reliability-20261219
+```
+
+在隔离的候选工作树中核对本地未提交内容，按分支合并后的实际版本执行下列命令。
+若基线已前进，首先复审 `BrowserDownloadSupport.kt` 中的调度、目标预留和文件回收冲突。
+
+```bash
+.venv/bin/python -B ci/script/check_documentation.py --base 3dcb5ec043
+./gradlew :app:testDebugUnitTest --tests 'com.kiyori.runtime.browser.browser.BrowserDownload*Test' --tests 'com.kiyori.runtime.browser.browser.Round2DownloadVerificationTest' --no-daemon --console=plain
+./gradlew :app:assembleDebug --no-daemon --console=plain
+test -s build/android/app/outputs/apk/debug/app-debug.apk
+```
+
+Windows 使用项目虚拟环境的 `Scripts/python.exe` 与 `gradlew.bat`。记录实际测试数量、失败报告、
+APK 摘要和设备系统版本，按上表复测后再决定是否发布到主分支。若确认范围异常，停止该批量操作，
+保留任务记录和原文件，并附脱敏后的状态序列。历史验收记录仅对应各自观察日期。
+
 ## 每个里程碑的本地验证
 
 1. 受影响模块的 JVM 或纯逻辑测试

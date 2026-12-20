@@ -64,6 +64,7 @@ import com.kiyori.feature.toolbox.weather.domain.PressureUnit
 import com.kiyori.feature.toolbox.weather.domain.TemperatureUnit
 import com.kiyori.feature.toolbox.weather.domain.WeatherAlert
 import com.kiyori.feature.toolbox.weather.domain.WeatherBundle
+import com.kiyori.feature.toolbox.weather.domain.WeatherTimeline
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.WindSpeedUnit
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -81,7 +82,7 @@ internal fun WeatherAlertsBannerCard(
 ) {
     if (alerts.isEmpty()) return
     val isDark = isSystemInDarkTheme()
-    var inspectingAlert by remember { mutableStateOf<WeatherAlert?>(null) }
+    var inspectingAlert by remember(alerts) { mutableStateOf<WeatherAlert?>(null) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -222,12 +223,16 @@ internal fun WeatherAlertsBannerCard(
 @Composable
 internal fun DailyForecastCard(
     daily: List<DailyForecastItem>,
+    observedTimeIso: String?,
     currentTempC: Double?,
     temperatureUnit: TemperatureUnit,
     windSpeedUnit: WindSpeedUnit,
     modifier: Modifier = Modifier,
 ) {
     if (daily.isEmpty()) return
+    val offsets = remember(daily, observedTimeIso) {
+        daily.map { WeatherTimeline.dayOffset(it.date, observedTimeIso) }
+    }
     val weekMin = remember(daily) { daily.minOf { it.tempMinC } }
     val weekMax = remember(daily) { daily.maxOf { it.tempMaxC } }
     var expandedIndex by remember(daily) { mutableIntStateOf(-1) }
@@ -277,9 +282,9 @@ internal fun DailyForecastCard(
                     ) {
                         Column(modifier = Modifier.width(48.dp)) {
                             Text(
-                                text = WeatherUnits.formatDailyDayLabel(item.date, index),
+                                text = WeatherUnits.formatDailyDayLabel(item.date, offsets[index] ?: -1),
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (offsets[index] == 0) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                             )
                             Text(
@@ -331,7 +336,7 @@ internal fun DailyForecastCard(
                             dayMaxC = item.tempMaxC,
                             weekMinC = weekMin,
                             weekMaxC = weekMax,
-                            currentTempC = if (index == 0) currentTempC else null,
+                            currentTempC = if (offsets[index] == 0) currentTempC else null,
                             modifier = Modifier.weight(1f),
                         )
 
@@ -574,7 +579,7 @@ internal fun WeatherMetricsBentoGrid(
     modifier: Modifier = Modifier,
 ) {
     val current = bundle.current
-    val todayAstro = bundle.daily.firstOrNull()?.astro
+    val todayAstro = bundle.dayAtOffset(0)?.astro
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -619,7 +624,7 @@ internal fun WeatherMetricsBentoGrid(
                 icon = Icons.Outlined.WbSunny,
                 modifier = Modifier.weight(1f),
             ) {
-                val uv = current.uvIndex ?: bundle.daily.firstOrNull()?.uvIndexMax
+                val uv = current.uvIndex
                 if (uv != null) {
                     val uvTint = WeatherPalette.uvColor(uv)
                     Row(

@@ -47,6 +47,7 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -100,6 +101,75 @@ data class FrozenComposerSubmission(
     val replyToMessage: ChatMessage? = null,
     val consumeComposerDraftOnAccept: Boolean = true,
 )
+
+/** 只有前台的隐式发送可以读取输入框。空正文也是确定的发送内容，不能用 null 让下层重读。 */
+internal fun freezeSendInput(
+    chatId: String,
+    background: Boolean,
+    autoContinuation: Boolean,
+    frozen: FrozenComposerSubmission?,
+    text: String?,
+    attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo>?,
+    reply: ChatMessage?,
+    readDraft: () -> FrozenComposerSubmission,
+): FrozenComposerSubmission {
+    val input = when {
+        frozen != null -> frozen
+        !background && !autoContinuation && text == null && attachments == null -> {
+            val draft = readDraft()
+            if (reply == null) draft else draft.copy(replyToMessage = reply)
+        }
+        else -> FrozenComposerSubmission(chatId, text.orEmpty(), attachments.orEmpty(), reply, false)
+    }
+    return input.copy(
+        chatId = chatId,
+        text = if (autoContinuation) "" else input.text,
+        attachments = input.attachments.toList(),
+        consumeComposerDraftOnAccept = !autoContinuation && input.consumeComposerDraftOnAccept,
+    )
+}
+
+/** 当作用域在调度前已取消，launch 块和它的 catch 都不会运行。正常返回可能已移交给群聊或压缩。 */
+internal fun Job.observeSubmissionFailure(result: CompletableDeferred<ChatTurnSubmissionResult>?, chatId: String) {
+    if (result == null) return
+    invokeOnCompletion { cause ->
+        if (cause != null) {
+            val reason = if (cause is CancellationException) "Cancelled" else "Message preparation failed"
+            result.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
+        }
+    }
+}
+
+/** 同一个聊天只允许一个编排所有者。取消后的清理仍占槽，其他聊天互不阻塞。 */
+internal class GroupOrchestrationJobs {
+    private val owners = ConcurrentHashMap<String, Job>()
+
+    fun contains(chatId: String): Boolean = owners.containsKey(chatId)
+    fun isCurrent(chatId: String, owner: Job): Boolean = owners[chatId] === owner && owner.isActive
+    fun release(chatId: String, owner: Job) { owners.remove(chatId, owner) }
+    fun cancel(chatId: String) { owners[chatId]?.cancel() }
+    suspend fun cancelAndWait(chatId: String) { owners[chatId]?.cancelAndJoin() }
+
+    fun tryLaunch(
+        scope: CoroutineScope,
+        chatId: String,
+        result: CompletableDeferred<ChatTurnSubmissionResult>?,
+        block: suspend (Job) -> Unit,
+    ): Boolean {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            block(checkNotNull(currentCoroutineContext()[Job]))
+        }
+        if (owners.putIfAbsent(chatId, job) != null) {
+            job.cancel()
+            return false
+        }
+        // 先登记再启动，覆盖 Main.immediate 同步结束和未进入协程体就取消两种情形。
+        job.invokeOnCompletion { owners.remove(chatId, job) }
+        job.observeSubmissionFailure(result, chatId)
+        job.start()
+        return true
+    }
+}
 
 class MessageCoordinationDelegate(
     private val context: Context,
@@ -389,23 +459,13 @@ class MessageCoordinationDelegate(
     )
 
     // GROUP-05：整轮群聊编排的唯一可取消所有者（覆盖规划、成员切换与收尾）
-    private val activeGroupOrchestrationJobs = ConcurrentHashMap<String, Job>()
-    private val groupOrchestrationGenerations = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
+    private val groupJobs = GroupOrchestrationJobs()
 
-    fun isGroupOrchestrationActive(chatId: String): Boolean =
-        activeGroupOrchestrationJobs[chatId]?.isActive == true
+    fun isGroupOrchestrationActive(chatId: String): Boolean = groupJobs.contains(chatId)
 
-    fun cancelGroupOrchestration(chatId: String) {
-        groupOrchestrationGenerations.computeIfAbsent(chatId) { java.util.concurrent.atomic.AtomicLong(0L) }
-            .incrementAndGet()
-        activeGroupOrchestrationJobs.remove(chatId)?.cancel()
-    }
+    fun cancelGroupOrchestration(chatId: String) = groupJobs.cancel(chatId)
 
-    suspend fun cancelGroupOrchestrationForDestructiveMutation(chatId: String) {
-        groupOrchestrationGenerations.computeIfAbsent(chatId) { java.util.concurrent.atomic.AtomicLong(0L) }
-            .incrementAndGet()
-        activeGroupOrchestrationJobs.remove(chatId)?.cancelAndJoin()
-    }
+    suspend fun cancelGroupOrchestrationForDestructiveMutation(chatId: String) = groupJobs.cancelAndWait(chatId)
 
     private val pendingAutoContinuationByChatId =
         ConcurrentHashMap<String, PendingAutoContinuationRequest>()
@@ -676,42 +736,46 @@ class MessageCoordinationDelegate(
     ): kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult> {
         val deferred = kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>()
         val effectiveChatIdOverride = frozenComposerSubmission?.chatId?.takeIf { it.isNotBlank() } ?: chatIdOverride
-        if (effectiveChatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
-            coroutineScope.launch {
-                val createdChatId = runCatching { chatHistoryDelegate.createNewChatAndReturnId() }.getOrNull()
+        val requestedChatId = effectiveChatIdOverride?.takeIf { it.isNotBlank() } ?: chatHistoryDelegate.currentChatId.value
+        if (requestedChatId == null) {
+            launchSendMessageInternal(deferred, null) {
+                val createdChatId = chatHistoryDelegate.createNewChatAndReturnId()
                 if (createdChatId.isNullOrBlank()) {
                     uiStateDelegate.showErrorMessage(context.getString(R.string.chat_cannot_create_new))
                     deferred.complete(ChatTurnSubmissionResult.Rejected("", "Failed to create conversation"))
-                    return@launch
+                    return@launchSendMessageInternal
                 }
-                launchSendMessageInternal(deferred, createdChatId) {
-                    sendMessageInternal(
-                        promptFunctionType = promptFunctionType,
-                        roleCardIdOverride = roleCardIdOverride,
-                        preferActiveRoleCard = preferActiveRoleCard,
-                        chatIdOverride = createdChatId,
-                        messageTextOverride = messageTextOverride,
-                        attachmentsOverride = attachmentsOverride,
-                        replyToMessageOverride = replyToMessageOverride,
-                        persistedGroupInput = persistedUserMessage,
-                        suppressUserMessageInHistory = suppressUserMessageInHistory,
-                        frozenComposerSubmission = frozenComposerSubmission?.copy(chatId = createdChatId),
-                        proxySenderNameOverride = proxySenderNameOverride,
-                        chatModelConfigIdOverride = chatModelConfigIdOverride,
-                        chatModelIndexOverride = chatModelIndexOverride,
-                        turnOptions = turnOptions,
-                        allowBackgroundSummary = allowBackgroundSummary,
-                        submissionDeferred = deferred
-                    )
+                // 同步绑定新建对话草稿，避免异步 currentChatId 收集器尚未运行前读到空草稿。
+                if (chatHistoryDelegate.currentChatId.value == createdChatId) {
+                    messageProcessingDelegate.setActiveDraftChat(createdChatId)
                 }
-            }
-        } else {
-            launchSendMessageInternal(deferred, effectiveChatIdOverride) {
                 sendMessageInternal(
                     promptFunctionType = promptFunctionType,
                     roleCardIdOverride = roleCardIdOverride,
                     preferActiveRoleCard = preferActiveRoleCard,
-                    chatIdOverride = effectiveChatIdOverride,
+                    chatIdOverride = createdChatId,
+                    messageTextOverride = messageTextOverride,
+                    attachmentsOverride = attachmentsOverride,
+                    replyToMessageOverride = replyToMessageOverride,
+                    persistedGroupInput = persistedUserMessage,
+                    suppressUserMessageInHistory = suppressUserMessageInHistory,
+                    frozenComposerSubmission = frozenComposerSubmission?.copy(chatId = createdChatId),
+                    proxySenderNameOverride = proxySenderNameOverride,
+                    chatModelConfigIdOverride = chatModelConfigIdOverride,
+                    chatModelIndexOverride = chatModelIndexOverride,
+                    turnOptions = turnOptions,
+                    allowBackgroundSummary = allowBackgroundSummary,
+                    submissionDeferred = deferred
+                )
+            }
+        } else {
+            launchSendMessageInternal(deferred, requestedChatId) {
+                sendMessageInternal(
+                    promptFunctionType = promptFunctionType,
+                    roleCardIdOverride = roleCardIdOverride,
+                    preferActiveRoleCard = preferActiveRoleCard,
+                    chatIdOverride = effectiveChatIdOverride?.takeIf { it.isNotBlank() },
+                    requestedChatId = requestedChatId,
                     messageTextOverride = messageTextOverride,
                     attachmentsOverride = attachmentsOverride,
                     replyToMessageOverride = replyToMessageOverride,
@@ -759,7 +823,7 @@ class MessageCoordinationDelegate(
                     )
                 )
             }
-        }
+        }.observeSubmissionFailure(submissionDeferred, fallbackChatId.orEmpty())
     }
 
     /**
@@ -778,52 +842,18 @@ class MessageCoordinationDelegate(
         chatModelIndexOverride: Int? = null,
         turnOptions: ChatTurnOptions = ChatTurnOptions()
     ) {
-        // 仅在没有指定 chatId 的情况下，才需要确保有当前对话（CHAT-11：直接等待真实创建结果，不再轮询猜测）
-        if (chatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
-            AppLogger.d(TAG, "当前没有活跃对话，自动创建新对话")
-
-            coroutineScope.launch {
-                val createdChatId = runCatching { chatHistoryDelegate.createNewChatAndReturnId() }.getOrNull()
-                if (createdChatId.isNullOrBlank()) {
-                    AppLogger.e(TAG, "创建新对话失败，无法发送消息")
-                    uiStateDelegate.showErrorMessage(context.getString(R.string.chat_cannot_create_new))
-                    return@launch
-                }
-
-                AppLogger.d(TAG, "新对话创建完成，ID: $createdChatId，现在发送消息")
-
-                launchSendMessageInternal(null, createdChatId) {
-                    sendMessageInternal(
-                        promptFunctionType,
-                        roleCardIdOverride = roleCardIdOverride,
-                        preferActiveRoleCard = preferActiveRoleCard,
-                        chatIdOverride = createdChatId,
-                        messageTextOverride = messageTextOverride,
-                        attachmentsOverride = attachmentsOverride,
-                        proxySenderNameOverride = proxySenderNameOverride,
-                        chatModelConfigIdOverride = chatModelConfigIdOverride,
-                        chatModelIndexOverride = chatModelIndexOverride,
-                        turnOptions = turnOptions
-                    )
-                }
-            }
-        } else {
-            // 已有对话，直接发送消息
-            launchSendMessageInternal(null, chatIdOverride) {
-                sendMessageInternal(
-                    promptFunctionType,
-                    roleCardIdOverride = roleCardIdOverride,
-                    preferActiveRoleCard = preferActiveRoleCard,
-                    chatIdOverride = chatIdOverride,
-                    messageTextOverride = messageTextOverride,
-                    attachmentsOverride = attachmentsOverride,
-                    proxySenderNameOverride = proxySenderNameOverride,
-                    chatModelConfigIdOverride = chatModelConfigIdOverride,
-                    chatModelIndexOverride = chatModelIndexOverride,
-                    turnOptions = turnOptions
-                )
-            }
-        }
+        submitUserMessage(
+            promptFunctionType = promptFunctionType,
+            roleCardIdOverride = roleCardIdOverride,
+            preferActiveRoleCard = preferActiveRoleCard,
+            chatIdOverride = chatIdOverride,
+            messageTextOverride = messageTextOverride,
+            attachmentsOverride = attachmentsOverride,
+            proxySenderNameOverride = proxySenderNameOverride,
+            chatModelConfigIdOverride = chatModelConfigIdOverride,
+            chatModelIndexOverride = chatModelIndexOverride,
+            turnOptions = turnOptions,
+        )
     }
 
     suspend fun regenerateSingleAiMessage(
@@ -1023,48 +1053,44 @@ class MessageCoordinationDelegate(
         isGroupOrchestrationTurn: Boolean = false,
         groupParticipantNamesText: String? = null,
         turnOptions: ChatTurnOptions = ChatTurnOptions(),
-        submissionDeferred: kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>? = null
+        submissionDeferred: kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>? = null,
+        requestedChatId: String? = null,
     ) {
         // 如果不是自动续写，更新当前的 promptFunctionType
         if (!isAutoContinuation) {
             currentPromptFunctionType = promptFunctionType
         }
+        val foregroundChatId = chatHistoryDelegate.currentChatId.value
         val effectiveChatIdOverride = frozenComposerSubmission?.chatId?.takeIf { it.isNotBlank() } ?: chatIdOverride
-        val isBackgroundSend =
-            !effectiveChatIdOverride.isNullOrBlank() && effectiveChatIdOverride != chatHistoryDelegate.currentChatId.value
-        val hasExplicitSubmission = attachmentsOverride != null || messageTextOverride != null
-        // CHAT-02：冻结草稿快照把正文、附件和回复锁定在同一时刻；若无冻结快照则沿用原逻辑在挂起前一次性快照读取。
-        val shouldReadComposerState =
-            frozenComposerSubmission == null && !isBackgroundSend && !isAutoContinuation && !hasExplicitSubmission
-        val shouldConsumeComposerDraftOnAccept =
-            (frozenComposerSubmission?.consumeComposerDraftOnAccept == true) || shouldReadComposerState
-        val effectiveMessageTextOverride = when {
-            isAutoContinuation -> ""
-            frozenComposerSubmission != null -> frozenComposerSubmission.text
-            messageTextOverride != null -> messageTextOverride
-            shouldReadComposerState -> messageProcessingDelegate.userMessage.value.text
-            else -> null
-        }
-        val replyForSend = when {
-            frozenComposerSubmission != null -> frozenComposerSubmission.replyToMessage
-            replyToMessageOverride != null -> replyToMessageOverride
-            shouldReadComposerState -> uiBridge.getReplyToMessage()
-            else -> null
-        }
-        // 获取当前聊天ID和工作区路径
-        val chatId = effectiveChatIdOverride ?: chatHistoryDelegate.currentChatId.value
+        val chatId = effectiveChatIdOverride ?: requestedChatId ?: foregroundChatId
         if (chatId == null) {
             uiStateDelegate.showErrorMessage(context.getString(R.string.chat_no_active_conversation))
             submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected("", "No active conversation"))
             return
         }
-        // CHAT-02：在任何挂起操作（repairAssistantReplayHistory 等）之前冻结附件快照，防止旧正文配新附件。
-        val frozenAttachmentsSnapshot = when {
-            frozenComposerSubmission != null -> frozenComposerSubmission.attachments
-            attachmentsOverride != null -> attachmentsOverride
-            shouldReadComposerState -> attachmentDelegate.getAttachmentsForChat(chatId)
-            else -> emptyList()
+        val isBackgroundSend = chatId != foregroundChatId
+        if (isBackgroundSend && effectiveChatIdOverride == null && requestedChatId != null) {
+            // 隐式发送排队后窗口已切换，不能改投新窗口或读取其回复目标。
+            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, "Conversation changed before send"))
+            uiStateDelegate.showToast(context.getString(R.string.chat_draft_changed_before_send))
+            return
         }
+        // CHAT-02：历史修复、群聊规划与压缩都可能挂起，在它们之前只读取一次。
+        val input = freezeSendInput(
+            chatId, isBackgroundSend, isAutoContinuation, frozenComposerSubmission,
+            messageTextOverride, attachmentsOverride, replyToMessageOverride,
+        ) {
+            FrozenComposerSubmission(
+                chatId = chatId,
+                text = messageProcessingDelegate.draftTextForChat(chatId),
+                attachments = attachmentDelegate.getAttachmentsForChat(chatId),
+                replyToMessage = uiBridge.getReplyToMessage(),
+            )
+        }
+        val shouldConsumeComposerDraftOnAccept = input.consumeComposerDraftOnAccept
+        val effectiveMessageTextOverride = input.text
+        val replyForSend = input.replyToMessage
+        val frozenAttachmentsSnapshot = input.attachments
         if (messageProcessingDelegate.isChatLoading(chatId) ||
             (!isGroupOrchestrationTurn && isGroupOrchestrationActive(chatId)) ||
             compactionMutex.isLocked ||
@@ -1120,8 +1146,8 @@ class MessageCoordinationDelegate(
                 ?.sortedBy { it.orderIndex }
                 ?.filter { it.characterCardId.isNotBlank() }
                 .orEmpty()
-            val frozenGroupText = effectiveMessageTextOverride?.trim().orEmpty()
-            val frozenGroupAttachments = frozenAttachmentsSnapshot.toList()
+            val frozenGroupText = effectiveMessageTextOverride.trim()
+            val frozenGroupAttachments = frozenAttachmentsSnapshot
             val frozenGroupReply = replyForSend
 
             if (targetGroup != null && orderedMembers.isNotEmpty()) {
@@ -1132,29 +1158,27 @@ class MessageCoordinationDelegate(
                     )
                     return
                 }
-                val generation = groupOrchestrationGenerations
-                    .computeIfAbsent(chatId) { java.util.concurrent.atomic.AtomicLong(0L) }
-                    .incrementAndGet()
-                val frozenInput = FrozenGroupOrchestrationInput(
-                    chatId = chatId,
-                    generation = generation,
-                    group = targetGroup,
-                    orderedMembers = orderedMembers,
-                    originalUserText = frozenGroupText,
-                    attachments = frozenGroupAttachments,
-                    replyToMessage = frozenGroupReply,
-                    consumeComposerDraft = shouldConsumeComposerDraftOnAccept,
-                    promptFunctionType = promptFunctionType,
-                    turnOptions = turnOptions,
-                )
-                lateinit var orchestrationJob: Job
-                orchestrationJob = coroutineScope.launch {
+                val admitted = groupJobs.tryLaunch(coroutineScope, chatId, submissionDeferred) { owner ->
+                    val frozenInput = FrozenGroupOrchestrationInput(
+                        chatId = chatId,
+                        owner = owner,
+                        group = targetGroup,
+                        orderedMembers = orderedMembers,
+                        originalUserText = frozenGroupText,
+                        submittedDraftText = effectiveMessageTextOverride,
+                        attachments = frozenGroupAttachments,
+                        replyToMessage = frozenGroupReply,
+                        consumeComposerDraft = shouldConsumeComposerDraftOnAccept,
+                        promptFunctionType = promptFunctionType,
+                        turnOptions = turnOptions,
+                    )
                     try {
                         orchestrateGroupConversation(
                             frozen = frozenInput,
                             submissionDeferred = submissionDeferred,
                         )
                     } catch (cancelled: CancellationException) {
+                        groupJobs.release(chatId, owner)
                         messageProcessingDelegate.setInputProcessingStateForChat(
                             chatId,
                             InputProcessingState.Idle,
@@ -1165,6 +1189,7 @@ class MessageCoordinationDelegate(
                         throw cancelled
                     } catch (throwable: Exception) {
                         // GROUP-03：已由群聊编排接管，异常只终止当前编排并报告错误，严禁退回普通发送造成重复或误发下一稿。
+                        groupJobs.release(chatId, owner)
                         AppLogger.e(TAG, "群组编排执行失败: chatId=$chatId", throwable)
                         val errorText = context.getString(
                             R.string.message_send_failed,
@@ -1181,11 +1206,13 @@ class MessageCoordinationDelegate(
                                 throwable.message ?: throwable::class.java.simpleName,
                             )
                         )
-                    } finally {
-                        activeGroupOrchestrationJobs.remove(chatId, orchestrationJob)
                     }
                 }
-                activeGroupOrchestrationJobs[chatId] = orchestrationJob
+                if (!admitted) {
+                    submissionDeferred?.complete(
+                        ChatTurnSubmissionResult.Busy(chatId, messageProcessingDelegate.getActiveTurnId(chatId))
+                    )
+                }
                 return
             }
         }
@@ -1276,7 +1303,7 @@ class MessageCoordinationDelegate(
         // 当前请求使用的Token使用率阈值，默认使用配置值
         val tokenUsageThresholdForSend = chatContextSettings.summaryTokenThreshold
         val pendingInputTokens =
-            estimatePendingInputTokens(effectiveMessageTextOverride.orEmpty(), currentAttachments)
+            estimatePendingInputTokens(effectiveMessageTextOverride, currentAttachments)
         val maxTokensForSend =
             (chatContextSettings.effectiveContextLength * 1024)
                 .toLong()
@@ -1335,7 +1362,9 @@ class MessageCoordinationDelegate(
                     ) {
                         uiBridge.resetAttachmentPanelState()
                     }
-                } else if (chatHistoryDelegate.currentChatId.value == chatId) {
+                } else if (chatHistoryDelegate.currentChatId.value == chatId &&
+                    attachmentDelegate.getAttachmentsForChat(chatId).isEmpty()
+                ) {
                     uiBridge.resetAttachmentPanelState()
                 }
                 if (replyForSend != null &&
@@ -1469,19 +1498,17 @@ class MessageCoordinationDelegate(
 
     private data class FrozenGroupOrchestrationInput(
         val chatId: String,
-        val generation: Long,
+        val owner: Job,
         val group: com.ai.assistance.operit.data.model.CharacterGroupCard,
         val orderedMembers: List<com.ai.assistance.operit.data.model.GroupMemberConfig>,
         val originalUserText: String,
+        val submittedDraftText: String,
         val attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo>,
         val replyToMessage: ChatMessage?,
         val consumeComposerDraft: Boolean,
         val promptFunctionType: PromptFunctionType,
         val turnOptions: ChatTurnOptions,
     )
-
-    private fun isGroupGenerationCurrent(chatId: String, generation: Long): Boolean =
-        groupOrchestrationGenerations[chatId]?.get() == generation
 
     private suspend fun orchestrateGroupConversation(
         frozen: FrozenGroupOrchestrationInput,
@@ -1497,7 +1524,7 @@ class MessageCoordinationDelegate(
         val turnOptions = frozen.turnOptions
 
         currentCoroutineContext().ensureActive()
-        if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+        if (!groupJobs.isCurrent(chatId, frozen.owner)) {
             throw CancellationException("Group orchestration superseded")
         }
 
@@ -1547,7 +1574,7 @@ class MessageCoordinationDelegate(
                 }
         )
         currentCoroutineContext().ensureActive()
-        if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+        if (!groupJobs.isCurrent(chatId, frozen.owner)) {
             throw CancellationException("Group orchestration cancelled before persist")
         }
 
@@ -1555,18 +1582,14 @@ class MessageCoordinationDelegate(
 
         // GROUP-02：消费已落库草稿只收敛在此处且严格按冻结版本比对，后续规划失败/静默/收尾均不再误清编辑器下一稿。
         if (frozen.consumeComposerDraft) {
-            if (originalUserText.isNotBlank() &&
-                chatHistoryDelegate.currentChatId.value == chatId &&
-                messageProcessingDelegate.userMessage.value.text.trim() == originalUserText
-            ) {
-                messageProcessingDelegate.updateUserMessage("")
+            messageProcessingDelegate.consumeSubmittedDraft(chatId, frozen.submittedDraftText)
+            val clearedAttachments = if (attachments.isNotEmpty()) {
+                attachmentDelegate.clearAttachmentsForChat(chatId, attachments)
+            } else {
+                true
             }
-            if (attachments.isNotEmpty()) {
-                if (attachmentDelegate.clearAttachmentsForChat(chatId, attachments) &&
-                    chatHistoryDelegate.currentChatId.value == chatId
-                ) {
-                    uiBridge.resetAttachmentPanelState()
-                }
+            if (clearedAttachments && chatHistoryDelegate.currentChatId.value == chatId) {
+                uiBridge.resetAttachmentPanelState()
             }
             if (replyToMessage != null &&
                 chatHistoryDelegate.currentChatId.value == chatId &&
@@ -1611,7 +1634,7 @@ class MessageCoordinationDelegate(
             useEnglish = useEnglish,
         )
         currentCoroutineContext().ensureActive()
-        if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+        if (!groupJobs.isCurrent(chatId, frozen.owner)) {
             throw CancellationException("Group orchestration cancelled after planning")
         }
 
@@ -1668,7 +1691,7 @@ class MessageCoordinationDelegate(
             AppLogger.d(TAG, "开始执行第 ${roundIndex + 1} 轮，成员数: ${roundMembers.size}")
             for (plannedMember in roundMembers) {
                 currentCoroutineContext().ensureActive()
-                if (!isGroupGenerationCurrent(chatId, frozen.generation)) {
+                if (!groupJobs.isCurrent(chatId, frozen.owner)) {
                     throw CancellationException("Group orchestration cancelled between members")
                 }
                 if (!plannedMember.speak) continue
@@ -1757,7 +1780,7 @@ class MessageCoordinationDelegate(
                 }
 
                 if (terminalState is InputProcessingState.Error ||
-                    !isGroupGenerationCurrent(chatId, frozen.generation)
+                    !groupJobs.isCurrent(chatId, frozen.owner)
                 ) {
                     AppLogger.w(TAG, "群聊成员以失败或取消结束，终止后续成员: member=$memberName, state=$terminalState")
                     abortedByFailure = true
@@ -1792,7 +1815,7 @@ class MessageCoordinationDelegate(
         }
 
         AppLogger.d(TAG, "群组编排结束: chatId=$chatId, completedMembers=$completedMembers, aborted=$abortedByFailure")
-        if (!abortedByFailure && isGroupGenerationCurrent(chatId, frozen.generation)) {
+        if (!abortedByFailure && groupJobs.isCurrent(chatId, frozen.owner)) {
             maybeSummarizeAfterGroupRound(chatId, promptFunctionType)
         }
     }
@@ -2628,105 +2651,11 @@ class MessageCoordinationDelegate(
         }
         val originalChatId = compactionPlan.snapshot.chatId
 
-        // 标记：有一次发送触发的异步总结正在进行
-        _isSendTriggeredSummarizing.value = true
-        _sendTriggeredSummarizingChatId.value = originalChatId
-        messageProcessingDelegate.setPendingAsyncSummaryUiForChat(originalChatId, true)
-        messageProcessingDelegate.setSuppressIdleCompletedStateForChat(originalChatId, true)
-        messageProcessingDelegate.setInputProcessingStateForChat(
-            originalChatId,
-            InputProcessingState.Summarizing(context.getString(R.string.chat_compressing_history))
-        )
-
-        val asyncSummaryJob =
+        // 延迟启动保证 Job 先归属再执行。启动前取消不会进入 finally，完成回调和协程体共用一次清理。
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun releaseSummary() {
+            if (!released.compareAndSet(false, true)) return
             try {
-                coroutineScope.launch {
-            var readyToSend = false
-            try {
-                val service = getEnhancedAiService() ?: error(context.getString(R.string.chat_ai_service_unavailable_summarize))
-                chatHistoryDelegate.recordConversationCompactionRequested(
-                    compactionPlan.snapshot
-                )
-
-                // 检查是否是群聊
-                val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == originalChatId }
-                val isGroupChat = currentChat?.characterGroupId != null
-
-                val summaryCustomRules = readSummaryCustomRules(compactionPlan.snapshot.routeIdentity.configId)
-                // 规则读取、审计、过期提交和窗口重算失败都不能授权下次跳过压缩。
-                val generatedSummary = try {
-                    AIMessageManager.summarizeMemoryWithUsage(
-                        enhancedAiService = service,
-                        messages = compactionPlan.sourceMessages,
-                        autoContinue = false,
-                        isGroupChat = isGroupChat,
-                        summaryCustomRules = summaryCustomRules,
-                        providerRequestContext = com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext.create(
-                            originalChatId, compactionPlan.snapshot.rangeEndTimestamp, 0,
-                        ),
-                    ) ?: error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
-                } catch (failure: Exception) {
-                    if (manualSend && failure !is CancellationException) {
-                        failedCompactionRetry.record(compactionPlan.snapshot)
-                    }
-                    throw failure
-                }
-                chatHistoryDelegate.recordConversationCompactionGenerated(
-                    snapshot = compactionPlan.snapshot,
-                    summaryMessage = generatedSummary.message,
-                    usage = generatedSummary.usage,
-                    pruningReport = generatedSummary.pruningReport,
-                )
-                val currentRouteIdentity =
-                    resolveConversationCompactionRouteIdentity(
-                        chatId = originalChatId,
-                        roleCardId = roleCardId,
-                        chatModelConfigIdOverride = chatModelConfigIdOverride,
-                        chatModelIndexOverride = chatModelIndexOverride,
-                    )
-                val commitResult =
-                    chatHistoryDelegate.commitConversationCompaction(
-                        snapshot = compactionPlan.snapshot,
-                        summaryMessage = generatedSummary.message,
-                        usage = generatedSummary.usage,
-                        pruningReport = generatedSummary.pruningReport,
-                        currentRouteIdentity = currentRouteIdentity,
-                    )
-                if (commitResult.decision !is ConversationCompactionCommitDecision.Allow) {
-                    AppLogger.w(
-                        TAG,
-                        "Async compaction commit rejected: chatId=$originalChatId, " +
-                            "decision=${commitResult.decision}",
-                    )
-                    error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
-                }
-
-                val compactedWindow = refreshStableContextWindow(
-                    chatId = originalChatId,
-                    roleCardId = roleCardId,
-                    chatModelConfigIdOverride = chatModelConfigIdOverride,
-                    chatModelIndexOverride = chatModelIndexOverride,
-                    memorySpaceIdOverride = memorySpaceIdOverride
-                ) ?: error("压缩后无法重新计算上下文窗口。")
-                require(compactedWindow.toDouble() + pendingInputTokens < maxTokens * tokenUsageThreshold) {
-                    "压缩后的上下文仍达到自动压缩阈值，请提高预算或调整总结规则。"
-                }
-                readyToSend = true
-            } catch (e: CancellationException) {
-                onAborted?.invoke("Summary compaction cancelled")
-                throw e
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "Async summary during send failed: ${e.message}", e)
-                val failureMessage = context.getString(R.string.chat_summarize_generation_failed, e.message ?: "")
-                onAborted?.invoke(failureMessage)
-                // 失败属于启动总结的聊天；切换聊天后不能污染新页面，也不能在 finally 清成 Idle。
-                if (messageProcessingDelegate.inputProcessingStateByChatId.value[originalChatId] is InputProcessingState.Summarizing) {
-                    messageProcessingDelegate.setInputProcessingStateForChat(originalChatId, InputProcessingState.Error(failureMessage))
-                }
-                if (chatHistoryDelegate.currentChatId.value == originalChatId) {
-                    uiStateDelegate.showErrorMessage(failureMessage)
-                }
-            } finally {
                 _isSendTriggeredSummarizing.value = false
 
                 if (_sendTriggeredSummarizingChatId.value == originalChatId) {
@@ -2746,35 +2675,142 @@ class MessageCoordinationDelegate(
                         InputProcessingState.Idle
                     )
                 }
-                val currentJob = coroutineContext[Job]
-                if (currentJob != null && sendTriggeredSummaryJob === currentJob) {
-                    sendTriggeredSummaryJob = null
-                }
+            } finally {
+                sendTriggeredSummaryJob = null
                 compactionMutex.unlock()
             }
-            if (readyToSend) {
-                // 最后一次挂起到清理状态之间也可能收到取消，不能再续发冻结的消息。
-                coroutineContext.ensureActive()
-                onCompacted()
-            }
-                }
-            } catch (t: Throwable) {
-                _isSendTriggeredSummarizing.value = false
-                if (_sendTriggeredSummarizingChatId.value == originalChatId) {
-                    _sendTriggeredSummarizingChatId.value = null
-                }
-                messageProcessingDelegate.setPendingAsyncSummaryUiForChat(originalChatId, false)
-                messageProcessingDelegate.setSuppressIdleCompletedStateForChat(originalChatId, false)
-                if (messageProcessingDelegate.inputProcessingStateByChatId.value[originalChatId] is InputProcessingState.Summarizing) {
-                    messageProcessingDelegate.setInputProcessingStateForChat(
-                        originalChatId,
-                        InputProcessingState.Idle
+        }
+
+        val asyncSummaryJob = try {
+            coroutineScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val service = getEnhancedAiService() ?: error(context.getString(R.string.chat_ai_service_unavailable_summarize))
+                    chatHistoryDelegate.recordConversationCompactionRequested(
+                        compactionPlan.snapshot
                     )
+
+                    // 检查是否是群聊
+                    val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == originalChatId }
+                    val isGroupChat = currentChat?.characterGroupId != null
+
+                    val summaryCustomRules = readSummaryCustomRules(compactionPlan.snapshot.routeIdentity.configId)
+                    // 规则读取、审计、过期提交和窗口重算失败都不能授权下次跳过压缩。
+                    val generatedSummary = try {
+                        AIMessageManager.summarizeMemoryWithUsage(
+                            enhancedAiService = service,
+                            messages = compactionPlan.sourceMessages,
+                            autoContinue = false,
+                            isGroupChat = isGroupChat,
+                            summaryCustomRules = summaryCustomRules,
+                            providerRequestContext = com.kiyori.runtime.api.chat.llmprovider.ProviderRequestContext.create(
+                                originalChatId, compactionPlan.snapshot.rangeEndTimestamp, 0,
+                            ),
+                        ) ?: error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
+                    } catch (failure: Exception) {
+                        if (manualSend && failure !is CancellationException) {
+                            failedCompactionRetry.record(compactionPlan.snapshot)
+                        }
+                        throw failure
+                    }
+                    chatHistoryDelegate.recordConversationCompactionGenerated(
+                        snapshot = compactionPlan.snapshot,
+                        summaryMessage = generatedSummary.message,
+                        usage = generatedSummary.usage,
+                        pruningReport = generatedSummary.pruningReport,
+                    )
+                    val currentRouteIdentity =
+                        resolveConversationCompactionRouteIdentity(
+                            chatId = originalChatId,
+                            roleCardId = roleCardId,
+                            chatModelConfigIdOverride = chatModelConfigIdOverride,
+                            chatModelIndexOverride = chatModelIndexOverride,
+                        )
+                    val commitResult =
+                        chatHistoryDelegate.commitConversationCompaction(
+                            snapshot = compactionPlan.snapshot,
+                            summaryMessage = generatedSummary.message,
+                            usage = generatedSummary.usage,
+                            pruningReport = generatedSummary.pruningReport,
+                            currentRouteIdentity = currentRouteIdentity,
+                        )
+                    if (commitResult.decision !is ConversationCompactionCommitDecision.Allow) {
+                        AppLogger.w(
+                            TAG,
+                            "Async compaction commit rejected: chatId=$originalChatId, " +
+                                "decision=${commitResult.decision}",
+                        )
+                        error(context.getString(R.string.chat_summarize_failed_no_valid_summary))
+                    }
+
+                    val compactedWindow = refreshStableContextWindow(
+                        chatId = originalChatId,
+                        roleCardId = roleCardId,
+                        chatModelConfigIdOverride = chatModelConfigIdOverride,
+                        chatModelIndexOverride = chatModelIndexOverride,
+                        memorySpaceIdOverride = memorySpaceIdOverride
+                    ) ?: error("压缩后无法重新计算上下文窗口。")
+                    require(compactedWindow.toDouble() + pendingInputTokens < maxTokens * tokenUsageThreshold) {
+                        "压缩后的上下文仍达到自动压缩阈值，请提高预算或调整总结规则。"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "Async summary during send failed: ${e.message}", e)
+                    val failureMessage = context.getString(R.string.chat_summarize_generation_failed, e.message ?: "")
+                    onAborted?.invoke(failureMessage)
+                    // 失败属于启动总结的聊天；切换聊天后不能污染新页面，也不能在 finally 清成 Idle。
+                    if (messageProcessingDelegate.inputProcessingStateByChatId.value[originalChatId] is InputProcessingState.Summarizing) {
+                        messageProcessingDelegate.setInputProcessingStateForChat(originalChatId, InputProcessingState.Error(failureMessage))
+                    }
+                    if (chatHistoryDelegate.currentChatId.value == originalChatId) {
+                        uiStateDelegate.showErrorMessage(failureMessage)
+                    }
+                    return@launch
+                } finally {
+                    releaseSummary()
                 }
-                compactionMutex.unlock()
-                throw t
+                // 压缩锁已释放，才能提交冻结的消息。取消或回调异常也要结束等待中的受理请求。
+                try {
+                    coroutineContext.ensureActive()
+                    onCompacted()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    AppLogger.e(TAG, "压缩后发送失败", failure)
+                    val reason = context.getString(R.string.message_send_failed, failure.message.orEmpty())
+                    onAborted?.invoke(reason)
+                    if (chatHistoryDelegate.currentChatId.value == originalChatId) uiStateDelegate.showErrorMessage(reason)
+                }
             }
+        } catch (failure: Throwable) {
+            releaseSummary()
+            throw failure
+        }
+
         sendTriggeredSummaryJob = asyncSummaryJob
+        try {
+            // 标记：有一次发送触发的异步总结正在进行
+            _isSendTriggeredSummarizing.value = true
+            _sendTriggeredSummarizingChatId.value = originalChatId
+            messageProcessingDelegate.setPendingAsyncSummaryUiForChat(originalChatId, true)
+            messageProcessingDelegate.setSuppressIdleCompletedStateForChat(originalChatId, true)
+            messageProcessingDelegate.setInputProcessingStateForChat(
+                originalChatId,
+                InputProcessingState.Summarizing(context.getString(R.string.chat_compressing_history))
+            )
+
+        } catch (failure: Throwable) {
+            asyncSummaryJob.cancel()
+            releaseSummary()
+            throw failure
+        }
+        asyncSummaryJob.invokeOnCompletion { cause ->
+            releaseSummary()
+            if (cause != null) onAborted?.invoke(
+                if (cause is CancellationException) "Summary compaction cancelled" else "Summary submission failed"
+            )
+        }
+        asyncSummaryJob.start()
         return true
     }
 

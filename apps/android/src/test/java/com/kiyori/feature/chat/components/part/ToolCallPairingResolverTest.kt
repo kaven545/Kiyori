@@ -112,4 +112,87 @@ class ToolCallPairingResolverTest {
         assertFalse(step.conciseParamSummary.contains("eyJhbGciOiJIUzI1NiJ9"))
         assertTrue(step.conciseParamSummary.contains("[REDACTED]"))
     }
+
+    @Test
+    fun conflictingExplicitIdCannotStealAnOpenCall() {
+        val nodes = listOf(
+            xmlNode("1", """<tool name="read_file" provider_call_id="A"><param name="path">A.txt</param></tool>"""),
+            xmlNode("2", """<tool_result name="read_file" provider_call_id="B" provider_result_terminal="true" status="success"><content>B only</content></tool_result>"""),
+        )
+        val entries = ToolCallPairingResolver.pairExecutionTrace(nodes, startOffset = 50) { false }
+        val steps = entries.filterIsInstance<ExecutionTraceEntry.PairedToolStep>()
+        val open = steps.single { it.callId == "A" }
+        assertEquals(ToolStepStatus.RUNNING, open.status)
+        assertTrue(open.resultContent == null)
+        assertEquals(50, open.toolNodeIndex)
+        val unmatched = steps.single { it.callId == "B" }
+        assertTrue(unmatched.isOrphanResult)
+        assertEquals("B only", unmatched.resultContent)
+        val summary = ToolCallPairingResolver.summarize(entries)
+        assertEquals(1, summary.toolCallCount)
+        assertEquals(1, summary.runningCount)
+        assertEquals(1, summary.orphanResultCount)
+    }
+
+    @Test
+    fun lateProgressCannotReopenTerminalResults() {
+        val nodes = listOf(
+            xmlNode("1", """<tool name="read_file" provider_call_id="A"><param name="path">A.txt</param></tool>"""),
+            xmlNode("2", """<tool_result name="read_file" provider_call_id="A" provider_result_terminal="true" status="success"><content>done</content></tool_result>"""),
+            xmlNode("3", """<tool_result name="read_file" provider_call_id="A" provider_result_terminal="false" status="success"><content>late progress</content></tool_result>"""),
+        )
+        val entries = ToolCallPairingResolver.pairExecutionTrace(nodes, startOffset = 50) { false }
+        val step = entries.filterIsInstance<ExecutionTraceEntry.PairedToolStep>().single()
+        assertEquals(ToolStepStatus.SUCCESS, step.status)
+        assertEquals("done", step.resultContent)
+        assertEquals(51, step.resultNodeIndex)
+        assertEquals(0, ToolCallPairingResolver.summarize(entries).runningCount)
+    }
+
+    private fun pair(vararg xml: String) =
+        ToolCallPairingResolver.pairExecutionTrace(xml.mapIndexed { i, s -> xmlNode(i.toString(), s) }, 0) { false }
+            .filterIsInstance<ExecutionTraceEntry.PairedToolStep>()
+
+    @Test
+    fun orphanProgressClosesOnceAndConflictingTerminalRemainsInspectable() {
+        val progress = """<tool_result name="x" provider_call_id="A" provider_result_terminal="false">wait</tool_result>"""
+        val done = """<tool_result name="x" provider_call_id="A" status="completed">done</tool_result>"""
+        val steps = pair(progress, done, done, done.replace("done", "other"))
+        assertEquals(listOf("done", "other"), steps.map { it.resultContent })
+        assertTrue(steps.all { it.hasConflict && it.isOrphanResult })
+        assertEquals(0, ToolCallPairingResolver.summarize(steps).runningCount)
+    }
+
+    @Test
+    fun duplicateCallIdsAndAmbiguousNamesNeverGuess() {
+        val call = """<tool name="x" provider_call_id="A"></tool>"""
+        val result = """<tool_result name="x" status="ok">body</tool_result>"""
+        val duplicate = pair(call, call, result.replace("status", """provider_call_id="A" status"""))
+        assertTrue(duplicate.all { it.hasConflict })
+        assertTrue(duplicate.last().isOrphanResult)
+        assertTrue(pair(call, call.replace("A", "B"), result).last().isOrphanResult)
+        assertTrue(pair(call, result).single().linkedByName)
+        val legacy = """<tool name="x"></tool>"""
+        assertEquals(listOf("body", "next"), pair(legacy, legacy, result, result.replace("body", "next")).map { it.resultContent })
+    }
+
+    @Test
+    fun quotedAttributesDoNotInjectIdsOrHideProgress() {
+        val steps = pair(
+            """<tool name="x" provider_call_id="A"></tool>""",
+            """<tool_result name="x" note="x > y provider_call_id='B'" provider_call_id="A" provider_result_terminal='false' status="ok">waiting</tool_result>""",
+        )
+        assertEquals(ToolStepStatus.RUNNING, steps.single().status)
+        assertEquals("waiting", steps.single().resultContent)
+    }
+
+    @Test
+    fun successfulTransportDoesNotMaskFailedChecks() {
+        val steps = pair(
+            """<tool_result name="code_runner:webapp_smoke" status="ok"><content>{"success":true,"data":{"mode":"canvas-simulation","framesRun":1,"ok":false,"missing":["x"],"crashes":[]}}</content></tool_result>""",
+        )
+        val summary = ToolCallPairingResolver.summarize(steps)
+        assertEquals(0, summary.failedCount)
+        assertEquals(1, summary.checkFailures)
+    }
 }

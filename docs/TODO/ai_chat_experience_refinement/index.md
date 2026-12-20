@@ -4,6 +4,122 @@ status: verification_pending
 
 # AI 对话全界面与交互优化
 
+## 2026-12-19 第三轮文件、媒体和下载联动
+
+`verification_pending`。从 `43b44d65d6f945f892d4a3b5b8edb20f41c67a59` 继续。
+目标是让附件引用、文件选区、下载名称和歌单标识与实际交付一致。
+保留原有工具授权、原始审计、数据库、下载任务和播放器所有权。无需迁移已保存的消息或任务。
+
+### 变更与验证入口
+
+- `MediaLinkScanner` 按出现次序识别完整附件，`MediaLinkParser` 的查询、提取和替换消费同一结果。
+  验证乱序属性、撇号、实体、旧转义引号、重复属性、残缺标签后紧跟有效附件。
+- `ToolResponseBudget.bound` 合并计算错误、预览、完整输出位置和媒体引用的 24,000 UTF-16 单元预算。
+  超限先保存完整内容，预览移除附件后按顺序追加完整标签，并注明省略数量。用 1,200 个附件验证只保存一次。
+- `FileTextWindow` 为 Android 和 SAF 流式统计总行数，避免整份文件或超长单行驻留内存。
+  统计总行数仍需扫描到 EOF，允许按缓冲块取消。Linux 和调试器仍由各自 provider 读取，
+  返回区间按实际展示行数计算，截断标记仍保留。文件前缀、分段与 diff 分别按字节或字符预算处理。
+- 下载命名和音乐行为详见[媒体与下载](../../doc-src/contracts/media_downloads.md)。
+  对照新建弹窗、重命名预览、重名编号和分片落盘，核对含中文与表情的长名称。
+  验证四个平台的歌单链接、混合用户和歌单编号、重复时间戳、已有同名歌词时的音频命名。
+
+### 证据与待验项
+
+1. 新增 32 项测试。旧实现已复现 8 项附件与工具输出失败、5 项音乐失败。独立 Kotlin/JUnit 环境通过
+   本轮 100 项及前轮 46 项回归。使用实际生产逻辑，部分 Android、HTTP URL、媒体池、Compose 状态、
+   日志及外部数据类型采用测试替身。文件测试含 800 组固定种子输入和 500 万字符单行。
+2. 本轮 25 个 Kotlin 文件通过语法解析，`node --test tools/example_packages/*.mjs` 通过 41 项。
+   Gradle 9.9.2 分发包下载受网络限制，尚无本轮 APK 或设备证据。
+3. 合并前在完整仓库运行 `./gradlew :app:assembleDebug --no-daemon --console=plain` 和
+   `:app:testDebugUnitTest`，包括原有 Robolectric 文件行号、下载策略和 MIME 用例。
+   真机验证 SAF 大文件读取与中途取消、断点续传、重命名旋转保留、内置和系统下载分流、
+   音频及歌词保存与重新导入。独立 JVM 结果不覆盖这些场景。
+
+## 2026-12-19 第二轮对话内容与原生卡片回归
+
+`verification_pending`。以 `44c29ec6487b415cd2cebc0e7e432140abd6c22b` 为起点。目标是让同一条回答
+在复制、朗读、摘要、工具预览和交互数据表中都保留应见内容，避免改写持久化消息和工具执行结果。
+
+### 已复现与处理
+
+- 复制时先保护行内和围栏代码，再处理完整的外层工具与思考区块。原样保留代码空行、首行缩进和示例。
+  自闭合标签不吞掉后面的正文。朗读在用户自定义清理规则前排除未完整结束的思考。
+- 可视化摘要覆盖不含 XML 的历史和 Hook 内容。工具预览先按字段屏蔽敏感值再截断，
+  独立结果卡、配对卡与读屏沿用同一预览逻辑。详情及明确复制原始结果的操作仍需按原始内容对待。
+  摘要裁剪在固定总预算内先扣除短结果的实际长度，再给长结果分配可用空间，保留省略标记和统计。
+- 公式遵循幂优先于一元负号、幂右结合的规则。`-2^2` 得到 `-4`，负数底数请用 `(-2)^2`。
+  支持科学计数法，表达式嵌套按语法计数。图表拒绝拼接的 JSON、非整数网格位置、
+  无效推荐列及超过行数限制的核对卡，避免显示截断后仍显得完整的数据。
+- 时间轴按原始条目位置独立调整，移位只沿同轨道的连续串行任务传播。切换选中项不丢失调整，
+  可恢复初始值。核对卡的选中状态按分组和条目区分。阶梯滑块的键盘、读屏和触控共用同一刻度，
+  保留不足整步的最终端点。核验时对比卡片复制与数据视图，整条消息复制按原始回答呈现。
+
+### 合并前验证
+
+1. 已通过 46 项独立 JVM 测试，包含本轮新增测试和既有套件中的可独立执行用例。使用实际解析、裁剪、
+   计算和会话代码，Compose 状态容器、日志、媒体池等运行时依赖使用替身。21 份 Kotlin 文件通过
+   语法解析，`node --test tools/example_packages/*.mjs` 通过 41 项。
+2. `./gradlew :app:assembleDebug --no-daemon --console=plain` 在下载 Gradle 9.9.2 时受网络限制。
+   在完整仓库执行构建，并运行 `:app:testDebugUnitTest`，至少覆盖 `ChatContentIntegrityTest`、
+   `ConversationSummaryTranscriptFormatterTest`、`ConversationToolResultPrunerTest`、`VisualDataIntegrityTest`、
+   `VisualAnswerDataTest`、`VisualAnswerEngineTest` 和 `VisualAnswerInteractionTest`。
+3. 真机核对长代码复制、TTS 自定义规则和 TalkBack。用两条同名任务分别更改时长后切换卡片视图、复制、
+   重置，验证独立轨道不串改。用 0 到 100、步长 30 的滑块验证 90 与 100 双向可达。
+   新增的两项 Compose 交互测试与真实设备结果待验。
+
+## 2026-12-19 工具结果配对、检查结论与小组件交互
+
+`verification_pending`。目标是避免同名工具跨调用串接、终态回退、工具完成被误读为页面通过，
+并让键盘与触控共用标签激活路径。范围限于呈现、诊断索引、会话内 WebView 与离线样例，
+不修改执行账本、重试、会话持久化范围、资源权限和版本号。
+
+1. 先做调用 ID、孤立进度、重复终态、旧格式和检查包解析回归。独立 JVM 已通过 12 项定向测试。
+   使用真实解析器、配对、标记和脱敏代码，替代 Markdown 节点、代理名称和媒体等外围依赖。
+   独立提取诊断索引逻辑复核旧格式，分别识别能力缺口、断言失败和历史覆盖未知。
+2. 宿主脚本测试覆盖嵌套和禁用标签、焦点、一次激活、重复测高与保存失败。
+   `tools/example_packages/fixtures/math-viz-widget.html` 可单独打开。应用不内置特定页面业务。
+3. 合并前在完整工程执行 `./gradlew :app:assembleDebug --no-daemon --console=plain` 和
+   `./gradlew :app:testDebugUnitTest --tests '*ToolCallPairingResolverTest' --tests '*SmokeAssessmentTest' --tests '*ConversationAuditMarkdownRendererTest' --tests '*VisualAnswerInteractionTest'`。
+   本次 Gradle 9.9.2 分发下载受网络限制，尚未编译 Android 工程。Kotlin 语法解析不替代构建。
+4. 真机验收包括 240/390 px、深浅主题、200% 字号、TalkBack、快速纵滑取消缩放、旋转、
+   进入全屏及返回 20 次、源代码折返与后台恢复。检查 180→360→180 高度回报、长内容夹取与单实例释放。
+   对照原始结果确认复制内容完整，工具失败计数独立，原记录不变。设备结果待补。
+
+## 2026-12-19 对话回执的失败结算
+
+基线 `main@3dcb5ec0432ec0bd3611b2d22a27c244530ad0a5`，分支 `codex/android-reliability-20261219`。状态为 `verification_pending`。
+
+追踪普通发送和重新生成共用的准入锁。模拟运行时绑定抛错、回执等待者同步续发、旧回合取消迟到，检查每个等待者都能结束、原始异常传回提交者、不同对话互不阻塞。
+
+不改变产品版本、存储格式、依赖或模块划分。按专项运行定向回归，最后串行构建 Debug；现场按下列步骤复核。
+
+### 方案二 · 让绑定失败的对话也能结束等待
+
+源码相对 `apps/android/src/main/java/com/kiyori/platform/services/core/`。参见 [AI 执行契约](../../doc-src/contracts/ai_execution.md)。
+
+- 普通发送在 `MessageProcessingDelegate.kt` L1100 绑定运行时，单条重新生成在 L2779 复用准入槽。读取方可在绑定结束前通过 `activeReceipt` 取得已发布的回执，这项无锁读取避免与子智能体的锁形成循环等待。
+- 基线中 `ChatTurnSubmission.kt` 的 `tryAdmit` 在绑定抛错后直接清空槽并抛出。已经取得回执的观察者没有收到流、最终消息或终态。若绑定过程中同步完成并续发，旧异常还可能清空下一轮。
+- 修复在 `tryAdmit` L84–114 按回执对象身份撤回。退出临界区后，通过已有 `completeTerminal` 结算尚未完成的流、不可变消息和错误终态。提交方继续收到原异常，观察方只看到固定启动错误。已成功完成的回执不能被重写。
+- `beginCancellation` L117、`releaseIfMatches` L129 对不存在的会话直接返回。创建槽位只发生在准入路径。曾经受理过的会话仍保留递增序号，不回收后重置，以免旧取消请求命中新回合。
+
+### 并发验收与交接
+
+| 时序 | 必须满足的结果 |
+| --- | --- |
+| 绑定中取得回执，绑定随后抛错，终态回调立即续发 | 原提交收到同一异常，三项等待都结束，空流与空消息没有伪造回答，续发取得更大序号 |
+| 绑定内同步释放 A 并受理 B，A 的绑定代码随后抛错 | A 保持原终态，B 仍占用槽位，使用 A 的序号停止或释放均失败 |
+| 正常发送和重新生成同时到达，随后执行停止并保存部分正文 | 只受理一次，取消清理结束前不能进入新回合，历史与对应回执一致 |
+| 另一线程在绑定期间读取回执 | 沿用 `Wave6SubagentHardeningTest` 的 ACT-09 线程闩测试，读取不等待绑定锁 |
+
+新增两项回归，保留已有并发、部分回答和用量结算用例。建议在完整检出中执行下列命令。
+
+```bash
+./gradlew :app:testDebugUnitTest --tests 'com.kiyori.platform.services.core.MessageProcessingDelegateTest' --tests 'com.kiyori.runtime.extensions.plugins.subagent.Wave6SubagentHardeningTest' --tests 'com.kiyori.integration.http.Round2AuditVerificationTest' --tests 'com.kiyori.integration.http.Round3AuditVerificationTest' --no-daemon --console=plain
+```
+
+本轮静态核对了异常分支、回执身份与锁外通知顺序。Gradle 9.9.2 下载受限，JVM、Debug 和真实并发对话待验证。
+未改动供应商请求、用量、历史表或模型路由。若出现卡住，先区分绑定前异常、已启动任务失败与取消接管，再对照对应回执的完成状态。回滚仅撤销本专项提交。
+
 ## 2026-11-24 负一屏、历史空分组与首页点击反馈
 
 状态：`verification_pending`（实现、本机回归、最终构建与实包核验完成，设备现场待验）。

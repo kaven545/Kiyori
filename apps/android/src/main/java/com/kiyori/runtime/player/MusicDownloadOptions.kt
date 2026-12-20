@@ -1,5 +1,6 @@
 package com.kiyori.runtime.player
 
+import com.kiyori.platform.storage.FileNameBounds
 import java.util.Locale
 import kotlin.math.roundToLong
 import org.json.JSONObject
@@ -41,11 +42,14 @@ internal fun mergeMusicLyrics(lyrics: MusicLyrics, translation: Boolean, romaniz
     if (original.isEmpty()) return lyrics.original.trim()
     val translated = if (translation) parseMusicLrc(lyrics.translation).groupBy { (it.seconds * 100).roundToLong() } else emptyMap()
     val roma = if (romanized) parseMusicLrc(lyrics.romanized).groupBy { (it.seconds * 100).roundToLong() } else emptyMap()
-    return original.joinToString("\n") { line ->
-        val tick = (line.seconds * 100).roundToLong()
+    // 一个时间点只合并一次。双语原文或重复导入的 LRC 不应使译文按原文行数倍增。
+    return original.groupBy { (it.seconds * 100).roundToLong() }.entries.joinToString("\n") { (tick, lines) ->
         val stamp = String.format(Locale.ROOT, "[%02d:%02d.%02d]", tick / 6000, tick / 100 % 60, tick % 100)
-        (listOf(line.text) + translated[tick].orEmpty().map { it.text } + roma[tick].orEmpty().map { it.text })
-            .distinct().joinToString("\n") { stamp + it }
+        val texts = linkedSetOf<String>()
+        lines.mapTo(texts) { it.text }
+        translated[tick].orEmpty().mapTo(texts) { it.text }
+        roma[tick].orEmpty().mapTo(texts) { it.text }
+        texts.joinToString("\n") { stamp + it }
     }
 }
 
@@ -61,11 +65,12 @@ internal fun musicDownloadBaseName(track: MusicTrack, format: String): String = 
 })
 
 internal fun musicPairedFileName(name: String, unavailable: (String) -> Boolean): String {
-    val stem = name.substringBeforeLast('.', name)
-    val extension = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
     for (index in 0..9999) {
-        val base = stem + if (index == 0) "" else " ($index)"
-        if (!unavailable(base + extension) && !unavailable("$base.lrc")) return base + extension
+        val suffix = if (index == 0) "" else " ($index)"
+        // 即使音频没有扩展名，也要为同名 .lrc 留足字节。
+        val audio = FileNameBounds.fit(name, suffix, FileNameBounds.COMPONENT_BYTES - 4, 180)
+        val base = audio.substringBeforeLast('.', audio)
+        if (!unavailable(audio) && !unavailable("$base.lrc")) return audio
     }
     error("同名文件过多，请更换下载目录或文件命名")
 }

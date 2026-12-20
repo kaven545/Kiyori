@@ -87,6 +87,13 @@ object SafeMathExpressionEvaluator {
                         if (expr[i] == '.') seenDot = true
                         i++
                     }
+                    if (i < n && (expr[i] == 'e' || expr[i] == 'E')) {
+                        i++
+                        if (i < n && (expr[i] == '+' || expr[i] == '-')) i++
+                        val exponentStart = i
+                        while (i < n && expr[i].isDigit()) i++
+                        require(i > exponentStart) { "Missing exponent digits" }
+                    }
                     val num = expr.substring(start, i).toDoubleOrNull()
                         ?: throw IllegalArgumentException("Invalid number literal")
                     if (!num.isFinite()) throw IllegalArgumentException("Non-finite literal")
@@ -111,14 +118,16 @@ object SafeMathExpressionEvaluator {
 
         fun isAtEnd(): Boolean = pos >= tokens.size
 
+        // Count nested syntax (parentheses, function calls, signs and powers), not
+        // transitions between precedence levels for the same token.
         fun parseExpression(depth: Int): Double {
             checkDepth(depth)
-            var left = parseTerm(depth + 1)
+            var left = parseTerm(depth)
             while (!isAtEnd()) {
                 val tok = tokens[pos]
                 if (tok is Token.Op && (tok.ch == '+' || tok.ch == '-')) {
                     pos++
-                    val right = parseTerm(depth + 1)
+                    val right = parseTerm(depth)
                     left = if (tok.ch == '+') left + right else left - right
                     checkFinite(left)
                 } else {
@@ -130,12 +139,12 @@ object SafeMathExpressionEvaluator {
 
         private fun parseTerm(depth: Int): Double {
             checkDepth(depth)
-            var left = parsePower(depth + 1)
+            var left = parseUnary(depth)
             while (!isAtEnd()) {
                 val tok = tokens[pos]
                 if (tok is Token.Op && (tok.ch == '*' || tok.ch == '/')) {
                     pos++
-                    val right = parsePower(depth + 1)
+                    val right = parseUnary(depth)
                     if (tok.ch == '/') {
                         if (right == 0.0) throw ArithmeticException("Division by zero")
                         left /= right
@@ -152,12 +161,14 @@ object SafeMathExpressionEvaluator {
 
         private fun parsePower(depth: Int): Double {
             checkDepth(depth)
-            val base = parseUnary(depth + 1)
+            // Exponentiation binds tighter than a leading sign. Re-enter unary only on
+            // the right, so both -2^2 and 2^-2 follow mathematical notation.
+            val base = parsePrimary(depth)
             if (!isAtEnd()) {
                 val tok = tokens[pos]
                 if (tok is Token.Op && tok.ch == '^') {
                     pos++
-                    val exp = parsePower(depth + 1)
+                    val exp = parseUnary(depth + 1)
                     val res = base.pow(exp)
                     checkFinite(res)
                     return res
@@ -176,7 +187,7 @@ object SafeMathExpressionEvaluator {
                     return if (tok.ch == '-') -v else v
                 }
             }
-            return parsePrimary(depth + 1)
+            return parsePower(depth)
         }
 
         private fun parsePrimary(depth: Int): Double {

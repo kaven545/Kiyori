@@ -93,9 +93,13 @@ class BuiltInPackageMetadataContractTest {
             )
 
             val environment = metadata.optJSONArray("env")
-            if (environment != null && environment.length() > 0) {
+            val hasRequiredEnv = environment != null && (0 until environment.length()).any { idx ->
+                val entry = environment.opt(idx)
+                entry !is JSONObject || entry.optBoolean("required", true)
+            }
+            if (hasRequiredEnv) {
                 assertFalse(
-                    "$packageId declares environment variables and must be disabled on first install",
+                    "$packageId declares required environment variables and must be disabled on first install",
                     metadata.getBoolean("enabledByDefault"),
                 )
             }

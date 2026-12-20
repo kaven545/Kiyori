@@ -9,8 +9,8 @@ METADATA
         "en": "Device & Daily Assistant"
     },
     "description": {
-        "zh": "控制本机常用硬件与日常事务：手电筒开关/亮度、多通道音量调节、屏幕亮度、闹钟、日历提醒、一次性定时唤醒 AI、短信/拨号/微信 QQ 分享、截图拍照、深色模式、Wi-Fi、设备状态与快捷天气查询。注意：综合天气预报/空气质量/预警优先用 qweather，跨时区换算优先用 time，蓝牙/应用管理/底层系统设置优先用 system_tools。",
-        "en": "Control common device hardware and daily tasks: flashlight on/off & strength, multi-stream volume, screen brightness, alarms, calendar reminders, one-time scheduled AI wakeups, SMS/calls/WeChat/QQ sharing, screenshots/camera, dark mode, Wi-Fi, device status, and quick weather lookup. Use qweather for detailed forecasts/AQI/alerts, time for timezone math, and system_tools for Bluetooth/apps/low-level settings."
+        "zh": "控制本机硬件与日常事务：手电筒开关/亮度、多通道音量、屏幕亮度、闹钟、日历提醒、一次性定时唤醒 AI、短信/拨号/微信 QQ 分享、截图拍照、深色模式、Wi-Fi、设备状态与快捷天气。综合天气/AQI/预警优先用 qweather，时区换算用 time，蓝牙/应用/系统设置用 system_tools。",
+        "en": "Control device hardware & daily tasks: flashlight, volume, brightness, alarms, calendar, scheduled AI wakeups, SMS/calls/share, screenshots, dark mode, Wi-Fi, device status, and quick weather. Use qweather for forecasts, time for timezones, and system_tools for Bluetooth/apps."
     },
     "enabledByDefault": true,
     "category": "Life",

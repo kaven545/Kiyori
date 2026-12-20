@@ -105,7 +105,7 @@ internal fun DocumentTextCodeCanvas(workspace: DocumentWorkspace, document: Work
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: WorkspaceDocument,
-    sections: List<DocumentSection>, sectionIndex: Int, scroll: LazyListState, search: DocumentSearch, highlight: Boolean,
+    sections: List<DocumentSection>, sectionIndex: Int, scroll: LazyListState, highlights: DocumentHighlights?,
     narrationRange: IntRange?, narrationSection: Int?, paper: DocumentPaperColors?, onLink: (String) -> Unit,
     onScroll: (Float, Boolean) -> Unit, onTap: () -> Unit, onVisibleCharacter: (DocumentReadingViewportCharacter) -> Unit,
     readingWidth: Int?, readingMargin: Int, contentPadding: PaddingValues, modifier: Modifier = Modifier, viewportInset: Dp = 0.dp,
@@ -497,7 +497,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                                 onTextLayout = { result -> titleLayout = result; titleCoordinates?.let { pageGeometry.update(titleKey, it, result) } })
                             Spacer(Modifier.height(if (novel) documentNovelParagraphGap(novelStyle, title = true) else 16.dp))
                         }
-                        DocumentReadingBody(workspace, document, item, index, search, highlight, textCache,
+                        DocumentReadingBody(workspace, document, item, index, highlights, textCache,
                             narrationRange.takeIf { index == narrationSection }, paper,
                             target = positionedTarget, onNavigationFinished = { finished ->
                                 workspace.finishReadingNavigation(document.id, finished)
@@ -523,7 +523,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
 
 @Composable
 private fun DocumentReadingBody(workspace: DocumentWorkspace, document: WorkspaceDocument, section: DocumentSection?,
-    sectionIndex: Int, search: DocumentSearch, highlight: Boolean, textCache: DocumentReadingCache, narrationRange: IntRange?,
+    sectionIndex: Int, highlights: DocumentHighlights?, textCache: DocumentReadingCache, narrationRange: IntRange?,
     paper: DocumentPaperColors?, target: DocumentReadingTarget?, onNavigationFinished: (DocumentReadingTarget) -> Unit,
     onLink: (String) -> Unit, viewportTop: Float, pageGeometry: DocumentReadingPageGeometry, scroll: LazyListState,
     onVisibleCharacter: (Int) -> Unit) {
@@ -553,16 +553,14 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
     }
     val displayText = projection?.text ?: text
     val novel = paper != null && document.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)
+    val matches = remember(highlights, sectionIndex) { highlights?.inSection(sectionIndex).orEmpty() }
     if (novel) {
-        DocumentNovelReadingBody(workspace, text, section, sectionIndex, search.takeIf { highlight }, narrationRange,
+        DocumentNovelReadingBody(workspace, text, section, sectionIndex, matches, narrationRange,
             paper, target, onNavigationFinished, viewportTop, onVisibleCharacter, pageGeometry, scroll)
         return
     }
     val ranges = remember(displayText) { documentReadingTextRanges(displayText) }
     val preferences = workspace.editorPreferences
-    val matches = remember(text, search, highlight) {
-        if (highlight) findDocumentMatches(text, search).matches else emptyList()
-    }
     val narrationTint = paper?.let { Color(it.text).copy(alpha = .18f) } ?: MaterialTheme.colorScheme.secondaryContainer
     val background = MaterialTheme.colorScheme.tertiaryContainer
     // 一个 Lazy 项仍对应原章节，书签/目录索引不变；每个 Text 的排版量独立有界。
@@ -589,7 +587,7 @@ private fun DocumentReadingBody(workspace: DocumentWorkspace, document: Workspac
                 requester.bringIntoView(measured.getCursorRect((offset - range.start).coerceIn(0, chunk.length)))
             }
             if (projection != null) DocumentMarkdownText(projection, workspace.fontSize,
-                workspace.editorPreferences.lineSpacing, text, search.takeIf { highlight }, narrationRange, narrationTint,
+                workspace.editorPreferences.lineSpacing, matches, narrationRange, narrationTint,
                 Modifier.bringIntoViewRequester(requester), onTextLayout = { layout = it }, onLink = onLink,
                 displayStart = range.start, displayEnd = range.displayEnd)
             else {

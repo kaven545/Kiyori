@@ -1,12 +1,13 @@
 package com.kiyori.feature.chat.components.part
 
 import com.kiyori.platform.util.ChatMarkupRegex
+import com.kiyori.platform.util.SmokeAssessment
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.runtime.api.chat.llmprovider.DeepSeekWebSearchContract
 import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
-import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 
 /**
  * Lifecycle state of a single tool step in the execution trace (fixes A06 & BUG-07).
@@ -56,6 +57,9 @@ sealed interface ExecutionTraceEntry {
         val isOrphanResult: Boolean,
         val isSpecializedResult: Boolean,
         val resultImageIds: List<String>,
+        val assessment: SmokeAssessment? = null,
+        val hasConflict: Boolean = false,
+        val linkedByName: Boolean = false,
     ) : ExecutionTraceEntry
 }
 
@@ -71,6 +75,8 @@ data class ExecutionTraceSummary(
     val unknownCount: Int,
     val activeStepTitle: String?,
     val distinctToolNames: List<String>,
+    val checkFailures: Int = 0,
+    val reviewCount: Int = 0,
 )
 
 /**
@@ -85,6 +91,8 @@ data class ExecutionTraceSummary(
  */
 object ToolCallPairingResolver {
 
+    private val attribute = Regex("""\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+
     private val paramTagRegex =
         Regex("""<param\s+name\s*=\s*"([^"]+)">([\s\S]*?)</param>""", RegexOption.IGNORE_CASE)
 
@@ -94,7 +102,24 @@ object ToolCallPairingResolver {
         isStreamingNode: (absoluteIndex: Int) -> Boolean,
     ): List<ExecutionTraceEntry> {
         val entries = mutableListOf<ExecutionTraceEntry>()
-        val openToolEntryIndices = mutableListOf<Int>()
+        val byId = mutableMapOf<String, Int>()
+        val ambiguous = mutableSetOf<String>()
+        val byName = mutableMapOf<String, LinkedHashSet<Int>>()
+
+        fun stepAt(index: Int) = entries[index] as ExecutionTraceEntry.PairedToolStep
+
+        fun indexNames(index: Int, add: Boolean) {
+            val step = stepAt(index)
+            for (name in setOf(step.rawToolName.lowercase(), step.displayToolName.lowercase())) {
+                if (add) byName.getOrPut(name) { linkedSetOf() }.add(index)
+                else byName[name]?.remove(index)
+            }
+        }
+
+        fun conflict(index: Int) {
+            indexNames(index, false)
+            entries[index] = stepAt(index).copy(hasConflict = true)
+        }
 
         slice.forEachIndexed { localIdx, node ->
             if (node.type != MarkdownProcessorType.XML_BLOCK) return@forEachIndexed
@@ -142,15 +167,24 @@ object ToolCallPairingResolver {
                             isSpecializedResult = false,
                             resultImageIds = emptyList(),
                         )
-                    openToolEntryIndices += entries.size
+                    val index = entries.size
                     entries += step
+                    val previous = callId?.let { byId[it] }
+                    if (previous != null) {
+                        ambiguous += callId
+                        conflict(previous)
+                        conflict(index)
+                    } else {
+                        if (callId != null) byId[callId] = index
+                        indexNames(index, true)
+                    }
                 }
 
                 "tool_result" -> {
                     val openingTag = extractOpeningTagHeader(rawXml)
                     val rawToolName = extractAttr(openingTag, "name").orEmpty().ifBlank { "tool" }
                     val callId = extractAttr(openingTag, "provider_call_id")
-                    val isTerminal = ChatMarkupRegex.isProviderTerminalToolResult(rawXml)
+                    val isTerminal = isTerminalResult(openingTag)
                     val rawStatus = extractAttr(openingTag, "status")?.trim()?.lowercase()
                     val resultContent = extractToolResultContent(rawXml)
                     val stepStatus = resolveResultStatus(isTerminal = isTerminal, rawStatus = rawStatus)
@@ -158,32 +192,55 @@ object ToolCallPairingResolver {
                     val imageIds = MediaLinkParser.extractImageLinkIds(resultContent)
                     val specialized = isSpecializedRichResult(rawToolName, displayName, stepStatus, resultContent)
 
-                    // Match by exact provider_call_id first, then fallback to first open tool with same name.
-                    val matchedEntryPos =
-                        findMatchingOpenToolIndex(
-                            entries = entries,
-                            openIndices = openToolEntryIndices,
-                            callId = callId,
-                            rawToolName = rawToolName,
-                            displayName = displayName,
-                        )
-
-                    if (matchedEntryPos != null) {
-                        val existing = entries[matchedEntryPos] as ExecutionTraceEntry.PairedToolStep
+                    val duplicateId = callId != null && callId in ambiguous
+                    val exact = if (duplicateId) null else callId?.let { byId[it] }
+                    if (exact != null) {
+                        val prior = stepAt(exact)
+                        if (prior.status != ToolStepStatus.RUNNING) {
+                            // Late progress and idempotent replays cannot reopen a closed slot.
+                            if (!isTerminal || (prior.status == stepStatus && prior.resultContent == resultContent)) {
+                                return@forEachIndexed
+                            }
+                            conflict(exact)
+                        }
+                    }
+                    val conflicting = duplicateId || (exact != null && stepAt(exact).hasConflict)
+                    val matchedEntryPos = when {
+                        conflicting -> null
+                        exact != null -> exact
+                        else -> {
+                            val candidates = byName[displayName.lowercase()].orEmpty()
+                            // Keep legacy FIFO only when neither side has an ID.
+                            val first = candidates.firstOrNull()
+                            when {
+                                first == null -> null
+                                callId == null && stepAt(first).callId == null -> first
+                                candidates.size == 1 && (callId == null || stepAt(first).callId == null) -> first
+                                else -> null
+                            }
+                        }
+                    }
+                    val prior = matchedEntryPos?.let { stepAt(it) }
+                    val assessment = if (stepStatus == ToolStepStatus.SUCCESS) {
+                        SmokeAssessment.parse(prior?.displayToolName ?: displayName, resultContent)
+                    } else null
+                    if (matchedEntryPos != null && prior != null) {
+                        if (callId != null) byId[callId] = matchedEntryPos
                         entries[matchedEntryPos] =
-                            existing.copy(
+                            prior.copy(
+                                callId = prior.callId ?: callId,
+                                linkedByName = prior.linkedByName || (exact == null && prior.callId != callId),
                                 resultNodeIndex = absoluteIdx,
                                 rawResultXml = rawXml,
                                 resultContent = resultContent,
                                 status = stepStatus,
+                                assessment = assessment,
                                 isSpecializedResult = specialized,
                                 resultImageIds = imageIds,
                             )
-                        // Non-terminal progress keeps the slot open so the final terminal result updates the same step.
-                        if (isTerminal) {
-                            openToolEntryIndices.remove(matchedEntryPos)
-                        }
+                        if (isTerminal) indexNames(matchedEntryPos, false)
                     } else {
+                        if (!conflicting && callId != null) byId[callId] = entries.size
                         entries +=
                             ExecutionTraceEntry.PairedToolStep(
                                 stableKey = "orphan-result-${callId ?: node.stableId}-$localIdx",
@@ -200,6 +257,8 @@ object ToolCallPairingResolver {
                                 resultContent = resultContent,
                                 status = stepStatus,
                                 isOrphanResult = true,
+                                assessment = assessment,
+                                hasConflict = conflicting,
                                 isSpecializedResult = specialized,
                                 resultImageIds = imageIds,
                             )
@@ -217,6 +276,8 @@ object ToolCallPairingResolver {
         var orphanResultCount = 0
         var runningCount = 0
         var failedCount = 0
+        var checkFailures = 0
+        var reviewCount = 0
         var unknownCount = 0
         var activeStepTitle: String? = null
         val distinctNames = LinkedHashSet<String>()
@@ -236,6 +297,9 @@ object ToolCallPairingResolver {
                         toolCallCount++
                     }
                     distinctNames += entry.displayToolName
+                    if (entry.assessment?.failed == true) checkFailures++
+                    if (entry.hasConflict || entry.assessment?.needsReview == true) reviewCount++
+                    if (entry.hasConflict && entry.status == ToolStepStatus.RUNNING) continue
                     when (entry.status) {
                         ToolStepStatus.RUNNING -> {
                             runningCount++
@@ -260,11 +324,16 @@ object ToolCallPairingResolver {
             orphanResultCount = orphanResultCount,
             runningCount = runningCount,
             failedCount = failedCount,
+            checkFailures = checkFailures,
+            reviewCount = reviewCount,
             unknownCount = unknownCount,
             activeStepTitle = activeStepTitle,
             distinctToolNames = distinctNames.toList(),
         )
     }
+
+    internal fun isTerminalResult(openingTag: String): Boolean =
+        !extractAttr(openingTag, "provider_result_terminal").equals("false", ignoreCase = true)
 
     internal fun resolveResultStatus(isTerminal: Boolean, rawStatus: String?): ToolStepStatus {
         if (!isTerminal) return ToolStepStatus.RUNNING
@@ -301,32 +370,10 @@ object ToolCallPairingResolver {
     }
 
     internal fun extractAttr(openingTag: String, attrName: String): String? {
-        val pattern = Regex("""(?:^|\s)${Regex.escape(attrName)}\s*=\s*(?:"([^"]*)"|'([^']*)')""", RegexOption.IGNORE_CASE)
-        val match = pattern.find(openingTag) ?: return null
-        return match.groupValues[1].ifEmpty { match.groupValues[2] }.trim().takeIf { it.isNotEmpty() }
-    }
-
-    private fun findMatchingOpenToolIndex(
-        entries: List<ExecutionTraceEntry>,
-        openIndices: List<Int>,
-        callId: String?,
-        rawToolName: String,
-        displayName: String,
-    ): Int? {
-        if (!callId.isNullOrBlank()) {
-            openIndices.firstOrNull { idx ->
-                (entries[idx] as? ExecutionTraceEntry.PairedToolStep)?.callId == callId
-            }?.let { return it }
-            // Also allow non-terminal progress followed by terminal result for same callId
-            entries.indexOfLast { entry ->
-                entry is ExecutionTraceEntry.PairedToolStep && entry.callId == callId
-            }.takeIf { it >= 0 }?.let { return it }
-        }
-        return openIndices.firstOrNull { idx ->
-            val step = entries[idx] as? ExecutionTraceEntry.PairedToolStep ?: return@firstOrNull false
-            step.rawToolName.equals(rawToolName, ignoreCase = true) ||
-                step.displayToolName.equals(displayName, ignoreCase = true)
-        }
+        val match = attribute.findAll(openingTag).firstOrNull {
+            it.groupValues[1].equals(attrName, ignoreCase = true)
+        } ?: return null
+        return match.groupValues[2].ifEmpty { match.groupValues[3] }.trim().takeIf { it.isNotEmpty() }
     }
 
     private fun extractInnerXmlBody(xml: String, rawTag: String?): String {
@@ -339,7 +386,7 @@ object ToolCallPairingResolver {
         return if (closeIdx >= 0) afterOpen.substring(0, closeIdx).trim() else afterOpen.trim()
     }
 
-    private fun extractToolResultContent(xml: String): String {
+    internal fun extractToolResultContent(xml: String): String {
         val contentMatch = ChatMarkupRegex.contentTag.find(xml)
         if (contentMatch != null) {
             return contentMatch.groupValues[1].trim()
@@ -375,13 +422,13 @@ object ToolCallPairingResolver {
                     .filter { it.value.isNotBlank() }
                     .take(2)
                     .joinToString(" · ") { param ->
-                        val compactVal = param.value.replace(Regex("\\s+"), " ").trim().take(48)
+                        val compactVal = ToolPreview.compact(ToolPreview.parameter(param.name, param.value.take(1024)), 48)
                         "${param.name}: $compactVal"
                     }
             } else {
-                rawParams.replace(Regex("\\s+"), " ").trim().take(80)
+                ToolPreview.compact(rawParams, 80)
             }
-        return VisualAnswerTextExtractor.redactSensitiveText(text)
+        return text
     }
 
     private fun isSpecializedRichResult(
@@ -412,6 +459,7 @@ object ToolCallPairingResolver {
     internal fun resolveHumanToolTitle(toolName: String): String {
         val lower = toolName.trim().lowercase()
         return when {
+            lower == SmokeAssessment.TOOL -> "页面模拟检查"
             lower == OpenAIHostedWebSearchContract.TOOL_NAME ||
                 lower == DeepSeekWebSearchContract.TOOL_NAME ||
                 lower.contains("web_search") ||

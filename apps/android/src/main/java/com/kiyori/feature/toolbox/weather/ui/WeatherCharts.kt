@@ -25,6 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,8 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.toolbox.weather.domain.HourlyForecastItem
 import com.kiyori.feature.toolbox.weather.domain.MinutelyPrecipitation
 import com.kiyori.feature.toolbox.weather.domain.TemperatureUnit
+import com.kiyori.feature.toolbox.weather.domain.WeatherPrecipitation
+import com.kiyori.feature.toolbox.weather.domain.WeatherTimeline
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.WindSpeedUnit
 import kotlin.math.PI
@@ -71,6 +76,7 @@ internal enum class HourlyChartMetric(val labelZh: String) {
 @Composable
 internal fun HourlyForecastChartCard(
     hourly: List<HourlyForecastItem>,
+    observedTimeIso: String?,
     temperatureUnit: TemperatureUnit,
     windSpeedUnit: WindSpeedUnit,
     modifier: Modifier = Modifier,
@@ -80,6 +86,9 @@ internal fun HourlyForecastChartCard(
 
     var activeMetric by remember { mutableStateOf(HourlyChartMetric.TEMPERATURE) }
     var selectedIndex by remember(visibleHours) { mutableIntStateOf(-1) }
+    val observationIndex = remember(visibleHours, observedTimeIso) {
+        visibleHours.indexOfFirst { WeatherTimeline.sameHour(it.timeIso, observedTimeIso) }
+    }
     val scrollState = rememberScrollState()
     val columnWidth = 64.dp
 
@@ -111,16 +120,20 @@ internal fun HourlyForecastChartCard(
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = "24 小时预报",
+                        text = "逐小时预报",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     HourlyChartMetric.entries.forEach { metric ->
                         val selected = metric == activeMetric
                         Surface(
                             onClick = { activeMetric = metric },
+                            modifier = Modifier.semantics { this.selected = selected },
                             shape = KiyoriUiShapes.pill,
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -156,24 +169,24 @@ internal fun HourlyForecastChartCard(
                     visibleHours.map { item ->
                         when (activeMetric) {
                             HourlyChartMetric.TEMPERATURE -> item.temperatureC
-                            HourlyChartMetric.PRECIPITATION -> (item.precipProbabilityPercent ?: 0).toDouble()
-                            HourlyChartMetric.WIND -> item.windSpeedKmh ?: 0.0
-                            HourlyChartMetric.UV -> item.uvIndex ?: 0.0
+                            HourlyChartMetric.PRECIPITATION -> item.precipProbabilityPercent?.toDouble()
+                            HourlyChartMetric.WIND -> item.windSpeedKmh
+                            HourlyChartMetric.UV -> item.uvIndex
                         }
                     }
                 }
                 val minVal = remember(values, activeMetric) {
                     when (activeMetric) {
-                        HourlyChartMetric.TEMPERATURE -> (values.minOrNull() ?: 0.0) - 2.0
+                        HourlyChartMetric.TEMPERATURE -> (values.filterNotNull().minOrNull() ?: 0.0) - 2.0
                         else -> 0.0
                     }
                 }
                 val maxVal = remember(values, activeMetric) {
                     when (activeMetric) {
-                        HourlyChartMetric.TEMPERATURE -> (values.maxOrNull() ?: 25.0) + 2.0
+                        HourlyChartMetric.TEMPERATURE -> (values.filterNotNull().maxOrNull() ?: 25.0) + 2.0
                         HourlyChartMetric.PRECIPITATION -> 100.0
-                        HourlyChartMetric.WIND -> ((values.maxOrNull() ?: 20.0) * 1.2).coerceAtLeast(15.0)
-                        HourlyChartMetric.UV -> ((values.maxOrNull() ?: 8.0) + 1.0).coerceAtLeast(11.0)
+                        HourlyChartMetric.WIND -> ((values.filterNotNull().maxOrNull() ?: 20.0) * 1.2).coerceAtLeast(15.0)
+                        HourlyChartMetric.UV -> ((values.filterNotNull().maxOrNull() ?: 8.0) + 1.0).coerceAtLeast(11.0)
                     }
                 }
 
@@ -190,6 +203,7 @@ internal fun HourlyForecastChartCard(
                                         if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                                         else Color.Transparent,
                                     )
+                                    .semantics { selected = isSelected }
                                     .clickable {
                                         selectedIndex = if (selectedIndex == idx) -1 else idx
                                     }
@@ -198,10 +212,10 @@ internal fun HourlyForecastChartCard(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = if (idx == 0) "现在" else WeatherUnits.extractHourMinute(item.timeIso),
+                                    text = if (idx == observationIndex) "现在" else WeatherUnits.extractHourMinute(item.timeIso),
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (idx == 0 || isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (idx == 0 || isSelected) {
+                                    fontWeight = if (idx == observationIndex || isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (idx == observationIndex || isSelected) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -217,11 +231,11 @@ internal fun HourlyForecastChartCard(
                                     HourlyChartMetric.TEMPERATURE ->
                                         WeatherUnits.formatTemperature(item.temperatureC, temperatureUnit, withUnit = false)
                                     HourlyChartMetric.PRECIPITATION ->
-                                        "${item.precipProbabilityPercent ?: 0}%"
+                                        item.precipProbabilityPercent?.let { "$it%" } ?: "--"
                                     HourlyChartMetric.WIND ->
                                         item.windSpeedKmh?.let { WeatherUnits.formatWindSpeed(it, windSpeedUnit) } ?: "--"
                                     HourlyChartMetric.UV ->
-                                        item.uvIndex?.roundToInt()?.toString() ?: "0"
+                                        item.uvIndex?.roundToInt()?.toString() ?: "--"
                                 }
                                 Text(
                                     text = valueLabel,
@@ -250,7 +264,8 @@ internal fun HourlyForecastChartCard(
                         val span = (maxVal - minVal).coerceAtLeast(1.0)
 
                         if (activeMetric == HourlyChartMetric.TEMPERATURE) {
-                            val points = values.mapIndexed { i, v ->
+                            val points = visibleHours.mapIndexed { i, item ->
+                                val v = item.temperatureC
                                 val x = stepX * i + stepX / 2f
                                 val ratio = ((v - minVal) / span).toFloat().coerceIn(0f, 1f)
                                 val y = padTop + usableHeight * (1f - ratio)
@@ -288,7 +303,7 @@ internal fun HourlyForecastChartCard(
                                 )
                                 points.forEachIndexed { idx, pt ->
                                     val dotColor = gradientStops[idx]
-                                    val radius = if (idx == selectedIndex || idx == 0) 4.5.dp.toPx() else 2.8.dp.toPx()
+                                    val radius = if (idx == selectedIndex || idx == observationIndex) 4.5.dp.toPx() else 2.8.dp.toPx()
                                     drawCircle(color = surfaceColor, radius = radius + 1.5.dp.toPx(), center = pt)
                                     drawCircle(color = dotColor, radius = radius, center = pt)
                                 }
@@ -303,8 +318,9 @@ internal fun HourlyForecastChartCard(
                             )
                             val barWidth = (stepX * 0.36f).coerceAtLeast(8.dp.toPx())
                             values.forEachIndexed { idx, v ->
+                                if (v == null || v <= 0.0) return@forEachIndexed
                                 val ratio = ((v - minVal) / span).toFloat().coerceIn(0f, 1f)
-                                val barHeight = (usableHeight * ratio).coerceAtLeast(if (v > 0.0) 4.dp.toPx() else 2.dp.toPx())
+                                val barHeight = (usableHeight * ratio).coerceAtLeast(2.dp.toPx())
                                 val cx = stepX * idx + stepX / 2f
                                 val barColor = when (activeMetric) {
                                     HourlyChartMetric.PRECIPITATION -> Color(0xFF38BDF8)
@@ -439,7 +455,7 @@ internal fun MinutelyPrecipitationCard(
                     tint = Color(0xFF0284C7),
                 )
                 Text(
-                    text = "未来 2 小时降水",
+                    text = "分钟降水预报",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -450,14 +466,18 @@ internal fun MinutelyPrecipitationCard(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            if (minutely.points.isNotEmpty() && minutely.hasPrecipitation) {
-                val points = minutely.points.take(24)
-                val maxPrecip = (points.maxOfOrNull { it.precipMmPerHour } ?: 1.0).coerceAtLeast(1.5)
+            val chart = remember(minutely.points) { WeatherPrecipitation.chart(minutely.points) }
+            if (chart != null && minutely.hasPrecipitation) {
+                val maxPrecip = chart.peak.precipMmPerHour.coerceAtLeast(1.5)
+                val spacing = remember(chart) {
+                    chart.samples.zipWithNext { a, b -> b.position - a.position }.minOrNull() ?: 1f
+                }
                 val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(66.dp),
+                        .height(66.dp)
+                        .semantics { contentDescription = chart.description },
                 ) {
                     val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
                     listOf(0.33f, 0.66f, 1f).forEach { frac ->
@@ -470,12 +490,13 @@ internal fun MinutelyPrecipitationCard(
                             pathEffect = if (frac < 1f) dash else null,
                         )
                     }
-                    val slotW = size.width / points.size
-                    val barW = (slotW * 0.62f).coerceAtLeast(3.dp.toPx())
-                    points.forEachIndexed { idx, p ->
+                    val barW = (size.width * spacing * 0.62f).coerceIn(1f, 12.dp.toPx())
+                    chart.samples.forEach { sample ->
+                        val p = sample.point
+                        if (p.precipMmPerHour <= 0.0) return@forEach
                         val ratio = (p.precipMmPerHour / maxPrecip).toFloat().coerceIn(0f, 1f)
-                        val barH = (size.height * ratio).coerceAtLeast(if (p.precipMmPerHour > 0.01) 4.dp.toPx() else 1.5.dp.toPx())
-                        val x = idx * slotW + (slotW - barW) / 2f
+                        val barH = (size.height * ratio).coerceAtLeast(2.dp.toPx())
+                        val x = sample.position * (size.width - barW).coerceAtLeast(0f)
                         val color = if (p.type.equals("snow", ignoreCase = true)) {
                             Color(0xFF93C5FD)
                         } else {
@@ -489,15 +510,33 @@ internal fun MinutelyPrecipitationCard(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("现在", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("30 分钟", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("1 小时", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("2 小时", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (chart.samples.size > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            chart.start,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "跨度 ${chart.spanMinutes} 分钟",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            chart.end,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+                Text(
+                    text = chart.peakLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

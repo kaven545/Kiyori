@@ -172,33 +172,25 @@ fun WeatherAppScreen(
     }
 
     val slots = workspaceState.slots
-    val initialPage = remember(slots, workspaceState.activeSlotId) {
-        slots.indexOfFirst { it.slotId == workspaceState.activeSlotId }.coerceAtLeast(0)
-    }
+    val slotIds = slots.map { it.slotId }
+    val activeId = workspaceState.activeSlotId
     val pagerState = rememberPagerState(
-        initialPage = initialPage,
+        initialPage = slotIds.indexOf(activeId).coerceAtLeast(0),
         pageCount = { slots.size.coerceAtLeast(1) },
     )
 
-    // 当外部（城市管理页或 AI）切换 activeSlotId 时同步滚动 Pager
-    LaunchedEffect(workspaceState.activeSlotId, slots.size) {
-        val targetIndex = slots.indexOfFirst { it.slotId == workspaceState.activeSlotId }
-        if (targetIndex in slots.indices && targetIndex != pagerState.currentPage) {
-            pagerState.scrollToPage(targetIndex)
-        }
-    }
-
-    // 用户手势横滑切换城市时更新 activeSlot 并按需刷新
-    LaunchedEffect(pagerState, slots) {
-        snapshotFlow { pagerState.currentPage }
+    // 只响应城市身份或顺序变化。天气加载/失败不重启收集器，避免每次失败都触发下一次请求。
+    // 先完成外部选中项同步，再接收已停止滚动的页面，避免经过中间页时写回错误城市。
+    LaunchedEffect(pagerState, slotIds, activeId) {
+        val target = slotIds.indexOf(activeId)
+        if (target !in slotIds.indices) return@LaunchedEffect
+        if (pagerState.settledPage != target) pagerState.scrollToPage(target)
+        snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { page ->
-                slots.getOrNull(page)?.let { slot ->
-                    if (slot.slotId != workspaceState.activeSlotId) {
-                        repository.selectActiveSlot(slot.slotId)
-                    } else if (slot.bundle == null && !slot.isLoading) {
-                        repository.refreshSlot(slot.slotId, force = false)
-                    }
+                val id = slotIds.getOrNull(page) ?: return@collect
+                if (id != activeId && repository.workspaceState.value.activeSlotId == activeId) {
+                    repository.selectActiveSlot(id)
                 }
             }
     }
@@ -503,6 +495,7 @@ private fun WeatherCityPage(
                 item("hourly") {
                     HourlyForecastChartCard(
                         hourly = bundle.hourly,
+                        observedTimeIso = bundle.current.observedTimeIso,
                         temperatureUnit = config.temperatureUnit,
                         windSpeedUnit = config.windSpeedUnit,
                     )
@@ -514,6 +507,7 @@ private fun WeatherCityPage(
                 item("daily") {
                     DailyForecastCard(
                         daily = bundle.daily,
+                        observedTimeIso = bundle.current.observedTimeIso,
                         currentTempC = bundle.current.temperatureC,
                         temperatureUnit = config.temperatureUnit,
                         windSpeedUnit = config.windSpeedUnit,

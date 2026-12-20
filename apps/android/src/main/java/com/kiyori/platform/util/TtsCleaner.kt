@@ -105,31 +105,9 @@ object TtsCleaner {
      * before user patterns instead of after them so a tag-stripping pattern cannot orphan their
      * contents.
      *
-     * Provider metadata matters here as much as reasoning does: those `<meta>` tags carry base64
-     * payloads, so letting `<[^>]+>` delete only the tags would leave the payload to be read out
-     * loud. The `ChatMarkupRegex` passes run first because they tolerate attributes and letter
-     * case (`<think type="...">`, `<THINK>`); [ChatUtils.removeThinkingContent] follows to cover
-     * blocks that never close, which a paired-tag regex cannot match.
+     * Use the same envelope boundaries as copy, with compact visual summaries. The
+     * projection runs before user regexes so removing tags cannot expose their body.
      */
-    private fun extractReplyBody(text: String): String {
-        val visualNormalized =
-            com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
-                .replaceVisualFencesForSpeechOrSummary(text)
-        return ChatUtils.removeThinkingContent(
-            visualNormalized
-                .let(ChatMarkupRegex::removeGeminiThoughtSignatureMeta)
-                .let { ChatUtils.stripProviderReplayMetadata(it, emptySet()) }
-                .replace(ChatMarkupRegex.thinkTag, "")
-                .replace(ChatMarkupRegex.thinkSelfClosingTag, "")
-                .replace(ChatMarkupRegex.searchTag, "")
-                .replace(ChatMarkupRegex.searchSelfClosingTag, "")
-                .replace(ChatMarkupRegex.statusTag, "")
-                .replace(ChatMarkupRegex.statusSelfClosingTag, "")
-                .replace(ChatMarkupRegex.toolTag, "")
-                .replace(ChatMarkupRegex.toolSelfClosingTag, "")
-                .replace(ChatMarkupRegex.toolResultTag, "")
-                .replace(ChatMarkupRegex.toolResultSelfClosingTag, "")
-                .replace(ChatMarkupRegex.emotionTag, "")
-        )
-    }
+    private fun extractReplyBody(text: String): String =
+        com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor.cleanMessageForSpeech(text)
 }

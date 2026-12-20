@@ -19,8 +19,9 @@ internal fun widgetBootstrap(savedState: String): String {
             async setWidgetState(value) {
               const json = JSON.stringify(value);
               if (!json || json.length > 16384) throw new RangeError('Invalid widget state');
-              state = JSON.parse(json);
+              const copy = JSON.parse(json);
               send('s:' + json);
+              state = copy;
             }
           });
           window.addEventListener('error', () => send('error'));
@@ -41,31 +42,51 @@ internal fun widgetBootstrap(savedState: String): String {
             }
             new ResizeObserver(measure).observe(document.body);
             measure();
-            function select(tab) {
-              const group = tab.closest('[role=tablist]');
-              if (!group || tab.disabled || tab.getAttribute('aria-disabled') === 'true') return;
-              for (const item of group.querySelectorAll('[role=tab]')) {
+            window.addEventListener('kiyori:measure', () => {
+              previous = 0;
+              measure();
+            });
+            const owner = tab => tab.closest('[role=tablist]');
+            const members = group => Array.from(group.querySelectorAll('[role=tab]'))
+              .filter(item => owner(item) === group);
+            const enabled = item => !item.disabled && !item.hidden &&
+              item.getAttribute('aria-disabled') !== 'true' &&
+              !item.closest('[hidden],[inert],[aria-hidden=true]');
+            document.addEventListener('click', event => {
+              if (event.defaultPrevented) return;
+              const tab = event.target?.closest?.('[role=tab]');
+              const group = tab && owner(tab);
+              if (!group || !enabled(tab)) return;
+              for (const item of members(group)) {
                 const selected = item === tab;
                 item.setAttribute('aria-selected', String(selected));
+                item.tabIndex = selected ? 0 : -1;
                 item.classList.toggle('active', selected);
-                const panel = document.getElementById(item.getAttribute('aria-controls'));
+                const id = item.getAttribute('aria-controls');
+                const panel = id && document.getElementById(id);
                 if (panel) panel.hidden = !selected;
               }
-            }
-            document.addEventListener('click', event => {
-              const tab = event.target.closest('[role=tab]');
-              if (tab) select(tab);
             });
             document.addEventListener('keydown', event => {
-              const group = event.target.closest('[role=tablist]');
-              if (!group || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-              const tabs = Array.from(group.querySelectorAll('[role=tab]:not(:disabled):not([aria-disabled=true])'));
-              if (!tabs.length) return;
+              if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+                  event.metaKey || event.shiftKey || event.target?.isContentEditable ||
+                  event.target?.closest?.('input,textarea,select')) return;
+              const current = event.target?.closest?.('[role=tab]');
+              const group = current && owner(current);
+              if (!group) return;
+              const vertical = group.getAttribute?.('aria-orientation') === 'vertical';
+              const forward = vertical ? 'ArrowDown' : 'ArrowRight';
+              const back = vertical ? 'ArrowUp' : 'ArrowLeft';
+              if (![forward,back,'Home','End'].includes(event.key)) return;
+              const tabs = members(group).filter(enabled);
+              const index = tabs.indexOf(current);
+              if (index < 0) return;
               event.preventDefault();
               const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
-                (tabs.indexOf(event.target) + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                (index + (event.key === forward ? 1 : -1) + tabs.length) % tabs.length;
+              if (next === index) return;
               tabs[next].focus();
-              select(tabs[next]);
+              tabs[next].click();
             });
           });
         })();

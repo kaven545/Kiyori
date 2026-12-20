@@ -13,8 +13,9 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherFailureReason
 import com.kiyori.feature.toolbox.weather.domain.WeatherLocation
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import com.kiyori.feature.toolbox.weather.domain.isValidWeatherTemperature
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import java.util.TimeZone
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -132,9 +133,9 @@ internal class MetNorwayProvider(
 
             val entries = ArrayList<Entry>(timeseries.size())
             for (i in 0 until timeseries.size()) {
-                val item = timeseries[i].asJsonObject
+                val item = timeseries[i].takeIf { it.isJsonObject }?.asJsonObject ?: continue
                 val utcTime = item.stringOrNull("time") ?: continue
-                val localIso = convertUtcToLocalIso(utcTime, localTz)
+                val localIso = convertUtcToLocalIso(utcTime, localTz) ?: continue
                 val data = item.getAsJsonObject("data") ?: continue
                 val instant = data.getAsJsonObject("instant")?.getAsJsonObject("details") ?: continue
                 val tempC = instant.doubleOrNull("air_temperature")
@@ -259,15 +260,12 @@ internal class MetNorwayProvider(
             )
         }
 
-        private fun convertUtcToLocalIso(utcIso: String, targetTimeZone: TimeZone): String {
-            val utcFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            val parsed: Date = runCatching { utcFormat.parse(utcIso) }.getOrNull() ?: return utcIso
-            val localFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US).apply {
-                timeZone = targetTimeZone
-            }
-            return localFormat.format(parsed)
+        private val localFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm", Locale.US)
+
+        private fun convertUtcToLocalIso(utcIso: String, targetTimeZone: TimeZone): String? = try {
+            OffsetDateTime.parse(utcIso).atZoneSameInstant(targetTimeZone.toZoneId()).format(localFormat)
+        } catch (_: DateTimeParseException) {
+            null
         }
     }
 }

@@ -2,6 +2,7 @@ package com.kiyori.runtime.player.runtime
 
 import com.ai.assistance.operit.core.player.runtime.PlayerMediaStreamBridge
 import com.ai.assistance.operit.core.player.runtime.isPlayerMediaProxyBridgeTarget
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ProxySelector
 import java.net.ServerSocket
@@ -10,7 +11,10 @@ import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -288,6 +292,143 @@ class PlayerMediaProxyBridgePolicyTest {
             bridge.close()
             upstream.close()
             upstreamThread.join(2_000)
+        }
+    }
+
+    @Test
+    fun `cross origin redirect filters identity for redirected playlist and returning child`() {
+        MockWebServer().use { origin ->
+            MockWebServer().use { cdn ->
+                origin.start()
+                cdn.start()
+                val headers = mutableMapOf(
+                    "Cookie" to "session=origin",
+                    "Authorization" to "Bearer origin",
+                    "X-Api-Key" to "origin",
+                    "X-Trace" to "test",
+                    "Range" to "bytes=7-8",
+                )
+                val bridge = PlayerMediaStreamBridge(
+                    origin.url("/start").toString(), headers, noProxySelector(), diagnostic = { _, _ -> },
+                )
+                bridge.use {
+                    headers["Cookie"] = "session=changed"
+                    origin.enqueue(MockResponse().setResponseCode(302).setHeader("Location", cdn.url("/vod/a.m3u8")))
+                    cdn.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:1,\n${origin.url("/s.ts")}\n"))
+                    origin.enqueue(MockResponse().setBody("segment"))
+                    val manifest = readBody(bridge.start())
+                    val segment = manifest.lineSequence().single { it.startsWith("http://") }
+                    assertEquals("segment", readBody(segment))
+                    val first = requireNotNull(origin.takeRequest(3, TimeUnit.SECONDS))
+                    assertEquals("session=origin", first.getHeader("Cookie"))
+                    assertNull(first.getHeader("Range"))
+                    val redirected = requireNotNull(cdn.takeRequest(3, TimeUnit.SECONDS))
+                    val child = requireNotNull(origin.takeRequest(3, TimeUnit.SECONDS))
+                    for (request in listOf(redirected, child)) {
+                        assertEquals("test", request.getHeader("X-Trace"))
+                        for (name in listOf("Cookie", "Authorization", "X-Api-Key", "Range")) {
+                            assertNull(request.getHeader(name))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `complete partial response is rewritten as 200 and loses upstream validators`() {
+        MockWebServer().use { origin ->
+            origin.start()
+            val raw = "\uFEFF#EXTM3U\n#EXTINF:1,URI=\"title\"\ns.ts?a=1%2B2\n"
+            val size = raw.toByteArray().size
+            origin.enqueue(
+                MockResponse().setResponseCode(206).setBody(raw)
+                    .setHeader("Content-Range", "bytes 0-${size - 1}/$size")
+                    .setHeader("ETag", "upstream").setHeader("Accept-Ranges", "bytes")
+                    .setHeader("Last-Modified", "Fri, 05 Dec 2025 00:00:00 GMT"),
+            )
+            PlayerMediaStreamBridge(origin.url("/index.txt").toString(), emptyMap(), noProxySelector()).use { bridge ->
+                val response = openConnection(bridge.start())
+                try {
+                    response.setRequestProperty("Range", "bytes=0-")
+                    assertEquals(200, response.responseCode)
+                    val result = response.inputStream.bufferedReader().use { it.readText() }
+                    assertTrue(result.startsWith("#EXTM3U\n#EXTINF:1,URI=\"title\"\nhttp://127.0.0.1:"))
+                    assertEquals(result.toByteArray().size, response.contentLength)
+                    assertEquals("application/vnd.apple.mpegurl", response.contentType)
+                    assertEquals("no-store", response.getHeaderField("Cache-Control"))
+                    for (name in listOf("Content-Range", "ETag", "Last-Modified", "Accept-Ranges")) {
+                        assertNull(response.getHeaderField(name))
+                    }
+                    assertEquals("bytes=0-", origin.takeRequest(3, TimeUnit.SECONDS)?.getHeader("Range"))
+                } finally {
+                    response.disconnect()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `incomplete playlist response fails before exposing any partial manifest`() {
+        MockWebServer().use { origin ->
+            origin.start()
+            origin.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-7/42")
+                .setBody("#EXTM3U\n"))
+            PlayerMediaStreamBridge(origin.url("/index.m3u8").toString(), emptyMap(), noProxySelector()).use { bridge ->
+                val response = openConnection(bridge.start())
+                try {
+                    assertEquals(502, response.responseCode)
+                    assertNull(response.getHeaderField("Content-Range"))
+                } finally {
+                    response.disconnect()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `media range from player survives and applies only to that request`() {
+        MockWebServer().use { origin ->
+            origin.start()
+            origin.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:1,\nfile.mp4\n"))
+            origin.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 4-6/7").setBody("abc"))
+            origin.enqueue(MockResponse().setBody("full"))
+            val headers = mapOf("Cookie" to "session=one", "If-Range" to "old")
+            PlayerMediaStreamBridge(origin.url("/index.m3u8").toString(), headers, noProxySelector()).use { bridge ->
+                val segment = readBody(bridge.start()).lineSequence().single { it.startsWith("http://") }
+                val response = openConnection(segment)
+                try {
+                    response.setRequestProperty("Range", "bytes=4-6")
+                    assertEquals(206, response.responseCode)
+                    assertEquals("bytes 4-6/7", response.getHeaderField("Content-Range"))
+                    assertEquals("abc", response.inputStream.bufferedReader().use { it.readText() })
+                } finally {
+                    response.disconnect()
+                }
+                assertEquals("full", readBody(segment))
+                for (expected in listOf(null, "bytes=4-6", null)) {
+                    val received = requireNotNull(origin.takeRequest(3, TimeUnit.SECONDS))
+                    assertEquals("session=one", received.getHeader("Cookie"))
+                    assertEquals(expected, received.getHeader("Range"))
+                    assertNull(received.getHeader("If-Range"))
+                }
+            }
+        }
+    }
+
+    private fun openConnection(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 3_000
+            readTimeout = 5_000
+            useCaches = false
+        }
+
+    private fun readBody(url: String): String {
+        val response = openConnection(url)
+        return try {
+            response.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            response.disconnect()
         }
     }
 

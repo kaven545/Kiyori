@@ -1,7 +1,9 @@
 package com.kiyori.runtime.browser.browser
 
 import android.webkit.MimeTypeMap
-import java.net.URLDecoder
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
 import java.util.Locale
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -55,14 +57,37 @@ private fun browserDownloadDispositionFileName(contentDisposition: String?): Str
             "filename*" -> {
                 val parts = value.split('\'', limit = 3)
                 if (parts.size == 3 && parts[0].isNotBlank() && extendedName == null) {
-                    // RFC 5987 的 + 是字面字符，不是表单空格。WebKit 1.17.0 的对应
-                    // 解析会把它误写成 2b，因此直接按声明的字符集进行百分号解码。
-                    extendedName = runCatching {
-                        URLDecoder.decode(parts[2].replace("+", "%2B"), parts[0])
-                    }.getOrNull()?.takeIf { it.isNotBlank() }
+                    extendedName = decodeDownloadDispositionValue(parts[0], parts[2])
                 }
             }
         }
     }
     return extendedName ?: fileName
+}
+
+/** RFC 5987 中加号是字面字符。非法转义或不完整的多字节序列不能覆盖有效的普通文件名。 */
+internal fun decodeDownloadDispositionValue(charset: String, encoded: String): String? {
+    val bytes = ByteArray(encoded.length)
+    var count = 0
+    var i = 0
+    while (i < encoded.length) {
+        val c = encoded[i++]
+        if (c == '%') {
+            if (encoded.length - i < 2) return null
+            val high = encoded[i++].digitToIntOrNull(16) ?: return null
+            val low = encoded[i++].digitToIntOrNull(16) ?: return null
+            bytes[count++] = (high * 16 + low).toByte()
+        } else {
+            if (c.code !in 0x21..0x7e) return null
+            bytes[count++] = c.code.toByte()
+        }
+    }
+    return try {
+        Charset.forName(charset).newDecoder().decode(ByteBuffer.wrap(bytes, 0, count))
+            .toString().takeIf { it.isNotBlank() }
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: CharacterCodingException) {
+        null
+    }
 }

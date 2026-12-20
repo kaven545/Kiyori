@@ -2384,11 +2384,16 @@ private fun ChatInputBottomBar(
     }
 
     fun enqueueDraftToPendingQueue() {
-        val draftText = userMessage.text.trim()
-        val draftAttachments = attachments.toList()
-        val draftReply = replyToMessage
-        if (draftText.isBlank() && draftAttachments.isEmpty()) return
         val chatId = currentChatId ?: return
+        val rawText = actualViewModel.userMessage.value.text
+        val draftText = rawText.trim()
+        val draftAttachments = actualViewModel.attachments.value.toList()
+        val draftReply = actualViewModel.replyToMessage.value
+        if (draftText.isBlank() && draftAttachments.isEmpty()) return
+        if (!actualViewModel.matchesComposerSnapshot(chatId, rawText, draftAttachments, draftReply)) {
+            actualViewModel.showToast(observableResources.getString(R.string.chat_draft_changed_before_send))
+            return
+        }
 
         // CHAT-05：入队冻结完整输入（正文 + 附件 + 回复引用），并同步消费该会话的当前草稿。
         actualViewModel.enqueuePendingQueueMessage(
@@ -2398,9 +2403,10 @@ private fun ChatInputBottomBar(
             attachments = draftAttachments,
             replyToMessage = draftReply,
         )
-        actualViewModel.updateUserMessage(TextFieldValue(""))
-        if (draftAttachments.isNotEmpty()) {
-            actualViewModel.clearAttachmentsForChat(chatId, draftAttachments)
+        actualViewModel.consumeStoredDraft(chatId, rawText)
+        if (draftAttachments.isNotEmpty() && actualViewModel.clearAttachmentsForChat(chatId, draftAttachments) &&
+            actualViewModel.currentChatId.value == chatId
+        ) {
             actualViewModel.resetAttachmentPanelState()
         }
         if (draftReply != null) {
@@ -2425,6 +2431,14 @@ private fun ChatInputBottomBar(
                 return@launch
             }
 
+            fun stillCurrent() = actualViewModel.matchesComposerSnapshot(
+                submittedChatId, submittedDraft, submittedAttachments, submittedReply,
+            )
+            if (!stillCurrent()) {
+                actualViewModel.showToast(observableResources.getString(R.string.chat_draft_changed_before_send))
+                return@launch
+            }
+
             val submitDecision = try {
                 ChatInputHookRegistry.dispatchSubmitRequested(
                     buildChatInputHookContext(
@@ -2443,11 +2457,7 @@ private fun ChatInputBottomBar(
                 return@launch
             }
             currentCoroutineContext().ensureActive()
-            if (actualViewModel.currentChatId.value != submittedChatId ||
-                actualViewModel.userMessage.value.text != submittedDraft ||
-                actualViewModel.attachments.value != submittedAttachments ||
-                actualViewModel.replyToMessage.value != submittedReply
-            ) {
+            if (!stillCurrent()) {
                 actualViewModel.showToast(observableResources.getString(R.string.chat_draft_changed_before_send))
                 return@launch
             }
@@ -2487,10 +2497,14 @@ private fun ChatInputBottomBar(
                 val persistedMessage = actualViewModel.addVisibleUserMessageToChat(submittedChatId, visibleText)
                 if (persistedMessage != null) {
                     actualViewModel.appendWaifuMergeMessage(submittedChatId, persistedMessage)
-                    actualViewModel.updateUserMessage(TextFieldValue(""))
-                    actualViewModel.resetAttachmentPanelState()
-                    focusManager.clearFocus()
-                    onRequestAutoScrollToBottom()
+                    actualViewModel.consumeStoredDraft(submittedChatId, finalText)
+                    if (actualViewModel.matchesComposerSnapshot(submittedChatId, "", emptyList(), null)) {
+                        actualViewModel.resetAttachmentPanelState()
+                        focusManager.clearFocus()
+                    }
+                    if (actualViewModel.currentChatId.value == submittedChatId) {
+                        onRequestAutoScrollToBottom()
+                    }
                 }
                 return@launch
             }
@@ -2505,8 +2519,9 @@ private fun ChatInputBottomBar(
             )
             val result = actualViewModel.submitComposerMessage(frozenSubmission)
             if (result is com.kiyori.platform.services.core.ChatTurnSubmissionResult.Accepted) {
-                actualViewModel.resetAttachmentPanelState()
-                onRequestAutoScrollToBottom()
+                if (actualViewModel.currentChatId.value == submittedChatId) {
+                    onRequestAutoScrollToBottom()
+                }
                 ChatInputHookRegistry.dispatchNotification(
                     buildChatInputHookContext(
                         eventName = ChatInputEvents.SUBMITTED,

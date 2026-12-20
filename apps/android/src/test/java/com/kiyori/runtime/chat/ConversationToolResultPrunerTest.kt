@@ -8,6 +8,20 @@ import org.junit.Test
 
 class ConversationToolResultPrunerTest {
     @Test
+    fun shortResultsReleaseUnusedBudgetToLongResultsRegardlessOfOrder() {
+        fun wrap(text: String) = "<tool_result><content>$text</content></tool_result>"
+        val input = List(99) { wrap("OK") } + wrap("x".repeat(9000))
+        val (forward, report) = ConversationToolResultPruner.pruneMessagesWithBudget(input, 5000)
+        val (backward, reversedReport) = ConversationToolResultPruner.pruneMessagesWithBudget(input.reversed(), 5000)
+        assertEquals(forward, backward.reversed())
+        assertEquals(report, reversedReport)
+        assertEquals(1, report.prunedResultCount)
+        assertTrue(report.projectedPayloadChars in 4900L..5000L)
+        assertEquals(input.first(), forward.first())
+        assertTrue(forward.last().contains("tool_result_pruned"))
+    }
+
+    @Test
     fun smallToolResultKeepsItsOriginalMarkupAndIsNotPruned() {
         val content =
             """<tool_result_A1 name="shell" provider_call_id="call_1" status="success"><content>ok</content></tool_result_A1>"""

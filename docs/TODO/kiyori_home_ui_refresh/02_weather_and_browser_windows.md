@@ -1,6 +1,6 @@
 # 2. 天气与浏览器窗口
 
-状态：[DONE]
+状态：窗口已完成。天气本轮代码与定向 JVM 回归已完成，Android 构建与设备验收为 `verification_pending`。
 
 ## 天气
 
@@ -40,6 +40,27 @@
   - Compose Robolectric UI 测试：`WeatherUiRobolectricTest`（1/1 通过，覆盖主页/城市管理/设置子页切换）；
   - 目录与壳导航测试：`ToolboxCatalogTest`、`ToolboxInitialLayoutTest`、`KiyoriMusicNavigationTest`、`KiyoriDesignThemeTest` 全部通过；
   - 真机视觉排版、系统定位权限弹窗与高刷新率手势滑动现场：`verification_pending`。
+
+### 2026-12-19 天气数据一致性与交互回归
+
+以下是本轮变更和验证记录。12 月 18 日的设备与联网测试记录只对应当时的版本。
+
+#### 数据与交互
+
+- `WeatherRepository` 继续持有城市与首页状态。`WeatherCityPolicy` 负责列表规则，最多保存 12 个手动城市。满额时允许切换已有城市，拒绝新增并显示原因。删除最后一个手动城市时恢复自动定位入口。重启后过滤重复 ID 和错误混入的自动定位项。
+- `WeatherAppScreen` 只在翻页停止后写回城市。加载或失败不再重建页面监听并触发循环请求。`WeatherCityManageScreen` 保留搜索词，区分无结果与在线查询失败，支持重试。
+- `WeatherCachePolicy` 按城市、来源和时间校验首页摘要和完整缓存。满 30 分钟需要更新，超出 6 小时或时间戳来自未来则丢弃。旧版无来源摘要只在智能模式且未启用和风时复用。AI 还要满足预报长度要求，按需查询缓存最多保留 32 个条目。
+- `WeatherHttpClient` 把取消传到当前请求。切换来源、删除城市或强制更新时取消旧任务，写入前再次检查取消。和风可选分区分别记录来源与错误，解析失败保留有效实况。修改来源本身不会触发未授权自动槽位的 IP 查询。
+- `WeatherTimeline` 以城市观测时间对齐逐小时预报、今日最高最低温和日出日落。缺测显示 `--`，预报日期有空缺时不把后一天标成今天。`WeatherPrecipitation` 对分钟采样排序、去重，保留间隔和峰值，图表提供读屏描述。
+- `weather_service` 的 `manage_cities` 在变更前重新读取列表。同名城市要求通过 `list` 取得唯一 `slotId` 并用作 `city`，重复添加返回原城市与 `created=false`。无效范围、溢出或小数形式的非整数参数返回 `INVALID_ARGUMENT`。
+- `full_report.sections.alerts` 新增 `available`。预警不可用时 `noActiveAlerts=null`，只有有效空列表能返回 `true`。分钟降水没有采样点时 `hasPrecipitation=null`，保留服务端摘要与实际 `pointCount`。消费方须保留未知状态。
+
+#### 验证与复核
+
+- 旧实现上首批预报回归 8 项均失败。修复后独立 Kotlin/JVM 编译与 JUnitCore 共通过 53 项，包括原 `WeatherEngineTest` 中 8 项离线测试和本轮 45 项。实际编译天气领域模型、缓存、仓库、三个数据源、网络客户端和 AI 适配器。使用 OkHttp 拦截器模拟响应，Android 上下文、偏好、定位和宿主工具接线使用替身，未访问用户凭据和真实天气服务。
+- `git diff --check` 及 26 个 Kotlin 文件的 PSI 语法检查通过。`sh gradlew :app:assembleDebug --no-daemon --console=plain` 在下载 Gradle 9.9.2 时遇到 `Network is unreachable`，没有生成 APK。独立 JVM 结果不覆盖 Compose 类型检查和 Android 集成。
+- 在具备完整 Android 工具链的检出中运行 `:app:testDebugUnitTest --tests 'com.kiyori.feature.toolbox.weather.*'`，重点复核 `WeatherUiRobolectricTest` 新增的降水零值与未知、跨年日期和读屏描述三项，再检查 Debug APK。需要真实凭据的场景按受控环境单独验证。
+- 真机复核时先拒绝定位，在城市列表满额时分别点击已有城市与新城市，删除并重新添加。连续快速翻页后切换数据源，模拟延迟响应与断网，确认旧请求不会覆盖当前城市，失败后可手动重试。冷启动复核缓存来源、气温与预警状态，并在大字体下检查指标切换和读屏顺序。
 
 ## 窗口
 

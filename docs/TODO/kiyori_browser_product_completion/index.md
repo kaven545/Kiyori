@@ -10,6 +10,67 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 
 # 浏览器产品能力连续完善
 
+## 2026-12-19 第三轮 · 书签、备份与历史
+
+基线 `1d15333c5a`。范围为浏览器和应用壳共享的书签、历史界面与现有 DataStore 事务。保持 Kiyori 备份第 1 版、既有偏好键和秘密空间的隐藏筛选语义。暂不改变下载、播放、WebView 导航栈及文件管理器。
+
+1. 按[书签专项](../kiyori_browser_bookmarks/index.md)审核数据损失路径，验证损坏记录不会被空列表覆盖，同名目录、同址书签和旧确认窗口不会误删数据。
+2. 用迭代遍历和索引重做目录查询、导入合并与子树计数。复验深链、乱序、环、跨空间以及重复导入。
+3. 将备份读写、文件选择器重建、文件夹选择、长列表与历史范围删除纳入[菜单专项](07_browser_menu_capabilities.md)。
+4. 将具体测试与设备矩阵记录在[验收清单](10_validation_build_git_and_device_acceptance.md)。当前状态 `verification_pending`。
+
+## 2026-12-19 第二轮 · HLS 下载和播放联调
+
+基线 `a04f138858`。目标是把在线桥接、离线包装和本地快照的清单解析统一起来，处理长清单、
+相对引用和字节范围。播放会话、下载队列、FFmpeg 与网络路由继续由现有组件持有。
+
+1. 在共享协议层实现可复用的属性与引用解析。核验含引号的逗号、重复字段、BOM、注释与错误输入。
+2. 在[下载中心方案](05_download_center_and_settings.md)中记录去重、字节范围、完整性与取消策略，增加边界测试。
+3. 在[在线播放方案](13_player_online_playback_reliability_and_compatibility.md)中记录资源路由与响应处理，验证长清单与并发更新。
+4. 将分层验证结果与设备复验步骤写入[验收清单](10_validation_build_git_and_device_acceptance.md)。现场状态 `verification_pending`。
+
+### 第二轮实施记录
+
+- 已实现共享语法、独立字节范围游标、离线资源校验、过滤后时间线重建、会话资源批量提交、逐跳请求头过滤和本地副本规范化。
+- 源码根目录 `apps/android/src/main/java/com/kiyori/`。`platform/protocol/HlsAttributes.java` 的 `parse`（31）按名称和原文位置匹配属性，`HlsByteRange.java` 的 `Cursor.accept`（27）管理前一段结束位置。
+- `platform/protocol/HlsManifest.java` 的 `read`（31）、`rewriteReferences`（93）、`Lines`（115）与 `mapLines`（138）负责限长、严格解码、按标签识别资源、按 UTF-8 字节核算清单。应用层保留下载与播放两套不同的 URL 解析上下文。
+- 宿主 JVM 已执行 30 项核心检查和独立压力验证。Kotlin 集成、Android 构建和设备结果待补，详见本轮验收清单。长期规则见[媒体与下载契约](../../doc-src/contracts/media_downloads.md)。
+
+## 2026-12-19 内部下载可靠性审阅
+
+基线 `3dcb5ec043`，状态 `verification_pending`。从浏览器、播放器和媒体模块共用的下载链路切入。
+保留现有任务格式、系统下载器边界、用户目录授权和媒体处理入口。
+
+1. 本页的传输与调度方案核对探测、完整响应、重定向和暂停竞态，用本地 HTTP 服务与状态用例验收。
+2. [文件发布与离线包](05_download_center_and_settings.md)核对重名、分片、目录清理和发布失败，验证竞争写入不会破坏原文件。
+3. [下载抽屉与集成验收](10_validation_build_git_and_device_acceptance.md)覆盖确认期间任务变化、批量操作和辅助功能，分开记录 JVM、构建与现场结论。
+
+### 方案一 · HTTP 完整性和任务调度
+
+主代码目录为 `apps/android/src/main/java/com/kiyori/runtime/browser/browser/`。
+下表行号按本轮候选版本，后续合并请按符号定位。范围覆盖内部 HTTP、分片、HLS 和内联任务的调度。
+系统 DownloadManager 继续独立执行。本轮保留既有重试次数、线程设置、跨源请求头策略和任务 JSON。
+
+| 优先级与触发条件 | 原因及修改位置 | 验收判据 |
+| --- | --- | --- |
+| 高 · 无 Range 的 GET 收到 206 | `BrowserDownloadTransport.kt` 的 `probeOnce`、`readTextWithRetry`、`executeStreamOnce`（351、494、675）此前接受所有成功状态。现在完整响应要求 200 | 缺少总长度时也不能将部分正文或半份清单标记成功。HLS 子资源适用相同约束 |
+| 高 · 分片遇到 503 或数值越界 | `executeRangeOnce`、`parseContentRange`（597、902）将既有暂时错误送入重试路径，范围数字按可表示的 Long 校验 | 503 后接受匹配的 206，追加前缀保持一次。错误范围、总长变化和 If-Range 失配仍停止 |
+| 高 · 仅查询串重定向 | `withCancellableCall`（222）用实际请求 URL 解析 Location。`BrowserDownloadM3u8Policy.kt` 的 `resolveBrowserM3u8Url` 保持原文件路径 | `/v/get?old=1` 遇到 `?part=a%2Bb` 后访问 `/v/get?part=a%2Bb`。换源继续执行凭据过滤 |
+| 高 · 排队后、协程启动前取消 | `BrowserDownloadSupport.kt` 的 `stopTaskForUser`、`onWorkerCompleted`（1729、1897）在调度锁内协调任务与控制器。尚未进入协程体时仍能处理停止 | 暂停或取消的任务不再被派发。删除开始至回收完成，`pendingDeletionIds` 始终排除该任务 |
+| 高 · 网络限制和用户操作交错 | `browserDownloadStoppedStatus`、`BrowserDownloadActiveControl.markStop`、`refreshRuntimeNetworkPolicy`（484、506、705）按明确优先级处理停止原因 | 删除优先于取消，取消优先于暂停，暂停优先于系统挂起。已经完成、失败或取消的记录不得由网络快照重新排队 |
+| 中 · 大文件导致大量协程与对象 | `buildBrowserDownloadRangePlan`（43）按向上取整提高必要段长。`runHttpTask`、`incrementDownloadedBytes`（1959、2413）用固定数量协程领取索引，进度热路径只更新计数并沿用节流 | 新任务最多 4096 个分片。并发不超过线程设置及分片数，历史可续传计划继续沿用；每次读缓冲区不再深拷贝整份计划 |
+
+#### 实现取舍与复验
+
+4096 是新计划的元数据上限。例如 20 GiB 文件在 1 MiB 最小段长下原需 20480 段，现在每段 5 MiB。
+这是按公式推导的示例。实际内存与耗时需用相同设备、网络及文件分别测量。`BrowserDownloadSegmentRecord`
+的字段均为只读，快照复制集合以隔离后续清空和增删。若未来引入可变字段，应同步恢复元素隔离并测试快照。
+
+1. 运行 `BrowserDownloadTransportTest`，对照请求次数、落盘字节、失败类型及进度回滚；再运行 `Round2DownloadVerificationTest` 核对换源和阻塞读取中止。日志只记录操作、次数和异常类型，核对代理日志没有样例签名查询或响应头原文。
+2. 运行 `BrowserDownloadPolicyTest`，覆盖 Long 边界、计划连续性与停止顺序。用同一输入分别在队列满载、刚腾出槽位和已有一段完成时暂停，随后断网、恢复网络、恢复任务，核对一个任务只存在一个活动执行者。
+3. 对 20 GiB 固定内容记录峰值堆、活跃协程、传输时间、重试请求数和最终文件摘要。再用改动前保存的分片和原验证器续传，确认没有重新切分。若表示变化，必须明确失败。
+4. 需要撤回时保留任务 JSON 与已下载分片，停止下载后再切换版本。不要通过清空下载目录消除冲突。跨版本现场与性能测量仍为 `verification_pending`。
+
 ## 2026-12-15 AI 视口与真实像素截图
 
 - 基线 `7e69ac738`。复测 N1 为 390×844 CSS 布局成功但窗口高度不足，N2 为 360×600
@@ -277,6 +338,9 @@ Activity 时 AndroidX 尝试序列化外部 `SparseArray` 的崩溃。同一入�
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-19 第三轮 · 书签、备份与历史](#2026-12-19-第三轮--书签备份与历史)
+- [2026-12-19 第二轮 · HLS 下载和播放联调](#2026-12-19-第二轮--hls-下载和播放联调)
+- [2026-12-19 内部下载可靠性审阅](#2026-12-19-内部下载可靠性审阅)
 - [2026-12-15 AI 视口与真实像素截图](#2026-12-15-ai-视口与真实像素截图)
 - [2026-12-10 HONOR 日志根因修复](#2026-12-10-honor-日志根因修复)
 - [2026-12-09 外部 Intent 保存状态与崩溃报告页](#2026-12-09-外部-intent-保存状态与崩溃报告页)

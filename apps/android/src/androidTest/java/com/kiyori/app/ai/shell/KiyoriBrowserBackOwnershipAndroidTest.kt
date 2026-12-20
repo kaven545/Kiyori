@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkCollection
+import com.kiyori.runtime.browser.browser.BookmarkReadState
 import com.kiyori.feature.browser.WebSessionBookmarkSheet
 import com.kiyori.feature.browser.WebSessionHistorySheet
 import org.junit.Assert.assertTrue
@@ -29,7 +31,6 @@ class KiyoriBrowserBackOwnershipAndroidTest {
                     onOpenEntry = { false },
                     onOpenWebUrl = {},
                     onBookmarkMutation = {},
-                    onDeleteHistory = { _, _ -> },
                     onDeleteHistoryEntries = {},
                 )
                 SideEffect {
@@ -50,8 +51,7 @@ class KiyoriBrowserBackOwnershipAndroidTest {
         composeTestRule.setContent {
             MaterialTheme {
                 WebSessionBookmarkSheet(
-                    folders = emptyList(),
-                    bookmarks = emptyList(),
+                    bookmarkState = BookmarkReadState.Ready(WebSessionBookmarkCollection(emptyList(), emptyList())),
                     systemBackEnabled = true,
                     onMutation = {},
                     onOpenBookmark = {},

@@ -1,0 +1,17 @@
+<resources>
+    <string name="trace_smoke_checked">模拟断言通过 · %1$d 帧</string>
+    <string name="trace_smoke_ran_only">已运行 %1$d 帧，未设置断言</string>
+    <string name="trace_smoke_assertion_failed">%1$d 项模拟断言未通过</string>
+    <string name="trace_smoke_incomplete">模拟能力不足，检查不完整</string>
+    <string name="trace_smoke_budget_exceeded">模拟超出资源预算</string>
+    <string name="trace_smoke_timeout">模拟超时</string>
+    <string name="trace_smoke_runtime_error">页面模拟运行出错</string>
+    <string name="trace_smoke_legacy">历史模拟已运行，断言覆盖未知</string>
+    <string name="trace_smoke_unavailable">无法确认模拟结论</string>
+    <string name="trace_smoke_conflict">调用记录冲突，请查看原文</string>
+    <string name="trace_smoke_legacy_link">按名称关联</string>
+    <string name="trace_smoke_failures">%1$d 次模拟未通过</string>
+    <string name="trace_smoke_review">%1$d 项待核实</string>
+    <string name="trace_smoke_detail">工具已执行 · 模拟 %1$d/%2$d 帧 · 画面待核验</string>
+    <string name="trace_smoke_title">页面模拟检查</string>
+</resources>

@@ -124,6 +124,10 @@ class ToolRegistrationInventoryTest {
         list_subagent_models
         close_all_virtual_displays
         close_terminal_session
+        control_brightness
+        control_flashlight
+        control_volume
+        convert_timezone
         copy_file
         create_character_card
         create_file
@@ -221,6 +225,10 @@ class ToolRegistrationInventoryTest {
         restart_mcp_with_logs
         run_ui_subagent
         scan_bluetooth_devices
+        screen_control_act
+        screen_control_observe
+        screen_control_run
+        screen_control_window
         search
         send_broadcast
         send_message_to_ai
@@ -263,6 +271,7 @@ class ToolRegistrationInventoryTest {
         update_workflow
         use_package
         visit_web
+        weather_service
         web_packager
         write_environment_variable
         write_file

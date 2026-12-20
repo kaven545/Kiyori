@@ -800,12 +800,7 @@ class ChatViewModel(
     fun createNewChatWithDraft(draft: String) {
         val trimmedDraft = draft.trim()
         if (trimmedDraft.isBlank()) return
-        createNewChatWithDraft(
-            com.kiyori.app.ai.PendingChatDraftRequest(
-                source = "direct",
-                text = trimmedDraft,
-            )
-        )
+        launchDraftChat(trimmedDraft, request = null)
     }
 
     /** CHAT-11：直接获取新建对话真实 ID 后定向写入草稿并 compare-and-clear 原请求，避免盲等任意新 ID 导致错投。 */
@@ -816,7 +811,13 @@ class ChatViewModel(
             return
         }
 
+        launchDraftChat(trimmedDraft, request)
+    }
+
+    private fun launchDraftChat(trimmedDraft: String, request: com.kiyori.app.ai.PendingChatDraftRequest?) {
         viewModelScope.launch {
+            val pending = com.kiyori.app.ai.PendingChatDraftHandler
+            if (request != null && !pending.claim(request)) return@launch
             try {
                 showChatHistorySelector(false)
                 val createdChatId = chatHistoryDelegate.createNewChatAndReturnId()
@@ -831,7 +832,7 @@ class ChatViewModel(
                         selection = TextRange(trimmedDraft.length)
                     )
                 )
-                com.kiyori.app.ai.PendingChatDraftHandler.clearPendingDraftIfMatches(request.requestId)
+                if (request != null) pending.clearPendingDraftIfMatches(request.requestId)
                 if (chatHistoryDelegate.currentChatId.value != createdChatId) {
                     uiStateDelegate.showToast("已为该内容创建新对话并保留草稿")
                 }
@@ -840,6 +841,8 @@ class ChatViewModel(
             } catch (error: Exception) {
                 AppLogger.e(TAG, "createNewChatWithDraft failed", error)
                 uiStateDelegate.showToast(context.getString(R.string.chat_cannot_create_new))
+            } finally {
+                if (request != null) pending.release(request.requestId)
             }
         }
     }
@@ -1768,6 +1771,25 @@ class ChatViewModel(
                 promptFunctionType = promptFunctionType,
                 preferActiveRoleCard = true
             )
+        }
+    }
+
+    /** 当前对话和三个独立的 Flow 可能尚未同步。提交插件调用前后都要与目标会话核对。 */
+    internal fun matchesComposerSnapshot(
+        chatId: String,
+        text: String,
+        files: List<AttachmentInfo>,
+        reply: ChatMessage?,
+    ): Boolean = currentChatId.value == chatId &&
+        messageProcessingDelegate.matchesActiveDraft(chatId, text) &&
+        attachments.value == files && attachmentDelegate.getAttachmentsForChat(chatId) == files &&
+        replyToMessage.value == reply &&
+        synchronized(replyToMessageLock) { replyToMessageByChatId[chatId] == reply } &&
+        currentChatId.value == chatId
+
+    internal fun consumeStoredDraft(chatId: String, expectedText: String) {
+        if (messageProcessingDelegate.consumeSubmittedDraft(chatId, expectedText) && currentChatId.value == chatId) {
+            hideMentionSuggestionPanel()
         }
     }
 

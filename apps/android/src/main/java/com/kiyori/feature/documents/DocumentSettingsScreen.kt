@@ -144,10 +144,12 @@ internal fun DocumentCreateDialog(onDismiss: () -> Unit, onCreate: (String, Stri
 
 @Composable
 internal fun DocumentSaveDialog(document: WorkspaceDocument, busy: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit, onExport: (String) -> Unit) {
-    var name by rememberSaveable(document.id) { mutableStateOf(document.name.substringBeforeLast('.', document.name) + "_edited." + document.name.substringAfterLast('.', "txt")) }
-    val valid = name.isNotBlank() && name !in setOf(".", "..") && name.none { it == '/' || it == '\\' || it.code < 32 }
+    var name by rememberSaveable(document.id) { mutableStateOf(DocumentCopyTarget.suggestedName(document.name)) }
+    val nameError = DocumentCopyTarget.nameError(name)
+    val siblingError = DocumentCopyTarget.siblingError(document.source, name)
     // ARC-01: 来自压缩包临时预览的内容不提供“同目录保存”，必须选择持久目录。
     val canSaveSameDir = document.source.startsWith('/') && !document.archivePreview
+    val issue = if (canSaveSameDir) siblingError else nameError
     KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, icon = { Icon(Icons.Outlined.SaveAs, null) }, title = { Text("保存副本") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -155,12 +157,15 @@ internal fun DocumentSaveDialog(document: WorkspaceDocument, busy: Boolean, onDi
                 else "原文件保持不变。同目录保存不会覆盖同名文件。",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            KiyoriOutlinedTextField(name, { name = it }, label = { Text("副本名称") }, singleLine = true, isError = !valid, enabled = !busy)
+            KiyoriOutlinedTextField(
+                name, { name = it }, label = { Text("副本名称") }, singleLine = true,
+                isError = issue != null, enabled = !busy, supportingText = { issue?.let { Text(it) } },
+            )
             Text("系统导出可以选择其他目录。若提供者写入失败，请检查目标是否留下不完整文件。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton(onClick = { if (canSaveSameDir) onSave(name) else onExport(name) }, enabled = valid && !busy) { Text(if (canSaveSameDir) "同目录保存" else "选择位置") } },
+    }, confirmButton = { TextButton(onClick = { if (canSaveSameDir) onSave(name) else onExport(name) }, enabled = issue == null && !busy) { Text(if (canSaveSameDir) "同目录保存" else "选择位置") } },
         dismissButton = { Row {
-            if (canSaveSameDir) TextButton(onClick = { onExport(name) }, enabled = valid && !busy) { Text("选择位置") }
+            if (canSaveSameDir) TextButton(onClick = { onExport(name) }, enabled = nameError == null && !busy) { Text("选择位置") }
             TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
         } })
 }

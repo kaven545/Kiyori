@@ -42,6 +42,7 @@ import com.kiyori.runtime.tools.builtin.PathValidator
 import com.kiyori.runtime.tools.builtin.standard.search.CodeContextSearch
 import com.kiyori.runtime.tools.builtin.standard.search.CodeSearchTarget
 import com.kiyori.runtime.tools.builtin.standard.search.CodeSearchTools
+import com.kiyori.platform.util.prefixWithin
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -224,24 +225,8 @@ open class StandardFileSystemTools(protected val context: Context) {
     }
 
     /** 按字符上限截断行列表，保留行边界语义（不丢失单行空行）。 */
-    protected fun truncateLinesToCharLimit(lines: List<String>, maxChars: Int): Pair<List<String>, Boolean> {
-        if (lines.isEmpty()) return emptyList<String>() to false
-        val result = ArrayList<String>(lines.size)
-        var used = 0
-        for ((index, line) in lines.withIndex()) {
-            val separator = if (index > 0) 1 else 0
-            if (used + separator + line.length > maxChars) {
-                val remaining = (maxChars - used - separator).coerceAtLeast(0)
-                if (remaining > 0 || result.isEmpty()) {
-                    result.add(line.substring(0, minOf(remaining, line.length)))
-                }
-                return result to true
-            }
-            result.add(line)
-            used += separator + line.length
-        }
-        return result to false
-    }
+    protected fun truncateLinesToCharLimit(lines: List<String>, maxChars: Int): Pair<List<String>, Boolean> =
+        FileTextWindow.bound(lines, maxChars)
 
     /** Adds line numbers to a list of lines, starting from a 0-based line index. */
     protected fun addLineNumbers(lines: List<String>, startLineZeroBased: Int, totalLines: Int): String {
@@ -273,33 +258,6 @@ open class StandardFileSystemTools(protected val context: Context) {
     /** 判断是否为需要特殊处理的文件类型 */
     protected fun isSpecialFileType(fileExtension: String): Boolean {
         return fileExtension.lowercase() in SPECIAL_FILE_EXTENSIONS
-    }
-
-    /** 统计文件总行数 */
-    protected fun countFileLines(file: File): Int {
-        var totalLines = 0
-        file.bufferedReader().use { reader ->
-            while (reader.readLine() != null) {
-                totalLines++
-            }
-        }
-        return totalLines
-    }
-
-    /** 从文件中读取指定范围的行（startLine 为 0-based 包含，endLine 为 0-based 不包含） */
-    private fun readLinesFromFile(file: File, startLine: Int, endLine: Int): List<String> {
-        val selected = mutableListOf<String>()
-        var currentLine = 0
-        file.bufferedReader().useLines { lines ->
-            for (line in lines) {
-                if (currentLine >= endLine) break
-                if (currentLine >= startLine) {
-                    selected.add(line)
-                }
-                currentLine++
-            }
-        }
-        return selected
     }
 
     /** List files in a directory */
@@ -1054,7 +1012,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 var content = contentData.content
                 val isTruncated = content.length > maxFileSizeBytes
                 if (isTruncated) {
-                    content = content.substring(0, maxFileSizeBytes)
+                    content = content.prefixWithin(maxFileSizeBytes)
                 }
 
                 var contentWithLineNumbers = addLineNumbers(content)
@@ -1086,14 +1044,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
 
-            val content =
-                file.bufferedReader().use {
-                    val buffer = CharArray(maxFileSizeBytes)
-                    val charsRead = it.read(buffer, 0, maxFileSizeBytes)
-                    if (charsRead > 0) String(buffer, 0, charsRead) else ""
-                }
-
-            val truncated = file.length() > maxFileSizeBytes
+            val (bytes, truncated) = file.inputStream().use { FileTextWindow.readPrefix(it, maxFileSizeBytes) }
+            val content = FileTextWindow.decodePrefix(bytes, truncated)
             var finalContent = addLineNumbers(content)
             if (truncated) {
                 finalContent += "\n\n... (file content truncated) ..."
@@ -1163,56 +1115,19 @@ open class StandardFileSystemTools(protected val context: Context) {
                     )
                 }
 
-                // 1. 准备数据源 & 获取总行数
-                // 如果是特殊文件，先提取所有文本到内存；如果是普通文件，只统计行数
-                val inMemoryLines: List<String>?
-                val totalLines: Int
-
-                if (isSpecialFileType(file.extension)) {
-                    val specialResult = handleSpecialFileRead(tool, path, file.extension.lowercase())
-                    if (specialResult != null && !specialResult.success) return@withContext specialResult
-
-                    if (specialResult != null) {
-                        val content = (specialResult.result as FileContentData).content
-                        inMemoryLines = content.lines()
-                        totalLines = inMemoryLines.size
-                    } else {
-                        // Fallback if handleSpecialFileRead returns null (shouldn't happen given check)
-                        inMemoryLines = null
-                        totalLines = 0
-                    }
+                val reader = if (isSpecialFileType(file.extension)) {
+                    val special = handleSpecialFileRead(tool, path, file.extension.lowercase())
+                        ?: error("No reader for file type: ${file.extension}")
+                    if (!special.success) return@withContext special
+                    (special.result as FileContentData).content.reader()
                 } else {
-                    inMemoryLines = null
-                    totalLines = countFileLines(file)
+                    file.bufferedReader()
                 }
-
-                // 2. 计算实际的行号范围（行号从1开始，转换为0-based索引）
-                val startLine = maxOf(1, startLineParam).coerceIn(1, maxOf(1, totalLines))
-                val endLine =
-                    (endLineParam
-                            ?: (startLine + ToolExecutionLimits.DEFAULT_FILE_READ_PART_LINES - 1))
-                        .coerceIn(startLine, maxOf(1, totalLines))
-                
-                // 转换为0-based索引
-                val startIndex = startLine - 1
-                val endIndex = endLine // endLine 本身就是最后一行的1-based行号，转成exclusive的end需要不减1
-
-                // 3. 获取分段内容
-                val selectedLines = if (inMemoryLines != null) {
-                    // 内存模式：直接切片
-                    if (totalLines > 0 && startIndex < totalLines) {
-                        inMemoryLines.subList(startIndex, minOf(endIndex, totalLines))
-                    } else emptyList()
-                } else {
-                    // 磁盘流模式：读取指定行
-                    if (totalLines > 0) readLinesFromFile(file, startIndex, endIndex) else emptyList()
+                val window = reader.use {
+                    FileTextWindow.read(it, startLineParam, endLineParam, maxFileSizeBytes) { coroutineContext.ensureActive() }
                 }
-
-                // 4. 封装返回结果
-                val (boundedLines, isTruncated) = truncateLinesToCharLimit(selectedLines, maxFileSizeBytes)
-
-                var contentWithLineNumbers = addLineNumbers(boundedLines, startIndex, totalLines)
-                if (isTruncated) {
+                var contentWithLineNumbers = addLineNumbers(window.lines, window.startIndex, window.totalLines)
+                if (window.truncated) {
                     contentWithLineNumbers += "\n\n... (file content truncated) ..."
                 }
 
@@ -1224,9 +1139,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                         content = contentWithLineNumbers,
                         partIndex = 0, // 保留兼容性，但不再使用
                         totalParts = 1, // 保留兼容性，但不再使用
-                        startLine = startIndex,
-                        endLine = minOf(endIndex, totalLines),
-                        totalLines = totalLines
+                        startLine = window.startIndex,
+                        endLine = window.endLine,
+                        totalLines = window.totalLines
                     ),
                     error = ""
                 )

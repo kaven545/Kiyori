@@ -10,7 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +24,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -72,14 +73,17 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSes
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkMutation
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.bookmarkCount
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.buildBookmarkArchive
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.buildWebSessionBookmarkFolderTree
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.treeEntries
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.folderRemoval
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BookmarkAddressConflict
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BookmarkRemoval
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.canMoveFolder
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.descendantFolderIds
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.isValidWebSessionBookmarkArchive
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.browser.browser.BookmarkReadState
 import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriSearchField
@@ -90,9 +94,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.kiyori.runtime.browser.browser.BookmarkArchiveIO
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -116,17 +120,10 @@ private sealed interface BookmarkDrawerRow {
 
 private data class BookmarkBreadcrumb(val folderId: Long?, val title: String)
 
-private val BookmarkArchiveJson = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-    prettyPrint = true
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WebSessionBookmarkSheet(
-    folders: List<WebSessionBookmarkFolder>,
-    bookmarks: List<WebSessionBookmark>,
+    bookmarkState: BookmarkReadState,
     systemBackEnabled: Boolean,
     onMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onOpenBookmark: (String) -> Unit,
@@ -136,22 +133,7 @@ internal fun WebSessionBookmarkSheet(
     val context = LocalContext.current
     val mutationScope = rememberCoroutineScope()
     val feedback = rememberKiyoriSnackbarFeedback()
-    fun dispatchMutation(mutation: WebSessionBookmarkMutation, successMessage: String? = null) {
-        // 先把确认操作交给书签存储，再让抽屉独立结束界面等待。
-        mutationScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                onMutation(mutation)
-                ensureActive()
-                successMessage?.let(feedback::show)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                AppLogger.e("WebSessionBookmarkSheet", "Bookmark mutation failed: ${failure.javaClass.simpleName}")
-                feedback.show("无法保存书签变更，请重试")
-            }
-        }
-    }
-    val collection = remember(folders, bookmarks) { WebSessionBookmarkCollection(folders, bookmarks) }
+    // 必须在 Loading/Unreadable 早退之前注册状态与 SAF 启动器，避免 Activity 重建回传导入/导出结果时丢失。
     var currentFolderId by rememberSaveable { mutableStateOf<Long?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var secretMode by rememberSaveable { mutableStateOf(false) }
@@ -167,20 +149,58 @@ internal fun WebSessionBookmarkSheet(
     val archiveFiles = rememberBrowserBookmarkFiles(notify = feedback::show) { archive, secret ->
         onMutation(WebSessionBookmarkMutation.ImportArchive(archive, secret))
     }
-
-    val visibleFolderIds = remember(folders, bookmarks, secretMode) {
-        collectVisibleBookmarkFolderIds(folders, bookmarks, secretMode)
+    val collection = bookmarkState.collection
+    if (collection == null) {
+        Box(modifier.padding(20.dp), contentAlignment = Alignment.Center) {
+            if (bookmarkState == BookmarkReadState.Loading) {
+                androidx.compose.material3.CircularProgressIndicator()
+            } else {
+                Text("无法读取书签，原数据已保留。请检查备份和存储状态。", color = MaterialTheme.colorScheme.error)
+            }
+        }
+        return
     }
+    val folders = collection.folders
+    val bookmarks = collection.bookmarks
+    fun dispatchMutation(
+        mutation: WebSessionBookmarkMutation,
+        successMessage: String? = null,
+        onRejected: () -> Unit = {},
+    ) {
+        // 先把确认操作交给书签存储，再让抽屉独立结束界面等待。
+        mutationScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                onMutation(mutation)
+                ensureActive()
+                successMessage?.let(feedback::show)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                onRejected()
+                AppLogger.e("WebSessionBookmarkSheet", "Bookmark mutation failed: ${failure.javaClass.simpleName}")
+                feedback.show(if (failure is BookmarkAddressConflict) failure.message.orEmpty() else "无法保存书签变更，请重试")
+            }
+        }
+    }
+
+    val folderOptions = remember(collection, secretMode) {
+        collection.index.treeEntries(secretMode).map { entry ->
+            WebSessionBookmarkFolderOption(entry.id, entry.title, entry.depth)
+        }
+    }
+    val visibleFolderIds = remember(folderOptions) { folderOptions.mapTo(hashSetOf()) { it.id } }
     LaunchedEffect(currentFolderId, visibleFolderIds) {
         if (currentFolderId != null && currentFolderId !in visibleFolderIds) currentFolderId = null
     }
     val currentFolder = folders.firstOrNull { it.id == currentFolderId && it.id in visibleFolderIds }
-    val breadcrumbs = remember(folders, currentFolderId) { buildBookmarkBreadcrumbs(currentFolderId, folders) }
-    val folderOptions = remember(folders, visibleFolderIds) {
-        buildWebSessionBookmarkFolderTree(
-            folders = folders.filter { folder -> folder.id in visibleFolderIds },
-            secret = secretMode,
-        ).map { entry -> WebSessionBookmarkFolderOption(entry.id, entry.title, entry.depth) }
+    val breadcrumbs = remember(collection, currentFolder, secretMode) {
+        listOf(BookmarkBreadcrumb(null, "根目录")) +
+            collection.index.ancestorsIncludingSelf(currentFolder?.id).map { BookmarkBreadcrumb(it.id, it.title) }
+    }
+    fun archiveSnapshot(): () -> WebSessionBookmarkArchive {
+        val frozenFolder = currentFolderId
+        val frozenSecret = secretMode
+        return { collection.buildBookmarkArchive(frozenFolder, frozenSecret) }
     }
     val normalizedQuery = searchQuery.trim()
     val shownFolders =
@@ -223,25 +243,24 @@ internal fun WebSessionBookmarkSheet(
         val moving = orderedRows.getOrNull(from.index) ?: return@rememberReorderableLazyListState
         val target = orderedRows.getOrNull(to.index) ?: return@rememberReorderableLazyListState
         if (moving::class != target::class) return@rememberReorderableLazyListState
-        orderedRows = orderedRows.toMutableList().apply { add(to.index, removeAt(from.index)) }
-        when (moving) {
-            is BookmarkDrawerRow.Folder ->
-                dispatchMutation(
-                    WebSessionBookmarkMutation.SetFolderOrder(
-                        parentId = currentFolderId,
-                        secret = secretMode,
-                        orderedIds = orderedRows.filterIsInstance<BookmarkDrawerRow.Folder>().map { it.value.id },
-                    ),
-                )
-            is BookmarkDrawerRow.Bookmark ->
-                dispatchMutation(
-                    WebSessionBookmarkMutation.SetBookmarkOrder(
-                        folderId = currentFolderId,
-                        secret = secretMode,
-                        orderedIds = orderedRows.filterIsInstance<BookmarkDrawerRow.Bookmark>().map { it.value.id },
-                    ),
-                )
+        val proposed = orderedRows.toMutableList().apply { add(to.index, removeAt(from.index)) }
+        orderedRows = proposed
+        val mutation = when (moving) {
+            is BookmarkDrawerRow.Folder -> WebSessionBookmarkMutation.SetFolderOrder(
+                parentId = currentFolderId,
+                secret = secretMode,
+                orderedIds = proposed.filterIsInstance<BookmarkDrawerRow.Folder>().map { it.value.id },
+            )
+            is BookmarkDrawerRow.Bookmark -> WebSessionBookmarkMutation.SetBookmarkOrder(
+                folderId = currentFolderId,
+                secret = secretMode,
+                orderedIds = proposed.filterIsInstance<BookmarkDrawerRow.Bookmark>().map { it.value.id },
+            )
         }
+        dispatchMutation(mutation, onRejected = {
+            // 只回滚仍在显示的这次拖动，不撤销随后发起的另一轮排序。
+            if (orderedRows === proposed) orderedRows = sourceRows
+        })
     }
 
     BackHandler(
@@ -306,25 +325,29 @@ internal fun WebSessionBookmarkSheet(
                     }
                     BookmarkTopMenuItem("导出书签文件", enabled = !archiveFiles.busy) {
                         topMenuExpanded = false
-                        archiveFiles.export(collection.buildBookmarkArchive(currentFolderId, secretMode))
+                        archiveFiles.export(archiveSnapshot())
                     }
                     BookmarkTopMenuItem("导入书签文件", enabled = !archiveFiles.busy) {
                         topMenuExpanded = false
                         archiveFiles.importFromFile(secretMode)
                     }
-                    BookmarkTopMenuItem("复制书签备份") {
+                    BookmarkTopMenuItem("复制书签备份", enabled = !archiveFiles.busy) {
                         topMenuExpanded = false
-                        val archive = collection.buildBookmarkArchive(currentFolderId, secretMode)
-                        val text = BookmarkArchiveJson.encodeToString(archive)
-                        if (text.length > 100_000) feedback.show("备份较大，请使用“导出书签文件”")
-                        else {
+                        archiveFiles.copy(archiveSnapshot()) { text ->
                             copyBookmarkText(context, "Kiyori bookmarks", text)
-                            feedback.show("书签已复制到剪贴板")
                         }
                     }
                     BookmarkTopMenuItem("从文本导入") {
                         topMenuExpanded = false
-                        textDialog = BookmarkTextDialogState.Import(readClipboardText(context))
+                        try {
+                            val clipboard = readClipboardText(context)
+                            val initial = if (clipboard.length <= BookmarkArchiveIO.CLIPBOARD_CHARS) clipboard else ""
+                            if (initial.isEmpty() && clipboard.isNotEmpty()) feedback.show("剪贴板内容过长，请从文件导入")
+                            textDialog = BookmarkTextDialogState.Import(initial)
+                        } catch (failure: RuntimeException) {
+                            feedback.show("无法读取剪贴板，请手动粘贴")
+                            textDialog = BookmarkTextDialogState.Import("")
+                        }
                     }
                     BookmarkTopMenuItem("秘密空间") {
                         topMenuExpanded = false
@@ -336,9 +359,22 @@ internal fun WebSessionBookmarkSheet(
                     }
                     BookmarkTopMenuItem("检查地址格式") {
                         topMenuExpanded = false
-                        val checked = bookmarks.filter { it.secret == secretMode }
-                        val invalid = checked.count { normalizeWebSessionBookmarkUrl(it.url) == null }
-                        feedback.show("已检查 ${checked.size} 个地址，$invalid 个格式无效；未检测网站可用性")
+                        val space = secretMode
+                        mutationScope.launch {
+                            val (total, invalid) = withContext(Dispatchers.Default) {
+                                var total = 0
+                                var invalid = 0
+                                for (item in bookmarks) {
+                                    ensureActive()
+                                    if (item.secret == space) {
+                                        total++
+                                        if (normalizeWebSessionBookmarkUrl(item.url) == null) invalid++
+                                    }
+                                }
+                                total to invalid
+                            }
+                            feedback.show("已检查 $total 个地址，$invalid 个格式无效，未检测网站可用性")
+                        }
                     }
                         }
                     }
@@ -425,7 +461,7 @@ internal fun WebSessionBookmarkSheet(
                                                 collection = collection,
                                                 secretMode = secretMode,
                                                 notify = feedback::show,
-                                                onMutation = ::dispatchMutation,
+                                                onMutation = { mutation, message -> dispatchMutation(mutation, message) },
                                                 onTextDialog = { textDialog = it },
                                                 onOptionDialog = { optionDialog = it },
                                                 onConfirmDialog = { confirmDialog = it },
@@ -475,7 +511,10 @@ internal fun WebSessionBookmarkSheet(
                                                         dispatchMutation(WebSessionBookmarkMutation.AddBookmarkToHome(row.value.id), "已添加到主页导航")
                                                     }
                                                 }
-                                                "删除书签" -> confirmDialog = BookmarkConfirmDialogState.DeleteBookmark(row.value)
+                                                "删除书签" -> confirmDialog = BookmarkConfirmDialogState(
+                                                    "删除书签", "确定删除“${row.value.title}”吗？",
+                                                    BookmarkRemoval(emptyMap(), mapOf(row.value.id to row.value), true),
+                                                )
                                                 "批量操作" -> optionDialog = BookmarkOptionDialogState.BookmarkBatch(row.value)
                                                 "复制分享" -> shareBookmark(context, row.value)
                                             }
@@ -542,14 +581,17 @@ internal fun WebSessionBookmarkSheet(
                         null
                     }
                     is BookmarkTextDialogState.Import -> {
-                        val archive = decodeBookmarkArchive(value)
-                        if (archive == null) {
-                            "书签数据格式无效"
-                        } else {
-                            onMutation(WebSessionBookmarkMutation.ImportArchive(archive, secretMode))
+                        val space = secretMode
+                        try {
+                            val archive = withContext(Dispatchers.Default) { decodeBookmarkArchive(value) }
+                            onMutation(WebSessionBookmarkMutation.ImportArchive(archive, space))
                             currentCoroutineContext().ensureActive()
-                            feedback.show("书签导入完成")
+                            feedback.show(if (space) "书签已导入秘密空间" else "书签已导入普通空间")
                             null
+                        } catch (limit: BookmarkArchiveIO.LimitExceeded) {
+                            "备份超过 16 MiB，请分文件夹导入"
+                        } catch (invalid: IllegalArgumentException) {
+                            "书签数据格式或目录结构无效"
                         }
                     }
                 }
@@ -584,7 +626,9 @@ internal fun WebSessionBookmarkSheet(
                     }
                     is BookmarkOptionDialogState.FolderBatch ->
                         if (option == "删除文件夹内全部书签") {
-                            confirmDialog = BookmarkConfirmDialogState.DeleteFolderBookmarks(state.folder)
+                            val live = folders.firstOrNull { it == state.folder }
+                            if (live == null) feedback.show("文件夹已变化，请重新选择")
+                            else confirmDialog = collection.confirmFolderRemoval(live, keepFolders = true)
                         }
                     is BookmarkOptionDialogState.BookmarkBatch -> {
                         when (option) {
@@ -592,22 +636,7 @@ internal fun WebSessionBookmarkSheet(
                                 optionDialog =
                                     BookmarkOptionDialogState.MoveBookmark(
                                         bookmark = state.bookmark,
-                                        targets =
-                                            buildList {
-                                                add(null to "/")
-                                                buildWebSessionBookmarkFolderTree(
-                                                    folders = collection.folders,
-                                                    secret = state.bookmark.secret,
-                                                ).forEach { entry ->
-                                                    add(
-                                                        entry.id to
-                                                            bookmarkFolderPath(
-                                                                entry.id,
-                                                                collection.folders,
-                                                            ),
-                                                    )
-                                                }
-                                            },
+                                        targets = collection.moveTargets(state.bookmark.secret),
                                     )
                             else ->
                                 dispatchMutation(
@@ -633,15 +662,7 @@ internal fun WebSessionBookmarkSheet(
             message = state.message,
             onDismiss = { confirmDialog = null },
             onConfirm = {
-                when (state) {
-                    is BookmarkConfirmDialogState.DeleteFolder ->
-                        dispatchMutation(WebSessionBookmarkMutation.DeleteFolder(state.folder.id, secretMode))
-                    is BookmarkConfirmDialogState.DeleteBookmark ->
-                        dispatchMutation(WebSessionBookmarkMutation.DeleteBookmark(state.bookmark.id))
-                    is BookmarkConfirmDialogState.DeleteFolderBookmarks ->
-                        dispatchMutation(WebSessionBookmarkMutation.DeleteBookmarksInFolder(state.folder.id, secretMode))
-                }
-                confirmDialog = null
+                onMutation(WebSessionBookmarkMutation.RemoveConfirmed(state.removal))
             },
         )
     }
@@ -666,16 +687,14 @@ private fun BookmarkBreadcrumbRow(
     breadcrumbs: List<BookmarkBreadcrumb>,
     onSelect: (Long?) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+    val pathState = rememberLazyListState()
+    LaunchedEffect(breadcrumbs) { pathState.scrollToItem(breadcrumbs.lastIndex) }
+    LazyRow(
+        state = pathState,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        breadcrumbs.forEachIndexed { index, segment ->
+        itemsIndexed(breadcrumbs, key = { _, item -> item.folderId?.toString() ?: "root" }) { index, segment ->
             if (index > 0) {
                 Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
             }
@@ -685,6 +704,7 @@ private fun BookmarkBreadcrumbRow(
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 modifier = Modifier
+                    .widthIn(max = 260.dp)
                     .heightIn(min = 48.dp)
                     .clickable { onSelect(segment.folderId) }
                     .padding(vertical = 8.dp),
@@ -840,13 +860,7 @@ private fun handleFolderAction(
         "重命名文件夹" -> onTextDialog(BookmarkTextDialogState.RenameFolder(folder))
         "移动文件夹" -> {
             val invalidIds = collection.descendantFolderIds(folder.id) + folder.id
-            val targets =
-                buildList {
-                    add(null to "根目录")
-                    collection.folders
-                        .filter { it.secret == secretMode && it.id !in invalidIds }
-                        .forEach { add(it.id to bookmarkFolderPath(it.id, collection.folders)) }
-                }
+            val targets = collection.moveTargets(secretMode, invalidIds)
             onOptionDialog(BookmarkOptionDialogState.MoveFolder(folder, targets))
         }
         "发送到主页" -> {
@@ -856,7 +870,7 @@ private fun handleFolderAction(
                 onMutation(WebSessionBookmarkMutation.AddFolderToHome(folder.id), "文件夹书签已发送到主页导航")
             }
         }
-        "删除文件夹" -> onConfirmDialog(BookmarkConfirmDialogState.DeleteFolder(folder))
+        "删除文件夹" -> onConfirmDialog(collection.confirmFolderRemoval(folder, keepFolders = false))
         "批量操作" -> onOptionDialog(BookmarkOptionDialogState.FolderBatch(folder))
     }
 }
@@ -878,47 +892,19 @@ private fun sortBookmarks(bookmarks: List<WebSessionBookmark>, mode: BookmarkSor
         BookmarkSortMode.TIME -> bookmarks.sortedByDescending { it.createdAt }
     }
 
-private fun collectVisibleBookmarkFolderIds(
-    folders: List<WebSessionBookmarkFolder>,
-    bookmarks: List<WebSessionBookmark>,
+private fun WebSessionBookmarkCollection.moveTargets(
     secret: Boolean,
-): Set<Long> {
-    val folderById = folders.associateBy { it.id }
-    val ids = folders.filter { it.secret == secret }.mapTo(mutableSetOf()) { it.id }
-    bookmarks.filter { it.secret == secret }.mapNotNull { it.folderId }.forEach { folderId ->
-        var current: Long? = folderId
-        while (current != null) {
-            ids += current
-            current = folderById[current]?.parentId
-        }
-    }
-    return ids
-}
-
-private fun buildBookmarkBreadcrumbs(
-    folderId: Long?,
-    folders: List<WebSessionBookmarkFolder>,
-): List<BookmarkBreadcrumb> {
-    val folderById = folders.associateBy { it.id }
-    val result = mutableListOf<BookmarkBreadcrumb>()
-    var current = folderId
-    while (current != null) {
-        val folder = folderById[current] ?: break
-        result += BookmarkBreadcrumb(folder.id, folder.title)
-        current = folder.parentId
-    }
-    return listOf(BookmarkBreadcrumb(null, "根目录")) + result.asReversed()
-}
-
-internal fun bookmarkFolderPath(folderId: Long, folders: List<WebSessionBookmarkFolder>): String =
-    buildBookmarkBreadcrumbs(folderId, folders).joinToString(" › ") { it.title }
-
-private fun decodeBookmarkArchive(raw: String): WebSessionBookmarkArchive? {
-    if (raw.isBlank()) return null
-    return try {
-        BookmarkArchiveJson.decodeFromString<WebSessionBookmarkArchive>(raw).takeIf(::isValidWebSessionBookmarkArchive)
-    } catch (error: IllegalArgumentException) {
-        null
+    excluded: Set<Long> = emptySet(),
+): List<Pair<Long?, String>> = buildList {
+    add(null to "根目录")
+    val labels = hashMapOf<String, Int>()
+    for (entry in index.ordered()) {
+        val folder = entry.folder
+        if (folder.secret != secret || folder.id in excluded) continue
+        val path = index.compactPath(folder.id, 4)
+        val occurrence = (labels[path] ?: 0) + 1
+        labels[path] = occurrence
+        add(folder.id to if (occurrence == 1) path else "$path（$occurrence）")
     }
 }
 
@@ -932,7 +918,7 @@ private fun readClipboardText(context: Context): String {
     return clipboard.primaryClip
         ?.takeIf { it.itemCount > 0 }
         ?.getItemAt(0)
-        ?.coerceToText(context)
+        ?.text
         ?.toString()
         .orEmpty()
 }
@@ -1013,22 +999,22 @@ private sealed interface BookmarkOptionDialogState {
     }
 }
 
-private sealed interface BookmarkConfirmDialogState {
-    val title: String
-    val message: String
+private data class BookmarkConfirmDialogState(
+    val title: String,
+    val message: String,
+    val removal: BookmarkRemoval,
+)
 
-    data class DeleteFolder(val folder: WebSessionBookmarkFolder) : BookmarkConfirmDialogState {
-        override val title = "删除文件夹"
-        override val message = "确定删除“${folder.title}”和里面的全部书签吗？"
+private fun WebSessionBookmarkCollection.confirmFolderRemoval(
+    folder: WebSessionBookmarkFolder,
+    keepFolders: Boolean,
+): BookmarkConfirmDialogState {
+    val snapshot = folderRemoval(folder, keepFolders)
+    val count = snapshot.bookmarks.size
+    val message = if (keepFolders) {
+        "确定删除“${folder.title}”内的 $count 条书签吗？保留所有文件夹。"
+    } else {
+        "确定删除“${folder.title}”、${snapshot.folders.size - 1} 个子文件夹和 $count 条书签吗？"
     }
-
-    data class DeleteBookmark(val bookmark: WebSessionBookmark) : BookmarkConfirmDialogState {
-        override val title = "删除书签"
-        override val message = "确定删除“${bookmark.title}”吗？"
-    }
-
-    data class DeleteFolderBookmarks(val folder: WebSessionBookmarkFolder) : BookmarkConfirmDialogState {
-        override val title = "批量操作"
-        override val message = "确定删除“${folder.title}”内的全部书签吗？子文件夹会保留。"
-    }
+    return BookmarkConfirmDialogState(if (keepFolders) "清空文件夹内的书签" else "删除文件夹", message, snapshot)
 }

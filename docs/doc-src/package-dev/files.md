@@ -114,7 +114,7 @@ apply(path, 'replace' | 'delete' | 'create', old?, newContent?, environment?, di
   摘要包含行数、UTF-8 字节数和 SHA-256；编辑默认最多 60 行（超限保留前 40、后 15 行）
   及 6000 字符，并明确标记省略。`none` 不计算差异，`full` 显式请求完整 diff；
   超过全局内联预算时仍按[执行契约](../contracts/ai_execution.md#工具返回预算与执行诊断)落盘。
-- 超过 1000 行的 HTML/JS 创建结果附带 `webapp_smoke` 与真实浏览器截图核验提示；
+- 达到 1000 行的 HTML/HTM/JS 创建结果附带 `webapp_smoke` 与真实浏览器截图核验提示；
   提示不代表已执行测试。
 
 #### `create(path, newContent, environment?, diffMode?)`
@@ -280,6 +280,40 @@ await Tools.Files.apply(
   'new text'
 );
 ```
+
+### 验证刚写入的 Canvas 页面
+
+在 Linux 端使用 `create_file` 时显式传入 `environment=linux`。从 `get_artifact_paths`
+选取同一环境的工作目录。文件创建成功只说明写入完成。对可信本地页面，可将 HTML 的绝对
+路径作为 `code_runner:webapp_smoke` 的 `entry`，合并检查标题、控件和有效绘制。
+以下示例对应仓库中的 `tools/example_packages/fixtures/math-viz-widget.html`。
+`entry` 需要替换为实际文件位置。
+
+```json
+{
+  "entry": "/workspace/math-viz-widget.html",
+  "frames": 140,
+  "clicks": [{"frame": 120, "selector": "#tabChaos"}],
+  "checks": [
+    {"frame": 0, "kind": "text", "selector": "#mwTitle", "equals": "数学的四种面孔"},
+    {"frame": 100, "kind": "canvasOp", "op": "putImageData", "minCount": 3},
+    {"frame": 130, "kind": "attribute", "selector": "#tabChaos", "name": "aria-selected", "equals": "true"}
+  ]
+}
+```
+
+- `checks` 最多 32 项，帧号从 0 开始。帧末读取单个节点的文本或属性，选择器未唯一命中时检查失败。
+  `canvasOp` 累计所有画布与目标区域有交集的提交，包含离屏画布。`watch` 只观察动态输出，
+  `expect` 要求动态命中。静态文本使用 `text`。
+- 在 `data.assessment.version=1` 中，`checked` 表示必过项满足，`ran_only` 仅表示完整运行。
+  两者的 `data.ok` 均为真。`assertion_failed`、`runtime_error`、`timeout`、`incomplete`、
+  `budget_exceeded` 分别表示断言未满足、运行错误、超时、模拟能力不足和资源超限。
+  页面自行捕获未支持的画布调用仍会留下能力缺口。
+- 终稿核对 `data.evidence.sourceSha256`、`planSha256` 和 CSS 视口。本地依赖参与源版本计算。
+  修改文件后复验受影响场景。`detailsTruncated` 为真时，将 `data.logFile` 的 `path` 和
+  `environment` 传给 `read_file`，旧 `logPath` 仍然保留。切换 Linux 环境后不要假定旧路径可用。
+- 模拟不核验像素和设备性能，`visualVerification` 保持 `pending`。用真实浏览器核对同版交互，
+  通过 `browser:screenshot` 获取图像并用 `read_file(direct_image=true)` 检查。
 
 ## 返回值
 

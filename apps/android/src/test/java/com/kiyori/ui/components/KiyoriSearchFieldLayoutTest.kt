@@ -12,6 +12,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import com.kiyori.feature.documents.DocumentContent
+import com.kiyori.feature.documents.DocumentFindPage
+import com.kiyori.feature.documents.DocumentFindState
+import com.kiyori.feature.documents.DocumentKind
+import com.kiyori.feature.documents.DocumentSearch
+import com.kiyori.feature.documents.DocumentSection
+import com.kiyori.feature.documents.DocumentViewerFindBar
+import com.kiyori.feature.documents.DocumentViewerMode
+import com.kiyori.feature.documents.WorkspaceDocument
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +35,36 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KiyoriSearchFieldLayoutTest {
+    @Test fun textFindDoesNotSkipFirstResultAndImmediatelyRetiresLoadingTargets() {
+        val content = DocumentContent(listOf(DocumentSection("章", "abc abc")), "abc abc")
+        val doc = WorkspaceDocument("doc", "示例.txt", "/demo", null, DocumentKind.TEXT, File("unused"), content)
+        val query = DocumentSearch("abc")
+        val ready = DocumentFindState(page = DocumentFindPage.scan(doc, content.sections, query))
+        var result by mutableStateOf(ready)
+        var index by mutableIntStateOf(-1)
+        renderKiyoriLayout(280, font = 2f, height = 400) {
+            DocumentViewerFindBar(
+                DocumentViewerMode.READ, query, {}, result, index, "", {}, false, {}, enabled = true,
+                onSelect = { index = it }, onClose = {}, onReplace = { fail() },
+            )
+        }.use { rendered ->
+            fun tap(label: String) {
+                val icon = rendered.nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf(label) }
+                val bounds = icon.boundsInRoot
+                rendered.tap(bounds.center.x, bounds.center.y)
+                rendered.settle()
+            }
+            tap("下一个匹配")
+            assertEquals(0, index)
+            tap("上一个匹配")
+            assertEquals(1, index)
+            result = DocumentFindState(loading = true)
+            rendered.settle()
+            tap("下一个匹配")
+            assertEquals(1, index)
+        }
+    }
+
     @Test fun officeFindKeepsClearCloseAndMatchNavigationSeparate() {
         val events = mutableListOf<String>()
         renderKiyoriLayout(280, font = 2f, height = 320) {

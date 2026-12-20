@@ -250,6 +250,43 @@ class BrowserDownloadDrawerPolicyTest {
     }
 
     @Test
+    fun `confirmation cannot promote a pending deletion into file deletion`() {
+        val queued = item("a", "queued", canCancel = true)
+        val done = item("a", "completed", completedAt = 20L)
+        val other = item("b", "failed")
+        val delete = BrowserDownloadBatchAction.DELETE
+        assertEquals(null, confirmedBrowserDownloadTargets(listOf(queued, other), listOf(done, other), delete))
+        assertEquals(null, confirmedBrowserDownloadTargets(listOf(done), emptyList(), delete))
+        assertEquals(null, confirmedBrowserDownloadTargets(
+            listOf(done), listOf(item("a", "completed", fileName = "new.mp4", completedAt = 20L)), delete,
+        ))
+        assertEquals(listOf(other, done), confirmedBrowserDownloadTargets(listOf(other, done), listOf(done, other), delete))
+    }
+
+    @Test
+    fun `canceled tasks expose the resume action provided by the manager`() {
+        val actions = browserDownloadDrawerActions(item("canceled", "canceled", canResume = true))
+        assertTrue(BrowserDownloadDrawerActionType.RESUME in actions)
+        assertFalse(BrowserDownloadDrawerActionType.RETRY in actions)
+    }
+
+    @Test
+    fun `confirmation allows cancelable progress but rejects completion`() {
+        val selected = listOf(item("a", "queued", canCancel = true))
+        val active = listOf(item("a", "downloading", canCancel = true))
+        val cancel = BrowserDownloadBatchAction.CANCEL
+        assertEquals(active, confirmedBrowserDownloadTargets(selected, active, cancel))
+        assertEquals(null, confirmedBrowserDownloadTargets(selected, listOf(item("a", "completed")), cancel))
+    }
+
+    @Test
+    fun `manual dot files keep their name and a lone suffix separator is invalid`() {
+        val url = "https://example.com/file"
+        assertEquals(".env.txt", resolveManualBrowserDownloadFileName(".env", url, "txt"))
+        assertFalse(validateBrowserManualDownload(url, "file", ".").isValid)
+    }
+
+    @Test
     fun `select all toggles only visible eligible ids and preserves hidden selections`() {
         assertEquals(
             setOf("hidden", "one", "two"),

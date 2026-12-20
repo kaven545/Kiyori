@@ -21,8 +21,6 @@ import com.kiyori.runtime.player.MusicTrack
 import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import com.kiyori.ui.components.KiyoriAlertDialog
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun KiyoriHistoryDrawerHost(
@@ -38,39 +36,39 @@ internal fun KiyoriHistoryDrawerHost(
     LaunchedEffect(isVisible) { if (isVisible) keepMountedUntilHidden = true }
     if (!shouldComposeKiyoriHistoryDrawer(isVisible, keepMountedUntilHidden)) return
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val store = remember(context) { WebSessionHistoryStore.getInstance(context) }
     val browserTools = remember(context) { StandardBrowserSessionTools.getSharedInstance(context.applicationContext) }
     val documents = remember(context) { DocumentWorkspace.getInstance(context) }
     val music = remember(context) { MusicWorkspace.getInstance(context) }
     LaunchedEffect(documents) { documents.prepareSettings() }
-    val web by store.historyFlow.collectAsState(initial = emptyList<WebSessionHistoryEntry>())
+    val web by store.historySnapshotFlow.collectAsState(initial = emptyList<WebSessionHistoryEntry>())
     val folders by store.bookmarkFoldersFlow.collectAsState(initial = emptyList())
     val tracks = if (favoritesOnly) music.favorites else music.history
     val projection = remember(web, documents.recent, tracks, favoritesOnly) {
-        projectKiyoriPersonalData(web, documents.recent, tracks, favoritesOnly)
+        projectKiyoriPersonalData(web.orEmpty(), documents.recent, tracks, favoritesOnly)
     }
     var actionId by remember(favoritesOnly) { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    fun remove(keys: Set<WebSessionHistoryEntryKey>) {
-        val ids = keys.mapTo(hashSetOf()) { it.url }
-        val docRows = projection.documents.filterKeys(ids::contains).values.toList()
-        val trackKeys = projection.music.filterKeys(ids::contains).values.mapTo(hashSetOf()) { it.key }
+    suspend fun remove(keys: Set<WebSessionHistoryEntryKey>) {
+        val request = projection.removal(keys)
+        fun validate() {
+            check(request.documents.isEmpty() || documents.settingsReady)
+            check(request.tracks.isEmpty() || music.canEdit)
+            check(request.matches(documents.recent, if (favoritesOnly) music.favorites else music.history))
+        }
+        validate()
+        if (request.browser.isNotEmpty()) {
+            store.deleteHistoryEntries(request.browser)
+            // 浏览器写事务会挂起，恢复后必须再次核对其他 owner。
+            validate()
+        }
+        val trackKeys = request.tracks.mapTo(hashSetOf()) { it.key }
         if (favoritesOnly) {
-            documents.setRecordsFavorite(docRows, false)
+            if (request.documents.isNotEmpty()) documents.setRecordsFavorite(request.documents, false)
             if (trackKeys.isNotEmpty()) music.removeLibraryTracks(null, trackKeys)
         } else {
-            documents.removeHistoryRecords(docRows)
+            if (request.documents.isNotEmpty()) documents.removeHistoryRecords(request.documents)
             if (trackKeys.isNotEmpty()) music.removeHistoryTracks(trackKeys)
-            val browserKeys = keys.filterTo(hashSetOf()) { it.category == WebSessionHistoryCategory.WEB || it.category == WebSessionHistoryCategory.VIDEO }
-            if (browserKeys.isNotEmpty()) scope.launch {
-                try { store.deleteHistoryEntries(browserKeys) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (error: Exception) {
-                    KiyoriLogger.e("PersonalData", "历史移除失败：${error.javaClass.simpleName}")
-                    failure = "历史记录未能保存，请重试"
-                }
-            }
         }
     }
     fun open(entry: WebSessionHistoryEntry): Boolean {
@@ -104,7 +102,7 @@ internal fun KiyoriHistoryDrawerHost(
                     entries = projection.entries, bookmarkFolders = folders, systemBackEnabled = isVisible,
                     onOpenEntry = ::open, onOpenWebUrl = onOpenWebHistory,
                     onBookmarkMutation = store::applyBookmarkMutation,
-                    onDeleteHistory = { _, _ -> }, onDeleteHistoryEntries = ::remove,
+                    onDeleteHistoryEntries = ::remove,
                     title = if (favoritesOnly) "收藏" else "历史",
                     accentTone = if (favoritesOnly) KiyoriSemanticTone.RED else null,
                     filters = if (favoritesOnly) listOf(WebSessionHistoryFilter.ALL, WebSessionHistoryFilter.NOVEL, WebSessionHistoryFilter.MUSIC)
@@ -118,6 +116,7 @@ internal fun KiyoriHistoryDrawerHost(
                         else "移除所选访问记录，保留文档和歌曲收藏，不删除源文件。",
                     statusContent = {
                         val error = failure ?: documents.settingsError ?: documents.error ?: music.error
+                            ?: if (!favoritesOnly && web == null) "浏览历史读取失败，原记录已保留" else null
                         if ((!documents.settingsReady && documents.settingsError == null) || !music.loaded) LinearProgressIndicator(Modifier.fillMaxWidth())
                         error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall) }

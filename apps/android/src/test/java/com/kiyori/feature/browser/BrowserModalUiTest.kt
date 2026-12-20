@@ -23,10 +23,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkCollection
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkFolder
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionPageSourceState
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.runtime.browser.browser.BookmarkReadState
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticRetention
 import java.io.File
 import java.time.Duration
@@ -276,17 +278,91 @@ class BrowserModalUiTest {
         }
     }
 
+    @Test fun `missing destination cannot silently save a draft at root`() {
+        Fixture(360, 640, 1f, false).use { fixture ->
+            val options = androidx.compose.runtime.mutableStateOf(listOf(WebSessionBookmarkFolderOption(17L, "工作", 0)))
+            val draft = WebSessionBookmarkDraft("示例", "https://example.test/", "", 17L)
+            fixture.mount {
+                WebSessionBookmarkEditorDialog(
+                    "编辑书签", WebSessionBrowserMenuTone.BOOKMARKS, draft, options.value, {}, {},
+                )
+            }
+            options.value = emptyList()
+            repeat(4) { fixture.frame() }
+            fixture.text("原文件夹已不存在，请重新选择")
+            assertTrue(generateSequence(fixture.text("保存")) { it.parent }.any {
+                it.config.contains(SemanticsProperties.Disabled)
+            })
+        }
+    }
+
+    @Test fun `typed destination survives a folder list refresh`() {
+        Fixture(360, 640, 1f, false).use { fixture ->
+            val options = androidx.compose.runtime.mutableStateOf(emptyList<WebSessionBookmarkFolderOption>())
+            var submitted: WebSessionBookmarkDraft? = null
+            val draft = WebSessionBookmarkDraft("示例", "https://example.test/", "", null)
+            fixture.mount {
+                WebSessionBookmarkEditorDialog(
+                    "编辑书签", WebSessionBrowserMenuTone.BOOKMARKS, draft, options.value, {}, { submitted = it },
+                )
+            }
+            val set = generateSequence(fixture.text("书签文件夹")) { it.parent }
+                .mapNotNull { it.config.getOrNull(SemanticsActions.SetText)?.action }.first()
+            assertTrue(set(AnnotatedString("我的新目录")))
+            options.value = listOf(WebSessionBookmarkFolderOption(5L, "其他目录", 0))
+            repeat(4) { fixture.frame() }
+            fixture.click(fixture.text("保存"))
+            assertEquals("我的新目录", submitted?.newFolderTitle)
+            assertNull(submitted?.folderId)
+        }
+    }
+
+    @Test fun `stale destructive confirmation stays visible and reports changed rows`() {
+        Fixture(360, 520, 1f, true).use { fixture ->
+            var dismissed = false
+            val write = CompletableDeferred<Unit>()
+            fixture.mount {
+                WebSessionBookmarkConfirmDialog(
+                    "删除文件夹", "确定移除文件夹和两条书签吗？", { dismissed = true }, { write.await() },
+                )
+            }
+            fixture.click(fixture.text("确认删除"))
+            assertFalse(dismissed)
+            write.completeExceptionally(IllegalStateException("changed"))
+            repeat(4) { fixture.frame() }
+            fixture.text("书签已变化，请取消后重新选择")
+            assertFalse(dismissed)
+            fixture.click(fixture.text("取消"))
+            assertTrue(dismissed)
+        }
+    }
+
+    @Test fun `unreadable collection cannot be exported as an empty backup`() {
+        Fixture(360, 520, 1f, false).use { fixture ->
+            fixture.mount {
+                WebSessionBookmarkSheet(BookmarkReadState.Unreadable, true, {}, {}, { _, _ -> })
+            }
+            fixture.text("无法读取书签，原数据已保留。请检查备份和存储状态。")
+            assertFalse(fixture.nodes().any { it.config.contains(SemanticsActions.OnClick) })
+        }
+    }
+
     @Test fun `main drawer contents retain readable headings and controls in light dark and large text`() {
         val contents: List<Pair<String, @Composable () -> Unit>> = listOf(
             "bookmarks" to {
                 WebSessionBookmarkSheet(
-                    folders = listOf(WebSessionBookmarkFolder(1, "学习资料", createdAt = 1)),
-                    bookmarks = emptyList(), systemBackEnabled = true,
+                    bookmarkState = BookmarkReadState.Ready(
+                        WebSessionBookmarkCollection(
+                            folders = listOf(WebSessionBookmarkFolder(1, "学习资料", createdAt = 1)),
+                            bookmarks = emptyList(),
+                        ),
+                    ),
+                    systemBackEnabled = true,
                     onMutation = {}, onOpenBookmark = {}, onOpenBookmarkInTab = { _, _ -> },
                 )
             },
             "history" to {
-                WebSessionHistorySheet(emptyList(), emptyList(), true, { true }, {}, {}, { _, _ -> }, {})
+                WebSessionHistorySheet(emptyList(), emptyList(), true, { true }, {}, {}, {})
             },
             "media" to { WebSessionMediaCandidateSheet(emptyList(), { true }, { true }, {}) },
             "diagnostics" to { WebSessionBrowserDiagnosticSheet(emptyList(), BrowserDiagnosticRetention(), null, {}) },

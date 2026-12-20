@@ -845,12 +845,26 @@ class ConversationAuditRepository private constructor(
                 .associateBy { it.payloadSha256 }
             val errorHashes = events.filter { it.category == "ERROR" || it.terminalState == "FAILED" }
                 .flatMap { eventPayloads[it.eventId].orEmpty() }.mapTo(mutableSetOf()) { it.payloadSha256 }
+            // Use the existing summary solely to prioritize bounded reads. Only a validated
+            // result envelope may establish a check outcome in the renderer.
+            val simulationHashes = events.asReversed().asSequence()
+                .filter { com.kiyori.platform.util.SmokeAssessment.matchesAuditSummary(it.summary) }
+                .take(16)
+                .flatMap { eventPayloads[it.eventId].orEmpty().asSequence() }
+                .filter { it.label == "tool_result" }
+                .map { it.payloadSha256 }.toSet()
             var remainingDiagnosticBytes = 8 * 1024 * 1024L
             val includedBodies = mutableSetOf<String>()
             val payloads =
                 // 诊断文本只装载有界正文；完整包仍读取并验证全部原始字节。
                 // 在锁内做决定和读取，避免延迟加载与对话删除/回收产生文件生命周期竞态。
-                payloadHashes.sortedBy { if (it in errorHashes) 0 else 1 }.associateWith { payloadSha256 ->
+                payloadHashes.sortedBy {
+                    when (it) {
+                        in errorHashes -> 0
+                        in simulationHashes -> 1
+                        else -> 2
+                    }
+                }.associateWith { payloadSha256 ->
                     val entity = requireNotNull(payloadMetadata[payloadSha256] ?: dao.getPayload(payloadSha256)) {
                         "Conversation audit payload metadata is missing: $payloadSha256"
                     }

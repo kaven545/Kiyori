@@ -132,6 +132,28 @@ class BrowserDownloadM3u8RuntimeTest {
     }
 
     @Test
+    fun `offline packaging leaves existing directories and playlists untouched`() = runBlocking {
+        LoopbackServer().use { server ->
+            server.text("/playlist.m3u8", "#EXTM3U\n#EXTINF:4,\nsegment.ts")
+            server.start()
+            val output = temporaryFolder.newFile("existing.part").apply { writeText("playlist") }
+            val directory = temporaryFolder.newFolder("existing.files")
+            val marker = directory.resolve("marker").apply { writeText("keep") }
+            newTransport().use { transport ->
+                listOf(true, false).forEach { offline ->
+                    assertThrows(RuntimeException::class.java) {
+                        runBlocking {
+                            downloadBrowserM3u8(server.url("/playlist.m3u8"), emptyMap(), transport, offline, 3, output, directory)
+                        }
+                    }
+                    assertEquals("keep", marker.readText())
+                    assertEquals("playlist", output.readText())
+                }
+            }
+        }
+    }
+
+    @Test
     fun `resource failure removes the incomplete package and rolls progress back`() = runBlocking {
         LoopbackServer().use { server ->
             server.text("/playlist.m3u8", "#EXTM3U\n#EXTINF:4,\nsegment.ts")
@@ -294,6 +316,114 @@ class BrowserDownloadM3u8RuntimeTest {
         val uri = renamed.readText()
         assertTrue(uri.startsWith("file:///"))
         assertTrue(java.io.File(java.net.URI(uri)).isFile)
+    }
+
+    @Test
+    fun `shared resource shorter than last byte range rolls back bytes directory and playlist`() {
+        LoopbackServer().use { server ->
+            server.text("/index.m3u8", "#EXTM3U\n#EXT-X-BYTERANGE:4@0\ns.mp4\n#EXT-X-BYTERANGE:4\ns.mp4")
+            server.bytes("/s.mp4", ByteArray(7))
+            server.start()
+            val output = temporaryFolder.root.resolve("short.m3u8")
+            val directory = browserM3u8PackageDirectoryFor(output)
+            val bytes = AtomicInteger()
+            newTransport().use { transport ->
+                assertThrows(IOException::class.java) {
+                    runBlocking {
+                        downloadBrowserM3u8(
+                            server.url("/index.m3u8"), emptyMap(), transport, true, 3, output, directory,
+                            onChunk = { bytes.addAndGet(it) },
+                        )
+                    }
+                }
+            }
+            assertEquals(0, bytes.get())
+            assertFalse(output.exists())
+            assertFalse(directory.exists())
+        }
+    }
+
+    @Test
+    fun `valid shared resource counted once and integrity rechecks disk length`() = runBlocking {
+        LoopbackServer().use { server ->
+            val source = "#EXTM3U\n#EXT-X-MAP:URI=\"s.mp4\",BYTERANGE=\"4@0\"\n#EXT-X-BYTERANGE:6@4\ns.mp4"
+            server.text("/index.m3u8", source)
+            server.bytes("/s.mp4", ByteArray(10))
+            server.start()
+            val output = temporaryFolder.root.resolve("range.m3u8")
+            val directory = browserM3u8PackageDirectoryFor(output)
+            val url = server.url("/index.m3u8")
+            newTransport().use { transport ->
+                val result = downloadBrowserM3u8(url, emptyMap(), transport, true, 3, output, directory)
+                assertEquals(output.length() + 10L, result.storedBytes)
+                val rewrite = rewriteBrowserM3u8MediaPlaylist(source, url, packageDirectoryUri(directory))
+                assertTrue(isCompleteBrowserM3u8Package(rewrite, directory))
+                directory.listFiles()!!.single().writeBytes(ByteArray(9))
+                assertFalse(isCompleteBrowserM3u8Package(rewrite, directory))
+            }
+        }
+    }
+
+    @Test
+    fun `invalid utf8 in a segment address fails before creating a package`() {
+        LoopbackServer().use { server ->
+            server.bytes("/invalid.m3u8", "#EXTM3U\n#EXTINF:1,\na".toByteArray() + 0xc2.toByte())
+            server.start()
+            val output = temporaryFolder.root.resolve("malformed.m3u8")
+            val directory = browserM3u8PackageDirectoryFor(output)
+            newTransport().use { transport ->
+                assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking {
+                        downloadBrowserM3u8(
+                            server.url("/invalid.m3u8"), emptyMap(), transport, true, 3, output, directory,
+                        )
+                    }
+                }
+            }
+            assertFalse(output.exists())
+            assertFalse(directory.exists())
+        }
+    }
+
+    @Test
+    fun `package rename only changes actual local references`() {
+        val current = temporaryFolder.newFile("old.m3u8")
+        val directory = browserM3u8PackageDirectoryFor(current).also { it.mkdirs() }
+        directory.resolve("one.ts").writeText("segment")
+        val old = packageDirectoryUri(directory) + "one.ts"
+        val comment = "#EXTINF:4,$old"
+        val signed = "https://example.test/v?next=$old"
+        current.writeText("#EXTM3U\n#EXT-X-MAP:URI=\"$old\"\n$comment\n$old\n#EXTINF:1,\n$signed")
+        val renamed = temporaryFolder.root.resolve("new.m3u8")
+        renameBrowserM3u8Package(current, renamed)
+        val new = packageDirectoryUri(browserM3u8PackageDirectoryFor(renamed)) + "one.ts"
+        assertEquals("#EXTM3U\n#EXT-X-MAP:URI=\"$new\"\n$comment\n$new\n#EXTINF:1,\n$signed", renamed.readText())
+    }
+
+    @Test
+    fun `master playlist survives ad policy and media filter keeps tied longest groups`() {
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100,CODECS=\"aac,h264\"\nhigh/index.m3u8"
+        assertEquals(master, filterBrowserM3u8Ads(master))
+        val media = "#EXTM3U\n#EXTINF:30,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:4,\nad.ts\n" +
+            "#EXT-X-DISCONTINUITY\n#EXTINF:30,\nb.ts\n#EXT-X-ENDLIST"
+        val filtered = filterBrowserM3u8Ads(media)
+        assertFalse(filtered.contains("ad.ts"))
+        assertTrue(filtered.contains("a.ts"))
+        assertTrue(filtered.contains("b.ts"))
+    }
+
+    @Test
+    fun `master variant selection rejects dangling or mixed declarations and keeps group commas`() {
+        val url = "https://media.example/vod/index.m3u8"
+        val stream = "#EXT-X-STREAM-INF:BANDWIDTH=400,AUDIO=\"zh,main\""
+        val master = "#EXTM3U\n$stream\n# comment\nmain.m3u8"
+        val selected = requireNotNull(selectHighestBandwidthBrowserM3u8Variant(master, url))
+        assertEquals("zh,main", selected.audioGroupId)
+        for (tail in listOf("\n$stream", "\n$stream\n$stream\nb", "\n#EXTINF:1,\na")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                selectHighestBandwidthBrowserM3u8Variant(master + tail, url)
+            }
+        }
     }
 
     private fun newTransport(

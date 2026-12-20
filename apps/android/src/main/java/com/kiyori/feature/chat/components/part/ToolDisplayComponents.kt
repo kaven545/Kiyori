@@ -54,6 +54,7 @@ import org.json.JSONObject
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
+import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 
 /** 简洁样式的工具调用显示组件 使用箭头图标+工具名+参数的简洁行样式 */
 @Composable
@@ -559,20 +560,14 @@ private fun buildParamsHeadPreview(params: String, maxChars: Int = 120): String 
             .findAll(params)
             .mapNotNull { match ->
                 val key = match.groupValues[1].trim()
-                val value = match.groupValues[2].replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+                val value = ToolPreview.parameter(key, match.groupValues[2].take(1024))
                 if (key.isEmpty() || value.isEmpty()) null else "$key: $value"
             }
             .take(3)
             .toList()
-    val cleaned =
-        VisualAnswerTextExtractor.redactSensitiveText(
-            if (pairs.isNotEmpty()) {
-                pairs.joinToString(" · ")
-            } else {
-                params.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
-            }
-        )
-    return if (cleaned.length <= maxChars) cleaned else cleaned.take(maxChars) + "..."
+    val source = if (pairs.isNotEmpty()) pairs.joinToString(" · ") else params
+    val cleaned = ToolPreview.compact(source, maxChars + 1)
+    return if (cleaned.length <= maxChars) cleaned else ToolPreview.compact(cleaned, maxChars) + "..."
 }
 
 /** 工具参数详情弹窗 美观的弹窗显示完整的工具参数内容 */

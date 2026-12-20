@@ -19,26 +19,41 @@ object PendingChatDraftHandler {
     private val _pendingRequest = MutableStateFlow<PendingChatDraftRequest?>(null)
     val pendingRequest: StateFlow<PendingChatDraftRequest?> = _pendingRequest.asStateFlow()
 
+    // 同一请求可能由重建后的界面再次观察。创建完成前只能有一个处理者。
+    private val inFlight = mutableSetOf<String>()
+
+    @Synchronized
+    internal fun claim(request: PendingChatDraftRequest): Boolean =
+        _pendingRequest.value == request && inFlight.add(request.requestId)
+
+    @Synchronized
+    internal fun release(requestId: String) {
+        inFlight.remove(requestId)
+    }
+
     private val _pendingDraft = MutableStateFlow<String?>(null)
     val pendingDraft: StateFlow<String?> = _pendingDraft.asStateFlow()
 
+    @Synchronized
     fun setPendingDraft(draft: String, source: String = "external"): String {
         val request = PendingChatDraftRequest(source = source, text = draft)
-        _pendingRequest.value = request
         _pendingDraft.value = draft
+        _pendingRequest.value = request
         return request.requestId
     }
 
+    @Synchronized
     fun clearPendingDraftIfMatches(requestId: String): Boolean {
         val current = _pendingRequest.value ?: return false
         if (current.requestId != requestId) return false
-        _pendingRequest.value = null
         _pendingDraft.value = null
+        _pendingRequest.value = null
         return true
     }
 
+    @Synchronized
     fun clearPendingDraft() {
-        _pendingRequest.value = null
         _pendingDraft.value = null
+        _pendingRequest.value = null
     }
 }

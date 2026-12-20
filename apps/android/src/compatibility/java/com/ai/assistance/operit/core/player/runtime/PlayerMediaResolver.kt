@@ -5,8 +5,11 @@ import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.net.toUri
+import com.kiyori.platform.network.OutboundCredentialPolicy
+import com.kiyori.platform.protocol.HlsManifest
 import com.kiyori.runtime.player.PlayerDebugLogBuffer
 import com.kiyori.runtime.player.PlayerDebugLogLevel
+import com.kiyori.runtime.player.PlayerHlsResources
 import com.kiyori.runtime.player.snapshotPlayerLocalHls
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -19,7 +22,6 @@ import java.net.ProxySelector
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
-import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -115,7 +117,7 @@ internal class PlayerMediaResolver(context: Context) {
  */
 internal class PlayerMediaStreamBridge(
     private val targetUrl: String,
-    private val requestHeaders: Map<String, String>,
+    requestHeaders: Map<String, String>,
     proxySelector: ProxySelector,
     private val hlsManifestTransform: ((String) -> String)? = null,
     private val diagnostic: (PlayerDebugLogLevel, String) -> Unit = { level, message ->
@@ -136,8 +138,8 @@ internal class PlayerMediaStreamBridge(
         }
     private val token = UUID.randomUUID().toString().replace("-", "")
     private val path = "$PLAYER_MEDIA_BRIDGE_PATH$token"
-    private val resources = LinkedHashMap<String, MediaResource>(128, 0.75f, true)
-    private val resourceIdsByUrl = HashMap<String, String>()
+    private val requestHeaders = requestHeaders.filterKeys(::isForwardableHeader)
+    private val resources = PlayerHlsResources<MediaResource> { it.url.length }
     private val executor: ExecutorService = Executors.newCachedThreadPool()
     private val lifecycleLock = Any()
     private val activeConnections = mutableSetOf<Socket>()
@@ -151,8 +153,9 @@ internal class PlayerMediaStreamBridge(
         OkHttpClient.Builder()
             .proxySelector(proxySelector)
             .apply { configureClient?.invoke(this) }
-            .followRedirects(true)
-            .followSslRedirects(true)
+            // 重定向与子清单使用同一套来源规则，防止自动跟随时带出原站请求身份。
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.MILLISECONDS)
@@ -198,10 +201,7 @@ internal class PlayerMediaStreamBridge(
             executor.shutdownNow()
             activeConnections.toList().also { activeConnections.clear() }
         }
-        synchronized(resources) {
-            resources.clear()
-            resourceIdsByUrl.clear()
-        }
+        resources.close()
         cleanupExecutor.execute {
             try {
                 // shutdownNow 不能中断 Android Socket 的请求头读取；主动关闭已接收连接，且不阻塞 UI。
@@ -267,7 +267,7 @@ internal class PlayerMediaStreamBridge(
                     if (resourceId.isEmpty()) {
                         MediaResource(targetUrl, requestHeaders)
                     } else {
-                        resource(resourceId)
+                        resources.lookup(resourceId)
                             ?: run {
                                 writeError(output, 404, "Not Found")
                                 return
@@ -287,22 +287,11 @@ internal class PlayerMediaStreamBridge(
                     incomingHeaders[line.substring(0, separator).trim().lowercase(Locale.ROOT)] =
                         line.substring(separator + 1).trim()
                 }
-                val request =
-                    Request.Builder().url(resource.url).method(method, null).apply {
-                        resource.headers.forEach { (name, value) ->
-                            if (isForwardableHeader(name)) header(name, value)
-                        }
-                        header("Accept-Encoding", "identity")
-                        incomingHeaders["range"]?.let { header("Range", it) }
-                        incomingHeaders["if-range"]?.let { header("If-Range", it) }
-                        incomingHeaders["if-none-match"]?.let { header("If-None-Match", it) }
-                        incomingHeaders["if-modified-since"]?.let { header("If-Modified-Since", it) }
-                    }.build()
                 diagnostic(
                     PlayerDebugLogLevel.INFO,
                     "桥接请求开始 method=$method range=${incomingHeaders.containsKey("range")}",
                 )
-                client.newCall(request).execute().use { response ->
+                forward(resource, method, incomingHeaders) { response, scopedHeaders ->
                     diagnostic(
                         if (response.isSuccessful) PlayerDebugLogLevel.INFO else PlayerDebugLogLevel.ERROR,
                         "上游响应 code=${response.code} method=$method range=${incomingHeaders.containsKey("range")}",
@@ -310,6 +299,7 @@ internal class PlayerMediaStreamBridge(
                     writeResponse(
                         output = output,
                         response = response,
+                        scopedHeaders = scopedHeaders,
                         headOnly = method == "HEAD",
                         onHeadersCommitted = { responseHeadersCommitted = true },
                     )
@@ -335,43 +325,105 @@ internal class PlayerMediaStreamBridge(
                     if (!responseHeadersCommitted) {
                         writeError(output, 502, "Bad Gateway")
                     }
-                    Log.w(TAG, "Player media stream bridge request failed", error)
+                    Log.w(TAG, "Player media stream bridge request failed: ${error.javaClass.simpleName}")
                 }
             }
         }
     }
 
+    private fun forward(
+        resource: MediaResource,
+        method: String,
+        incoming: Map<String, String>,
+        deliver: (Response, Map<String, String>) -> Unit,
+    ) {
+        var current = resource
+        repeat(MAX_REDIRECTS + 1) { hop ->
+            check(!closed.get()) { "播放桥接已关闭" }
+            val request = Request.Builder().url(current.url).method(method, null).apply {
+                current.headers.forEach { (name, value) -> header(name, value) }
+                header("Accept-Encoding", "identity")
+                // 每一跳的范围与条件只来自本次播放器请求，不从浏览器抓取记录或父清单继承。
+                PLAYER_CONDITIONAL_HEADERS.forEach { name ->
+                    incoming[name]?.let { header(name, it) }
+                }
+            }.build()
+            client.newCall(request).execute().use { response ->
+                val location = response.header("Location")
+                if (response.code !in REDIRECT_CODES) {
+                    deliver(response, current.headers)
+                    return
+                }
+                if (location.isNullOrBlank() || hop == MAX_REDIRECTS) {
+                    throw IOException("播放资源重定向缺少目标或超过上限")
+                }
+                current = resolveResource(response.request.url, location, current.headers)
+            }
+        }
+    }
+
+    private fun resolveResource(
+        source: okhttp3.HttpUrl,
+        reference: String,
+        headers: Map<String, String>,
+    ): MediaResource {
+        val target = source.resolve(reference)?.toString() ?: throw IOException("播放资源地址无效")
+        val scoped = OutboundCredentialPolicy.filterHeadersForTarget(
+            sourceOrigin = OutboundCredentialPolicy.parseOrigin(source.toString()),
+            targetUrl = target,
+            headers = headers,
+        )
+        return MediaResource(target, scoped)
+    }
+
     private fun writeResponse(
         output: BufferedOutputStream,
         response: Response,
+        scopedHeaders: Map<String, String>,
         headOnly: Boolean,
         onHeadersCommitted: () -> Unit,
     ) {
         val forwardBody = response.isSuccessful && !headOnly
-        val manifestBody =
-            if (forwardBody && isManifest(response)) {
-                response.body.let { body ->
-                    require(!body.source().request(8L*1024*1024+1)) { "HLS manifest exceeds 8 MB" }
-                    rewriteHlsManifest(response,body.bytes())
-                }
-            } else {
-                null
+        val manifestHead = headOnly && response.isSuccessful && hasManifestMetadata(response)
+        val manifestBody = if (forwardBody && isManifest(response)) {
+            val encoding = response.header("Content-Encoding")
+            require(encoding.isNullOrBlank() || encoding.equals("identity", ignoreCase = true)) {
+                "HLS 清单响应编码不受支持"
             }
+            val content = HlsManifest.read(response.body.byteStream())
+            if (response.code == 206) {
+                // 播放器常以 bytes=0- 打开清单。仅当响应确实覆盖全部字节时才重写。
+                val bytes = content.toByteArray(Charsets.UTF_8).size
+                require(response.header("Content-Range").equals("bytes 0-${bytes - 1}/$bytes", ignoreCase = true)) {
+                    "不完整的 HLS 响应无法改写"
+                }
+            }
+            rewriteHlsManifest(response, content, scopedHeaders)
+        } else {
+            null
+        }
+        val transformed = manifestBody != null || manifestHead
+        val responseCode = if (transformed) 200 else response.code
         val reason = response.message.replace(Regex("[\\r\\n]"), " ").trim().take(64).ifBlank { "OK" }
-        output.write("HTTP/1.1 ${response.code} $reason\r\n".toByteArray(Charsets.ISO_8859_1))
+        val responseReason = if (transformed) "OK" else reason
+        output.write("HTTP/1.1 $responseCode $responseReason\r\n".toByteArray(Charsets.ISO_8859_1))
         response.headers.forEach { (name, value) ->
-            if (name.equals("Transfer-Encoding", ignoreCase = true) ||
-                name.equals("Connection", ignoreCase = true) ||
-                name.equals("Content-Length", ignoreCase = true) ||
-                (manifestBody != null && name.equals("Content-Encoding", ignoreCase = true))
+            val normalized = name.lowercase(Locale.ROOT)
+            if (normalized in REMOVED_RESPONSE_HEADERS ||
+                transformed && normalized in ORIGINAL_REPRESENTATION_HEADERS
             ) return@forEach
             output.write("$name: $value\r\n".toByteArray(Charsets.ISO_8859_1))
+        }
+        if (transformed) {
+            // 伪装的 text/plain 和原站缓存策略不适用于仅在本次会话有效的资源地址。
+            output.write("Content-Type: application/vnd.apple.mpegurl\r\nCache-Control: no-store\r\n".toByteArray(Charsets.ISO_8859_1))
         }
         val responseBodyLength =
             when {
                 !response.isSuccessful -> 0L
                 manifestBody != null -> manifestBody.size.toLong()
-                headOnly -> response.body.contentLength()
+                manifestHead -> -1L // HEAD 无正文，无法沿用上游改写前的字节数
+                headOnly -> response.header("Content-Length")?.toLongOrNull() ?: -1L
                 else -> response.body.contentLength()
             }
         responseBodyLength.takeIf { it >= 0L }?.let { length ->
@@ -405,97 +457,45 @@ internal class PlayerMediaStreamBridge(
         }
     }
 
-    private fun isManifest(response: Response): Boolean {
-        val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
-        if (contentType.contains("mpegurl") ||
-            contentType.contains("vnd.apple.mpegurl") ||
+    private fun hasManifestMetadata(response: Response): Boolean =
+        response.header("Content-Type").orEmpty().contains("mpegurl", ignoreCase = true) ||
             response.request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)
-        ) {
-            return true
-        }
-        // 部分番剧源会通过无后缀接口、.txt 或伪装 MIME 返回 M3U8 清单；非分段 200 GET 下
-        // 非破坏性 peek 首部，防止未改写的清单直接交给 :player 导致分片逃逸出代理与广告过滤链路。
-        if (response.code != 200 || response.request.header("Range") != null) return false
-        val contentLength = response.body.contentLength()
-        if (contentLength > 8L * 1024 * 1024) return false
-        return runCatching {
-            val peek = response.body.source().peek()
-            peek.request(64)
-            val size = minOf(peek.buffer.size, 64L).toInt()
-            if (size < 7) return@runCatching false
-            val prefix = peek.readByteArray(size.toLong())
-                .toString(Charsets.UTF_8)
-                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
-            prefix.startsWith("#EXTM3U")
-        }.getOrDefault(false)
+
+    private fun isManifest(response: Response): Boolean {
+        if (hasManifestMetadata(response)) return true
+        // 无后缀或伪装 MIME 的清单也必须走桥接。仅探测从文件开头返回的正文，不消费分片。
+        if (response.code != 200 &&
+            !(response.code == 206 && response.header("Content-Range")?.startsWith("bytes 0-", true) == true)
+        ) return false
+        val peek = response.body.source().peek()
+        // 已经可以排除清单的二进制分片无需再等待更多上游字节。
+        if (!peek.request(1)) return false
+        val first = peek.buffer[0].toInt() and 0xff
+        if (first != 0xef && first != '#'.code && !first.toChar().isWhitespace()) return false
+        peek.request(64)
+        val size = minOf(peek.buffer.size, 64L)
+        return size >= 7 && HlsManifest.hasHeader(peek.readByteArray(size).toString(Charsets.UTF_8))
     }
 
-    private fun rewriteHlsManifest(response: Response, bytes: ByteArray): ByteArray {
-        val original = bytes.toString(Charsets.UTF_8)
-        if (!original.trimStart().startsWith("#EXTM3U")) return bytes
+    private fun rewriteHlsManifest(
+        response: Response,
+        original: String,
+        scopedHeaders: Map<String, String>,
+    ): ByteArray {
+        require(HlsManifest.hasHeader(original)) { "播放源未返回有效的 HLS 清单" }
         val manifest = hlsManifestTransform?.invoke(original) ?: original
-        val baseUrl = response.request.url
-        return manifest
-            .lineSequence()
-            .map { line ->
-                rewriteHlsAttributeUris(line, baseUrl).let { rewritten ->
-                    if (rewritten.trim().isEmpty() || rewritten.trimStart().startsWith("#")) {
-                        rewritten
-                    } else {
-                        bridgeResourceUrl(resolveMediaUrl(baseUrl, rewritten.trim()))
-                    }
-                }
-            }
-            .joinToString("\n")
-            .toByteArray(Charsets.UTF_8)
+        require(HlsManifest.hasHeader(manifest)) { "处理后的 HLS 清单无效" }
+        val base = response.request.url
+        // 同一清单跨站分片的过滤结果通常一致。避免为每个分片长久持有一整份相同的请求头。
+        val headerSets = mutableMapOf<Map<String, String>, Map<String, String>>()
+        return resources.rewrite(manifest, bridgeUrl() + "/") { reference ->
+            val resolved = resolveResource(base, reference, scopedHeaders)
+            val shared = headerSets.getOrPut(resolved.headers) { resolved.headers }
+            if (shared === resolved.headers) resolved else resolved.copy(headers = shared)
+        }.toByteArray(Charsets.UTF_8)
     }
 
-    private fun rewriteHlsAttributeUris(line: String, baseUrl: okhttp3.HttpUrl): String {
-        var rewritten = line
-        val uriPattern = Regex("URI=\\\"([^\\\"]+)\\\"")
-        rewritten = uriPattern.replace(rewritten) { match ->
-            val target = resolveMediaUrl(baseUrl, match.groupValues[1])
-            "URI=\"${bridgeResourceUrl(target)}\""
-        }
-        return rewritten
-    }
-
-    private fun resolveMediaUrl(baseUrl: okhttp3.HttpUrl, raw: String): String =
-        baseUrl.resolve(raw)?.toString()
-            ?: throw IOException("HLS manifest contains an invalid media URL")
-
-    private fun bridgeResourceUrl(url: String): String {
-        if (url.startsWith("data:", ignoreCase = true)) return url
-        val resourceId = synchronized(resources) {
-            resourceIdsByUrl[url]?.takeIf(resources::containsKey)
-                ?: UUID.randomUUID().toString().replace("-", "").take(16).also { newId ->
-                    while (resources.size >= MAX_RESOURCES) {
-                        val eldest = resources.entries.iterator().next()
-                        resources.remove(eldest.key)
-                        resourceIdsByUrl.remove(eldest.value.url)
-                    }
-                    resources[newId] = MediaResource(url, requestHeaders)
-                    resourceIdsByUrl[url] = newId
-                }
-        }
-        return bridgeUrl(resourceId)
-    }
-
-    private fun resource(resourceId: String): MediaResource? =
-        synchronized(resources) { resources[resourceId] }
-
-    private fun bridgeUrl(resourceId: String? = null): String =
-        buildString {
-            append("http://")
-            append(PLAYER_MEDIA_BRIDGE_HOST)
-            append(':')
-            append(server.localPort)
-            append(path)
-            resourceId?.let {
-                append('/')
-                append(it)
-            }
-        }
+    private fun bridgeUrl(): String = "http://$PLAYER_MEDIA_BRIDGE_HOST:${server.localPort}$path"
 
     private fun writeError(output: BufferedOutputStream, code: Int, reason: String) {
         val body = "$code $reason\n".toByteArray(Charsets.UTF_8)
@@ -528,12 +528,27 @@ internal class PlayerMediaStreamBridge(
 
     private fun isForwardableHeader(name: String): Boolean {
         val normalized = name.lowercase(Locale.ROOT)
-        return normalized !in setOf("host", "connection", "proxy-connection", "proxy-authorization", "accept-encoding")
+        return normalized !in REMOVED_REQUEST_HEADERS && normalized !in PLAYER_CONDITIONAL_HEADERS
     }
 
     private companion object {
         const val TAG = "PlayerMediaStreamBridge"
-        const val MAX_RESOURCES = 4_096
+        const val MAX_REDIRECTS = 10
+        val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+        val PLAYER_CONDITIONAL_HEADERS = setOf("range", "if-range", "if-none-match", "if-modified-since")
+        val REMOVED_REQUEST_HEADERS = setOf(
+            "host", "connection", "proxy-connection", "proxy-authorization", "accept-encoding",
+            "content-length", "transfer-encoding", "if-match", "if-unmodified-since", "upgrade",
+        )
+        val REMOVED_RESPONSE_HEADERS = setOf(
+            "transfer-encoding", "connection", "content-length", "keep-alive", "set-cookie", "set-cookie2",
+            "proxy-authenticate", "upgrade", "trailer",
+        )
+        val ORIGINAL_REPRESENTATION_HEADERS = setOf(
+            "content-type", "content-encoding", "content-range", "accept-ranges", "etag", "last-modified",
+            "cache-control", "expires", "age", "content-location",
+            "content-md5", "digest", "content-digest", "repr-digest",
+        )
         const val MAX_LINE_BYTES = 16 * 1024
         const val MAX_HEADER_BYTES = 64 * 1024
     }

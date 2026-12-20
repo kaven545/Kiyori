@@ -219,9 +219,19 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     Text("建议", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     SelectionContainer { Text(proposal.replacement, style = MaterialTheme.typography.bodySmall) }
                 } }
-                Text("接受后仍需保存副本。文档版本变化会拒绝应用，修改可以撤销。", style = MaterialTheme.typography.bodySmall)
+                val stale = proposal.identity != document.id || proposal.revision != document.revision
+                val unchanged = proposal.original == proposal.replacement
+                Text(
+                    when {
+                        stale -> "文档已修改。可复制上方建议，或根据当前内容重新生成。"
+                        unchanged -> "建议与原文相同，无需应用。"
+                        else -> "接受后仍需保存副本，修改可以撤销。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = workspace::applyProposal, enabled = !workspace.busy) { Text("接受修改") }
+                    Button(onClick = workspace::applyProposal, enabled = !workspace.busy && !stale && !unchanged) { Text("接受修改") }
                     OutlinedButton(onClick = workspace::rejectProposal) { Text("放弃") }
                 }
             }

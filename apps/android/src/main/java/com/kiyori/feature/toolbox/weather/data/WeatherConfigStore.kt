@@ -140,7 +140,8 @@ internal class WeatherConfigStore(context: Context) {
                     ?: PressureUnit.HPA
                 val cities = root.getAsJsonArray("savedCities")?.mapNotNull { elem ->
                     elem.takeIf { it.isJsonObject }?.asJsonObject?.let(::decodeLocation)
-                }.orEmpty()
+                }.orEmpty().filterNot { it.isCurrentLocation || it.id == WEATHER_AUTO_LOCATION_ID }
+                    .distinctBy { it.id }
                 WeatherConfig(
                     useAutoLocation = useAuto || cities.isEmpty(),
                     savedCities = cities,

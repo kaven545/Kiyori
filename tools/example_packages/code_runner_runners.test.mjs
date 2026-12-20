@@ -265,3 +265,25 @@ test('webapp_smoke accepts selector-only, x/y-only and combined clicks; validati
     }
     assert.equal(calls.length, before, 'invalid clicks must fail before terminal work');
 });
+
+test('smoke decodes the independent capture and keeps diagnostics when decoding fails', async () => {
+    const {run, calls} = await loadCodeRunner((command,reply) => {
+        if (/exec 3>/.test(command) && command.includes('node ')) return reply(0,'{"ok":true,"framesRun":1}\n','warning\n');
+    });
+    const result = await run('webapp_smoke', {entry:'/workspace/a.html',frames:1});
+    assert.equal(result.success,true);
+    assert.equal(result.data.stderrPreview,'warning\n');
+    const before = calls.length;
+    for (const check of [{frame:1,kind:'text',selector:'p',equals:'x'},{frame:0,kind:'other'},{frame:0,kind:'canvasOp',op:'putImageData',minCount:0}]) {
+        const invalid = await run('webapp_smoke',{entry:'/workspace/a.html',frames:1,checks:[check]});
+        assert.equal(invalid.success,false);
+    }
+    assert.equal(calls.length,before);
+    const broken = await loadCodeRunner((command,reply) => {
+        if (/exec 3>/.test(command) && command.includes('node ')) return reply(0,'{"ok":');
+    });
+    const failure = await broken.run('webapp_smoke',{entry:'/workspace/a.html',frames:1});
+    assert.equal(failure.success,false);
+    assert.equal(failure.streams_retained,true);
+    assert.equal(failure.script_preview.retained,true);
+});

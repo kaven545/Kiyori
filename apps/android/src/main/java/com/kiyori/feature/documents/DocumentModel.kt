@@ -92,7 +92,7 @@ internal data class DocumentOfficeHandoff(
 }
 
 internal fun validateEditableText(text: String) {
-    require('\u0000' !in text) { "文本包含二进制内容" }
+    DocumentTextRules.utf8Length(text)
 }
 
 internal fun decodeDocumentText(bytes: ByteArray): String {

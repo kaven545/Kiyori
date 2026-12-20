@@ -15,11 +15,14 @@ import com.kiyori.feature.toolbox.weather.domain.LifeIndex
 import com.kiyori.feature.toolbox.weather.domain.MinutelyPrecipitation
 import com.kiyori.feature.toolbox.weather.domain.WeatherAlert
 import com.kiyori.feature.toolbox.weather.domain.WeatherBundle
+import com.kiyori.feature.toolbox.weather.domain.WeatherCityPolicy
 import com.kiyori.feature.toolbox.weather.domain.WeatherLocation
 import com.kiyori.feature.toolbox.weather.domain.WeatherUnits
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,7 +91,7 @@ class StandardWeatherTools(context: Context) {
                 val query = input.optString("query").trim()
                 require(query.isNotEmpty()) { "query 必须是非空字符串" }
                 val adm = input.optString("adm").trim().takeIf { it.isNotEmpty() }
-                val limit = input.optInt("limit", 10).coerceIn(1, 20)
+                val limit = input.weatherInteger("limit", 10, 1..20)
                 val matches = repository.searchCities(query, adm).take(limit)
                 JSONObject()
                     .put("query", query)
@@ -110,8 +113,7 @@ class StandardWeatherTools(context: Context) {
             }
 
             "hourly" -> {
-                val hours = input.optInt("hours", 24)
-                require(hours in 1..240) { "hours 必须是 1–240 的整数" }
+                val hours = input.weatherInteger("hours", 24, 1..240)
                 val (loc, items) = repository.fetchHourlyForAi(city, hours)
                 JSONObject()
                     .put("location", locationToJson(loc))
@@ -123,8 +125,7 @@ class StandardWeatherTools(context: Context) {
             }
 
             "daily", "forecast" -> {
-                val days = input.optInt("days", 7)
-                require(days in 1..30) { "days 必须是 1–30 的整数" }
+                val days = input.weatherInteger("days", 7, 1..30)
                 val (loc, items, apiVer) = repository.fetchDailyForAi(city, days)
                 JSONObject()
                     .put("location", locationToJson(loc))
@@ -159,6 +160,7 @@ class StandardWeatherTools(context: Context) {
                 val (loc, alerts) = repository.fetchAlertsForAi(city)
                 JSONObject()
                     .put("location", locationToJson(loc))
+                    .put("available", true)
                     .put("noActiveAlerts", alerts.isEmpty())
                     .put("count", alerts.size)
                     .put("alerts", JSONArray(alerts.map(::alertToJson)))
@@ -166,7 +168,7 @@ class StandardWeatherTools(context: Context) {
             }
 
             "indices" -> {
-                val days = input.optInt("days", 1)
+                val days = input.weatherInteger("days", 1, 1..3)
                 require(days == 1 || days == 3) { "days 只能是 1 或 3" }
                 val typesRaw = input.optString("types", "1,2,3,5,8,9").trim().ifEmpty { "1,2,3,5,8,9" }
                 val types = validateIndexTypes(typesRaw)
@@ -188,8 +190,8 @@ class StandardWeatherTools(context: Context) {
             }
 
             "full_report" -> {
-                val days = input.optInt("days", 5).coerceIn(1, 10)
-                val hours = input.optInt("hours", 24).coerceIn(1, 48)
+                val days = input.weatherInteger("days", 5, 1..10)
+                val hours = input.weatherInteger("hours", 24, 1..48)
                 val bundle = repository.fetchBundleForAi(
                     cityInput = city,
                     forceRefresh = forceRefresh,
@@ -267,42 +269,31 @@ class StandardWeatherTools(context: Context) {
                 val targetName = input.optString("city").trim()
                 require(targetName.isNotEmpty()) { "add 操作需要 city 参数" }
                 val loc = repository.resolveLocationForAi(targetName)
-                val slotId = repository.addAndSelectCity(loc)
-                JSONObject()
-                    .put("command", "add")
-                    .put("slotId", slotId)
-                    .put("addedCity", locationToJson(loc))
-                    .put("message", "已将「${loc.name}」添加到天气城市列表并切换为当前城市")
+                withContext(Dispatchers.Main.immediate) {
+                    val before = repository.workspaceState.value.config.savedCities
+                    val slotId = repository.addAndSelectCity(loc)
+                    val saved = repository.workspaceState.value.config.savedCities.first { it.id == slotId }
+                    val created = before.none { it.id == slotId }
+                    JSONObject()
+                        .put("command", "add")
+                        .put("slotId", slotId)
+                        .put("created", created)
+                        .put("addedCity", locationToJson(saved))
+                        .put("message", if (created) "已添加并切换到「${saved.name}」" else "已切换到已保存的「${saved.name}」")
+                }
             }
 
-            "select" -> {
-                val targetName = input.optString("city").trim()
-                require(targetName.isNotEmpty()) { "select 操作需要 city 参数" }
-                val match = state.config.savedCities.firstOrNull {
-                    it.name.equals(targetName, ignoreCase = true) ||
-                        it.name.removeSuffix("市").equals(targetName.removeSuffix("市"), ignoreCase = true) ||
-                        it.id == targetName
-                } ?: throw IllegalArgumentException("已保存城市中未找到：$targetName")
-                repository.selectActiveSlot(match.id)
+            "select", "remove" -> withContext(Dispatchers.Main.immediate) {
+                // 读取最新列表与变更在同一次主线程调度内完成，防止搜索期间列表发生变化。
+                val match = WeatherCityPolicy.savedTarget(
+                    repository.workspaceState.value.config.savedCities, input.optString("city"),
+                )
+                val select = command == "select"
+                if (select) repository.selectActiveSlot(match.id) else repository.removeCity(match.id)
                 JSONObject()
-                    .put("command", "select")
-                    .put("selectedCity", locationToJson(match))
-                    .put("message", "已切换当前天气城市为「${match.name}」")
-            }
-
-            "remove" -> {
-                val targetName = input.optString("city").trim()
-                require(targetName.isNotEmpty()) { "remove 操作需要 city 参数" }
-                val match = state.config.savedCities.firstOrNull {
-                    it.name.equals(targetName, ignoreCase = true) ||
-                        it.name.removeSuffix("市").equals(targetName.removeSuffix("市"), ignoreCase = true) ||
-                        it.id == targetName
-                } ?: throw IllegalArgumentException("已保存城市中未找到：$targetName")
-                repository.removeCity(match.id)
-                JSONObject()
-                    .put("command", "remove")
-                    .put("removedCity", locationToJson(match))
-                    .put("message", "已从天气城市列表移除「${match.name}」")
+                    .put("command", command)
+                    .put(if (select) "selectedCity" else "removedCity", locationToJson(match))
+                    .put("message", if (select) "已切换当前天气城市为「${match.name}」" else "已从天气城市列表移除「${match.name}」")
             }
 
             else -> throw IllegalArgumentException("manage_cities 的 command 只能是 list、add、select 或 remove")
@@ -319,7 +310,8 @@ class StandardWeatherTools(context: Context) {
             .put("hourly", JSONArray(bundle.hourly.take(hours).map(::hourlyToJson)))
             .put("daily", JSONArray(bundle.daily.take(days).map(::dailyToJson)))
             .put("alerts", JSONObject()
-                .put("noActiveAlerts", bundle.alerts.isEmpty())
+                .put("available", bundle.alertsAvailable)
+                .put("noActiveAlerts", if (bundle.alertsAvailable) bundle.alerts.isEmpty() else JSONObject.NULL)
                 .put("items", JSONArray(bundle.alerts.map(::alertToJson))))
 
         bundle.airQuality?.let { sections.put("airQuality", airQualityToJson(it)) }
@@ -370,19 +362,25 @@ class StandardWeatherTools(context: Context) {
         bundle.minutely?.summary?.takeIf { it.isNotBlank() }?.let {
             append("；未来 2 小时：$it")
         }
-        val tomorrow = bundle.daily.getOrNull(1)
+        val tomorrow = bundle.dayAtOffset(1)
         if (tomorrow != null) {
             append("；明天${tomorrow.dayConditionText} ${tomorrow.tempMinC.roundToInt()}°C ~ ${tomorrow.tempMaxC.roundToInt()}°C")
         }
     }
 
     private fun buildHourlyRainSummaryZh(hours: List<HourlyForecastItem>): String {
+        if (hours.isEmpty()) return "暂无逐小时预报，无法判断降水"
         val rainy = hours.filter { (it.precipProbabilityPercent ?: 0) >= 30 || (it.precipMm ?: 0.0) > 0.1 || it.condition.isPrecipitation }
-        if (rainy.isEmpty()) return "未来 ${hours.size} 小时暂无明显降水"
+        if (rainy.isEmpty()) {
+            if (hours.any { it.precipProbabilityPercent == null && it.precipMm == null }) {
+                return "部分时段缺少降水数据，无法确认整个时段是否有雨"
+            }
+            return "已有预报时段暂无明显降水"
+        }
         val first = rainy.first()
         val maxProb = rainy.mapNotNull { it.precipProbabilityPercent }.maxOrNull()
         return buildString {
-            append("预计 ${WeatherUnits.extractHourMinute(first.timeIso)} 前后起有${first.conditionText}")
+            append("${WeatherUnits.formatShortDate(first.timeIso)} ${WeatherUnits.extractHourMinute(first.timeIso)} 前后可能有降水")
             if (maxProb != null) append("（最高降水概率 $maxProb%）")
             append("，建议提前关注或携带雨具")
         }
@@ -527,7 +525,8 @@ class StandardWeatherTools(context: Context) {
     private fun minutelyToJson(m: MinutelyPrecipitation): JSONObject =
         JSONObject()
             .put("summary", m.summary)
-            .put("hasPrecipitation", m.hasPrecipitation)
+            .put("hasPrecipitation", if (m.points.isEmpty()) JSONObject.NULL else m.hasPrecipitation)
+            .put("pointCount", m.points.size)
             .put("updatedAt", m.updatedTimeIso ?: JSONObject.NULL)
             .put("points", JSONArray(m.points.map { p ->
                 JSONObject().put("time", p.timeIso).put("precipMmPerHour", p.precipMmPerHour).put("type", p.type)
@@ -539,4 +538,20 @@ class StandardWeatherTools(context: Context) {
         result = StringResultData(""),
         error = errorMessage,
     )
+}
+
+private fun JSONObject.weatherInteger(key: String, default: Int, range: IntRange): Int =
+    if (has(key) && !isNull(key)) requireWeatherInteger(key, opt(key), range) else default
+
+/** 拒绝小数截断、整数溢出以及非法类型回落到默认值。 */
+internal fun requireWeatherInteger(key: String, raw: Any?, range: IntRange): Int {
+    val value = when (raw) {
+        is Number -> raw.toString().toBigDecimalOrNull()?.stripTrailingZeros()
+        is String -> raw.trim().toIntOrNull()?.toBigDecimal()
+        else -> null
+    }
+    require(value != null && value.scale() <= 0 &&
+        value >= range.first.toBigDecimal() && value <= range.last.toBigDecimal()
+    ) { "$key 必须是 ${range.first}–${range.last} 的整数" }
+    return value.toInt()
 }

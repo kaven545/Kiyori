@@ -26,6 +26,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import com.kiyori.ui.common.gestures.rememberAiContentHorizontalGestureOwner
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -50,6 +51,18 @@ import org.robolectric.annotation.GraphicsMode
 class VisualAnswerInteractionTest {
     @get:Rule val compose = createComposeRule()
     private var actions = 0
+
+    @Test
+    fun widgetStateMustBeOneBoundedJsonValue() {
+        val limit = "\"" + "证".repeat(16382) + "\""
+        for (value in listOf(limit, "null", "true", "-1.5", "[1,2]", """{"k":"</script>"}""")) {
+            assertTrue(isWidgetState(value))
+        }
+        for (value in listOf("", " ", "null false", "1,2", "[1", "{} trailing", "{oops}", limit + " ")) {
+            assertFalse(isWidgetState(value))
+        }
+    }
+
     private lateinit var pager: PagerState
     private lateinit var owners: AiContentHorizontalGestureOwnership
     private lateinit var scroll: androidx.compose.foundation.ScrollState
@@ -364,6 +377,36 @@ class VisualAnswerInteractionTest {
             assertEquals(0f, pager.currentPageOffsetFraction, .001f)
             assertEquals(2, pager.currentPage)
             assertFalse(owners.isOwned)
+        }
+    }
+
+    @Test fun accessibilityAdvancesCoarseSliderAndReachesIrregularLastInterval() {
+        val value = mutableDoubleStateOf(0.0)
+        mount {
+            KiyoriEditorialSlider(
+                label = "步长", valueText = value.doubleValue.toString(), value = value.doubleValue,
+                min = 0.0, max = 100.0, step = 30.0, onValueChange = { value.doubleValue = it },
+            )
+        }
+        val slider = compose.onNodeWithContentDescription("步长", useUnmergedTree = true)
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(.05f) }
+        compose.runOnIdle { assertEquals(30.0, value.doubleValue, 0.0) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        compose.runOnIdle { assertEquals(100.0, value.doubleValue, 0.0) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(.99f) }
+        compose.runOnIdle { assertEquals(90.0, value.doubleValue, 0.0) }
+    }
+
+    @Test fun timelineSelectionAndCopyDistinguishSameNameAcrossLanes() {
+        val raw = """{"kind":"timeline","title":"流程","data":{"unit":"s","spans":[{"label":"构建","lane":"甲","start":0,"duration":2},{"label":"构建","lane":"乙","start":0,"duration":6}]}}"""
+        mount { KiyoriVisualAnswerBlock("timeline", raw, true, true, true) }
+        compose.onNodeWithContentDescription("乙 · 构建耗时", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(.5f) }
+        compose.onNodeWithContentDescription("复制").performTouchInput { click() }
+        compose.runOnIdle {
+            val copied = ApplicationProvider.getApplicationContext<Application>().readPlainTextFromClipboard().toString()
+            assertTrue(copied.contains("| 甲 | 构建 | 0 | 2 |"))
+            assertTrue(copied.contains("| 乙 | 构建 | 0 | 7.5 |"))
         }
     }
 

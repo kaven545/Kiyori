@@ -1337,10 +1337,14 @@ class DocumentWorkspaceTest {
 
     @Test fun `replace transaction rejects stale results and can undo all changes`() = runTest(dispatcher) {
         val workspace = workspace(); open(workspace)
-        workspace.update("cat cat"); val revision = workspace.document!!.revision
-        workspace.replaceMatches(revision, DocumentSearch("cat"), "dog")
+        workspace.update("cat cat")
+        val current = workspace.document!!
+        val page = DocumentFindPage.scan(current, current.content.sections, DocumentSearch("cat"))
+        workspace.replaceMatches(page, "dog")
+        scheduler.runCurrent()
         assertEquals("dog dog", workspace.document!!.text)
-        workspace.replaceMatches(revision, DocumentSearch("dog"), "wrong")
+        workspace.replaceMatches(page, "wrong")
+        scheduler.runCurrent()
         assertEquals("dog dog", workspace.document!!.text)
         workspace.undoEdit(); assertEquals("cat cat", workspace.document!!.text)
     }
@@ -1637,5 +1641,191 @@ class DocumentWorkspaceTest {
         validateDocumentOfficePackage(created.snapshot, DocumentOfficeFormat.DOCX)
         assertEquals(DocumentOfficeEngineStatus.READY, workspace.officeEngine?.state?.value?.status)
         assertNull(workspace.error)
+    }
+
+    @Test fun `preflight failure permits explicit retry and never claims external uncertainty`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        workspace.update("pending")
+        failDraft = true
+        workspace.saveCopy("copy.txt")
+        scheduler.runCurrent()
+        assertTrue(calls.isEmpty())
+        assertFalse(workspace.document!!.saveUnknown)
+        assertTrue(workspace.document!!.dirty)
+        assertFalse(workspace.busy)
+        failDraft = false
+        workspace.saveCopy("copy.txt")
+        scheduler.runCurrent()
+        assertEquals(1, calls.size)
+        assertFalse(workspace.document!!.dirty)
+        assertFalse(workspace.recoveryAvailable)
+    }
+
+    @Test fun `successful save waits for recovery marker removal without debounce`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        workspace.update("pending")
+        val marker = File(root, "document_workbench/draft.json")
+        saveGate = CompletableDeferred()
+        workspace.saveCopy("copy.txt")
+        scheduler.runCurrent()
+        val pending = marker.inputStream().use { readDocumentTextDraft(it) }
+        assertTrue(pending.metadata.getBoolean("saveUnknown"))
+        assertEquals("pending", pending.text)
+        saveGate!!.complete(Unit)
+        scheduler.runCurrent()
+        assertFalse(marker.exists())
+        assertFalse(workspace.recoveryAvailable)
+        assertFalse(workspace.document!!.saveUnknown)
+    }
+
+    @Test fun `failed cleanup after acknowledged write does not replay or mark it unknown`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        workspace.update("changed")
+        failDraftDelete = true
+        workspace.saveCopy("copy.txt")
+        scheduler.runCurrent()
+        assertTrue(workspace.recoveryAvailable)
+        assertFalse(workspace.document!!.dirty)
+        assertFalse(workspace.document!!.saveUnknown)
+        assertTrue(workspace.error!!.contains("副本已保存"))
+        workspace.hide()
+        scheduler.runCurrent()
+        assertTrue(workspace.visible)
+        failDraftDelete = false
+        workspace.hide()
+        scheduler.runCurrent()
+        assertFalse(workspace.visible)
+        assertFalse(workspace.recoveryAvailable)
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun `unconfirmed external operation remains protected after process recreation`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        workspace.update("pending")
+        failSave = true
+        workspace.saveCopy("copy.txt")
+        scheduler.runCurrent()
+        val restored = workspace()
+        restored.show()
+        scheduler.runCurrent()
+        restored.restoreDraft()
+        scheduler.runCurrent()
+        assertEquals("pending", restored.document!!.text)
+        assertTrue(restored.document!!.saveUnknown)
+        restored.saveCopy("another.txt")
+        scheduler.runCurrent()
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun `failed replacement does not consume undo or announce success`() = runTest(dispatcher) {
+        val workspace = workspace(DocumentKind.MARKDOWN)
+        open(workspace)
+        workspace.update("aa")
+        val current = workspace.document!!
+        val page = DocumentFindPage.scan(current, emptyList(), DocumentSearch("a"))
+        workspace.replaceMatches(page, "中".repeat(200000))
+        scheduler.runCurrent()
+        assertEquals(current.revision, workspace.document!!.revision)
+        assertEquals("aa", workspace.document!!.text)
+        assertNull(workspace.message)
+        assertTrue(workspace.error!!.contains("1 MiB"))
+        assertFalse(workspace.busy)
+        workspace.undoEdit()
+        assertEquals("original", workspace.document!!.text)
+    }
+
+    @Test fun `identical replacement leaves redo intact`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        workspace.update("new")
+        workspace.undoEdit()
+        val current = workspace.document!!
+        val page = DocumentFindPage.scan(current, emptyList(), DocumentSearch("original"))
+        workspace.replaceMatches(page, "original")
+        scheduler.runCurrent()
+        assertEquals(current.revision, workspace.document!!.revision)
+        assertTrue(workspace.canRedo)
+        workspace.redoEdit()
+        assertEquals("new", workspace.document!!.text)
+    }
+
+    @Test fun `only one outstanding replacement can publish a revision`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        val current = workspace.document!!
+        val page = DocumentFindPage.scan(current, emptyList(), DocumentSearch("original"))
+        workspace.replaceMatches(page, "first")
+        workspace.replaceMatches(page, "second")
+        scheduler.runCurrent()
+        assertEquals("first", workspace.document!!.text)
+        assertEquals(current.revision + 1, workspace.document!!.revision)
+        workspace.undoEdit()
+        assertEquals("original", workspace.document!!.text)
+        workspace.redoEdit()
+        assertEquals("first", workspace.document!!.text)
+    }
+
+    @Test fun `unconfirmed dismissal cannot delete recovery from previous session`() = runTest(dispatcher) {
+        val first = workspace()
+        open(first)
+        first.update("not saved")
+        first.hide()
+        scheduler.runCurrent()
+        val second = workspace()
+        second.show()
+        scheduler.runCurrent()
+        second.clearDocument(discard = false, closeAll = true)
+        scheduler.runCurrent()
+        assertTrue(second.recoveryAvailable)
+        assertTrue(File(root, "document_workbench/draft.json").isFile)
+        second.restoreDraft()
+        scheduler.runCurrent()
+        assertEquals("not saved", second.document!!.text)
+    }
+
+    @Test fun `malformed persisted state never enables writes over original bytes`() = runTest(dispatcher) {
+        val stored = File(root, "document_workbench/state.json")
+        stored.parentFile!!.mkdirs()
+        val bytes = "{\"title\":\"x\"}".toByteArray().apply { this[10] = 0xff.toByte() }
+        stored.writeBytes(bytes)
+        val workspace = workspace()
+        workspace.prepareSettings()
+        scheduler.runCurrent()
+        workspace.clearRecent()
+        scheduler.runCurrent()
+        assertFalse(workspace.settingsReady)
+        assertArrayEquals(bytes, stored.readBytes())
+    }
+
+    @Test fun `restore refuses ambiguous unknown marker and creates no snapshot`() = runTest(dispatcher) {
+        val marker = File(root, "document_workbench/draft.json")
+        marker.parentFile!!.mkdirs()
+        val metadata = org.json.JSONObject().put("name", "a.txt").put("kind", "TEXT")
+            .put("source", "/a.txt").put("saveUnknown", "false")
+        marker.outputStream().use { writeDocumentTextDraft(it, DocumentTextDraft(metadata, "new", "old")) }
+        val bytes = marker.readBytes()
+        val workspace = workspace()
+        workspace.show()
+        scheduler.runCurrent()
+        workspace.restoreDraft()
+        scheduler.runCurrent()
+        assertNull(workspace.document)
+        assertTrue(workspace.recoveryAvailable)
+        assertArrayEquals(bytes, marker.readBytes())
+        assertFalse(marker.parentFile!!.listFiles().orEmpty().any { it.name.endsWith(".snapshot") })
+    }
+
+    @Test fun `editing rejects partial surrogate without disturbing prior revision`() = runTest(dispatcher) {
+        val workspace = workspace()
+        open(workspace)
+        val before = workspace.document!!
+        workspace.update("broken\ud83d")
+        assertEquals(before, workspace.document)
+        assertFalse(workspace.canUndo)
+        assertNotNull(workspace.error)
     }
 }

@@ -529,35 +529,18 @@ open class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(cont
 
             // 计算实际的行号范围（行号从1开始）
             val startLine = maxOf(1, startLineParam).coerceIn(1, maxOf(1, totalLines))
-            val endLine =
-                (endLineParam
-                        ?: (startLine + ToolExecutionLimits.DEFAULT_FILE_READ_PART_LINES - 1))
-                    .coerceIn(startLine, maxOf(1, totalLines))
+            val endLine = FileTextWindow.requestEnd(startLine, endLineParam).coerceAtMost(totalLines)
 
             val partContent = if (totalLines > 0) {
-                provider.readFileLines(path, startLine, endLine) ?: ""
+                provider.readFileLines(path, startLine, endLine) ?: error("Failed to read file part: $path")
             } else {
                 ""
             }
 
             val maxFileSizeBytes = ToolExecutionLimits.MAX_FILE_READ_BYTES
             val expectedLineCount = if (totalLines > 0) (endLine - startLine + 1) else 0
-            // SSHFileSystemProvider.readFileLines 会在末行后附加 '\n'，而 LocalFileSystemProvider 以 '\n' 拼接无末尾换行；
-            // 结合期望行数判断是否去掉单一末尾换行，避免 SSH 出现幽灵空行或误删 Local 末行空内容。
-            val parsedLines = when {
-                expectedLineCount == 0 -> emptyList()
-                expectedLineCount == 1 && partContent.isEmpty() -> listOf("")
-                else -> {
-                    val rawLines = partContent.lines()
-                    val hasTrailingNewline = partContent.endsWith("\n") || partContent.endsWith("\r")
-                    if (hasTrailingNewline && rawLines.size > expectedLineCount) {
-                        splitLinesForNumbering(partContent, stripTrailingNewline = true)
-                    } else {
-                        rawLines
-                    }
-                }
-            }
-            val (boundedLines, isTruncated) = truncateLinesToCharLimit(parsedLines, maxFileSizeBytes)
+            val (boundedLines, isTruncated) =
+                FileTextWindow.providerLines(partContent, expectedLineCount, maxFileSizeBytes)
 
             var contentWithLineNumbers = addLineNumbers(boundedLines, startLine - 1, totalLines)
             if (isTruncated) {
@@ -573,7 +556,7 @@ open class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(cont
                     partIndex = 0, // 保留兼容性，但不再使用
                     totalParts = 1, // 保留兼容性，但不再使用
                     startLine = startLine - 1, // 转为0-based
-                    endLine = endLine,
+                    endLine = startLine - 1 + boundedLines.size,
                     totalLines = totalLines,
                     env = "linux"
                 ),

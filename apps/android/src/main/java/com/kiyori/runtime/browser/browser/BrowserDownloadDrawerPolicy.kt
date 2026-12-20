@@ -251,6 +251,9 @@ internal fun browserDownloadDrawerActions(
             }
         item.status in setOf("failed", "canceled") ->
             buildList {
+                if (item.canResume) {
+                    add(BrowserDownloadDrawerActionType.RESUME)
+                }
                 if (item.canRetry) {
                     add(BrowserDownloadDrawerActionType.RETRY)
                 }
@@ -278,9 +281,7 @@ internal fun resolveManualBrowserDownloadFileName(
     url: String,
     requestedSuffix: String,
 ): String {
-    val normalizedName = requestedFileName.trim()
-    val urlFileName = browserDownloadUrlFileName(url)
-    val baseName = normalizedName.ifBlank { urlFileName.ifBlank { "download" } }
+    val baseName = requestedFileName.trim().ifBlank { browserDownloadUrlFileName(url).ifBlank { "download" } }
     val normalizedSuffix = requestedSuffix.trim().removePrefix(".")
     if (normalizedSuffix.isBlank()) {
         return baseName
@@ -288,7 +289,8 @@ internal fun resolveManualBrowserDownloadFileName(
     return if (baseName.endsWith(".$normalizedSuffix", ignoreCase = true)) {
         baseName
     } else {
-        "${baseName.substringBeforeLast('.', baseName)}.$normalizedSuffix"
+        val stem = browserDownloadRenameInput(baseName, BrowserDownloadRenameMode.RENAME)
+        "$stem.$normalizedSuffix"
     }
 }
 
@@ -306,6 +308,27 @@ internal fun toggleBrowserDownloadSelection(
     } else {
         selectedTaskIds + taskId
     }
+
+// 弹窗显示期间，后台任务仍会推进。按原选择顺序核对整批，变化后让用户重新确认，避免部分执行。
+internal fun confirmedBrowserDownloadTargets(
+    requested: List<BrowserDownloadItem>,
+    latest: List<BrowserDownloadItem>,
+    action: BrowserDownloadBatchAction,
+): List<BrowserDownloadItem>? {
+    val currentById = latest.associateBy { it.id }
+    return requested.map { before ->
+        val current = currentById[before.id] ?: return null
+        if (!browserDownloadBatchSelectionEligible(before, action) ||
+            !browserDownloadBatchSelectionEligible(current, action)
+        ) return null
+        if (action == BrowserDownloadBatchAction.DELETE &&
+            (before.status != current.status || before.destinationPath != current.destinationPath ||
+                before.fileName != current.fileName || before.canDeleteFile != current.canDeleteFile ||
+                before.completedAt != current.completedAt)
+        ) return null
+        current
+    }
+}
 
 internal fun browserDownloadBatchSelectionEligible(
     item: BrowserDownloadItem,
@@ -354,7 +377,7 @@ internal fun validateBrowserManualDownload(
             "文件名不能是路径，也不能包含 \\ / : * ? \" < > | 或控制字符"
         else -> null
     }
-    val suffixError = if (extension.isNotEmpty() && !Regex("[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*").matches(extension)) {
+    val suffixError = if (suffix.trim().isNotEmpty() && !isBrowserDownloadSuffixValid(extension)) {
         "请输入有效扩展名，例如 mp4、zip 或 tar.gz"
     } else null
     // 在创建任务前检查实际组合名称，避免长中文文件名直到磁盘写入时才失败。

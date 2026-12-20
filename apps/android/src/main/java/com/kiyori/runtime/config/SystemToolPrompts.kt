@@ -187,7 +187,7 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "file path", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "full file content for the new file", required = true),
-                    ToolParameterSchema(name = "environment", type = "string", description = "optional, same as read_file environment", required = false)
+                    ToolParameterSchema(name = "environment", type = "string", description = "Defaults to Android. Set environment=linux explicitly for Ubuntu paths. Use get_artifact_paths to resolve the matching root.", required = false)
                 )
             ),
             ToolPrompt(
@@ -338,7 +338,7 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "新文件的完整内容", required = true),
-                    ToolParameterSchema(name = "environment", type = "string", description = "可选，同 read_file 的 environment", required = false)
+                    ToolParameterSchema(name = "environment", type = "string", description = "默认 Android。Ubuntu 路径显式指定 environment=linux，按 get_artifact_paths 选择对应根目录。", required = false)
                 )
             ),
             ToolPrompt(

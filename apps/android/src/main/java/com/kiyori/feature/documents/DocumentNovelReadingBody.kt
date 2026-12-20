@@ -79,7 +79,7 @@ internal class DocumentReadingPageGeometry {
 
 @Composable
 internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String, section: DocumentSection?,
-    sectionIndex: Int, search: DocumentSearch?, narrationRange: IntRange?, paper: DocumentPaperColors,
+    sectionIndex: Int, matches: List<DocumentMatch>, narrationRange: IntRange?, paper: DocumentPaperColors,
     target: DocumentReadingTarget?, onNavigationFinished: (DocumentReadingTarget) -> Unit,
     viewportTop: Float, onVisibleCharacter: (Int) -> Unit, geometry: DocumentReadingPageGeometry, scroll: LazyListState) {
     val sourceBlocks = remember(text, section, workspace.editorPreferences.novel.paragraphSpacing, workspace.editorPreferences.novel.indent) {
@@ -106,7 +106,6 @@ internal fun DocumentNovelReadingBody(workspace: DocumentWorkspace, text: String
         textAlign = if (prefs.justify) TextAlign.Justify else TextAlign.Start)
     val gap = documentNovelParagraphGap(prefs.novel)
     val gapHeight = with(LocalDensity.current) { gap.toSp() }
-    val matches = remember(text, search) { search?.let { findDocumentMatches(text, it).matches }.orEmpty() }
     val matchColor = MaterialTheme.colorScheme.tertiaryContainer
     val narrationColor = Color(paper.text).copy(alpha = .18f)
     // 每个正文分片已有 remember(typeset)；重复保留 256 份原生排版会随相邻分片成倍驻留。

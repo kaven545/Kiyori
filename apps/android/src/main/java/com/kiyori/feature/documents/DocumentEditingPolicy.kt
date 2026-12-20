@@ -1,57 +1,29 @@
 package com.kiyori.feature.documents
 
-
-
 internal data class DocumentMatch(val start: Int, val end: Int)
 internal data class DocumentSearch(val query: String = "", val matchCase: Boolean = false, val wholeWord: Boolean = false)
 internal data class DocumentSearchResult(val matches: List<DocumentMatch>, val truncated: Boolean = false)
 
-/** 不执行用户正则；限制匹配对象数，避免单字符查询给大文件生成百万对象。 */
-internal fun findDocumentMatches(text: String, options: DocumentSearch, limit: Int = 5000): DocumentSearchResult {
+/** 与磁盘扫描、Office 摘要使用同一套匹配规则。 */
+internal fun findDocumentMatches(
+    text: String,
+    options: DocumentSearch,
+    limit: Int = DOCUMENT_MATCH_LIMIT,
+): DocumentSearchResult {
     if (options.query.isEmpty()) return DocumentSearchResult(emptyList())
-    require(limit > 0)
-    val matches = mutableListOf<DocumentMatch>()
-    var offset = 0
-    fun wordAt(index: Int) = index in text.indices && (text[index].isLetterOrDigit() || text[index] == '_')
-    while (offset <= text.length - options.query.length) {
-        val start = text.indexOf(options.query, offset, ignoreCase = !options.matchCase)
-        if (start < 0) break
-        val end = start + options.query.length
-        if (!options.wholeWord || (!wordAt(start - 1) && !wordAt(end))) {
-            if (matches.size == limit) return DocumentSearchResult(matches, truncated = true)
-            matches += DocumentMatch(start, end)
-        }
-        offset = end
-    }
-    return DocumentSearchResult(matches)
+    val cursor = DocumentLiteralSearch(options.query, options.matchCase, options.wholeWord) {}.cursor(limit) {}
+    cursor.feed(text)
+    val result = cursor.finish()
+    return DocumentSearchResult(result.hits.map { DocumentMatch(it.start.toInt(), it.end.toInt()) }, result.truncated)
 }
 
 internal fun replaceDocumentMatches(text: String, matches: List<DocumentMatch>, replacement: String): String {
-    var previous = 0
-    var size = text.length.toLong()
-    matches.forEach {
-        require(it.start >= previous && it.end in it.start..text.length) { "查找结果已失效" }
-        size += replacement.length.toLong() - (it.end - it.start)
-        previous = it.end
-    }
-    require(size in 0..Int.MAX_VALUE.toLong()) { "替换结果超出当前文本缓冲区的字符寻址范围" }
-    val output = StringBuilder(size.toInt())
-    previous = 0
-    matches.forEach { output.append(text, previous, it.start).append(replacement); previous = it.end }
-    output.append(text, previous, text.length)
-    return output.toString().also(::validateEditableText)
+    val spans = matches.map { DocumentLiteralSearch.Hit(it.start.toLong(), it.end.toLong()) }
+    val batch = DocumentEditBatch.plan(text, spans, replacement, Long.MAX_VALUE, DOCUMENT_HISTORY_LIMIT) {}
+    return batch.apply(text, false) {}.also(::validateEditableText)
 }
 
-internal fun documentLineOffset(text: String, line: Int): Int {
-    require(line > 0) { "行号从 1 开始" }
-    var offset = 0
-    repeat(line - 1) {
-        val next = text.indexOf('\n', offset)
-        require(next >= 0) { "行号超出文档范围" }
-        offset = next + 1
-    }
-    return offset
-}
+internal fun documentLineOffset(text: String, line: Int): Int = DocumentTextRules.lineOffset(text, line)
 
 internal data class DocumentTemplate(val title: String, val name: String, val description: String, val text: String)
 internal val documentTemplates = listOf(

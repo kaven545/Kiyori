@@ -19,7 +19,7 @@ class SearchPackageContractTest {
         mapOf(
             "tavily_search" to
                 CorePackageSpec(
-                    displayNameZh = "Tavily 搜索",
+                    displayNameZh = "Tavily 研究搜索",
                     environmentNames = setOf("TAVILY_API_KEYS"),
                     toolNames =
                         setOf(
@@ -51,7 +51,7 @@ class SearchPackageContractTest {
                 ),
             "serpapi_search" to
                 CorePackageSpec(
-                    displayNameZh = "SerpApi 搜索",
+                    displayNameZh = "SerpApi 聚合搜索",
                     environmentNames = setOf("SERPAPI_API_KEYS"),
                     toolNames = setOf("search", "get_search", "locations", "account", "test_keys"),
                     officialMarkers =
@@ -113,7 +113,7 @@ class SearchPackageContractTest {
                 ),
             "zhipu_search" to
                 CorePackageSpec(
-                    displayNameZh = "智谱 搜索",
+                    displayNameZh = "智谱联网搜索",
                     environmentNames = setOf("ZHIPU_SEARCH_API_KEYS"),
                     toolNames = setOf("search", "test_keys"),
                     officialMarkers =
@@ -152,7 +152,6 @@ class SearchPackageContractTest {
             setOf(
                 "brave_search.js",
                 "duckduckgo_search.js",
-                "google_search.js",
                 "serpapi_search.js",
                 "tavily_search.js",
                 "various_search.js",
@@ -239,7 +238,6 @@ class SearchPackageContractTest {
             setOf(
                 "brave_search",
                 "duckduckgo_search",
-                "google_search",
                 "serpapi_search",
                 "tavily_search",
                 "various_search",

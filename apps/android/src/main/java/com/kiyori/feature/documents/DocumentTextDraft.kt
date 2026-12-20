@@ -1,75 +1,92 @@
 package com.kiyori.feature.documents
 
-import java.io.DataInputStream
-import java.io.DataOutputStream
+import android.util.AtomicFile
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
 import org.json.JSONObject
+import org.json.JSONTokener
 
 internal data class DocumentTextDraft(val metadata: JSONObject, val text: String, val saved: String)
 
-private val draftMagic = byteArrayOf(75, 73, 89, 79, 82, 73, 50, 10) // KIYORI2 + LF
+/** AtomicFile 的旧版备份由 openRead 自己恢复。孤立的 .new 是未完成写入，不能视作已提交版本。 */
+internal fun hasDocumentRecord(file: File): Boolean =
+    file.isFile || File(file.parentFile, "${file.name}.bak").isFile
 
-/**
- * AtomicFile 外层仍持有事务。版本 2 流式写 UTF-16，避免 JSON 转义、全文 UTF-8 数组和复制。
- * 文件名保留 draft.json 以兼容既有恢复发现路径；旧 JSON 只读兼容，成功保存后使用版本 2。
- */
-internal fun writeDocumentTextDraft(output: OutputStream, draft: DocumentTextDraft, checkActive: () -> Unit = {}) {
-    val data = DataOutputStream(output.buffered())
-    data.write(draftMagic)
-    val metadata = draft.metadata.toString().toByteArray(Charsets.UTF_8)
-    require(metadata.size <= DOCUMENT_EDIT_LIMIT) { "草稿元数据过大" }
-    data.writeInt(metadata.size); data.write(metadata)
-    for (text in listOf(draft.text, draft.saved)) {
-        data.writeLong(text.length.toLong())
-        var offset = 0
-        val bytes = ByteArray(16_384)
-        while (offset < text.length) {
-            checkActive()
-            val count = minOf(bytes.size / 2, text.length - offset)
-            repeat(count) { index ->
-                val value = text[offset + index].code
-                bytes[index * 2] = (value ushr 8).toByte(); bytes[index * 2 + 1] = value.toByte()
-            }
-            data.write(bytes, 0, count * 2); offset += count
-        }
+internal fun removeDocumentDraft(root: File) {
+    val file = File(root, "draft.json")
+    AtomicFile(file).delete()
+    check(listOf(file, File(root, "draft.json.bak"), File(root, "draft.json.new")).none { it.exists() }) {
+        "无法清除私有草稿"
     }
-    data.flush()
+}
+
+/** 在工作区 storageLock 内使用。finishWrite 可能只记录平台错误，不能仅依赖没有异常。 */
+internal fun persistDocumentDraft(root: File, current: WorkspaceDocument, checkActive: () -> Unit) {
+    checkActive()
+    if (!current.needsRecovery) {
+        removeDocumentDraft(root)
+        return
+    }
+    val metadata = JSONObject()
+        .put("name", current.name)
+        .put("source", current.source)
+        .put("environment", current.environment.orEmpty())
+        .put("kind", current.kind.name)
+        .put("saveUnknown", current.saveUnknown)
+        .put("archivePreview", current.archivePreview)
+        .put("commitId", UUID.randomUUID().toString())
+    val file = AtomicFile(File(root, "draft.json"))
+    val stream = file.startWrite()
+    val receipt = try {
+        val written = writeDocumentTextDraft(stream, DocumentTextDraft(metadata, current.text, current.savedText), checkActive)
+        checkActive()
+        file.finishWrite(stream)
+        written
+    } catch (failure: Exception) {
+        file.failWrite(stream)
+        throw failure
+    }
+    file.openRead().use { receipt.verify(it, file.baseFile.length()) }
+}
+
+internal fun writeDocumentTextDraft(
+    output: OutputStream,
+    draft: DocumentTextDraft,
+    checkActive: () -> Unit = {},
+): DocumentDraftCodec.Receipt =
+    DocumentDraftCodec.write(
+        output, draft.metadata.toString(), draft.text, draft.saved, DOCUMENT_EDIT_LIMIT, Runnable { checkActive() },
+    )
+
+internal fun readDocumentJson(raw: String): JSONObject {
+    val tokens = JSONTokener(raw)
+    val json = tokens.nextValue()
+    require(json is JSONObject && tokens.nextClean() == '\u0000' && '\u0000' !in raw) { "文档记录格式无效" }
+    return json
 }
 
 internal fun readDocumentTextDraft(input: InputStream, checkActive: () -> Unit = {}): DocumentTextDraft {
-    val buffered = input.buffered()
-    buffered.mark(draftMagic.size)
-    val prefix = ByteArray(draftMagic.size)
-    var size = 0
-    while (size < prefix.size) { val count = buffered.read(prefix, size, prefix.size - size); if (count < 0) break; size += count }
-    if (!prefix.contentEquals(draftMagic)) {
-        buffered.reset()
-        val json = JSONObject(buffered.reader(Charsets.UTF_8).readText())
-        return DocumentTextDraft(json, json.getString("text"), json.getString("savedText"))
+    val record = DocumentDraftCodec.read(input, DOCUMENT_EDIT_LIMIT, Runnable { checkActive() })
+    val json = readDocumentJson(record.metadata)
+    if (!record.legacy()) return DocumentTextDraft(json, record.text, record.saved)
+    // Android JSONObject.getString 会将非字符串值转为显示文本，不能拿它恢复损坏的正文。
+    val text = json.get("text")
+    val saved = json.get("savedText")
+    require(text is String && saved is String) { "旧版草稿缺少正文" }
+    validateEditableText(text)
+    validateEditableText(saved)
+    return DocumentTextDraft(json, text, saved)
+}
+
+internal fun DocumentTextDraft.requireIdentity(): Pair<String, String> {
+    val name = metadata.get("name")
+    val source = metadata.get("source")
+    require(name is String && name.isNotBlank() && source is String && source.isNotBlank()) { "草稿缺少来源" }
+    for (key in listOf("saveUnknown", "archivePreview")) {
+        require(!metadata.has(key) || metadata.get(key) is Boolean) { "草稿状态无效" }
     }
-    val data = DataInputStream(buffered)
-    val metadataSize = data.readInt()
-    require(metadataSize in 0..DOCUMENT_EDIT_LIMIT) { "草稿元数据损坏" }
-    val metadata = JSONObject(String(ByteArray(metadataSize).also(data::readFully), Charsets.UTF_8))
-    fun readText(): String {
-        val length = data.readLong()
-        require(length in 0..Int.MAX_VALUE.toLong()) { "草稿字符长度无效" }
-        val result = StringBuilder(minOf(length, 65_536L).toInt())
-        var remaining = length
-        val bytes = ByteArray(16_384)
-        val chars = CharArray(bytes.size / 2)
-        while (remaining > 0) {
-            checkActive()
-            val count = minOf(chars.size.toLong(), remaining).toInt()
-            data.readFully(bytes, 0, count * 2)
-            repeat(count) { chars[it] = (((bytes[it * 2].toInt() and 255) shl 8) or (bytes[it * 2 + 1].toInt() and 255)).toChar() }
-            result.append(chars, 0, count); remaining -= count
-        }
-        return result.toString()
-    }
-    val text = readText()
-    val saved = readText()
-    require(data.read() == -1) { "草稿包含异常尾部数据" }
-    return DocumentTextDraft(metadata, text, saved)
+    require(!metadata.has("environment") || metadata.isNull("environment") || metadata.get("environment") is String)
+    return name to source
 }

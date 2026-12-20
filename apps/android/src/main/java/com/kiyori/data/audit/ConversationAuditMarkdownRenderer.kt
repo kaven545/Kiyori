@@ -1,6 +1,7 @@
 package com.kiyori.data.audit
 
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
+import com.kiyori.platform.util.SmokeAssessment
 import com.ai.assistance.operit.data.model.ConversationAuditEventPayloadEntity
 import com.ai.assistance.operit.data.model.MessageVariantEntity
 import java.time.Instant
@@ -63,6 +64,59 @@ internal object ConversationAuditMarkdownRenderer {
                 }
                 appendLine()
             }
+            // This is a diagnostic projection only. Never change event status or infer a
+            // successful page assertion from the completion of a tool invocation.
+            val seenChecks = mutableSetOf<Triple<Long?, Int?, String>>()
+            val byPayload = mutableMapOf<String, SmokeAssessment?>()
+            val simulations = snapshot.events.asReversed().asSequence()
+                .filter { it.eventType == "TOOL_CALL_COMPLETED" || it.eventType == "TOOL_CALL_REUSED" }
+                .take(256)
+                .mapNotNull { event ->
+                    val ref = snapshot.eventPayloads[event.eventId].orEmpty().firstOrNull { it.label == "tool_result" }
+                        ?: return@mapNotNull null
+                    val payload = snapshot.payloads[ref.payloadSha256] ?: return@mapNotNull null
+                    val bytes = payload.bytes
+                    val readable = bytes != null && bytes.size <= MAX_DIAGNOSTIC_PAYLOAD_BYTES && payload.entity.encoding == "utf-8"
+                    val assessment = if (readable) {
+                        if (ref.payloadSha256 !in byPayload) {
+                            byPayload[ref.payloadSha256] = SmokeAssessment.fromAudit(bytes.toString(Charsets.UTF_8))
+                        }
+                        byPayload[ref.payloadSha256] ?: return@mapNotNull null
+                    } else {
+                        if (!SmokeAssessment.matchesAuditSummary(event.summary)) return@mapNotNull null
+                        SmokeAssessment(SmokeAssessment.Outcome.UNAVAILABLE)
+                    }
+                    // Provider IDs alone may recur across turns. Only collapse an identified
+                    // call within a specific message/variant, never on body equality.
+                    val id = event.providerCallId?.takeIf { it.isNotBlank() }
+                    if (id != null && event.messageTimestamp != null &&
+                        !seenChecks.add(Triple(event.messageTimestamp, event.variantIndex, id))) return@mapNotNull null
+                    val number = if (inlinePayloads && readable) {
+                        "[${event.sequenceNumber}](#payload-${ref.payloadSha256})"
+                    } else event.sequenceNumber.toString()
+                    number to assessment
+                }.take(16).toList()
+            if (simulations.isNotEmpty()) {
+                appendLine("## 页面模拟检查索引")
+                appendLine()
+                appendLine("最近 256 条完成或复用事件中最多列出 16 条模拟记录，省略正文时标为无法确认。工具执行与页面断言分别统计，模拟未覆盖真实视觉效果。")
+                appendLine()
+                for ((number, check) in simulations.asReversed()) {
+                    val details = when (check.outcome) {
+                        SmokeAssessment.Outcome.UNAVAILABLE -> "无法确认结论"
+                        SmokeAssessment.Outcome.LEGACY -> "历史记录，断言覆盖未知"
+                        SmokeAssessment.Outcome.RAN_ONLY -> "已运行 ${check.framesRun} 帧，未设置断言"
+                        SmokeAssessment.Outcome.CHECKED -> "模拟断言通过"
+                        SmokeAssessment.Outcome.INCOMPLETE -> "模拟能力不足"
+                        SmokeAssessment.Outcome.ASSERTION_FAILED -> "${check.missingCount} 项断言未通过"
+                        SmokeAssessment.Outcome.RUNTIME_ERROR -> "页面运行出错"
+                        SmokeAssessment.Outcome.TIMEOUT -> "模拟超时"
+                        SmokeAssessment.Outcome.BUDGET_EXCEEDED -> "超出模拟预算"
+                    }
+                    appendLine("- 模拟事件 $number · $details（${check.outcome.name}）")
+                }
+                appendLine()
+            }
             appendLine("## 当前对话")
             appendLine()
             appendLine(
@@ -102,7 +156,7 @@ internal object ConversationAuditMarkdownRenderer {
                 )
                 appendLine(
                     "- tokens: input=${message.inputTokens}, output=${message.outputTokens}, " +
-                        "cachedInput=${message.cachedInputTokens}"
+                        "cachedInput=${message.cachedInputTokens}（兼容字段，不计入供应商合计）"
                 )
                 appendLine("- selectedVariant: ${message.selectedVariantIndex}; completedAt=${message.completedAt}; waitMs=${message.waitDurationMs}; outputMs=${message.outputDurationMs}")
                 appendLine("- provider usage coverage: ${message.providerUsageRequestCount}/${message.providerRequestCount}; cache metric coverage: ${message.providerCacheMetricRequestCount}/${message.providerUsageRequestCount}")
