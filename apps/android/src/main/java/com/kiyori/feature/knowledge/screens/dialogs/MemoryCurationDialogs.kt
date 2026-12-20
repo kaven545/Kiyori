@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -416,6 +417,7 @@ internal fun MemoryMergeSheet(
 
 @Composable
 internal fun MemoryImportStrategyDialog(
+    preview: com.kiyori.data.repository.MemoryRepository.MemoryImportPreview? = null,
     onDismiss: () -> Unit,
     onSelect: (ImportStrategy) -> Unit,
 ) {
@@ -423,21 +425,46 @@ internal fun MemoryImportStrategyDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.library_import_strategy_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(
-                    ImportStrategy.SKIP to R.string.library_import_strategy_skip,
-                    ImportStrategy.UPDATE to R.string.library_import_strategy_update,
-                    ImportStrategy.CREATE_NEW to R.string.library_import_strategy_create_new,
-                ).forEach { (strategy, labelRes) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(strategy) }
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (preview != null) {
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Text(stringResource(labelRes), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = stringResource(
+                                R.string.library_import_preview_summary,
+                                preview.version,
+                                preview.totalMemories,
+                                preview.newUuidCount,
+                                preview.existingUuidCount,
+                                preview.documentCount,
+                                preview.totalLinks,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        ImportStrategy.SKIP to R.string.library_import_strategy_skip,
+                        ImportStrategy.UPDATE to R.string.library_import_strategy_update,
+                        ImportStrategy.CREATE_NEW to R.string.library_import_strategy_create_new,
+                    ).forEach { (strategy, labelRes) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(strategy) }
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(labelRes), style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }

@@ -2024,6 +2024,12 @@ export interface MemoryQueryResultMemoryInfo {
     activation?: number | null;
     /** Optional 1-hop graph neighbor links */
     links?: string[];
+    /** Monotonic revision number for optimistic concurrency */
+    revision?: number;
+    /** Whether AI recall is permitted for this memory */
+    aiEnabled?: boolean;
+    /** Provenance origin key */
+    origin?: string | null;
 }
 
 /**

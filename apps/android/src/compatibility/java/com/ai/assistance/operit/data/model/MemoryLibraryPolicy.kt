@@ -4,17 +4,36 @@ import java.security.MessageDigest
 
 /** 人工整理和 Agent 检索共享语义，不能由 UI 各自解释类型或归档。 */
 object MemoryLibraryPolicy {
+    /** 界面统一浏览视图键；绝不作为持久化 libraryKind 写入数据库。 */
+    const val ALL = "all"
     const val MEMORY = "memory"
     /** 工作过程记录；与长期记忆和参考知识共用同一事实库。 */
     const val DIARY = "diary"
     const val KNOWLEDGE = "knowledge"
 
-    /** 界面分段与工具参数共用的内容类型表，顺序即展示顺序。 */
+    /** 可写的内容类型表（与持久化实体一一对应）。 */
     val kinds = listOf(MEMORY, DIARY, KNOWLEDGE)
+    /** 首页浏览页签顺序：全部视图 + 三类内容。 */
+    val browseTabs = listOf(ALL, MEMORY, DIARY, KNOWLEDGE)
     val categories = listOf("other", "preference", "fact", "decision", "experience", "event")
     const val MAX_DOCUMENT_CHARS = 2_000_000
     const val CHUNK_CHARS = 1800
     const val CHUNK_OVERLAP = 160
+
+    enum class ArchiveVisibility {
+        ACTIVE_ONLY,
+        ARCHIVED_ONLY,
+        ALL;
+
+        companion object {
+            fun parse(raw: String?): ArchiveVisibility? = when (raw?.trim()?.lowercase()) {
+                "active" -> ACTIVE_ONLY
+                "archived" -> ARCHIVED_ONLY
+                "all" -> ALL
+                else -> null
+            }
+        }
+    }
 
     fun kind(memory: Memory): String =
         if (memory.isDocumentNode || memory.libraryKind == KNOWLEDGE) KNOWLEDGE
@@ -32,8 +51,24 @@ object MemoryLibraryPolicy {
     }
 
     fun matches(memory: Memory, kind: String?, archived: Boolean = false): Boolean =
-        memory.archived == archived && (kind == null || kind(memory) == kind) &&
-            memory.title != ".folder_placeholder" && !memory.title.startsWith("__folder_placeholder__")
+        matches(
+            memory = memory,
+            kind = kind,
+            visibility = if (archived) ArchiveVisibility.ARCHIVED_ONLY else ArchiveVisibility.ACTIVE_ONLY,
+        )
+
+    fun matches(memory: Memory, kind: String?, visibility: ArchiveVisibility): Boolean {
+        val archiveOk = when (visibility) {
+            ArchiveVisibility.ACTIVE_ONLY -> !memory.archived
+            ArchiveVisibility.ARCHIVED_ONLY -> memory.archived
+            ArchiveVisibility.ALL -> true
+        }
+        val normalizedKind = kind?.takeIf { it.isNotBlank() && it != ALL }
+        return archiveOk &&
+            (normalizedKind == null || kind(memory) == normalizedKind) &&
+            memory.title != ".folder_placeholder" &&
+            !memory.title.startsWith("__folder_placeholder__")
+    }
 
     fun digest(text: String): String = MessageDigest.getInstance("SHA-256")
         .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

@@ -99,6 +99,10 @@ class MemoryAutoSaveScheduler(
             }
 
             val repository = MemoryAutoSaveCandidateRepository(context, profileId)
+            val recoveredCount = repository.recoverStaleProcessingCandidates(nowMs = nowMs)
+            if (recoveredCount > 0) {
+                AppLogger.w(TAG, "恢复了 $recoveredCount 条超时滞留的长期记忆候选: profileId=$profileId")
+            }
             val automaticEnabled = ApiPreferences.getInstance(context).enableMemoryAutoUpdateFlow.first()
             val allCandidates = repository.getPendingAndFailedCandidates().filter {
                 automaticEnabled || MemoryAutoSaveCandidate.isSelectedUserMessageSource(it.sourceType)
@@ -212,35 +216,55 @@ class MemoryAutoSaveScheduler(
         repository.markProcessing(candidateIds)
 
         try {
+            // 仅删除实际被本轮消息窗口覆盖的候选；若两触发点间消息数超过 48 条，未覆盖的早期候选必须退回队列等待下一轮。
+            val coveredCandidateIds: List<Long>
+            val uncoveredCandidateIds: List<Long>
             val messages =
                 if (isSelectedUserBatch) {
-                    val selectedMessages =
-                        withContext(Dispatchers.IO) {
-                            candidates
-                                .mapNotNull { candidate ->
-                                    chatContentDao.getMessageByTimestamp(
-                                        chatId = chatId,
-                                        timestamp = candidate.triggerMessageTimestamp
-                                    )?.toChatMessage()
-                                }
+                    val foundByCandidateId = linkedMapOf<Long, com.ai.assistance.operit.data.model.ChatMessage>()
+                    withContext(Dispatchers.IO) {
+                        candidates.forEach { candidate ->
+                            chatContentDao.getMessageByTimestamp(
+                                chatId = chatId,
+                                timestamp = candidate.triggerMessageTimestamp
+                            )?.toChatMessage()?.let { msg ->
+                                foundByCandidateId[candidate.id] = msg
+                            }
                         }
-                    selectedMessages
+                    }
+                    coveredCandidateIds = candidateIds
+                    uncoveredCandidateIds = emptyList()
+                    foundByCandidateId.values
                         .filter { it.sender == "user" && it.content.isNotBlank() }
                         .sortedBy { it.timestamp }
                 } else {
                     val latestTriggerTimestamp = candidates.maxOf { it.triggerMessageTimestamp }
-                    withContext(Dispatchers.IO) {
+                    val fetched = withContext(Dispatchers.IO) {
                         chatContentDao.getMessagesForChatBeforeTimestampDesc(
                             chatId = chatId,
                             maxTimestamp = latestTriggerTimestamp,
                             limit = MAX_MESSAGES_PER_BATCH
                         )
                     }.asReversed().map { it.toChatMessage() }
+                    val earliestCoveredTs = fetched.minOfOrNull { it.timestamp }
+                    if (earliestCoveredTs == null) {
+                        coveredCandidateIds = candidateIds
+                        uncoveredCandidateIds = emptyList()
+                    } else {
+                        coveredCandidateIds = candidates
+                            .filter { it.triggerMessageTimestamp >= earliestCoveredTs }
+                            .map { it.id }
+                            .ifEmpty { listOf(candidates.maxBy { it.triggerMessageTimestamp }.id) }
+                        val coveredSet = coveredCandidateIds.toHashSet()
+                        uncoveredCandidateIds = candidateIds.filterNot { it in coveredSet }
+                    }
+                    fetched
                 }
 
             if (messages.isEmpty()) {
                 AppLogger.w(TAG, "未找到候选对应消息，直接清理候选: profileId=$profileId, chatId=$chatId")
-                repository.deleteCandidates(candidateIds)
+                repository.deleteCandidates(coveredCandidateIds)
+                if (uncoveredCandidateIds.isNotEmpty()) repository.markPending(uncoveredCandidateIds)
                 return
             }
 
@@ -259,7 +283,8 @@ class MemoryAutoSaveScheduler(
 
             if (conversationHistory.isEmpty() || conversationHistory.none { it.first == "user" }) {
                 AppLogger.w(TAG, "候选消息缺少有效用户上下文，直接清理候选: profileId=$profileId, chatId=$chatId")
-                repository.deleteCandidates(candidateIds)
+                repository.deleteCandidates(coveredCandidateIds)
+                if (uncoveredCandidateIds.isNotEmpty()) repository.markPending(uncoveredCandidateIds)
                 return
             }
 
@@ -277,7 +302,8 @@ class MemoryAutoSaveScheduler(
 
             if (memoryContent.isBlank()) {
                 AppLogger.w(TAG, "候选消息缺少可写入的记忆内容，直接清理候选: profileId=$profileId, chatId=$chatId")
-                repository.deleteCandidates(candidateIds)
+                repository.deleteCandidates(coveredCandidateIds)
+                if (uncoveredCandidateIds.isNotEmpty()) repository.markPending(uncoveredCandidateIds)
                 return
             }
 
@@ -290,10 +316,13 @@ class MemoryAutoSaveScheduler(
                 profileIdOverride = profileId,
                 sourceReference = "chat:$chatId"
             )
-            repository.deleteCandidates(candidateIds)
+            repository.deleteCandidates(coveredCandidateIds)
+            if (uncoveredCandidateIds.isNotEmpty()) {
+                repository.markPending(uncoveredCandidateIds)
+            }
             AppLogger.d(
                 TAG,
-                "长期记忆候选处理成功: profileId=$profileId, chatId=$chatId, candidates=${candidateIds.size}"
+                "长期记忆候选处理成功: profileId=$profileId, covered=${coveredCandidateIds.size}, deferred=${uncoveredCandidateIds.size}"
             )
         } catch (e: CancellationException) {
             repository.markPending(candidateIds)

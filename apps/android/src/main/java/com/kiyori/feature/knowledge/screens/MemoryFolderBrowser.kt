@@ -1,16 +1,33 @@
 package com.kiyori.feature.knowledge.screens
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -18,7 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.data.model.Memory
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -43,7 +60,9 @@ internal fun MemoryFolderBreadcrumb(
     val parent = remember(currentPath) { MemoryFolderBrowsePolicy.parentOf(currentPath) }
     val atRoot = crumbs.isEmpty()
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = { onNavigate(parent) }, enabled = enabled && !atRoot) {
@@ -60,7 +79,9 @@ internal fun MemoryFolderBreadcrumb(
             items(crumbs, key = { it.path }) { crumb ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(16.dp),
+                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        null,
+                        Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     CrumbChip(crumb.name, crumb.path == currentPath, enabled) { onNavigate(crumb.path) }
@@ -82,7 +103,9 @@ private fun CrumbChip(label: String, current: Boolean, enabled: Boolean, onClick
         ),
     ) {
         Text(
-            label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.widthIn(max = 160.dp),
@@ -96,6 +119,7 @@ internal fun ColumnScope.MemoryFolderList(
     viewModel: MemoryViewModel,
     dateFormat: DateFormat,
     searching: Boolean,
+    activeDetailId: Long? = null,
     onCreateFolder: () -> Unit,
 ) {
     val childFolders = remember(state.folderPaths, state.selectedFolderPath) {
@@ -105,32 +129,59 @@ internal fun ColumnScope.MemoryFolderList(
         if (searching) state.memories else MemoryFolderBrowsePolicy.directEntries(state.memories, state.selectedFolderPath)
     }
     val folders = if (searching) emptyList() else childFolders
-    val diary = state.libraryKind == MemoryLibraryPolicy.DIARY
-    val diaryGroups = diary && !searching && !state.sortByTitle
+    val isAllView = state.libraryKind == MemoryLibraryPolicy.ALL
+    val isDiaryView = state.libraryKind == MemoryLibraryPolicy.DIARY
+    val diaryGroups = isDiaryView && !searching && !state.sortByTitle
+
+    // 全部视图（非搜索、非归档、位于根目录）顶部最多预展 2 条置顶核心锚点，主列表自动去重避免重复呈现。
+    val showPinnedSection = isAllView && !searching && !state.showArchived && state.selectedFolderPath.isBlank()
+    val allPinnedEntries = remember(entries, showPinnedSection) {
+        if (showPinnedSection) entries.filter { MemoryCognitivePolicy.isPinned(it) } else emptyList()
+    }
+    val previewPinned = remember(allPinnedEntries) { allPinnedEntries.take(2) }
+    val previewPinnedIds = remember(previewPinned) { previewPinned.map { it.id }.toSet() }
+    val mainEntries = remember(entries, previewPinnedIds) {
+        if (previewPinnedIds.isEmpty()) entries else entries.filterNot { it.id in previewPinnedIds }
+    }
+
     // 范围切换回到结果起点，单纯刷新数据保持阅读位置。
-    key(state.libraryKind, state.appliedSearchQuery, state.selectedFolderPath, state.showArchived,
-        state.pinnedOnlyFilter, state.categoryFilter, state.tagFilter, state.diaryStatusFilter, state.sortByTitle, state.sortMode) {
+    key(
+        state.libraryKind,
+        state.appliedSearchQuery,
+        state.selectedFolderPath,
+        state.showArchived,
+        state.pinnedOnlyFilter,
+        state.aiDisabledOnlyFilter,
+        state.categoryFilter,
+        state.tagFilter,
+        state.diaryStatusFilter,
+        state.sortByTitle,
+        state.sortMode,
+    ) {
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
+            item(key = "list-summary-header") {
                 val effectiveSort = if (state.sortByTitle) MemorySearchSort.TITLE else state.sortMode
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        if (searching) stringResource(R.string.library_count, entries.size)
+                        text = if (searching || folders.isEmpty()) stringResource(R.string.library_count, entries.size)
                         else stringResource(R.string.library_folder_count, folders.size, entries.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        stringResource(
+                        text = stringResource(
                             when (effectiveSort) {
                                 MemorySearchSort.TITLE -> R.string.library_sort_title
                                 MemorySearchSort.IMPORTANCE -> R.string.library_sort_importance
                                 MemorySearchSort.ACTIVATION -> R.string.library_sort_activation
-                                MemorySearchSort.RECENT, MemorySearchSort.RELEVANCE ->
+                                MemorySearchSort.RECENT -> R.string.library_sort_recent
+                                MemorySearchSort.RELEVANCE ->
                                     if (state.appliedSearchQuery.isNotBlank()) R.string.library_sort_relevance
                                     else R.string.library_sort_recent
                             }
@@ -140,6 +191,80 @@ internal fun ColumnScope.MemoryFolderList(
                     )
                 }
             }
+
+            if (previewPinned.isNotEmpty()) {
+                item(key = "pinned-section-header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Filled.PushPin, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = stringResource(R.string.library_pinned_section),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (allPinnedEntries.size > 2) {
+                            TextButton(
+                                onClick = { viewModel.setPinnedOnlyFilter(true) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.library_pinned_view_all, allPinnedEntries.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+                items(previewPinned, key = { "pin-preview:${it.id}" }) { memory ->
+                    val linkCount = state.linkCountByMemoryId[memory.id] ?: 0
+                    val isSelected = memory.id in state.selectedMemoryIds
+                    val isDetailActive = !state.isListSelectionMode && activeDetailId == memory.id
+                    MemoryLibraryCard(
+                        memory = memory,
+                        dateFormat = dateFormat,
+                        showFolder = false,
+                        showKindBadge = true,
+                        linkCount = linkCount,
+                        decayHalfLifeDays = state.searchConfig.decayHalfLifeDays,
+                        selectionMode = state.isListSelectionMode,
+                        selected = isSelected,
+                        highlighted = isDetailActive,
+                        onClick = {
+                            if (state.isListSelectionMode) viewModel.toggleSelectMemoryId(memory.id)
+                            else viewModel.selectMemory(memory)
+                        },
+                        onLongClick = { viewModel.toggleSelectMemoryId(memory.id) },
+                        onTogglePin = { viewModel.togglePinMemory(memory) },
+                        onToggleAiEnabled = { viewModel.toggleAiEnabled(memory) },
+                        onAddLink = { viewModel.openLinkPicker(memory) },
+                        onMoveFolder = { viewModel.openMoveDialog(listOf(memory.id)) },
+                        onArchive = { viewModel.archiveMemory(memory) },
+                    )
+                }
+                if (folders.isNotEmpty() || mainEntries.isNotEmpty()) {
+                    item(key = "main-section-header") {
+                        Text(
+                            text = stringResource(R.string.library_recent_section),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+
             items(folders, key = { "folder:$it" }) { path ->
                 FolderRow(
                     path = path,
@@ -147,11 +272,11 @@ internal fun ColumnScope.MemoryFolderList(
                     onOpen = { viewModel.selectFolder(path) },
                 )
             }
+
             // 日记按开篇日期分组：一天可以写多篇，日期抬头才是找回某次工作的入口。
-            // 搜索结果与标题排序保持平铺，用户此时要的是同一套顺序而不是再分一次组。
             if (diaryGroups) {
                 diaryDayGroups(
-                    memories = entries,
+                    memories = mainEntries,
                     dateFormat = dateFormat,
                     linkCounts = state.linkCountByMemoryId,
                     selectionMode = state.isListSelectionMode,
@@ -160,10 +285,12 @@ internal fun ColumnScope.MemoryFolderList(
                     onOpen = viewModel::selectMemory,
                 )
             } else {
-                items(entries, key = { it.id }) { memory ->
+                items(mainEntries, key = { it.id }) { memory ->
                     val linkCount = state.linkCountByMemoryId[memory.id] ?: 0
                     val isSelected = memory.id in state.selectedMemoryIds
-                    if (diary) {
+                    val isDetailActive = !state.isListSelectionMode && activeDetailId == memory.id
+                    val entryKind = MemoryLibraryPolicy.kind(memory)
+                    if (entryKind == MemoryLibraryPolicy.DIARY && !isAllView) {
                         MemoryDiaryCard(
                             memory = memory,
                             dateFormat = dateFormat,
@@ -182,16 +309,19 @@ internal fun ColumnScope.MemoryFolderList(
                             memory = memory,
                             dateFormat = dateFormat,
                             showFolder = searching,
+                            showKindBadge = isAllView,
                             linkCount = linkCount,
                             decayHalfLifeDays = state.searchConfig.decayHalfLifeDays,
                             selectionMode = state.isListSelectionMode,
                             selected = isSelected,
+                            highlighted = isDetailActive,
                             onClick = {
                                 if (state.isListSelectionMode) viewModel.toggleSelectMemoryId(memory.id)
                                 else viewModel.selectMemory(memory)
                             },
                             onLongClick = { viewModel.toggleSelectMemoryId(memory.id) },
                             onTogglePin = { viewModel.togglePinMemory(memory) },
+                            onToggleAiEnabled = { viewModel.toggleAiEnabled(memory) },
                             onAddLink = { viewModel.openLinkPicker(memory) },
                             onMoveFolder = { viewModel.openMoveDialog(listOf(memory.id)) },
                             onArchive = { viewModel.archiveMemory(memory) },
@@ -199,7 +329,8 @@ internal fun ColumnScope.MemoryFolderList(
                     }
                 }
             }
-            if (folders.isEmpty() && entries.isEmpty()) item {
+
+            if (folders.isEmpty() && entries.isEmpty()) item(key = "empty-folder-notice") {
                 EmptyFolderNotice(searching = searching, onCreateFolder = onCreateFolder)
             }
         }
@@ -209,18 +340,25 @@ internal fun ColumnScope.MemoryFolderList(
 @Composable
 private fun FolderRow(path: String, count: Int, onOpen: () -> Unit) {
     Card(
-        onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             KiyoriFolderIcon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
-                path.substringAfterLast('/'), Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                path.substringAfterLast('/'),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 stringResource(R.string.library_count, count),
@@ -228,7 +366,9 @@ private fun FolderRow(path: String, count: Int, onOpen: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp),
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                null,
+                Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

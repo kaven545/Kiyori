@@ -112,6 +112,20 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                         Switch(checked = state.pinnedOnlyFilter, onCheckedChange = null)
                     }
                     HorizontalDivider()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = state.aiDisabledOnlyFilter, role = Role.Switch, onClick = { viewModel.setAiDisabledOnlyFilter(!state.aiDisabledOnlyFilter) })
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(stringResource(R.string.library_ai_disabled_only), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.library_ai_use_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = state.aiDisabledOnlyFilter, onCheckedChange = null)
+                    }
+                    HorizontalDivider()
                     Row(Modifier.fillMaxWidth().selectable(selected = state.showArchived, role = Role.Switch, onClick = { viewModel.setArchivedFilter(!state.showArchived) }).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = 16.dp)) {
                             Text(stringResource(R.string.library_archive_only), style = MaterialTheme.typography.titleSmall)

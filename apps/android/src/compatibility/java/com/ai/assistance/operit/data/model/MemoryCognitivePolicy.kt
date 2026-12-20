@@ -23,7 +23,38 @@ object MemoryCognitivePolicy {
     const val PROP_RECALL_COUNT = "cog.recall_count"
     const val PROP_SUPERSEDES = "cog.supersedes"
     const val PROP_SUPERSEDED_BY = "cog.superseded_by"
+    const val PROP_SUPERSEDED_AT = "cog.superseded_at"
     const val PROP_CONFLICT_NOTE = "cog.conflict_note"
+    const val PROP_REVISION = "cog.revision"
+    const val PROP_AI_ENABLED = "cog.ai_enabled"
+    const val PROP_RECORDED_AT = "cog.recorded_at"
+    const val PROP_ORIGIN = "cog.origin"
+    const val PROP_EVIDENCE_REF = "cog.evidence_ref"
+    const val PROP_PROJECT_SCOPE = "cog.project_scope"
+
+    const val ORIGIN_USER_MANUAL = "user_manual"
+    const val ORIGIN_USER_CONFIRMED = "user_confirmed"
+    const val ORIGIN_CHAT_EXTRACTED = "chat_extracted"
+    const val ORIGIN_AI_CREATED = "ai_created"
+    const val ORIGIN_DOCUMENT_IMPORT = "document_import"
+    const val ORIGIN_MERGED = "merged"
+
+    val allManagedPropertyKeys: Set<String> = setOf(
+        PROP_PINNED,
+        PROP_VALID_FROM,
+        PROP_VALID_UNTIL,
+        PROP_RECALL_COUNT,
+        PROP_SUPERSEDES,
+        PROP_SUPERSEDED_BY,
+        PROP_SUPERSEDED_AT,
+        PROP_CONFLICT_NOTE,
+        PROP_REVISION,
+        PROP_AI_ENABLED,
+        PROP_RECORDED_AT,
+        PROP_ORIGIN,
+        PROP_EVIDENCE_REF,
+        PROP_PROJECT_SCOPE,
+    )
 
     const val TEMPORAL_ACTIVE = "active"
     const val TEMPORAL_EXPIRED = "expired"
@@ -44,17 +75,33 @@ object MemoryCognitivePolicy {
         val recallCount: Int = 0,
         val supersedesUuid: String? = null,
         val supersededByUuid: String? = null,
+        val supersededAtMs: Long? = null,
         val conflictNote: String? = null,
+        val revision: Int = 0,
+        val aiEnabled: Boolean = true,
+        val recordedAtMs: Long? = null,
+        val origin: String? = null,
+        val evidenceRef: String? = null,
+        val projectScope: String? = null,
     ) {
         fun temporalStatus(nowMs: Long = System.currentTimeMillis()): String = when {
-            !supersededByUuid.isNullOrBlank() -> TEMPORAL_SUPERSEDED
+            !supersededByUuid.isNullOrBlank() && (supersededAtMs == null || nowMs >= supersededAtMs) -> TEMPORAL_SUPERSEDED
             validUntilMs != null && nowMs > validUntilMs -> TEMPORAL_EXPIRED
             validFromMs != null && nowMs < validFromMs -> TEMPORAL_UPCOMING
             else -> TEMPORAL_ACTIVE
         }
 
+        /**
+         * 双时态点查语义：
+         * - 业务区间 `[validFromMs, validUntilMs]`（含端点）
+         * - 替代时刻 `supersededAtMs` 采用右开边界 `[..., supersededAtMs)`：
+         *   在替代发生之前的时间点查询，仍可命中旧事实；若历史老记录缺失 `supersededAtMs`，保守视为不可用。
+         */
         fun isValidAt(atMs: Long = System.currentTimeMillis()): Boolean {
-            if (!supersededByUuid.isNullOrBlank()) return false
+            if (!supersededByUuid.isNullOrBlank()) {
+                val cutoff = supersededAtMs ?: return false
+                if (atMs >= cutoff) return false
+            }
             if (validFromMs != null && atMs < validFromMs) return false
             if (validUntilMs != null && atMs > validUntilMs) return false
             return true
@@ -63,7 +110,14 @@ object MemoryCognitivePolicy {
         fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean =
             validUntilMs != null && nowMs > validUntilMs
 
-        fun isSuperseded(): Boolean = !supersededByUuid.isNullOrBlank()
+        fun isUpcoming(nowMs: Long = System.currentTimeMillis()): Boolean =
+            validFromMs != null && nowMs < validFromMs
+
+        fun isSuperseded(nowMs: Long = System.currentTimeMillis()): Boolean =
+            !supersededByUuid.isNullOrBlank() && (supersededAtMs == null || nowMs >= supersededAtMs)
+
+        fun isCurrentlyUsableByAi(nowMs: Long = System.currentTimeMillis()): Boolean =
+            aiEnabled && isValidAt(nowMs)
 
         fun toPropertyMap(): Map<String, String> = buildMap {
             if (pinned) put(PROP_PINNED, "true")
@@ -72,7 +126,14 @@ object MemoryCognitivePolicy {
             if (recallCount > 0) put(PROP_RECALL_COUNT, recallCount.toString())
             supersedesUuid?.takeIf { it.isNotBlank() }?.let { put(PROP_SUPERSEDES, it) }
             supersededByUuid?.takeIf { it.isNotBlank() }?.let { put(PROP_SUPERSEDED_BY, it) }
+            supersededAtMs?.let { put(PROP_SUPERSEDED_AT, it.toString()) }
             conflictNote?.takeIf { it.isNotBlank() }?.let { put(PROP_CONFLICT_NOTE, it) }
+            if (revision > 0) put(PROP_REVISION, revision.toString())
+            if (!aiEnabled) put(PROP_AI_ENABLED, "false")
+            recordedAtMs?.let { put(PROP_RECORDED_AT, it.toString()) }
+            origin?.takeIf { it.isNotBlank() }?.let { put(PROP_ORIGIN, it) }
+            evidenceRef?.takeIf { it.isNotBlank() }?.let { put(PROP_EVIDENCE_REF, it) }
+            projectScope?.takeIf { it.isNotBlank() }?.let { put(PROP_PROJECT_SCOPE, it) }
         }
     }
 
@@ -102,11 +163,34 @@ object MemoryCognitivePolicy {
             recallCount = properties[PROP_RECALL_COUNT]?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
             supersedesUuid = properties[PROP_SUPERSEDES]?.trim()?.takeIf { it.isNotEmpty() },
             supersededByUuid = properties[PROP_SUPERSEDED_BY]?.trim()?.takeIf { it.isNotEmpty() },
+            supersededAtMs = properties[PROP_SUPERSEDED_AT]?.toLongOrNull(),
             conflictNote = properties[PROP_CONFLICT_NOTE]?.trim()?.takeIf { it.isNotEmpty() },
+            revision = properties[PROP_REVISION]?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+            aiEnabled = !properties[PROP_AI_ENABLED].equals("false", ignoreCase = true),
+            recordedAtMs = properties[PROP_RECORDED_AT]?.toLongOrNull(),
+            origin = properties[PROP_ORIGIN]?.trim()?.takeIf { it.isNotEmpty() },
+            evidenceRef = properties[PROP_EVIDENCE_REF]?.trim()?.takeIf { it.isNotEmpty() },
+            projectScope = properties[PROP_PROJECT_SCOPE]?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
     fun isPinned(memory: Memory): Boolean = read(memory).pinned
+
+    fun isAiEnabled(memory: Memory): Boolean = read(memory).aiEnabled
+
+    fun revision(memory: Memory): Int = read(memory).revision
+
+    fun inferOrigin(memory: Memory, snapshot: Snapshot = read(memory)): String {
+        snapshot.origin?.takeIf { it.isNotBlank() }?.let { return it }
+        return when {
+            memory.isDocumentNode || memory.source == "document_import" -> ORIGIN_DOCUMENT_IMPORT
+            memory.source == "merged_from_memory" -> ORIGIN_MERGED
+            memory.source.startsWith("chat:") || memory.source == "memory_analysis" -> ORIGIN_CHAT_EXTRACTED
+            memory.source == "ai_created" -> ORIGIN_AI_CREATED
+            memory.source == "user_input" -> ORIGIN_USER_MANUAL
+            else -> ORIGIN_USER_MANUAL
+        }
+    }
 
     fun temporalStatus(memory: Memory, nowMs: Long = System.currentTimeMillis()): String =
         read(memory).temporalStatus(nowMs)

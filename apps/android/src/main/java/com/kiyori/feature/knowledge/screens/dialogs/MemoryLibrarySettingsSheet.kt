@@ -69,6 +69,8 @@ fun MemoryLibrarySettingsSheet(
     currentConfig: MemorySearchConfig,
     autoSaveIntervalMinutes: Int,
     memoryExtractionCustomRules: String,
+    autoExtractReviewMode: String = MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST,
+    defaultStartupKind: String = com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL,
     cloudConfig: CloudEmbeddingConfig,
     dimensionUsage: EmbeddingDimensionUsage,
     rebuildProgress: EmbeddingRebuildProgress,
@@ -78,7 +80,7 @@ fun MemoryLibrarySettingsSheet(
     isUsageLoading: Boolean = false,
     onRetryUsage: () -> Unit = {},
     onDismiss: () -> Unit,
-    onSave: (MemorySearchConfig, CloudEmbeddingConfig, Int, String) -> Unit,
+    onSave: (MemorySearchConfig, CloudEmbeddingConfig, Int, String, String, String) -> Unit,
     onRebuild: () -> Unit,
     onSimulateSearch: () -> Unit
 ) {
@@ -97,6 +99,8 @@ fun MemoryLibrarySettingsSheet(
     var editedMemoryExtractionCustomRules by rememberSaveable(memoryExtractionCustomRules) {
         mutableStateOf(memoryExtractionCustomRules)
     }
+    var editedReviewMode by rememberSaveable(autoExtractReviewMode) { mutableStateOf(autoExtractReviewMode) }
+    var editedStartupKind by rememberSaveable(defaultStartupKind) { mutableStateOf(defaultStartupKind) }
 
     var cloudEnabled by remember(cloudConfig) { mutableStateOf(cloudConfig.enabled) }
     var endpoint by remember(cloudConfig) {
@@ -150,6 +154,8 @@ fun MemoryLibrarySettingsSheet(
                             MemorySearchSettingsPreferences.DEFAULT_AUTO_SAVE_INTERVAL_MINUTES.toFloat()
                         editedMemoryExtractionCustomRules =
                             MemorySearchSettingsPreferences.DEFAULT_MEMORY_EXTRACTION_CUSTOM_RULES
+                        editedReviewMode = MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST
+                        editedStartupKind = com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL
                     }
                 ) {
                     Text(stringResource(R.string.memory_search_reset_default))
@@ -182,7 +188,9 @@ fun MemoryLibrarySettingsSheet(
                         ).normalized(),
                         editedCloudConfig,
                         editedAutoSaveIntervalMinutes.roundToInt(),
-                        editedMemoryExtractionCustomRules
+                        editedMemoryExtractionCustomRules,
+                        editedReviewMode,
+                        editedStartupKind,
                     )
                 }
             ) {
@@ -250,6 +258,68 @@ fun MemoryLibrarySettingsSheet(
                         minLines = 4,
                         shape = KiyoriUiShapes.field,
                     )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        text = stringResource(R.string.library_extract_review_mode_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val reviewOptions = listOf(
+                            MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST to R.string.library_extract_review_first,
+                            MemorySearchSettingsPreferences.REVIEW_MODE_DIRECT_NEW_ONLY to R.string.library_extract_direct_new,
+                        )
+                        reviewOptions.forEachIndexed { idx, (modeKey, labelRes) ->
+                            SegmentedButton(
+                                selected = editedReviewMode == modeKey,
+                                onClick = { editedReviewMode = modeKey },
+                                shape = SegmentedButtonDefaults.itemShape(idx, reviewOptions.size),
+                                icon = {},
+                            ) {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(
+                            if (editedReviewMode == MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST)
+                                R.string.library_extract_review_first_hint
+                            else R.string.library_extract_direct_new_hint
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.library_startup_view_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val startupOptions = listOf(
+                            com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL to R.string.library_all,
+                            com.ai.assistance.operit.data.model.MemoryLibraryPolicy.MEMORY to R.string.library_memories,
+                            com.ai.assistance.operit.data.model.MemoryLibraryPolicy.DIARY to R.string.library_diaries,
+                            com.ai.assistance.operit.data.model.MemoryLibraryPolicy.KNOWLEDGE to R.string.library_knowledge,
+                        )
+                        startupOptions.forEachIndexed { idx, (kindKey, labelRes) ->
+                            SegmentedButton(
+                                selected = editedStartupKind == kindKey,
+                                onClick = { editedStartupKind = kindKey },
+                                shape = SegmentedButtonDefaults.itemShape(idx, startupOptions.size),
+                                icon = {},
+                            ) {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 SettingsSection(title = stringResource(R.string.memory_search_weight_section)) {

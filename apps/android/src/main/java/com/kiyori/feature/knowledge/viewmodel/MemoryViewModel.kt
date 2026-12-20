@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.core.tools.MemoryQueryResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.CloudEmbeddingConfig
 import com.ai.assistance.operit.data.model.DocumentChunk
@@ -24,6 +25,12 @@ import com.kiyori.capability.ai.memory.MemoryGraphEdge
 import com.kiyori.data.preferences.MemorySearchSettingsPreferences
 import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.data.repository.MemorySpaceInsights
+import com.kiyori.data.repository.memory.MemoryActivityEvent
+import com.kiyori.data.repository.memory.MemoryProposal
+import com.kiyori.data.repository.memory.MemoryProposalAction
+import com.kiyori.data.repository.memory.MemoryProposalStatus
+import java.text.SimpleDateFormat
+import java.util.Locale
 import com.kiyori.feature.knowledge.screens.graph.model.Graph
 import com.kiyori.feature.knowledge.screens.graph.model.Node
 import com.kiyori.feature.knowledge.screens.graph.model.toPresentationGraph
@@ -44,7 +51,7 @@ import kotlinx.coroutines.withContext
 
 /** Memory UI State Represents the current state of the Memory screen. */
 data class MemoryUiState(
-        val libraryKind: String = MemoryLibraryPolicy.MEMORY,
+        val libraryKind: String = MemoryLibraryPolicy.ALL,
         val showArchived: Boolean = false,
         val showGraph: Boolean = false,
         val categoryFilter: String? = null,
@@ -52,15 +59,25 @@ data class MemoryUiState(
         /** 只在日记范围生效：active = 进行中，closed = 已完结。 */
         val diaryStatusFilter: String? = null,
         val pinnedOnlyFilter: Boolean = false,
+        val aiDisabledOnlyFilter: Boolean = false,
         val sortByTitle: Boolean = false,
         val sortMode: MemorySearchSort = MemorySearchSort.RELEVANCE,
         val availableTags: List<String> = emptyList(),
         val linkCountByMemoryId: Map<Long, Int> = emptyMap(),
         val selectedMemoryNeighbors: List<MemoryRepository.MemoryNeighborLink> = emptyList(),
+        val supersedesMemory: Memory? = null,
         val supersededByMemory: Memory? = null,
         val insights: MemorySpaceInsights = MemorySpaceInsights(),
         val isInsightsSheetVisible: Boolean = false,
         val isInsightsLoading: Boolean = false,
+        // --- 提案审阅与活动回执 ---
+        val pendingProposals: List<MemoryProposal> = emptyList(),
+        val activities: List<MemoryActivityEvent> = emptyList(),
+        val isReviewSheetVisible: Boolean = false,
+        val reviewSheetInitialTab: Int = 0,
+        // --- JSON 导入预演（持久化在 ViewModel，旋转不丢失） ---
+        val pendingJsonImportPayload: String? = null,
+        val pendingJsonImportPreview: MemoryRepository.MemoryImportPreview? = null,
         val isListSelectionMode: Boolean = false,
         val selectedMemoryIds: Set<Long> = emptySet(),
         val linkingSourceMemory: Memory? = null,
@@ -82,6 +99,7 @@ data class MemoryUiState(
         val appliedSearchQuery: String = "",
         val error: String? = null,
         val editingMemory: Memory? = null, // 新增：用于编辑/新建
+        val creatingLibraryKind: String? = null,
         val isEditing: Boolean = false, // 新增：是否处于编辑/新建状态
         val isLinkingMode: Boolean = false, // 是否处于连接模式
         val linkingNodeIds: List<String> = emptyList(), // 已选择的连接节点
@@ -112,6 +130,8 @@ data class MemoryUiState(
         val autoSaveIntervalMinutes: Int = MemorySearchSettingsPreferences.DEFAULT_AUTO_SAVE_INTERVAL_MINUTES,
         val memoryExtractionCustomRules: String =
             MemorySearchSettingsPreferences.DEFAULT_MEMORY_EXTRACTION_CUSTOM_RULES,
+        val autoExtractReviewMode: String = MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST,
+        val defaultStartupKind: String = MemoryLibraryPolicy.ALL,
         val cloudEmbeddingConfig: CloudEmbeddingConfig = CloudEmbeddingConfig(),
         val embeddingDimensionUsage: EmbeddingDimensionUsage = EmbeddingDimensionUsage(),
         val isEmbeddingRebuildRunning: Boolean = false,
@@ -143,11 +163,20 @@ class MemoryViewModel(
     }
 
     private val searchSettingsPreferences = MemorySearchSettingsPreferences(context, profileId)
-    private val _uiState = MutableStateFlow(MemoryUiState(showGraph = searchSettingsPreferences.loadGraphVisible(), searchConfig = searchSettingsPreferences.load()))
+    private val _uiState = MutableStateFlow(
+        MemoryUiState(
+            libraryKind = searchSettingsPreferences.loadDefaultStartupKind(),
+            showGraph = searchSettingsPreferences.loadGraphVisible(),
+            searchConfig = searchSettingsPreferences.load(),
+            autoExtractReviewMode = searchSettingsPreferences.loadAutoExtractReviewMode(),
+            defaultStartupKind = searchSettingsPreferences.loadDefaultStartupKind(),
+        )
+    )
     val uiState: StateFlow<MemoryUiState> = _uiState.asStateFlow()
     /** 搜索、文件夹切换和刷新可能重叠；旧图谱不能覆盖最新查询结果。 */
     private val searchGeneration = AtomicLong(0)
     private var searchJob: Job? = null
+    private var insightsJob: Job? = null
     private var embeddingUsageJob: Job? = null
     private var folderJob: Job? = null
     private val simulationGeneration = AtomicLong(0)
@@ -172,10 +201,22 @@ class MemoryViewModel(
     init {
         loadSearchSettings()
         loadCloudEmbeddingSettings()
-        // 索引统计仅在设置打开时扫描，普通列表首屏不读取整库向量。
-        // Initially load the graph
+        // 索引统计仅在设置打开时扫描，普通列表首屏不读取整库向量，也不阻塞于全库健康分析。
         loadMemoryGraph()
         loadFolderPaths()
+        scheduleLazyInsightsRefresh()
+        viewModelScope.launch {
+            repository.governanceStore.proposals.collect { proposals ->
+                _uiState.update { state ->
+                    state.copy(pendingProposals = proposals.filter { it.status == MemoryProposalStatus.PENDING })
+                }
+            }
+        }
+        viewModelScope.launch {
+            repository.governanceStore.activities.collect { activities ->
+                _uiState.update { it.copy(activities = activities) }
+            }
+        }
         viewModelScope.launch {
             repository.observeChanges().debounce(150).collect {
                 if (!screenVisible) {
@@ -183,10 +224,23 @@ class MemoryViewModel(
                     return@collect
                 }
                 // 外部写入刷新已应用查询，不提交用户尚未搜索的输入草稿。
-                // 语义检索首次会顺带补写文档索引路径，因此可能多触发一轮；补写后条件不再成立，
-                // 不会持续自激。真正的死循环只会出现在「每次查询都写库」的实现里。
                 refreshCurrentSearch()
                 loadFolderPaths()
+                scheduleLazyInsightsRefresh()
+            }
+        }
+    }
+
+    private fun scheduleLazyInsightsRefresh() {
+        insightsJob?.cancel()
+        insightsJob = viewModelScope.launch {
+            try {
+                val insights = repository.getSpaceInsights(_uiState.value.searchConfig.decayHalfLifeDays)
+                _uiState.update { it.copy(insights = insights, isInsightsLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 后台轻量遥测失败不阻塞列表首屏
             }
         }
     }
@@ -196,6 +250,7 @@ class MemoryViewModel(
         val snapshot = _uiState.value
         val config = snapshot.searchConfig
         val effectiveSort = if (snapshot.sortByTitle) MemorySearchSort.TITLE else snapshot.sortMode
+        val queryKind = snapshot.libraryKind.takeUnless { it == MemoryLibraryPolicy.ALL }
         val scopeMemories = repository.searchMemories(
             query = snapshot.appliedSearchQuery,
             folderPath = snapshot.selectedFolderPath.takeIf { it.isNotBlank() },
@@ -204,16 +259,16 @@ class MemoryViewModel(
             tagWeight = config.tagWeight,
             semanticWeight = config.vectorWeight,
             edgeWeight = config.edgeWeight,
-            libraryKind = snapshot.libraryKind,
+            libraryKind = queryKind,
             archived = snapshot.showArchived,
             pinnedOnly = snapshot.pinnedOnlyFilter,
+            aiDisabledOnly = snapshot.aiDisabledOnlyFilter,
             cognitiveWeight = config.cognitiveWeight,
             decayHalfLifeDays = config.decayHalfLifeDays,
             prioritizePinned = config.prioritizePinned,
             sortBy = effectiveSort,
         )
         val linkCounts = repository.getAllLinkCounts()
-        val insightsSnapshot = repository.getSpaceInsights(config.decayHalfLifeDays)
         val availableTags = withContext(Dispatchers.IO) {
             scopeMemories.flatMap { memory -> memory.tags.map { it.name } }.distinct().sorted()
         }
@@ -222,20 +277,22 @@ class MemoryViewModel(
                 (snapshot.categoryFilter == null || MemoryLibraryPolicy.category(memory) == snapshot.categoryFilter) &&
                     (snapshot.tagFilter == null || memory.tags.any { it.name == snapshot.tagFilter }) &&
                     // 完结状态由正文的收尾小节推导，没有第二份状态字段可以和正文对不上。
-                    (snapshot.diaryStatusFilter == null || MemoryDiaryPolicy.status(memory.content) == snapshot.diaryStatusFilter)
+                    (snapshot.diaryStatusFilter == null ||
+                        (MemoryLibraryPolicy.kind(memory) == MemoryLibraryPolicy.DIARY &&
+                            MemoryDiaryPolicy.status(memory.content) == snapshot.diaryStatusFilter))
             }
         }
         if (searchGeneration.get() == generation && _uiState.value.appliedSearchQuery == snapshot.appliedSearchQuery &&
             _uiState.value.selectedFolderPath == snapshot.selectedFolderPath &&
             _uiState.value.libraryKind == snapshot.libraryKind &&
             _uiState.value.showArchived == snapshot.showArchived &&
-            _uiState.value.pinnedOnlyFilter == snapshot.pinnedOnlyFilter) {
+            _uiState.value.pinnedOnlyFilter == snapshot.pinnedOnlyFilter &&
+            _uiState.value.aiDisabledOnlyFilter == snapshot.aiDisabledOnlyFilter) {
             _uiState.update {
                 it.copy(
                     memories = memories,
                     availableTags = availableTags,
                     linkCountByMemoryId = linkCounts,
-                    insights = insightsSnapshot,
                 )
             }
         }
@@ -290,20 +347,26 @@ class MemoryViewModel(
         if (_uiState.value.libraryKind == kind) return
         clearSelection()
         _uiState.update { it.copy(libraryKind = kind, categoryFilter = null, tagFilter = null,
-            diaryStatusFilter = null, pinnedOnlyFilter = false, selectedMemory = null,
+            diaryStatusFilter = null, pinnedOnlyFilter = false, aiDisabledOnlyFilter = false, selectedMemory = null,
             isListSelectionMode = false, selectedMemoryIds = emptySet()) }
-        searchMemories()
+        refreshCurrentSearch()
     }
 
     fun setArchivedFilter(archived: Boolean) {
         clearSelection()
         _uiState.update { it.copy(showArchived = archived) }
-        searchMemories()
+        refreshCurrentSearch()
     }
 
     fun setPinnedOnlyFilter(pinnedOnly: Boolean) {
         clearSelection()
         _uiState.update { it.copy(pinnedOnlyFilter = pinnedOnly) }
+        refreshCurrentSearch()
+    }
+
+    fun setAiDisabledOnlyFilter(disabledOnly: Boolean) {
+        clearSelection()
+        _uiState.update { it.copy(aiDisabledOnlyFilter = disabledOnly) }
         refreshCurrentSearch()
     }
 
@@ -319,25 +382,25 @@ class MemoryViewModel(
 
     fun setCategoryFilter(category: String?) {
         _uiState.update { it.copy(categoryFilter = category) }
-        searchMemories()
+        refreshCurrentSearch()
     }
 
     fun setTagFilter(tag: String?) {
         _uiState.update { it.copy(tagFilter = tag) }
-        searchMemories()
+        refreshCurrentSearch()
     }
 
     fun setDiaryStatusFilter(status: String?) {
         _uiState.update { it.copy(diaryStatusFilter = status) }
-        searchMemories()
+        refreshCurrentSearch()
     }
 
     fun resetFilters() {
         clearSelection()
         _uiState.update { it.copy(searchQuery = "", appliedSearchQuery = "", selectedFolderPath = "", categoryFilter = null,
-            tagFilter = null, diaryStatusFilter = null, pinnedOnlyFilter = false, showArchived = false,
-            sortByTitle = false, sortMode = MemorySearchSort.RELEVANCE) }
-        searchMemories()
+            tagFilter = null, diaryStatusFilter = null, pinnedOnlyFilter = false, aiDisabledOnlyFilter = false,
+            showArchived = false, sortByTitle = false, sortMode = MemorySearchSort.RELEVANCE) }
+        refreshCurrentSearch()
     }
 
     fun resetOrganizationFilters() {
@@ -348,12 +411,196 @@ class MemoryViewModel(
 
     fun setSortByTitle(value: Boolean) {
         _uiState.update { it.copy(sortByTitle = value, sortMode = if (value) MemorySearchSort.TITLE else MemorySearchSort.RELEVANCE) }
-        searchMemories()
+        refreshCurrentSearch()
     }
 
     fun setSortMode(mode: MemorySearchSort) {
         _uiState.update { it.copy(sortMode = mode, sortByTitle = mode == MemorySearchSort.TITLE) }
         refreshCurrentSearch()
+    }
+
+    fun toggleAiEnabled(memory: Memory) {
+        if (_uiState.value.isSaving) return
+        val nextEnabled = !MemoryCognitivePolicy.isAiEnabled(memory)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            try {
+                val updated = repository.setAiEnabled(memory.id, nextEnabled)
+                _uiState.update { state ->
+                    val nextSelected = if (state.selectedMemory?.id == memory.id) updated else state.selectedMemory
+                    state.copy(
+                        selectedMemory = nextSelected,
+                        message = context.getString(
+                            if (nextEnabled) R.string.library_ai_enabled_feedback else R.string.library_ai_disabled_feedback,
+                            updated.title,
+                        ),
+                    )
+                }
+                refreshCurrentSearch()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = e.message) }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun batchSetAiEnabledSelected(enabled: Boolean) {
+        if (_uiState.value.isSaving) return
+        val ids = _uiState.value.selectedMemoryIds.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            try {
+                repository.batchSetAiEnabled(ids, enabled)
+                _uiState.update { it.copy(isListSelectionMode = false, selectedMemoryIds = emptySet()) }
+                refreshCurrentSearch()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = e.message) }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun openReviewSheet(visible: Boolean, initialTab: Int = 0) {
+        _uiState.update {
+            it.copy(
+                isReviewSheetVisible = visible,
+                reviewSheetInitialTab = if (visible) initialTab.coerceIn(0, 1) else it.reviewSheetInitialTab,
+            )
+        }
+    }
+
+    fun approveProposal(
+        proposalId: String,
+        overrideTitle: String? = null,
+        overrideContent: String? = null,
+        overrideCategory: String? = null,
+        overrideFolderPath: String? = null,
+        keepHistory: Boolean = true,
+    ) {
+        if (_uiState.value.isSaving) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            try {
+                val committed = repository.approveProposal(
+                    proposalId = proposalId,
+                    overrideTitle = overrideTitle,
+                    overrideContent = overrideContent,
+                    overrideCategory = overrideCategory,
+                    overrideFolderPath = overrideFolderPath,
+                    keepHistory = keepHistory,
+                )
+                _uiState.update {
+                    it.copy(message = context.getString(R.string.library_proposal_approved_feedback, committed.title))
+                }
+                loadFolderPaths()
+                refreshCurrentSearch()
+                scheduleLazyInsightsRefresh()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun rejectProposal(proposalId: String) {
+        if (_uiState.value.isSaving) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            try {
+                repository.rejectProposal(proposalId)
+                _uiState.update { it.copy(message = context.getString(R.string.library_proposal_rejected_feedback)) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun batchApproveNewProposals() {
+        if (_uiState.value.isSaving) return
+        val targets = _uiState.value.pendingProposals.filter { it.action == MemoryProposalAction.CREATE }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            var approvedCount = 0
+            try {
+                targets.forEach { proposal ->
+                    runCatching { repository.approveProposal(proposal.proposalId) }.onSuccess { approvedCount++ }
+                }
+                _uiState.update {
+                    it.copy(message = context.getString(R.string.library_proposal_batch_approved, approvedCount))
+                }
+                loadFolderPaths()
+                refreshCurrentSearch()
+                scheduleLazyInsightsRefresh()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun undoActivity(eventId: String) {
+        if (_uiState.value.isSaving) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            try {
+                val feedback = repository.undoActivity(eventId)
+                _uiState.update { it.copy(message = feedback) }
+                refreshCurrentSearch()
+                scheduleLazyInsightsRefresh()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    fun prepareJsonImport(json: String) {
+        viewModelScope.launch {
+            try {
+                val preview = repository.previewImportJson(json)
+                _uiState.update {
+                    it.copy(
+                        pendingJsonImportPayload = json,
+                        pendingJsonImportPreview = preview,
+                        error = null,
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update {
+                    it.copy(
+                        pendingJsonImportPayload = null,
+                        pendingJsonImportPreview = null,
+                        error = e.message ?: "无效的备份文件",
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelJsonImport() {
+        _uiState.update { it.copy(pendingJsonImportPayload = null, pendingJsonImportPreview = null) }
+    }
+
+    fun confirmJsonImport(strategy: ImportStrategy) {
+        val payload = _uiState.value.pendingJsonImportPayload ?: return
+        _uiState.update { it.copy(pendingJsonImportPayload = null, pendingJsonImportPreview = null) }
+        importMemoriesJson(payload, strategy)
     }
 
     fun togglePinMemory(memory: Memory) {
@@ -718,7 +965,7 @@ class MemoryViewModel(
         val querySnapshot = _uiState.value.searchSimulationQuery
         val configSnapshot = _uiState.value.searchConfig
         val folderSnapshot = _uiState.value.selectedFolderPath.takeIf { it.isNotBlank() }
-        val kindSnapshot = _uiState.value.libraryKind
+        val kindSnapshot = _uiState.value.libraryKind.takeUnless { it == MemoryLibraryPolicy.ALL }
         val archivedSnapshot = _uiState.value.showArchived
         viewModelScope.launch {
             _uiState.update {
@@ -742,24 +989,47 @@ class MemoryViewModel(
                     cognitiveWeight = configSnapshot.cognitiveWeight,
                     decayHalfLifeDays = configSnapshot.decayHalfLifeDays,
                     prioritizePinned = configSnapshot.prioritizePinned,
+                    aiUsableOnly = true,
                 )
-                val payloadPreview = buildString {
-                    val topIds = debugInfo.finalResultIds.take(5)
-                    if (topIds.isEmpty()) {
-                        append("No relevant memories found.")
-                    } else {
-                        topIds.forEachIndexed { idx, id ->
-                            val mem = repository.findMemoryById(id) ?: return@forEachIndexed
-                            val cog = MemoryCognitivePolicy.read(mem)
-                            val act = MemoryCognitivePolicy.computeActivation(mem, halfLifeDays = configSnapshot.decayHalfLifeDays, snapshot = cog)
-                            if (idx > 0) appendLine("\n---")
-                            appendLine("UUID: ${mem.uuid}${if (cog.pinned) " [PINNED]" else ""}")
-                            appendLine("Kind: ${MemoryLibraryPolicy.kind(mem)}; category: ${MemoryLibraryPolicy.category(mem)}; activation: ${String.format(java.util.Locale.US, "%.2f", act)}")
-                            appendLine("Title: ${mem.title}")
-                            append("Content: ${mem.content.take(240)}")
-                        }
-                    }
+                // 与真实 Agent 工具 `MemoryQueryResultData.toString()` 使用完全一致的序列化投影，消除模拟与真实分叉。
+                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                val nowMs = System.currentTimeMillis()
+                val infos = debugInfo.finalResultIds.take(5).mapNotNull { id ->
+                    val mem = repository.findMemoryById(id) ?: return@mapNotNull null
+                    val cog = MemoryCognitivePolicy.read(mem)
+                    val act = MemoryCognitivePolicy.computeActivation(
+                        mem,
+                        nowMs = nowMs,
+                        halfLifeDays = configSnapshot.decayHalfLifeDays,
+                        snapshot = cog,
+                    ).toFloat()
+                    MemoryQueryResultData.MemoryInfo(
+                        title = mem.title,
+                        content = mem.content.take(600),
+                        source = mem.source,
+                        tags = runCatching { mem.tags.map { it.name } }.getOrDefault(emptyList()),
+                        createdAt = sdf.format(mem.createdAt),
+                        uuid = mem.uuid,
+                        libraryKind = MemoryLibraryPolicy.kind(mem),
+                        category = MemoryLibraryPolicy.category(mem),
+                        updatedAt = sdf.format(mem.updatedAt),
+                        archived = mem.archived,
+                        folderPath = mem.folderPath.orEmpty(),
+                        credibility = mem.credibility,
+                        importance = mem.importance,
+                        pinned = cog.pinned,
+                        temporalStatus = cog.temporalStatus(nowMs),
+                        validFrom = cog.validFromMs?.let(MemoryCognitivePolicy::formatDate),
+                        validUntil = cog.validUntilMs?.let(MemoryCognitivePolicy::formatDate),
+                        supersededBy = cog.supersededByUuid,
+                        recallCount = cog.recallCount,
+                        activation = act,
+                        revision = cog.revision,
+                        aiEnabled = cog.aiEnabled,
+                        origin = MemoryCognitivePolicy.inferOrigin(mem, cog),
+                    )
                 }
+                val payloadPreview = MemoryQueryResultData(memories = infos).toString()
                 if (simulationGeneration.get() == generation) _uiState.update {
                     it.copy(
                         isSearchSimulationRunning = false,
@@ -787,7 +1057,9 @@ class MemoryViewModel(
         newConfig: MemorySearchConfig,
         newCloudConfig: CloudEmbeddingConfig,
         autoSaveIntervalMinutes: Int,
-        memoryExtractionCustomRules: String
+        memoryExtractionCustomRules: String,
+        autoExtractReviewMode: String = _uiState.value.autoExtractReviewMode,
+        defaultStartupKind: String = _uiState.value.defaultStartupKind,
     ) {
         val normalizedSearchConfig = newConfig.normalized()
         val normalizedCloudConfig = newCloudConfig.normalized()
@@ -804,11 +1076,16 @@ class MemoryViewModel(
                     searchSettingsPreferences.save(normalizedSearchConfig)
                     searchSettingsPreferences.saveAutoSaveIntervalMinutes(normalizedInterval)
                     searchSettingsPreferences.saveMemoryExtractionCustomRules(memoryExtractionCustomRules)
+                    searchSettingsPreferences.saveAutoExtractReviewMode(autoExtractReviewMode)
+                    searchSettingsPreferences.saveDefaultStartupKind(defaultStartupKind)
                     repository.saveCloudEmbeddingConfig(normalizedCloudConfig)
                 }
                 _uiState.update { it.copy(searchConfig = normalizedSearchConfig,
                     cloudEmbeddingConfig = normalizedCloudConfig, autoSaveIntervalMinutes = normalizedInterval,
-                    memoryExtractionCustomRules = memoryExtractionCustomRules, isSaving = false,
+                    memoryExtractionCustomRules = memoryExtractionCustomRules,
+                    autoExtractReviewMode = autoExtractReviewMode,
+                    defaultStartupKind = defaultStartupKind,
+                    isSaving = false,
                     message = context.getString(R.string.settings_saved)) }
                 refreshEmbeddingDimensionUsage()
                 refreshCurrentSearch()
@@ -832,11 +1109,15 @@ class MemoryViewModel(
                 val autoSaveIntervalMinutes = searchSettingsPreferences.loadAutoSaveIntervalMinutes()
                 val memoryExtractionCustomRules =
                     searchSettingsPreferences.loadMemoryExtractionCustomRules()
+                val reviewMode = searchSettingsPreferences.loadAutoExtractReviewMode()
+                val startupKind = searchSettingsPreferences.loadDefaultStartupKind()
                 _uiState.update {
                     it.copy(
                         searchConfig = config,
                         autoSaveIntervalMinutes = autoSaveIntervalMinutes,
-                        memoryExtractionCustomRules = memoryExtractionCustomRules
+                        memoryExtractionCustomRules = memoryExtractionCustomRules,
+                        autoExtractReviewMode = reviewMode,
+                        defaultStartupKind = startupKind,
                     )
                 }
             } catch (e: CancellationException) {
@@ -1012,12 +1293,14 @@ class MemoryViewModel(
                 val fresh = repository.findMemoryById(memory.id) ?: memory
                 val chunks = if (fresh.isDocumentNode) repository.getChunksForMemory(fresh.id) else emptyList()
                 val neighbors = repository.getMemoryNeighbors(fresh.id)
-                val supersededByUuid = MemoryCognitivePolicy.read(fresh).supersededByUuid
-                val replacement = supersededByUuid?.let { repository.findMemoryByUuid(it) }
+                val cog = MemoryCognitivePolicy.read(fresh)
+                val previousVersion = cog.supersedesUuid?.let { repository.findMemoryByUuid(it) }
+                val replacement = cog.supersededByUuid?.let { repository.findMemoryByUuid(it) }
                 if (documentSearchGeneration.get() == generation) _uiState.update {
                     it.copy(
                         selectedMemory = fresh,
                         selectedMemoryNeighbors = neighbors,
+                        supersedesMemory = previousVersion,
                         supersededByMemory = replacement,
                         isDocumentViewOpen = fresh.isDocumentNode,
                         selectedDocumentChunks = chunks,
@@ -1064,17 +1347,17 @@ class MemoryViewModel(
                 // 普通模式
                 val memory = repository.getMemoryByUuid(node.id)
                 val neighbors = memory?.let { repository.getMemoryNeighbors(it.id) }.orEmpty()
-                val replacement = memory?.let { MemoryCognitivePolicy.read(it).supersededByUuid }
-                    ?.let { repository.findMemoryByUuid(it) }
+                val cog = memory?.let(MemoryCognitivePolicy::read)
+                val previousVersion = cog?.supersedesUuid?.let { repository.findMemoryByUuid(it) }
+                val replacement = cog?.supersededByUuid?.let { repository.findMemoryByUuid(it) }
                 if (memory?.isDocumentNode == true) {
                     // 如果是文档节点，检查是否有全局搜索词
                     val globalQuery = _uiState.value.searchQuery
 
                     val chunks = if (globalQuery.isNotBlank()) {
-                        com.kiyori.platform.util.AppLogger.d("MemoryVM", "Node click on doc, searching with global query: '$globalQuery'")
+                        com.kiyori.platform.util.AppLogger.d("MemoryVM", "Node click on doc, searching with global query")
                         repository.searchChunksInDocument(memory.id, globalQuery)
                     } else {
-                        com.kiyori.platform.util.AppLogger.d("MemoryVM", "Node click on doc, no global query. Getting all chunks.")
                         repository.getChunksForMemory(memory.id)
                     }
 
@@ -1083,6 +1366,7 @@ class MemoryViewModel(
                             selectedNodeId = node.id,
                             selectedMemory = memory,
                             selectedMemoryNeighbors = neighbors,
+                            supersedesMemory = previousVersion,
                             supersededByMemory = replacement,
                             selectedEdge = null,
                             isDocumentViewOpen = true,
@@ -1096,6 +1380,7 @@ class MemoryViewModel(
                             selectedNodeId = node.id,
                             selectedMemory = memory,
                             selectedMemoryNeighbors = neighbors,
+                            supersedesMemory = previousVersion,
                             supersededByMemory = replacement,
                             selectedEdge = null,
                             isDocumentViewOpen = false
@@ -1115,13 +1400,13 @@ class MemoryViewModel(
 
     /** Selects an edge in the graph. */
     fun selectEdge(edge: MemoryGraphEdge) {
-        _uiState.update { it.copy(selectedEdge = edge, selectedNodeId = null, selectedMemory = null, selectedMemoryNeighbors = emptyList(), supersededByMemory = null) }
+        _uiState.update { it.copy(selectedEdge = edge, selectedNodeId = null, selectedMemory = null, selectedMemoryNeighbors = emptyList(), supersedesMemory = null, supersededByMemory = null) }
     }
 
     /** Clears any selection (node or edge). */
     fun clearSelection() {
         documentSearchGeneration.incrementAndGet()
-        _uiState.update { it.copy(selectedMemory = null, selectedMemoryNeighbors = emptyList(), supersededByMemory = null, selectedNodeId = null, selectedEdge = null, isDocumentViewOpen = false, selectedDocumentChunks = emptyList()) }
+        _uiState.update { it.copy(selectedMemory = null, selectedMemoryNeighbors = emptyList(), supersedesMemory = null, supersededByMemory = null, selectedNodeId = null, selectedEdge = null, isDocumentViewOpen = false, selectedDocumentChunks = emptyList()) }
     }
 
     /** 关闭文档视图 */
@@ -1301,18 +1586,20 @@ class MemoryViewModel(
                     tags = tags,
                     credibility = credibility,
                     importance = importance,
-                    libraryKind = _uiState.value.libraryKind,
+                    libraryKind = _uiState.value.creatingLibraryKind
+                        ?: _uiState.value.libraryKind.takeIf { it in MemoryLibraryPolicy.kinds }
+                        ?: MemoryLibraryPolicy.MEMORY,
                     category = category,
                     diaryPhase = diaryPhase,
                     pinned = pinned,
                     validFromMs = validFromMs,
                     validUntilMs = validUntilMs,
                 )
-                _uiState.update { it.copy(isEditing = false, editingMemory = null) }
+                _uiState.update { it.copy(isEditing = false, editingMemory = null, creatingLibraryKind = null) }
                 refreshCurrentSearch()
                 loadFolderPaths()
                 _uiState.update {
-                    it.copy(isSaving = false, isEditing = false, editingMemory = null)
+                    it.copy(isSaving = false, isEditing = false, editingMemory = null, creatingLibraryKind = null)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -1483,12 +1770,23 @@ class MemoryViewModel(
     }
 
     /** 进入新建/编辑状态 */
-    fun startEditing(memory: Memory? = null) {
-        _uiState.update { it.copy(isEditing = true, editingMemory = memory, error = null) }
+    fun startEditing(memory: Memory? = null, targetKind: String? = null) {
+        val resolvedKind = targetKind?.takeIf { it in MemoryLibraryPolicy.kinds }
+            ?: memory?.let(MemoryLibraryPolicy::kind)
+            ?: _uiState.value.libraryKind.takeIf { it in MemoryLibraryPolicy.kinds }
+            ?: MemoryLibraryPolicy.MEMORY
+        _uiState.update {
+            it.copy(
+                isEditing = true,
+                editingMemory = memory,
+                creatingLibraryKind = if (memory == null) resolvedKind else null,
+                error = null,
+            )
+        }
     }
     /** 取消编辑 */
     fun cancelEditing() {
-        _uiState.update { it.copy(isEditing = false, editingMemory = null) }
+        _uiState.update { it.copy(isEditing = false, editingMemory = null, creatingLibraryKind = null) }
     }
 
     /** 进入/退出边的编辑状态 */

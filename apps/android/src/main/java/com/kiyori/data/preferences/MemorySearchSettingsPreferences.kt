@@ -21,6 +21,33 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
     fun loadGraphVisible(): Boolean = searchPrefs.getBoolean("graph_visible", false)
     fun saveGraphVisible(visible: Boolean) { searchPrefs.edit { putBoolean("graph_visible", visible) } }
 
+    /**
+     * 后台自动提取审阅策略：
+     * - `REVIEW_FIRST`（默认推荐）：所有后台自动提取的新增、更新与合并进入「待确认」列表，用户确认后生效。
+     * - `DIRECT_NEW_ONLY`：无冲突的全新结论直接保存并记录可撤销回执，涉及修改、替代或合并既有记忆仍走审阅。
+     */
+    fun loadAutoExtractReviewMode(): String =
+        searchPrefs.getString(KEY_AUTO_EXTRACT_REVIEW_MODE, REVIEW_MODE_REVIEW_FIRST)
+            ?.takeIf { it == REVIEW_MODE_REVIEW_FIRST || it == REVIEW_MODE_DIRECT_NEW_ONLY }
+            ?: REVIEW_MODE_REVIEW_FIRST
+
+    fun saveAutoExtractReviewMode(mode: String) {
+        val normalized = if (mode == REVIEW_MODE_DIRECT_NEW_ONLY) REVIEW_MODE_DIRECT_NEW_ONLY else REVIEW_MODE_REVIEW_FIRST
+        searchPrefs.edit { putString(KEY_AUTO_EXTRACT_REVIEW_MODE, normalized) }
+    }
+
+    /** 记忆库首页默认启动视图（all / memory / diary / knowledge）。 */
+    fun loadDefaultStartupKind(): String =
+        searchPrefs.getString(KEY_DEFAULT_STARTUP_KIND, com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL)
+            ?.takeIf { it in com.ai.assistance.operit.data.model.MemoryLibraryPolicy.browseTabs }
+            ?: com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL
+
+    fun saveDefaultStartupKind(kind: String) {
+        val normalized = kind.takeIf { it in com.ai.assistance.operit.data.model.MemoryLibraryPolicy.browseTabs }
+            ?: com.ai.assistance.operit.data.model.MemoryLibraryPolicy.ALL
+        searchPrefs.edit { putString(KEY_DEFAULT_STARTUP_KIND, normalized) }
+    }
+
     fun load(): MemorySearchConfig {
         val rawMode = searchPrefs.getInt(KEY_SCORE_MODE, MemoryScoreMode.BALANCED.ordinal)
         val scoreMode = MemoryScoreMode.entries.getOrElse(rawMode) { MemoryScoreMode.BALANCED }
@@ -135,11 +162,16 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
         private const val KEY_AUTO_SAVE_INTERVAL_MINUTES = "auto_save_interval_minutes"
         private const val KEY_NEXT_AUTO_SAVE_RUN_AT_MS = "next_auto_save_run_at_ms"
         private const val KEY_MEMORY_EXTRACTION_CUSTOM_RULES = "memory_extraction_custom_rules"
+        private const val KEY_AUTO_EXTRACT_REVIEW_MODE = "auto_extract_review_mode"
+        private const val KEY_DEFAULT_STARTUP_KIND = "default_startup_kind"
 
         private const val KEY_CLOUD_ENABLED = "enabled"
         private const val KEY_CLOUD_ENDPOINT = "endpoint"
         private const val KEY_CLOUD_API_KEY = "api_key"
         private const val KEY_CLOUD_MODEL = "model"
+
+        const val REVIEW_MODE_REVIEW_FIRST = "review_first"
+        const val REVIEW_MODE_DIRECT_NEW_ONLY = "direct_new_only"
 
         const val DEFAULT_AUTO_SAVE_INTERVAL_MINUTES = 5
         const val MIN_AUTO_SAVE_INTERVAL_MINUTES = 1

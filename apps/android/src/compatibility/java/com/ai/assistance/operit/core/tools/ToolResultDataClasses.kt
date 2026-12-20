@@ -1470,7 +1470,51 @@ data class MemoryQueryResultData(
         val recallCount: Int = 0,
         val activation: Float? = null,
         val links: List<String> = emptyList(),
+        val revision: Int = 0,
+        val aiEnabled: Boolean = true,
+        val origin: String? = null,
     )
+
+    companion object {
+        /** 单条记忆的规范化序列化投影，供 `char_budget` 精确 UTF-16 计费与搜索实验室共用。 */
+        fun formatMemoryInfo(memory: MemoryInfo): String {
+            val flags = buildList {
+                if (memory.pinned) add("PINNED")
+                if (memory.temporalStatus != "active") add(memory.temporalStatus.uppercase())
+                if (memory.archived) add("ARCHIVED")
+                if (!memory.aiEnabled) add("AI_DISABLED")
+            }.joinToString(", ")
+            val temporalLine = buildList {
+                memory.validFrom?.let { add("valid_from=$it") }
+                memory.validUntil?.let { add("valid_until=$it") }
+                memory.supersededBy?.let { add("superseded_by=$it") }
+            }.joinToString("; ")
+            val cogLine = buildList {
+                if (memory.revision > 0) add("rev=${memory.revision}")
+                if (memory.recallCount > 0) add("recalls=${memory.recallCount}")
+                memory.activation?.let { add("activation=${String.format(java.util.Locale.US, "%.2f", it)}") }
+                memory.origin?.takeIf { it.isNotBlank() }?.let { add("origin=$it") }
+            }.joinToString("; ")
+            return buildString {
+                appendLine("UUID: ${memory.uuid}${if (flags.isNotEmpty()) " [$flags]" else ""}")
+                appendLine("Kind: ${memory.libraryKind}; category: ${memory.category}; archived: ${memory.archived}")
+                appendLine("Credibility: ${memory.credibility}; importance: ${memory.importance}${if (cogLine.isNotEmpty()) "; $cogLine" else ""}")
+                if (temporalLine.isNotEmpty()) appendLine("Temporal: $temporalLine")
+                appendLine("Folder: ${memory.folderPath.ifBlank { "(root)" }}")
+                memory.chunkInfo?.let { appendLine(it) }
+                appendLine("Updated: ${memory.updatedAt}")
+                appendLine("Title: ${memory.title}")
+                appendLine("Content: ${memory.content}")
+                appendLine("Source: ${memory.source}")
+                appendLine("Tags: ${memory.tags.joinToString(", ")}")
+                if (memory.links.isNotEmpty()) {
+                    appendLine("Links:")
+                    memory.links.forEach { link -> appendLine("  - $link") }
+                }
+                append("Created: ${memory.createdAt}")
+            }
+        }
+    }
 
     override fun toString(): String {
         val snapshotSummary = buildList {
@@ -1495,40 +1539,7 @@ data class MemoryQueryResultData(
                 "$snapshotSummary\nNo relevant memories found."
             }
         }
-        val memoryText = memories.joinToString("\n---\n") { memory ->
-            val flags = buildList {
-                if (memory.pinned) add("PINNED")
-                if (memory.temporalStatus != "active") add(memory.temporalStatus.uppercase())
-                if (memory.archived) add("ARCHIVED")
-            }.joinToString(", ")
-            val temporalLine = buildList {
-                memory.validFrom?.let { add("valid_from=$it") }
-                memory.validUntil?.let { add("valid_until=$it") }
-                memory.supersededBy?.let { add("superseded_by=$it") }
-            }.joinToString("; ")
-            val cogLine = buildList {
-                if (memory.recallCount > 0) add("recalls=${memory.recallCount}")
-                memory.activation?.let { add("activation=${String.format(java.util.Locale.US, "%.2f", it)}") }
-            }.joinToString("; ")
-            buildString {
-                appendLine("UUID: ${memory.uuid}${if (flags.isNotEmpty()) " [$flags]" else ""}")
-                appendLine("Kind: ${memory.libraryKind}; category: ${memory.category}; archived: ${memory.archived}")
-                appendLine("Credibility: ${memory.credibility}; importance: ${memory.importance}${if (cogLine.isNotEmpty()) "; $cogLine" else ""}")
-                if (temporalLine.isNotEmpty()) appendLine("Temporal: $temporalLine")
-                appendLine("Folder: ${memory.folderPath.ifBlank { "(root)" }}")
-                memory.chunkInfo?.let { appendLine(it) }
-                appendLine("Updated: ${memory.updatedAt}")
-                appendLine("Title: ${memory.title}")
-                appendLine("Content: ${memory.content}")
-                appendLine("Source: ${memory.source}")
-                appendLine("Tags: ${memory.tags.joinToString(", ")}")
-                if (memory.links.isNotEmpty()) {
-                    appendLine("Links:")
-                    memory.links.forEach { link -> appendLine("  - $link") }
-                }
-                append("Created: ${memory.createdAt}")
-            }
-        }
+        val memoryText = memories.joinToString("\n---\n", transform = ::formatMemoryInfo)
         return if (snapshotSummary.isBlank()) {
             memoryText
         } else {

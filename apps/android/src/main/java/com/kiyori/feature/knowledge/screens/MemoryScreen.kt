@@ -58,7 +58,9 @@ import com.kiyori.feature.knowledge.screens.dialogs.MemoryLibrarySettingsSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemoryLinkPickerSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemoryMergeSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemoryMoveFolderSheet
+import com.kiyori.feature.knowledge.screens.dialogs.MemoryReviewSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemorySearchSimulationDialog
+import androidx.compose.ui.platform.LocalConfiguration
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModelFactory
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -94,12 +96,16 @@ fun MemoryScreen() {
     val isImporting = uiState.isImporting
     var importProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var importFolderPath by rememberSaveable { mutableStateOf("") }
+    var jsonImportProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     // 系统文件选择器可能经历 Activity 重建，保存目标身份而不是仅保存对象引用。
     val pendingImportViewModel = importProfileId?.let { id ->
         viewModel<MemoryViewModel>(key = id, factory = MemoryViewModelFactory(context, id))
     }
+    val pendingJsonImportViewModel = jsonImportProfileId?.let { id ->
+        viewModel<MemoryViewModel>(key = id, factory = MemoryViewModelFactory(context, id))
+    }
     var pendingExportJson by remember { mutableStateOf<String?>(null) }
-    var pendingImportJsonContent by remember { mutableStateOf<String?>(null) }
+    val isExpandedMasterDetail = LocalConfiguration.current.screenWidthDp >= EXPANDED_MASTER_DETAIL_BREAKPOINT_DP && !uiState.showGraph
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
@@ -183,6 +189,8 @@ fun MemoryScreen() {
     val importJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri ->
+            val targetVm = pendingJsonImportViewModel ?: viewModel
+            jsonImportProfileId = null
             if (uri != null) {
                 scope.launch {
                     val loaded = runCatching {
@@ -192,7 +200,7 @@ fun MemoryScreen() {
                         }
                     }
                     if (loaded.isSuccess) {
-                        pendingImportJsonContent = loaded.getOrNull()
+                        loaded.getOrNull()?.let(targetVm::prepareJsonImport)
                     } else {
                         feedback.show(loaded.exceptionOrNull()?.message ?: "Import failed")
                     }
@@ -212,6 +220,7 @@ fun MemoryScreen() {
             spaceName = profileNameMap[selectedProfileId] ?: selectedProfileId,
             onFolders = { keyboardController?.hide(); showFolderNavigator = true },
             isImporting = isImporting,
+            onCopiedFeedback = { msg -> scope.launch { feedback.show(msg) } },
             onImport = {
                 importProfileId = selectedProfileId
                 importFolderPath = uiState.selectedFolderPath
@@ -323,6 +332,24 @@ fun MemoryScreen() {
 
         // 对话框与工作台抽屉层
         if (isCurrentScreen) {
+            if (uiState.isReviewSheetVisible) {
+                MemoryReviewSheet(
+                    pendingProposals = uiState.pendingProposals,
+                    activities = uiState.activities,
+                    initialTab = uiState.reviewSheetInitialTab,
+                    isSaving = uiState.isSaving,
+                    error = uiState.error,
+                    onDismiss = { viewModel.openReviewSheet(false) },
+                    onApproveProposal = { proposalId, title, content, category, folder, keepHistory ->
+                        viewModel.approveProposal(proposalId, title, content, category, folder, keepHistory)
+                    },
+                    onRejectProposal = { proposalId -> viewModel.rejectProposal(proposalId) },
+                    onBatchApproveNew = { viewModel.batchApproveNewProposals() },
+                    onOpenMemoryByUuid = { uuid -> viewModel.selectMemoryByUuid(uuid) },
+                    onUndoActivity = { eventId -> viewModel.undoActivity(eventId) },
+                )
+            }
+
             if (uiState.isInsightsSheetVisible) {
                 MemoryInsightsSheet(
                     insights = uiState.insights,
@@ -342,21 +369,17 @@ fun MemoryScreen() {
                         }
                     },
                     onImportJson = {
+                        jsonImportProfileId = selectedProfileId
                         importJsonLauncher.launch(arrayOf("application/json", "text/plain"))
                     },
                 )
             }
 
-            if (pendingImportJsonContent != null) {
+            if (uiState.pendingJsonImportPayload != null) {
                 MemoryImportStrategyDialog(
-                    onDismiss = { pendingImportJsonContent = null },
-                    onSelect = { strategy ->
-                        val payload = pendingImportJsonContent
-                        pendingImportJsonContent = null
-                        if (payload != null) {
-                            viewModel.importMemoriesJson(payload, strategy)
-                        }
-                    },
+                    preview = uiState.pendingJsonImportPreview,
+                    onDismiss = { viewModel.cancelJsonImport() },
+                    onSelect = { strategy -> viewModel.confirmJsonImport(strategy) },
                 )
             }
 
@@ -365,6 +388,8 @@ fun MemoryScreen() {
                     currentConfig = uiState.searchConfig,
                     autoSaveIntervalMinutes = uiState.autoSaveIntervalMinutes,
                     memoryExtractionCustomRules = uiState.memoryExtractionCustomRules,
+                    autoExtractReviewMode = uiState.autoExtractReviewMode,
+                    defaultStartupKind = uiState.defaultStartupKind,
                     cloudConfig = uiState.cloudEmbeddingConfig,
                     dimensionUsage = uiState.embeddingDimensionUsage,
                     rebuildProgress = uiState.embeddingRebuildProgress,
@@ -374,12 +399,14 @@ fun MemoryScreen() {
                     onRetryUsage = viewModel::refreshEmbeddingDimensionUsage,
                     isRebuilding = uiState.isEmbeddingRebuildRunning,
                     onDismiss = { viewModel.showSearchSettingsDialog(false) },
-                    onSave = { config, cloudConfig, autoSaveIntervalMinutes, memoryExtractionCustomRules ->
+                    onSave = { config, cloudConfig, autoSaveIntervalMinutes, memoryExtractionCustomRules, reviewMode, startupKind ->
                         viewModel.saveSearchSettings(
                             config,
                             cloudConfig,
                             autoSaveIntervalMinutes,
-                            memoryExtractionCustomRules
+                            memoryExtractionCustomRules,
+                            reviewMode,
+                            startupKind,
                         )
                     },
                     onRebuild = { viewModel.rebuildVectorIndex() },
@@ -452,7 +479,7 @@ fun MemoryScreen() {
                     onArchive = { viewModel.archiveMemory(diary) },
                     onAppend = { body, phase -> viewModel.appendDiaryEntry(diary, body, phase) },
                 )
-            } else if (uiState.selectedMemory != null) {
+            } else if (uiState.selectedMemory != null && !isExpandedMasterDetail) {
                 val selected = uiState.selectedMemory!!
                 MemoryInfoDialog(
                     memory = selected,
@@ -467,9 +494,11 @@ fun MemoryScreen() {
                     error = uiState.error,
                     cloudConfig = uiState.cloudEmbeddingConfig,
                     neighbors = uiState.selectedMemoryNeighbors,
+                    supersedesMemory = uiState.supersedesMemory,
                     supersededByMemory = uiState.supersededByMemory,
                     decayHalfLifeDays = uiState.searchConfig.decayHalfLifeDays,
                     onTogglePin = { viewModel.togglePinMemory(selected) },
+                    onToggleAiEnabled = { viewModel.toggleAiEnabled(selected) },
                     onReinforce = { viewModel.reinforceMemory(selected) },
                     onAddLink = { viewModel.openLinkPicker(selected) },
                     onMoveFolder = { viewModel.openMoveDialog(listOf(selected.id)) },
@@ -552,7 +581,10 @@ fun MemoryScreen() {
                 EditMemoryDialog(
                     memory = uiState.editingMemory,
                     initialFolderPath = uiState.selectedFolderPath,
-                    libraryKind = uiState.libraryKind,
+                    libraryKind = uiState.creatingLibraryKind
+                        ?: uiState.editingMemory?.let(MemoryLibraryPolicy::kind)
+                        ?: uiState.libraryKind.takeIf { it in MemoryLibraryPolicy.kinds }
+                        ?: MemoryLibraryPolicy.MEMORY,
                     allFolderPaths = uiState.folderPaths,
                     isSaving = uiState.isSaving,
                     error = uiState.error,

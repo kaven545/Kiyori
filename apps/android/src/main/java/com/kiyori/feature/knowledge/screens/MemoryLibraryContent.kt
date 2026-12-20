@@ -1,30 +1,37 @@
 package com.kiyori.feature.knowledge.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MergeType
 import androidx.compose.material.icons.filled.PushPin
@@ -41,17 +48,21 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PauseCircleOutline
+import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -62,17 +73,16 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,12 +96,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
+import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.ui.features.memory.screens.FolderCreateDialog
 import com.kiyori.app.ai.navigation.LocalTopBarActions
@@ -108,21 +120,27 @@ import com.kiyori.ui.components.rememberDelayedLoading
 import java.text.DateFormat
 import kotlin.math.roundToInt
 
+internal const val EXPANDED_MASTER_DETAIL_BREAKPOINT_DP = 720
+
 @Composable
-internal fun memoryCategoryLabel(category: String): String = stringResource(when (category) {
-    "preference" -> R.string.library_category_preference
-    "fact" -> R.string.library_category_fact
-    "decision" -> R.string.library_category_decision
-    "experience" -> R.string.library_category_experience
-    "event" -> R.string.library_category_event
-    else -> R.string.library_category_other
-})
+internal fun memoryCategoryLabel(category: String): String = stringResource(
+    when (category) {
+        "preference" -> R.string.library_category_preference
+        "fact" -> R.string.library_category_fact
+        "decision" -> R.string.library_category_decision
+        "experience" -> R.string.library_category_experience
+        "event" -> R.string.library_category_event
+        else -> R.string.library_category_other
+    }
+)
 
 @Composable
 internal fun memorySourceLabel(source: String): String = when {
     source.startsWith("chat:") -> stringResource(R.string.library_source_chat)
     source == "user_input" -> stringResource(R.string.library_source_manual)
     source == "document_import" -> stringResource(R.string.library_source_document)
+    source == "ai_created" -> stringResource(R.string.library_origin_ai_created)
+    source == "merged_from_memory" -> stringResource(R.string.library_origin_merged)
     source.isBlank() -> stringResource(R.string.library_source_unknown)
     else -> source
 }
@@ -135,7 +153,8 @@ internal fun MemoryLibraryContent(
     spaceName: String,
     onFolders: () -> Unit,
     onImport: () -> Unit,
-    isImporting: Boolean = false
+    onCopiedFeedback: (String) -> Unit = {},
+    isImporting: Boolean = false,
 ) {
     var showFilters by remember(viewModel) { mutableStateOf(false) }
     var addMenu by remember(viewModel) { mutableStateOf(false) }
@@ -160,20 +179,23 @@ internal fun MemoryLibraryContent(
             MemoryTopBarActions(
                 state = latestState.value,
                 isImporting = latestImporting.value,
+                onReview = { keyboard?.hide(); viewModel.openReviewSheet(true, initialTab = 0) },
                 onGraph = { keyboard?.hide(); viewModel.setGraphVisible(!latestState.value.showGraph) },
-                onFilter = { keyboard?.hide(); showFilters = true },
+                onInsights = { keyboard?.hide(); viewModel.openInsightsSheet(true) },
                 onSettings = { keyboard?.hide(); viewModel.showSearchSettingsDialog(true) },
-                onRefresh = { keyboard?.hide(); viewModel.refresh() },
             )
         }
     }
+
     val showLoading = rememberDelayedLoading(state.isLoading)
+    val isAll = state.libraryKind == MemoryLibraryPolicy.ALL
     val knowledge = state.libraryKind == MemoryLibraryPolicy.KNOWLEDGE
     val diary = state.libraryKind == MemoryLibraryPolicy.DIARY
     val pendingQuery = state.searchQuery.trim() != state.appliedSearchQuery
     val filterCount = listOf(
         state.showArchived,
         state.pinnedOnlyFilter,
+        state.aiDisabledOnlyFilter,
         state.categoryFilter != null,
         state.tagFilter != null,
         state.diaryStatusFilter != null,
@@ -182,13 +204,22 @@ internal fun MemoryLibraryContent(
     val onlyArchive = state.showArchived && filterCount == 1 && state.appliedSearchQuery.isBlank() && state.selectedFolderPath.isBlank()
     val busy = isImporting || state.isSaving
     val search = { keyboard?.hide(); viewModel.searchMemories() }
-    val create = { viewModel.startEditing(null) }
-    val primaryLabel = stringResource(when {
-        knowledge -> R.string.library_import
-        diary -> R.string.library_new_diary
-        else -> R.string.library_new_memory
-    })
+    val createInCurrentKind = { viewModel.startEditing(null) }
+    val primaryLabel = stringResource(
+        when {
+            knowledge -> R.string.library_import
+            diary -> R.string.library_new_diary
+            else -> R.string.library_new_memory
+        }
+    )
     val browsingSearch = state.appliedSearchQuery.isNotBlank() || filterCount > 0
+
+    // 仅允许合并同为活跃、非文档的普通记忆（排除已归档、日记与文档）
+    val selectedListMemories = remember(state.memories, state.selectedMemoryIds) {
+        state.memories.filter { it.id in state.selectedMemoryIds }
+    }
+    val canMergeSelected = selectedListMemories.size >= 2 &&
+        selectedListMemories.all { !it.archived && !it.isDocumentNode && MemoryLibraryPolicy.kind(it) == MemoryLibraryPolicy.MEMORY }
 
     // Back 优先退出列表多选，其次退目录层级，层级耗尽才交还给壳。
     BackHandler(enabled = isCurrentScreen && state.isListSelectionMode && !busy) {
@@ -198,317 +229,517 @@ internal fun MemoryLibraryContent(
         viewModel.selectFolder(MemoryFolderBrowsePolicy.parentOf(state.selectedFolderPath))
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            // 顶部：空间入口与「记忆 / 日记 / 知识」三段控件
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val isExpandedLayout = maxWidth >= EXPANDED_MASTER_DETAIL_BREAKPOINT_DP.dp && !state.showGraph
+
+        Row(Modifier.fillMaxSize()) {
+            // 左侧主内容栏（窄屏全宽，宽屏 46% 与右侧详情栏同屏）
+            Box(
+                modifier = if (isExpandedLayout) Modifier.weight(0.46f).fillMaxHeight()
+                else Modifier.fillMaxSize()
             ) {
-                TextButton(
-                    onClick = onFolders,
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
-                ) {
-                    KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp))
-                    Column(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalAlignment = Alignment.Start) {
-                        Text(
-                            stringResource(R.string.library_space),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(spaceName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
-                }
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1.6f)) {
-                    MemoryLibraryPolicy.kinds.forEachIndexed { index, kind ->
-                        SegmentedButton(
-                            selected = state.libraryKind == kind,
-                            onClick = { viewModel.setLibraryKind(kind) },
-                            shape = SegmentedButtonDefaults.itemShape(index, MemoryLibraryPolicy.kinds.size),
+                Column(Modifier.fillMaxSize()) {
+                    // 1. 范围与快捷操作行：空间/文件夹选择 + 筛选（带计数徽标）+ 刷新
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            onClick = onFolders,
                             enabled = !busy,
-                            icon = {},
+                            shape = KiyoriUiShapes.pill,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            modifier = Modifier.weight(1f, fill = false),
                         ) {
-                            Text(
-                                stringResource(when (kind) {
-                                    MemoryLibraryPolicy.KNOWLEDGE -> R.string.library_knowledge
-                                    MemoryLibraryPolicy.DIARY -> R.string.library_diaries
-                                    else -> R.string.library_memories
-                                }),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(17.dp))
+                                Text(
+                                    text = if (state.selectedFolderPath.isBlank()) spaceName
+                                    else "$spaceName / ${state.selectedFolderPath.substringAfterLast('/')}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(
+                                    Icons.Outlined.ExpandMore,
+                                    null,
+                                    Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        IconButton(
+                            onClick = { keyboard?.hide(); showFilters = true },
+                            enabled = !busy,
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (filterCount > 0) {
+                                        Badge { Text(filterCount.toString()) }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Tune,
+                                    contentDescription = stringResource(R.string.library_organize),
+                                    tint = if (filterCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { keyboard?.hide(); viewModel.refresh() },
+                            enabled = !busy && !state.isLoading,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Refresh,
+                                contentDescription = stringResource(R.string.library_refresh),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    // 2. 列表多选治理栏 vs 统一搜索框 + 4 视图页签
+                    if (state.isListSelectionMode && !state.showGraph) {
+                        BatchSelectionToolbar(
+                            selectedCount = state.selectedMemoryIds.size,
+                            canMerge = canMergeSelected,
+                            showArchived = state.showArchived,
+                            enabled = !busy,
+                            onCancel = { viewModel.toggleListSelectionMode(false) },
+                            onSelectAll = {
+                                val visibleIds = if (browsingSearch) state.memories.map { it.id }
+                                else MemoryFolderBrowsePolicy.directEntries(state.memories, state.selectedFolderPath).map { it.id }
+                                viewModel.selectAllVisibleMemories(visibleIds)
+                            },
+                            onPin = { viewModel.batchPinSelected(true) },
+                            onPauseAi = { viewModel.batchSetAiEnabledSelected(false) },
+                            onEnableAi = { viewModel.batchSetAiEnabledSelected(true) },
+                            onMove = { viewModel.openMoveDialog(state.selectedMemoryIds.toList()) },
+                            onMerge = { viewModel.openMergeDialog(selectedListMemories) },
+                            onArchive = { viewModel.batchArchiveSelected(!state.showArchived) },
+                            onDelete = { confirmBatchListDelete = true },
+                        )
+                    } else {
+                        KiyoriSearchField(
+                            value = state.searchQuery,
+                            onValueChange = viewModel::onSearchQueryChange,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            placeholder = stringResource(
+                                when {
+                                    isAll -> R.string.library_search_in_all
+                                    knowledge -> R.string.library_search_in_knowledge
+                                    diary -> R.string.library_search_in_diaries
+                                    else -> R.string.library_search_in_memories
+                                }
+                            ),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            singleLine = true,
+                            leadingIcon = {
+                                IconButton(onClick = search) {
+                                    Icon(Icons.Outlined.Search, stringResource(R.string.library_search_action))
+                                }
+                            },
+                            trailingIcon = {
+                                if (state.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.onSearchQueryChange(""); viewModel.searchMemories() }) {
+                                        Icon(Icons.Outlined.Close, stringResource(R.string.library_clear_search))
+                                    }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { search() }),
+                        )
+
+                        // 非破坏性待提交搜索条：输入新词时不抹白原列表，提供一键提交
+                        AnimatedVisibility(visible = pendingQuery) {
+                            Surface(
+                                onClick = search,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                shape = KiyoriUiShapes.control,
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text(
+                                        text = stringResource(R.string.library_search_pending_bar, state.searchQuery.trim()),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                            }
+                        }
+
+                        // 3. 四视图水平页签条（全部 / 记忆 / 日记 / 知识）— 200% 字体下自然横向滚动不裁字
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            items(MemoryLibraryPolicy.browseTabs.size, key = { MemoryLibraryPolicy.browseTabs[it] }) { idx ->
+                                val tabKey = MemoryLibraryPolicy.browseTabs[idx]
+                                val selected = state.libraryKind == tabKey
+                                val (labelRes, icon) = when (tabKey) {
+                                    MemoryLibraryPolicy.ALL -> R.string.library_all to Icons.Outlined.Layers
+                                    MemoryLibraryPolicy.DIARY -> R.string.library_diaries to Icons.AutoMirrored.Outlined.EventNote
+                                    MemoryLibraryPolicy.KNOWLEDGE -> R.string.library_knowledge to Icons.AutoMirrored.Outlined.MenuBook
+                                    else -> R.string.library_memories to Icons.Outlined.Psychology
+                                }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.setLibraryKind(tabKey) },
+                                    enabled = !busy,
+                                    leadingIcon = {
+                                        Icon(icon, null, Modifier.size(16.dp))
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                )
+                            }
+                        }
+
+                        // 4. 待确认建议提示条（无待审时不占任何空间）
+                        AnimatedVisibility(visible = state.pendingProposals.isNotEmpty() && !state.showGraph) {
+                            val topProposal = state.pendingProposals.firstOrNull()
+                            Surface(
+                                onClick = { keyboard?.hide(); viewModel.openReviewSheet(true, initialTab = 0) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.tertiary)
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.library_review_banner_title, state.pendingProposals.size),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        )
+                                        if (topProposal != null) {
+                                            Text(
+                                                text = topProposal.proposedTitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.library_review_banner_action),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                    )
+                                    Icon(
+                                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                        null,
+                                        Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                    )
+                                }
+                            }
+                        }
+
+                        // 5. 已生效筛选条件条（仅存在筛选时显示）
+                        if (filterCount > 0) {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (state.pinnedOnlyFilter) {
+                                    item(key = "filter-pinned") {
+                                        ActiveFilter(stringResource(R.string.library_pinned_core)) { viewModel.setPinnedOnlyFilter(false) }
+                                    }
+                                }
+                                if (state.aiDisabledOnlyFilter) {
+                                    item(key = "filter-ai-disabled") {
+                                        ActiveFilter(stringResource(R.string.library_ai_disabled_badge)) { viewModel.setAiDisabledOnlyFilter(false) }
+                                    }
+                                }
+                                if (state.showArchived) {
+                                    item(key = "filter-archived") {
+                                        ActiveFilter(stringResource(R.string.library_archived)) { viewModel.setArchivedFilter(false) }
+                                    }
+                                }
+                                state.categoryFilter?.let { category ->
+                                    item(key = "filter-category") {
+                                        ActiveFilter(memoryCategoryLabel(category)) { viewModel.setCategoryFilter(null) }
+                                    }
+                                }
+                                state.tagFilter?.let { tag ->
+                                    item(key = "filter-tag") {
+                                        ActiveFilter("# $tag") { viewModel.setTagFilter(null) }
+                                    }
+                                }
+                                state.diaryStatusFilter?.let { status ->
+                                    item(key = "filter-diary") {
+                                        ActiveFilter(diaryStatusLabel(status)) { viewModel.setDiaryStatusFilter(null) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!state.showGraph && state.selectedFolderPath.isNotBlank()) {
+                        MemoryFolderBreadcrumb(state.selectedFolderPath, enabled = !busy) { viewModel.selectFolder(it) }
+                    }
+
+                    if (!isImporting && state.canRetryImport) {
+                        Text(
+                            state.importFailures.joinToString("\n"),
+                            Modifier.padding(horizontal = 16.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 3,
+                        )
+                        TextButton(onClick = viewModel::retryImport) { Text(stringResource(R.string.library_import_retry_failed)) }
+                    }
+
+                    when {
+                        isImporting -> LibraryEmptyState(R.string.library_importing, message = state.importProgress, kind = MemoryLibraryPolicy.KNOWLEDGE) {
+                            CircularProgressIndicator(Modifier.size(28.dp))
+                            TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.cancel_action)) }
+                        }
+                        state.error != null -> LibraryEmptyState(R.string.library_load_error, message = state.error, error = true) {
+                            Button(onClick = search, enabled = !state.isLoading) { Text(stringResource(R.string.library_retry)) }
+                        }
+                        state.isLoading && (state.memories.isEmpty() || state.showGraph) -> Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (showLoading) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                        }
+                        state.memories.isEmpty() && (state.showGraph || browsingSearch || state.folderPaths.isEmpty()) -> LibraryEmptyState(
+                            when {
+                                onlyArchive -> R.string.library_archive_empty
+                                filtered -> R.string.library_no_results
+                                knowledge -> R.string.library_knowledge_empty
+                                diary -> R.string.library_diary_empty
+                                else -> R.string.library_empty
+                            },
+                            when {
+                                onlyArchive -> R.string.library_archive_hint
+                                filtered -> R.string.library_filter_hint
+                                knowledge -> R.string.library_knowledge_hint
+                                diary -> R.string.library_diary_hint
+                                else -> R.string.library_memory_hint
+                            },
+                            kind = state.libraryKind
+                        ) {
+                            if (filtered) {
+                                OutlinedButton(onClick = viewModel::resetFilters) { Text(stringResource(R.string.library_reset_filters)) }
+                            } else {
+                                Button(onClick = if (knowledge) onImport else createInCurrentKind, enabled = !busy) {
+                                    Icon(if (knowledge) Icons.Outlined.UploadFile else Icons.Outlined.Add, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(primaryLabel)
+                                }
+                                if (knowledge || isAll) {
+                                    TextButton(
+                                        onClick = { if (knowledge) createInCurrentKind() else onImport() },
+                                        enabled = !busy,
+                                    ) {
+                                        Text(stringResource(if (knowledge) R.string.library_new_note else R.string.library_import))
+                                    }
+                                }
+                            }
+                        }
+                        state.showGraph -> {
+                            GraphModeHeaderBanner(state = state)
+                            GraphVisualizer(
+                                graph = state.graph,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                selectedNodeId = state.selectedNodeId,
+                                boxSelectedNodeIds = state.boxSelectedNodeIds,
+                                isBoxSelectionMode = state.isBoxSelectionMode,
+                                linkingNodeIds = state.linkingNodeIds,
+                                selectedEdgeId = state.selectedEdge?.id,
+                                onNodeClick = viewModel::selectNode,
+                                onEdgeClick = viewModel::selectEdge,
+                                onNodesSelected = viewModel::addNodesToSelection,
+                            )
+                        }
+                        else -> {
+                            val locale = LocalConfiguration.current.locales[0]
+                            val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
+                            MemoryFolderList(
+                                state = state,
+                                viewModel = viewModel,
+                                dateFormat = dateFormat,
+                                searching = browsingSearch,
+                                activeDetailId = if (isExpandedLayout) state.selectedMemory?.id else null,
+                                onCreateFolder = { showCreateFolder = true },
+                            )
+                        }
+                    }
+                }
+
+                if (showLoading && state.memories.isNotEmpty() && !state.showGraph) {
+                    CircularProgressIndicator(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(16.dp)
+                            .size(24.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+
+                // 唯一主操作扩展 FAB（窄屏与宽屏均保留清晰入口）
+                if ((state.memories.isNotEmpty() || state.folderPaths.isNotEmpty()) && !state.showGraph && !state.isListSelectionMode && state.error == null && !busy) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp)
+                    ) {
+                        ExtendedFloatingActionButton(
+                            onClick = { addMenu = true },
+                            icon = { Icon(Icons.Outlined.Add, null) },
+                            text = { Text(stringResource(R.string.library_add)) },
+                        )
+                        DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                            if (isAll || state.libraryKind == MemoryLibraryPolicy.MEMORY) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_new_memory)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Psychology, null) },
+                                    onClick = { addMenu = false; viewModel.startEditing(null, MemoryLibraryPolicy.MEMORY) },
+                                )
+                            }
+                            if (isAll || diary) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_new_diary)) },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.EventNote, null) },
+                                    onClick = { addMenu = false; viewModel.startEditing(null, MemoryLibraryPolicy.DIARY) },
+                                )
+                            }
+                            if (isAll || knowledge) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_import)) },
+                                    leadingIcon = { Icon(Icons.Outlined.UploadFile, null) },
+                                    onClick = { addMenu = false; onImport() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_new_note)) },
+                                    leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
+                                    onClick = { addMenu = false; viewModel.startEditing(null, MemoryLibraryPolicy.KNOWLEDGE) },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.foldernav_new_folder)) },
+                                leadingIcon = { KiyoriFolderIcon(Icons.Outlined.CreateNewFolder, null) },
+                                onClick = { addMenu = false; showCreateFolder = true },
                             )
                         }
                     }
                 }
             }
 
-            // 列表多选治理栏 vs 搜索栏
-            if (state.isListSelectionMode && !state.showGraph) {
-                BatchSelectionToolbar(
-                    selectedCount = state.selectedMemoryIds.size,
-                    canMerge = state.selectedMemoryIds.size >= 2 && state.libraryKind == MemoryLibraryPolicy.MEMORY,
-                    showArchived = state.showArchived,
-                    enabled = !busy,
-                    onCancel = { viewModel.toggleListSelectionMode(false) },
-                    onSelectAll = {
-                        val visibleIds = if (browsingSearch) state.memories.map { it.id }
-                        else MemoryFolderBrowsePolicy.directEntries(state.memories, state.selectedFolderPath).map { it.id }
-                        viewModel.selectAllVisibleMemories(visibleIds)
-                    },
-                    onPin = { viewModel.batchPinSelected(true) },
-                    onMove = { viewModel.openMoveDialog(state.selectedMemoryIds.toList()) },
-                    onMerge = {
-                        val picked = state.memories.filter { it.id in state.selectedMemoryIds }
-                        viewModel.openMergeDialog(picked)
-                    },
-                    onArchive = { viewModel.batchArchiveSelected(!state.showArchived) },
-                    onDelete = { confirmBatchListDelete = true },
-                )
-            } else {
-                KiyoriSearchField(
-                    value = state.searchQuery,
-                    onValueChange = viewModel::onSearchQueryChange,
+            // 宽屏双栏右侧常驻详情窗格（>= 720dp 且非图谱模式）
+            if (isExpandedLayout) {
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    placeholder = stringResource(when {
-                        knowledge -> R.string.library_search_in_knowledge
-                        diary -> R.string.library_search_in_diaries
-                        else -> R.string.library_search_in_memories
-                    }),
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    singleLine = true,
-                    leadingIcon = { IconButton(onClick = search) { Icon(Icons.Outlined.Search, stringResource(R.string.library_search_action)) } },
-                    trailingIcon = {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onSearchQueryChange(""); viewModel.searchMemories() }) {
-                                Icon(Icons.Outlined.Close, stringResource(R.string.library_clear_search))
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { search() }),
-                )
-
-                // 认知状态遥测与快速筛选条（健康度/治理洞察 + 核心置顶快捷切换 + 生效筛选条件）
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .weight(0.54f)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface)
                 ) {
-                    item(key = "insights-pill") {
-                        val alerts = state.insights.governanceAlertCount
-                        AssistChip(
-                            onClick = { keyboard?.hide(); viewModel.openInsightsSheet(true) },
-                            enabled = !busy,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (alerts > 0) Icons.Outlined.WarningAmber else Icons.Outlined.AutoAwesome,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = if (alerts > 0) {
-                                        "${stringResource(R.string.library_insights_health, state.insights.healthScore)} · ${stringResource(R.string.library_insights_alerts, alerts)}"
-                                    } else {
-                                        stringResource(R.string.library_insights_health, state.insights.healthScore)
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                            colors = if (alerts > 0) {
-                                AssistChipDefaults.assistChipColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                                    labelColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    leadingIconContentColor = MaterialTheme.colorScheme.error,
-                                )
-                            } else {
-                                AssistChipDefaults.assistChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                )
-                            },
+                    val selected = state.selectedMemory
+                    if (selected != null &&
+                        !state.isDocumentViewOpen &&
+                        MemoryLibraryPolicy.kind(selected) != MemoryLibraryPolicy.DIARY
+                    ) {
+                        MemoryDetailInspectorContent(
+                            memory = selected,
+                            isSaving = state.isSaving,
+                            error = state.error,
+                            cloudConfig = state.cloudEmbeddingConfig,
+                            neighbors = state.selectedMemoryNeighbors,
+                            supersedesMemory = state.supersedesMemory,
+                            supersededByMemory = state.supersededByMemory,
+                            decayHalfLifeDays = state.searchConfig.decayHalfLifeDays,
+                            showCloseButton = true,
+                            onDismiss = { viewModel.clearSelection() },
+                            onEdit = { viewModel.startEditing(selected) },
+                            onDelete = { viewModel.deleteMemory(selected.id) },
+                            onArchive = { viewModel.archiveMemory(selected) },
+                            onTogglePin = { viewModel.togglePinMemory(selected) },
+                            onToggleAiEnabled = { viewModel.toggleAiEnabled(selected) },
+                            onReinforce = { viewModel.reinforceMemory(selected) },
+                            onAddLink = { viewModel.openLinkPicker(selected) },
+                            onMoveFolder = { viewModel.openMoveDialog(listOf(selected.id)) },
+                            onOpenNeighbor = { peer -> viewModel.selectMemory(peer) },
+                            onDeleteLink = { linkId -> viewModel.deleteEdge(linkId) },
+                            onCopiedFeedback = onCopiedFeedback,
+                        )
+                    } else {
+                        MemoryDetailEmptyWorkspacePane(
+                            spaceName = spaceName,
+                            insights = state.insights,
+                            pendingProposalCount = state.pendingProposals.size,
+                            onOpenReview = { viewModel.openReviewSheet(true, initialTab = 0) },
+                            onCreateMemory = { viewModel.startEditing(null, MemoryLibraryPolicy.MEMORY) },
+                            onCreateDiary = { viewModel.startEditing(null, MemoryLibraryPolicy.DIARY) },
+                            onImportDocument = onImport,
+                            onOpenMemory = { viewModel.selectMemory(it) },
                         )
                     }
-                    item(key = "pinned-quick-filter") {
-                        val pinCount = state.insights.pinnedMemories.size
-                        FilterChip(
-                            selected = state.pinnedOnlyFilter,
-                            onClick = { viewModel.setPinnedOnlyFilter(!state.pinnedOnlyFilter) },
-                            enabled = !busy,
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (state.pinnedOnlyFilter) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = if (pinCount > 0) "${stringResource(R.string.library_pinned_core)} ($pinCount)"
-                                    else stringResource(R.string.library_pinned_core),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            },
-                        )
-                    }
-                    if (state.showArchived) {
-                        item(key = "filter-archived") {
-                            ActiveFilter(stringResource(R.string.library_archived)) { viewModel.setArchivedFilter(false) }
-                        }
-                    }
-                    state.categoryFilter?.let { category ->
-                        item(key = "filter-category") {
-                            ActiveFilter(memoryCategoryLabel(category)) { viewModel.setCategoryFilter(null) }
-                        }
-                    }
-                    state.tagFilter?.let { tag ->
-                        item(key = "filter-tag") {
-                            ActiveFilter("# $tag") { viewModel.setTagFilter(null) }
-                        }
-                    }
-                    state.diaryStatusFilter?.let { status ->
-                        item(key = "filter-diary") {
-                            ActiveFilter(diaryStatusLabel(status)) { viewModel.setDiaryStatusFilter(null) }
-                        }
-                    }
-                }
-            }
-
-            if (!state.showGraph) MemoryFolderBreadcrumb(state.selectedFolderPath, enabled = !busy) { viewModel.selectFolder(it) }
-
-            if (!isImporting && state.canRetryImport) {
-                Text(
-                    state.importFailures.joinToString("\n"),
-                    Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 3,
-                )
-                TextButton(onClick = viewModel::retryImport) { Text(stringResource(R.string.library_import_retry_failed)) }
-            }
-
-            when {
-                isImporting -> LibraryEmptyState(R.string.library_importing, message = state.importProgress, kind = MemoryLibraryPolicy.KNOWLEDGE) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
-                    TextButton(onClick = viewModel::cancelImport) { Text(stringResource(R.string.cancel_action)) }
-                }
-                pendingQuery -> LibraryEmptyState(R.string.library_search_ready, R.string.library_search_ready_hint, search = true) {
-                    Button(onClick = search) { Text(stringResource(R.string.library_search_action)) }
-                }
-                state.error != null -> LibraryEmptyState(R.string.library_load_error, message = state.error, error = true) {
-                    Button(onClick = search, enabled = !state.isLoading) { Text(stringResource(R.string.library_retry)) }
-                }
-                state.isLoading && (state.memories.isEmpty() || state.showGraph) -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (showLoading) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                }
-                state.memories.isEmpty() && (state.showGraph || browsingSearch || state.folderPaths.isEmpty()) -> LibraryEmptyState(
-                    when {
-                        onlyArchive -> R.string.library_archive_empty
-                        filtered -> R.string.library_no_results
-                        knowledge -> R.string.library_knowledge_empty
-                        diary -> R.string.library_diary_empty
-                        else -> R.string.library_empty
-                    },
-                    when {
-                        onlyArchive -> R.string.library_archive_hint
-                        filtered -> R.string.library_filter_hint
-                        knowledge -> R.string.library_knowledge_hint
-                        diary -> R.string.library_diary_hint
-                        else -> R.string.library_memory_hint
-                    },
-                    kind = state.libraryKind
-                ) {
-                    if (filtered) OutlinedButton(onClick = viewModel::resetFilters) { Text(stringResource(R.string.library_reset_filters)) }
-                    else {
-                        Button(onClick = if (knowledge) onImport else create, enabled = !busy) {
-                            Icon(if (knowledge) Icons.Outlined.UploadFile else Icons.Outlined.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(primaryLabel)
-                        }
-                        if (knowledge) TextButton(onClick = create, enabled = !busy) { Text(stringResource(R.string.library_new_note)) }
-                    }
-                }
-                state.showGraph -> {
-                    GraphModeHeaderBanner(state = state)
-                    GraphVisualizer(
-                        graph = state.graph,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        selectedNodeId = state.selectedNodeId,
-                        boxSelectedNodeIds = state.boxSelectedNodeIds,
-                        isBoxSelectionMode = state.isBoxSelectionMode,
-                        linkingNodeIds = state.linkingNodeIds,
-                        selectedEdgeId = state.selectedEdge?.id,
-                        onNodeClick = viewModel::selectNode,
-                        onEdgeClick = viewModel::selectEdge,
-                        onNodesSelected = viewModel::addNodesToSelection,
-                    )
-                }
-                else -> {
-                    val locale = LocalConfiguration.current.locales[0]
-                    val dateFormat = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
-                    MemoryFolderList(
-                        state = state,
-                        viewModel = viewModel,
-                        dateFormat = dateFormat,
-                        searching = browsingSearch,
-                        onCreateFolder = { showCreateFolder = true },
-                    )
-                }
-            }
-        }
-
-        if (showLoading && state.memories.isNotEmpty() && !state.showGraph) {
-            CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(16.dp).size(24.dp), strokeWidth = 2.dp)
-        }
-
-        if ((state.memories.isNotEmpty() || state.folderPaths.isNotEmpty()) && !state.showGraph && !state.isListSelectionMode && !pendingQuery && state.error == null && !busy) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                ExtendedFloatingActionButton(
-                    onClick = { addMenu = true },
-                    icon = { Icon(Icons.Outlined.Add, null) },
-                    text = { Text(stringResource(R.string.library_add)) },
-                )
-                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                    if (knowledge) DropdownMenuItem(
-                        text = { Text(stringResource(R.string.library_import)) },
-                        leadingIcon = { Icon(Icons.Outlined.UploadFile, null) },
-                        onClick = { addMenu = false; onImport() },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(when {
-                                knowledge -> R.string.library_new_note
-                                diary -> R.string.library_new_diary
-                                else -> R.string.library_new_memory
-                            }))
-                        },
-                        leadingIcon = {
-                            Icon(when {
-                                knowledge -> Icons.Outlined.EditNote
-                                diary -> Icons.AutoMirrored.Outlined.EventNote
-                                else -> Icons.Outlined.Add
-                            }, null)
-                        },
-                        onClick = { addMenu = false; create() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.foldernav_new_folder)) },
-                        leadingIcon = { KiyoriFolderIcon(Icons.Outlined.CreateNewFolder, null) },
-                        onClick = { addMenu = false; showCreateFolder = true },
-                    )
                 }
             }
         }
@@ -575,6 +806,10 @@ private fun GraphModeHeaderBanner(state: MemoryUiState) {
     }
 }
 
+/**
+ * 窄屏（320dp）与 200% 字体下无裁切的多选操作栏：
+ * 常显「关闭、计数、全选、移动、更多」，其余高频与危险操作统一收敛入更多菜单。
+ */
 @Composable
 private fun BatchSelectionToolbar(
     selectedCount: Int,
@@ -584,11 +819,14 @@ private fun BatchSelectionToolbar(
     onCancel: () -> Unit,
     onSelectAll: () -> Unit,
     onPin: () -> Unit,
+    onPauseAi: () -> Unit,
+    onEnableAi: () -> Unit,
     onMove: () -> Unit,
     onMerge: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    var moreExpanded by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -599,7 +837,7 @@ private fun BatchSelectionToolbar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onCancel, enabled = enabled) {
@@ -616,26 +854,47 @@ private fun BatchSelectionToolbar(
             IconButton(onClick = onSelectAll, enabled = enabled) {
                 Icon(Icons.Outlined.SelectAll, stringResource(R.string.library_batch_select_all), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            IconButton(onClick = onPin, enabled = enabled) {
-                Icon(Icons.Outlined.PushPin, stringResource(R.string.library_pin_action), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
             IconButton(onClick = onMove, enabled = enabled) {
                 Icon(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.library_move_to_folder), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
-            if (canMerge) {
-                IconButton(onClick = onMerge, enabled = enabled) {
-                    Icon(Icons.AutoMirrored.Outlined.MergeType, stringResource(R.string.library_batch_merge), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Box {
+                IconButton(onClick = { moreExpanded = true }, enabled = enabled) {
+                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_more), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-            }
-            IconButton(onClick = onArchive, enabled = enabled) {
-                Icon(
-                    if (showArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                    stringResource(if (showArchived) R.string.library_restore else R.string.library_archive),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            IconButton(onClick = onDelete, enabled = enabled) {
-                Icon(Icons.Outlined.Delete, stringResource(R.string.memory_delete), tint = MaterialTheme.colorScheme.error)
+                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.library_pin_action)) },
+                        leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
+                        onClick = { moreExpanded = false; onPin() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.library_ai_disable_action)) },
+                        leadingIcon = { Icon(Icons.Outlined.PauseCircleOutline, null) },
+                        onClick = { moreExpanded = false; onPauseAi() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.library_ai_enable_action)) },
+                        leadingIcon = { Icon(Icons.Outlined.PlayCircleOutline, null) },
+                        onClick = { moreExpanded = false; onEnableAi() },
+                    )
+                    if (canMerge) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.library_batch_merge)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.MergeType, null) },
+                            onClick = { moreExpanded = false; onMerge() },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (showArchived) R.string.library_restore else R.string.library_archive)) },
+                        leadingIcon = { Icon(if (showArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null) },
+                        onClick = { moreExpanded = false; onArchive() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { moreExpanded = false; onDelete() },
+                    )
+                }
             }
         }
     }
@@ -653,9 +912,13 @@ private fun ActiveFilter(label: String, onRemove: () -> Unit) {
 
 @Composable
 private fun ColumnScope.LibraryEmptyState(
-    title: Int, hint: Int? = null, message: String? = null,
-    kind: String? = null, search: Boolean = false, error: Boolean = false,
-    actions: @Composable ColumnScope.() -> Unit = {}
+    title: Int,
+    hint: Int? = null,
+    message: String? = null,
+    kind: String? = null,
+    search: Boolean = false,
+    error: Boolean = false,
+    actions: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(
         Modifier
@@ -693,23 +956,47 @@ internal fun MemoryLibraryCard(
     memory: Memory,
     dateFormat: DateFormat,
     showFolder: Boolean = true,
+    showKindBadge: Boolean = false,
     linkCount: Int = 0,
     decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS,
     selectionMode: Boolean = false,
     selected: Boolean = false,
+    highlighted: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onTogglePin: (() -> Unit)? = null,
+    onToggleAiEnabled: (() -> Unit)? = null,
     onAddLink: (() -> Unit)? = null,
     onMoveFolder: (() -> Unit)? = null,
     onArchive: (() -> Unit)? = null,
 ) {
     val cog = remember(memory.id, memory.updatedAt.time, memory.lastAccessedAt.time) { MemoryCognitivePolicy.read(memory) }
     val temporalStatus = remember(cog) { cog.temporalStatus() }
+    val origin = remember(memory, cog) { MemoryCognitivePolicy.inferOrigin(memory, cog) }
+    val kind = remember(memory.id, memory.libraryKind, memory.isDocumentNode) { MemoryLibraryPolicy.kind(memory) }
     val activation = remember(memory, cog, decayHalfLifeDays) {
         MemoryCognitivePolicy.computeActivation(memory, halfLifeDays = decayHalfLifeDays, snapshot = cog)
     }
+    val previewText = remember(memory.id, memory.content, kind) {
+        if (kind == MemoryLibraryPolicy.DIARY) {
+            val parsed = MemoryDiaryPolicy.parse(memory.content)
+            (parsed.entries.lastOrNull { it.body.isNotBlank() }?.body ?: parsed.preface).take(260)
+        } else {
+            memory.content.take(260)
+        }
+    }
     var cardMenu by remember(memory.id) { mutableStateOf(false) }
+
+    val kindIcon = when (kind) {
+        MemoryLibraryPolicy.DIARY -> Icons.AutoMirrored.Outlined.EventNote
+        MemoryLibraryPolicy.KNOWLEDGE -> if (memory.isDocumentNode) Icons.Outlined.Description else Icons.AutoMirrored.Outlined.MenuBook
+        else -> Icons.Outlined.Psychology
+    }
+    val kindTint = when (kind) {
+        MemoryLibraryPolicy.DIARY -> MaterialTheme.colorScheme.tertiary
+        MemoryLibraryPolicy.KNOWLEDGE -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.primary
+    }
 
     Card(
         modifier = Modifier
@@ -718,43 +1005,75 @@ internal fun MemoryLibraryCard(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = KiyoriUiShapes.card,
         border = when {
-            selected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+            selected || highlighted -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
             cog.pinned -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
             else -> null
         },
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = when {
+                selected || highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            },
         ),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (selectionMode) {
                     Checkbox(checked = selected, onCheckedChange = null)
-                }
-                if (cog.pinned) {
-                    Icon(Icons.Filled.PushPin, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(KiyoriUiShapes.small)
+                            .background(kindTint.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (cog.pinned) Icons.Filled.PushPin else kindIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = if (cog.pinned) MaterialTheme.colorScheme.primary else kindTint,
+                        )
+                    }
                 }
                 Text(
-                    memory.title,
+                    text = memory.title,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (memory.isDocumentNode) {
-                    Icon(Icons.Outlined.Description, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (!selectionMode && (onTogglePin != null || onAddLink != null || onMoveFolder != null || onArchive != null)) {
+                if (!selectionMode && (onTogglePin != null || onToggleAiEnabled != null || onAddLink != null || onMoveFolder != null || onArchive != null)) {
                     Box {
-                        IconButton(onClick = { cardMenu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_more), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { cardMenu = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                Icons.Outlined.MoreVert,
+                                stringResource(R.string.library_more),
+                                Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         DropdownMenu(expanded = cardMenu, onDismissRequest = { cardMenu = false }) {
                             onTogglePin?.let {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (cog.pinned) R.string.library_unpin_action else R.string.library_pin_action)) },
                                     leadingIcon = { Icon(if (cog.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null) },
+                                    onClick = { cardMenu = false; it() },
+                                )
+                            }
+                            onToggleAiEnabled?.let {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (cog.aiEnabled) R.string.library_ai_disable_action else R.string.library_ai_enable_action)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (cog.aiEnabled) Icons.Outlined.PauseCircleOutline else Icons.Outlined.PlayCircleOutline,
+                                            null,
+                                        )
+                                    },
                                     onClick = { cardMenu = false; it() },
                                 )
                             }
@@ -784,30 +1103,43 @@ internal fun MemoryLibraryCard(
                 }
             }
 
-            Text(
-                memory.content.take(400),
-                modifier = Modifier.padding(end = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (previewText.isNotBlank()) {
+                Text(
+                    text = previewText,
+                    modifier = Modifier.padding(end = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
 
-            // 语义元信息条：主题徽章 + 时态状态 + 来源/日期 + 图谱关联数 + 激活度
+            // 精炼的第三层元信息：类型/主题 + 状态徽章（停用AI / 过期 / 替代）+ 来源与日期 + 关联数
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(end = 8.dp),
+                    .padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Text(
-                        text = memoryCategoryLabel(MemoryLibraryPolicy.category(memory)),
+                        text = if (showKindBadge && kind != MemoryLibraryPolicy.MEMORY) memoryKindLabel(kind)
+                        else memoryCategoryLabel(MemoryLibraryPolicy.category(memory)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
+                }
+                if (!cog.aiEnabled) {
+                    Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Text(
+                            text = stringResource(R.string.library_ai_disabled_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
                 }
                 if (temporalStatus == MemoryCognitivePolicy.TEMPORAL_EXPIRED || temporalStatus == MemoryCognitivePolicy.TEMPORAL_SUPERSEDED) {
                     Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.errorContainer) {
@@ -829,7 +1161,7 @@ internal fun MemoryLibraryCard(
                     }
                 }
                 Text(
-                    listOf(memorySourceLabel(memory.source), dateFormat.format(memory.updatedAt)).joinToString(" · "),
+                    text = listOf(memoryOriginLabel(origin), dateFormat.format(memory.updatedAt)).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -842,33 +1174,37 @@ internal fun MemoryLibraryCard(
                         Text(linkCount.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
-                Text(
-                    text = "${(activation * 100.0).roundToInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (activation >= 0.70) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             val tags = memory.tags.map { it.name }.take(4)
-            if (tags.isNotEmpty()) {
-                Text(
-                    tags.joinToString("  ") { "#$it" },
-                    modifier = Modifier.padding(end = 8.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (showFolder && !memory.folderPath.isNullOrBlank()) {
-                Text(
-                    memory.folderPath.orEmpty(),
-                    modifier = Modifier.padding(end = 8.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (tags.isNotEmpty() || (showFolder && !memory.folderPath.isNullOrBlank())) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (tags.isNotEmpty()) {
+                        Text(
+                            text = tags.joinToString("  ") { "#$it" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (showFolder && !memory.folderPath.isNullOrBlank()) {
+                        Text(
+                            text = memory.folderPath.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

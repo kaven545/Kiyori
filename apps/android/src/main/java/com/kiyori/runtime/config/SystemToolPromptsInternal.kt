@@ -671,7 +671,9 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "pinned", type = "boolean", description = "optional, true to pin as a core working memory anchor that resists decay", required = false),
                                 ToolParameterSchema(name = "valid_from", type = "string", description = "optional, bi-temporal validity start (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`)", required = false),
                                 ToolParameterSchema(name = "valid_until", type = "string", description = "optional, bi-temporal validity end (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`)", required = false),
-                                ToolParameterSchema(name = "supersedes_uuid", type = "string", description = "optional, UUID of an older fact that this new memory supersedes (links with supersedes, closes old valid_until, and archives old by default)", required = false)
+                                ToolParameterSchema(name = "supersedes_uuid", type = "string", description = "optional, UUID of an older fact that this new memory supersedes atomically (supports same-title succession, closes old valid_until, and archives old by default unless future-scheduled)", required = false),
+                                ToolParameterSchema(name = "archive_superseded", type = "boolean", description = "optional, default true; set false to keep the superseded memory unarchived (must use a distinct title)", required = false),
+                                ToolParameterSchema(name = "ai_enabled", type = "boolean", description = "optional, default true; set false to store for user reference only without AI recall", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -694,7 +696,9 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "archived", type = "boolean", description = "optional, true to archive (exclude from daily recall) or false to restore", required = false),
                                 ToolParameterSchema(name = "valid_from", type = "string", description = "optional, `YYYY-MM-DD`, `YYYY-MM-DD HH:mm`, or `none` to clear", required = false),
                                 ToolParameterSchema(name = "valid_until", type = "string", description = "optional, `YYYY-MM-DD`, `YYYY-MM-DD HH:mm`, or `none` to clear", required = false),
-                                ToolParameterSchema(name = "reinforce", type = "boolean", description = "optional, true to record an ACT-R recall reinforcement without rewriting content", required = false)
+                                ToolParameterSchema(name = "reinforce", type = "boolean", description = "optional, true to record an ACT-R recall reinforcement without rewriting content", required = false),
+                                ToolParameterSchema(name = "ai_enabled", type = "boolean", description = "optional, true/false to permit or pause AI recall for this memory", required = false),
+                                ToolParameterSchema(name = "expected_revision", type = "integer", description = "optional, expected revision number for optimistic concurrency check", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -729,6 +733,33 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "target_title", type = "string", description = "optional, exact target memory title", required = false),
                                 ToolParameterSchema(name = "link_type", type = "string", description = "optional, relation type filter", required = false),
                                 ToolParameterSchema(name = "limit", type = "integer", description = "optional, int 1-200, maximum links to return", required = false, default = "20")
+                            )
+                        ),
+                        ToolPrompt(
+                            name = "update_memory_link",
+                            description = "Updates an existing memory link by link_id or unique source/target locator.",
+                            parametersStructured = listOf(
+                                ToolParameterSchema(name = "link_id", type = "integer", description = "optional, exact link id (preferred)", required = false),
+                                ToolParameterSchema(name = "source_uuid", type = "string", description = "optional, source memory UUID", required = false),
+                                ToolParameterSchema(name = "target_uuid", type = "string", description = "optional, target memory UUID", required = false),
+                                ToolParameterSchema(name = "source_title", type = "string", description = "optional, source memory title", required = false),
+                                ToolParameterSchema(name = "target_title", type = "string", description = "optional, target memory title", required = false),
+                                ToolParameterSchema(name = "link_type", type = "string", description = "optional, current link type filter", required = false),
+                                ToolParameterSchema(name = "new_link_type", type = "string", description = "optional, updated link type", required = false),
+                                ToolParameterSchema(name = "weight", type = "number", description = "optional, float 0.0-1.0", required = false),
+                                ToolParameterSchema(name = "description", type = "string", description = "optional, updated link description", required = false)
+                            )
+                        ),
+                        ToolPrompt(
+                            name = "delete_memory_link",
+                            description = "Deletes an existing memory link without deleting either memory entity.",
+                            parametersStructured = listOf(
+                                ToolParameterSchema(name = "link_id", type = "integer", description = "optional, exact link id (preferred)", required = false),
+                                ToolParameterSchema(name = "source_uuid", type = "string", description = "optional, source memory UUID", required = false),
+                                ToolParameterSchema(name = "target_uuid", type = "string", description = "optional, target memory UUID", required = false),
+                                ToolParameterSchema(name = "source_title", type = "string", description = "optional, source memory title", required = false),
+                                ToolParameterSchema(name = "target_title", type = "string", description = "optional, target memory title", required = false),
+                                ToolParameterSchema(name = "link_type", type = "string", description = "optional, current link type filter", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -3787,7 +3818,9 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "pinned", type = "boolean", description = "可选, true 设为置顶核心记忆，优先召回并抵抗遗忘衰减", required = false),
                                 ToolParameterSchema(name = "valid_from", type = "string", description = "可选, 双时态生效时间（YYYY-MM-DD 或 YYYY-MM-DD HH:mm）", required = false),
                                 ToolParameterSchema(name = "valid_until", type = "string", description = "可选, 双时态失效时间（YYYY-MM-DD 或 YYYY-MM-DD HH:mm）", required = false),
-                                ToolParameterSchema(name = "supersedes_uuid", type = "string", description = "可选, 被本条新记忆替代的旧记忆 UUID（自动建立 supersedes 关系、关闭旧有效期并归档旧条目）", required = false)
+                                ToolParameterSchema(name = "supersedes_uuid", type = "string", description = "可选, 被本条新记忆原子替代的旧记忆 UUID（支持同名换版、自动建立 supersedes 关系并按生效时间关闭旧有效期）", required = false),
+                                ToolParameterSchema(name = "archive_superseded", type = "boolean", description = "可选, 默认 true；设为 false 保留旧条目不归档（需使用不同标题）", required = false),
+                                ToolParameterSchema(name = "ai_enabled", type = "boolean", description = "可选, 默认 true；设为 false 时仅保存给用户查看，不参与 AI 检索", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -3810,7 +3843,9 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "archived", type = "boolean", description = "可选, true 归档（从日常检索排除）或 false 恢复", required = false),
                                 ToolParameterSchema(name = "valid_from", type = "string", description = "可选, YYYY-MM-DD / YYYY-MM-DD HH:mm 或 none 清空", required = false),
                                 ToolParameterSchema(name = "valid_until", type = "string", description = "可选, YYYY-MM-DD / YYYY-MM-DD HH:mm 或 none 清空", required = false),
-                                ToolParameterSchema(name = "reinforce", type = "boolean", description = "可选, true 记录一次 ACT-R 回忆强化而不改写正文", required = false)
+                                ToolParameterSchema(name = "reinforce", type = "boolean", description = "可选, true 记录一次 ACT-R 回忆强化而不改写正文", required = false),
+                                ToolParameterSchema(name = "ai_enabled", type = "boolean", description = "可选, true/false 允许或停用 AI 调用此记忆", required = false),
+                                ToolParameterSchema(name = "expected_revision", type = "integer", description = "可选, 期望版本号，用于乐观并发冲突校验", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -3845,6 +3880,33 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "target_title", type = "string", description = "可选, 目标记忆精确标题", required = false),
                                 ToolParameterSchema(name = "link_type", type = "string", description = "可选, 关系类型过滤", required = false),
                                 ToolParameterSchema(name = "limit", type = "integer", description = "可选, 整数 1-200, 返回链接数量上限", required = false, default = "20")
+                            )
+                        ),
+                        ToolPrompt(
+                            name = "update_memory_link",
+                            description = "按 link_id 或唯一源/目标记忆更新现有图谱关系。",
+                            parametersStructured = listOf(
+                                ToolParameterSchema(name = "link_id", type = "integer", description = "可选, 精确链接 ID（优先）", required = false),
+                                ToolParameterSchema(name = "source_uuid", type = "string", description = "可选, 源记忆 UUID", required = false),
+                                ToolParameterSchema(name = "target_uuid", type = "string", description = "可选, 目标记忆 UUID", required = false),
+                                ToolParameterSchema(name = "source_title", type = "string", description = "可选, 源记忆标题", required = false),
+                                ToolParameterSchema(name = "target_title", type = "string", description = "可选, 目标记忆标题", required = false),
+                                ToolParameterSchema(name = "link_type", type = "string", description = "可选, 当前关系类型过滤", required = false),
+                                ToolParameterSchema(name = "new_link_type", type = "string", description = "可选, 新关系类型", required = false),
+                                ToolParameterSchema(name = "weight", type = "number", description = "可选, 0.0-1.0 权重", required = false),
+                                ToolParameterSchema(name = "description", type = "string", description = "可选, 新关系说明", required = false)
+                            )
+                        ),
+                        ToolPrompt(
+                            name = "delete_memory_link",
+                            description = "仅解除指定记忆关系，不删除两端记忆实体。",
+                            parametersStructured = listOf(
+                                ToolParameterSchema(name = "link_id", type = "integer", description = "可选, 精确链接 ID（优先）", required = false),
+                                ToolParameterSchema(name = "source_uuid", type = "string", description = "可选, 源记忆 UUID", required = false),
+                                ToolParameterSchema(name = "target_uuid", type = "string", description = "可选, 目标记忆 UUID", required = false),
+                                ToolParameterSchema(name = "source_title", type = "string", description = "可选, 源记忆标题", required = false),
+                                ToolParameterSchema(name = "target_title", type = "string", description = "可选, 目标记忆标题", required = false),
+                                ToolParameterSchema(name = "link_type", type = "string", description = "可选, 当前关系类型过滤", required = false)
                             )
                         ),
                         ToolPrompt(

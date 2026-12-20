@@ -4,6 +4,33 @@ status: verification_pending
 
 # 记忆与知识库重构
 
+## 2026-12-20 全栈一致性加固、待确认审阅治理与自适应主从 UI 重构轮
+
+起点 `main / e236addd8`，工作区干净；用户授权独立优化并深度重构记忆库架构、AI 工具与 UI，完成后全部提交推送。
+实现、定向回归测试（23 套件 108 项）、TypeScript 类型检查、中英文资源对齐检查、文档与正式开发准备检查、以及串行 Debug APK 构建已完成，真机运行现场与真实模型调用保持 `verification_pending`。
+
+- 目标：彻底修复跨目录/跨类型自动提取覆写、创建+替代部分成功、双份合并实现、角色身份伪造、自动保存候选滞留与覆盖截断、副本导入 `cog.supersedes`/`cog.superseded_by` 未重映射、历史 `as_of` 查询排除已替代事实、`include_archived=true` 语义反转、严格 `char_budget` 预算超限、列表刷新全空间洞察阻塞及 JS 桥接真值丢失等 18 项跨层问题；同时将记忆库升级为面向人机协同治理的全新系统，新增「待确认与活动中心」、单条「允许 AI 使用」开关、统一「全部」视图与 `>= 720dp` 宽屏双栏主从工作区。
+- 非目标：不改 ObjectBox schema/UID（`apps/android/objectbox-models/default.json` 保持零变更），不增删或改名既有 12 个记忆工具且不混入 `update_user_profile`，不改动 `versionName = "0.1.0"` / `versionCode = 1`，不改根 `README.md` / `README.en.md`，不触碰 `libraries/terminal`，不操作真机或调用真实远端模型。
+- 关键设计：
+  - 领域与治理存储：`MemoryCognitivePolicy` 复用既有 `Memory.properties` 扩展 `cog.superseded_at`、`cog.revision`、`cog.ai_enabled`、`cog.recorded_at`、`cog.origin`、`cog.evidence_ref`、`cog.project_scope`，并修复 `isValidAt(atMs)` 右开替代边界与未来生效判断；`MemoryLibraryPolicy` 新增浏览专用 `ALL` 视图键与 `ArchiveVisibility`（`ACTIVE_ONLY` / `ARCHIVED_ONLY` / `ALL`）；新增空间级原子落盘 `MemoryGovernanceStore`（`filesDir/memory_governance/<space>/governance.json`）承载 `MemoryProposal` 审阅队列、拒绝证据指纹防重及可撤销 `MemoryActivityEvent` 活动账本。
+  - 仓储事务、合并、导入与调度：`createMemory(..., supersedesUuid)` 单事务原子提交并原生支持同名事实替代，未来生效（`validFromMs > nowMs`）不提前归档旧事实；`updateMemory` 合并 `newArchived`/`reinforce`/`newAiEnabled`/`expectedRevision` 为单事务 CAS 更新；`mergeMemories` 统一委托给唯一原子实现 `mergeMemoriesByUuids`（先校源、先算嵌入再进锁与事务）；`setArchived(false)` / `moveMemoriesToFolder` / `deleteFolder` 在事务内原子校验目标活跃标题唯一性；`runSearchMemoriesWithDebug` 修复 `validAtMs` 与 `excludeExpired` 联用时按 `validAtMs ?: nowMs` 评估有效性的根因缺陷；`importMemoriesFromJson` 增加 `previewImportJson` 预览与 `CREATE_NEW` 两阶段 UUID 重映射；`MemoryAutoSaveScheduler` 启动先恢复超时 `processing` 候选且仅清理窗口真实覆盖的候选；`MemoryLibrary` 严格仅匹配活跃普通 `memory`，按 `REVIEW_FIRST`（默认）/ `DIRECT_NEW_ONLY` 路由至审阅队列。
+  - 12 个 AI 工具与 JS 桥接：`MemoryQueryToolExecutor` 强制运行时 `callerCardId` 优先且拒绝越权伪造（`POLICY_DENIED`），`query_memory` 支持 `visibility=active|archived|all`、严格 UTF-16 `char_budget`（首条超限返回 `BUDGET_TOO_SMALL` 不污染 snapshot）、排除 AI 停用条目并附带知识分块摘要；`get_memory_by_title` 校验 AI 权限与分块参数互斥并支持 `reinforce=false`；`update_memory` 禁止 `chunk_index` 与元数据混用并映射修订冲突为 `REVISION_CONFLICT`；`memory_folders` 先校验分页参数再执行写操作；`JsTools.kt` 改用 `!== undefined && !== null` 防止空字符串/`false`/`0` 丢失，并同步 `extensions/types/memory.d.ts`、`results.d.ts` 及中英文工具提示词（补齐 `update_memory_link` / `delete_memory_link`）。
+  - ViewModel 与 Material 3 自适应 UI：`MemoryViewModel` 将全空间洞察解耦为独立可取消后台任务，默认启动视图可配置为「全部」，筛选/标签/排序变更不再静默提交未确认搜索草稿，搜索模拟统一使用 `MemoryQueryResultData.toString()` 负载；新增两标签「待确认与活动中心」（`MemoryReviewSheet`，含红绿 `−`/`+` 对照、行内修订、保留历史开关、批量确认新增及一键撤销）、共享白盒化详情检查器（`MemoryDetailPane`，含「允许 AI 使用」开关、来源标识与双向版本演进跳转）、精简 4 语义动作顶栏、内联筛选/刷新行、防溢出自适应多选操作栏与 `>= 720dp` 双栏主从布局，严格复用 `KiyoriModalBottomDrawer` / `KiyoriAlertDialog` / `KiyoriCompactTextField`。
+- 风险与回滚：关注旧设备大库首次加载与洞察刷新耗时、宽屏/窄屏旋转与大字体排版、多轮对话真实模型对 `visibility`/`expected_revision`/`char_budget` 的遵循度。回滚本轮提交即可恢复，ObjectBox schema 未变化，新增属性全部落在标准 `MemoryProperty` 中，治理 JSON 独立存放不影响旧版本读取。
+
+### 2026-12-20 本轮验证证据
+
+2026-12-20 本地验证（均通过）：
+
+- 记忆库与 UI 契约单元测试（`.\gradlew.bat :app:testDebugUnitTest --tests "*Memory*Test" --tests "*KiyoriBottomDrawerMigrationContractTest" --tests "*KiyoriDialogAndFieldContractTest" --tests "*KiyoriModalBottomDrawerContractTest" --no-daemon --console=plain`）：
+  23 个测试套件共 **108 项测试全部通过**（0 失败、0 错误、0 跳过），包含新增的 `MemoryWriteAtomicityAndGovernanceTest`（8 项：同名原子替代与历史 `as_of`、未来生效不提前归档、统一合并源校验与边重定向、恢复/移动/删目录标题冲突、AI 开关检索与邻接隔离、导入预览与 `CREATE_NEW` 两阶段 UUID 重映射、提案审批/拒绝指纹防重/活动撤销、自动保存租约恢复）及 `MemoryToolContractAndSecurityTest`（6 项：`caller_card_id` 越权拒绝、`visibility`/预算/AI 停用隔离、`get_memory_by_title` 互斥与 `reinforce=false`、`update_memory` 混参拒绝与 `REVISION_CONFLICT`、`memory_folders` 写前分页校验、`JsTools` 桥接非空校验），以及 `KiyoriBottomDrawerMigrationContractTest`（1 项）、`KiyoriDialogAndFieldContractTest`（3 项）、`KiyoriModalBottomDrawerContractTest`（2 项）。ObjectBox 输出 `[ObjectBox] ID model file unchanged: default.json`。
+- TypeScript 扩展类型声明检查（`.\node_modules\.bin\tsc.cmd --noEmit --skipLibCheck --target ES2020 extensions/types/memory.d.ts extensions/types/results.d.ts`）：通过（退出码 0）。
+- 中英文资源键对齐：`values/memory_library.xml` 与 `values-en/memory_library.xml` 共 305 键完全一致（0 差集）。
+- 串行 Debug APK 构建（`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`）：通过（2m 25s，430 任务），`verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging` 全部通过。
+- Debug APK 产物：`build/android/app/outputs/apk/debug/app-debug.apk`，生成于 `2026-12-20 23:56:30 +08:00`，`591,224,880` 字节，SHA-256：`b31823db74cafeb256ab0bfdbe842aaa70de86bc7824446194b79730a9ac27d2`。
+- 文档与正式准备检查：`check_documentation.py --repository . --base e236addd8` 检查 793 个文件、0 个问题（同步 `docs/CATALOG.md`）；`check_formal_readiness.py --repository . --require-main` PASS。
+- 未运行/现场边界：真机安装与交互、深浅色与大字体/窄屏/平板宽屏视觉、Back/IME/TalkBack、真实云嵌入与真实大模型多轮自动提取及工具调用、Release 构建与远端 CI 保持 `verification_pending`。
+
 ## 2026-12-02 认知记忆引擎、Agent 读写升级与 Memory Studio UI 重构轮
 
 起点 `main / 4b5aa8a32`，工作区干净；用户授权深度重构工具箱记忆库 UI 与功能、完成后全部提交推送。

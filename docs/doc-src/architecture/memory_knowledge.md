@@ -15,6 +15,9 @@
 - 2026-12-02 认知记忆与图谱架构调研：吸收 Letta/MemGPT 核心常驻锚点（Core Working Memory）、
   Graphiti/Zep 双时态有效期与非破坏性事实演进（Bi-Temporal Validity & Fact Succession）、
   HippoRAG/BM25+ 多路融合检索、ACT-R 激活与遗忘衰减以及可控上下文预算渐进披露原则。
+- 2026-12-20 人机协同治理与审阅架构升级：参考 Google Antigravity Learn（差异审阅、来源依据与范围控制）与
+  Android Adaptive List-Detail 设计，引入空间级提案审阅与活动回执存储 `MemoryGovernanceStore`、
+  单条 AI 使用开关、严格角色运行时身份隔离及 720dp 自适应双栏主从界面。
 
 以上证明的是公开行为，不能据此声称知道私有检索模型、完整内部算法或行业最优实现。
 Kiyori 为 Android 应用，已有结构化库及图关系；照搬桌面 Markdown 目录会形成第二事实源，
@@ -71,22 +74,33 @@ Application scope 中首帧后启动的自动保存任务。记忆库默认投�
 ## Agent 读写闭环
 
 1. 判断本次是否需要历史信息；简单自足任务无需检索。
-2. 使用既有 `query_memory`，限定当前角色的空间、内容类型、文件夹、主题（`category`）、标签（`tags`）、
-   核心置顶（`pinned_only`）、有效性与时间切片（`valid_only`、`as_of`）、重要性/可信度阈值
-   （`min_importance`、`min_credibility`）以及排序方式（`sort_by`）。
-3. 返回有界候选信息与稳定 UUID；同标题不能作为唯一身份。支持 `char_budget` 字符预算渐进披露：
-   按排序优先级打包候选，超预算条目保留为快照未读并汇报 `omitted_by_budget`，Agent 可续翻或精准读取。
-   需要完整内容时再用 `get_memory_by_title(uuid=...)` 读取，并自动记一次 ACT-R 召回计数同时返回一跳图谱关系。
-4. 引用来源、更新时间与有效期状态；历史事实可过期或被替代（`supersedes_uuid` 非破坏性演进，保留历史谱系与
-   `supersedes` 图边，并可选自动归档旧条目）。重要且易变的事实需重新验证，相似度不是事实置信度。
+2. 使用既有 `query_memory`，限定当前角色的空间（运行时 `ToolExecutionManager.ToolRuntimeContext.callerCardId`
+   优先于工具参数 `caller_card_id`，不一致直接返回 `POLICY_DENIED`）、内容类型、文件夹、主题（`category`）、
+   标签（`tags`）、核心置顶（`pinned_only`）、有效性与时间切片（`valid_only`、`as_of`）、可见性
+   （`visibility=active|archived|all`；保留 `include_archived=true` 映射到 `all` 且禁止与 `visibility` 混用）、
+   重要性/可信度阈值（`min_importance`、`min_credibility`）以及排序方式（`sort_by`）。被用户关闭 AI 使用开关的
+   条目默认从 `query_memory`、`get_memory_by_title` 与 `query_memory_links` 中排除。
+3. 返回有界候选信息与稳定 UUID；同标题不能作为唯一身份。支持严格 UTF-16 `char_budget` 字符预算渐进披露：
+   以 `MemoryQueryResultData.formatMemoryInfo` 实际渲染长度逐条打包，首条即超预算时返回 `BUDGET_TOO_SMALL`
+   且不污染分页快照；超预算条目保留为快照未读并汇报 `omitted_by_budget`。知识文档命中时附带匹配分块索引摘要。
+   需要完整内容时再用 `get_memory_by_title(uuid=...)` 读取（`chunk_index` / `chunk_range` / `query` 互斥），
+   默认记一次 ACT-R 召回计数（支持 `reinforce=false` 静默只读）同时返回仅含活跃且允许 AI 使用的一跳图谱关系。
+4. 引用来源、更新时间与有效期状态；历史事实可过期或被替代（`supersedes_uuid` 与创建在单事务内原子提交，
+   支持同名事实替代并写入精确 `cog.superseded_at`；未来生效 `valid_from > now` 不提前归档旧事实；
+   `as_of` 历史时间点查询以该历史时刻而非当前时刻评估有效性与替代边界）。重要且易变的事实需重新验证，
+   相似度不是事实置信度。
 5. 保存可复用、独立可理解的内容，写清条件、结论和来源，不保存整段工具日志或凭据。`create_memory`
-   支持核心置顶（`pinned`）、双时态有效期（`valid_from` / `valid_until`）与事实替代（`supersedes_uuid`），
-   写入后返回近似/相关条目提示以降低重复写入；`update_memory` 支持更新有效期、置顶、归档与显式强化（`reinforce`）。
+   支持核心置顶（`pinned`）、允许 AI 使用（`ai_enabled`）、双时态有效期（`valid_from` / `valid_until`）与
+   单事务事实替代（`supersedes_uuid`），返回结构化 `status: committed; revision: N` 回执并容错附带近似记忆提示；
+   `update_memory` 禁止 `chunk_index` 与元数据混用，支持原子更新有效期、置顶、归档、AI 开关、显式强化
+   （`reinforce`）及乐观并发校验（`expected_revision`，冲突返回 `REVISION_CONFLICT`）。
 6. 明确更新已有条目或管理关系时优先用稳定 UUID 标识；冲突先展示或解释，不凭标题相同删除或合并。
    读取、更新、删除、批量移动以及全部关系工具（`link_memories`、`query_memory_links`、`update_memory_link`、
    `delete_memory_link`）均接受 `uuid`/`source_uuid`/`target_uuid`，彻底消除跨目录同名死锁；
-   关系不接受自环，无命中的移动是失败并说明筛选条件，不当作一次空操作成功。
-7. 自动提取继续走原调度器和模型功能配置；手动操作、自动抽取和导入资料区分来源。
+   `memory_folders` 先校验分页参数再执行写操作；关系不接受自环，无命中的移动是失败并说明筛选条件。
+7. 自动提取继续走原调度器（`MemoryAutoSaveScheduler` 启动先恢复超时滞留的 `processing` 候选，
+   且仅清理被本次 48 消息窗口真实覆盖的候选）和模型功能配置；`MemoryLibrary` 严格仅匹配活跃普通 `memory`，
+   默认审阅优先将提取的新增、更新、替代与合并写入空间 `MemoryGovernanceStore` 提案队列，避免静默跨目录/跨类型覆写。
 8. 复杂、跨轮或易被压缩的工作先用 `create_memory(library_kind=diary)` 建一篇日记，
    再用 `append_diary` 在关键节点追加一条记录；`append_diary` 只追加，不改写历史。
    `query_memory` 的 `library_kind` 接受 `memory` / `diary` / `knowledge` / `all`。
@@ -101,9 +115,14 @@ Application scope 中首帧后启动的自动保存任务。记忆库默认投�
 
 - 核心记忆锚点：`cog.pinned`（置顶记忆在 ACT-R 激活计算中保持高激活底线，并可独立筛选与批量操作）。
 - 双时态有效期：`cog.valid_from`、`cog.valid_until`（推导 `active` / `upcoming` / `expired` / `superseded` 状态，支持 `as_of` 时间切片检索）。
-- 认知召回与演进谱系：`cog.recall_count`、`cog.supersedes`、`cog.superseded_by`、`cog.conflict_note`。
+- 认知召回、治理与演进谱系：`cog.recall_count`、`cog.supersedes`、`cog.superseded_by`、
+  `cog.superseded_at`、`cog.revision`、`cog.ai_enabled`、`cog.recorded_at`、`cog.origin`、
+  `cog.evidence_ref`、`cog.project_scope`、`cog.conflict_note`。
   召回计数仅在显式读取（`get_memory_by_title`）、显式强化（`reinforce`）或界面点击“强化记忆”时递增，
   且不改写 `updatedAt`、不在普通检索路径写入数据库，避免触发响应式查询循环。
+- 审阅与活动回执：`MemoryGovernanceStore` 按空间原子落盘于 `filesDir/memory_governance/<space>/governance.json`，
+  承载待确认建议（`MemoryProposal`，含变更前后快照、修订号与拒绝证据指纹防重）和已提交活动回执
+  （`MemoryActivityEvent`，支撑时间线定位与可逆操作一键撤销），零 ObjectBox / Room schema 变更。
 
 检索引擎由 `MemoryRetrievalScorer` 与 `MemoryRepository` 协作实现：
 
@@ -113,8 +132,12 @@ Application scope 中首帧后启动的自动保存任务。记忆库默认投�
 
 空间健康治理引擎由 `MemoryHealthAnalyzer` 纯函数计算：扫描当前空间生成 0–100 健康分、核心锚点、进行中日记、
 疑似重复标题组、已过期/被替代提醒、`contradicts` 矛盾关系提醒、低激活陈旧记忆、孤立条目统计与知识枢纽排行。
-UUID 合并（`mergeMemoriesByUuids`）自动重定向出/入边并同步维护 ObjectBox `ToMany` 关联表、丢弃自环与重复边、
-记录 `cog.superseded_by` 与 `cog.valid_until` 并将原条目归档保留审计记录。
+UUID 合并（`mergeMemoriesByUuids`，`mergeMemories` 统一委托给该单一实现）在进入空间索引锁与数据库事务前完成
+源条目校验（仅允许活跃普通 `memory`）与向量预计算，在单事务内归档源条目、校验新标题唯一性、重定向出/入边并
+同步维护 ObjectBox `ToMany` 关联表、丢弃自环与重复边，记录 `cog.superseded_by` 与 `cog.superseded_at`。
+归档恢复（`setArchived(false)`）、移动目录（`moveMemoriesToFolder`）和删除目录（`deleteFolder`）均在事务内
+执行目标目录活跃标题唯一性校验；JSON 导入支持导入前摘要预览（`previewImportJson`），`CREATE_NEW` 策略使用
+两阶段 UUID 重映射确保副本内的 `cog.supersedes` / `cog.superseded_by` 指向新副本而非原条目。
 
 ## 存储、兼容与索引
 
@@ -161,17 +184,20 @@ Kotlin 默认参数。`MemoryLibraryPolicy` 将缺失主题解释为 `other`，�
 
 ## UI 与交互
 
-首页采用 MaterialTheme 既有颜色、字体和形状。文件夹模式默认，不在普通浏览时运行全量力导向图。
-内容类型分段控件是「记忆 / 日记 / 知识」三段，位于空间入口右侧同一行；搜索占位文案随类型变化。
-非图谱模式是逐级浏览：当前目录只展示直接下级目录与直接条目，目录行给出含子树的数量；
-面包屑固定在搜索行下方，可回到根目录或任意上级，Back 先退一级、层级耗尽才交还壳。
-搜索或筛选生效时切换为当前子树的平铺结果并标出条目所在目录；图谱模式仍按整棵子树构建。
-壳顶栏通过 `LocalTopBarActions` 固定提供“关系图谱 / 筛选 / 设置 / 刷新”，顺序与位置不随模式变化；
-图标使用 AI 对话相同的触控尺寸、默认图标大小和 BLUE / ORANGE / GREEN / PURPLE 语义色，
-图谱与筛选/排序具有选中态，筛选有生效提示；长按显示操作说明。状态快照保持更新，空间变化重新绑定动作。
-正文上部仅保留空间入口与“记忆 / 日记 / 知识”分段控件同排、搜索独立一行；空间入口位于类型切换左侧，
-只展示所在空间，当前目录由面包屑负责，同一路径不在两处重复。
-搜索草稿与已提交查询分离；新关键词未提交时不展示旧结果为新查询结果，支持清空、提交、加载与错误重试。
+首页采用 MaterialTheme 既有颜色、字体和形状。文件夹模式默认，不在普通浏览时运行全量力导向图，
+空间洞察（`getSpaceInsights`）与普通列表刷新解耦在独立后台任务中运行。
+视图切换为可横向滚动的四段控件「全部 / 记忆 / 日记 / 知识」（默认可配置为「全部」，仅作浏览视图不落盘）；
+「全部」视图顶部展示精简「置顶核心」精选带并与下方列表去重。
+壳顶栏通过 `LocalTopBarActions` 精简为四个语义动作「审阅与活动（带待确认徽标）/ 关系图谱 / 洞察（带提醒徽标）/ 设置」，
+筛选（带生效计数徽标）与刷新就近内联到空间范围行，搜索草稿未提交时顶部仅展示轻提示条不破坏已有列表；
+过滤、标签、排序切换仅重跑已提交查询，不静默提交未确认搜索草稿。
+非图谱模式在宽屏（`>= 720dp`）自动启用双栏主从布局（左侧浏览、右侧常驻白盒化详情工作区，避免重复弹窗），
+窄屏（`< 720dp`）保持单栏浏览与详情弹窗；列表多选批量操作栏自动换行防止小屏大字溢出，提供置顶、允许/暂停 AI、
+移动、合并（严格限定活跃普通记忆）、归档与删除。
+新增两标签「待确认与活动中心」（`MemoryReviewSheet`）：待确认标签提供宽屏并排 / 窄屏堆叠的红绿 `−`/`+` 变更对照卡片、
+行内修订、保留历史版本开关与一键批量确认新增；活动标签记录空间真实变更并支持跳转条目与一键撤销。
+详情检查器（`MemoryDetailInspectorContent`）提供显眼的「允许 AI 使用」开关、来源徽章、双向版本演进跳转
+（替代前版 / 替代新版）、ACT-R 激活强化与一跳图谱网络；设置抽屉新增「后台自动提取审阅策略」与「默认打开视图」配置。
 位置与筛选复用浏览器 `KiyoriModalBottomDrawer`，半展开、展开、收起、遮罩、安全区与 Back 由共享组件持有。
 关闭按钮、完成与目录选择先调用共享关闭动作，动画完成后卸载；内容填满当前可见视口，不叠加高度比例。
 筛选面板提供主题、标签、排序和归档，长标签列表惰性显示并支持查找；首页仅显示生效条件。

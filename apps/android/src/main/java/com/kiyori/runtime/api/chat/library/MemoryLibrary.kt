@@ -6,6 +6,12 @@ import com.ai.assistance.operit.core.chat.hooks.toPromptTurns
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.audit.ConversationAuditRedactor
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
+import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
+import com.kiyori.data.repository.memory.MemoryActivityEvent
+import com.kiyori.data.repository.memory.MemoryActivityType
+import com.kiyori.data.repository.memory.MemoryProposal
+import com.kiyori.data.repository.memory.MemoryProposalAction
 import com.kiyori.data.preferences.MemorySearchSettingsPreferences
 import com.kiyori.data.preferences.preferencesManager
 import com.kiyori.data.repository.MemoryRepository
@@ -397,160 +403,282 @@ object MemoryLibrary {
                 return@withLock
             }
 
-            // Create a map to track all memories (new and updated) for linking
-            val createdMemories = mutableMapOf<String, Memory>()
+            val reviewMode = MemorySearchSettingsPreferences(context, profileId).loadAutoExtractReviewMode()
+            val reviewFirst = reviewMode == MemorySearchSettingsPreferences.REVIEW_MODE_REVIEW_FIRST
+            val governance = memoryRepository.governanceStore
 
-            // First, apply any merges to existing memories
-            if (analysis.mergedEntities.isNotEmpty()) {
-                AppLogger.d(TAG, "开始合并 ${analysis.mergedEntities.size} 组记忆...")
-                analysis.mergedEntities.forEach { merge ->
-                    AppLogger.d(TAG, "正在合并: ${merge.sourceTitles.joinToString(", ")} -> '${merge.newTitle}'. 原因: ${merge.reason}")
-                    val mergedMemory = memoryRepository.mergeMemories(
-                        sourceTitles = merge.sourceTitles,
-                        newTitle = merge.newTitle,
-                        newContent = merge.newContent,
-                        newTags = merge.newTags,
-                        folderPath = merge.folderPath
+            /** 仅匹配活跃、非文档、普通 memory 类型，绝不允许后台提取按同名跨类型覆写日记或知识文档。 */
+            suspend fun findUniqueActiveOrdinaryMemory(title: String): Memory? {
+                val matches = memoryRepository.findMemoriesByTitle(title).filter {
+                    !it.archived && !it.isDocumentNode && MemoryLibraryPolicy.kind(it) == MemoryLibraryPolicy.MEMORY
+                }
+                return matches.singleOrNull()
+            }
+
+            fun enqueueProposalSafely(proposal: MemoryProposal): Boolean {
+                val enqueued = governance.enqueueProposal(proposal) ?: return false
+                governance.recordActivity(
+                    MemoryActivityEvent(
+                        type = MemoryActivityType.PROPOSAL_CREATED,
+                        targetUuid = enqueued.targetUuid,
+                        targetTitle = enqueued.proposedTitle,
+                        summary = enqueued.reason.ifBlank { enqueued.proposedContent.take(100) },
+                        origin = MemoryCognitivePolicy.ORIGIN_CHAT_EXTRACTED,
+                        sourceRef = enqueued.sourceRef,
+                        proposalId = enqueued.proposalId,
+                        reversible = false,
                     )
-                    if (mergedMemory != null) {
-                        createdMemories[mergedMemory.title] = mergedMemory
-                    }
-                }
+                )
+                return true
             }
 
-            // Second, apply any updates to existing memories
-            if (analysis.updatedEntities.isNotEmpty()) {
-                AppLogger.d(TAG, "开始更新 ${analysis.updatedEntities.size} 个现有记忆...")
-                analysis.updatedEntities.forEach { update ->
-                    val memoryToUpdate = memoryRepository.findMemoryByTitle(update.titleToUpdate)
-                    if (memoryToUpdate != null) {
-                        AppLogger.d(TAG, "正在更新记忆: '${update.titleToUpdate}'. 原因: ${update.reason}")
-                        val updatedMemory = memoryRepository.updateMemory(
-                                memory = memoryToUpdate,
-                                newTitle = memoryToUpdate.title, // For now, let's not change the title
-                                newContent = update.newContent,
-                                newCredibility = update.newCredibility ?: memoryToUpdate.credibility,
-                                newImportance = update.newImportance ?: memoryToUpdate.importance
-                        )
-                        if (updatedMemory != null) {
-                            createdMemories[updatedMemory.title] = updatedMemory
+            // Create a map to track committed memories for linking
+            val createdMemories = mutableMapOf<String, Memory>()
+            var proposalsQueued = 0
+
+            // 1. Merges ALWAYS route to user review proposals — never silently archive/merge existing memories in background.
+            if (analysis.mergedEntities.isNotEmpty()) {
+                AppLogger.d(TAG, "将 ${analysis.mergedEntities.size} 组自动合并建议提交至待确认队列")
+                analysis.mergedEntities.forEach { merge ->
+                    val resolvedSources = merge.sourceTitles.distinct().mapNotNull { findUniqueActiveOrdinaryMemory(it) }
+                    if (resolvedSources.size >= 2) {
+                        val safeTitle = ConversationAuditRedactor.redactText(merge.newTitle.trim()).value
+                        val safeContent = ConversationAuditRedactor.redactText(merge.newContent.trim()).value
+                        val fp = MemoryLibraryPolicy.digest("merge|$sourceReference|${resolvedSources.map { it.uuid }.sorted().joinToString(",")}|$safeTitle|$safeContent")
+                        if (enqueueProposalSafely(
+                                MemoryProposal(
+                                    action = MemoryProposalAction.MERGE,
+                                    proposedTitle = safeTitle,
+                                    proposedContent = safeContent,
+                                    proposedFolderPath = merge.folderPath,
+                                    proposedTags = merge.newTags,
+                                    mergeSourceUuids = resolvedSources.map { it.uuid },
+                                    mergeSourceTitles = resolvedSources.map { it.title },
+                                    reason = ConversationAuditRedactor.redactText(merge.reason).value,
+                                    sourceRef = sourceReference,
+                                    evidenceFingerprint = fp,
+                                )
+                            )
+                        ) {
+                            proposalsQueued++
                         }
-                    } else {
-                        AppLogger.w(TAG, "想要更新的记忆未找到: '${update.titleToUpdate}'")
                     }
                 }
             }
 
-            // Save the graph structure to the MemoryRepository
-            AppLogger.d(TAG, "开始构建记忆图谱...")
+            // 2. Updates ALWAYS route to user review proposals with target UUID + revision snapshot (no silent overwrite).
+            if (analysis.updatedEntities.isNotEmpty()) {
+                AppLogger.d(TAG, "将 ${analysis.updatedEntities.size} 项自动更新建议提交至待确认队列")
+                analysis.updatedEntities.forEach { update ->
+                    val memoryToUpdate = findUniqueActiveOrdinaryMemory(update.titleToUpdate)
+                    if (memoryToUpdate != null) {
+                        val safeContent = ConversationAuditRedactor.redactText(update.newContent.trim()).value
+                        if (safeContent == memoryToUpdate.content.trim()) {
+                            createdMemories[memoryToUpdate.title] = memoryToUpdate
+                            return@forEach
+                        }
+                        val snap = MemoryCognitivePolicy.read(memoryToUpdate)
+                        val fp = MemoryLibraryPolicy.digest("update|$sourceReference|${memoryToUpdate.uuid}|$safeContent")
+                        if (enqueueProposalSafely(
+                                MemoryProposal(
+                                    action = MemoryProposalAction.SUPERSEDE,
+                                    proposedTitle = memoryToUpdate.title,
+                                    proposedContent = safeContent,
+                                    proposedCategory = MemoryLibraryPolicy.category(memoryToUpdate),
+                                    proposedFolderPath = memoryToUpdate.folderPath.orEmpty(),
+                                    proposedCredibility = update.newCredibility ?: memoryToUpdate.credibility,
+                                    proposedImportance = update.newImportance ?: memoryToUpdate.importance,
+                                    targetUuid = memoryToUpdate.uuid,
+                                    targetTitle = memoryToUpdate.title,
+                                    targetContentSnapshot = memoryToUpdate.content,
+                                    targetRevision = snap.revision,
+                                    reason = ConversationAuditRedactor.redactText(update.reason).value,
+                                    sourceRef = sourceReference,
+                                    evidenceFingerprint = fp,
+                                )
+                            )
+                        ) {
+                            proposalsQueued++
+                        }
+                    }
+                }
+            }
+
             AppLogger.d(
                 TAG,
-                "AI分析结果 - 主要事件: '${analysis.mainProblem?.title ?: "无"}', " +
-                    "实体: ${analysis.extractedEntities.size}, 链接: ${analysis.links.size}"
+                "AI分析结果 - 主要事件: ${analysis.mainProblem != null}, 实体: ${analysis.extractedEntities.size}, 链接: ${analysis.links.size}, reviewFirst=$reviewFirst"
             )
 
-
             try {
-                // 1. Create main problem memory
+                // 3. Main problem memory: never silently overwrite existing memory across folders/kinds.
                 val mainProblemMemory = analysis.mainProblem?.let { mainProblem ->
-                    val existingMemory = memoryRepository.findMemoryByTitle(mainProblem.title)
-                    if (existingMemory != null) {
-                        AppLogger.d(TAG, "1. 发现同名核心记忆，更新内容: '${mainProblem.title}'")
-                        existingMemory.content = mainProblem.content
-                        memoryRepository.saveMemory(existingMemory)
-                        existingMemory
-                    } else {
-                        AppLogger.d(TAG, "1. 创建主要问题记忆节点: '${mainProblem.title}'")
-                        val memory = Memory(
-                            title = mainProblem.title,
-                            source = sourceReference,
-                            category = "event",
-                            content = mainProblem.content,
-                            importance = 0.8f, // Main problems are highly important
-                            credibility = 1.0f,
-                            folderPath = mainProblem.folderPath
-                        )
-                        memoryRepository.saveMemory(memory)
-                        mainProblem.tags.forEach { tagName ->
-                            memoryRepository.addTagToMemory(memory, tagName)
+                    val safeTitle = ConversationAuditRedactor.redactText(mainProblem.title.trim()).value
+                    val safeContent = ConversationAuditRedactor.redactText(mainProblem.content.trim()).value
+                    val existingMemory = findUniqueActiveOrdinaryMemory(safeTitle)
+                    when {
+                        existingMemory != null && existingMemory.content.trim() == safeContent -> existingMemory
+                        existingMemory != null -> {
+                            val snap = MemoryCognitivePolicy.read(existingMemory)
+                            val fp = MemoryLibraryPolicy.digest("main_update|$sourceReference|${existingMemory.uuid}|$safeContent")
+                            if (enqueueProposalSafely(
+                                    MemoryProposal(
+                                        action = MemoryProposalAction.SUPERSEDE,
+                                        proposedTitle = safeTitle,
+                                        proposedContent = safeContent,
+                                        proposedCategory = "event",
+                                        proposedFolderPath = existingMemory.folderPath.orEmpty().ifBlank { mainProblem.folderPath },
+                                        proposedTags = mainProblem.tags,
+                                        proposedImportance = 0.8f,
+                                        proposedCredibility = 0.9f,
+                                        targetUuid = existingMemory.uuid,
+                                        targetTitle = existingMemory.title,
+                                        targetContentSnapshot = existingMemory.content,
+                                        targetRevision = snap.revision,
+                                        reason = "对话提取发现同名主题有更新结论",
+                                        sourceRef = sourceReference,
+                                        evidenceFingerprint = fp,
+                                    )
+                                )
+                            ) {
+                                proposalsQueued++
+                            }
+                            null
                         }
-                        memory
+                        reviewFirst -> {
+                            val fp = MemoryLibraryPolicy.digest("create|$sourceReference|$safeTitle|$safeContent")
+                            if (enqueueProposalSafely(
+                                    MemoryProposal(
+                                        action = MemoryProposalAction.CREATE,
+                                        proposedTitle = safeTitle,
+                                        proposedContent = safeContent,
+                                        proposedCategory = "event",
+                                        proposedFolderPath = mainProblem.folderPath,
+                                        proposedTags = mainProblem.tags,
+                                        proposedImportance = 0.8f,
+                                        proposedCredibility = 0.9f,
+                                        reason = "对话核心事件提取",
+                                        sourceRef = sourceReference,
+                                        evidenceFingerprint = fp,
+                                    )
+                                )
+                            ) {
+                                proposalsQueued++
+                            }
+                            null
+                        }
+                        else -> {
+                            memoryRepository.createMemory(
+                                title = safeTitle,
+                                content = safeContent,
+                                source = sourceReference,
+                                folderPath = mainProblem.folderPath,
+                                tags = mainProblem.tags,
+                                importance = 0.8f,
+                                credibility = 0.9f,
+                                category = "event",
+                                origin = MemoryCognitivePolicy.ORIGIN_CHAT_EXTRACTED,
+                                evidenceRef = sourceReference,
+                            )
+                        }
                     }
                 }
                 mainProblemMemory?.let {
                     createdMemories[it.title] = it
                 }
 
-                // 2. Process entities with new LLM-driven deduplication logic
+                // 4. Process entities safely with UUID-bound dedup and review gating
                 analysis.extractedEntities.forEach { entity ->
-                    AppLogger.d(TAG, "2. 处理实体: '${entity.title}'")
+                    val safeTitle = ConversationAuditRedactor.redactText(entity.title.trim()).value
+                    val safeContent = ConversationAuditRedactor.redactText(entity.content.trim()).value
                     var memory: Memory? = null
 
                     if (!entity.aliasFor.isNullOrBlank()) {
-                        // This entity is an alias for an existing one, as determined by the LLM.
-                        AppLogger.d(TAG, "   -> LLM 识别此实体为 '${entity.aliasFor}' 的别名。")
-                        // Try to find the canonical memory, first in the ones we just created, then in the DB.
-                        memory = createdMemories[entity.aliasFor] ?: memoryRepository.findMemoryByTitle(entity.aliasFor)
+                        memory = createdMemories[entity.aliasFor] ?: findUniqueActiveOrdinaryMemory(entity.aliasFor)
+                    }
 
-                        if (memory != null) {
-                            AppLogger.d(TAG, "   -> 复用已存在的记忆节点 (ID: ${memory.id}).")
+                    // 失败重试或已有相同正文时直接复用，绝不重复插入或覆盖异构条目
+                    if (memory == null) {
+                        memory = memoryRepository.findMemoriesByTitle(safeTitle).firstOrNull {
+                            !it.archived && !it.isDocumentNode &&
+                                MemoryLibraryPolicy.kind(it) == MemoryLibraryPolicy.MEMORY &&
+                                it.content.trim() == safeContent
+                        }
+                    }
+
+                    if (memory == null) {
+                        val sameTitleConflict = findUniqueActiveOrdinaryMemory(safeTitle)
+                        if (sameTitleConflict != null) {
+                            val snap = MemoryCognitivePolicy.read(sameTitleConflict)
+                            val fp = MemoryLibraryPolicy.digest("entity_update|$sourceReference|${sameTitleConflict.uuid}|$safeContent")
+                            if (enqueueProposalSafely(
+                                    MemoryProposal(
+                                        action = MemoryProposalAction.SUPERSEDE,
+                                        proposedTitle = safeTitle,
+                                        proposedContent = safeContent,
+                                        proposedCategory = MemoryLibraryPolicy.category(sameTitleConflict),
+                                        proposedFolderPath = sameTitleConflict.folderPath.orEmpty().ifBlank { entity.folderPath },
+                                        proposedTags = entity.tags,
+                                        targetUuid = sameTitleConflict.uuid,
+                                        targetTitle = sameTitleConflict.title,
+                                        targetContentSnapshot = sameTitleConflict.content,
+                                        targetRevision = snap.revision,
+                                        reason = "对话提取发现已有记忆的新补充",
+                                        sourceRef = sourceReference,
+                                        evidenceFingerprint = fp,
+                                    )
+                                )
+                            ) {
+                                proposalsQueued++
+                            }
+                        } else if (reviewFirst) {
+                            val fp = MemoryLibraryPolicy.digest("create|$sourceReference|$safeTitle|$safeContent")
+                            if (enqueueProposalSafely(
+                                    MemoryProposal(
+                                        action = MemoryProposalAction.CREATE,
+                                        proposedTitle = safeTitle,
+                                        proposedContent = safeContent,
+                                        proposedFolderPath = entity.folderPath,
+                                        proposedTags = entity.tags,
+                                        reason = "对话提取的长期记忆候选",
+                                        sourceRef = sourceReference,
+                                        evidenceFingerprint = fp,
+                                    )
+                                )
+                            ) {
+                                proposalsQueued++
+                            }
                         } else {
-                            // This is an edge case: LLM said it's an alias, but we can't find the original.
-                            // We will treat it as a new entity.
-                            AppLogger.w(TAG, "   -> 无法找到别名 '${entity.aliasFor}' 的原始记忆。将其作为新实体处理。")
+                            memory = runCatching {
+                                memoryRepository.createMemory(
+                                    title = safeTitle,
+                                    content = safeContent,
+                                    source = sourceReference,
+                                    folderPath = entity.folderPath,
+                                    tags = entity.tags,
+                                    origin = MemoryCognitivePolicy.ORIGIN_CHAT_EXTRACTED,
+                                    evidenceRef = sourceReference,
+                                )
+                            }.getOrNull()
                         }
                     }
 
-                    // 失败重试可再次解析同一候选；相同正文复用，不能重复插入。
-                    if (memory == null) {
-                        val safeContent = ConversationAuditRedactor.redactText(entity.content).value
-                        memory = memoryRepository.findMemoriesByTitle(entity.title).firstOrNull {
-                            !it.archived && !it.isDocumentNode && it.content == safeContent
-                        }
+                    if (memory != null) {
+                        createdMemories[entity.title] = memory
                     }
-
-                    // If it's not an alias, or if the original for the alias wasn't found, create a new memory.
-                    if (memory == null) {
-                        AppLogger.d(TAG, "   -> 创建新的记忆节点。")
-                        memory = Memory(
-                            title = entity.title,
-                            content = entity.content,
-                            source = sourceReference,
-                            folderPath = entity.folderPath
-                        )
-                        memoryRepository.saveMemory(memory)
-                        entity.tags.forEach { tagName ->
-                            memoryRepository.addTagToMemory(memory, tagName)
-                        }
-                    }
-
-                    // Map the title of the entity (whether it's an alias or new) to the resolved memory object.
-                    // This ensures that links pointing to the alias title will resolve to the correct canonical memory.
-                    createdMemories[entity.title] = memory
                 }
 
-                // 3. Create links between the memories
-                AppLogger.d(TAG, "3. 开始创建记忆链接...")
+                // 5. Create links between committed memories only
                 analysis.links.forEach { link ->
-                    // Try to find source: first in newly created/updated memories, then in existing DB
-                    val source = createdMemories[link.sourceTitle] 
-                        ?: memoryRepository.findMemoryByTitle(link.sourceTitle)
-                    
-                    // Try to find target: first in newly created/updated memories, then in existing DB
-                    val target = createdMemories[link.targetTitle] 
-                        ?: memoryRepository.findMemoryByTitle(link.targetTitle)
-                    
-                    if (source != null && target != null) {
-                        AppLogger.d(TAG, "   -> 正在链接: '${link.sourceTitle}' --(${link.type}, weight=${link.weight})--> '${link.targetTitle}'")
+                    val source = createdMemories[link.sourceTitle]
+                        ?: findUniqueActiveOrdinaryMemory(link.sourceTitle)
+                    val target = createdMemories[link.targetTitle]
+                        ?: findUniqueActiveOrdinaryMemory(link.targetTitle)
+                    if (source != null && target != null && source.id != target.id) {
                         memoryRepository.linkMemories(source, target, link.type, weight = link.weight, description = link.description)
-                    } else {
-                        AppLogger.w(TAG, "   -> 无法创建链接，源或目标实体未找到: ${link.sourceTitle} -> ${link.targetTitle}")
-                        if (source == null) AppLogger.w(TAG, "      源节点 '${link.sourceTitle}' 未找到")
-                        if (target == null) AppLogger.w(TAG, "      目标节点 '${link.targetTitle}' 未找到")
                     }
                 }
 
-                AppLogger.d(TAG, "成功从对话中提取并保存了记忆图谱")
+                AppLogger.d(TAG, "对话记忆提取完成: committed=${createdMemories.size}, proposalsQueued=$proposalsQueued")
 
             } catch (e: CancellationException) {
                 throw e

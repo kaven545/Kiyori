@@ -480,8 +480,11 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "category", type = "string", description = "optional, filter by topic category: preference, fact, decision, experience, event, other", required = false),
                     ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated tag names to match", required = false),
                     ToolParameterSchema(name = "pinned_only", type = "boolean", description = "optional, true to retrieve only pinned core/working memories (use query=* with pinned_only=true to bootstrap core context)", required = false),
-                    ToolParameterSchema(name = "valid_only", type = "boolean", description = "optional, true to exclude expired or superseded temporal facts", required = false),
-                    ToolParameterSchema(name = "as_of", type = "string", description = "optional, bi-temporal point-in-time filter (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`) returning memories valid at that moment", required = false),
+                    ToolParameterSchema(name = "valid_only", type = "boolean", description = "optional, true to exclude expired, upcoming, or superseded temporal facts", required = false),
+                    ToolParameterSchema(name = "as_of", type = "string", description = "optional, bi-temporal point-in-time filter (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`) returning memories valid at that moment (including superseded facts valid before replacement)", required = false),
+                    ToolParameterSchema(name = "visibility", type = "string", description = "optional: active (default), archived, or all (cannot be combined with include_archived)", required = false),
+                    ToolParameterSchema(name = "min_importance", type = "number", description = "optional, float 0-1 minimum importance threshold", required = false),
+                    ToolParameterSchema(name = "min_credibility", type = "number", description = "optional, float 0-1 minimum credibility threshold", required = false),
                     ToolParameterSchema(name = "include_links", type = "boolean", description = "optional, true to include 1-hop graph neighbor links for each returned memory", required = false),
                     ToolParameterSchema(name = "char_budget", type = "integer", description = "optional, progressive-disclosure character budget; packs top results within budget and leaves remaining items unseen in snapshot_id", required = false),
                     ToolParameterSchema(name = "sort_by", type = "string", description = "optional: relevance (default), recent, importance, activation, title", required = false)
@@ -496,7 +499,8 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "chunk_index", type = "integer", description = "optional, int, read a specific chunk by its number, e.g., 3 for the 3rd chunk", required = false),
                     ToolParameterSchema(name = "chunk_range", type = "string", description = "optional, string, read a range of chunks in \"start-end\" format, e.g., \"3-7\" for chunks 3 through 7", required = false),
                     ToolParameterSchema(name = "query", type = "string", description = "optional, string, search inside the document by natural-language question or keywords. You can pass a short question, a space-separated phrase, or use `|` to separate multiple keywords, for example `error log timeout` or `error|timeout|retry`. Inside a keyword, `*` acts as a fuzzy wildcard placeholder, for example `error*timeout`", required = false),
-                    ToolParameterSchema(name = "limit", type = "integer", description = "optional, int >= 1, maximum number of document chunks to return when using query. Default 20", required = false, default = "20")
+                    ToolParameterSchema(name = "limit", type = "integer", description = "optional, int >= 1, maximum number of document chunks to return when using query. Default 20", required = false, default = "20"),
+                    ToolParameterSchema(name = "reinforce", type = "boolean", description = "optional, set false to read without incrementing ACT-R recall count", required = false)
                 )
             )
         ),
@@ -521,8 +525,11 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "category", type = "string", description = "可选，按主题过滤：preference, fact, decision, experience, event, other", required = false),
                     ToolParameterSchema(name = "tags", type = "string", description = "可选，逗号分隔标签过滤", required = false),
                     ToolParameterSchema(name = "pinned_only", type = "boolean", description = "可选，true 仅返回置顶核心记忆（可搭配 query=* 快速加载核心工作记忆）", required = false),
-                    ToolParameterSchema(name = "valid_only", type = "boolean", description = "可选，true 排除已过期或已被替代的旧事实", required = false),
-                    ToolParameterSchema(name = "as_of", type = "string", description = "可选，双时态时间点查询（YYYY-MM-DD 或 YYYY-MM-DD HH:mm），仅返回该时刻有效的记忆", required = false),
+                    ToolParameterSchema(name = "valid_only", type = "boolean", description = "可选，true 排除已过期、未生效或已被替代的旧事实", required = false),
+                    ToolParameterSchema(name = "as_of", type = "string", description = "可选，双时态时间点查询（YYYY-MM-DD 或 YYYY-MM-DD HH:mm），返回该时刻有效的记忆（含替代前有效的历史版本）", required = false),
+                    ToolParameterSchema(name = "visibility", type = "string", description = "可选：active（默认）、archived、all（不能与 include_archived 混用）", required = false),
+                    ToolParameterSchema(name = "min_importance", type = "number", description = "可选，0-1 最小重要度阈值", required = false),
+                    ToolParameterSchema(name = "min_credibility", type = "number", description = "可选，0-1 最小可信度阈值", required = false),
                     ToolParameterSchema(name = "include_links", type = "boolean", description = "可选，true 在返回结果中附带一跳图谱关联邻居", required = false),
                     ToolParameterSchema(name = "char_budget", type = "integer", description = "可选，渐进披露字符预算；在预算内打包最高分记忆，超出部分保留在 snapshot_id 中供续查", required = false),
                     ToolParameterSchema(name = "sort_by", type = "string", description = "可选排序：relevance（默认）、recent、importance、activation（认知激活度）、title", required = false)
@@ -537,7 +544,8 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "chunk_index", type = "integer", description = "可选, 整数, 读取特定编号的分块, 例如3表示第3块", required = false),
                     ToolParameterSchema(name = "chunk_range", type = "string", description = "可选, 字符串, 读取分块范围，格式为\"起始-结束\"，例如\"3-7\"表示第3到第7块", required = false),
                     ToolParameterSchema(name = "query", type = "string", description = "可选, 字符串, 在文档内部搜索匹配分块。可以传自然语言问题、空格分隔的短语，或使用 `|` 分隔多个关键词，例如 `error log timeout` 或 `error|timeout|retry`。在单个关键词内部，`*` 可作为模糊通配占位符，例如 `error*timeout`", required = false),
-                    ToolParameterSchema(name = "limit", type = "integer", description = "可选, int >= 1, 使用 query 时最多返回多少个文档分块，默认 20", required = false, default = "20")
+                    ToolParameterSchema(name = "limit", type = "integer", description = "可选, int >= 1, 使用 query 时最多返回多少个文档分块，默认 20", required = false, default = "20"),
+                    ToolParameterSchema(name = "reinforce", type = "boolean", description = "可选，设为 false 可只读查看而不增加 ACT-R 回忆次数", required = false)
                 )
             )
         ),

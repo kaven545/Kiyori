@@ -27,6 +27,7 @@ export namespace Memory {
         validOnly?: boolean;
         asOf?: string;
         includeArchived?: boolean;
+        visibility?: "active" | "archived" | "all";
         includeLinks?: boolean;
         minImportance?: number;
         minCredibility?: number;
@@ -35,11 +36,12 @@ export namespace Memory {
     }
 
     interface GetByTitleOptions extends CallerScopedOptions {
-        title: string;
+        title?: string;
         chunkIndex?: number;
         chunkRange?: string;
         query?: string;
         limit?: number;
+        reinforce?: boolean;
     }
 
     type DiaryPhase = "note" | "plan" | "progress" | "decision" | "evidence" | "risk" | "validation" | "closed";
@@ -58,6 +60,7 @@ export namespace Memory {
         credibility?: number;
         importance?: number;
         pinned?: boolean;
+        aiEnabled?: boolean;
         validFrom?: string;
         validUntil?: string;
         supersedesUuid?: string;
@@ -152,9 +155,12 @@ export namespace Memory {
         tags?: string;
         pinned?: boolean;
         archived?: boolean;
+        aiEnabled?: boolean;
         validFrom?: string;
         validUntil?: string;
         reinforce?: boolean;
+        expectedRevision?: number;
+        chunkIndex?: number;
         callerCardId?: string;
     }
 
@@ -256,6 +262,8 @@ export namespace Memory {
 
     interface UpdateLinkOptions extends CallerScopedOptions {
         linkId?: number;
+        sourceUuid?: string;
+        targetUuid?: string;
         sourceTitle?: string;
         targetTitle?: string;
         linkType?: string;
@@ -290,6 +298,8 @@ export namespace Memory {
 
     interface DeleteLinkOptions extends CallerScopedOptions {
         linkId?: number;
+        sourceUuid?: string;
+        targetUuid?: string;
         sourceTitle?: string;
         targetTitle?: string;
         linkType?: string;

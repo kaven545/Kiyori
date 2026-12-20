@@ -1421,18 +1421,30 @@ fun getJsToolsDefinition(): String {
                                 callerCardId
                             };
                     const params = { query: options.query };
-                    if (options.folderPath) params.folder_path = options.folderPath;
-                    if (options.startTime !== undefined) params.start_time = options.startTime;
-                    if (options.endTime !== undefined) params.end_time = options.endTime;
-                    if (options.limit !== undefined) params.limit = options.limit;
+                    if (options.folderPath !== undefined && options.folderPath !== null) params.folder_path = String(options.folderPath);
+                    if (options.startTime !== undefined && options.startTime !== null) params.start_time = options.startTime;
+                    if (options.endTime !== undefined && options.endTime !== null) params.end_time = options.endTime;
+                    if (options.limit !== undefined && options.limit !== null) params.limit = options.limit;
                     if (options.snapshotId !== undefined && options.snapshotId !== null) params.snapshot_id = String(options.snapshotId);
-                    if (options.threshold !== undefined) params.threshold = options.threshold;
+                    if (options.threshold !== undefined && options.threshold !== null) params.threshold = options.threshold;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    if (options.libraryKind !== undefined) params.library_kind = options.libraryKind;
+                    if (options.libraryKind !== undefined && options.libraryKind !== null) params.library_kind = options.libraryKind;
+                    if (options.category !== undefined && options.category !== null) params.category = options.category;
+                    if (options.tags !== undefined && options.tags !== null) params.tags = options.tags;
+                    if (options.pinnedOnly !== undefined && options.pinnedOnly !== null) params.pinned_only = options.pinnedOnly;
+                    if (options.validOnly !== undefined && options.validOnly !== null) params.valid_only = options.validOnly;
+                    if (options.asOf !== undefined && options.asOf !== null) params.as_of = options.asOf;
+                    if (options.includeArchived !== undefined && options.includeArchived !== null) params.include_archived = options.includeArchived;
+                    if (options.visibility !== undefined && options.visibility !== null) params.visibility = options.visibility;
+                    if (options.includeLinks !== undefined && options.includeLinks !== null) params.include_links = options.includeLinks;
+                    if (options.minImportance !== undefined && options.minImportance !== null) params.min_importance = options.minImportance;
+                    if (options.minCredibility !== undefined && options.minCredibility !== null) params.min_credibility = options.minCredibility;
+                    if (options.charBudget !== undefined && options.charBudget !== null) params.char_budget = options.charBudget;
+                    if (options.sortBy !== undefined && options.sortBy !== null) params.sort_by = options.sortBy;
                     return toolCall("query_memory", params);
                 },
-                // 通过标题获取记忆
+                // 通过标题或 UUID 获取记忆
                 getByTitle: (title, chunkIndex, chunkRange, query, limit, callerCardId) => {
                     const options =
                         title && typeof title === 'object' && !Array.isArray(title)
@@ -1447,13 +1459,14 @@ fun getJsToolsDefinition(): String {
                             };
                     const params = {};
                     if (options.title !== undefined && options.title !== null) params.title = options.title;
-                    if (options.chunkIndex !== undefined) params.chunk_index = options.chunkIndex;
-                    if (options.chunkRange) params.chunk_range = options.chunkRange;
-                    if (options.query) params.query = options.query;
-                    if (options.limit !== undefined) params.limit = options.limit;
+                    if (options.chunkIndex !== undefined && options.chunkIndex !== null) params.chunk_index = options.chunkIndex;
+                    if (options.chunkRange !== undefined && options.chunkRange !== null) params.chunk_range = options.chunkRange;
+                    if (options.query !== undefined && options.query !== null) params.query = options.query;
+                    if (options.limit !== undefined && options.limit !== null) params.limit = options.limit;
+                    if (options.reinforce !== undefined && options.reinforce !== null) params.reinforce = options.reinforce;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    if (options.uuid !== undefined) params.uuid = options.uuid;
+                    if (options.uuid !== undefined && options.uuid !== null) params.uuid = options.uuid;
                     return toolCall("get_memory_by_title", params);
                 },
                 // 创建记忆
@@ -1471,17 +1484,23 @@ fun getJsToolsDefinition(): String {
                                 callerCardId
                             };
                     const params = { title: options.title, content: options.content };
-                    if (options.contentType) params.content_type = options.contentType;
-                    if (options.source) params.source = options.source;
-                    if (options.folderPath) params.folder_path = options.folderPath;
-                    if (options.tags) params.tags = options.tags;
-                    if (options.credibility !== undefined) params.credibility = options.credibility;
-                    if (options.importance !== undefined) params.importance = options.importance;
+                    if (options.contentType !== undefined && options.contentType !== null) params.content_type = options.contentType;
+                    if (options.source !== undefined && options.source !== null) params.source = options.source;
+                    if (options.folderPath !== undefined && options.folderPath !== null) params.folder_path = String(options.folderPath);
+                    if (options.tags !== undefined && options.tags !== null) params.tags = String(options.tags);
+                    if (options.credibility !== undefined && options.credibility !== null) params.credibility = options.credibility;
+                    if (options.importance !== undefined && options.importance !== null) params.importance = options.importance;
+                    if (options.pinned !== undefined && options.pinned !== null) params.pinned = options.pinned;
+                    if (options.aiEnabled !== undefined && options.aiEnabled !== null) params.ai_enabled = options.aiEnabled;
+                    if (options.validFrom !== undefined && options.validFrom !== null) params.valid_from = options.validFrom;
+                    if (options.validUntil !== undefined && options.validUntil !== null) params.valid_until = options.validUntil;
+                    if (options.supersedesUuid !== undefined && options.supersedesUuid !== null) params.supersedes_uuid = options.supersedesUuid;
+                    if (options.archiveSuperseded !== undefined && options.archiveSuperseded !== null) params.archive_superseded = options.archiveSuperseded;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    if (options.libraryKind !== undefined) params.library_kind = options.libraryKind;
-                    if (options.category !== undefined) params.category = options.category;
-                    if (options.phase !== undefined) params.phase = options.phase;
+                    if (options.libraryKind !== undefined && options.libraryKind !== null) params.library_kind = options.libraryKind;
+                    if (options.category !== undefined && options.category !== null) params.category = options.category;
+                    if (options.phase !== undefined && options.phase !== null) params.phase = options.phase;
                     return toolCall("create_memory", params);
                 },
                 // 续写日记：只追加一条带时间戳的记录，不覆盖既有正文
@@ -1499,7 +1518,7 @@ fun getJsToolsDefinition(): String {
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("append_diary", params);
                 },
-                // 更新记忆
+                // 更新记忆（显式区分 undefined 与 "" / false / 0，避免清空目录、取消置顶或清零标签被吞掉）
                 update: (oldTitle, updates = {}, callerCardId) => {
                     const options =
                         oldTitle && typeof oldTitle === 'object' && !Array.isArray(oldTitle)
@@ -1507,18 +1526,26 @@ fun getJsToolsDefinition(): String {
                             : { oldTitle, ...updates, callerCardId };
                     const params = {};
                     if (options.oldTitle !== undefined && options.oldTitle !== null) params.old_title = options.oldTitle;
-                    if (options.newTitle) params.new_title = options.newTitle;
-                    if (options.content) params.content = options.content;
-                    if (options.contentType) params.content_type = options.contentType;
-                    if (options.source) params.source = options.source;
-                    if (options.credibility !== undefined) params.credibility = options.credibility;
-                    if (options.importance !== undefined) params.importance = options.importance;
-                    if (options.folderPath) params.folder_path = options.folderPath;
-                    if (options.tags) params.tags = options.tags;
+                    if (options.newTitle !== undefined && options.newTitle !== null) params.new_title = options.newTitle;
+                    if (options.content !== undefined && options.content !== null) params.content = options.content;
+                    if (options.contentType !== undefined && options.contentType !== null) params.content_type = options.contentType;
+                    if (options.source !== undefined && options.source !== null) params.source = options.source;
+                    if (options.credibility !== undefined && options.credibility !== null) params.credibility = options.credibility;
+                    if (options.importance !== undefined && options.importance !== null) params.importance = options.importance;
+                    if (options.folderPath !== undefined && options.folderPath !== null) params.folder_path = String(options.folderPath);
+                    if (options.tags !== undefined && options.tags !== null) params.tags = String(options.tags);
+                    if (options.pinned !== undefined && options.pinned !== null) params.pinned = options.pinned;
+                    if (options.archived !== undefined && options.archived !== null) params.archived = options.archived;
+                    if (options.aiEnabled !== undefined && options.aiEnabled !== null) params.ai_enabled = options.aiEnabled;
+                    if (options.validFrom !== undefined && options.validFrom !== null) params.valid_from = options.validFrom;
+                    if (options.validUntil !== undefined && options.validUntil !== null) params.valid_until = options.validUntil;
+                    if (options.reinforce !== undefined && options.reinforce !== null) params.reinforce = options.reinforce;
+                    if (options.expectedRevision !== undefined && options.expectedRevision !== null) params.expected_revision = options.expectedRevision;
+                    if (options.chunkIndex !== undefined && options.chunkIndex !== null) params.chunk_index = options.chunkIndex;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    if (options.category !== undefined) params.category = options.category;
-                    if (options.uuid !== undefined) params.uuid = options.uuid;
+                    if (options.category !== undefined && options.category !== null) params.category = options.category;
+                    if (options.uuid !== undefined && options.uuid !== null) params.uuid = options.uuid;
                     return toolCall("update_memory", params);
                 },
                 // 删除记忆
@@ -1532,20 +1559,20 @@ fun getJsToolsDefinition(): String {
                     if (options.title !== undefined && options.title !== null) params.title = options.title;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    if (options.uuid !== undefined) params.uuid = options.uuid;
+                    if (options.uuid !== undefined && options.uuid !== null) params.uuid = options.uuid;
                     return toolCall("delete_memory", params);
                 },
-                // 批量移动记忆（按标题列表和/或来源文件夹筛选）
+                // 批量移动记忆（按 UUID/标题列表和/或来源文件夹筛选）
                 move: (targetFolderPath, titles, sourceFolderPath, callerCardId, uuids) => {
                     const options =
                         targetFolderPath && typeof targetFolderPath === 'object' && !Array.isArray(targetFolderPath)
                             ? targetFolderPath
                             : { targetFolderPath, titles, sourceFolderPath, callerCardId, uuids };
                     const params = { target_folder_path: options.targetFolderPath };
-                    if (options.titles) {
+                    if (options.titles !== undefined && options.titles !== null) {
                         params.titles = Array.isArray(options.titles) ? options.titles.join(",") : String(options.titles);
                     }
-                    if (options.uuids) {
+                    if (options.uuids !== undefined && options.uuids !== null) {
                         params.uuids = Array.isArray(options.uuids) ? options.uuids.join(",") : String(options.uuids);
                     }
                     if (options.sourceFolderPath !== undefined && options.sourceFolderPath !== null) params.source_folder_path = String(options.sourceFolderPath);
@@ -1553,16 +1580,20 @@ fun getJsToolsDefinition(): String {
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("move_memory", params);
                 },
-                // 链接记忆
+                // 链接记忆（优先 UUID）
                 link: (sourceTitle, targetTitle, linkType, weight, description, callerCardId) => {
                     const options =
                         sourceTitle && typeof sourceTitle === 'object' && !Array.isArray(sourceTitle)
                             ? sourceTitle
                             : { sourceTitle, targetTitle, linkType, weight, description, callerCardId };
-                    const params = { source_title: options.sourceTitle, target_title: options.targetTitle };
-                    if (options.linkType) params.link_type = options.linkType;
-                    if (options.weight !== undefined) params.weight = options.weight;
-                    if (options.description) params.description = options.description;
+                    const params = {};
+                    if (options.sourceUuid !== undefined && options.sourceUuid !== null) params.source_uuid = options.sourceUuid;
+                    if (options.targetUuid !== undefined && options.targetUuid !== null) params.target_uuid = options.targetUuid;
+                    if (options.sourceTitle !== undefined && options.sourceTitle !== null) params.source_title = options.sourceTitle;
+                    if (options.targetTitle !== undefined && options.targetTitle !== null) params.target_title = options.targetTitle;
+                    if (options.linkType !== undefined && options.linkType !== null) params.link_type = options.linkType;
+                    if (options.weight !== undefined && options.weight !== null) params.weight = options.weight;
+                    if (options.description !== undefined && options.description !== null) params.description = options.description;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("link_memories", params);
@@ -1575,15 +1606,17 @@ fun getJsToolsDefinition(): String {
                             : { linkId, sourceTitle, targetTitle, linkType, limit, callerCardId };
                     const params = {};
                     if (options.linkId !== undefined && options.linkId !== null) params.link_id = options.linkId;
-                    if (options.sourceTitle) params.source_title = options.sourceTitle;
-                    if (options.targetTitle) params.target_title = options.targetTitle;
-                    if (options.linkType) params.link_type = options.linkType;
-                    if (options.limit !== undefined) params.limit = options.limit;
+                    if (options.sourceUuid !== undefined && options.sourceUuid !== null) params.source_uuid = options.sourceUuid;
+                    if (options.targetUuid !== undefined && options.targetUuid !== null) params.target_uuid = options.targetUuid;
+                    if (options.sourceTitle !== undefined && options.sourceTitle !== null) params.source_title = options.sourceTitle;
+                    if (options.targetTitle !== undefined && options.targetTitle !== null) params.target_title = options.targetTitle;
+                    if (options.linkType !== undefined && options.linkType !== null) params.link_type = options.linkType;
+                    if (options.limit !== undefined && options.limit !== null) params.limit = options.limit;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("query_memory_links", params);
                 },
-                // 更新记忆链接（优先按 linkId）
+                // 更新记忆链接（优先按 linkId / UUID）
                 updateLink: (linkId, sourceTitle, targetTitle, linkType, newLinkType, weight, description, callerCardId) => {
                     const options =
                         linkId && typeof linkId === 'object' && !Array.isArray(linkId)
@@ -1591,17 +1624,19 @@ fun getJsToolsDefinition(): String {
                             : { linkId, sourceTitle, targetTitle, linkType, newLinkType, weight, description, callerCardId };
                     const params = {};
                     if (options.linkId !== undefined && options.linkId !== null) params.link_id = options.linkId;
-                    if (options.sourceTitle) params.source_title = options.sourceTitle;
-                    if (options.targetTitle) params.target_title = options.targetTitle;
-                    if (options.linkType) params.link_type = options.linkType;
-                    if (options.newLinkType) params.new_link_type = options.newLinkType;
-                    if (options.weight !== undefined) params.weight = options.weight;
-                    if (options.description !== undefined) params.description = options.description;
+                    if (options.sourceUuid !== undefined && options.sourceUuid !== null) params.source_uuid = options.sourceUuid;
+                    if (options.targetUuid !== undefined && options.targetUuid !== null) params.target_uuid = options.targetUuid;
+                    if (options.sourceTitle !== undefined && options.sourceTitle !== null) params.source_title = options.sourceTitle;
+                    if (options.targetTitle !== undefined && options.targetTitle !== null) params.target_title = options.targetTitle;
+                    if (options.linkType !== undefined && options.linkType !== null) params.link_type = options.linkType;
+                    if (options.newLinkType !== undefined && options.newLinkType !== null) params.new_link_type = options.newLinkType;
+                    if (options.weight !== undefined && options.weight !== null) params.weight = options.weight;
+                    if (options.description !== undefined && options.description !== null) params.description = options.description;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("update_memory_link", params);
                 },
-                // 删除记忆链接（优先按 linkId）
+                // 删除记忆链接（优先按 linkId / UUID）
                 deleteLink: (linkId, sourceTitle, targetTitle, linkType, callerCardId) => {
                     const options =
                         linkId && typeof linkId === 'object' && !Array.isArray(linkId)
@@ -1609,9 +1644,11 @@ fun getJsToolsDefinition(): String {
                             : { linkId, sourceTitle, targetTitle, linkType, callerCardId };
                     const params = {};
                     if (options.linkId !== undefined && options.linkId !== null) params.link_id = options.linkId;
-                    if (options.sourceTitle) params.source_title = options.sourceTitle;
-                    if (options.targetTitle) params.target_title = options.targetTitle;
-                    if (options.linkType) params.link_type = options.linkType;
+                    if (options.sourceUuid !== undefined && options.sourceUuid !== null) params.source_uuid = options.sourceUuid;
+                    if (options.targetUuid !== undefined && options.targetUuid !== null) params.target_uuid = options.targetUuid;
+                    if (options.sourceTitle !== undefined && options.sourceTitle !== null) params.source_title = options.sourceTitle;
+                    if (options.targetTitle !== undefined && options.targetTitle !== null) params.target_title = options.targetTitle;
+                    if (options.linkType !== undefined && options.linkType !== null) params.link_type = options.linkType;
                     const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("delete_memory_link", params);

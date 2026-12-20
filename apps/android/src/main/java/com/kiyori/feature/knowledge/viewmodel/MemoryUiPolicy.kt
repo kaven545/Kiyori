@@ -26,6 +26,7 @@ internal object MemoryUiPolicy {
         tagFilter = null,
         diaryStatusFilter = null,
         pinnedOnlyFilter = false,
+        aiDisabledOnlyFilter = false,
         showArchived = false,
         sortByTitle = false,
         sortMode = MemorySearchSort.RELEVANCE,

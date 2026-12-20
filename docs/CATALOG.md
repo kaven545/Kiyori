@@ -23,6 +23,8 @@
 | [2026-12-18-builtin-packages-refactor-and-device-tools.md](../.agents/project-memory/2026-12-18-builtin-packages-refactor-and-device-tools.md) | 内置 AI 工具包与插件深度重构、原生设备工具与双语分类架构（2026-12-18） |
 | [2026-12-18-toolbox-weather-and-qweather-unification.md](../.agents/project-memory/2026-12-18-toolbox-weather-and-qweather-unification.md) | 工具箱原生天气应用与统一多源/AI 天气引擎（2026-12-18） |
 | [2026-12-19-android-cli-skills-and-env-audit.md](../.agents/project-memory/2026-12-19-android-cli-skills-and-env-audit.md) | Android CLI 工具集成、官方 Skills 与开发工作流配置（2026-12-19） |
+| [2026-12-20-memory-library-refactor.md](../.agents/project-memory/2026-12-20-memory-library-refactor.md) | 2026-12-20 记忆库全栈重构与人机治理闭环 |
+| [2026-12-20-multi-branch-consolidation-and-hardening.md](../.agents/project-memory/2026-12-20-multi-branch-consolidation-and-hardening.md) | 2026-12-20 多分支深度整合、审计修复与全量测试清零 |
 
 ## .agents/rules
 

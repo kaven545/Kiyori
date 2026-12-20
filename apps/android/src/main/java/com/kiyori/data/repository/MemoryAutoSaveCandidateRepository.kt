@@ -68,6 +68,33 @@ class MemoryAutoSaveCandidateRepository(
             .sortedBy { it.createdAt.time }
     }
 
+    /**
+     * 恢复因进程强杀或崩溃滞留在 processing 状态的候选：超过租约阈值自动退回 pending，避免永久失联。
+     */
+    fun recoverStaleProcessingCandidates(
+        staleThresholdMs: Long = DEFAULT_PROCESSING_LEASE_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        val cutoff = nowMs - staleThresholdMs.coerceAtLeast(1_000L)
+        val stale = candidateBox
+            .query(MemoryAutoSaveCandidate_.status.equal(MemoryAutoSaveCandidate.STATUS_PROCESSING))
+            .build()
+            .use { it.find() }
+            .filter { it.updatedAt.time <= cutoff }
+        if (stale.isEmpty()) return 0
+        val now = Date(nowMs)
+        stale.forEach { candidate ->
+            candidate.status = MemoryAutoSaveCandidate.STATUS_PENDING
+            candidate.updatedAt = now
+        }
+        candidateBox.put(stale)
+        return stale.size
+    }
+
+    companion object {
+        const val DEFAULT_PROCESSING_LEASE_MS = 15 * 60 * 1000L
+    }
+
     fun countPendingAndFailedChats(): Int {
         return getPendingAndFailedCandidates()
             .map { it.chatId }
