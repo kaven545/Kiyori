@@ -258,11 +258,13 @@ enum class KiyoriNetworkErrorCode {
     WEBVIEW_UNSUPPORTED,
 }
 
+// 必须继承 IOException 而非 RuntimeException：OkHttp AsyncCall.run() 仅捕获 IOException 并转发给
+// Callback.onFailure；拦截器若抛出非 IOException 会在 OkHttp Dispatcher 线程直接触发 APP_FATAL 崩溃。
 open class KiyoriNetworkException(
     val code: KiyoriNetworkErrorCode,
     message: String,
     cause: Throwable? = null,
-) : IllegalStateException("${code.name}: $message", cause)
+) : java.io.IOException("${code.name}: $message", cause)
 
 class KiyoriNetworkSettingsAppliedException(
     val runtimeFailure: KiyoriNetworkException,

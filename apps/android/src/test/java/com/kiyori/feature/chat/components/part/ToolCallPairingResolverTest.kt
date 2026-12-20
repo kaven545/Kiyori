@@ -265,4 +265,28 @@ class ToolCallPairingResolverTest {
         assertFalse(traceWindow(303, null, showAll = true).paginated)
         assertEquals(TraceWindow(0, 0, 0), traceWindow(0, 10))
     }
+
+    @Test
+    fun durationAttributeIsParsedAndAggregatedInTraceSummary() {
+        val entries =
+            pair(
+                """<tool name="query_memory" provider_call_id="c1"><param name="query">x</param></tool>""",
+                """<tool_result name="query_memory" provider_call_id="c1" status="success" duration_ms="145"><content>ok</content></tool_result>""",
+                """<tool name="create_memory" provider_call_id="c2"><param name="title">t</param></tool>""",
+                """<tool_result name="create_memory" provider_call_id="c2" status="error" duration_ms="1255"><content>err</content></tool_result>""",
+            )
+        val steps = entries.filterIsInstance<ExecutionTraceEntry.PairedToolStep>()
+        assertEquals(2, steps.size)
+        assertEquals(145L, steps[0].durationMs)
+        assertEquals(1255L, steps[1].durationMs)
+
+        val summary = ToolCallPairingResolver.summarize(entries)
+        assertEquals(1400L, summary.totalDurationMs)
+        assertEquals("<1ms", formatToolDuration(0L))
+        assertEquals("145ms", formatToolDuration(145L))
+        assertEquals("1.4s", formatToolDuration(1400L))
+        assertEquals("1m 5s", formatToolDuration(65_000L))
+        assertEquals("420 chars", formatPayloadSize(420))
+        assertEquals("2.5K", formatPayloadSize(2500))
+    }
 }

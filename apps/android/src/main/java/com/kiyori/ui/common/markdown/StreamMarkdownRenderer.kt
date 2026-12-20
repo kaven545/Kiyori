@@ -21,10 +21,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
@@ -79,6 +82,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import ru.noties.jlatexmath.JLatexMathDrawable
 
@@ -352,6 +357,10 @@ class StreamMarkdownRendererState {
     // 标记流式 Markdown 解析是否自然结束；若因切换静态而被取消，则不能信任现有节点
     var streamParsingCompletedSuccessfully: Boolean = false
 
+    // 单调渲染修订号：供下游 remember 做 O(1) 变更判定，避免每 200ms 对数百个节点的字符串做 O(N*L) 深度 equals。
+    var renderVersion by mutableLongStateOf(0L)
+        internal set
+
     // 协程取消后的 finally 可能晚于下一次加载。只有当前流能刷新尾帧和关闭子流。
     private var streamOwner: Any? = null
 
@@ -361,6 +370,50 @@ class StreamMarkdownRendererState {
     }
 
     internal fun ownsStream(owner: Any): Boolean = streamOwner === owner
+
+    internal fun isStaticSynchronized(content: String): Boolean {
+        if (streamParsingCompletedSuccessfully && collectedContent.length == content.length &&
+            collectedContent.toString() == content &&
+            (renderNodes.isNotEmpty() || content.isEmpty()) &&
+            (nodes.isEmpty() || areRenderNodesSynchronized(nodes, renderNodes, conversionCache))
+        ) {
+            streamOwner = null
+            xmlNodeStreams.clear()
+            return true
+        }
+        return false
+    }
+
+    /** 切换为静态解析前仅解除流所有权与子流，保留现有可见节点，彻底消除重解析期间的整屏空白闪烁。 */
+    internal fun detachForStaticReload() {
+        streamOwner = null
+        xmlNodeStreams.clear()
+    }
+
+    /** 后台解析完成后在单个 Compose Snapshot 事务内原子切换渲染节点，保留未变前缀对象引用。 */
+    internal fun commitStaticNodes(content: String, stable: List<MarkdownNodeStable>) {
+        Snapshot.withMutableSnapshot {
+            nodes.clear()
+            conversionCache.clear()
+            nodeAnimationStates.clear()
+            xmlNodeStreams.clear()
+            val common = minOf(renderNodes.size, stable.size)
+            for (i in 0 until common) {
+                if (renderNodes[i] != stable[i]) {
+                    renderNodes[i] = stable[i]
+                }
+            }
+            while (renderNodes.size > stable.size) {
+                renderNodes.removeAt(renderNodes.lastIndex)
+            }
+            for (i in common until stable.size) {
+                renderNodes.add(stable[i])
+            }
+            collectedContent = SmartString(content)
+            streamParsingCompletedSuccessfully = true
+            renderVersion += 1L
+        }
+    }
 
     internal fun prepareStatic(content: String): Boolean {
         streamOwner = null
@@ -395,6 +448,7 @@ class StreamMarkdownRendererState {
         collectedContent = SmartString()
         xmlNodeStreams.clear()
         streamParsingCompletedSuccessfully = false
+        renderVersion += 1L
     }
 }
 
@@ -489,239 +543,347 @@ private fun RenderMarkdownStream(
 
     LaunchedEffect(markdownStream, rendererState) {
         val owner = rendererState.startStream()
-        val batchUpdater = BatchNodeUpdater(
-            nodes = nodes,
-            renderNodes = renderNodes,
-            conversionCache = conversionCache,
-            nodeAnimationStates = nodeAnimationStates,
-            xmlNodeStreams = xmlNodeStreams,
-            rendererId = rendererId,
-            scope = scope,
-            canPublish = { rendererState.ownsStream(owner) },
-        )
+        // 流式解析、SmartString 追加与稳定快照构造全部移至 Default 线程，主线程仅应用 200ms 合并后的不可变增量。
+        val workingNodes = ArrayList<MarkdownNode>()
+        val workingLock = Any()
+        val publishMutex = Mutex()
+        var dirtyFrom = Int.MAX_VALUE
         val collected = SmartString()
-        try {
-            var pendingHtmlBreakCount = 0
-            splitBlocks(collected).asFlow().flowOn(Dispatchers.Default).collect { blockGroup ->
-                val blockType = blockGroup.tag ?: MarkdownProcessorType.PLAIN_TEXT
 
-                if (blockType == MarkdownProcessorType.HTML_BREAK) {
-                    if (canMergeWithHtmlBreak(nodes.lastOrNull())) {
-                        pendingHtmlBreakCount =
-                            (pendingHtmlBreakCount + 1).coerceAtMost(MAX_CONSECUTIVE_RENDERED_NEWLINES)
+        suspend fun publishDeltaToMain() {
+            publishMutex.withLock {
+                val (first, batch, targetSize) = synchronized(workingLock) {
+                    val size = workingNodes.size
+                    val start = minOf(dirtyFrom, size)
+                    dirtyFrom = Int.MAX_VALUE
+                    if (start >= size) {
+                        Triple(start, emptyList<MarkdownNodeStable>(), size)
                     } else {
-                        appendHtmlBreakNode(nodes)
-                        batchUpdater.requestUpdate()
-                    }
-                    return@collect
-                }
-
-                if (blockType == MarkdownProcessorType.HORIZONTAL_RULE) {
-                    if (pendingHtmlBreakCount > 0) {
-                        appendHtmlBreakNode(nodes, pendingHtmlBreakCount)
-                    }
-                    nodes.add(MarkdownNode(type = blockType, initialContent = "---"))
-                    batchUpdater.requestUpdate()
-                    pendingHtmlBreakCount = 0
-                    return@collect
-                }
-
-                if (blockType == MarkdownProcessorType.BLOCK_QUOTE) {
-                    val quoteContent = StringBuilder()
-                    blockGroup.stream.collect(quoteContent::append)
-                    if (pendingHtmlBreakCount > 0) {
-                        appendHtmlBreakNode(nodes, pendingHtmlBreakCount)
-                    }
-                    nodes.add(createNestedBlockQuoteNode(quoteContent.toString()))
-                    batchUpdater.requestUpdate()
-                    pendingHtmlBreakCount = 0
-                    return@collect
-                }
-
-                if (blockType == MarkdownProcessorType.BLOCK_LATEX) {
-                    if (pendingHtmlBreakCount > 0) {
-                        appendHtmlBreakNode(nodes, pendingHtmlBreakCount)
-                    }
-                    val latexContent = StringBuilder()
-                    blockGroup.stream.collect(latexContent::append)
-                    nodes.add(
-                        MarkdownNode(
-                            type = MarkdownProcessorType.BLOCK_LATEX,
-                            initialContent = latexContent.toString(),
-                        )
-                    )
-                    batchUpdater.requestUpdate()
-                    pendingHtmlBreakCount = 0
-                    return@collect
-                }
-
-                val isProtectedInlineCode = blockType == MarkdownProcessorType.INLINE_CODE
-                val tempBlockType =
-                    if (isProtectedInlineCode) {
-                        MarkdownProcessorType.PLAIN_TEXT
-                    } else {
-                        blockType
-                    }
-
-                val isInlineContainer =
-                    tempBlockType != MarkdownProcessorType.CODE_BLOCK &&
-                        tempBlockType != MarkdownProcessorType.TABLE &&
-                        tempBlockType != MarkdownProcessorType.XML_BLOCK
-
-                val mergeWithPrevious =
-                    tempBlockType == MarkdownProcessorType.PLAIN_TEXT &&
-                        canMergeWithHtmlBreak(nodes.lastOrNull())
-
-                if (pendingHtmlBreakCount > 0 && !mergeWithPrevious) {
-                    appendHtmlBreakNode(nodes, pendingHtmlBreakCount)
-                    batchUpdater.requestUpdate()
-                    pendingHtmlBreakCount = 0
-                }
-
-                val newNode =
-                    if (mergeWithPrevious) {
-                        nodes.last()
-                    } else {
-                        MarkdownNode(type = tempBlockType).also {
-                            nodes.add(it)
-                            batchUpdater.requestUpdate()
+                        val converted = ArrayList<MarkdownNodeStable>((size - start).coerceAtLeast(0))
+                        for (i in start until size) {
+                            converted.add(workingNodes[i].toStableNode())
                         }
+                        Triple(start, converted, size)
                     }
-                val nodeIndex = nodes.lastIndex
-                val blockStream = blockGroup.stream
-                if (tempBlockType == MarkdownProcessorType.XML_BLOCK) {
-                    // Completed XML already lives in the stable node. Retaining a replay stream and
-                    // a new collector for every prior call would grow with the entire tool history.
-                    val live = MutableSharedStreamImpl<String>(replay = Int.MAX_VALUE)
-                    xmlNodeStreams.clear()
-                    xmlNodeStreams[nodeIndex] = live
-                    try {
-                        blockStream.collect { chunk ->
-                            batchUpdater.appendBlockChunk(newNode, chunk)
-                            live.emit(chunk)
-                        }
-                    } catch (failure: Throwable) {
-                        live.close(failure)
-                        throw failure
-                    } finally {
-                        live.close()
-                    }
-                    pendingHtmlBreakCount = 0
-                    return@collect
                 }
-
-                if (isProtectedInlineCode) {
-                    val rawCode = StringBuilder()
-                    blockStream.collect(rawCode::append)
-                    val codeContent = stripMarkdownInlineCodeDelimiters(rawCode.toString())
-                    var codeNode: MarkdownNode? = null
-                    appendInlineChunk(
-                        parentNode = newNode,
-                        getOrCreateChildNode = {
-                            codeNode
-                                ?: MarkdownNode(
-                                    type = MarkdownProcessorType.INLINE_CODE
-                                ).also {
-                                    codeNode = it
-                                    newNode.children.add(it)
+                if (batch.isEmpty() && targetSize == renderNodes.size) return@withLock
+                withContext(Dispatchers.Main.immediate) {
+                    if (!rendererState.ownsStream(owner)) return@withContext
+                    val keysToAnimate = mutableListOf<String>()
+                    Snapshot.withMutableSnapshot {
+                        for (offset in batch.indices) {
+                            val idx = first + offset
+                            val stableNode = batch[offset]
+                            val previous = renderNodes.getOrNull(idx)
+                            if (previous === stableNode) continue
+                            if (previous != null && previous.stableId != stableNode.stableId) {
+                                conversionCache.remove(previous.stableId)
+                                nodeAnimationStates.remove("node-$rendererId-${previous.stableId}")
+                            }
+                            conversionCache[stableNode.stableId] = stableNode.content.length to stableNode
+                            if (previous != null) {
+                                renderNodes[idx] = stableNode
+                            } else {
+                                renderNodes.add(stableNode)
+                                val nodeKey = "node-$rendererId-${stableNode.stableId}"
+                                nodeAnimationStates[nodeKey] = false
+                                keysToAnimate.add(nodeKey)
+                            }
+                        }
+                        if (renderNodes.size > targetSize) {
+                            while (renderNodes.size > targetSize) {
+                                val removed = renderNodes.removeAt(renderNodes.lastIndex)
+                                conversionCache.remove(removed.stableId)
+                                nodeAnimationStates.remove("node-$rendererId-${removed.stableId}")
+                            }
+                            xmlNodeStreams.keys.filter { it >= targetSize }.forEach(xmlNodeStreams::remove)
+                        }
+                        rendererState.renderVersion += 1L
+                    }
+                    if (keysToAnimate.isNotEmpty()) {
+                        scope.launch {
+                            delay(16.milliseconds)
+                            keysToAnimate.forEach { key ->
+                                if (nodeAnimationStates.containsKey(key)) {
+                                    nodeAnimationStates[key] = true
                                 }
-                        },
-                        chunk = codeContent,
-                        pendingLineBreakState =
-                            PendingLineBreakState(count = pendingHtmlBreakCount),
-                    )
-                    batchUpdater.requestUpdate()
-                } else if (isInlineContainer) {
-                    var pendingLineBreakState = PendingLineBreakState(count = pendingHtmlBreakCount)
-
-                    blockStream.nativeMarkdownSplitByInline(flushIntervalMs = RENDER_INTERVAL_MS)
-                        .asFlow().flowOn(Dispatchers.Default).collect inlineGroupCollect@ { inlineGroup ->
-                        val originalInlineType = inlineGroup.tag ?: MarkdownProcessorType.PLAIN_TEXT
-                        if (originalInlineType == MarkdownProcessorType.INLINE_CODE) {
-                            val rawCode = StringBuilder()
-                            inlineGroup.stream.collect(rawCode::append)
-                            val codeContent =
-                                stripMarkdownInlineCodeDelimiters(rawCode.toString())
-                            var codeNode: MarkdownNode? = null
-                            pendingLineBreakState =
-                                appendInlineChunk(
-                                    parentNode = newNode,
-                                    getOrCreateChildNode = {
-                                        codeNode
-                                            ?: MarkdownNode(
-                                                type = MarkdownProcessorType.INLINE_CODE
-                                            ).also {
-                                                codeNode = it
-                                                newNode.children.add(it)
-                                            }
-                                    },
-                                    chunk = codeContent,
-                                    pendingLineBreakState = pendingLineBreakState,
-                                )
-                            batchUpdater.requestUpdate()
-                            return@inlineGroupCollect
-                        }
-                        val isInlineLatex = originalInlineType == MarkdownProcessorType.INLINE_LATEX
-                        val tempInlineType =
-                            if (isInlineLatex) MarkdownProcessorType.PLAIN_TEXT else originalInlineType
-
-                        var childNode: MarkdownNode? = null
-
-                        inlineGroup.stream.collect { chunk ->
-                            pendingLineBreakState =
-                                appendInlineChunk(
-                                    parentNode = newNode,
-                                    getOrCreateChildNode = {
-                                        childNode
-                                            ?: if (
-                                                mergeWithPrevious &&
-                                                    tempInlineType == MarkdownProcessorType.PLAIN_TEXT &&
-                                                    newNode.children.lastOrNull()?.type == MarkdownProcessorType.PLAIN_TEXT
-                                            ) {
-                                                newNode.children.last().also { childNode = it }
-                                            } else {
-                                                MarkdownNode(type = tempInlineType).also {
-                                                    childNode = it
-                                                    newNode.children.add(it)
-                                                }
-                                            }
-                                    },
-                                    chunk = chunk,
-                                    pendingLineBreakState = pendingLineBreakState,
-                                )
-                            batchUpdater.requestUpdate()
-                        }
-
-                        if (isInlineLatex && childNode != null) {
-                            val latexContent = childNode.content.toString()
-                            val latexChildNode =
-                                MarkdownNode(type = MarkdownProcessorType.INLINE_LATEX, initialContent = latexContent)
-                            val childIndex = newNode.children.lastIndexOf(childNode)
-                            if (childIndex != -1) {
-                                newNode.children[childIndex] = latexChildNode
-                                batchUpdater.requestStructuralUpdate(nodeIndex)
                             }
                         }
-
-                        if (childNode != null &&
-                            childNode.content.toString().trimAll().isEmpty() &&
-                            originalInlineType == MarkdownProcessorType.PLAIN_TEXT
-                        ) {
-                            val lastIndex = newNode.children.lastIndex
-                            if (lastIndex >= 0 && newNode.children[lastIndex] == childNode) {
-                                newNode.children.removeAt(lastIndex)
-                                batchUpdater.requestStructuralUpdate(nodeIndex)
-                            }
-                        }
-                    }
-                } else {
-                    blockStream.collect { contentChunk ->
-                        batchUpdater.appendBlockChunk(newNode, contentChunk)
                     }
                 }
-
-                pendingHtmlBreakCount = 0
             }
+        }
+
+        val flushCoordinator = RenderBatchCoordinator(
+            scope = scope,
+            intervalMs = RENDER_INTERVAL_MS,
+            onFlush = {
+                scope.launch(Dispatchers.Default) {
+                    if (rendererState.ownsStream(owner)) {
+                        publishDeltaToMain()
+                    }
+                }
+            },
+        )
+
+        fun requestFlush(index: Int = -1) {
+            synchronized(workingLock) {
+                val target = if (index >= 0) index else (workingNodes.lastIndex).coerceAtLeast(0)
+                dirtyFrom = minOf(dirtyFrom, target)
+            }
+            flushCoordinator.requestUpdate()
+        }
+
+        try {
+            withContext(Dispatchers.Default) {
+                var pendingHtmlBreakCount = 0
+                splitBlocks(collected).asFlow().collect { blockGroup ->
+                    val blockType = blockGroup.tag ?: MarkdownProcessorType.PLAIN_TEXT
+
+                    if (blockType == MarkdownProcessorType.HTML_BREAK) {
+                        if (canMergeWithHtmlBreak(workingNodes.lastOrNull())) {
+                            pendingHtmlBreakCount =
+                                (pendingHtmlBreakCount + 1).coerceAtMost(MAX_CONSECUTIVE_RENDERED_NEWLINES)
+                        } else {
+                            synchronized(workingLock) { appendHtmlBreakNode(workingNodes) }
+                            requestFlush()
+                        }
+                        return@collect
+                    }
+
+                    if (blockType == MarkdownProcessorType.HORIZONTAL_RULE) {
+                        synchronized(workingLock) {
+                            if (pendingHtmlBreakCount > 0) {
+                                appendHtmlBreakNode(workingNodes, pendingHtmlBreakCount)
+                            }
+                            workingNodes.add(MarkdownNode(type = blockType, initialContent = "---"))
+                        }
+                        requestFlush()
+                        pendingHtmlBreakCount = 0
+                        return@collect
+                    }
+
+                    if (blockType == MarkdownProcessorType.BLOCK_QUOTE) {
+                        val quoteContent = StringBuilder()
+                        blockGroup.stream.collect(quoteContent::append)
+                        val quoteNode = createNestedBlockQuoteNode(quoteContent.toString())
+                        synchronized(workingLock) {
+                            if (pendingHtmlBreakCount > 0) {
+                                appendHtmlBreakNode(workingNodes, pendingHtmlBreakCount)
+                            }
+                            workingNodes.add(quoteNode)
+                        }
+                        requestFlush()
+                        pendingHtmlBreakCount = 0
+                        return@collect
+                    }
+
+                    if (blockType == MarkdownProcessorType.BLOCK_LATEX) {
+                        val latexContent = StringBuilder()
+                        blockGroup.stream.collect(latexContent::append)
+                        synchronized(workingLock) {
+                            if (pendingHtmlBreakCount > 0) {
+                                appendHtmlBreakNode(workingNodes, pendingHtmlBreakCount)
+                            }
+                            workingNodes.add(
+                                MarkdownNode(
+                                    type = MarkdownProcessorType.BLOCK_LATEX,
+                                    initialContent = latexContent.toString(),
+                                )
+                            )
+                        }
+                        requestFlush()
+                        pendingHtmlBreakCount = 0
+                        return@collect
+                    }
+
+                    val isProtectedInlineCode = blockType == MarkdownProcessorType.INLINE_CODE
+                    val tempBlockType =
+                        if (isProtectedInlineCode) {
+                            MarkdownProcessorType.PLAIN_TEXT
+                        } else {
+                            blockType
+                        }
+
+                    val isInlineContainer =
+                        tempBlockType != MarkdownProcessorType.CODE_BLOCK &&
+                            tempBlockType != MarkdownProcessorType.TABLE &&
+                            tempBlockType != MarkdownProcessorType.XML_BLOCK
+
+                    val mergeWithPrevious =
+                        tempBlockType == MarkdownProcessorType.PLAIN_TEXT &&
+                            canMergeWithHtmlBreak(workingNodes.lastOrNull())
+
+                    val (newNode, nodeIndex) = synchronized(workingLock) {
+                        if (pendingHtmlBreakCount > 0 && !mergeWithPrevious) {
+                            appendHtmlBreakNode(workingNodes, pendingHtmlBreakCount)
+                            pendingHtmlBreakCount = 0
+                        }
+                        val node =
+                            if (mergeWithPrevious) {
+                                workingNodes.last()
+                            } else {
+                                MarkdownNode(type = tempBlockType).also { workingNodes.add(it) }
+                            }
+                        node to workingNodes.lastIndex
+                    }
+                    requestFlush(nodeIndex)
+
+                    val blockStream = blockGroup.stream
+                    if (tempBlockType == MarkdownProcessorType.XML_BLOCK) {
+                        // 仅当前活跃 XML 块保留子流；完成后立即清理重放缓存，避免百次工具调用堆积多份副本。
+                        val live = MutableSharedStreamImpl<String>(replay = Int.MAX_VALUE)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (rendererState.ownsStream(owner)) {
+                                xmlNodeStreams.clear()
+                                xmlNodeStreams[nodeIndex] = live
+                            }
+                        }
+                        try {
+                            blockStream.collect { chunk ->
+                                synchronized(workingLock) { newNode.content + chunk }
+                                requestFlush(nodeIndex)
+                                live.emit(chunk)
+                            }
+                        } catch (failure: Throwable) {
+                            live.close(failure)
+                            throw failure
+                        } finally {
+                            live.close()
+                            live.resetReplayCache()
+                        }
+                        pendingHtmlBreakCount = 0
+                        return@collect
+                    }
+
+                    if (isProtectedInlineCode) {
+                        val rawCode = StringBuilder()
+                        blockStream.collect(rawCode::append)
+                        val codeContent = stripMarkdownInlineCodeDelimiters(rawCode.toString())
+                        var codeNode: MarkdownNode? = null
+                        synchronized(workingLock) {
+                            appendInlineChunk(
+                                parentNode = newNode,
+                                getOrCreateChildNode = {
+                                    codeNode
+                                        ?: MarkdownNode(
+                                            type = MarkdownProcessorType.INLINE_CODE
+                                        ).also {
+                                            codeNode = it
+                                            newNode.children.add(it)
+                                        }
+                                },
+                                chunk = codeContent,
+                                pendingLineBreakState =
+                                    PendingLineBreakState(count = pendingHtmlBreakCount),
+                            )
+                        }
+                        requestFlush(nodeIndex)
+                    } else if (isInlineContainer) {
+                        var pendingLineBreakState = PendingLineBreakState(count = pendingHtmlBreakCount)
+
+                        blockStream.nativeMarkdownSplitByInline(flushIntervalMs = RENDER_INTERVAL_MS)
+                            .asFlow().collect inlineGroupCollect@{ inlineGroup ->
+                            val originalInlineType = inlineGroup.tag ?: MarkdownProcessorType.PLAIN_TEXT
+                            if (originalInlineType == MarkdownProcessorType.INLINE_CODE) {
+                                val rawCode = StringBuilder()
+                                inlineGroup.stream.collect(rawCode::append)
+                                val codeContent =
+                                    stripMarkdownInlineCodeDelimiters(rawCode.toString())
+                                var codeNode: MarkdownNode? = null
+                                synchronized(workingLock) {
+                                    pendingLineBreakState =
+                                        appendInlineChunk(
+                                            parentNode = newNode,
+                                            getOrCreateChildNode = {
+                                                codeNode
+                                                    ?: MarkdownNode(
+                                                        type = MarkdownProcessorType.INLINE_CODE
+                                                    ).also {
+                                                        codeNode = it
+                                                        newNode.children.add(it)
+                                                    }
+                                            },
+                                            chunk = codeContent,
+                                            pendingLineBreakState = pendingLineBreakState,
+                                        )
+                                }
+                                requestFlush(nodeIndex)
+                                return@inlineGroupCollect
+                            }
+                            val isInlineLatex = originalInlineType == MarkdownProcessorType.INLINE_LATEX
+                            val tempInlineType =
+                                if (isInlineLatex) MarkdownProcessorType.PLAIN_TEXT else originalInlineType
+
+                            var childNode: MarkdownNode? = null
+
+                            inlineGroup.stream.collect { chunk ->
+                                synchronized(workingLock) {
+                                    pendingLineBreakState =
+                                        appendInlineChunk(
+                                            parentNode = newNode,
+                                            getOrCreateChildNode = {
+                                                childNode
+                                                    ?: if (
+                                                        mergeWithPrevious &&
+                                                            tempInlineType == MarkdownProcessorType.PLAIN_TEXT &&
+                                                            newNode.children.lastOrNull()?.type == MarkdownProcessorType.PLAIN_TEXT
+                                                    ) {
+                                                        newNode.children.last().also { childNode = it }
+                                                    } else {
+                                                        MarkdownNode(type = tempInlineType).also {
+                                                            childNode = it
+                                                            newNode.children.add(it)
+                                                        }
+                                                    }
+                                            },
+                                            chunk = chunk,
+                                            pendingLineBreakState = pendingLineBreakState,
+                                        )
+                                }
+                                requestFlush(nodeIndex)
+                            }
+
+                            if (isInlineLatex && childNode != null) {
+                                synchronized(workingLock) {
+                                    val latexContent = childNode!!.content.toString()
+                                    val latexChildNode =
+                                        MarkdownNode(type = MarkdownProcessorType.INLINE_LATEX, initialContent = latexContent)
+                                    val childIndex = newNode.children.lastIndexOf(childNode)
+                                    if (childIndex != -1) {
+                                        newNode.children[childIndex] = latexChildNode
+                                        newNode.stableSnapshot = null
+                                    }
+                                }
+                                requestFlush(nodeIndex)
+                            }
+
+                            if (childNode != null &&
+                                childNode!!.content.toString().trimAll().isEmpty() &&
+                                originalInlineType == MarkdownProcessorType.PLAIN_TEXT
+                            ) {
+                                synchronized(workingLock) {
+                                    val lastIndex = newNode.children.lastIndex
+                                    if (lastIndex >= 0 && newNode.children[lastIndex] == childNode) {
+                                        newNode.children.removeAt(lastIndex)
+                                        newNode.stableSnapshot = null
+                                    }
+                                }
+                                requestFlush(nodeIndex)
+                            }
+                        }
+                    } else {
+                        blockStream.collect { contentChunk ->
+                            synchronized(workingLock) { newNode.content + contentChunk }
+                            requestFlush(nodeIndex)
+                        }
+                    }
+
+                    pendingHtmlBreakCount = 0
+                }
+            }
+            flushCoordinator.cancelPending()
+            withContext(Dispatchers.Default) { publishDeltaToMain() }
             if (rendererState.ownsStream(owner)) {
                 rendererState.collectedContent = collected
                 rendererState.streamParsingCompletedSuccessfully = true
@@ -731,8 +893,15 @@ private fun RenderMarkdownStream(
         } catch (e: Exception) {
             AppLogger.e(TAG, "【流渲染】Markdown流处理异常: ${e.message}", e)
         } finally {
-            batchUpdater.finish()
-            if (rendererState.ownsStream(owner)) xmlNodeStreams.clear()
+            flushCoordinator.cancelPending()
+            if (rendererState.ownsStream(owner)) {
+                runCatching {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Default) {
+                        publishDeltaToMain()
+                    }
+                }
+                xmlNodeStreams.clear()
+            }
         }
     }
 
@@ -742,6 +911,7 @@ private fun RenderMarkdownStream(
             key(rendererId) {
                 UnifiedMarkdownCanvas(
                     nodes = renderNodes.toList(),
+                    renderVersion = rendererState.renderVersion,
                     rendererId = rendererId,
                     nodeAnimationStates = nodeAnimationStates,
                     textColor = textColor,
@@ -1064,20 +1234,25 @@ fun StreamMarkdownRenderer(
     val xmlNodeStreams = rendererState.xmlNodeStreams
 
     LaunchedEffect(content, rendererState) {
-        if (rendererState.prepareStatic(content)) return@LaunchedEffect
+        if (rendererState.isStaticSynchronized(content)) return@LaunchedEffect
+        rendererState.detachForStaticReload()
         try {
             // 只缓存不可变节点。哈希、解析、递归转换和缓存计费都不占用主线程。
+            // 解析期间保留先前已渲染节点，彻底消除静态重解析与流转静态时的空白闪烁。
             val stable = withContext(Dispatchers.Default) {
-                MarkdownNodeCache.get(content) ?: run {
-                    val context = currentCoroutineContext()
-                    parseMarkdownToNodes(content).map { node ->
-                        context.ensureActive()
-                        node.toStableNode()
-                    }.also { MarkdownNodeCache.put(content, it) }
+                if (content.isEmpty()) {
+                    emptyList()
+                } else {
+                    MarkdownNodeCache.get(content) ?: run {
+                        val context = currentCoroutineContext()
+                        parseMarkdownToNodes(content).map { node ->
+                            context.ensureActive()
+                            node.toStableNode()
+                        }.also { MarkdownNodeCache.put(content, it) }
+                    }
                 }
             }
-            // 静态节点默认可见，避免为每个工具步骤建立额外的状态键和第二份可变语法树。
-            renderNodes.addAll(stable)
+            rendererState.commitStaticNodes(content, stable)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1091,6 +1266,7 @@ fun StreamMarkdownRenderer(
             key(rendererId) {
                 UnifiedMarkdownCanvas(
                     nodes = renderNodes.toList(),
+                    renderVersion = rendererState.renderVersion,
                     rendererId = rendererId,
                     nodeAnimationStates = nodeAnimationStates,
                     textColor = textColor,
@@ -1174,6 +1350,7 @@ private fun AnimatedNode(
 @Composable
 private fun UnifiedMarkdownCanvas(
     nodes: List<MarkdownNodeStable>,
+    renderVersion: Long,
     rendererId: String,
     nodeAnimationStates: Map<String, Boolean>,
     textColor: Color,
@@ -1186,7 +1363,7 @@ private fun UnifiedMarkdownCanvas(
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = true,
 ) {
-    val lastRenderableIndex = run {
+    val lastRenderableIndex = remember(renderVersion, nodes.size) {
         val idx = nodes.indexOfLast { it.content.isNotEmpty() || it.children.isNotEmpty() }
         if (idx >= 0) idx else nodes.lastIndex
     }
@@ -1200,9 +1377,8 @@ private fun UnifiedMarkdownCanvas(
         }
     }
 
-    // SnapshotStateList.toList() shares immutable storage. Mutable sublists retained by remember
-    // can otherwise become invalid between frames, or miss equal-length revisions.
-    val groupedItems = remember(nodes, rendererId, nodeGrouper) {
+    // 按单调 renderVersion 键入 remember，彻底消除每 200ms 对整份大节点列表执行 O(N*L) 深度字符串 equals。
+    val groupedItems = remember(renderVersion, nodes.size, rendererId, nodeGrouper) {
         nodeGrouper.group(nodes, rendererId)
     }
     Column(modifier = modifier) {

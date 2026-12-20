@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -222,8 +223,12 @@ fun BubbleAiMessageComposable(
             null
         }
     }
-    val shouldUseExpandedBubbleLayout =
-        rendererState.renderNodes.any { node -> node.type in ExpandedBubbleLayoutNodeTypes }
+    // 使用 derivedStateOf 隔离布尔结果变化，避免每 200ms 流式新增节点时触发整个外层气泡重组。
+    val shouldUseExpandedBubbleLayout by remember(rendererState) {
+        derivedStateOf {
+            rendererState.renderNodes.any { node -> node.type in ExpandedBubbleLayoutNodeTypes }
+        }
+    }
     val sizeTrackingModifier =
         if (isHidden) {
             Modifier

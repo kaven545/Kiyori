@@ -25,6 +25,7 @@
 | [2026-12-19-android-cli-skills-and-env-audit.md](../.agents/project-memory/2026-12-19-android-cli-skills-and-env-audit.md) | Android CLI 工具集成、官方 Skills 与开发工作流配置（2026-12-19） |
 | [2026-12-20-memory-library-refactor.md](../.agents/project-memory/2026-12-20-memory-library-refactor.md) | 2026-12-20 记忆库全栈重构与人机治理闭环 |
 | [2026-12-20-multi-branch-consolidation-and-hardening.md](../.agents/project-memory/2026-12-20-multi-branch-consolidation-and-hardening.md) | 2026-12-20 多分支深度整合、审计修复与全量测试清零 |
+| [2026-12-21-chat-render-cancel-tool-network-hardening.md](../.agents/project-memory/2026-12-21-chat-render-cancel-tool-network-hardening.md) | 2026-12-21 对话渲染卡死、停止失效、OkHttp 代理崩溃与工具/记忆库深度加固 |
 
 ## .agents/rules
 

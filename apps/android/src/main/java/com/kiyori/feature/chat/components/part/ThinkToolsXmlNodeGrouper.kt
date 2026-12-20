@@ -6,36 +6,48 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.rounded.FirstPage
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
@@ -49,6 +61,7 @@ import com.kiyori.ui.common.markdown.MarkdownNodeGrouper
 import com.kiyori.ui.common.markdown.XmlContentRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
 class ThinkToolsXmlNodeGrouper(
@@ -247,17 +260,59 @@ class ThinkToolsXmlNodeGrouper(
 
         val liveIndex = (sliceEndExclusive - 1 downTo group.startIndex).firstOrNull { xmlStreamResolver(it) != null }
         val hasLiveXmlStream = liveIndex != null
-        val index = remember(rendererId, groupIdentity) { ToolCallPairingResolver.TraceIndex(group.startIndex) }
-        val traceEntries = if (forceExpandGroups) {
+        val hostContext = LocalXmlRenderHostContext.current
+        val expansionStoreKey =
+            "${hostContext?.chatId.orEmpty()}:${hostContext?.messageId ?: rendererId}:${hostContext?.messageRevision ?: 0}:${group.stableKey}"
+        val tracePersistenceKey = if (forceExpandGroups) "$rendererId:$groupIdentity" else expansionStoreKey
+        val index = remember(tracePersistenceKey, group.startIndex) {
+            ToolCallPairingResolver.TraceIndex(group.startIndex)
+        }
+        val sliceFingerprint = remember(
+            slice.size,
+            liveIndex,
+            slice.firstOrNull()?.stableId,
+            slice.lastOrNull()?.stableId,
+            slice.lastOrNull()?.content?.length,
+            group.startIndex,
+        ) {
+            Triple(
+                slice.size,
+                liveIndex,
+                ((slice.firstOrNull()?.stableId ?: 0L) * 31L) xor
+                    ((slice.lastOrNull()?.stableId ?: 0L) * 17L) xor
+                    (slice.lastOrNull()?.content?.length?.toLong() ?: 0L),
+            )
+        }
+        val traceEntries: List<ExecutionTraceEntry>? = if (forceExpandGroups) {
             // The share-image renderer asks for all steps in a single composition.
-            remember(slice, index, liveIndex) { index.resolve(slice, liveIndex) }
+            remember(sliceFingerprint, index) { index.resolve(slice, liveIndex) }
         } else {
-            val entries by produceState<List<ExecutionTraceEntry>?>(null, index, slice, liveIndex) {
-                value = withContext(Dispatchers.Default) {
-                    index.resolve(slice, liveIndex) { coroutineContext.ensureActive() }
-                }
+            // 小规模轨迹首帧同步求解消除闪烁；大规模轨迹通过 snapshotFlow + conflate 在 Default 线程
+            // 增量推进并跨流转静态保留已解结果，避免每 200ms 重启 produceState 卡死在“加载中...”。
+            val initialEntries = remember(tracePersistenceKey) {
+                if (slice.size <= 16) index.resolve(slice, liveIndex) else null
             }
-            entries
+            var resolvedEntries by remember(tracePersistenceKey) {
+                mutableStateOf(initialEntries)
+            }
+            val latestSlice = rememberUpdatedState(slice)
+            val latestLiveIndex = rememberUpdatedState(liveIndex)
+            val latestFingerprint = rememberUpdatedState(sliceFingerprint)
+            LaunchedEffect(tracePersistenceKey, index) {
+                snapshotFlow { latestFingerprint.value }
+                    .conflate()
+                    .collect {
+                        val currentSlice = latestSlice.value
+                        val currentLiveIndex = latestLiveIndex.value
+                        val nextEntries = withContext(Dispatchers.Default) {
+                            index.resolve(currentSlice, currentLiveIndex) {
+                                coroutineContext.ensureActive()
+                            }
+                        }
+                        resolvedEntries = nextEntries
+                    }
+            }
+            resolvedEntries
         }
         if (traceEntries == null) {
             Text(
@@ -305,10 +360,6 @@ class ThinkToolsXmlNodeGrouper(
         // 流结束（包括用户取消后落为静态消息）默认自动收起。
         val shouldAutoExpand = hasLiveXmlStream && !hasNonConformingAfterGroup
 
-        // 将手动展开意图提升到消息+版本作用域的 TraceGroupExpansionStore，跨越动态转静态接管（修复 B04）。
-        val hostContext = LocalXmlRenderHostContext.current
-        val expansionStoreKey =
-            "${hostContext?.chatId.orEmpty()}:${hostContext?.messageId ?: rendererId}:${hostContext?.messageRevision ?: 0}:${group.stableKey}"
         val savedOverride = remember(expansionStoreKey, forceExpandGroups) {
             if (forceExpandGroups) null else TraceGroupExpansionStore.get(expansionStoreKey)
         }
@@ -319,7 +370,20 @@ class ThinkToolsXmlNodeGrouper(
             mutableStateOf(forceExpandGroups || userOverride ?: shouldAutoExpand)
         }
         var endAnchor by remember(expansionStoreKey, forceExpandGroups) { mutableStateOf<Int?>(null) }
-        val window = traceWindow(traceEntries.size, endAnchor, forceExpandGroups)
+        var showFailedOnly by remember(expansionStoreKey, forceExpandGroups) { mutableStateOf(false) }
+        val totalFailures = traceSummary.failedCount + traceSummary.checkFailures
+        val effectiveFailedOnly = showFailedOnly && totalFailures > 0 && !forceExpandGroups
+        val displayedEntries = remember(traceEntries, effectiveFailedOnly) {
+            if (!effectiveFailedOnly) {
+                traceEntries
+            } else {
+                traceEntries.filter { entry ->
+                    entry is ExecutionTraceEntry.PairedToolStep &&
+                        (entry.status == ToolStepStatus.FAILED || entry.assessment?.failed == true)
+                }
+            }
+        }
+        val window = traceWindow(displayedEntries.size, endAnchor, forceExpandGroups)
 
         LaunchedEffect(forceExpandGroups, shouldAutoExpand, userOverride) {
             when {
@@ -388,10 +452,19 @@ class ThinkToolsXmlNodeGrouper(
                         indentStart = 12,
                     )
                     Column(modifier = Modifier.fillMaxWidth().padding(start = 22.dp)) {
-                        if (window.paginated) {
-                            TracePageControls(window) { endAnchor = it }
+                        if (window.paginated || (totalFailures > 0 && traceEntries.size > 4 && !forceExpandGroups)) {
+                            TracePageControls(
+                                window = window,
+                                failureCount = totalFailures,
+                                showFailedOnly = effectiveFailedOnly,
+                                onToggleFailedOnly = {
+                                    showFailedOnly = !showFailedOnly
+                                    endAnchor = null
+                                },
+                                move = { endAnchor = it },
+                            )
                         }
-                        traceEntries.subList(window.start, window.end).forEach { entry ->
+                        displayedEntries.subList(window.start, window.end).forEach { entry ->
                             val innerKey = "trace-$rendererId-${group.stableKey}-${entry.stableKey}"
                             androidx.compose.runtime.key(innerKey) {
                                 when (entry) {
@@ -453,22 +526,118 @@ internal fun traceWindow(total: Int, endAnchor: Int?, showAll: Boolean = false):
 }
 
 @Composable
-private fun TracePageControls(window: TraceWindow, move: (Int?) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.trace_page_range, window.start + 1, window.end, window.total),
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        IconButton(enabled = window.start > 0, onClick = { move(window.start) }) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.trace_page_earlier))
-        }
-        IconButton(enabled = window.end < window.total, onClick = { move(window.newerEnd) }) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.trace_page_later))
-        }
-        IconButton(enabled = window.end < window.total, onClick = { move(null) }) {
-            Icon(Icons.Rounded.VerticalAlignBottom, stringResource(R.string.trace_page_latest))
+private fun TracePageControls(
+    window: TraceWindow,
+    failureCount: Int,
+    showFailedOnly: Boolean,
+    onToggleFailedOnly: () -> Unit,
+    move: (Int?) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp),
+        shape = KiyoriUiShapes.control,
+        color = colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = if (window.total > 0) {
+                    stringResource(R.string.trace_page_range, window.start + 1, window.end, window.total)
+                } else {
+                    "0 / 0"
+                },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = colorScheme.onSurfaceVariant,
+            )
+            if (failureCount > 0) {
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = if (showFailedOnly) colorScheme.errorContainer else colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (showFailedOnly) colorScheme.error.copy(alpha = 0.45f) else colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    ),
+                    modifier = Modifier
+                        .clip(KiyoriUiShapes.pill)
+                        .clickable(role = Role.Button, onClick = onToggleFailedOnly),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = if (showFailedOnly) colorScheme.onErrorContainer else colorScheme.error,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.trace_page_failed_only, failureCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (showFailedOnly) colorScheme.onErrorContainer else colorScheme.error,
+                        )
+                    }
+                }
+            }
+            if (window.paginated) {
+                IconButton(
+                    enabled = window.start > 0,
+                    onClick = { move(TRACE_PAGE_SIZE.coerceAtMost(window.total)) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.FirstPage,
+                        stringResource(R.string.trace_page_first),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    enabled = window.start > 0,
+                    onClick = { move(window.start) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        stringResource(R.string.trace_page_earlier),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    enabled = window.end < window.total,
+                    onClick = { move(window.newerEnd) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        stringResource(R.string.trace_page_later),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    enabled = window.end < window.total,
+                    onClick = { move(null) },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.VerticalAlignBottom,
+                        stringResource(R.string.trace_page_latest),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
         }
     }
 }

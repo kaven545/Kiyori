@@ -470,6 +470,8 @@ private suspend fun loadConversationBreakdown(context: Context, chatId: String?)
                             safBookmarkNames = emptyList(),
                             toolVisibility = toolVisibility,
                             toolOrder = toolOrder,
+                            // 仅做上下文统计估算，不触发 PromptHookRegistry 副作用与对话审计事件。
+                            dispatchToolPromptComposeHooks = { it },
                         )
                 } else {
                     SystemToolPrompts.generateMemoryToolsPromptCn(toolVisibility) +
@@ -485,6 +487,8 @@ private suspend fun loadConversationBreakdown(context: Context, chatId: String?)
                             safBookmarkNames = emptyList(),
                             toolVisibility = toolVisibility,
                             toolOrder = toolOrder,
+                            // 仅做上下文统计估算，不触发 PromptHookRegistry 副作用与对话审计事件。
+                            dispatchToolPromptComposeHooks = { it },
                         )
                 }
                 val totalSystemToolsTokens = ChatUtils.estimateTokenCount(fullToolsPrompt).toLong()

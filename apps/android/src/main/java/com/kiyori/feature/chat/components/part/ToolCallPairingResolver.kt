@@ -61,6 +61,7 @@ sealed interface ExecutionTraceEntry {
         val assessment: SmokeAssessment? = null,
         val hasConflict: Boolean = false,
         val linkedByName: Boolean = false,
+        val durationMs: Long? = null,
     ) : ExecutionTraceEntry
 }
 
@@ -79,6 +80,7 @@ data class ExecutionTraceSummary(
     val checkFailures: Int = 0,
     val reviewCount: Int = 0,
     val activeMemoryTitle: Int? = null,
+    val totalDurationMs: Long = 0L,
 )
 
 /**
@@ -247,6 +249,7 @@ object ToolCallPairingResolver {
                     val callId = extractAttr(openingTag, "provider_call_id")
                     val isTerminal = isTerminalResult(openingTag)
                     val rawStatus = extractAttr(openingTag, "status")?.trim()?.lowercase()
+                    val durationMs = extractAttr(openingTag, "duration_ms")?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
                     val resultContent = extractToolResultContent(rawXml)
                     val stepStatus = resolveResultStatus(isTerminal = isTerminal, rawStatus = rawStatus)
                     val (displayName, _) = normalizeToolDisplayForStrictProxy(rawToolName, "")
@@ -298,6 +301,7 @@ object ToolCallPairingResolver {
                                 assessment = assessment,
                                 isSpecializedResult = specialized,
                                 resultImageIds = imageIds,
+                                durationMs = durationMs ?: prior.durationMs,
                             )
                         if (isTerminal) indexNames(matchedEntryPos, false)
                     } else {
@@ -322,6 +326,7 @@ object ToolCallPairingResolver {
                                 hasConflict = conflicting,
                                 isSpecializedResult = specialized,
                                 resultImageIds = imageIds,
+                                durationMs = durationMs,
                             )
                     }
                 }
@@ -338,6 +343,7 @@ object ToolCallPairingResolver {
         var checkFailures = 0
         var reviewCount = 0
         var unknownCount = 0
+        var totalDurationMs = 0L
         var activeStepTitle: String? = null
         var activeMemoryTitle: Int? = null
         val distinctNames = LinkedHashSet<String>()
@@ -357,6 +363,7 @@ object ToolCallPairingResolver {
                         toolCallCount++
                     }
                     distinctNames += entry.displayToolName
+                    entry.durationMs?.takeIf { it > 0L }?.let { totalDurationMs += it }
                     if (entry.assessment?.failed == true) checkFailures++
                     if (entry.hasConflict || entry.assessment?.needsReview == true) reviewCount++
                     if (entry.hasConflict && entry.status == ToolStepStatus.RUNNING) continue
@@ -391,6 +398,7 @@ object ToolCallPairingResolver {
             activeStepTitle = activeStepTitle,
             activeMemoryTitle = activeMemoryTitle,
             distinctToolNames = distinctNames.toList(),
+            totalDurationMs = totalDurationMs,
         )
     }
 

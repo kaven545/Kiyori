@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MoreVert
@@ -399,7 +400,11 @@ internal fun MemoryLibraryContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(MemoryLibraryPolicy.browseTabs.size, key = { MemoryLibraryPolicy.browseTabs[it] }) { idx ->
+                            items(
+                                count = MemoryLibraryPolicy.browseTabs.size,
+                                key = { MemoryLibraryPolicy.browseTabs[it] },
+                                contentType = { "browse-tab" },
+                            ) { idx ->
                                 val tabKey = MemoryLibraryPolicy.browseTabs[idx]
                                 val selected = state.libraryKind == tabKey
                                 val (labelRes, icon) = when (tabKey) {
@@ -429,6 +434,20 @@ internal fun MemoryLibraryContent(
                                     ),
                                 )
                             }
+                        }
+
+                        // 3.5 认知快捷治理条：空间健康度直达 + 核心置顶 / 停用 AI / 已归档一键切换
+                        if (!state.showGraph && (state.insights.totalActive > 0 || state.insights.archivedCount > 0 || filterCount > 0)) {
+                            MemoryQuickControlStrip(
+                                state = state,
+                                filterCount = filterCount,
+                                enabled = !busy,
+                                onOpenInsights = { keyboard?.hide(); viewModel.openInsightsSheet(true) },
+                                onTogglePinned = { viewModel.setPinnedOnlyFilter(!state.pinnedOnlyFilter) },
+                                onToggleAiDisabled = { viewModel.setAiDisabledOnlyFilter(!state.aiDisabledOnlyFilter) },
+                                onToggleArchived = { viewModel.setArchivedFilter(!state.showArchived) },
+                                onResetFilters = { viewModel.resetFilters() },
+                            )
                         }
 
                         // 4. 待确认建议提示条（无待审时不占任何空间）
@@ -492,40 +511,46 @@ internal fun MemoryLibraryContent(
                             }
                         }
 
-                        // 5. 已生效筛选条件条（仅存在筛选时显示）
-                        if (filterCount > 0) {
+                        // 5. 已生效次级筛选条件条（置顶/停用AI/归档已在快捷条呈现，此处仅展示额外条件或图谱模式筛选）
+                        val showQuickStrip = !state.showGraph && (state.insights.totalActive > 0 || state.insights.archivedCount > 0 || filterCount > 0)
+                        val hasExtraActiveFilters =
+                            state.categoryFilter != null ||
+                                state.tagFilter != null ||
+                                state.diaryStatusFilter != null ||
+                                (!showQuickStrip && filterCount > 0)
+                        if (hasExtraActiveFilters) {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (state.pinnedOnlyFilter) {
-                                    item(key = "filter-pinned") {
+                                if (!showQuickStrip && state.pinnedOnlyFilter) {
+                                    item(key = "filter-pinned", contentType = "active-filter") {
                                         ActiveFilter(stringResource(R.string.library_pinned_core)) { viewModel.setPinnedOnlyFilter(false) }
                                     }
                                 }
-                                if (state.aiDisabledOnlyFilter) {
-                                    item(key = "filter-ai-disabled") {
+                                if (!showQuickStrip && state.aiDisabledOnlyFilter) {
+                                    item(key = "filter-ai-disabled", contentType = "active-filter") {
                                         ActiveFilter(stringResource(R.string.library_ai_disabled_badge)) { viewModel.setAiDisabledOnlyFilter(false) }
                                     }
                                 }
-                                if (state.showArchived) {
-                                    item(key = "filter-archived") {
+                                if (!showQuickStrip && state.showArchived) {
+                                    item(key = "filter-archived", contentType = "active-filter") {
                                         ActiveFilter(stringResource(R.string.library_archived)) { viewModel.setArchivedFilter(false) }
                                     }
                                 }
                                 state.categoryFilter?.let { category ->
-                                    item(key = "filter-category") {
+                                    item(key = "filter-category", contentType = "active-filter") {
                                         ActiveFilter(memoryCategoryLabel(category)) { viewModel.setCategoryFilter(null) }
                                     }
                                 }
                                 state.tagFilter?.let { tag ->
-                                    item(key = "filter-tag") {
+                                    item(key = "filter-tag", contentType = "active-filter") {
                                         ActiveFilter("# $tag") { viewModel.setTagFilter(null) }
                                     }
                                 }
                                 state.diaryStatusFilter?.let { status ->
-                                    item(key = "filter-diary") {
+                                    item(key = "filter-diary", contentType = "active-filter") {
                                         ActiveFilter(diaryStatusLabel(status)) { viewModel.setDiaryStatusFilter(null) }
                                     }
                                 }
@@ -900,6 +925,166 @@ private fun BatchSelectionToolbar(
 }
 
 @Composable
+private fun MemoryQuickControlStrip(
+    state: MemoryUiState,
+    filterCount: Int,
+    enabled: Boolean,
+    onOpenInsights: () -> Unit,
+    onTogglePinned: () -> Unit,
+    onToggleAiDisabled: () -> Unit,
+    onToggleArchived: () -> Unit,
+    onResetFilters: () -> Unit,
+) {
+    val insights = state.insights
+    val alertCount = insights.governanceAlertCount
+    val healthTint = when {
+        alertCount > 0 && insights.healthScore < 60 -> MaterialTheme.colorScheme.error
+        alertCount > 0 || insights.healthScore < 80 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val healthBg = when {
+        alertCount > 0 && insights.healthScore < 60 -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+        alertCount > 0 || insights.healthScore < 80 -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    }
+
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (insights.totalActive > 0) {
+            item(key = "quick-health", contentType = "health-pill") {
+                Surface(
+                    onClick = onOpenInsights,
+                    enabled = enabled,
+                    shape = KiyoriUiShapes.pill,
+                    color = healthBg,
+                    border = BorderStroke(0.75.dp, healthTint.copy(alpha = 0.28f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.HealthAndSafety,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = healthTint,
+                        )
+                        Text(
+                            text = if (alertCount > 0) {
+                                stringResource(R.string.library_insights_alerts, alertCount)
+                            } else {
+                                stringResource(R.string.library_insights_health, insights.healthScore)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = healthTint,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "quick-pinned", contentType = "quick-toggle") {
+            QuickCognitivePill(
+                label = stringResource(R.string.library_pinned_core),
+                selected = state.pinnedOnlyFilter,
+                enabled = enabled,
+                onClick = onTogglePinned,
+            )
+        }
+        item(key = "quick-ai-disabled", contentType = "quick-toggle") {
+            QuickCognitivePill(
+                label = stringResource(R.string.library_ai_disabled_badge),
+                selected = state.aiDisabledOnlyFilter,
+                enabled = enabled,
+                onClick = onToggleAiDisabled,
+            )
+        }
+        item(key = "quick-archived", contentType = "quick-toggle") {
+            QuickCognitivePill(
+                label = stringResource(R.string.library_archived),
+                selected = state.showArchived,
+                enabled = enabled,
+                onClick = onToggleArchived,
+            )
+        }
+        if (filterCount > 0) {
+            item(key = "quick-reset", contentType = "quick-reset") {
+                Surface(
+                    onClick = onResetFilters,
+                    enabled = enabled,
+                    shape = KiyoriUiShapes.pill,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(R.string.library_reset_filters),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickCognitivePill(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = KiyoriUiShapes.pill,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+            },
+        ),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
 private fun ActiveFilter(label: String, onRemove: () -> Unit) {
     InputChip(
         selected = true,
@@ -999,7 +1184,8 @@ internal fun MemoryLibraryCard(
         border = when {
             selected || highlighted -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
             cog.pinned -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-            else -> null
+            !cog.aiEnabled -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
+            else -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
         },
         colors = CardDefaults.cardColors(
             containerColor = when {
@@ -1160,6 +1346,30 @@ internal fun MemoryLibraryCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (cog.aiEnabled && !memory.archived) {
+                    val activationPercent = (activation * 100.0).roundToInt().coerceIn(0, 100)
+                    val activationColor = when {
+                        activation >= 0.70 -> MaterialTheme.colorScheme.primary
+                        activation >= 0.35 -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(activationColor),
+                        )
+                        Text(
+                            text = "$activationPercent%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = activationColor,
+                        )
+                    }
+                }
                 if (linkCount > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Icon(Icons.Outlined.Hub, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
@@ -1168,7 +1378,7 @@ internal fun MemoryLibraryCard(
                 }
             }
 
-            val tags = memory.tags.map { it.name }.take(4)
+            val tags = remember(memory.id, memory.tags) { memory.tags.map { it.name }.take(4) }
             if (tags.isNotEmpty() || (showFolder && !memory.folderPath.isNullOrBlank())) {
                 Row(
                     modifier = Modifier

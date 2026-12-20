@@ -751,10 +751,12 @@ object ToolExecutionManager {
         executor: ToolExecutor,
         toolHandler: AIToolHandler? = null,
         admitExecution: (() -> ToolResult?)? = null,
-    ): Flow<ToolResult> {
-        val validationResult = executor.validateParameters(invocation.tool)
-        if (!validationResult.valid) {
-            return flow {
+    ): Flow<ToolResult> =
+        flow {
+            // 将参数校验与 invokeAndStream 构建统一纳入 Flow 故障隔离边界，
+            // 防止第三方脚本/插件在同步阶段抛出异常直接中断整个对话回合。
+            val validationResult = executor.validateParameters(invocation.tool)
+            if (!validationResult.valid) {
                 emit(
                     ToolResult(
                         toolName = invocation.tool.name,
@@ -763,27 +765,34 @@ object ToolExecutionManager {
                         error = "Invalid parameters: ${validationResult.errorMessage}"
                     )
                 )
+                return@flow
             }
-        }
 
-        val rejection = admitExecution?.invoke()
-        if (rejection != null) return flow { emit(rejection) }
-        return executor.invokeAndStream(invocation.tool).catch { e ->
+            val rejection = admitExecution?.invoke()
+            if (rejection != null) {
+                emit(rejection)
+                return@flow
+            }
+
+            executor.invokeAndStream(invocation.tool).collect { emit(it) }
+        }.catch { e ->
             // 工具主动抛出取消时，Flow.catch 在调用 Job 仍活跃的情形也可能捕获它。
             // 取消必须回到统一账本收尾，不能伪造成正常结束的失败结果。
             if (e is CancellationException) throw e
             AppLogger.e(TAG, "Tool execution error: ${invocation.tool.name}", e)
             toolHandler?.notifyToolExecutionError(invocation.tool, e)
+            val errorDetail =
+                e.message?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: e::class.java.simpleName
             emit(
                 ToolResult(
                     toolName = invocation.tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = "Tool execution error: ${e.message}"
+                    error = "Tool execution error: $errorDetail"
                 )
             )
         }
-    }
 
     /**
      * Check if a tool requires permission and verify if it has permission
@@ -1011,6 +1020,7 @@ object ToolExecutionManager {
             }
 
         val subtaskRecordedIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+        val durationMsByIndex = java.util.concurrent.ConcurrentHashMap<Int, Long>()
         val publication = ToolResultPublication(
             count = normalizedInvocations.size,
             prepare = { result ->
@@ -1037,6 +1047,7 @@ object ToolExecutionManager {
                 published.copy(toolName = resolveDisplayToolName(invocation.tool)),
                 invocation,
                 collector,
+                durationMs = durationMsByIndex[index],
             )
             onPublished?.invoke(resolveToolTarget(invocation.tool).tool, published)
         }
@@ -1213,14 +1224,34 @@ object ToolExecutionManager {
             var executed = false
             // 证据槽与真实执行分开：账本复用、参数拒绝和预算拒绝均不消耗工具次数。
             subtaskRecordedIndices.add(index)
-            suspend fun execute() = executeTool(invocation, toolHandler, packageManager, collector, toolRuntimeContext,
-                providerExecutionRepository, authorizationReceipts[index], conversationAuditRepository, callerChatId,
-                admitExecution = {
-                    if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
-                        ToolResult(invocation.tool.name, false, StringResultData(""), subtaskExecution.stopMessage())
-                    } else { executed = true; null }
-                },
-                emitIntermediate = { intermediate -> publication.intermediate(index, intermediate) })
+            suspend fun execute(): ToolResult {
+                val startedAtNanos = System.nanoTime()
+                return try {
+                    executeTool(
+                        invocation,
+                        toolHandler,
+                        packageManager,
+                        collector,
+                        toolRuntimeContext,
+                        providerExecutionRepository,
+                        authorizationReceipts[index],
+                        conversationAuditRepository,
+                        callerChatId,
+                        admitExecution = {
+                            if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
+                                ToolResult(invocation.tool.name, false, StringResultData(""), subtaskExecution.stopMessage())
+                            } else {
+                                executed = true
+                                null
+                            }
+                        },
+                        emitIntermediate = { intermediate -> publication.intermediate(index, intermediate) },
+                    )
+                } finally {
+                    val elapsedMs = ((System.nanoTime() - startedAtNanos) / 1_000_000L).coerceAtLeast(0L)
+                    durationMsByIndex[index] = elapsedMs
+                }
+            }
             return if (subtaskExecution == null) execute() else collectSubtaskToolResult(
                 subtaskExecution, resolveSubtaskTarget(invocation.tool), resolveDisplayToolName(invocation.tool),
                 source = { flow { emit(execute()) } },
@@ -1357,7 +1388,9 @@ object ToolExecutionManager {
                     }
                 }
 
-                val executor = toolHandler.getToolExecutorOrActivate(toolName)
+                val executor = withContext(Dispatchers.IO) {
+                    toolHandler.getToolExecutorOrActivate(toolName)
+                }
                 if (executor == null) {
                     val errorMessage =
                         buildToolNotAvailableErrorMessage(toolName, packageManager, toolHandler)
@@ -1603,8 +1636,9 @@ object ToolExecutionManager {
         invocation: ToolInvocation,
         collector: StreamCollector<String>,
         providerResultTerminal: Boolean = true,
+        durationMs: Long? = null,
     ) {
-        val content = formatToolResultForMessage(result, invocation, providerResultTerminal)
+        val content = formatToolResultForMessage(result, invocation, providerResultTerminal, durationMs)
         collector.emit(ensureOwnLine(content))
     }
 
@@ -1612,12 +1646,14 @@ object ToolExecutionManager {
         result: ToolResult,
         invocation: ToolInvocation,
         providerResultTerminal: Boolean = true,
+        durationMs: Long? = null,
     ): String =
         ConversationMarkupManager.formatToolResultForMessage(
             result = result,
             providerToolName = ChatMarkupRegex.protocolToolName(invocation.tool.name, invocation.providerName),
             providerCallId = invocation.providerCallId,
             providerResultTerminal = providerResultTerminal,
+            durationMs = durationMs,
         )
 
     private suspend fun appendToolRequestAudit(

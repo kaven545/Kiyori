@@ -165,37 +165,49 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val memoryRepository = getMemoryRepository(profileId)
         val settings = getMemorySearchSettingsPreferences(profileId).load()
         // MemoryToolArguments owns validation for both preflight and execution.
-        val query = tool.field("query") ?: "*"
-        val folderPath = MemoryRepository.normalizeFolderPath(tool.field("folder_path"))
         val normalizedSnapshotId = tool.field("snapshot_id")?.takeIf { it.isNotEmpty() }
         val validLimit = tool.field("limit")?.toInt() ?: 20
         val charBudget = tool.field("char_budget")?.toInt()
-        val startTimeMs = tool.field("start_time")?.toLong()
-        val endTimeMs = tool.field("end_time")?.toLong()
-        val asOfMs = tool.field("as_of")?.toLong()
-        val minimumScore = tool.field("threshold")?.toDouble() ?: DEFAULT_RELEVANCE_THRESHOLD
-        val kind = tool.field("library_kind")?.takeIf { it != "all" }
-        val categoryParam = tool.field("category")
-        val tagsParam = tool.field("tags")?.split(',')?.map { it.trim().lowercase(Locale.ROOT) }
-            ?.filter { it.isNotEmpty() }?.distinct()?.takeIf { it.isNotEmpty() }
-        val pinnedOnly = tool.field("pinned_only") == "true"
-        val validOnly = tool.field("valid_only") == "true"
         val includeLinks = tool.field("include_links") == "true"
-        val minImportance = tool.field("min_importance")?.toFloat()
-        val minCredibility = tool.field("min_credibility")?.toFloat()
-        val sortBy = tool.field("sort_by")?.let { MemorySearchSort.valueOf(it.uppercase(Locale.ROOT)) }
+        val scope = MemoryQueryCursors.Scope(profileId, resolveCallerCardId(tool))
+        val hasExplicitCriteria = tool.parameters.any { param ->
+            param.name !in setOf("snapshot_id", "limit", "char_budget", "include_links", "caller_card_id")
+        }
+        val resumedSelection =
+            if (!hasExplicitCriteria && MemoryQueryCursors.isIssuedCursor(normalizedSnapshotId)) {
+                MemoryQueryCursors.peekSelection(scope, normalizedSnapshotId)
+            } else {
+                null
+            }
+        val query = resumedSelection?.query ?: (tool.field("query") ?: "*")
+        val folderPath = resumedSelection?.folder ?: MemoryRepository.normalizeFolderPath(tool.field("folder_path"))
+        val startTimeMs = resumedSelection?.start ?: tool.field("start_time")?.toLong()
+        val endTimeMs = resumedSelection?.end ?: tool.field("end_time")?.toLong()
+        val asOfMs = resumedSelection?.asOf ?: tool.field("as_of")?.toLong()
+        val minimumScore = resumedSelection?.threshold ?: (tool.field("threshold")?.toDouble() ?: DEFAULT_RELEVANCE_THRESHOLD)
+        val kind = resumedSelection?.kind ?: tool.field("library_kind")?.takeIf { it != "all" }
+        val categoryParam = resumedSelection?.category ?: tool.field("category")
+        val tagsParam = resumedSelection?.tags?.toList()?.takeIf { it.isNotEmpty() }
+            ?: tool.field("tags")?.split(',')?.map { it.trim().lowercase(Locale.ROOT) }
+                ?.filter { it.isNotEmpty() }?.distinct()?.takeIf { it.isNotEmpty() }
+        val pinnedOnly = resumedSelection?.pinned ?: (tool.field("pinned_only") == "true")
+        val validOnly = resumedSelection?.validOnly ?: (tool.field("valid_only") == "true")
+        val minImportance = resumedSelection?.importance ?: tool.field("min_importance")?.toFloat()
+        val minCredibility = resumedSelection?.credibility ?: tool.field("min_credibility")?.toFloat()
+        val sortBy = resumedSelection?.sort
+            ?: tool.field("sort_by")?.let { MemorySearchSort.valueOf(it.uppercase(Locale.ROOT)) }
             ?: MemorySearchSort.RELEVANCE
         val visibility = tool.field("visibility")
-        val archiveVisibility = when {
+        val archiveVisibility = resumedSelection?.visibility ?: when {
             visibility != null -> requireNotNull(MemoryLibraryPolicy.ArchiveVisibility.parse(visibility))
             tool.field("include_archived") == "true" -> MemoryLibraryPolicy.ArchiveVisibility.ALL
             else -> MemoryLibraryPolicy.ArchiveVisibility.ACTIVE_ONLY
         }
-        val scope = MemoryQueryCursors.Scope(profileId, resolveCallerCardId(tool))
-        val selection = MemoryQueryCursors.Selection(
+        val effectiveSettings = resumedSelection?.settings ?: settings
+        val selection = resumedSelection ?: MemoryQueryCursors.Selection(
             query, folderPath, kind, categoryParam, tagsParam.orEmpty().toSet(),
             pinnedOnly, validOnly, archiveVisibility, asOfMs, startTimeMs, endTimeMs,
-            minImportance, minCredibility, minimumScore, sortBy, settings,
+            minImportance, minCredibility, minimumScore, sortBy, effectiveSettings,
         )
         val (snapshotState, snapshotCreated) = try {
             MemoryQueryCursors.acquire(scope, normalizedSnapshotId, selection)
@@ -205,17 +217,17 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         return try {
             AppLogger.d(
                 TAG,
-                "Executing memory query: queryLen=${query.length}, hasFolder=${!folderPath.isNullOrBlank()}, snapshot_created=$snapshotCreated, limit=$validLimit, visibility=$archiveVisibility, mode=${settings.scoreMode}"
+                "Executing memory query: queryLen=${query.length}, hasFolder=${!folderPath.isNullOrBlank()}, snapshot_created=$snapshotCreated, limit=$validLimit, visibility=$archiveVisibility, mode=${effectiveSettings.scoreMode}"
             )
             val search = memoryRepository.runSearchMemoriesWithDebug(
                 collectPreviews = true,
                 query = query,
                 folderPath = folderPath,
-                scoreMode = settings.scoreMode,
-                keywordWeight = settings.keywordWeight,
-                tagWeight = settings.tagWeight,
-                semanticWeight = settings.vectorWeight,
-                edgeWeight = settings.edgeWeight,
+                scoreMode = effectiveSettings.scoreMode,
+                keywordWeight = effectiveSettings.keywordWeight,
+                tagWeight = effectiveSettings.tagWeight,
+                semanticWeight = effectiveSettings.vectorWeight,
+                edgeWeight = effectiveSettings.edgeWeight,
                 relevanceThreshold = minimumScore,
                 createdAtStartMs = startTimeMs,
                 createdAtEndMs = endTimeMs,
@@ -227,9 +239,9 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 excludeExpired = validOnly,
                 minImportance = minImportance,
                 minCredibility = minCredibility,
-                cognitiveWeight = settings.cognitiveWeight,
-                decayHalfLifeDays = settings.decayHalfLifeDays,
-                prioritizePinned = settings.prioritizePinned,
+                cognitiveWeight = effectiveSettings.cognitiveWeight,
+                decayHalfLifeDays = effectiveSettings.decayHalfLifeDays,
+                prioritizePinned = effectiveSettings.prioritizePinned,
                 sortBy = sortBy,
                 archiveVisibility = archiveVisibility,
                 aiUsableOnly = true,
@@ -257,7 +269,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 for (memory in page) {
                     val info = MemoryResultProjection.entry(
                         memoryRepository, memory, fullContent = false, includeLinks = includeLinks,
-                        halfLifeDays = settings.decayHalfLifeDays,
+                        halfLifeDays = effectiveSettings.decayHalfLifeDays,
                         includeArchivedNeighbors = archiveVisibility != MemoryLibraryPolicy.ArchiveVisibility.ACTIVE_ONLY,
                         score = scores[memory.id],
                         matchedChunks = search.previewChunks[memory.id].orEmpty(),
@@ -459,12 +471,20 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val title = tool.parameters.find { it.name == "title" }?.value ?: ""
         val content = tool.parameters.find { it.name == "content" }?.value ?: ""
         
-        if (title.isBlank() || content.isBlank()) {
+        if (title.isBlank()) {
             return ToolResult(
                 toolName = tool.name,
                 success = false,
                 result = StringResultData(""),
-                error = "Both title and content parameters are required"
+                error = "INVALID_ARGUMENT: title cannot be blank"
+            )
+        }
+        if (content.isBlank()) {
+            return ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "INVALID_ARGUMENT: content cannot be blank"
             )
         }
 
@@ -1064,7 +1084,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val rows = if (action == "stats") aiLibraryStatistics(path) else getAllFolderPaths(aiOnly = true)
         val page = rows.drop(offset).take(100)
         val next = if (page.size < rows.size - offset) offset + page.size else -1
-        val label = if (action == "stats") "AI-visible statistics" else "Folders"
+        val label = if (action == "stats") "AI-visible statistics rows" else "Folders"
         StringResultData("$label: ${rows.size}; offset: $offset; next_offset: $next\n" + page.joinToString("\n"))
     }
 

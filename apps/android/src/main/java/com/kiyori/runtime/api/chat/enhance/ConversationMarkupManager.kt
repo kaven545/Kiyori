@@ -88,6 +88,7 @@ class ConversationMarkupManager {
             providerToolName: String,
             providerCallId: String?,
             providerResultTerminal: Boolean = true,
+            durationMs: Long? = null,
         ): String {
             return formatToolResult(
                 result = result,
@@ -95,6 +96,7 @@ class ConversationMarkupManager {
                 providerToolName = providerToolName,
                 providerCallId = providerCallId,
                 providerResultTerminal = providerResultTerminal,
+                durationMs = durationMs,
             )
         }
 
@@ -134,8 +136,11 @@ class ConversationMarkupManager {
             providerCallId: String? = null,
             providerResultTerminal: Boolean? = null,
             maxFormattedChars: Int = ToolExecutionLimits.MAX_FINAL_TOOL_RESULT_MESSAGE_CHARS,
+            durationMs: Long? = null,
         ): String {
             require(maxFormattedChars >= 0) { "Tool result character budget must not be negative" }
+            // 仅在界面/历史渲染消息中附带耗时元数据，不注入模型上下文投影，保持零额外 token 且兼容旧解析器。
+            val renderedDurationMs = if (!useMainModelProjection) durationMs?.takeIf { it >= 0L } else null
             return if (result.success) {
                 val rawResult = result.result.toString()
                 val projectedResult =
@@ -175,6 +180,7 @@ class ConversationMarkupManager {
                         providerToolName = providerToolName,
                         providerCallId = providerCallId,
                         providerResultTerminal = providerResultTerminal,
+                        durationMs = renderedDurationMs,
                     ) { payload ->
                         "<content>$payload</content>"
                     }
@@ -193,6 +199,7 @@ class ConversationMarkupManager {
                         providerToolName = providerToolName,
                         providerCallId = providerCallId,
                         providerResultTerminal = providerResultTerminal,
+                        durationMs = renderedDurationMs,
                     ) { payload ->
                         "<content>$payload</content>"
                     }
@@ -218,6 +225,7 @@ class ConversationMarkupManager {
                     providerToolName = providerToolName,
                     providerCallId = providerCallId,
                     providerResultTerminal = providerResultTerminal,
+                    durationMs = renderedDurationMs,
                 ) { payload ->
                     "<content><error>$payload</error></content>"
                 }
@@ -345,6 +353,7 @@ class ConversationMarkupManager {
             providerToolName: String? = null,
             providerCallId: String? = null,
             providerResultTerminal: Boolean? = null,
+            durationMs: Long? = null,
         ): String {
             val tagName = ChatMarkupRegex.stableToolResultTagName(
                 providerCallId = providerCallId,
@@ -366,6 +375,11 @@ class ConversationMarkupManager {
                     append(terminal)
                     append('"')
                 }
+                durationMs?.takeIf { it >= 0L }?.let { elapsed ->
+                    append(" duration_ms=\"")
+                    append(elapsed)
+                    append('"')
+                }
             }
             return "<$tagName name=\"${escapeXmlAttribute(toolName)}\" " +
                 "status=\"${escapeXmlAttribute(status)}\"$replayAttributes>" +
@@ -380,6 +394,7 @@ class ConversationMarkupManager {
             providerToolName: String? = null,
             providerCallId: String? = null,
             providerResultTerminal: Boolean? = null,
+            durationMs: Long? = null,
             bodyBuilder: (String) -> String
         ): String {
             val emptyXml =
@@ -390,6 +405,7 @@ class ConversationMarkupManager {
                     providerToolName = providerToolName,
                     providerCallId = providerCallId,
                     providerResultTerminal = providerResultTerminal,
+                    durationMs = durationMs,
                 )
             val maxPayloadChars =
                 (maxXmlChars - emptyXml.length)
@@ -402,6 +418,7 @@ class ConversationMarkupManager {
                 providerToolName = providerToolName,
                 providerCallId = providerCallId,
                 providerResultTerminal = providerResultTerminal,
+                durationMs = durationMs,
             )
         }
 

@@ -6879,6 +6879,8 @@
     <string name="tool_inspector_tab_raw">Raw XML</string>
     <string name="tool_inspector_empty_input">No structured input parameters</string>
     <string name="tool_inspector_empty_output">No output available</string>
+    <string name="tool_inspector_search_hint">Filter lines…</string>
+    <string name="tool_inspector_no_matches">No matching lines</string>
     <string name="trace_summary_active_step">Running: %1$s</string>
     <string name="trace_summary_orphan_results">%1$d tool result(s)</string>
     <string name="trace_summary_failed_suffix">%1$d failed</string>
@@ -6923,9 +6925,11 @@
     <string name="math_formula_copy_latex">Copy LaTeX</string>
 
     <string name="trace_page_range">%1$d–%2$d of %3$d</string>
+    <string name="trace_page_first">First steps</string>
     <string name="trace_page_earlier">Earlier steps</string>
     <string name="trace_page_later">Later steps</string>
     <string name="trace_page_latest">Follow the latest steps</string>
+    <string name="trace_page_failed_only">Failed %1$d</string>
 
     <string name="conversation_audit_export_preparing">Preparing audit snapshot…</string>
     <string name="conversation_audit_export_verifying">Verifying events %1$d / %2$d</string>

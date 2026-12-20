@@ -94,7 +94,8 @@ internal object MemoryToolArguments {
                 val end = value("end_time")?.toLong()
                 require(start == null || end == null || start <= end) { "start_time must be <= end_time" }
                 val query = value("query")
-                if (query == null) {
+                val isIssuedSnapshotResume = MemoryQueryCursors.isIssuedCursor(value("snapshot_id"))
+                if (query == null && !isIssuedSnapshotResume) {
                     val hasFilter = value("folder_path")?.any { !it.isWhitespace() && it != '/' && it != '\\' } == true || value("category") != null ||
                         value("library_kind")?.let { it != "all" } == true ||
                         value("tags")?.split(',')?.any { it.isNotBlank() } == true ||
@@ -109,9 +110,15 @@ internal object MemoryToolArguments {
                 }
             }
             "create_memory" -> {
-                require("phase" !in seen || (value("library_kind") == MemoryLibraryPolicy.DIARY &&
-                    value("phase") in MemoryDiaryPolicy.appendablePhases)) {
-                    "Opening phase is for diary only. Use ${MemoryDiaryPolicy.appendablePhases}"
+                require(value("title")?.isNotBlank() == true) { "title cannot be blank" }
+                require(value("content")?.isNotBlank() == true) { "content cannot be blank" }
+                if ("phase" in seen) {
+                    require(value("library_kind") == MemoryLibraryPolicy.DIARY) {
+                        "Opening phase is for diary only. Use ${MemoryDiaryPolicy.appendablePhases}"
+                    }
+                    require(value("phase") in MemoryDiaryPolicy.appendablePhases) {
+                        "Opening phase for a new diary cannot be '${value("phase")}'. Use ${MemoryDiaryPolicy.appendablePhases}"
+                    }
                 }
                 require("archive_superseded" !in seen || "supersedes_uuid" in seen) { "archive_superseded requires supersedes_uuid" }
             }

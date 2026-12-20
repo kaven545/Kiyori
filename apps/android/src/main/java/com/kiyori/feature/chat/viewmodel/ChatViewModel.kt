@@ -672,14 +672,19 @@ class ChatViewModel(
         inputProcessingStateListenerJob = viewModelScope.launch {
             try {
                 service.inputProcessingState.collect { state ->
-                    if (::messageProcessingDelegate.isInitialized && messageProcessingDelegate.isLoading.value) {
+                    if (!::messageProcessingDelegate.isInitialized) {
                         return@collect
                     }
-                    if (state is InputProcessingState.Completed && 
+                    if (messageProcessingDelegate.isChatLoading(serviceChatId) ||
+                        messageProcessingDelegate.isLoading.value
+                    ) {
+                        return@collect
+                    }
+                    val isSummarizingActive =
                         ::messageCoordinationDelegate.isInitialized &&
-                        (messageCoordinationDelegate.isSummarizing.value ||
-                         messageCoordinationDelegate.isSendTriggeredSummarizing.value)
-) {
+                            (messageCoordinationDelegate.isSummarizing.value ||
+                                messageCoordinationDelegate.isSendTriggeredSummarizing.value)
+                    if (state is InputProcessingState.Completed && isSummarizingActive) {
                         val targetChatId =
                             if (messageCoordinationDelegate.isSummarizing.value) {
                                 messageCoordinationDelegate.summarizingChatId.value
@@ -693,7 +698,13 @@ class ChatViewModel(
                                 InputProcessingState.Summarizing(context.getString(R.string.chat_summarizing_memory))
                             )
                         }
-                    } else if (::messageProcessingDelegate.isInitialized) {
+                    } else if (
+                        state is InputProcessingState.Idle ||
+                            state is InputProcessingState.Completed ||
+                            state is InputProcessingState.Error ||
+                            (state is InputProcessingState.Summarizing && isSummarizingActive)
+                    ) {
+                        // 空闲对话绝不允许被迟到的流式/工具中间态重新锁死为处理中，否则停止按钮失效且新消息被永久排队。
                         messageProcessingDelegate.setInputProcessingStateForChat(serviceChatId, state)
                     }
                 }

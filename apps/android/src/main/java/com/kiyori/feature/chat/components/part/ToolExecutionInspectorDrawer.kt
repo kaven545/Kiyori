@@ -13,13 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -49,22 +51,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.platform.util.SmokeAssessment
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSemanticAccentColor
+import com.kiyori.platform.util.SmokeAssessment
 import com.kiyori.ui.common.copyPlainTextToClipboard
+import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+private data class PreparedInspectorPayload(
+    val lines: List<String> = emptyList(),
+    val chunks: List<String> = emptyList(),
+    val isPrettyJson: Boolean = false,
+    val charCount: Int = 0,
+)
+
 /**
  * L2 Unified Tool Execution Inspector Drawer replacing legacy ToolResultDetailDialog &
- * ContentDetailDialog (fixes BUG-07 main-thread JSON freeze and adds Input / Output / Raw tabs).
+ * ContentDetailDialog (fixes BUG-07 main-thread JSON freeze and adds Input / Output / Raw tabs,
+ * background pre-chunking, inline search, per-parameter copy, and execution latency badges).
  */
 @Composable
 internal fun ToolExecutionInspectorDrawer(
@@ -75,6 +87,7 @@ internal fun ToolExecutionInspectorDrawer(
     rawParamsText: String,
     resultText: String?,
     rawXmlText: String,
+    durationMs: Long? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -91,6 +104,8 @@ internal fun ToolExecutionInspectorDrawer(
         )
     }
     var copiedFeedback by remember(selectedTab) { mutableStateOf(false) }
+    var copiedParamKey by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember(selectedTab) { mutableStateOf("") }
 
     LaunchedEffect(copiedFeedback) {
         if (copiedFeedback) {
@@ -98,28 +113,76 @@ internal fun ToolExecutionInspectorDrawer(
             copiedFeedback = false
         }
     }
+    LaunchedEffect(copiedParamKey) {
+        if (copiedParamKey != null) {
+            delay(1500)
+            copiedParamKey = null
+        }
+    }
 
-    // 后台线程异步格式化 JSON，避免 100KB+ 工具结果在主线程阻塞 UI 掉帧（修复 BUG-07）。
-    var formattedOutputLines by remember(resultText) { mutableStateOf<List<String>>(emptyList()) }
-    var isPrettyJson by remember(resultText) { mutableStateOf(false) }
+    // 后台线程异步格式化 JSON 并完成分行分块，主线程重组零字符串切割/拼接开销。
+    var preparedOutput by remember(resultText) { mutableStateOf(PreparedInspectorPayload()) }
     var isFormattingOutput by remember(resultText) { mutableStateOf(hasOutput) }
+    var preparedRaw by remember(rawXmlText) { mutableStateOf(PreparedInspectorPayload()) }
 
     LaunchedEffect(resultText) {
         val raw = resultText.orEmpty()
         if (raw.isBlank()) {
-            formattedOutputLines = emptyList()
-            isPrettyJson = false
+            preparedOutput = PreparedInspectorPayload()
             isFormattingOutput = false
             return@LaunchedEffect
         }
         isFormattingOutput = true
-        val (formatted, jsonDetected) =
+        preparedOutput =
             withContext(Dispatchers.Default) {
-                formatJsonOrPlainText(raw)
+                val (formatted, jsonDetected) = formatJsonOrPlainText(raw)
+                val lines = formatted.split('\n')
+                PreparedInspectorPayload(
+                    lines = lines,
+                    chunks = lines.chunked(24).map { it.joinToString("\n") },
+                    isPrettyJson = jsonDetected,
+                    charCount = raw.length,
+                )
             }
-        formattedOutputLines = formatted.split('\n')
-        isPrettyJson = jsonDetected
         isFormattingOutput = false
+    }
+
+    LaunchedEffect(rawXmlText) {
+        if (rawXmlText.isBlank()) {
+            preparedRaw = PreparedInspectorPayload()
+            return@LaunchedEffect
+        }
+        preparedRaw =
+            withContext(Dispatchers.Default) {
+                val lines = rawXmlText.split('\n')
+                PreparedInspectorPayload(
+                    lines = lines,
+                    chunks = lines.chunked(30).map { it.joinToString("\n") },
+                    isPrettyJson = false,
+                    charCount = rawXmlText.length,
+                )
+            }
+    }
+
+    // 后台过滤大体积输出或原始报文，保持搜索框输入流畅。
+    val activePayload = if (selectedTab == 1) preparedOutput else preparedRaw
+    var filteredChunks by remember(activePayload, searchQuery) { mutableStateOf(activePayload.chunks) }
+    var matchedLineCount by remember(activePayload, searchQuery) { mutableIntStateOf(activePayload.lines.size) }
+
+    LaunchedEffect(activePayload, searchQuery, selectedTab) {
+        val needle = searchQuery.trim()
+        if (selectedTab == 0 || needle.isEmpty()) {
+            filteredChunks = activePayload.chunks
+            matchedLineCount = activePayload.lines.size
+            return@LaunchedEffect
+        }
+        val (chunks, matches) =
+            withContext(Dispatchers.Default) {
+                val matchedLines = activePayload.lines.filter { it.contains(needle, ignoreCase = true) }
+                matchedLines.chunked(24).map { it.joinToString("\n") } to matchedLines.size
+            }
+        filteredChunks = chunks
+        matchedLineCount = matches
     }
 
     val currentTabCopyPayload =
@@ -156,17 +219,18 @@ internal fun ToolExecutionInspectorDrawer(
                 }
             },
         ) {
-            // Subtitle row: raw identifier + status pill
+            // Subtitle row: raw identifier + status pill + execution latency + payload metadata
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
                     shape = KiyoriUiShapes.extraSmall,
                     color = colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(
                         text = rawToolName.ifBlank { "tool" },
@@ -178,6 +242,36 @@ internal fun ToolExecutionInspectorDrawer(
                     )
                 }
                 ToolInspectorStatusPill(status = status)
+                durationMs?.let { elapsed ->
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = formatToolDuration(elapsed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                if (preparedOutput.charCount > 0) {
+                    val badgeText = buildString {
+                        if (preparedOutput.isPrettyJson) append("JSON · ")
+                        append(formatPayloadSize(preparedOutput.charCount))
+                    }
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        )
+                    }
+                }
             }
 
             val assessment = remember(rawToolName, status, resultText) {
@@ -188,6 +282,7 @@ internal fun ToolExecutionInspectorDrawer(
                     text = assessment.label(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (assessment.failed) colorScheme.error else colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 )
             }
 
@@ -197,6 +292,7 @@ internal fun ToolExecutionInspectorDrawer(
                     text = stringResource(R.string.trace_smoke_detail, assessment.framesRun, requested),
                     style = MaterialTheme.typography.bodySmall,
                     color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
@@ -210,7 +306,10 @@ internal fun ToolExecutionInspectorDrawer(
                 FilterChip(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    label = { Text(stringResource(R.string.tool_inspector_tab_input)) },
+                    label = {
+                        val base = stringResource(R.string.tool_inspector_tab_input)
+                        Text(if (parsedParams.isNotEmpty()) "$base (${parsedParams.size})" else base)
+                    },
                 )
                 FilterChip(
                     selected = selectedTab == 1,
@@ -224,6 +323,57 @@ internal fun ToolExecutionInspectorDrawer(
                         label = { Text(stringResource(R.string.tool_inspector_tab_raw)) },
                     )
                 }
+            }
+
+            // 长文本结果/原始报文支持实时关键词过滤，方便快速定位字段与报错
+            if (selectedTab != 0 && activePayload.lines.size >= 8) {
+                KiyoriCompactTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.tool_inspector_search_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "$matchedLineCount/${activePayload.lines.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.size(30.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.clear),
+                                        modifier = Modifier.size(15.dp),
+                                        tint = colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
 
             // Bounded LazyColumn content area (smooth even for 1,000+ lines)
@@ -244,7 +394,13 @@ internal fun ToolExecutionInspectorDrawer(
                     when (selectedTab) {
                         0 -> {
                             if (parsedParams.isNotEmpty()) {
-                                items(parsedParams, key = { "${it.name}-${it.value.hashCode()}" }) { param ->
+                                itemsIndexed(
+                                    items = parsedParams,
+                                    key = { idx, param -> "param-$idx-${param.name}" },
+                                    contentType = { _, _ -> "param-card" },
+                                ) { idx, param ->
+                                    val paramKey = "param-$idx-${param.name}"
+                                    val paramCopied = copiedParamKey == paramKey
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = KiyoriUiShapes.control,
@@ -252,29 +408,52 @@ internal fun ToolExecutionInspectorDrawer(
                                         border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     ) {
                                         Column(
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            Text(
-                                                text = param.name,
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = colorScheme.primary,
-                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = param.name,
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = colorScheme.primary,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                if (param.value.isNotBlank()) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            context.copyPlainTextToClipboard(param.name, param.value)
+                                                            copiedParamKey = paramKey
+                                                        },
+                                                        modifier = Modifier.size(28.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (paramCopied) Icons.Rounded.Check else Icons.Outlined.ContentCopy,
+                                                            contentDescription = stringResource(R.string.copy),
+                                                            tint = if (paramCopied) colorScheme.primary else colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                            modifier = Modifier.size(14.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
                                                 text = param.value.ifBlank { "—" },
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     fontFamily = FontFamily.Monospace,
                                                 ),
                                                 color = colorScheme.onSurface,
+                                                modifier = Modifier.padding(end = 6.dp),
                                             )
                                         }
                                     }
                                 }
                             } else if (rawParamsText.isNotBlank()) {
-                                item {
+                                item(key = "raw-params", contentType = "code-block") {
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = KiyoriUiShapes.control,
@@ -289,7 +468,7 @@ internal fun ToolExecutionInspectorDrawer(
                                     }
                                 }
                             } else {
-                                item {
+                                item(key = "empty-input", contentType = "empty") {
                                     Text(
                                         text = stringResource(R.string.tool_inspector_empty_input),
                                         style = MaterialTheme.typography.bodyMedium,
@@ -302,7 +481,7 @@ internal fun ToolExecutionInspectorDrawer(
 
                         1 -> {
                             if (isFormattingOutput) {
-                                item {
+                                item(key = "output-loading", contentType = "loading") {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
                                         horizontalArrangement = Arrangement.Center,
@@ -317,8 +496,8 @@ internal fun ToolExecutionInspectorDrawer(
                                         )
                                     }
                                 }
-                            } else if (formattedOutputLines.isEmpty()) {
-                                item {
+                            } else if (preparedOutput.lines.isEmpty()) {
+                                item(key = "empty-output", contentType = "empty") {
                                     Text(
                                         text = stringResource(R.string.tool_inspector_empty_output),
                                         style = MaterialTheme.typography.bodyMedium,
@@ -326,13 +505,23 @@ internal fun ToolExecutionInspectorDrawer(
                                         modifier = Modifier.padding(vertical = 12.dp),
                                     )
                                 }
+                            } else if (filteredChunks.isEmpty()) {
+                                item(key = "output-no-matches", contentType = "empty") {
+                                    Text(
+                                        text = stringResource(R.string.tool_inspector_no_matches),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                    )
+                                }
                             } else {
-                                // Chunk lines into 24-line blocks so SelectionContainer & LazyColumn stay silky smooth
-                                val chunks = formattedOutputLines.chunked(24)
-                                items(chunks.size) { chunkIdx ->
-                                    val chunkText = chunks[chunkIdx].joinToString("\n")
+                                itemsIndexed(
+                                    items = filteredChunks,
+                                    key = { idx, _ -> "out-$idx-${searchQuery.hashCode()}" },
+                                    contentType = { _, _ -> "output-chunk" },
+                                ) { _, chunkText ->
                                     val rendered =
-                                        if (isPrettyJson) {
+                                        if (preparedOutput.isPrettyJson) {
                                             remember(chunkText, keyColor, stringColor, numberColor, keywordColor) {
                                                 highlightJsonChunk(
                                                     text = chunkText,
@@ -349,7 +538,7 @@ internal fun ToolExecutionInspectorDrawer(
                                     Text(
                                         text = rendered,
                                         style = MaterialTheme.typography.bodySmall.copy(
-                                            fontFamily = if (isPrettyJson) FontFamily.Monospace else FontFamily.Default,
+                                            fontFamily = if (preparedOutput.isPrettyJson) FontFamily.Monospace else FontFamily.Default,
                                         ),
                                         color = colorScheme.onSurface,
                                         modifier =
@@ -371,28 +560,51 @@ internal fun ToolExecutionInspectorDrawer(
                         }
 
                         else -> {
-                            val rawChunks = rawXmlText.split('\n').chunked(30)
-                            items(rawChunks.size) { idx ->
-                                Text(
-                                    text = rawChunks[idx].joinToString("\n"),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = colorScheme.onSurface,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .background(colorScheme.surfaceContainerLow, KiyoriUiShapes.small)
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
+                            if (filteredChunks.isEmpty()) {
+                                item(key = "raw-no-matches", contentType = "empty") {
+                                    Text(
+                                        text = stringResource(R.string.tool_inspector_no_matches),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = filteredChunks,
+                                    key = { idx, _ -> "raw-$idx-${searchQuery.hashCode()}" },
+                                    contentType = { _, _ -> "raw-chunk" },
+                                ) { _, chunkText ->
+                                    Text(
+                                        text = chunkText,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = colorScheme.onSurface,
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .background(colorScheme.surfaceContainerLow, KiyoriUiShapes.small)
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
+                    item(key = "bottom-spacer", contentType = "spacer") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
                 }
             }
         }
     }
 }
+
+internal fun formatPayloadSize(charCount: Int): String =
+    when {
+        charCount < 1_000 -> "$charCount chars"
+        charCount < 100_000 -> String.format(Locale.US, "%.1fK", charCount / 1_000.0)
+        else -> "${charCount / 1_000}K"
+    }
 
 @Composable
 private fun ToolInspectorStatusPill(status: ToolStepStatus) {

@@ -1,6 +1,9 @@
 package com.kiyori.feature.knowledge.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +34,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,10 +79,10 @@ internal fun MemoryFolderBreadcrumb(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            item {
+            item(key = "crumb-root", contentType = "crumb") {
                 CrumbChip(stringResource(R.string.library_folder_root), atRoot, enabled) { onNavigate("") }
             }
-            items(crumbs, key = { it.path }) { crumb ->
+            items(crumbs, key = { it.path }, contentType = { "crumb" }) { crumb ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.AutoMirrored.Outlined.KeyboardArrowRight,
@@ -218,7 +223,7 @@ internal fun ColumnScope.MemoryFolderList(
                 }
             }
             if (previewPinned.isNotEmpty()) {
-                item(key = "pinned-section-header") {
+                item(key = "pinned-section-header", contentType = "section-header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -280,7 +285,7 @@ internal fun ColumnScope.MemoryFolderList(
                     )
                 }
                 if (folders.isNotEmpty() || mainEntries.isNotEmpty()) {
-                    item(key = "main-section-header") {
+                    item(key = "main-section-header", contentType = "section-header") {
                         Text(
                             text = stringResource(R.string.library_recent_section),
                             style = MaterialTheme.typography.labelLarge,
@@ -363,7 +368,7 @@ internal fun ColumnScope.MemoryFolderList(
                 }
             }
 
-            if (folders.isEmpty() && entries.isEmpty()) item(key = "empty-folder-notice") {
+            if (folders.isEmpty() && entries.isEmpty()) item(key = "empty-folder-notice", contentType = "empty-state") {
                 EmptyFolderNotice(searching = searching, onCreateFolder = onCreateFolder)
             }
         }
@@ -376,28 +381,44 @@ private fun FolderRow(path: String, count: Int, onOpen: () -> Unit) {
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            KiyoriFolderIcon(Icons.Outlined.Folder, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(KiyoriUiShapes.small)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                KiyoriFolderIcon(Icons.Outlined.Folder, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             Text(
                 path.substringAfterLast('/'),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                stringResource(R.string.library_count, count),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                shape = KiyoriUiShapes.pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    stringResource(R.string.library_count, count),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             Icon(
                 Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 null,

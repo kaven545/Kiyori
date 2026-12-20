@@ -435,34 +435,41 @@ fun ChatArea(
             var observedChunks = 0
             var observedVisibleChars = 0
             val accumulated = StringBuilder()
-            observeSecondaryStream(
-                observation = {
-                    SecondaryStreamObservation(
-                        observerName = "chat_area_first_chunk",
-                        phase = "secondary_ui_first_chunk",
-                        terminalOutcome = "main_stream_failure",
-                        chunks = observedChunks,
-                        visibleChars = observedVisibleChars,
-                    )
-                },
-                onFailure = { secondaryFailure ->
-                    AppLogger.w(
-                        "ChatArea",
-                        secondaryFailure.format(),
-                    )
-                }
-            ) {
-                stream.collect { chunk ->
-                    observedChunks += 1
-                    observedVisibleChars += chunk.length
-                    if (!hasLastAiMessageStartedStreaming) {
-                        accumulated.append(chunk)
-                        // 仅在真正出现用户可见正文/可见思考/工具标签时才撤下加载占位，防止空白/隐藏 meta 提前露空行（修复 B12）。
-                        if (hasVisibleStreamingContent(accumulated.toString(), showThinking)) {
-                            hasLastAiMessageStartedStreaming = true
+            val firstChunkObserved = kotlinx.coroutines.CancellationException("First visible streaming chunk observed")
+            try {
+                observeSecondaryStream(
+                    observation = {
+                        SecondaryStreamObservation(
+                            observerName = "chat_area_first_chunk",
+                            phase = "secondary_ui_first_chunk",
+                            terminalOutcome = "main_stream_failure",
+                            chunks = observedChunks,
+                            visibleChars = observedVisibleChars,
+                        )
+                    },
+                    onFailure = { secondaryFailure ->
+                        AppLogger.w(
+                            "ChatArea",
+                            secondaryFailure.format(),
+                        )
+                    }
+                ) {
+                    stream.collect { chunk ->
+                        observedChunks += 1
+                        observedVisibleChars += chunk.length
+                        if (!hasLastAiMessageStartedStreaming) {
+                            accumulated.append(chunk)
+                            // 仅在真正出现用户可见正文/可见思考/工具标签时才撤下加载占位，并立即退出收集，
+                            // 避免在长回答期间持续占用主线程反复消费上万个流式分片。
+                            if (hasVisibleStreamingContent(accumulated.toString(), showThinking)) {
+                                hasLastAiMessageStartedStreaming = true
+                                throw firstChunkObserved
+                            }
                         }
                     }
                 }
+            } catch (signal: kotlinx.coroutines.CancellationException) {
+                if (signal !== firstChunkObserved) throw signal
             }
         }
     }
@@ -1003,21 +1010,16 @@ private fun MessageItem(
     val isActionable = message.sender == "user" || message.sender == "ai"
     val isHiddenUserMessage = isHiddenUserPlaceholder(message)
     val isStreamingMessage = message.contentStream != null
-    // 仅在已完成消息或实际打开菜单时清理正文，避免流式每个 token 重复跑正则（修复 B13）。
+    // 严禁在组合阶段对长消息同步跑多轮正则清理；仅打开操作菜单或点击复制时才按需计算。
     val cleanTextForActions =
-        remember(message.content, isStreamingMessage, showContextMenu) {
-            if (isStreamingMessage && !showContextMenu) {
+        remember(message.content, showContextMenu) {
+            if (!showContextMenu) {
                 ""
             } else {
                 cleanMessageContentForCopy(message.content)
             }
         }
-    val hasReadableText =
-        if (isStreamingMessage && !showContextMenu) {
-            message.content.isNotBlank()
-        } else {
-            cleanTextForActions.isNotBlank()
-        }
+    val hasReadableText = message.content.isNotBlank()
     var pluginMenuItems by remember(currentChatId, message.timestamp) {
         mutableStateOf<List<ChatMessageMenuItemDefinition>>(emptyList())
     }

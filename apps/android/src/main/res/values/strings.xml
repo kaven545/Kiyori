@@ -6860,6 +6860,8 @@
     <string name="tool_inspector_tab_raw">原始报文</string>
     <string name="tool_inspector_empty_input">该调用无结构化输入参数</string>
     <string name="tool_inspector_empty_output">暂无返回内容</string>
+    <string name="tool_inspector_search_hint">筛选关键词…</string>
+    <string name="tool_inspector_no_matches">没有匹配的行</string>
     <string name="trace_summary_active_step">正在执行：%1$s</string>
     <string name="trace_summary_orphan_results">%1$d 条工具结果</string>
     <string name="trace_summary_failed_suffix">%1$d 项失败</string>
@@ -6904,9 +6906,11 @@
     <string name="math_formula_copy_latex">复制 LaTeX</string>
 
     <string name="trace_page_range">%1$d–%2$d / %3$d</string>
+    <string name="trace_page_first">回到最早步骤</string>
     <string name="trace_page_earlier">查看更早的步骤</string>
     <string name="trace_page_later">查看后续步骤</string>
     <string name="trace_page_latest">跟随最新步骤</string>
+    <string name="trace_page_failed_only">失败 %1$d</string>
 
     <string name="conversation_audit_export_preparing">正在准备审计快照…</string>
     <string name="conversation_audit_export_verifying">正在校验事件 %1$d / %2$d</string>

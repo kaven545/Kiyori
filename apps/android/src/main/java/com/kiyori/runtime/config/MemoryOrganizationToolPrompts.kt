@@ -63,7 +63,7 @@ internal class MemoryToolPrompts(private val chinese: Boolean) {
             field("folder_path", "省略或留空查全库，(root) 只查未归类", "Omit or leave empty for all folders. Use (root) for unfiled entries"),
             field("start_time", "创建时间下限，本地日期或分钟", "Created since local YYYY-MM-DD or YYYY-MM-DD HH:mm"),
             field("end_time", "创建时间上限，含当日或该分钟", "Created through the given local day or minute"),
-            field("snapshot_id", "同条件续查用返回的 mq1_ 游标。换条件请省略。自定义名称跨查询去重，最长 128 字符", "Reuse issued mq1_ cursor with unchanged query and filters. Omit to restart. Custom names up to 128 characters share history across queries"),
+            field("snapshot_id", "同条件续查可直接只传返回的 mq1_ 游标（或保持原条件不变）。换条件请省略。自定义名称跨查询去重，最长 128 字符", "Resume an issued mq1_ cursor directly (query/filters may be omitted) or with unchanged filters. Omit to restart. Custom names up to 128 characters share history across queries"),
             field("threshold", "文本检索分数下限 ≥0，默认 0，浏览不设正阈值", "Minimum text score ≥0, default 0. No positive threshold when browsing", "number", default = "0"),
             field("limit", "每页 1–100 条，默认 20", "Page size 1–100, default 20", "integer", default = "20"),
             category,

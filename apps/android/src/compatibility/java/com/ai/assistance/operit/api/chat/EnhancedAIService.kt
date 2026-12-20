@@ -1654,13 +1654,10 @@ class EnhancedAIService private constructor(
                                             generationSpeedMonitor.publish(generationTracker, generationTracker.onTokens(output))
                                             // 工具参数长流式生成期间暂无正文 chunk；收到输出 token 增长即切为接收状态，避免界面长时间停留在等待态。
                                             if (output > 0 && _inputProcessingState.value !is InputProcessingState.Receiving) {
-                                                withContext(Dispatchers.Main) {
-                                                    if (isExecutionContextActive(execContext) &&
-                                                        _inputProcessingState.value !is InputProcessingState.Receiving
-                                                    ) {
-                                                        _inputProcessingState.value =
-                                                            InputProcessingState.Receiving(context.getString(R.string.enhanced_receiving_response))
-                                                    }
+                                                // MutableStateFlow 是线程安全的；切主线程会在主线程繁忙时卡死流读取，且可能晚于 cancelConversation 覆盖 Idle。
+                                                if (isExecutionContextActive(execContext)) {
+                                                    _inputProcessingState.value =
+                                                        InputProcessingState.Receiving(context.getString(R.string.enhanced_receiving_response))
                                                 }
                                             }
                                         }
@@ -1704,11 +1701,9 @@ class EnhancedAIService private constructor(
                                 }
                                 // 第一次收到响应，更新状态
                                 if (isFirstChunk) {
-                                    if (!isSubTask) {
-                                    withContext(Dispatchers.Main) {
+                                    if (!isSubTask && isExecutionContextActive(execContext)) {
                                         _inputProcessingState.value =
-                                                InputProcessingState.Receiving(context.getString(R.string.enhanced_receiving_response))
-                                        }
+                                            InputProcessingState.Receiving(context.getString(R.string.enhanced_receiving_response))
                                     }
                                     isFirstChunk = false
                                     logMessageTiming(
@@ -2744,12 +2739,10 @@ class EnhancedAIService private constructor(
             onToolInvocation?.invoke(invocation.tool.name)
         }
 
-        if (!isSubTask && uniqueToolInvocations.isNotEmpty()) {
-            withContext(Dispatchers.Main) {
-                val toolNames =
-                    uniqueToolInvocations.joinToString(", ") { resolveToolDisplayName(it.tool) }
-                _inputProcessingState.value = InputProcessingState.ExecutingTool(toolNames)
-            }
+        if (!isSubTask && uniqueToolInvocations.isNotEmpty() && isExecutionContextActive(context)) {
+            val toolNames =
+                uniqueToolInvocations.joinToString(", ") { resolveToolDisplayName(it.tool) }
+            _inputProcessingState.value = InputProcessingState.ExecutingTool(toolNames)
         }
 
         val processToolJob = toolProcessingScope.async {
@@ -2926,16 +2919,14 @@ class EnhancedAIService private constructor(
             AppLogger.d(TAG, "开始处理0工具覆盖消息，长度: ${toolResultMessage.length}")
         }
 
-        // Add transition state
-        if (!isSubTask) {
-        withContext(Dispatchers.Main) {
-            _inputProcessingState.value = InputProcessingState.ProcessingToolResult(displayToolNames)
-            }
+        // Check if conversation is still active before publishing ProcessingToolResult
+        if (!isExecutionContextActive(context)) {
+            return null
         }
 
-        // Check if conversation is still active
-        if (!context.isConversationActive.get()) {
-            return null
+        // Add transition state
+        if (!isSubTask) {
+            _inputProcessingState.value = InputProcessingState.ProcessingToolResult(displayToolNames)
         }
 
         // Add tool result to conversation history

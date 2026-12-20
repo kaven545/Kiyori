@@ -193,4 +193,34 @@ class RenderBatchCoordinatorTest {
         assertEquals(0, displayed.size)
         assertEquals(0, cache.size)
     }
+
+    @Test
+    fun staticReloadKeepsExistingNodesVisibleUntilAtomicCommitAndBumpsVersion() {
+        val state = StreamMarkdownRendererState()
+        val generation = state.startStream()
+        val initialNode = MarkdownNode(MarkdownProcessorType.PLAIN_TEXT, "streamed text")
+        state.nodes.add(initialNode)
+        state.renderNodes.add(initialNode.toStableNode())
+        state.collectedContent.append("streamed text")
+        state.streamParsingCompletedSuccessfully = true
+
+        // Exact match after completed stream is synchronized without re-parsing.
+        assertEquals(true, state.isStaticSynchronized("streamed text"))
+        assertEquals(false, state.isStaticSynchronized("updated text"))
+
+        // Detaching for static reload cancels stream ownership without blanking renderNodes.
+        val versionBefore = state.renderVersion
+        state.detachForStaticReload()
+        assertEquals(false, state.ownsStream(generation))
+        assertEquals(1, state.renderNodes.size)
+        assertEquals("streamed text", state.renderNodes.single().content)
+
+        // Atomic commit replaces nodes and bumps renderVersion for O(1) memoization keys.
+        val updated = listOf(MarkdownNode(MarkdownProcessorType.PLAIN_TEXT, "updated text").toStableNode())
+        state.commitStaticNodes("updated text", updated)
+        assertEquals(1, state.renderNodes.size)
+        assertEquals("updated text", state.renderNodes.single().content)
+        assertEquals(true, state.renderVersion > versionBefore)
+        assertEquals(true, state.isStaticSynchronized("updated text"))
+    }
 }

@@ -2462,22 +2462,53 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 )
                 // 取消属于调用者生命周期，必须保留原 IOException；不能被包装成代理故障。
                 if (isCancelledNetworkRequest(callCancelled, error)) throw error
-                val proxyRoute = route is KiyoriNetworkRoute.EmbeddedProxy
-                throw KiyoriNetworkException(
-                    if (proxyRoute) {
-                        KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED
-                    } else {
-                        KiyoriNetworkErrorCode.HTTP_FAILED
-                    },
-                    if (proxyRoute) {
-                        "The ${module.name.lowercase()} request could not connect through Kiyori Mihomo."
-                    } else {
-                        "The ${module.name.lowercase()} direct request could not connect."
-                    },
-                    error,
-                )
+                throw mapInterceptorFailure(route = route, module = module, error = error)
             }
         }
+    }
+
+    internal fun mapInterceptorFailure(
+        route: KiyoriNetworkRoute,
+        module: KiyoriNetworkModule,
+        error: IOException,
+    ): KiyoriNetworkException {
+        val proxyRoute = route is KiyoriNetworkRoute.EmbeddedProxy
+        val moduleLabel = module.name.lowercase()
+        val detail =
+            error.message
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { "${error::class.java.simpleName}: $it" }
+                ?: error::class.java.simpleName
+        // HTTP/2 StreamResetException（如 REFUSED_STREAM）与 ProtocolException 发生在代理隧道已建立之后，
+        // 属于远端流协议重置/拒绝，而非本地代理连接失败；准确分类便于上层工具与诊断定位根因。
+        val isPostConnectProtocolReset =
+            error is okhttp3.internal.http2.StreamResetException ||
+                error is java.net.ProtocolException
+        if (isPostConnectProtocolReset) {
+            return KiyoriNetworkException(
+                KiyoriNetworkErrorCode.HTTP_FAILED,
+                if (proxyRoute) {
+                    "The $moduleLabel request stream failed over Kiyori Mihomo ($detail)."
+                } else {
+                    "The $moduleLabel direct request stream failed ($detail)."
+                },
+                error,
+            )
+        }
+        return KiyoriNetworkException(
+            if (proxyRoute) {
+                KiyoriNetworkErrorCode.PROXY_CONNECT_FAILED
+            } else {
+                KiyoriNetworkErrorCode.HTTP_FAILED
+            },
+            if (proxyRoute) {
+                "The $moduleLabel request could not connect through Kiyori Mihomo ($detail)."
+            } else {
+                "The $moduleLabel direct request could not connect ($detail)."
+            },
+            error,
+        )
     }
 
     private fun installDynamicFailureLogging(

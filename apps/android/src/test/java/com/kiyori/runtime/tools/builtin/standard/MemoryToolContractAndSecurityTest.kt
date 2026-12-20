@@ -459,6 +459,20 @@ class MemoryToolContractAndSecurityTest {
             assertFalse(last.hasMore)
             assertEquals(6, (first.memories + next.memories + last.memories).map { it.uuid }.distinct().size)
 
+            // Resuming an issued mq1_ cursor by snapshot_id alone (omitting query & filters) inherits the original selection.
+            val firstQueryless = page(q, "limit" to "2")
+            val cursorQueryless = "snapshot_id" to requireNotNull(firstQueryless.snapshotId)
+            assertTrue(executor.validateParameters(tool("query_memory", cursorQueryless)).valid)
+            val resumedQueryless = page(cursorQueryless, "limit" to "2")
+            assertEquals(6, resumedQueryless.total)
+            assertEquals(2, resumedQueryless.excludedBySnapshotCount)
+            assertEquals(2, resumedQueryless.memories.size)
+            assertTrue(resumedQueryless.hasMore)
+            assertTrue(
+                (firstQueryless.memories + resumedQueryless.memories).map { it.uuid }.distinct().size == 4
+            )
+            assertTrue(call("snapshot_id" to "mq1_missing_resume").error.orEmpty().contains("SNAPSHOT_EXPIRED"))
+
             val named = "snapshot_id" to "research"
             val shared = page(q, named, "limit" to "1")
             assertEquals("shared", shared.snapshotMode)
@@ -574,6 +588,24 @@ class MemoryToolContractAndSecurityTest {
                 "content" to "step", "reopen" to "true").success)
             val active = call("get_memory_by_title", "uuid" to diary.uuid)
             assertEquals("active", (active.result as MemoryQueryResultData).memories.single().diaryStatus)
+
+            // Validation errors are specific and actionable for blank title/content and initial diary phase.
+            val blankTitle = call("create_memory", "title" to "   ", "content" to "body")
+            assertFalse(blankTitle.success)
+            assertTrue(blankTitle.error.orEmpty().contains("title cannot be empty"))
+            val blankContent = call("create_memory", "title" to "nonblank", "content" to "   ")
+            assertFalse(blankContent.success)
+            assertTrue(blankContent.error.orEmpty().contains("content cannot be blank"))
+            val closedNewDiary = call("create_memory", "title" to "d-closed", "content" to "body", "library_kind" to "diary", "phase" to "closed")
+            assertFalse(closedNewDiary.success)
+            assertTrue(closedNewDiary.error.orEmpty().contains("Opening phase for a new diary"))
+            assertFalse(closedNewDiary.error.orEmpty().contains("for diary only"))
+
+            // memory_folders(action=stats) uses (root) consistently with query_memory(folder_path=(root)).
+            val stats = call("memory_folders", "action" to "stats")
+            assertTrue(stats.error, stats.success)
+            assertTrue(stats.result.toString().contains("folder=(root)"))
+            assertFalse(stats.result.toString().contains("folder=/ "))
         }
 
     private fun tool(name: String, vararg params: Pair<String, String>): AITool =

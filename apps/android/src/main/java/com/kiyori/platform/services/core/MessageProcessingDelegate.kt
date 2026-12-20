@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 输入框只展示当前对话。切换、定向写入与按快照消费必须作为整体执行，不能跨对话读取展示值。 */
 internal class ChatComposerDrafts {
@@ -164,6 +165,8 @@ class MessageProcessingDelegate(
         private const val TAG = "MessageProcessingDelegate"
         private const val STREAM_SCROLL_THROTTLE_MS = 200L
         private const val STREAM_PERSIST_INTERVAL_MS = 1000L
+        // 停止等待有界，避免底层协程在 NonCancellable/慢 I/O 上卡死导致取消锁和 CANCELLING 槽位永久死锁。
+        private const val CANCELLATION_JOIN_TIMEOUT_MS = 5_000L
 
         internal fun completeInterruptedMessage(
             streamingMessage: ChatMessage,
@@ -731,7 +734,9 @@ class MessageProcessingDelegate(
         streamingMessage.contentStream = null
         val shouldPersistMessage = AssistantReplayHistoryProjector.isDurable(finalMessage.content)
         val messages = getRuntimeChatHistory(chatId)
-        withContext(Dispatchers.Main) {
+        // ChatHistoryDelegate.addMessageToChat 已持有每会话互斥锁并在后台持久化；切到 Dispatchers.Main
+        // 会在长消息 UI 繁忙时卡死停止收尾，并让 Room 写入与 ToolPkg 钩子抢占主线程。
+        withContext(Dispatchers.IO) {
             snapshot?.let { stats ->
                 val matchingUserMessage =
                     messages.lastOrNull { message ->
@@ -840,10 +845,21 @@ class MessageProcessingDelegate(
                         sendJob?.cancel()
                         chatRuntime.stateCollectionJob?.cancel()
                         chatRuntime.streamCollectionJob?.cancel()
-                        sendJob?.join()
-                        // 请求准备期间可能刚好注册了独立的流收集器，发送 Job 退出后再收敛一次。
-                        chatRuntime.stateCollectionJob?.cancelAndJoin()
-                        chatRuntime.streamCollectionJob?.cancelAndJoin()
+                        val joined = withTimeoutOrNull(CANCELLATION_JOIN_TIMEOUT_MS) {
+                            sendJob?.join()
+                            // 请求准备期间可能刚好注册了独立的流收集器，发送 Job 退出后再收敛一次。
+                            chatRuntime.stateCollectionJob?.cancelAndJoin()
+                            chatRuntime.streamCollectionJob?.cancelAndJoin()
+                            true
+                        }
+                        if (joined == null) {
+                            AppLogger.w(
+                                TAG,
+                                "取消回合等待旧协程退出超时 (${CANCELLATION_JOIN_TIMEOUT_MS}ms)，强制推进收尾释放槽位: chatId=$chatId, turnId=${receipt.turnId}"
+                            )
+                            chatRuntime.stateCollectionJob?.cancel()
+                            chatRuntime.streamCollectionJob?.cancel()
+                        }
                     }
                     if (activeTurn != null) {
                         // 取消清理仍持有本轮槽位。把已经投影的正文交给同一回执，避免续聊后按时间猜测归属。
@@ -872,7 +888,48 @@ class MessageProcessingDelegate(
 
     fun cancelMessage(chatId: String) {
         val expectedTurnId = getActiveTurnId(chatId)
-        cancelMessage(chatId, expectedTurnId)
+        if (expectedTurnId > 0L) {
+            cancelMessage(chatId, expectedTurnId)
+        } else {
+            // 无活跃回执但 UI 仍滞留在处理态（如迟到状态或异常中断）时，主动恢复为空闲并允许立即续聊。
+            recoverStaleProcessingState(chatId)
+        }
+    }
+
+    internal fun recoverStaleProcessingState(chatId: String) {
+        if (getActiveTurnId(chatId) > 0L) return
+        val chatRuntime = runtimeFor(chatId)
+        val currentState = getInputProcessingStateForChat(chatId)
+        val isStuckActiveState =
+            chatRuntime.isLoading.value ||
+                currentState is EnhancedInputProcessingState.Connecting ||
+                currentState is EnhancedInputProcessingState.Processing ||
+                currentState is EnhancedInputProcessingState.Receiving ||
+                currentState is EnhancedInputProcessingState.ExecutingTool ||
+                currentState is EnhancedInputProcessingState.ToolProgress ||
+                currentState is EnhancedInputProcessingState.ProcessingToolResult ||
+                currentState is EnhancedInputProcessingState.Summarizing
+        if (!isStuckActiveState) return
+        AppLogger.w(
+            TAG,
+            "检测到无活跃回执但状态停留在 $currentState，执行强制空闲恢复: chatId=$chatId"
+        )
+        suppressIdleCompletedStateByChatId.remove(chatId)
+        pendingAsyncSummaryUiByChatId.remove(chatId)
+        chatRuntime.isLoading.value = false
+        clearCurrentTurnToolInvocationCount(chatId)
+        updateGlobalLoadingState()
+        setChatInputProcessingState(chatId, EnhancedInputProcessingState.Idle)
+        runCatching {
+            EnhancedAIService.getChatInstance(context, chatId)
+                .setInputProcessingState(EnhancedInputProcessingState.Idle)
+        }
+        runCatching {
+            AIMessageManager.cancelOperation(
+                chatId = chatId,
+                source = AssistantTurnCancellationSource.USER_STOP,
+            )
+        }
     }
 
     /**
@@ -3047,30 +3104,30 @@ class MessageProcessingDelegate(
                     receipt?.publishFinalAssistantMessage(waifuFinal)
                     forceEmitScrollToBottom(chatId)
                 } else {
-                    // 普通模式，直接清理流
+                    // 普通模式，直接清理流；落库与回执提交保持在 IO 线程，避免长回答收尾阻塞主线程。
                     val finalMessage =
                         aiMessage.copy(
                             content = replaySafeContent,
                             contentStream = null,
                             completedAt = completedAt,
                         )
-                    withContext(Dispatchers.Main) {
-                        if (turnOptions.persistTurn && chatId != null) {
-                            addMessageToChat(chatId, finalMessage)
-                        }
-                        // R3-08: 在释放回合槽位前将本次已持久化的专属最终消息快照绑定到 receipt，
-                        // 慢客户端消费终态时绝不会因后续回合 B 落库而串读消息。
-                        receipt?.publishFinalAssistantMessage(finalMessage)
-                        AppLogger.d(
-                            TAG,
-                            "autoRead[final] enabled=${getIsAutoReadEnabled()} skipFinalAutoRead=$skipFinalAutoRead len=${replaySafeContent.length}"
-                        )
-                        // 如果启用了自动朗读，则朗读完整消息
-                        if (getIsAutoReadEnabled() && !skipFinalAutoRead) {
+                    if (turnOptions.persistTurn && chatId != null) {
+                        addMessageToChat(chatId, finalMessage)
+                    }
+                    // R3-08: 在释放回合槽位前将本次已持久化的专属最终消息快照绑定到 receipt，
+                    // 慢客户端消费终态时绝不会因后续回合 B 落库而串读消息。
+                    receipt?.publishFinalAssistantMessage(finalMessage)
+                    AppLogger.d(
+                        TAG,
+                        "autoRead[final] enabled=${getIsAutoReadEnabled()} skipFinalAutoRead=$skipFinalAutoRead len=${replaySafeContent.length}"
+                    )
+                    // 如果启用了自动朗读，则朗读完整消息
+                    if (getIsAutoReadEnabled() && !skipFinalAutoRead) {
+                        withContext(Dispatchers.Main) {
                             speakMessageHandler(replaySafeContent, true)
                         }
-                        forceEmitScrollToBottom(chatId)
                     }
+                    forceEmitScrollToBottom(chatId)
                 }
             }
         } catch (e: UninitializedPropertyAccessException) {
@@ -3109,9 +3166,19 @@ class MessageProcessingDelegate(
         chatRuntime.requestStartElapsed = 0L
         chatRuntime.firstResponseElapsed = null
         clearCurrentTurnToolInvocationCount(chatId)
+        if (fromCancellation) {
+            suppressIdleCompletedStateByChatId.remove(chatId)
+            pendingAsyncSummaryUiByChatId.remove(chatId)
+        }
         chatRuntime.isLoading.value = false
         updateGlobalLoadingState()
         if (publishTerminalState) setChatInputProcessingState(chatId, finalState)
+        if (fromCancellation) {
+            runCatching {
+                EnhancedAIService.getChatInstance(context, chatId)
+                    .setInputProcessingState(EnhancedInputProcessingState.Idle)
+            }
+        }
         if (resetServiceToIdle != null) {
             resetServiceToIdle.setInputProcessingState(EnhancedInputProcessingState.Idle)
             setChatInputProcessingState(chatId, EnhancedInputProcessingState.Idle)

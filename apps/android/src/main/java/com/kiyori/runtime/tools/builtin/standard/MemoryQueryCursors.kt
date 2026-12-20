@@ -41,6 +41,14 @@ internal object MemoryQueryCursors {
 
     private val stores = mutableMapOf<Scope, LinkedHashMap<String, State>>()
 
+    fun isIssuedCursor(snapshotId: String?): Boolean = snapshotId?.startsWith(PREFIX) == true
+
+    @Synchronized
+    fun peekSelection(scope: Scope, requested: String?): Selection? {
+        if (!isIssuedCursor(requested)) return null
+        return stores[scope]?.get(requested)?.selection
+    }
+
     // Reserve before suspending for search. Never evict another request's in-flight cursor.
     @Synchronized
     fun acquire(scope: Scope, requested: String?, selection: Selection): Pair<State, Boolean> {

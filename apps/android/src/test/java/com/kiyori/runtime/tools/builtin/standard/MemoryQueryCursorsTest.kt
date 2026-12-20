@@ -59,4 +59,14 @@ class MemoryQueryCursorsTest {
         assertFalse(created)
         MemoryQueryCursors.release(scope, state)
     }
+
+    @Test fun issuedCursorSelectionCanBePeekedForQuerylessResume() {
+        val id = issue()
+        assertTrue(MemoryQueryCursors.isIssuedCursor(id))
+        assertFalse(MemoryQueryCursors.isIssuedCursor("research"))
+        assertEquals(selection, MemoryQueryCursors.peekSelection(scope, id))
+        assertNull(MemoryQueryCursors.peekSelection(scope.copy(caller = "other"), id))
+        assertNull(MemoryQueryCursors.peekSelection(scope, "mq1_nonexistent"))
+        assertNull(MemoryQueryCursors.peekSelection(scope, "research"))
+    }
 }

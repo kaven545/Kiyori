@@ -101,6 +101,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
         private const val SEARCH_RRF_K = 60.0
         private const val SEARCH_KEYWORD_COVERAGE_BONUS = 0.6
         private const val SEARCH_RELEVANCE_THRESHOLD = 0.025
+        // 过滤向量检索底噪：无关语料在稠密向量空间常落于 0.05~0.25，避免零关键词命中时将全库无关条目误判为命中。
+        internal const val MIN_SEMANTIC_COSINE_SIMILARITY = 0.28f
         private val INDEX_KEY_SANITIZE_REGEX = Regex("[^a-zA-Z0-9._-]")
 
         fun normalizeFolderPath(folderPath: String?): String? {
@@ -280,7 +282,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val previewChunks: Map<Long, List<DocumentChunk>> = emptyMap(),
     )
 
-    private data class ResolvedSearchWeights(
+    internal data class ResolvedSearchWeights(
         val scoreMode: MemoryScoreMode,
         val effectiveKeywordWeight: Double,
         val effectiveTagWeight: Double,
@@ -367,12 +369,13 @@ class MemoryRepository(private val context: Context, profileId: String) {
         return 1.0 + (SEARCH_KEYWORD_COVERAGE_BONUS * coverageRatio)
     }
 
-    private fun computeSemanticWeightedScore(
+    internal fun computeSemanticWeightedScore(
         rank: Int,
         baseImportance: Float,
         similarity: Float,
         resolvedWeights: ResolvedSearchWeights
     ): Double {
+        if (!similarity.isFinite() || similarity < MIN_SEMANTIC_COSINE_SIMILARITY) return 0.0
         val normalizedImportance = baseImportance.coerceAtLeast(0.0f).toDouble()
         val rankScore = computeRrfBaseScore(rank)
         val similarityScore = similarity * resolvedWeights.effectiveSemanticWeight
@@ -738,7 +741,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 if (!hasCurrentEmbedding(memory)) return@mapNotNull null
                 val memoryEmbedding = memory.embedding ?: return@mapNotNull null
                 if (memoryEmbedding.vector.size != queryEmbedding.vector.size) return@mapNotNull null
-                memory to cosineSimilarity(queryEmbedding, memoryEmbedding)
+                val similarity = cosineSimilarity(queryEmbedding, memoryEmbedding)
+                if (!similarity.isFinite() || similarity < MIN_SEMANTIC_COSINE_SIMILARITY) return@mapNotNull null
+                memory to similarity
             }
         }
     }
@@ -768,7 +773,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 if (!hasCurrentEmbedding(chunk)) return@mapNotNull null
                 val chunkEmbedding = chunk.embedding ?: return@mapNotNull null
                 if (chunkEmbedding.vector.size != queryEmbedding.vector.size) return@mapNotNull null
-                chunk to cosineSimilarity(queryEmbedding, chunkEmbedding)
+                val similarity = cosineSimilarity(queryEmbedding, chunkEmbedding)
+                if (!similarity.isFinite() || similarity < MIN_SEMANTIC_COSINE_SIMILARITY) return@mapNotNull null
+                chunk to similarity
             }
         }
     }
@@ -2898,7 +2905,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 for ((key, count) in groups.toSortedMap()) add("$label=${key.replace('\n', ' ')} count=$count")
             }
             counts("kind", records.groupingBy { MemoryLibraryPolicy.kind(it) }.eachCount())
-            counts("folder", records.groupingBy { it.folderPath.orEmpty().ifBlank { "/" } }.eachCount())
+            counts("folder", records.groupingBy { it.folderPath.orEmpty().ifBlank { ROOT_FOLDER_TOKEN } }.eachCount())
             counts("tag", records.asSequence().flatMap { it.tags.asSequence() }.groupingBy { it.name }.eachCount())
         }
     }

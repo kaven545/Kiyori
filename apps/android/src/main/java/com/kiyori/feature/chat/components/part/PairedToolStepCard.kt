@@ -100,6 +100,11 @@ internal fun ExecutionTraceSummaryPill(
 
     val expandSemantic =
         stringResource(if (expanded) R.string.common_collapse else R.string.common_expand)
+    val completedSuccessCount =
+        (summary.toolCallCount - summary.runningCount - summary.failedCount - summary.unknownCount)
+            .coerceAtLeast(0)
+    val hasFailures = summary.failedCount + summary.checkFailures > 0
+    val showCounterPills = summary.toolCallCount >= 2 || (isActive && summary.toolCallCount > 0)
 
     Surface(
         modifier =
@@ -110,13 +115,18 @@ internal fun ExecutionTraceSummaryPill(
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = "$headlineText, $expandSemantic" },
         shape = KiyoriUiShapes.control,
-        color = colorScheme.surfaceContainerLowest,
+        color =
+            when {
+                hasFailures && !isActive -> colorScheme.errorContainer.copy(alpha = 0.14f)
+                isActive -> colorScheme.primaryContainer.copy(alpha = 0.16f)
+                else -> colorScheme.surfaceContainerLowest
+            },
         border =
             BorderStroke(
                 width = 0.75.dp,
                 color =
                     when {
-                        summary.failedCount + summary.checkFailures > 0 -> colorScheme.error.copy(alpha = 0.35f)
+                        hasFailures -> colorScheme.error.copy(alpha = 0.35f)
                         isActive -> colorScheme.primary.copy(alpha = 0.35f)
                         else -> colorScheme.outlineVariant.copy(alpha = 0.32f)
                     },
@@ -139,7 +149,7 @@ internal fun ExecutionTraceSummaryPill(
                         color = colorScheme.primary,
                     )
                 }
-                summary.failedCount + summary.checkFailures > 0 -> {
+                hasFailures -> {
                     Icon(
                         imageVector = Icons.Outlined.ErrorOutline,
                         contentDescription = null,
@@ -184,7 +194,7 @@ internal fun ExecutionTraceSummaryPill(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color =
-                        if (summary.failedCount + summary.checkFailures > 0 && !isActive) {
+                        if (hasFailures && !isActive) {
                             colorScheme.error
                         } else {
                             colorScheme.onSurface.copy(alpha = 0.86f)
@@ -192,6 +202,55 @@ internal fun ExecutionTraceSummaryPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+
+            if (showCounterPills || (!isActive && summary.totalDurationMs > 0L)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showCounterPills && completedSuccessCount > 0) {
+                        Surface(
+                            shape = KiyoriUiShapes.pill,
+                            color = successColor.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = "✓ $completedSuccessCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = successColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (showCounterPills && summary.failedCount > 0) {
+                        Surface(
+                            shape = KiyoriUiShapes.pill,
+                            color = colorScheme.errorContainer.copy(alpha = 0.72f),
+                        ) {
+                            Text(
+                                text = "! ${summary.failedCount}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (!isActive && summary.totalDurationMs > 0L) {
+                        Surface(
+                            shape = KiyoriUiShapes.pill,
+                            color = colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = formatToolDuration(summary.totalDurationMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             Icon(
@@ -377,6 +436,20 @@ internal fun PairedToolStepCard(
                         Spacer(modifier = Modifier.weight(1f))
                     }
 
+                    step.durationMs?.let { elapsed ->
+                        Surface(
+                            shape = KiyoriUiShapes.pill,
+                            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+                        ) {
+                            Text(
+                                text = formatToolDuration(elapsed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+
                     if (enableDialogs) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -434,7 +507,22 @@ internal fun PairedToolStepCard(
             rawParamsText = step.rawToolXml,
             resultText = step.resultContent,
             rawXmlText = combinedRawXml,
+            durationMs = step.durationMs,
             onDismiss = { showInspector = false },
         )
+    }
+}
+
+internal fun formatToolDuration(durationMs: Long): String {
+    val safe = durationMs.coerceAtLeast(0L)
+    return when {
+        safe < 1L -> "<1ms"
+        safe < 1_000L -> "${safe}ms"
+        safe < 60_000L -> String.format(java.util.Locale.US, "%.1fs", safe / 1000.0)
+        else -> {
+            val minutes = safe / 60_000L
+            val seconds = (safe % 60_000L) / 1_000L
+            "${minutes}m ${seconds}s"
+        }
     }
 }
