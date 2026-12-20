@@ -121,7 +121,7 @@
             "name": "query_memory_links",
             "description": {"zh": "按 link_id 精确查询，或按源、目标和类型筛选关系。", "en": "Look up a link_id or filter relations by source, target and type."},
             "parameters": [
-                {"name": "link_id", "description": {"zh": "可选：链接ID", "en": "Optional: link id"}, "type": "number", "required": false},
+                {"name": "link_id", "description": {"zh": "可选：链接 ID，正整数", "en": "Optional: positive integer link ID"}, "type": "number", "required": false},
                 {"name": "source_title", "description": {"zh": "可选：源记忆标题", "en": "Optional: source memory title"}, "type": "string", "required": false},
                 {"name": "target_title", "description": {"zh": "可选：目标记忆标题", "en": "Optional: target memory title"}, "type": "string", "required": false},
                 {"name": "link_type", "description": {"zh": "可选：关系类型", "en": "Optional: link type"}, "type": "string", "required": false},
@@ -134,7 +134,7 @@
             "name": "update_memory_link",
             "description": {"zh": "更新记忆链接（按 link_id 或 source/target/link_type 定位）。", "en": "Update a memory link (by link_id or source/target/link_type)."},
             "parameters": [
-                {"name": "link_id", "description": {"zh": "可选：链接ID（优先使用）", "en": "Optional: link ID (preferred)"}, "type": "number", "required": false},
+                {"name": "link_id", "description": {"zh": "可选：链接 ID，正整数（优先使用）", "en": "Optional: positive integer link ID (preferred)"}, "type": "number", "required": false},
                 {"name": "source_title", "description": {"zh": "可选：源记忆标题（未提供 link_id 时使用）", "en": "Optional: source title (used when link_id is not provided)"}, "type": "string", "required": false},
                 {"name": "target_title", "description": {"zh": "可选：目标记忆标题（未提供 link_id 时使用）", "en": "Optional: target title (used when link_id is not provided)"}, "type": "string", "required": false},
                 {"name": "link_type", "description": {"zh": "可选：当前关系类型（用于唯一定位）", "en": "Optional: current relation type (for unique resolution)"}, "type": "string", "required": false},
@@ -149,7 +149,7 @@
             "name": "delete_memory_link",
             "description": {"zh": "删除记忆链接（按 link_id 或 source/target/link_type 定位）。", "en": "Delete a memory link (by link_id or source/target/link_type)."},
             "parameters": [
-                {"name": "link_id", "description": {"zh": "可选：链接ID（优先使用）", "en": "Optional: link ID (preferred)"}, "type": "number", "required": false},
+                {"name": "link_id", "description": {"zh": "可选：链接 ID，正整数（优先使用）", "en": "Optional: positive integer link ID (preferred)"}, "type": "number", "required": false},
                 {"name": "source_title", "description": {"zh": "可选：源记忆标题（未提供 link_id 时使用）", "en": "Optional: source title (used when link_id is not provided)"}, "type": "string", "required": false},
                 {"name": "target_title", "description": {"zh": "可选：目标记忆标题（未提供 link_id 时使用）", "en": "Optional: target title (used when link_id is not provided)"}, "type": "string", "required": false},
                 {"name": "link_type", "description": {"zh": "可选：关系类型（用于唯一定位）", "en": "Optional: relation type (for unique resolution)"}, "type": "string", "required": false},

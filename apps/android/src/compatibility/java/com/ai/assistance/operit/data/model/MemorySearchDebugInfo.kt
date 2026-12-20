@@ -25,6 +25,7 @@ data class MemorySearchDebugInfo(
     val finalResultIds: List<Long>,
     val effectiveCognitiveWeight: Double = 0.0,
     val visibleBeforeFilters: Int = 0,
+    val emptyAtTime: Boolean = false,
     val historicalBodiesUnavailable: Int = 0,
     val decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS
 )

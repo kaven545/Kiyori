@@ -1420,7 +1420,8 @@ fun getJsToolsDefinition(): String {
                                 threshold,
                                 callerCardId
                             };
-                    const params = { query: options.query };
+                    const params = {};
+                    if (options.query !== undefined) params.query = options.query;
                     if (options.folderPath !== undefined && options.folderPath !== null) params.folder_path = String(options.folderPath);
                     if (options.startTime !== undefined && options.startTime !== null) params.start_time = options.startTime;
                     if (options.endTime !== undefined && options.endTime !== null) params.end_time = options.endTime;

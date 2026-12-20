@@ -31,6 +31,7 @@ internal object MemoryResultProjection {
             total > excluded -> null
             total > 0 -> "SNAPSHOT_EXHAUSTED"
             debug.historicalBodiesUnavailable > 0 && debug.memoriesInScopeCount == 0 -> "HISTORY_UNAVAILABLE"
+            debug.emptyAtTime -> "EMPTY_AT_TIME"
             entireCurrentSpace && debug.visibleBeforeFilters == 0 -> "EMPTY_LIBRARY"
             debug.memoriesInScopeCount == 0 -> "FILTERED_OUT"
             debug.scoredCount > 0 && debug.passedThresholdCount == 0 -> "BELOW_THRESHOLD"
@@ -41,7 +42,7 @@ internal object MemoryResultProjection {
             total = total,
             inScope = debug.memoriesInScopeCount,
             librarySize = debug.visibleBeforeFilters.takeIf { entireCurrentSpace },
-            threshold = debug.relevanceThreshold,
+            threshold = debug.relevanceThreshold.takeUnless { debug.query.trim() == "*" || debug.query.isBlank() },
             excludedBySnapshotCount = excluded,
             emptyReason = reason,
             historicalBodiesUnavailable = debug.historicalBodiesUnavailable,

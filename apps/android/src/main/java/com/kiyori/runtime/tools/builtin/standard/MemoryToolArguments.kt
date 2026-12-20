@@ -1,6 +1,7 @@
 package com.kiyori.runtime.tools.builtin.standard
 
 import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.kiyori.runtime.config.MemoryToolPrompts
@@ -47,6 +48,13 @@ internal object MemoryToolArguments {
                 "library_kind", "action", "sort_by", "visibility" -> raw.lowercase().also {
                     require(it in accepted.getValue(name).enumValues.orEmpty()) { "Invalid $name. Use ${accepted.getValue(name).enumValues}" }
                 }
+                "start_time", "end_time", "as_of" -> {
+                    // Resolve local boundaries once. Only as_of also accepts a positive epoch value.
+                    require(name == "as_of" || raw.toLongOrNull() == null) { "$name requires a local date or minute" }
+                    requireNotNull(MemoryCognitivePolicy.parseTemporalBound(raw, isEnd = name != "start_time")) {
+                        "$name requires YYYY-MM-DD or YYYY-MM-DD HH:mm"
+                    }.toString()
+                }
                 "threshold" -> raw.also {
                     require(it.toDoubleOrNull()?.let { number -> number.isFinite() && number >= 0.0 } == true) {
                         "threshold must be a finite non-negative number"
@@ -78,6 +86,28 @@ internal object MemoryToolArguments {
             require(parameter.name in seen) { "Missing required parameter: ${parameter.name}" }
         }
         when (input.name) {
+            "query_memory" -> {
+                require("visibility" !in seen || "include_archived" !in seen) {
+                    "Do not combine visibility with include_archived"
+                }
+                val start = value("start_time")?.toLong()
+                val end = value("end_time")?.toLong()
+                require(start == null || end == null || start <= end) { "start_time must be <= end_time" }
+                val query = value("query")
+                if (query == null) {
+                    val hasFilter = value("folder_path")?.any { !it.isWhitespace() && it != '/' && it != '\\' } == true || value("category") != null ||
+                        value("library_kind")?.let { it != "all" } == true ||
+                        value("tags")?.split(',')?.any { it.isNotBlank() } == true ||
+                        value("pinned_only") == "true" || value("valid_only") == "true" ||
+                        start != null || end != null || value("as_of") != null ||
+                        (value("min_importance")?.toFloat() ?: 0f) > 0f ||
+                        (value("min_credibility")?.toFloat() ?: 0f) > 0f || value("visibility") == "archived"
+                    require(hasFilter) { "Supply a query, a filter, or * to browse." }
+                }
+                require((query != null && query != "*") || (value("threshold")?.toDouble() ?: 0.0) == 0.0) {
+                    "threshold requires a scored text query."
+                }
+            }
             "create_memory" -> {
                 require("phase" !in seen || (value("library_kind") == MemoryLibraryPolicy.DIARY &&
                     value("phase") in MemoryDiaryPolicy.appendablePhases)) {

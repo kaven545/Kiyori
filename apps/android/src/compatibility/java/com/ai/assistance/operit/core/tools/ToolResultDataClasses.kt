@@ -1441,6 +1441,7 @@ data class MemoryQueryResultData(
     val memories: List<MemoryInfo>,
     val snapshotId: String? = null,
     val snapshotCreated: Boolean = false,
+    val snapshotMode: String? = null,
     val excludedBySnapshotCount: Int = 0,
     val omittedByBudgetCount: Int = 0,
     val emptyReason: String? = null,
@@ -1533,12 +1534,18 @@ data class MemoryQueryResultData(
         }
     }
 
-    fun headerSummary(): String = buildList {
+    fun headerSummary(returned: Int = memories.size): String = buildList {
         snapshotId?.takeIf { it.isNotBlank() }?.let {
             add("Snapshot ID: $it")
         }
         if (snapshotCreated) {
             add("Snapshot created: true")
+        }
+        if (snapshotMode == "shared") {
+            add(if (snapshotCreated) "Named set created: no prior history. Shared across queries." else "Named set shared across queries.")
+        }
+        if (snapshotMode != null && total != null) {
+            add("Returned: $returned, unseen: ${(total - excludedBySnapshotCount - returned).coerceAtLeast(0)}")
         }
         if (excludedBySnapshotCount > 0) {
             add("Excluded by snapshot: $excludedBySnapshotCount")

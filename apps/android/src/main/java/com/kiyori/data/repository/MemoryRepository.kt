@@ -243,7 +243,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         if (shouldKeepRawLexicalToken(normalized)) {
             expanded.add(normalized)
         }
-        if (normalized.contains('*')) {
+        if (normalized.contains('*') || MemoryLexicalTerm.isIdentifier(normalized)) {
             return expanded
         }
 
@@ -290,6 +290,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
     )
 
     private fun splitSearchKeywords(query: String): List<String> {
+        if (MemoryLexicalTerm.isIdentifier(query.trim())) return listOf(query.trim())
         return if (query.contains('|')) {
             query.split('|').map { it.trim() }.filter { it.isNotEmpty() }
         } else {
@@ -297,16 +298,21 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
     }
 
+    private val genericSearchTerms = setOf("清单", "列表", "记录", "资料", "内容", "信息", "相关", "说明", "问题", "文档")
+    private fun isLongChinesePhrase(text: String) = text.length >= 10 && text.all { it.code in 0x4E00..0x9FFF }
+
     private fun buildLexicalQueryTokens(query: String, keywords: List<String>): List<String> {
         val merged = linkedSetOf<String>()
         if (keywords.isNotEmpty()) {
-            if (MemoryRetrievalScorer.isIdentifier(query.trim())) merged.add(query.trim().lowercase(Locale.ROOT))
+            if (MemoryLexicalTerm.isIdentifier(query.trim())) merged.add(query.trim().lowercase(Locale.ROOT))
             keywords.forEach { merged.addAll(expandKeywordToken(it)) }
         } else {
             merged.addAll(expandKeywordToken(query))
         }
+        // Avoid matching an unrelated long question on a generic noun alone.
+        if (isLongChinesePhrase(query)) merged.removeAll(genericSearchTerms)
         return merged
-            .filter { shouldKeepRawLexicalToken(it) || MemoryRetrievalScorer.isIdentifier(it) }
+            .filter { shouldKeepRawLexicalToken(it) || MemoryLexicalTerm.isIdentifier(it) }
             .distinct()
             .sortedByDescending { it.length }
             .take(32)
@@ -787,6 +793,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
     }
 
     private fun shouldKeepWildcardLexicalToken(token: String): Boolean {
+        if ("\\*" in token) return token.length <= 128
         val literalBody = token.split('*').joinToString(separator = "") { it.trim() }
         if (literalBody.isBlank()) return false
         return isSearchableLexicalBody(literalBody)
@@ -797,14 +804,15 @@ class MemoryRepository(private val context: Context, profileId: String) {
         return text.any { ch -> ch.isLetterOrDigit() || ch.code in 0x4E00..0x9FFF }
     }
 
-    private fun textMatchesLexicalToken(text: String, token: String): Boolean =
-        MemoryRetrievalScorer.textMatchesToken(text, token)
+    internal fun documentTerms(query: String): List<MemoryLexicalTerm> {
+        val keywords = splitSearchKeywords(query)
+        return (keywords + buildLexicalQueryTokens(query, keywords)).distinct().take(32).map(::MemoryLexicalTerm)
+    }
 
     internal fun searchInlineChunks(chunks: List<String>, query: String, limit: Int): List<IndexedValue<String>> {
-        val keywords = splitSearchKeywords(query)
-        val tokens = (keywords + buildLexicalQueryTokens(query, keywords)).distinct().take(32)
+        val tokens = documentTerms(query)
         return chunks.withIndex().mapNotNull { chunk ->
-            val matches = tokens.count { textMatchesLexicalToken(chunk.value, it) }
+            val matches = tokens.count { it.find(chunk.value) != null }
             if (matches == 0) null else chunk to matches
         }.sortedByDescending { it.second }.take(limit).map { it.first }
     }
@@ -822,15 +830,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         fragments.forEach { fragment ->
             // DB 先用最长字面片段缩小候选，再验证通配顺序；不能把 a*b 当成 ab。
-            val anchor = fragment.split('*').maxByOrNull { it.length }.orEmpty()
+            val term = MemoryLexicalTerm(fragment)
+            val anchor = term.anchor
             val documentMatches = if (anchor.isNotEmpty() && scopedMemoryIds.isNotEmpty()) {
                 chunkBox.query(DocumentChunk_.content.contains(anchor, QueryBuilder.StringOrder.CASE_INSENSITIVE))
                     .build().use { query ->
                         query.find().asSequence()
                             .filter {
-                                it.memory.targetId in scopedMemoryIds && if (MemoryRetrievalScorer.isIdentifier(fragment)) {
-                                    MemoryRetrievalScorer.containsIdentifier(it.content, fragment)
-                                } else textMatchesLexicalToken(it.content, fragment)
+                                it.memory.targetId in scopedMemoryIds && term.find(it.content) != null
                             }
                             .onEach { chunk ->
                                 val matches = previewChunks?.getOrPut(chunk.memory.targetId) { mutableListOf() }
@@ -861,14 +868,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
     ): List<TitleMatchCandidate> {
         if (fragments.isEmpty() || scopedMemories.isEmpty()) return emptyList()
 
+        val terms = fragments.map(::MemoryLexicalTerm)
         return scopedMemories
             .mapNotNull { memory ->
-                memory.tags.reset()
                 val tagNames = memory.tags.map { it.name }
                 if (tagNames.isEmpty()) return@mapNotNull null
 
-                val matchedTokenCount = fragments.count { fragment ->
-                    tagNames.any { tagName -> textMatchesLexicalToken(tagName, fragment) }
+                val matchedTokenCount = terms.count { term ->
+                    tagNames.any { tagName -> term.find(tagName) != null }
                 }
                 if (matchedTokenCount <= 0) return@mapNotNull null
 
@@ -1425,8 +1432,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param title The title of the memories to find.
      * @return A list of found Memory objects.
      */
-    suspend fun findMemoriesByTitle(title: String): List<Memory> = withContext(Dispatchers.IO) {
-        memoryBox.query(Memory_.title.equal(title, QueryBuilder.StringOrder.CASE_SENSITIVE)).build().use { it.find() }
+    suspend fun findMemoriesByTitle(title: String, ignoreCase: Boolean = false): List<Memory> = withContext(Dispatchers.IO) {
+        val order = if (ignoreCase) QueryBuilder.StringOrder.CASE_INSENSITIVE else QueryBuilder.StringOrder.CASE_SENSITIVE
+        memoryBox.query(Memory_.title.equal(title, order)).build().use { it.find() }
+            .filterNot(::isFolderPlaceholderMemory)
     }
 
     /**
@@ -1835,12 +1844,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         // 历史时间点查询（as_of）在默认 active 视图下需允许命中“因版本替代而自动归档、但在该历史时刻仍有效”的旧事实；
         // 人工单纯归档且无替代记录的条目仍保持排除。
+        val snapshots = mutableMapOf<Long, MemoryCognitivePolicy.Snapshot>()
+        fun snapshot(memory: Memory) = snapshots.getOrPut(memory.id) { MemoryCognitivePolicy.read(memory) }
         var visibleBeforeFilters = 0
         var historicalBodiesUnavailable = 0
         val searchableMemoriesInScope = memoriesInScope.asSequence()
             .filterNot(::isFolderPlaceholderMemory)
             .filter { memory ->
-                if (aiUsableOnly && !MemoryCognitivePolicy.isAiEnabled(memory)) return@filter false
+                if (aiUsableOnly && !snapshot(memory).aiEnabled) return@filter false
+                // Count only visible entries already recorded by this instant, before user filters.
+                if (validAtMs != null && (memory.createdAt.time > validAtMs ||
+                        (snapshot(memory).recordedAtMs ?: Long.MIN_VALUE) > validAtMs)) return@filter false
                 visibleBeforeFilters++
                 true
             }
@@ -1853,7 +1867,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                     memory.archived &&
                     MemoryLibraryPolicy.matches(memory, libraryKind, MemoryLibraryPolicy.ArchiveVisibility.ALL)
                 ) {
-                    val snap = MemoryCognitivePolicy.read(memory)
+                    val snap = snapshot(memory)
                     !snap.supersededByUuid.isNullOrBlank() && snap.supersededAtMs != null && snap.isValidAt(validAtMs)
                 } else {
                     false
@@ -1865,7 +1879,6 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         val timeFilteredMemoriesInScope = searchableMemoriesInScope.filter { memory ->
             val createdAtMs = memory.createdAt.time
-            if (validAtMs != null && createdAtMs > validAtMs) return@filter false
             if (createdAtStartMs != null && createdAtMs < createdAtStartMs) return@filter false
             if (createdAtEndMs != null && createdAtMs > createdAtEndMs) return@filter false
             if (normalizedCategory != null && MemoryLibraryPolicy.category(memory) != normalizedCategory) return@filter false
@@ -1876,10 +1889,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 if (normalizedFilterTags.none { it in memTags }) return@filter false
             }
             if (pinnedOnly || validAtMs != null || excludeExpired || aiUsableOnly || aiDisabledOnly) {
-                val snap = MemoryCognitivePolicy.read(memory)
+                val snap = snapshot(memory)
                 val validityRefMs = validAtMs ?: nowMs
                 if (validAtMs != null) {
-                    if (snap.recordedAtMs != null && snap.recordedAtMs > validAtMs) return@filter false
                     if (snap.contentStart(memory) > validAtMs) {
                         historicalBodiesUnavailable++
                         return@filter false
@@ -1911,23 +1923,26 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val semanticKeywordNormFactor = resolvedWeights.semanticKeywordNormFactor
         val effectiveRelevanceThreshold = relevanceThreshold.coerceAtLeast(0.0)
 
+        val titleOrder by lazy(LazyThreadSafetyMode.NONE) {
+            val collator = java.text.Collator.getInstance(Locale.getDefault())
+            Comparator<Memory> { left, right -> collator.compare(left.title, right.title) }.thenBy { it.id }
+        }
         fun sortUnscored(records: List<Memory>): List<Memory> {
-            val cognitiveSnapshots = records.associate { it.id to MemoryCognitivePolicy.read(it) }
-            val activations = records.associate {
-                it.id to MemoryCognitivePolicy.computeActivation(it, nowMs, normalizedHalfLifeDays, cognitiveSnapshots.getValue(it.id))
-            }
+            val activations = if (sortBy == MemorySearchSort.ACTIVATION) records.associate {
+                it.id to MemoryCognitivePolicy.computeActivation(it, nowMs, normalizedHalfLifeDays, snapshot(it))
+            } else emptyMap()
             val comparator = when (sortBy) {
-                MemorySearchSort.TITLE -> compareBy<Memory> { it.title.lowercase(Locale.ROOT) }
+                MemorySearchSort.TITLE -> titleOrder
                 MemorySearchSort.IMPORTANCE -> compareByDescending<Memory> { it.importance }.thenByDescending { it.updatedAt.time }
                 MemorySearchSort.ACTIVATION -> compareByDescending<Memory> { activations[it.id] ?: 0.0 }.thenByDescending { it.updatedAt.time }
                 MemorySearchSort.RECENT, MemorySearchSort.RELEVANCE -> compareByDescending<Memory> { it.updatedAt.time }
             }
             return if (prioritizePinned && sortBy != MemorySearchSort.TITLE) {
                 records.sortedWith(
-                    compareByDescending<Memory> { cognitiveSnapshots[it.id]?.pinned == true }.then(comparator)
+                    compareByDescending<Memory> { snapshot(it).pinned }.then(comparator).thenBy { it.id }
                 )
             } else {
-                records.sortedWith(comparator)
+                records.sortedWith(comparator.thenBy { it.id })
             }
         }
 
@@ -1958,6 +1973,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 effectiveEdgeWeight = effectiveEdgeWeight,
                 memoriesInScopeCount = timeFilteredMemoriesInScope.size,
                 visibleBeforeFilters = visibleBeforeFilters,
+                emptyAtTime = validAtMs != null && visibleBeforeFilters == 0,
                 historicalBodiesUnavailable = historicalBodiesUnavailable,
                 keywordMatchesCount = keywordMatchesCount,
                 tagMatchesCount = tagMatchesCount,
@@ -2019,7 +2035,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         // 1. Field-Weighted BM25 Lexical Search (Title 3x, Tag 2.2x, Chunk 1.2x, Content 1x + Exact Title Bonus)
         val previewChunks = if (collectPreviews) mutableMapOf<Long, MutableList<DocumentChunk>>() else null
-        val keywordResults = queryLexicalCandidatesByFragments(
+        val keywordResults = if (effectiveKeywordWeight <= 0.0) emptyList() else queryLexicalCandidatesByFragments(
             rawQuery = query,
             fragments = keywordTokensForLexicalMatch,
             scopedMemories = memoriesToSearch,
@@ -2047,7 +2063,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             }
         }
 
-        val tagResults = queryTagCandidatesByFragments(
+        val tagResults = if (effectiveTagWeight <= 0.0) emptyList() else queryTagCandidatesByFragments(
             fragments = keywordTokensForLexicalMatch,
             scopedMemories = memoriesToSearch
         )
@@ -2077,8 +2093,15 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         // 2. Reverse Containment Search (Query contains Memory Title)
         // This is crucial for finding "长安大学" within the query "长安大学在西安".
+        val allowReverse = effectiveKeywordWeight > 0.0 && !MemoryLexicalTerm.isIdentifier(query.trim()) && '*' !in query
+        val longPhrase = isLongChinesePhrase(query)
         val reverseContainmentResults =
-                memoriesToSearch.filter { memory -> textMatchesLexicalToken(query, memory.title) }
+            if (!allowReverse) emptyList() else memoriesToSearch.filter { memory ->
+                // Stored titles are data, never wildcard expressions. Codes use boundary-aware matching only.
+                memory.title.isNotBlank() &&
+                    !(longPhrase && memory.title in genericSearchTerms) &&
+                    query.contains(memory.title, ignoreCase = true)
+            }
         
         if (reverseContainmentResults.isNotEmpty()) {
             com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Reverse containment: ${reverseContainmentResults.size} matches")
@@ -2095,12 +2118,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
 
         // 3. Semantic search (for conceptual matches)
-        val allMemoriesWithEmbedding = memoriesToSearch.filter { it.embedding != null }
         val cloudConfig = searchSettingsPreferences.loadCloudEmbedding()
         val semanticMatchedIds = mutableSetOf<Long>()
-        val scopedMemoryIds = allMemoriesWithEmbedding.map { it.id }.toHashSet()
-
         if (effectiveSemanticWeight > 0.0f && cloudConfig.enabled) {
+            val scopedMemoryIds = memoriesToSearch.asSequence().filter { it.embedding != null }.map { it.id }.toHashSet()
             check(cloudConfig.isReady()) { "云端嵌入配置不完整" }
             com.kiyori.platform.util.AppLogger.d("MemoryRepo", "--- Starting Semantic Search for ${keywords.size} keywords ---")
             listOf(query.trim()).forEach { keyword ->
@@ -2263,7 +2284,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
         val sortedFilteredEntries = when (sortBy) {
             MemorySearchSort.TITLE -> filteredScores.filter { it.key in scoredMemoryMap }
-                .sortedWith(compareBy<Map.Entry<Long, Double>> { scoredMemoryMap[it.key]?.title?.lowercase(Locale.ROOT).orEmpty() }.thenBy { it.key })
+                .sortedWith { a, b -> titleOrder.compare(scoredMemoryMap.getValue(a.key), scoredMemoryMap.getValue(b.key)) }
             MemorySearchSort.RECENT -> filteredScores.filter { it.key in scoredMemoryMap }
                 .sortedWith(compareByDescending<Map.Entry<Long, Double>> { scoredMemoryMap[it.key]?.updatedAt?.time ?: 0L }.thenByDescending { it.value })
             MemorySearchSort.IMPORTANCE -> filteredScores.filter { it.key in scoredMemoryMap }
@@ -2329,8 +2350,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return 对应的DocumentChunk，如果不存在则返回null。
      */
     suspend fun getChunkByIndex(memoryId: Long, chunkIndex: Int): DocumentChunk? = withContext(Dispatchers.IO) {
-        val chunks = getChunksForMemory(memoryId)
-        chunks.firstOrNull { it.chunkIndex == chunkIndex }
+        chunkBox.query(DocumentChunk_.memoryId.equal(memoryId).and(DocumentChunk_.chunkIndex.equal(chunkIndex)))
+            .build().use { it.findFirst() }
     }
 
     /**
@@ -2341,8 +2362,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return 指定范围内的DocumentChunk列表。
      */
     suspend fun getChunksByRange(memoryId: Long, startIndex: Int, endIndex: Int): List<DocumentChunk> = withContext(Dispatchers.IO) {
-        val chunks = getChunksForMemory(memoryId)
-        chunks.filter { it.chunkIndex in startIndex..endIndex }
+        if (endIndex < startIndex) return@withContext emptyList()
+        // A single page must not deserialize every body and vector in the document.
+        chunkBox.query(DocumentChunk_.memoryId.equal(memoryId).and(DocumentChunk_.chunkIndex.between(startIndex, endIndex)))
+            .order(DocumentChunk_.chunkIndex).build().use { it.find() }
     }
 
     /**
@@ -2351,7 +2374,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return 总区块数。
      */
     suspend fun getTotalChunkCount(memoryId: Long): Int = withContext(Dispatchers.IO) {
-        getChunksForMemory(memoryId).size
+        chunkBox.query(DocumentChunk_.memoryId.equal(memoryId)).build().use { it.count().toInt() }
     }
 
     /**
@@ -2361,7 +2384,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @return 匹配的DocumentChunk列表。
      */
     suspend fun searchChunksInDocument(memoryId: Long, query: String, limit: Int = 20): List<DocumentChunk> = withContext(Dispatchers.IO) {
-        com.kiyori.platform.util.AppLogger.d("MemoryRepo", "--- Starting search in document (Memory ID: $memoryId) for query: '$query' ---")
+        com.kiyori.platform.util.AppLogger.d("MemoryRepo", "--- Starting search in document (Memory ID: $memoryId) queryLength=${query.length} ---")
         val memory = findMemoryById(memoryId) ?: return@withContext emptyList<DocumentChunk>().also {
             com.kiyori.platform.util.AppLogger.w("MemoryRepo", "Document with ID $memoryId not found.")
         }
@@ -2397,7 +2420,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val effectiveKeywordWeight = resolvedWeights.effectiveKeywordWeight
         val effectiveTagWeight = resolvedWeights.effectiveTagWeight
         val effectiveSemanticWeight = resolvedWeights.effectiveSemanticWeight
-        val keywordTokensForLexicalMatch = buildLexicalQueryTokens(query, keywords)
+        val keywordTokensForLexicalMatch = documentTerms(query)
         val scores = mutableMapOf<Long, Double>()
 
         com.kiyori.platform.util.AppLogger.d(
@@ -2413,7 +2436,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val keywordResults = allChunks
             .mapNotNull { chunk ->
                 val matchedTokens = keywordTokensForLexicalMatch.count { token ->
-                    textMatchesLexicalToken(chunk.content, token)
+                    token.find(chunk.content) != null
                 }
                 if (matchedTokens > 0) {
                     Pair(chunk, matchedTokens)
@@ -2452,7 +2475,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             listOf(query.trim()).forEach { keyword ->
                 val queryEmbedding = generateEmbedding(keyword, cloudConfig)
                 if (queryEmbedding == null) {
-                    com.kiyori.platform.util.AppLogger.w("MemoryRepo", "Failed to generate chunk embedding query for: '$keyword'")
+                    com.kiyori.platform.util.AppLogger.w("MemoryRepo", "Failed to generate chunk embedding (len=${keyword.length})")
                     return@forEach
                 }
 
@@ -2465,12 +2488,12 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 if (semanticResultsWithScores.isNotEmpty()) {
                     com.kiyori.platform.util.AppLogger.d(
                         "MemoryRepo",
-                        "Document semantic search for '$keyword': ${semanticResultsWithScores.size} indexed chunk matches"
+                        "Document semantic search for queryLength=${keyword.length}: ${semanticResultsWithScores.size} indexed chunk matches"
                     )
                 } else {
                     com.kiyori.platform.util.AppLogger.d(
                         "MemoryRepo",
-                        "Document semantic search for '$keyword': no indexed chunk matches"
+                        "Document semantic search for queryLength=${keyword.length}: no indexed chunk matches"
                     )
                 }
 

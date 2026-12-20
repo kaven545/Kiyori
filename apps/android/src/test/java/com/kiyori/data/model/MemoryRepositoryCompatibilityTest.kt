@@ -12,6 +12,7 @@ import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryExportData
 import com.ai.assistance.operit.data.model.MemoryTag
+import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.data.repository.MemoryRepository
 import io.objectbox.BoxStore
 import java.util.UUID
@@ -133,6 +134,37 @@ class MemoryRepositoryCompatibilityTest {
         assertEquals("完整证据", restored.documentChunks.single().content)
     }
 
+    @Test fun scoredAndBrowseTitleSortUseLocaleAndStableIds() = withRepository { repository, store ->
+        val records = listOf("重庆", "北京", "大连", "阿里", "北京").map {
+            Memory(title = it, content = "locator", folderPath = UUID.randomUUID().toString())
+        }
+        store.boxFor(Memory::class.java).put(records)
+        val collator = java.text.Collator.getInstance(java.util.Locale.getDefault())
+        val expected = records.sortedWith(Comparator<Memory> { a, b -> collator.compare(a.title, b.title) }.thenBy { it.id })
+        for (query in listOf("*", "locator")) {
+            val result = repository.searchMemories(query, semanticWeight = 0f, edgeWeight = 0f, sortBy = MemorySearchSort.TITLE)
+            assertEquals(expected.map { it.id }, result.map { it.id })
+        }
+    }
+
+    @Test fun indexedChunkReadsMatchOnlyTheRequestedDocumentAndInclusiveRange() = withRepository { repository, store ->
+        val first = Memory(title = "First", isDocumentNode = true)
+        val other = Memory(title = "Other", isDocumentNode = true)
+        store.boxFor(Memory::class.java).put(listOf(first, other))
+        val chunks = store.boxFor(DocumentChunk::class.java)
+        for (document in listOf(other, first)) {
+            chunks.put((129 downTo 0).map { index ->
+                DocumentChunk(content = "${document.title} $index", chunkIndex = index).also { it.memory.target = document }
+            })
+        }
+        assertEquals(130, repository.getTotalChunkCount(first.id))
+        assertEquals("First 129", repository.getChunkByIndex(first.id, 129)?.content)
+        assertNull(repository.getChunkByIndex(first.id, 130))
+        assertTrue(repository.getChunksByRange(first.id, 2, 1).isEmpty())
+        assertEquals(listOf("Other 127", "Other 128", "Other 129"),
+            repository.getChunksByRange(other.id, 127, 129).map { it.content })
+    }
+
     @Test fun textAndTagSearchRespectKindArchiveAndDocumentWildcards() = withRepository { repository, store ->
         val box = store.boxFor(Memory::class.java)
         val ordinary = Memory(title = "普通条目", content = "nebula evidence")
@@ -140,11 +172,14 @@ class MemoryRepositoryCompatibilityTest {
         val archived = Memory(title = "nebula archived", archived = true)
         val document = Memory(title = "资料", content = "摘要", isDocumentNode = true)
         box.put(listOf(ordinary, archived, document))
-        store.boxFor(DocumentChunk::class.java).put(DocumentChunk(content = "alpha middle omega").also { it.memory.target = document })
+        store.boxFor(DocumentChunk::class.java).put(DocumentChunk(content = "alpha middle omega TN2520 *").also { it.memory.target = document })
         assertEquals(listOf(ordinary.id), repository.searchMemories("nebula", semanticWeight = 0f, edgeWeight = 0f).map { it.id })
         assertEquals(listOf(ordinary.id), repository.searchMemories("quasar", semanticWeight = 0f, edgeWeight = 0f).map { it.id })
         assertTrue(repository.searchMemories("nebula", libraryKind = "knowledge", semanticWeight = 0f, edgeWeight = 0f).isEmpty())
         assertEquals(listOf(document.id), repository.searchMemories("alpha*omega", libraryKind = "knowledge", semanticWeight = 0f, edgeWeight = 0f).map { it.id })
+        for (query in listOf("TN-2520", "TN 2520", "\\*")) {
+            assertEquals(listOf(document.id), repository.searchMemories(query, semanticWeight = 0f, edgeWeight = 0f).map { it.id })
+        }
         assertEquals(listOf(archived.id), repository.searchMemories("nebula", archived = true, semanticWeight = 0f, edgeWeight = 0f).map { it.id })
     }
 

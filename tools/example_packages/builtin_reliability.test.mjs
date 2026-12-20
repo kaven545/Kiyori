@@ -300,6 +300,18 @@ test('memory package passes the published fields through the Android bridge with
         .replace('Object.defineProperty(exports, "__esModule", { value: true });\n', '');
     assert.equal(normalize(js), normalize(compileExample(new URL('../../extensions/extended_memory_tools.ts', import.meta.url))));
     const meta = JSON.parse(js.split('/* METADATA')[1].split('*/')[0]);
+    await Tools.Memory.query({ tags: 'db', charBudget: 700, includeLinks: false, callerCardId: ' binding ' });
+    await Tools.Memory.query({ query: 'a\\*b', threshold: 0, snapshotId: 'mq1_test' });
+    assert.deepEqual(calls.splice(0), [
+        { name: 'query_memory', params: { tags: 'db', char_budget: 700, include_links: false, caller_card_id: 'binding' } },
+        { name: 'query_memory', params: { query: 'a\\*b', threshold: 0, snapshot_id: 'mq1_test' } },
+    ]);
+    for (const name of ['query_memory_links', 'update_memory_link', 'delete_memory_link']) {
+        const field = meta.tools.find(tool => tool.name === name).parameters.find(p => p.name === 'link_id');
+        assert.equal(field.type, 'number');
+        assert.match(field.description.zh, /正整数/);
+        assert.match(field.description.en, /positive integer/i);
+    }
     const endpoints = { source_uuid: 'a', target_uuid: 'b' };
     for (const [name, params] of [
         ['create_memory', { title: 't', content: 'body', category: 'decision', pinned: true, ai_enabled: false, valid_from: '2031-02-01', valid_until: '2031-02-02', folder_path: '', credibility: 0, supersedes_uuid: 'a', archive_superseded: false }],
@@ -307,6 +319,10 @@ test('memory package passes the published fields through the Android bridge with
         ['update_memory', { uuid: 'a', expected_revision: 2, chunk_index: 1, content: 'new' }],
         ['delete_memory', { uuids: 'a,b', preview: true }],
         ['memory_folders', { action: 'stats', offset: 0 }],
+        ['move_memory', { uuids: 'a,b', target_folder_path: 'Project' }],
+        ['query_memory_links', { link_id: 12 }],
+        ['update_memory_link', { link_id: 12, weight: 0 }],
+        ['delete_memory_link', { link_id: 12 }],
         ['append_diary', { uuid: 'd', phase: 'closed' }],
         ['append_diary', { uuid: 'd', phase: 'progress', reopen: true, content: 'step' }],
         ['link_memories', { ...endpoints, weight: 0 }],

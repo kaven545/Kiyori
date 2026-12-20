@@ -3,7 +3,11 @@ package com.kiyori.runtime.tools.builtin.standard
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.ai.assistance.operit.core.tools.MemoryLinkResultData
 import com.ai.assistance.operit.core.tools.MemoryQueryResultData
+import com.kiyori.platform.network.KiyoriScriptNetworkCallIdentity
+import com.kiyori.runtime.tools.javascript.JsNativeInterfaceDelegates
+import org.json.JSONObject
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.db.ObjectBoxManager
 import com.ai.assistance.operit.data.model.AITool
@@ -44,6 +48,55 @@ import org.mockito.Mockito.`when`
 class MemoryToolContractAndSecurityTest {
     @get:Rule
     val temporary = TemporaryFolder()
+
+    @Test
+    fun trustedScriptMetadataStaysOutOfMemoryCommandsWithoutWeakeningTheRoleOrNetworkContracts() =
+        withToolFixture { executor, repository, _ ->
+            val key = KiyoriScriptNetworkCallIdentity.INTERNAL_PACKAGE_PARAMETER
+            val trusted = KiyoriScriptNetworkCallIdentity.trustedParameters("extended_memory_tools", eligible = true)
+            fun parse(name: String, vararg fields: Pair<String, Any>) =
+                JsNativeInterfaceDelegates.parseToolCall("default", name,
+                    JSONObject(mapOf(key to "forged", "caller_card_id" to "card-owner") + fields).toString(), trusted)
+            assertEquals("extended_memory_tools", parse("http_request").params[key])
+            assertFalse(key in parse("update_user_preferences").params)
+            assertFalse(key in parse("update_user_profile").params)
+            suspend fun call(name: String, vararg fields: Pair<String, Any>) = runAsBoundCard {
+                val request = parse(name, *fields)
+                assertFalse(key in request.params)
+                assertFalse(request.aiTool.parameters.any { it.name == key })
+                executor.invokeSuspend(request.aiTool)
+            }
+            suspend fun ok(name: String, vararg fields: Pair<String, Any>) =
+                call(name, *fields).also { assertTrue("$name: ${it.error}", it.success) }.result
+            assertFalse(call("memory_folders", "__operit_unknown" to "fake").success)
+            assertFalse(call("memory_folders", "caller_card_id" to "another").success)
+            assertFalse(runAsBoundCard { executor.invokeSuspend(tool("memory_folders", key to "spoof")) }.success)
+            ok("memory_folders", "action" to "list")
+            ok("create_memory", "title" to "Plan", "content" to "start", "library_kind" to "diary", "phase" to "plan")
+            ok("create_memory", "title" to "Choice", "content" to "v1", "category" to "decision")
+            val a = repository.findMemoriesByTitle("Plan").single().uuid
+            val b = repository.findMemoriesByTitle("Choice").single().uuid
+            ok("append_diary", "uuid" to a, "content" to "done", "phase" to "closed")
+            ok("update_memory", "uuid" to b, "content" to "v2", "pinned" to true)
+            assertEquals("v2", repository.findMemoryByUuid(b)?.content)
+            val link = ok("link_memories", "source_uuid" to a, "target_uuid" to b, "weight" to 0.4) as MemoryLinkResultData
+            val id = requireNotNull(link.linkId)
+            ok("query_memory_links", "link_id" to id)
+            ok("update_memory_link", "link_id" to id, "weight" to 0.7)
+            ok("delete_memory_link", "link_id" to id)
+            assertFalse(call("query_memory_links", "link_id" to id).success)
+            ok("move_memory", "uuids" to b, "target_folder_path" to "Project")
+            assertEquals("Project", repository.findMemoryByUuid(b)?.folderPath)
+            assertTrue(ok("memory_folders", "action" to "stats").toString().contains("total=2"))
+            ok("delete_memory", "uuids" to "$a,$b", "preview" to true)
+            val query = ok("query_memory", "query" to "*") as MemoryQueryResultData
+            assertEquals(2, query.total)
+            assertEquals("closed", query.memories.single { it.uuid == a }.diaryStatus)
+            ok("get_memory_by_title", "uuid" to b, "reinforce" to false)
+            ok("delete_memory", "uuids" to "$a,$b")
+            assertNull(repository.findMemoryByUuid(a))
+            assertNull(repository.findMemoryByUuid(b))
+        }
 
     @Test
     fun callerCardIdSpoofingIsRejectedWithPolicyDenied() = withToolFixture { executor, _, _ ->
@@ -362,6 +415,86 @@ class MemoryToolContractAndSecurityTest {
         }
 
     @Test
+    fun issuedCursorsBindSelectionAndNamedSetsExplicitlyShareHistory() =
+        withToolFixture { executor, repository, _ ->
+            repeat(6) { repository.createMemory("SQLite $it", "short", tags = listOf("db")) }
+            suspend fun call(vararg fields: Pair<String, String>) =
+                runAsBoundCard { executor.invokeSuspend(tool("query_memory", *fields)) }
+            suspend fun page(vararg fields: Pair<String, String>) = call(*fields).also {
+                assertTrue(it.error, it.success)
+            }.result as MemoryQueryResultData
+
+            assertFalse(executor.validateParameters(tool("query_memory")).valid)
+            assertFalse(executor.validateParameters(tool("query_memory", "tags" to "db", "threshold" to "1")).valid)
+            assertTrue(executor.validateParameters(tool("query_memory", "tags" to "db")).valid)
+            assertFalse(call("start_time" to "2024-02-30").success)
+            assertFalse(call("start_time" to "2024-01-01", "end_time" to "2023-12-31").success)
+            assertEquals(6, page("start_time" to "2000-01-01", "end_time" to "2100-01-01").total)
+            assertFalse(call().success)
+            assertFalse(call("query" to "").success)
+            assertFalse(call("pinned_only" to "false").success)
+            assertFalse(call("query" to "*", "threshold" to "0.1").success)
+            assertFalse(call("tags" to "db", "threshold" to "1").success)
+            val filtered = page("tags" to "db")
+            assertEquals(6, filtered.total)
+            assertNull(filtered.threshold)
+            assertEquals("EMPTY_AT_TIME", page("as_of" to "2000-01-01").emptyReason)
+            val q = "query" to "SQLite"
+            val first = page(q, "limit" to "1")
+            val cursor = "snapshot_id" to requireNotNull(first.snapshotId)
+            assertEquals("query", first.snapshotMode)
+            assertTrue(first.toString().contains("Returned: 1, unseen: 5"))
+            assertTrue(first.hasMore)
+            assertTrue(call(q, "snapshot_id" to "mq1_unknown").error.orEmpty().contains("SNAPSHOT_EXPIRED"))
+            assertTrue(call("query" to "SQL*", cursor).error.orEmpty().contains("SNAPSHOT_MISMATCH"))
+            assertTrue(call(q, "sort_by" to "title", cursor).error.orEmpty().contains("SNAPSHOT_MISMATCH"))
+            assertTrue(call(q, "tags" to "db", cursor).error.orEmpty().contains("SNAPSHOT_MISMATCH"))
+            assertTrue(call(q, cursor, "char_budget" to "40").error.orEmpty().contains("BUDGET_TOO_SMALL"))
+            val next = page(q, cursor, "limit" to "10", "char_budget" to "900")
+            assertTrue(next.toString().length <= 900)
+            assertEquals(6, next.total)
+            assertEquals(1, next.excludedBySnapshotCount)
+            assertTrue(next.memories.isNotEmpty() && next.hasMore)
+            val last = page(q, cursor)
+            assertFalse(last.hasMore)
+            assertEquals(6, (first.memories + next.memories + last.memories).map { it.uuid }.distinct().size)
+
+            val named = "snapshot_id" to "research"
+            val shared = page(q, named, "limit" to "1")
+            assertEquals("shared", shared.snapshotMode)
+            assertTrue(shared.toString().contains("no prior history"))
+            assertEquals(5, page("query" to "SQL*", named).memories.size)
+        }
+
+    @Test
+    fun lexicalEvidenceRespectsBoundariesEscapesAndTitlePrivacy() =
+        withToolFixture { executor, repository, _ ->
+            suspend fun search(text: String) = runAsBoundCard {
+                executor.invokeSuspend(tool("query_memory", "query" to text))
+            }.also { assertTrue(it.error, it.success) }.result as MemoryQueryResultData
+            suspend fun read(title: String) = runAsBoundCard {
+                executor.invokeSuspend(tool("get_memory_by_title", "title" to title, "reinforce" to "false"))
+            }
+            repository.createMemory("MixedCase", "编号 TN-2520")
+            repository.createMemory("Long", "TN25200")
+            repository.createMemory("Other", "TN 2521")
+            for (q in listOf("TN2520", "tn-2520", "TN 2520")) {
+                assertEquals("MixedCase", search(q).memories.single().title)
+            }
+            assertTrue(read("mixedcase").error.orEmpty().contains("TITLE_CASE_MISMATCH"))
+            repository.createMemory("PrivateName", "private", aiEnabled = false)
+            assertFalse(read("privatename").error.orEmpty().contains("TITLE_CASE_MISMATCH"))
+            repository.createMemory("Literal", "a*b")
+            repository.createMemory("Wildcard", "a---b")
+            assertEquals("Literal", search("a*b").memories.first().title)
+            assertEquals("Literal", search("a\\*b").memories.single().title)
+            assertEquals("Literal", search("\\*").memories.single().title)
+            repository.createMemory("记忆库接口清单", "记录")
+            assertTrue(search("量子纠缠火箭发动机采购清单").memories.isEmpty())
+            assertTrue(search("清单").memories.isNotEmpty())
+        }
+
+    @Test
     fun boundedPagesAreExactAndConcurrentQueriesNeverReturnTheSameEntry() =
         withToolFixture { executor, repository, _ ->
             repeat(6) { repository.createMemory("item $it", "text ".repeat(200)) }
@@ -402,6 +535,7 @@ class MemoryToolContractAndSecurityTest {
             val result = read("query" to "QZX-901", "limit" to "1", "reinforce" to "false")
             assertTrue(result.error, result.success)
             assertTrue(result.result.toString().contains("QZX-901"))
+            assertTrue(result.result.toString().contains("Match UTF-16 ["))
             assertFalse(result.result.toString().contains("甲".repeat(2000)))
             assertEquals(0, MemoryCognitivePolicy.read(requireNotNull(repository.findMemoryById(note.id))).recallCount)
             assertTrue(read("chunk_index" to "1").success)

@@ -25,6 +25,7 @@ import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.util.ToolPkgWasmRuntime
 import com.kiyori.data.preferences.EnvPreferences
 import com.kiyori.platform.network.KiyoriScriptNetworkCallIdentity
+import com.kiyori.runtime.config.MemoryToolPrompts
 import com.kiyori.platform.storage.KiyoriStorageService
 import com.kiyori.platform.storage.ToolPkgStorageNamespace
 import com.kiyori.platform.util.AppLogger
@@ -69,7 +70,7 @@ internal object JsNativeInterfaceDelegates {
     private const val WASM_TYPE_F64 = 4
     private const val MAX_SAFE_JS_INTEGER = 9_007_199_254_740_991.0
 
-    private data class ParsedToolCall(
+    internal data class ParsedToolCall(
         val params: Map<String, String>,
         val fullToolName: String,
         val aiTool: AITool
@@ -95,7 +96,7 @@ internal object JsNativeInterfaceDelegates {
         )
     }
 
-    private fun parseToolCall(
+    internal fun parseToolCall(
         toolType: String,
         toolName: String,
         paramsJson: String,
@@ -111,8 +112,6 @@ internal object JsNativeInterfaceDelegates {
         jsonObject.keys().forEach { key ->
             params[key] = jsonObject.opt(key)?.toString() ?: ""
         }
-        KiyoriScriptNetworkCallIdentity.mergeTrustedParameters(params, trustedParameters)
-
         val fullToolName =
             if (toolType.isNotEmpty() && toolType != "default") {
                 "$toolType:$normalizedToolName"
@@ -120,6 +119,16 @@ internal object JsNativeInterfaceDelegates {
                 normalizedToolName
             }
 
+        // Memory tools bind the space through ToolRuntimeContext. A JS network routing tag is
+        // neither a role nor a business argument. Always strip untrusted input using the same
+        // merge path, including for scripts without proxy privileges. Keep network callers intact.
+        val networkContext = when {
+            trustedParameters.isEmpty() -> emptyMap()
+            fullToolName in MemoryToolPrompts.english.byName -> emptyMap()
+            fullToolName == "update_user_preferences" || fullToolName == "update_user_profile" -> emptyMap()
+            else -> trustedParameters
+        }
+        KiyoriScriptNetworkCallIdentity.mergeTrustedParameters(params, networkContext)
         val toolParameters = params.map { (name, value) -> ToolParameter(name = name, value = value) }
         val aiTool = AITool(name = fullToolName, parameters = toolParameters)
         return ParsedToolCall(

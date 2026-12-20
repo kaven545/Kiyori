@@ -32,52 +32,6 @@ internal object MemoryRetrievalScorer {
         val exactIdentifierMatch: Boolean = false,
     )
 
-    // Treat project keys and mixed alphanumeric codes as identifiers, never an ordinary word like "the".
-    private val identifier = Regex("""(?=[A-Za-z0-9_.:/-]*[A-Za-z])(?=[A-Za-z0-9_.:/-]*\d)[A-Za-z0-9][A-Za-z0-9_.:/-]{2,127}""")
-    fun isIdentifier(token: String): Boolean = token.length in 3..128 && identifier.matches(token)
-
-    fun containsIdentifier(text: String, token: String): Boolean {
-        if (token.isEmpty()) return false
-        fun part(c: Char?) = c != null && (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-')
-        var from = 0
-        while (from < text.length) {
-            val at = text.indexOf(token, from, ignoreCase = true)
-            if (at < 0) return false
-            if (!part(text.getOrNull(at - 1)) && !part(text.getOrNull(at + token.length))) return true
-            from = at + 1
-        }
-        return false
-    }
-
-    /** Ordered literal scans avoid backtracking and allocating a lowercase copy of a long body per token. */
-    fun textMatchesToken(text: String, token: String): Boolean {
-        if (token.isBlank()) return false
-        if ('*' !in token) return text.contains(token, ignoreCase = true)
-        var from = 0
-        for (part in token.split('*')) {
-            val segment = part.trim()
-            if (segment.isEmpty()) continue
-            val at = text.indexOf(segment, startIndex = from, ignoreCase = true)
-            if (at < 0) return false
-            from = at + segment.length
-        }
-        return true
-    }
-
-    private fun countOccurrences(text: String, token: String): Int {
-        if (text.isBlank() || token.isBlank()) return 0
-        if ('*' in token) return if (textMatchesToken(text, token)) 1 else 0
-        var count = 0
-        var index = 0
-        while (count < 12) {
-            val found = text.indexOf(token, index, ignoreCase = true)
-            if (found < 0) break
-            count++
-            index = found + token.length
-        }
-        return count
-    }
-
     fun mayContradict(first: String, second: String): Boolean {
         val negation = Regex("""(?i)\b(?:not|never|no|avoid|don't|cannot)\b|不再|不要|不喜欢|禁止|不能|不使用|不需要|不支持|避免|拒绝""")
         val a = first.take(400)
@@ -100,7 +54,9 @@ internal object MemoryRetrievalScorer {
         val avgTitleLen = scopedMemories.map { it.title.length.coerceAtLeast(1) }.average().coerceAtLeast(1.0)
         val avgContentLen = scopedMemories.map { it.content.length.coerceAtLeast(1) }.average().coerceAtLeast(1.0)
 
-        val identifierQuery = isIdentifier(trimmedQuery)
+        val term = MemoryLexicalTerm(trimmedQuery)
+        val literal = trimmedQuery.replace("\\*", "*")
+        val preferLiteral = '*' in literal && literal.any { it != '*' }
         val tagNamesById = scopedMemories.associate { memory ->
             val tags = runCatching { memory.tags.map { it.name } }.getOrDefault(emptyList())
             memory.id to tags
@@ -112,14 +68,15 @@ internal object MemoryRetrievalScorer {
         val tfCache = HashMap<Pair<Long, String>, Double>()
 
         for (fragment in fragments) {
+            val matcher = MemoryLexicalTerm(fragment)
             val chunkHits = chunkMatchesByFragment[fragment].orEmpty()
             var df = 0
 
             for (memory in scopedMemories) {
-                val titleTf = countOccurrences(memory.title, fragment)
-                val contentTf = countOccurrences(memory.content, fragment)
+                val titleTf = matcher.occurrences(memory.title)
+                val contentTf = matcher.occurrences(memory.content)
                 val tagTf = tagNamesById[memory.id].orEmpty().count { tag ->
-                    textMatchesToken(tag, fragment)
+                    matcher.find(tag) != null
                 }
                 val chunkHit = memory.isDocumentNode && memory.id in chunkHits
 
@@ -165,7 +122,7 @@ internal object MemoryRetrievalScorer {
                 bm25 += idf * weightedTf
             }
             val exactTitle = trimmedQuery.isNotEmpty() &&
-                memory.title.trim().lowercase(Locale.ROOT) == trimmedQuery
+                memory.title.trim().lowercase(Locale.ROOT) == literal
             if (exactTitle) {
                 bm25 += EXACT_TITLE_BONUS
             }
@@ -174,11 +131,10 @@ internal object MemoryRetrievalScorer {
                 matchedTokenCount = hits.size,
                 bm25Score = bm25,
                 exactTitleMatch = exactTitle,
-                exactIdentifierMatch = identifierQuery && (
-                    containsIdentifier(memory.title, trimmedQuery) || containsIdentifier(memory.content, trimmedQuery) ||
-                        tagNamesById[memory.id].orEmpty().any { containsIdentifier(it, trimmedQuery) } ||
-                        memory.id in chunkMatchesByFragment[trimmedQuery].orEmpty()
-                    ),
+                exactIdentifierMatch = (term.isIdentifier && trimmedQuery in hits) ||
+                    (preferLiteral && (memory.title.contains(literal, ignoreCase = true) ||
+                        memory.content.contains(literal, ignoreCase = true) ||
+                        tagNamesById[memory.id].orEmpty().any { it.contains(literal, ignoreCase = true) })),
             )
         }.sortedWith(
             compareByDescending<LexicalCandidate> { it.exactTitleMatch }

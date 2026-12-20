@@ -47,7 +47,7 @@ internal class MemoryToolPrompts(private val chinese: Boolean) {
         field("source_title", "无起点 UUID 时的唯一精确标题", "Unique title if source UUID is absent"),
         field("target_title", "无终点 UUID 时的唯一精确标题", "Unique title if target UUID is absent"),
     )
-    private val linkId = field("link_id", "关系 ID，优先使用", "Exact link ID, preferred", "integer")
+    private val linkId = field("link_id", "关系 ID，正整数，优先使用", "Positive integer link ID, preferred", "integer")
     private val linkType = field("link_type", "关系类型，如 related、supports、contradicts、depends_on", "Relation such as related, supports, contradicts, depends_on")
     private val linkLocator = arrayOf(linkId, *endpointFields, linkType)
     private val weight = field("weight", "关系强度 0–1", "Link strength, 0–1", "number")
@@ -58,13 +58,13 @@ internal class MemoryToolPrompts(private val chinese: Boolean) {
             "query_memory",
             "搜索摘要，不增加回忆次数。先看 score、total、hasMore 和空结果原因，再按 UUID 核对正文。",
             "Search previews without reinforcement. Inspect score, total, hasMore and empty reasons before reading evidence by UUID.",
-            field("query", "自然语言、空格或 | 分词，* 可通配，单独 * 浏览", "Text, terms separated by spaces or |, wildcard *, or * alone to browse", required = true),
+            field("query", "自然语言、空格或 | 分词。* 通配，\\* 查字面星号。单独 * 浏览，有筛选可省略", "Text or terms split by spaces or |. * wildcard, \\* literal. Use * alone to browse or omit with filters"),
             field("library_kind", "默认全部，记忆、日记或知识", "Memory, diary or knowledge. Default all", options = kinds + "all"),
-            folder,
+            field("folder_path", "省略或留空查全库，(root) 只查未归类", "Omit or leave empty for all folders. Use (root) for unfiled entries"),
             field("start_time", "创建时间下限，本地日期或分钟", "Created since local YYYY-MM-DD or YYYY-MM-DD HH:mm"),
             field("end_time", "创建时间上限，含当日或该分钟", "Created through the given local day or minute"),
-            field("snapshot_id", "省略生成新 ID。续查用返回值，排除已读摘要。自定义 ID 最长 128 字符", "Omit for a new cursor. Reuse its ID to skip returned previews. Custom IDs up to 128 characters"),
-            field("threshold", "相关度下限 ≥0，默认 0，分数不是概率", "Minimum relevance ≥0, default 0. Scores are not probabilities", "number", default = "0"),
+            field("snapshot_id", "同条件续查用返回的 mq1_ 游标。换条件请省略。自定义名称跨查询去重，最长 128 字符", "Reuse issued mq1_ cursor with unchanged query and filters. Omit to restart. Custom names up to 128 characters share history across queries"),
+            field("threshold", "文本检索分数下限 ≥0，默认 0，浏览不设正阈值", "Minimum text score ≥0, default 0. No positive threshold when browsing", "number", default = "0"),
             field("limit", "每页 1–100 条，默认 20", "Page size 1–100, default 20", "integer", default = "20"),
             category,
             field("tags", "逗号分隔，匹配任一标签", "Comma-separated tags, matches any"),
@@ -76,7 +76,7 @@ internal class MemoryToolPrompts(private val chinese: Boolean) {
             field("min_credibility", "最低可信度 0–1", "Minimum credibility, 0–1", "number"),
             field("include_links", "附带可见的一跳关联", "Include visible one-hop neighbors", "boolean"),
             field("char_budget", "正整数，摘要字符预算，未返回条目可续查", "Positive preview character budget, remaining entries can be requested later", "integer"),
-            field("sort_by", "默认相关度，title 按标题自然字符串顺序", "Default relevance. Title uses case-sensitive string order", options = listOf("relevance", "recent", "importance", "activation", "title")),
+            field("sort_by", "默认相关度，title 按系统语言排序", "Default relevance. Title uses system locale collation", options = listOf("relevance", "recent", "importance", "activation", "title")),
         ),
         tool(
             "get_memory_by_title",
@@ -84,7 +84,7 @@ internal class MemoryToolPrompts(private val chinese: Boolean) {
             "Read content, revision and links by UUID or unique title. For knowledge notes and documents, select at most one chunk filter.",
             uuid, title, chunkIndex,
             field("chunk_range", "含首尾，如 3-7，最多 100 块", "Inclusive, e.g. 3-7, up to 100 chunks"),
-            field("query", "文档内检索，与编号、范围互斥", "Search within the document, exclusive of index and range"),
+            field("query", "文档内检索，返回原块和词法命中位置，与编号、范围互斥", "Search within document for original chunks and lexical match offsets. Exclusive of index and range"),
             field("limit", "仅搭配 query，1–100，默认 20", "Only with query, 1–100, default 20", "integer"),
             field("reinforce", "成功读取默认强化，核对写入请用 false", "Successful reads reinforce by default. Use false for verification", "boolean"),
         ),

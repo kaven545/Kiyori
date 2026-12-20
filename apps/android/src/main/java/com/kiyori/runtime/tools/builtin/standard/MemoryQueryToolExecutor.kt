@@ -26,9 +26,7 @@ import com.kiyori.data.repository.MemoryRetrievalScorer
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.ToolExecutor
-import java.text.ParsePosition
-import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +34,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -47,17 +44,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
 
     companion object {
         private const val TAG = "MemoryQueryToolExecutor"
-        private const val MAX_QUERY_SNAPSHOTS_PER_PROFILE = 32
         private const val DEFAULT_RELEVANCE_THRESHOLD = 0.0
-        private data class QuerySnapshotState(
-            val id: String,
-            val seenMemoryIds: MutableSet<Long> = ConcurrentHashMap.newKeySet<Long>(),
-            val lock: Mutex = Mutex(),
-            @Volatile var lastAccessAtMs: Long = System.currentTimeMillis()
-        )
-
-        private val querySnapshotsByProfile =
-            ConcurrentHashMap<String, ConcurrentHashMap<String, QuerySnapshotState>>()
     }
 
     private val memoryRepositories = ConcurrentHashMap<String, MemoryRepository>()
@@ -119,94 +106,6 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     private fun getMemorySearchSettingsPreferences(profileId: String): MemorySearchSettingsPreferences =
         settingsRepositories.computeIfAbsent(profileId) { MemorySearchSettingsPreferences(context, it) }
 
-    private fun getQuerySnapshotStore(profileId: String): ConcurrentHashMap<String, QuerySnapshotState> {
-        return querySnapshotsByProfile.computeIfAbsent(profileId) { ConcurrentHashMap() }
-    }
-
-    private fun getOrCreateQuerySnapshot(profileId: String, requestedSnapshotId: String?): Pair<QuerySnapshotState, Boolean> {
-        val store = getQuerySnapshotStore(profileId)
-        val now = System.currentTimeMillis()
-
-        if (requestedSnapshotId == null) {
-            while (true) {
-                val generatedSnapshot = QuerySnapshotState(
-                    id = UUID.randomUUID().toString(),
-                    lastAccessAtMs = now
-                )
-                if (store.putIfAbsent(generatedSnapshot.id, generatedSnapshot) == null) {
-                    trimOldSnapshots(store)
-                    return generatedSnapshot to true
-                }
-            }
-        }
-
-        store[requestedSnapshotId]?.let { existingSnapshot ->
-            existingSnapshot.lastAccessAtMs = now
-            return existingSnapshot to false
-        }
-
-        val requestedSnapshot = QuerySnapshotState(
-            id = requestedSnapshotId,
-            lastAccessAtMs = now
-        )
-        val existingSnapshot = store.putIfAbsent(requestedSnapshotId, requestedSnapshot)
-        val resolvedSnapshot = existingSnapshot ?: requestedSnapshot
-        val snapshotCreated = existingSnapshot == null
-        resolvedSnapshot.lastAccessAtMs = now
-        if (snapshotCreated) {
-            trimOldSnapshots(store)
-        }
-        return resolvedSnapshot to snapshotCreated
-    }
-
-    private fun trimOldSnapshots(store: ConcurrentHashMap<String, QuerySnapshotState>) {
-        if (store.size <= MAX_QUERY_SNAPSHOTS_PER_PROFILE) {
-            return
-        }
-        val overflow = store.size - MAX_QUERY_SNAPSHOTS_PER_PROFILE
-        store.values
-            .sortedBy { it.lastAccessAtMs }
-            .take(overflow)
-            .forEach { stale ->
-                store.remove(stale.id, stale)
-            }
-    }
-
-    private fun parseTimeBoundary(value: String?, isEnd: Boolean): Long? {
-        val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val timezone = TimeZone.getDefault()
-
-        fun parseExact(pattern: String): Date? {
-            val formatter = SimpleDateFormat(pattern, Locale.US).apply {
-                isLenient = false
-                timeZone = timezone
-            }
-            val position = ParsePosition(0)
-            val parsed = formatter.parse(trimmed, position)
-            return if (parsed != null && position.index == trimmed.length) parsed else null
-        }
-
-        parseExact("yyyy-MM-dd HH:mm")?.let { parsed ->
-            return Calendar.getInstance(timezone).apply {
-                time = parsed
-                set(Calendar.SECOND, if (isEnd) 59 else 0)
-                set(Calendar.MILLISECOND, if (isEnd) 999 else 0)
-            }.timeInMillis
-        }
-
-        parseExact("yyyy-MM-dd")?.let { parsed ->
-            return Calendar.getInstance(timezone).apply {
-                time = parsed
-                set(Calendar.HOUR_OF_DAY, if (isEnd) 23 else 0)
-                set(Calendar.MINUTE, if (isEnd) 59 else 0)
-                set(Calendar.SECOND, if (isEnd) 59 else 0)
-                set(Calendar.MILLISECOND, if (isEnd) 999 else 0)
-            }.timeInMillis
-        }
-
-        return null
-    }
-
     override fun invoke(tool: AITool): ToolResult {
         val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking(Dispatchers.IO) {
@@ -264,145 +163,50 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     private suspend fun executeQueryMemory(tool: AITool): ToolResult {
         val profileId = resolveActiveProfileId(tool)
         val memoryRepository = getMemoryRepository(profileId)
-        val query = tool.parameters.find { it.name == "query" }?.value ?: ""
-        val folderPath = tool.parameters.find { it.name == "folder_path" }?.value
         val settings = getMemorySearchSettingsPreferences(profileId).load()
-        val limitParam = tool.parameters.find { it.name == "limit" }?.value
-        val limit = limitParam?.toIntOrNull()
-        val startTimeParam = tool.parameters.find { it.name == "start_time" }?.value
-        val endTimeParam = tool.parameters.find { it.name == "end_time" }?.value
-        val snapshotIdParam = tool.parameters.find { it.name == "snapshot_id" }?.value
-        val thresholdParam = tool.parameters.find { it.name == "threshold" }?.value
-        val normalizedSnapshotId = snapshotIdParam?.trim()?.takeIf { it.isNotEmpty() }
-        val threshold = thresholdParam?.trim()?.takeIf { it.isNotEmpty() }?.toDoubleOrNull()
-
-        if (!thresholdParam.isNullOrBlank() && threshold == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid threshold. Expected a non-negative number."
-            )
-        }
-
-        if (threshold != null && (!threshold.isFinite() || threshold < 0.0)) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid threshold. Expected a non-negative number."
-            )
-        }
-
-        val startTimeMs = parseTimeBoundary(startTimeParam, isEnd = false)
-        if (!startTimeParam.isNullOrBlank() && startTimeMs == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid start_time. Expected format YYYY-MM-DD or YYYY-MM-DD HH:mm."
-            )
-        }
-
-        val endTimeMs = parseTimeBoundary(endTimeParam, isEnd = true)
-        if (!endTimeParam.isNullOrBlank() && endTimeMs == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid end_time. Expected format YYYY-MM-DD or YYYY-MM-DD HH:mm."
-            )
-        }
-
-        if (startTimeMs != null && endTimeMs != null && startTimeMs > endTimeMs) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid time range: start_time must be <= end_time."
-            )
-        }
-        
-        if (query.isBlank()) {
-            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Query parameter cannot be empty.")
-        }
-        val validLimit = (limit ?: 20).coerceIn(1, 100)
-        val kind = tool.parameters.find { it.name == "library_kind" }?.value?.takeIf { it != "all" }
-        if (kind != null && kind !in MemoryLibraryPolicy.kinds) {
-            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""),
-                error = "library_kind must be one of " + MemoryLibraryPolicy.kinds.joinToString(", ") + ", or all")
-        }
-        val categoryParam = tool.parameters.find { it.name == "category" }?.value?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
-        if (categoryParam != null && categoryParam !in MemoryLibraryPolicy.categories) {
-            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""),
-                error = "category must be one of " + MemoryLibraryPolicy.categories.joinToString(", "))
-        }
-        val tagsParam = tool.parameters.find { it.name == "tags" }?.value
-            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.takeIf { it.isNotEmpty() }
-        val pinnedOnly = tool.parameters.find { it.name == "pinned_only" }?.value.equals("true", ignoreCase = true)
-        val validOnly = tool.parameters.find { it.name == "valid_only" }?.value.equals("true", ignoreCase = true)
-        val includeArchivedRaw = tool.parameters.find { it.name == "include_archived" }?.value?.trim()?.lowercase(Locale.US)
-        val visibilityRaw = tool.parameters.find { it.name == "visibility" }?.value?.trim()?.lowercase(Locale.US)
+        // MemoryToolArguments owns validation for both preflight and execution.
+        val query = tool.field("query") ?: "*"
+        val folderPath = MemoryRepository.normalizeFolderPath(tool.field("folder_path"))
+        val normalizedSnapshotId = tool.field("snapshot_id")?.takeIf { it.isNotEmpty() }
+        val validLimit = tool.field("limit")?.toInt() ?: 20
+        val charBudget = tool.field("char_budget")?.toInt()
+        val startTimeMs = tool.field("start_time")?.toLong()
+        val endTimeMs = tool.field("end_time")?.toLong()
+        val asOfMs = tool.field("as_of")?.toLong()
+        val minimumScore = tool.field("threshold")?.toDouble() ?: DEFAULT_RELEVANCE_THRESHOLD
+        val kind = tool.field("library_kind")?.takeIf { it != "all" }
+        val categoryParam = tool.field("category")
+        val tagsParam = tool.field("tags")?.split(',')?.map { it.trim().lowercase(Locale.ROOT) }
+            ?.filter { it.isNotEmpty() }?.distinct()?.takeIf { it.isNotEmpty() }
+        val pinnedOnly = tool.field("pinned_only") == "true"
+        val validOnly = tool.field("valid_only") == "true"
+        val includeLinks = tool.field("include_links") == "true"
+        val minImportance = tool.field("min_importance")?.toFloat()
+        val minCredibility = tool.field("min_credibility")?.toFloat()
+        val sortBy = tool.field("sort_by")?.let { MemorySearchSort.valueOf(it.uppercase(Locale.ROOT)) }
+            ?: MemorySearchSort.RELEVANCE
+        val visibility = tool.field("visibility")
         val archiveVisibility = when {
-            !visibilityRaw.isNullOrEmpty() -> {
-                if (!includeArchivedRaw.isNullOrEmpty()) {
-                    return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Do not combine visibility with include_archived; use visibility=active|archived|all."
-                    )
-                }
-                MemoryLibraryPolicy.ArchiveVisibility.parse(visibilityRaw) ?: return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "visibility must be one of active, archived, all"
-                )
-            }
-            includeArchivedRaw == "true" -> MemoryLibraryPolicy.ArchiveVisibility.ALL
-            includeArchivedRaw == "false" || includeArchivedRaw.isNullOrEmpty() -> MemoryLibraryPolicy.ArchiveVisibility.ACTIVE_ONLY
-            else -> return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "include_archived must be true or false"
-            )
+            visibility != null -> requireNotNull(MemoryLibraryPolicy.ArchiveVisibility.parse(visibility))
+            tool.field("include_archived") == "true" -> MemoryLibraryPolicy.ArchiveVisibility.ALL
+            else -> MemoryLibraryPolicy.ArchiveVisibility.ACTIVE_ONLY
         }
-        val includeLinks = tool.parameters.find { it.name == "include_links" }?.value.equals("true", ignoreCase = true)
-        val asOfParam = tool.parameters.find { it.name == "as_of" }?.value
-        val asOfMs = MemoryCognitivePolicy.parseTemporalBound(asOfParam, isEnd = true)
-        if (!asOfParam.isNullOrBlank() && asOfMs == null) {
-            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""),
-                error = "Invalid as_of. Expected format YYYY-MM-DD or YYYY-MM-DD HH:mm.")
-        }
-        val minImportance = tool.parameters.find { it.name == "min_importance" }?.value?.toFloatOrNull()?.coerceIn(0f, 1f)
-        val minCredibility = tool.parameters.find { it.name == "min_credibility" }?.value?.toFloatOrNull()?.coerceIn(0f, 1f)
-        val charBudgetParam = tool.parameters.find { it.name == "char_budget" }?.value
-        val charBudget = charBudgetParam?.trim()?.takeIf { it.isNotEmpty() }?.toIntOrNull()
-        if (!charBudgetParam.isNullOrBlank() && (charBudget == null || charBudget <= 0)) {
-            return ToolResult(toolName = tool.name, success = false, result = StringResultData(""),
-                error = "Invalid char_budget. Expected a positive integer.")
-        }
-        val sortByParam = tool.parameters.find { it.name == "sort_by" }?.value?.trim()?.lowercase(Locale.US)
-        val sortBy = when (sortByParam) {
-            null, "", "relevance" -> MemorySearchSort.RELEVANCE
-            "recent" -> MemorySearchSort.RECENT
-            "importance" -> MemorySearchSort.IMPORTANCE
-            "activation" -> MemorySearchSort.ACTIVATION
-            "title" -> MemorySearchSort.TITLE
-            else -> return ToolResult(toolName = tool.name, success = false, result = StringResultData(""),
-                error = "sort_by must be one of relevance, recent, importance, activation, title")
-        }
-        val callerScopeKey = "$profileId::${resolveCallerCardId(tool) ?: "global"}"
-        val (snapshotState, snapshotCreated) = getOrCreateQuerySnapshot(callerScopeKey, normalizedSnapshotId)
-
-        AppLogger.d(
-            TAG,
-            "Executing memory query: queryLen=${query.length}, hasFolder=${!folderPath.isNullOrBlank()}, snapshot_created=$snapshotCreated, limit=$validLimit, visibility=$archiveVisibility, mode=${settings.scoreMode}"
+        val scope = MemoryQueryCursors.Scope(profileId, resolveCallerCardId(tool))
+        val selection = MemoryQueryCursors.Selection(
+            query, folderPath, kind, categoryParam, tagsParam.orEmpty().toSet(),
+            pinnedOnly, validOnly, archiveVisibility, asOfMs, startTimeMs, endTimeMs,
+            minImportance, minCredibility, minimumScore, sortBy, settings,
         )
-
+        val (snapshotState, snapshotCreated) = try {
+            MemoryQueryCursors.acquire(scope, normalizedSnapshotId, selection)
+        } catch (e: IllegalArgumentException) {
+            return ToolResult(tool.name, false, StringResultData(""), e.message)
+        }
         return try {
+            AppLogger.d(
+                TAG,
+                "Executing memory query: queryLen=${query.length}, hasFolder=${!folderPath.isNullOrBlank()}, snapshot_created=$snapshotCreated, limit=$validLimit, visibility=$archiveVisibility, mode=${settings.scoreMode}"
+            )
             val search = memoryRepository.runSearchMemoriesWithDebug(
                 collectPreviews = true,
                 query = query,
@@ -412,7 +216,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 tagWeight = settings.tagWeight,
                 semanticWeight = settings.vectorWeight,
                 edgeWeight = settings.edgeWeight,
-                relevanceThreshold = threshold ?: DEFAULT_RELEVANCE_THRESHOLD,
+                relevanceThreshold = minimumScore,
                 createdAtStartMs = startTimeMs,
                 createdAtEndMs = endTimeMs,
                 libraryKind = kind,
@@ -436,13 +240,16 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             snapshotState.lock.withLock {
                 val results = search.memories
                 val debug = search.debug
-                val unseen = results.filterNot { it.id in snapshotState.seenMemoryIds }
+                val unseen = results.filterNot { it.uuid in snapshotState.seenMemoryIds }
                 val page = unseen.take(validLimit)
                 val base = MemoryResultProjection.summary(
                     debug, results.size, page.size,
                     entireCurrentSpace = folderPath == null && asOfMs == null,
                     excluded = results.size - unseen.size,
-                ).copy(snapshotId = snapshotState.id, snapshotCreated = snapshotCreated)
+                ).copy(
+                    snapshotId = snapshotState.id, snapshotCreated = snapshotCreated,
+                    snapshotMode = if (snapshotState.selection == null) "shared" else "query",
+                )
                 val scores = debug.candidates.associateBy { it.memoryId }
                 val packed = ArrayList<MemoryQueryResultData.MemoryInfo>(page.size)
                 var bodyLength = 0
@@ -459,7 +266,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                     if (charBudget != null) {
                         // Charge the actual UTF-16 header, separators and formatted fields, including long custom IDs.
                         val remaining = page.size - packed.size - 1
-                        val header = base.copy(omittedByBudgetCount = remaining).headerSummary()
+                        val header = base.copy(omittedByBudgetCount = remaining).headerSummary(packed.size + 1)
                         val nextLength = bodyLength + 5 + MemoryQueryResultData.formatMemoryInfo(info).length
                         minimum = header.length + nextLength
                         if (minimum > charBudget) break
@@ -477,14 +284,16 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                         "BUDGET_TOO_SMALL: need at least $needed UTF-16 characters. Nothing was marked seen.")
                 }
                 // Selection and publication share a per-snapshot coroutine mutex, so parallel pages cannot overlap.
-                page.take(packed.size).forEach { snapshotState.seenMemoryIds.add(it.id) }
-                snapshotState.lastAccessAtMs = System.currentTimeMillis()
+                page.take(packed.size).forEach { snapshotState.seenMemoryIds.add(it.uuid) }
+                snapshotState.published = true
                 ToolResult(tool.name, true, result)
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLogger.e(TAG, "Memory query failed", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Failed to execute memory query: ${e.message}")
+        } finally {
+            MemoryQueryCursors.release(scope, snapshotState)
         }
     }
 
@@ -525,12 +334,14 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         return try {
             val memory = resolveMemory(tool, memoryRepository, title)
             if (memory == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Memory not found (${describeLocator(tool, title)})"
-                )
+                val caseMismatch = tool.field("uuid") == null && title != null &&
+                    memoryRepository.findMemoriesByTitle(title, ignoreCase = true).any {
+                        !it.archived && it.title.equals(title, ignoreCase = true) && MemoryCognitivePolicy.isAiEnabled(it)
+                    }
+                val message = if (caseMismatch) {
+                    "TITLE_CASE_MISMATCH: title is case-sensitive. Use query_memory and read by uuid."
+                } else "Memory not found (${describeLocator(tool, title)})"
+                return ToolResult(tool.name, false, StringResultData(""), message)
             }
             if (specifiedChunkSelectors != 0) {
                 require(memory.isDocumentNode || MemoryLibraryPolicy.kind(memory) == MemoryLibraryPolicy.KNOWLEDGE) {
@@ -630,8 +441,16 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             }
         }
         require(chunks.isNotEmpty()) { "No matching chunks found (total=$total)" }
+        val terms = queryParam?.let(memoryRepository::documentTerms)
         val content = "Document: ${memory.title}\nUUID: ${memory.uuid}; revision: ${MemoryCognitivePolicy.revision(memory)}\n" +
-            chunks.joinToString("\n---\n") { "Chunk ${it.index + 1}/$total:\n${it.value}" }
+            chunks.joinToString("\n---\n") { chunk ->
+                val location = if (terms == null) "" else {
+                    val match = terms.firstNotNullOfOrNull { it.find(chunk.value) }
+                    if (match == null) "No lexical span\n"
+                    else "Match UTF-16 [${match.first},${match.last + 1})\n"
+                }
+                "${location}Chunk ${chunk.index + 1}/$total:\n${chunk.value}"
+            }
         ToolResult(toolName, true, StringResultData(content))
     }
 

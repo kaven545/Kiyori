@@ -14,7 +14,8 @@ export namespace Memory {
 
     interface QueryOptions extends CallerScopedOptions {
         libraryKind?: "memory" | "diary" | "knowledge" | "all";
-        query: string;
+        /** Omit only with a restrictive filter. Use "*" to browse. */
+        query?: string;
         folderPath?: string;
         limit?: number;
         startTime?: string;
@@ -84,8 +85,8 @@ export namespace Memory {
      * @param limit - Optional maximum number of results (1–100, default 20)
      * @param startTime - Optional local-time start time in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format, filters memories by createdAt >= startTime
      * @param endTime - Optional local-time end time in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format, filters memories by createdAt <= endTime
-     * @param snapshotId - Optional snapshot id. Omit or pass empty to auto-create one; pass any non-empty id to use or create that exact snapshot so follow-up or parallel queries can exclude already returned memories
-     * @param threshold - Optional relevance threshold (>=0). Scores are not probabilities. The default is `0`
+     * @param snapshotId - Optional snapshot id. Reuse an issued mq1_ cursor for the same selection. Other names share returned entries across queries.
+     * @param threshold - Optional text relevance threshold (>=0). Browsing requires 0. Scores are not probabilities. The default is `0`
      * @param callerCardId - Caller identity supplied by the host. Must match the active role
      * @returns Structured query results
      */
