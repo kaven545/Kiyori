@@ -19,6 +19,10 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
+import com.kiyori.data.preferences.ToolboxVisibilityChange
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
 
@@ -77,12 +81,19 @@ internal fun ToolboxLibrary(
     val matches = remember(display, tools, filter, query) {
         if (display == null) emptyList() else filterToolboxLibrary(tools, display, filter, query)
     }
-    val hidden = matches.map { it.id }.filterTo(mutableSetOf()) { it in display?.hiddenToolIds.orEmpty() }
-    val visible = matches.mapTo(mutableSetOf()) { it.id } - hidden
+    val (hidden, visible) = remember(matches, display?.hiddenToolIds) {
+        val ids = matches.mapTo(linkedSetOf()) { it.id }
+        val hidden = ids.intersect(display?.hiddenToolIds.orEmpty())
+        hidden to (ids - hidden)
+    }
+    var lastChange by remember { mutableStateOf<ToolboxVisibilityChange?>(null) }
 
     fun changeVisibility(ids: Set<String>, show: Boolean) {
         if (enabled && ids.isNotEmpty()) scope.launch {
-            preferences.save { setToolsVisible(ids, show) }
+            var delta: ToolboxVisibilityChange? = null
+            if (preferences.save { delta = setToolsVisible(ids, show) }) {
+                lastChange = delta?.takeIf { it.affected.isNotEmpty() }
+            }
         }
     }
 
@@ -117,6 +128,26 @@ internal fun ToolboxLibrary(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ToolboxPreferenceNotice(preferences)
+                lastChange?.let { change ->
+                    Row(
+                        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(
+                                if (change.shown) R.string.ktm_shown else R.string.ktm_hidden_now,
+                                change.affected.size,
+                            ),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(enabled = enabled, onClick = {
+                            scope.launch {
+                                if (preferences.save { undoVisibility(change) }) lastChange = null
+                            }
+                        }) { Text(stringResource(R.string.ktm_undo)) }
+                    }
+                }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (hidden.isNotEmpty()) FilledTonalButton(
                         enabled = enabled, onClick = { changeVisibility(hidden, true) },
@@ -162,6 +193,30 @@ internal fun ToolboxLibrary(
                         Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, tool.title))
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        val favorite = tool.id in display.favorites
+                        val shortcut = tool.id in display.aiDrawerShortcuts
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (favorite) R.string.ktm_unpin else R.string.ktm_pin)) },
+                            onClick = {
+                                menu = false
+                                scope.launch {
+                                    preferences.save {
+                                        updateFavorites { if (favorite) it - tool.id else (it + tool.id).distinct() }
+                                    }
+                                }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(if (shortcut) R.string.ktm_unlink else R.string.ktm_link)) },
+                            onClick = {
+                                menu = false
+                                scope.launch {
+                                    preferences.save {
+                                        updateAiDrawerShortcuts { if (shortcut) it - tool.id else (it + tool.id).distinct() }
+                                    }
+                                }
+                            },
+                        )
                         DropdownMenuItem(text = { Text(stringResource(R.string.ktm_color)) },
                             onClick = { menu = false; colorId = tool.id })
                         DropdownMenuItem(text = { Text(stringResource(R.string.ktm_move)) },

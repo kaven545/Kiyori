@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.data.preferences.ToolboxVisibilityChange
 import com.kiyori.data.preferences.updatedHiddenTools
 import com.kiyori.data.preferences.movedToolIds
 import org.junit.Assert.assertEquals
@@ -48,5 +49,16 @@ class ToolboxOrderTest {
         assertEquals(ids, moveToolboxItem(ids, "b", "gone"))
         assertEquals(ids, moveToolboxItem(ids, "a", ToolboxMove.PREVIOUS))
         assertEquals(ids, moveToolboxItem(ids, "b", ToolboxMove.NEXT))
+    }
+
+    @Test fun undoOnlyTouchesActualBatchChanges() {
+        val before = setOf("offline", "a")
+        val after = updatedHiddenTools(before, setOf("a", "b"), false)
+        val change = ToolboxVisibilityChange.between(before, after, false)
+        assertEquals(setOf("b"), change.affected)
+        assertEquals(before + "new", change.undo(after + "new"))
+        assertEquals(setOf("offline"), change.undo(setOf("offline")))
+        val show = ToolboxVisibilityChange.between(after, before, true)
+        assertEquals(setOf("b", "other"), show.undo(setOf("other")))
     }
 }

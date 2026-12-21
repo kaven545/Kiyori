@@ -116,4 +116,9 @@
     <string name="ktm_cyan">青色</string>
     <string name="ktm_auto">默认配色</string>
     <string name="ktm_sync_colors">工具箱和 AI 抽屉共用此颜色。</string>
+    <string name="ktm_shown">已显示 %1$d 项</string>
+    <string name="ktm_hidden_now">已隐藏 %1$d 项</string>
+    <string name="ktm_undo">撤销</string>
+    <string name="ktm_link">添加到 AI 抽屉</string>
+    <string name="ktm_unlink">从 AI 抽屉移除</string>
 </resources>

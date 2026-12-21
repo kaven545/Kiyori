@@ -115,6 +115,7 @@ Git blob 逐一校验。独立 JVM 与资源检查分开记，完整构建、真
 完整工具链与 Android 设备验收仍为 verification_pending。
 
 **本轮实施记录**
+- T6 工具目录增加常用与 AI 抽屉的单项动作、按真实写入差集撤销显隐。独立 Kotlin/JUnit ToolboxOrderTest 7/7，中英文资源键与占位符一致。
 
 ## 2026-12-21 AI 助手任务分区
 

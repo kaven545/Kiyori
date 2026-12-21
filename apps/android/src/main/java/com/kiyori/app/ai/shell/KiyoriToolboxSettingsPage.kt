@@ -72,7 +72,7 @@ internal enum class ToolboxPanel(
     val aliases: String,
 ) {
     LIBRARY(R.string.ktm_library, R.string.ktm_library_ex, Icons.Outlined.Widgets, KiyoriSemanticTone.GREEN,
-        KiyoriSettingsRoute.TOOLBOX_LIBRARY, "管理工具 全部工具 显示 隐藏 批量 筛选 颜色 恢复 搜索 移动 manage tools hide show visibility color"),
+        KiyoriSettingsRoute.TOOLBOX_LIBRARY, "管理工具 全部工具 显示 隐藏 批量 筛选 颜色 恢复 搜索 移动 撤销 undo manage tools hide show visibility color"),
     LAYOUT(R.string.toolbox_layout_title, R.string.ks_layout_ex, Icons.Outlined.ViewAgenda, KiyoriSemanticTone.BLUE,
         KiyoriSettingsRoute.TOOLBOX_LAYOUT, "布局 胶囊 列表 网格 grid capsule list"),
     FAVORITES(R.string.ks_favorite, R.string.ks_fav_ex, Icons.Outlined.StarOutline, KiyoriSemanticTone.ORANGE,
@@ -315,6 +315,6 @@ internal val kiyoriToolboxSpeechSettings = listOf(
         R.string.kiyori_ai_settings_stt,
         R.string.kiyori_ai_settings_stt_desc,
         KiyoriSettingsDetail.SPEECH_TO_TEXT_SETTINGS,
-        "STT ASR 语音识别 热词 短句 离线语音 Sherpa 识别结果 转写 speech to text hotwords",
+        "STT ASR 语音识别 热词 短句 离线语音 Sherpa 识别结果 转写 听写 speech to text hotwords dictation",
     ),
 )

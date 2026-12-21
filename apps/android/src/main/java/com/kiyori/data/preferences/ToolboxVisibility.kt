@@ -9,3 +9,14 @@ internal fun updatedHiddenTools(
     require(ids.isNotEmpty() && ids.none(String::isBlank))
     return if (visible) current - ids else current + ids
 }
+
+/** Records the committed delta, including concurrent edits observed inside DataStore.edit. */
+internal data class ToolboxVisibilityChange(val affected: Set<String>, val shown: Boolean) {
+    fun undo(current: Set<String>): Set<String> =
+        if (shown) current + affected else current - affected
+
+    companion object {
+        fun between(before: Set<String>, after: Set<String>, shown: Boolean) =
+            ToolboxVisibilityChange(if (shown) before - after else after - before, shown)
+    }
+}

@@ -106,9 +106,20 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     }
 
     /** 隐藏只限定工作台投影，不清除常用、归属、配色和其他入口。 */
-    suspend fun setToolsVisible(ids: Set<String>, visible: Boolean) {
+    suspend fun setToolsVisible(ids: Set<String>, visible: Boolean): ToolboxVisibilityChange {
+        lateinit var change: ToolboxVisibilityChange
         store.edit { values ->
-            values[hiddenKey] = updatedHiddenTools(values[hiddenKey].orEmpty(), ids, visible)
+            val before = values[hiddenKey].orEmpty()
+            val after = updatedHiddenTools(before, ids, visible)
+            change = ToolboxVisibilityChange.between(before, after, visible)
+            values[hiddenKey] = after
+        }
+        return change
+    }
+
+    suspend fun undoVisibility(change: ToolboxVisibilityChange) {
+        store.edit { values ->
+            values[hiddenKey] = change.undo(values[hiddenKey].orEmpty())
         }
     }
 

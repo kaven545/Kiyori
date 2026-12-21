@@ -116,4 +116,9 @@
     <string name="ktm_cyan">Cyan</string>
     <string name="ktm_auto">Default color</string>
     <string name="ktm_sync_colors">This color applies to both the toolbox and AI drawer.</string>
+    <string name="ktm_shown">Now visible: %1$d</string>
+    <string name="ktm_hidden_now">Now hidden: %1$d</string>
+    <string name="ktm_undo">Undo</string>
+    <string name="ktm_link">Add to AI drawer</string>
+    <string name="ktm_unlink">Remove from AI drawer</string>
 </resources>
