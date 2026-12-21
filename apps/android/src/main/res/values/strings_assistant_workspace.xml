@@ -3,7 +3,7 @@
     <string name="assistant_ws_connection">连接</string>
     <string name="assistant_ws_generation">生成</string>
     <string name="assistant_ws_request">请求</string>
-    <string name="assistant_ws_search_config">搜索配置名称</string>
+    <string name="assistant_ws_search_config">搜索配置、模型或服务商</string>
     <string name="assistant_ws_nothing">没有匹配项</string>
     <string name="assistant_ws_original">默认顺序</string>
     <string name="assistant_ws_small">小模型优先</string>

@@ -2,6 +2,11 @@
 
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.ai.assistance.operit.data.model.ModelConfigSummary
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.items
 import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.components.AssistantSearch
@@ -193,17 +198,17 @@ fun ModelConfigScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     // 配置状态
-    val configList = configManager.configListFlow.collectAsState(initial = listOf("default")).value
+    val summaries by configManager.configSummariesFlow.collectAsState(initial = emptyList())
+    var initialized by remember { mutableStateOf(false) }
+    var restoredSelection by rememberSaveable { mutableStateOf(false) }
     // 进入页面时默认选中“对话功能”当前绑定的模型配置
-    var selectedConfigId by remember { mutableStateOf(ModelConfigManager.DEFAULT_CONFIG_ID) }
+    var selectedConfigId by rememberSaveable { mutableStateOf(ModelConfigManager.DEFAULT_CONFIG_ID) }
     val selectedConfig = remember(selectedConfigId) { mutableStateOf<ModelConfigData?>(null) }
     val keyAvailabilityTester =
         remember(selectedConfigId) {
             ApiKeyPoolAvailabilityTester(selectedConfigId, configManager)
         }
 
-    // 配置名称映射
-    val configNameMap = remember { mutableStateMapOf<String, String>() }
 
     // UI状态
     var showAddConfigDialog by remember { mutableStateOf(false) }
@@ -242,18 +247,13 @@ fun ModelConfigScreen(
 
         val chatConfigId = functionalConfigManager.getConfigIdForFunction(FunctionType.CHAT)
         val availableConfigIds = configManager.configListFlow.first()
-        selectedConfigId =
-            availableConfigIds.firstOrNull { it == chatConfigId }
+        if (!restoredSelection || selectedConfigId !in availableConfigIds) {
+            selectedConfigId = availableConfigIds.firstOrNull { it == chatConfigId }
                 ?: availableConfigIds.firstOrNull()
                 ?: ModelConfigManager.DEFAULT_CONFIG_ID
-    }
-
-    // 加载所有配置名称
-    LaunchedEffect(configList) {
-        configList.forEach { id ->
-            val config = configManager.getModelConfigFlow(id).first()
-            configNameMap[id] = config.name
         }
+        restoredSelection = true
+        initialized = true
     }
 
     var selectedConfigLoadState by remember(selectedConfigId) {
@@ -261,7 +261,8 @@ fun ModelConfigScreen(
     }
 
     // 加载选中的配置（同时感知 Ready / Missing / Corrupted 显式状态，R2-18）
-    LaunchedEffect(selectedConfigId) {
+    LaunchedEffect(initialized, selectedConfigId) {
+        if (!initialized) return@LaunchedEffect
         activeConnectionTestService?.cancelStreaming()
         activeConnectionTestService = null
         val runningJob = connectionTestJob
@@ -273,7 +274,8 @@ fun ModelConfigScreen(
         selectedConfig.value = null
         configManager.getModelConfigLoadStateFlow(selectedConfigId).collect { loadState ->
             selectedConfigLoadState = loadState
-            selectedConfig.value = loadState.displayConfig
+            // A placeholder for missing/corrupt data must never register a save action.
+            selectedConfig.value = (loadState as? ModelConfigManager.ModelConfigLoadState.Ready)?.config
         }
     }
 
@@ -426,14 +428,14 @@ fun ModelConfigScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { showAddConfigDialog = true }, enabled = !committing) {
+                            TextButton(onClick = { showAddConfigDialog = true }, enabled = initialized && !committing) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                                 Text(stringResource(R.string.new_action))
                             }
                         }
                         Surface(
                             onClick = { choosingConfig = true },
-                            enabled = !committing,
+                            enabled = initialized && !committing,
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = KiyoriUiShapes.control,
                         ) {
@@ -443,8 +445,10 @@ fun ModelConfigScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        selectedConfig.value?.name ?: configNameMap[selectedConfigId]
-                                            ?: stringResource(R.string.loading),
+                                        selectedConfig.value?.name ?: when (selectedConfigLoadState) {
+                                            null -> stringResource(R.string.loading)
+                                            else -> stringResource(R.string.assistant_ws_unavailable)
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -784,43 +788,19 @@ fun ModelConfigScreen(
         }
 
         if (choosingConfig) {
-            var query by remember { mutableStateOf("") }
-            val names = configList.filter { configNameMap[it].orEmpty().contains(query.trim(), ignoreCase = true) }
-            KiyoriAlertDialog(
-                onDismissRequest = { choosingConfig = false },
-                title = { Text(stringResource(R.string.select_config)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.assistant_ws_config_hint), style = MaterialTheme.typography.bodySmall)
-                        AssistantSearch(query, stringResource(R.string.assistant_ws_search_config)) { query = it }
-                        if (names.isEmpty()) AssistantNoMatches { query = "" }
-                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                            items(names, key = { it }) { id ->
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                                        .clickable(enabled = !committing) {
-                                            choosingConfig = false
-                                            if (id != selectedConfigId) {
-                                                commitThen {
-                                                    selectedConfigId = id
-                                                    section = 0
-                                                    listState.scrollToItem(0)
-                                                }
-                                            }
-                                        }.padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(configNameMap[id] ?: stringResource(R.string.loading), Modifier.weight(1f))
-                                    if (id == selectedConfigId) {
-                                        Icon(Icons.Default.Check, stringResource(R.string.selected_desc))
-                                    }
-                                }
-                            }
+            ModelConfigurationPicker(
+                summaries = summaries,
+                currentId = selectedConfigId,
+                onDismiss = { choosingConfig = false },
+                onSelect = { id ->
+                    choosingConfig = false
+                    if (id != selectedConfigId) {
+                        commitThen {
+                            selectedConfigId = id
+                            section = 0
+                            listState.scrollToItem(0)
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = { choosingConfig = false }) { Text(stringResource(R.string.cancel)) }
                 },
             )
         }
@@ -943,7 +923,6 @@ fun ModelConfigScreen(
                                         selectedConfigId,
                                         renameConfigName.trim()
                                     )
-                                    configNameMap[selectedConfigId] = renameConfigName.trim()
                                     showRenameConfigDialog = false
                                     renameConfigName = ""
                                     showNotification(context.getString(R.string.config_renamed))
@@ -1747,4 +1726,70 @@ private fun ModelConnectionTestType.toLabelResId(): Int {
 
 private fun formatFloatValue(value: Float): String {
     return ModelConfigInputPolicy.formatDecimal(value)
+}
+
+internal fun matchingConfigurations(
+    summaries: List<ModelConfigSummary>,
+    query: String,
+): List<ModelConfigSummary> {
+    val term = query.trim()
+    if (term.isEmpty()) return summaries
+    // Never include endpoint URLs or credentials in the search index.
+    return summaries.filter { config ->
+        config.name.contains(term, ignoreCase = true) ||
+            config.modelName.contains(term, ignoreCase = true) ||
+            config.apiProviderType.name.contains(term, ignoreCase = true)
+    }
+}
+
+@Composable
+private fun ModelConfigurationPicker(
+    summaries: List<ModelConfigSummary>,
+    currentId: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val matches = remember(summaries, query) { matchingConfigurations(summaries, query) }
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssistantHeading(stringResource(R.string.select_config), modifier = Modifier.weight(1f))
+                IconButton(onClick = { dismiss() }) {
+                    Icon(Icons.Default.Close, stringResource(R.string.close))
+                }
+            }
+            AssistantSearch(query, stringResource(R.string.assistant_ws_search_config)) { query = it }
+            LazyColumn(Modifier.weight(1f, fill = false)) {
+                item {
+                    Text(
+                        stringResource(R.string.assistant_ws_config_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (matches.isEmpty()) item { AssistantNoMatches { query = "" } }
+                items(matches, key = { it.id }) { config ->
+                    val selected = config.id == currentId
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .selectable(selected = selected, role = Role.RadioButton) { onSelect(config.id) }
+                            .heightIn(min = 60.dp)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AssistantHeading(
+                            title = config.name,
+                            detail = getModelList(config.modelName).joinToString(" · "),
+                            modifier = Modifier.weight(1f),
+                        )
+                        RadioButton(selected, onClick = null)
+                    }
+                }
+            }
+        }
+    }
 }

@@ -3,7 +3,7 @@
     <string name="assistant_ws_connection">Connection</string>
     <string name="assistant_ws_generation">Generation</string>
     <string name="assistant_ws_request">Requests</string>
-    <string name="assistant_ws_search_config">Find a configuration</string>
+    <string name="assistant_ws_search_config">Search configurations, models or providers</string>
     <string name="assistant_ws_nothing">No matches</string>
     <string name="assistant_ws_original">Default order</string>
     <string name="assistant_ws_small">Smallest first</string>

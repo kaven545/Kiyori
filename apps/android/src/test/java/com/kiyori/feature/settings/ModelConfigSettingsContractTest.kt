@@ -1,11 +1,42 @@
 package com.kiyori.feature.settings
 
+import androidx.compose.ui.text.AnnotatedString
+import com.ai.assistance.operit.data.model.ModelConfigSummary
+import com.kiyori.feature.settings.screens.matchingConfigurations
+import com.kiyori.feature.settings.sections.apiKeyVisualTransformation
+import org.junit.Assert.assertEquals
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelConfigSettingsContractTest {
+    @Test
+    fun `hidden keys never expose short values or prefixes and offsets stay stable`() {
+        for (key in listOf("x", "abcdefgh", "0123456789abcdef")) {
+            val input = AnnotatedString(key)
+            val hidden = apiKeyVisualTransformation(false).filter(input)
+            assertEquals(key.length, hidden.text.length)
+            assertTrue(hidden.text.text.none { it in key })
+            for (index in 0..key.length) {
+                assertEquals(index, hidden.offsetMapping.originalToTransformed(index))
+                assertEquals(index, hidden.offsetMapping.transformedToOriginal(index))
+            }
+            assertEquals(input, apiKeyVisualTransformation(true).filter(input).text)
+        }
+    }
+
+    @Test
+    fun `configuration picker preserves identities and excludes private URLs`() {
+        val first = ModelConfigSummary("a", "Studio", "Alpha,Beta", "https://private.invalid")
+        val second = ModelConfigSummary("b", "Studio", "Gamma")
+        val profiles = listOf(first, second)
+        assertEquals(profiles, matchingConfigurations(profiles, "  "))
+        assertEquals(profiles, matchingConfigurations(profiles, "studio"))
+        assertEquals(listOf(first), matchingConfigurations(profiles, " BeTa "))
+        assertTrue(matchingConfigurations(profiles, "private.invalid").isEmpty())
+    }
+
     @Test
     fun `provider switch clears credentials and provider specific fields`() {
         val source = repositoryFile(SETTINGS_SOURCE + "sections/ModelApiSettingsSection.kt").readText()

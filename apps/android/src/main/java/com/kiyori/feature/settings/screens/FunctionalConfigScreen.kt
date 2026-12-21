@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.screens
 
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.CancellationException
 import com.kiyori.feature.settings.components.AssistantSearch
@@ -98,15 +99,16 @@ fun FunctionalConfigScreen(
         isLoading = true
         hasLoadError = false
         try {
-            configSummaries = modelConfigManager.getAllConfigSummaries()
+            modelConfigManager.configSummariesFlow.collect { summaries ->
+                configSummaries = summaries
+                isLoading = false
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             AppLogger.e(FUNCTIONAL_CONFIG_LOG_TAG, "Failed to load model summaries", error)
             hasLoadError = true
-            snackbarHostState.showSnackbar(
-                localizedResources.getString(R.string.functional_config_load_failed)
-            )
+            showMessage(localizedResources.getString(R.string.functional_config_load_failed))
         } finally {
             isLoading = false
         }
@@ -198,7 +200,7 @@ fun FunctionalConfigScreen(
                     val currentConfig = configsById[currentConfigMapping.configId]
 
                     // Dispose the probe and its result when the assignment changes.
-                    key(currentConfigMapping.configId, currentConfigMapping.modelIndex) {
+                    key(currentConfigMapping.configId, currentConfigMapping.modelIndex, currentConfig?.modelName) {
                         FunctionConfigCard(
                                 functionType = functionType,
                                 currentConfig = currentConfig,

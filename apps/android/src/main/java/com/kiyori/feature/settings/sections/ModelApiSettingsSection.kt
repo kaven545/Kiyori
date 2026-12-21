@@ -1,20 +1,20 @@
 package com.kiyori.feature.settings.sections
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import android.annotation.SuppressLint
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Api
@@ -31,17 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -81,7 +77,6 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.SettingsTextField
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -1160,7 +1155,15 @@ fun ModelApiSettingsSection(
                 }
 
                 val apiKeyInteractionSource = remember { MutableInteractionSource() }
+                val lifecycle = LocalLifecycleOwner.current.lifecycle
                 var revealKey by remember(config.id, selectedProviderTypeId) { mutableStateOf(false) }
+                DisposableEffect(lifecycle, config.id, selectedProviderTypeId) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_PAUSE) revealKey = false
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                }
                 val isApiKeyFocused by apiKeyInteractionSource.collectIsFocusedAsState()
                 LaunchedEffect(isApiKeyFocused) { if (!isApiKeyFocused) revealKey = false }
 
@@ -1175,13 +1178,14 @@ fun ModelApiSettingsSection(
                         onValueChange = {
                             val filteredInput = it.replace("\n", "").replace("\r", "").replace(" ", "")
                             apiKeyInput = filteredInput
+                            if (filteredInput.isEmpty()) revealKey = false
                         },
                         keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
+                                keyboardType = KeyboardType.Password,
                                 imeAction = ImeAction.Next
                         ),
-                        visualTransformation = if (revealKey || apiKeyInput.isEmpty()) VisualTransformation.None else ApiKeyVisualTransformation(),
-                        trailingIcon = {
+                        visualTransformation = remember(revealKey) { apiKeyVisualTransformation(revealKey) },
+                        trailingContent = {
                             if (!isUsingDefaultApiKey && apiKeyInput.isNotEmpty()) {
                                 IconButton(onClick = { revealKey = !revealKey }) {
                                     Icon(
