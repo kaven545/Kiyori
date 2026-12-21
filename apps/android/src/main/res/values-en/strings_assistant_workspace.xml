@@ -27,4 +27,7 @@
     <string name="assistant_ws_presets">Search categories, tags or content</string>
     <string name="assistant_ws_all">All</string>
     <string name="assistant_ws_full">Read full prompt</string>
+    <string name="assistant_ws_card_status">Profile %1$d of %2$d · Messages %3$d of %4$d</string>
+    <string name="assistant_ws_profile_error">Cannot read your profile. Retry before editing to protect the existing file.</string>
+    <string name="assistant_ws_empty_response">No text was returned. Check the character profile.</string>
 </resources>

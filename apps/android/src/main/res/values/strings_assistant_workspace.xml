@@ -27,4 +27,7 @@
     <string name="assistant_ws_presets">搜索分类、标签或内容</string>
     <string name="assistant_ws_all">全部</string>
     <string name="assistant_ws_full">查看完整提示词</string>
+    <string name="assistant_ws_card_status">角色资料 %1$d / %2$d · 消息 %3$d / %4$d</string>
+    <string name="assistant_ws_profile_error">无法读取用户资料。重试成功后才能编辑，以免覆盖原文件。</string>
+    <string name="assistant_ws_empty_response">生成结束，未收到可显示的文字。请查看角色资料。</string>
 </resources>

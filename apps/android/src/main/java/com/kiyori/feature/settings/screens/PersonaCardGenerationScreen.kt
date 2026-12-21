@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.design.theme.KiyoriUiShapes
 import android.annotation.SuppressLint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,7 +54,6 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import org.json.JSONObject
 
 // --- 本地最小工具执行器：仅处理 save_character_info ---
 private object LocalCharacterToolExecutor {
@@ -151,12 +152,13 @@ fun PersonaCardGenerationScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val TAG = "CharacterCardGeneration"
 
-    val characterAssistantIntro = stringResource(R.string.persona_generation_intro)
 
     val listState = rememberLazyListState()
     val chatMessages = remember { mutableStateListOf<CharacterChatMessage>() }
     var userInput by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
+    var clearingHistory by remember { mutableStateOf(false) }
+    var loadedCardId by remember { mutableStateOf<String?>(null) }
 
     // 角色卡数据
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
@@ -248,6 +250,7 @@ fun PersonaCardGenerationScreen(
 
     // 2. 响应式效果：当 activeCardId 变化时（初始化或切换），加载卡片详情并重置对话
     LaunchedEffect(activeCardId) {
+        loadedCardId = null
         if (activeCardId.isBlank()) {
             // 没有活跃卡片的情况
             activeCard = null
@@ -268,6 +271,7 @@ fun PersonaCardGenerationScreen(
 
         withContext(Dispatchers.Main) {
             activeCard = cardResult
+            loadedCardId = activeCardId
 
             // 更新编辑器内容
             cardResult.let {
@@ -347,8 +351,7 @@ fun PersonaCardGenerationScreen(
     }
     
     // 检查是否所有字段都已完成
-    fun isCharacterCardComplete(): Boolean {
-        return activeCard?.let { card ->
+    fun cardFields(): List<String> = activeCard?.let { card ->
             listOf(
                 card.name,
                 card.description, 
@@ -357,9 +360,13 @@ fun PersonaCardGenerationScreen(
                 card.otherContentChat,
                 card.advancedCustomPrompt,
                 card.marks
-            ).all { it.isNotBlank() }
-        } ?: false
-    }
+            )
+        }.orEmpty()
+
+    val ready = loadedCardId == activeCardId && activeCard?.id == activeCardId &&
+        !cardOperationBusy && !clearingHistory
+    val fields = cardFields()
+    val canSend = ready && !isGenerating && chatMessages.size + 2 <= MESSAGE_LIMIT
 
     // 通过默认底层 AIService 发送消息
     suspend fun requestFromDefaultService(
@@ -387,14 +394,13 @@ fun PersonaCardGenerationScreen(
     }
 
     // 解析并执行工具调用
-    suspend fun processToolInvocations(rawContent: String, assistantIndex: Int) {
+    suspend fun processToolInvocations(rawContent: String, cardId: String) {
         try {
             val invList = LocalCharacterToolExecutor.extractInvocations(rawContent)
             if (invList.isEmpty()) return
 
             AppLogger.d(TAG, "Found ${invList.size} tool invocation(s).")
             invList.forEach { (name, params) ->
-                AppLogger.d(TAG, "Tool invocation: name='$name', params=$params")
 
                 if (name != LocalCharacterToolExecutor.TOOL_NAME) {
                     AppLogger.w(TAG, "Skipping unknown tool: '$name'")
@@ -402,7 +408,6 @@ fun PersonaCardGenerationScreen(
                 }
                 val field = params["field"].orEmpty().trim()
                 val content = params["content"].orEmpty().trim()
-                val cardId = activeCardId
 
                 if (field.isBlank() || content.isBlank()) {
                     AppLogger.w(TAG, "Skipping tool call with blank field or content.")
@@ -421,101 +426,80 @@ fun PersonaCardGenerationScreen(
                     refreshData()
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "Local tool processing failed: ${e.message}", e)
         }
     }
 
-    // 保存聊天历史
-    fun saveChatHistory() {
-        scope.launch {
-            val cardId = activeCardId
-            val chatSnapshot = withContext(Dispatchers.Main.immediate) {
-                chatMessages.toList()
-            }
-            val messages = chatSnapshot.map { msg ->
-                PersonaCardChatHistoryManager.ChatMessage(msg.role, msg.content, msg.timestamp)
-            }
-            withContext(Dispatchers.IO) {
-                chatHistoryManager.saveChatHistory(cardId, messages)
-            }
+    // Await each snapshot in order so an earlier user-only snapshot cannot win the race.
+    suspend fun saveChatHistory(cardId: String) {
+        val messages = chatMessages.map { msg ->
+            PersonaCardChatHistoryManager.ChatMessage(msg.role, msg.content, msg.timestamp)
         }
+        withContext(Dispatchers.IO) { chatHistoryManager.saveChatHistory(cardId, messages) }
     }
 
     fun sendMessage() {
-        if (userInput.isBlank() || isGenerating) return
-        
-        // 检查对话数量限制
-        if (chatMessages.size >= MESSAGE_LIMIT) {
+        if (userInput.isBlank() || isGenerating || !ready) return
+        if (chatMessages.size + 2 > MESSAGE_LIMIT) {
             showMessageLimitWarning = true
             return
         }
-        
+        val cardId = activeCardId
         val input = userInput
+        // requestFromDefaultService appends the new turn once.
+        val historyPairs = chatMessages.map { it.role to it.content }
+        isGenerating = true
         userInput = ""
-
-        scope.launch(Dispatchers.Main) {
-            chatMessages.add(CharacterChatMessage("user", input))
-            saveChatHistory() // 保存用户消息
-            isGenerating = true
-
-            // 检查是否已完成，如果已完成则直接结束
-            if (isCharacterCardComplete()) {
-                chatMessages.add(CharacterChatMessage("assistant", context.getString(R.string.character_card_complete)))
-                saveChatHistory() // 保存完成消息
-                isGenerating = false
-                scope.launch { listState.animateScrollToItem(chatMessages.lastIndex) }
-                return@launch
-            }
-
-            // 构建稳定的上下文
-            val systemPrompt = buildSystemPrompt()
-            // val characterStatus = buildCharacterStatus() // REMOVED: 不再每次都发送状态
-            
-            val historySnapshot = chatMessages.toList()
-            val historyPairs = withContext(Dispatchers.Default) {
-                historySnapshot.map { it.role to it.content }
-            }
-
-            val (stream, aiService) = requestFromDefaultService(input, historyPairs, systemPrompt)
-
-            // 提前插入占位的"生成中…"助手消息
+        scope.launch {
             val generatingText = context.getString(R.string.generating)
-            chatMessages.add(CharacterChatMessage("assistant", generatingText))
-            val assistantIndex = chatMessages.lastIndex
-
-            val toolTagRegex = Regex(
-                """\s*(?:${ChatMarkupRegex.toolTag.pattern})\s*""",
-                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-            )
-            val toolResultRegex = Regex(
-                """\s*(?:${ChatMarkupRegex.toolResultTag.pattern})\s*""",
-                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-            )
-            val statusRegex = Regex("(?s)\\s*<status\\b[^>]*>[\\s\\S]*?</status>\\s*")
-
-            // 原始缓冲，用于工具解析
-            val rawBuffer = StringBuilder()
-            var firstChunkReceived = false
-
+            var pendingIndex = -1
             try {
+                chatMessages.add(CharacterChatMessage("user", input))
+                saveChatHistory(cardId)
+                if (fields.isNotEmpty() && fields.all { it.isNotBlank() }) {
+                    chatMessages.add(CharacterChatMessage("assistant", context.getString(R.string.character_card_complete)))
+                    saveChatHistory(cardId)
+                    return@launch
+                }
+                val (stream, aiService) = requestFromDefaultService(input, historyPairs, buildSystemPrompt())
+                chatMessages.add(CharacterChatMessage("assistant", generatingText))
+                val assistantIndex = chatMessages.lastIndex
+                pendingIndex = assistantIndex
+
+                val toolTagRegex = Regex(
+                    """\s*(?:${ChatMarkupRegex.toolTag.pattern})\s*""",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+                )
+                val toolResultRegex = Regex(
+                    """\s*(?:${ChatMarkupRegex.toolResultTag.pattern})\s*""",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+                )
+                val statusRegex = Regex("(?s)\\s*<status\\b[^>]*>[\\s\\S]*?</status>\\s*")
+
+                // 原始缓冲，用于工具解析
+                val rawBuffer = StringBuilder()
                 withContext(Dispatchers.IO) {
                     stream.collect { chunk ->
                         rawBuffer.append(chunk)
+                        val visible = rawBuffer.toString()
+                            .replace(toolTagRegex, "")
+                            .replace(toolResultRegex, "")
+                            .replace(statusRegex, "")
                         withContext(Dispatchers.Main) {
-                            if (!firstChunkReceived) {
-                                firstChunkReceived = true
-                                isGenerating = false
-                            }
-                            val sanitized = (chatMessages[assistantIndex].content.replace(generatingText, "") + chunk)
-                                .replace(toolTagRegex, "")
-                                .replace(toolResultRegex, "")
-                                .replace(statusRegex, "")
-                                .replace(Regex("(\\r?\\n){2,}"), "\n")
-                            chatMessages[assistantIndex] = chatMessages[assistantIndex].copy(content = sanitized)
-                            scope.launch { listState.animateScrollToItem(chatMessages.lastIndex) }
+                            if (activeCardId != cardId) throw CancellationException("Character changed")
+                            val follow = !listState.canScrollForward && !listState.isScrollInProgress
+                            chatMessages[assistantIndex] = chatMessages[assistantIndex].copy(content = visible)
+                            if (follow) listState.requestScrollToItem(chatMessages.size)
                         }
                     }
+                }
+                if (chatMessages[assistantIndex].content.isBlank() || chatMessages[assistantIndex].content == generatingText) {
+                    chatMessages[assistantIndex] = chatMessages[assistantIndex].copy(
+                        content = context.getString(R.string.assistant_ws_empty_response),
+                    )
                 }
 
                 // Update token and request count statistics
@@ -532,19 +516,21 @@ fun PersonaCardGenerationScreen(
 
                 // 流结束后解析并执行工具
                 withContext(Dispatchers.IO) {
-                    processToolInvocations(rawBuffer.toString(), assistantIndex)
+                    processToolInvocations(rawBuffer.toString(), cardId)
                 }
                 
-                // 保存助手回复
-                saveChatHistory()
-            } catch (e: Exception) {
-                chatMessages.add(
-                    CharacterChatMessage(
-                        role = "assistant",
-                        content = context.getString(R.string.send_failed, e.message ?: "Unknown error")
-                    )
-                )
-                saveChatHistory() // 保存错误消息
+                saveChatHistory(cardId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val message = context.getString(R.string.kiyori_settings_operation_failed)
+                AppLogger.e(TAG, "Persona generation failed: ${failure.javaClass.simpleName}")
+                if (activeCardId == cardId && pendingIndex in chatMessages.indices &&
+                    chatMessages[pendingIndex].content.let { it.isBlank() || it == generatingText }
+                ) {
+                    chatMessages.removeAt(pendingIndex)
+                }
+                scope.launch { snackbarHostState.showSnackbar(message) }
             } finally {
                 isGenerating = false
             }
@@ -559,6 +545,7 @@ fun PersonaCardGenerationScreen(
         ModalNavigationDrawer(
             modifier = Modifier.padding(paddingValues),
             drawerState = drawerState,
+            gesturesEnabled = !isGenerating && !clearingHistory,
             drawerContent = {
             ModalDrawerSheet(windowInsets = WindowInsets(0, 0, 0, 0)) {
                 Column(
@@ -874,20 +861,37 @@ fun PersonaCardGenerationScreen(
         }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // 顶栏
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), 
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = KiyoriUiShapes.card,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
-                IconButton(onClick = { showClearHistoryConfirm = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteSweep,
-                        contentDescription = context.getString(R.string.clear_chat_history)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                    Row(
+                        Modifier.weight(1f).clickable(enabled = !isGenerating && !clearingHistory) {
+                            scope.launch { drawerState.open() }
+                        }.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AssistantHeading(
+                            title = activeCard?.name ?: stringResource(R.string.no_character_card),
+                            detail = stringResource(
+                                R.string.assistant_ws_card_status,
+                                fields.count { it.isNotBlank() }, fields.size, chatMessages.size, MESSAGE_LIMIT,
+                            ),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.character_card_config))
+                    }
+                    IconButton(enabled = ready && !isGenerating, onClick = { showClearHistoryConfirm = true }) {
+                        Icon(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat_history))
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { scope.launch { drawerState.open() } }) {
-                    Text(activeCard?.name ?: context.getString(R.string.no_character_card))
+            }
+            if (isGenerating) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (!isGenerating && chatMessages.size + 2 > MESSAGE_LIMIT) {
+                TextButton(onClick = { showMessageLimitWarning = true }) {
+                    Text(stringResource(R.string.message_limit_reached_message, MESSAGE_LIMIT))
                 }
             }
 
@@ -918,44 +922,27 @@ fun PersonaCardGenerationScreen(
                         MaterialTheme.colorScheme.onSurface
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
                     ) {
-                        if (!isUser) {
-                            Card(colors = CardDefaults.cardColors(containerColor = bubbleContainer)) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    SelectionContainer {
-                                        Text(msg.content, color = bubbleTextColor)
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        timeFormatter.format(Date(msg.timestamp)),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.weight(1f))
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                            Card(colors = CardDefaults.cardColors(containerColor = bubbleContainer)) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    SelectionContainer {
-                                        Text(msg.content, color = bubbleTextColor)
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        timeFormatter.format(Date(msg.timestamp)),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
+                        Surface(
+                            shape = KiyoriUiShapes.card,
+                            color = bubbleContainer,
+                            modifier = Modifier.widthIn(max = 560.dp),
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                SelectionContainer { Text(msg.content, color = bubbleTextColor) }
+                                Text(
+                                    timeFormatter.format(Date(msg.timestamp)),
+                                    color = bubbleTextColor.copy(alpha = 0.75f),
+                                    modifier = Modifier.align(Alignment.End).padding(top = 6.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
                 }
-                item { Spacer(Modifier.height(80.dp)) }
+                item { Spacer(Modifier.height(8.dp)) }
             }
 
             // 底部输入栏
@@ -974,27 +961,15 @@ fun PersonaCardGenerationScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
                             placeholder = { Text(if (isGenerating) context.getString(R.string.currently_generating) else context.getString(R.string.describe_character_hint)) },
-                            enabled = !isGenerating && chatMessages.size < MESSAGE_LIMIT,
+                            enabled = canSend,
                             maxLines = 4,
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
-                        )
-                        // 对话计数器 - 右上角小标签
-                        Text(
-                            text = "${chatMessages.size}/$MESSAGE_LIMIT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (chatMessages.size >= MESSAGE_LIMIT) 
-                                MaterialTheme.colorScheme.error 
-                            else 
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 4.dp, end = 12.dp)
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     FilledIconButton(
                         onClick = { if (!isGenerating) sendMessage() },
-                        enabled = !isGenerating && chatMessages.size < MESSAGE_LIMIT
+                        enabled = canSend && userInput.isNotBlank()
                     ) {
                         Icon(
                             imageVector = if (isGenerating) Icons.Filled.HourglassBottom else Icons.AutoMirrored.Filled.Send,
@@ -1036,18 +1011,26 @@ fun PersonaCardGenerationScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showClearHistoryConfirm = false
+                    val id = activeCardId
+                    clearingHistory = true
                     scope.launch {
-                        withContext(Dispatchers.IO) {
-                            chatHistoryManager.clearChatHistory(activeCardId)
+                        try {
+                            withContext(Dispatchers.IO) { chatHistoryManager.clearChatHistory(id) }
+                            if (id != activeCardId) return@launch
+                            chatMessages.clear()
+                            chatMessages.add(
+                                CharacterChatMessage(
+                                    "assistant",
+                                    context.getString(R.string.persona_generation_welcome, activeCard?.name.orEmpty()),
+                                )
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            snackbarHostState.showSnackbar(context.getString(R.string.kiyori_settings_operation_failed))
+                        } finally {
+                            clearingHistory = false
                         }
-                        // 清空界面显示的消息
-                        chatMessages.clear()
-                        // 添加欢迎消息
-                        chatMessages.add(CharacterChatMessage("assistant",
-                            context.getString(R.string.persona_generation_welcome, 
-                            activeCard?.name ?: context.getString(R.string.new_character))
-                        ))
-                        saveChatHistory()
                     }
                 }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(context.getString(R.string.clear)) }
             },
@@ -1056,4 +1039,4 @@ fun PersonaCardGenerationScreen(
             }
         )
     }
-} 
+}

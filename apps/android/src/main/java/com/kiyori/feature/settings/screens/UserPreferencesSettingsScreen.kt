@@ -1,12 +1,14 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantSections
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -26,20 +27,16 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -55,13 +52,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +73,6 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriScrollStateHandle
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.LocalIsCurrentScreen
-import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -102,8 +95,10 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     val editorScrollState = rememberScrollState()
     val markdownSyntaxOutputTransformation = rememberMarkdownSyntaxOutputTransformation()
     var savedMarkdown by remember { mutableStateOf("") }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
@@ -115,7 +110,9 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     val hasUnsavedChanges = draftMarkdown != savedMarkdown
     val exceedsLimit = draftMarkdown.length > UserProfileDocumentRepository.MAX_CONTENT_CHARS
 
-    LaunchedEffect(repository) {
+    LaunchedEffect(repository, attempt) {
+        loading = true
+        loadFailed = false
         try {
             val loadedMarkdown = repository.load()
             savedMarkdown = loadedMarkdown
@@ -123,11 +120,21 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                 replace(0, length, loadedMarkdown)
                 selection = TextRange(0)
             }
-            archiveMarkdown = repository.readLegacyArchive()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
-            snackbarHostState.showSnackbar(error.message ?: error.javaClass.simpleName)
+            loadFailed = true
+            return@LaunchedEffect
         } finally {
             loading = false
+        }
+        // An archive read failure must not reset a successfully loaded editor.
+        try {
+            archiveMarkdown = repository.readLegacyArchive()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            snackbarHostState.showSnackbar(localizedResources.getString(R.string.kiyori_settings_operation_failed))
         }
     }
 
@@ -144,24 +151,22 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
     )
 
     fun saveDocument() {
-        if (saving || loading || !hasUnsavedChanges || exceedsLimit) return
+        if (saving || loading || loadFailed || !hasUnsavedChanges || exceedsLimit) return
         saving = true
         scope.launch {
-            try {
+            val notice = try {
                 repository.save(draftMarkdown)
                 savedMarkdown = draftMarkdown
-                snackbarHostState.showSnackbar(
-                    localizedResources.getString(R.string.save_successful)
-                )
+                R.string.save_successful
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                snackbarHostState.showSnackbar(
-                    error.message ?: error.javaClass.simpleName
-                )
+                R.string.save_failed
             } finally {
                 saving = false
             }
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(localizedResources.getString(notice))
         }
     }
 
@@ -176,7 +181,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
             ) {
                 FilledTonalButton(
                     onClick = ::saveDocument,
-                    enabled = !loading && hasUnsavedChanges && !exceedsLimit && !saving,
+                    enabled = !loading && !loadFailed && hasUnsavedChanges && !exceedsLimit && !saving,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
@@ -196,7 +201,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
                 Box {
-                    KiyoriTopBarIconButton(onClick = { showMoreMenu = true }) {
+                    KiyoriTopBarIconButton(enabled = !saving && !loading && !loadFailed, onClick = { showMoreMenu = true }) {
                         Icon(
                             imageVector = Icons.Outlined.MoreVert,
                             contentDescription = stringResource(R.string.more)
@@ -257,113 +262,48 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                         .widthIn(max = 840.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 紧凑说明卡
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Description,
-                            contentDescription = null,
-                            tint = kiyoriIconColor(Icons.Default.Description),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.user_md_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // 精简双段切换（编辑 / 预览）+ 右侧字数与未保存状态胶囊
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    ) {
-                        Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            listOf(
-                                Triple(0, Icons.Outlined.Edit, stringResource(R.string.user_md_edit_tab)),
-                                Triple(1, Icons.Outlined.Visibility, stringResource(R.string.user_md_preview_tab)),
-                            ).forEach { (idx, icon, label) ->
-                                val isSel = selectedTab == idx
-                                Surface(
-                                    modifier = Modifier
-                                        .clip(KiyoriUiShapes.extraSmall)
-                                        .selectable(selected = isSel, role = Role.Tab, onClick = { selectedTab = idx }),
-                                    shape = KiyoriUiShapes.extraSmall,
-                                    color = if (isSel) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                                    shadowElevation = if (isSel) 1.dp else 0.dp,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            tint = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    if (hasUnsavedChanges) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
+                AssistantSections(
+                    titles = listOf(
+                        stringResource(R.string.user_md_edit_tab),
+                        stringResource(R.string.user_md_preview_tab),
+                    ),
+                    selected = selectedTab,
+                ) { selectedTab = it }
+                if (!loading && !loadFailed) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = stringResource(R.string.workspace_unsaved),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                text = if (hasUnsavedChanges) stringResource(R.string.workspace_unsaved) else "user.md",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "${draftMarkdown.length} / ${UserProfileDocumentRepository.MAX_CONTENT_CHARS}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (exceedsLimit) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            text = "${draftMarkdown.length} / ${UserProfileDocumentRepository.MAX_CONTENT_CHARS}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (exceedsLimit) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        LinearProgressIndicator(
+                            progress = {
+                                (draftMarkdown.length.toFloat() / UserProfileDocumentRepository.MAX_CONTENT_CHARS)
+                                    .coerceIn(0f, 1f)
+                            },
+                            color = if (exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        if (draftMarkdown.isBlank() || selectedTab == 1) {
+                            Text(
+                                stringResource(R.string.user_md_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 
                 // 空文档时提供一键插入推荐结构模板
-                if (!loading && draftMarkdown.isBlank()) {
+                if (!loading && !saving && !loadFailed && draftMarkdown.isBlank()) {
                     Surface(
                         onClick = {
                             draftEditorState.edit {
@@ -404,7 +344,12 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 ) {
-                    if (loading) {
+                    if (loadFailed) {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
+                            Text(stringResource(R.string.assistant_ws_profile_error))
+                            FilledTonalButton(onClick = { attempt++ }) { Text(stringResource(R.string.toolbox_retry)) }
+                        }
+                    } else if (loading) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
