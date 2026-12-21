@@ -60,6 +60,66 @@ internal fun ThemeSettingsBasicTab(
             initial = UserPreferencesManager.THEME_MODE_LIGHT,
         )
     val statusBarHidden by preferencesManager.statusBarHidden.collectAsState(initial = false)
+    var useSystemThemeInput by remember { mutableStateOf(useSystemTheme) }
+    var themeModeInput by remember { mutableStateOf(themeMode) }
+    var statusBarHiddenInput by remember { mutableStateOf(statusBarHidden) }
+
+    LaunchedEffect(useSystemTheme, themeMode, statusBarHidden) {
+        useSystemThemeInput = useSystemTheme
+        themeModeInput = themeMode
+        statusBarHiddenInput = statusBarHidden
+    }
+
+    // 应用主题与全局字体不能进入角色卡主题，否则切换角色会改变整个设置页和应用壳。
+    val saveGlobalSetting = shared.globalWriter(onShowSaveSuccessMessage)
+
+    ThemeSettingsThemeModeSection(
+        useSystemThemeInput = useSystemThemeInput,
+        onUseSystemThemeInputChange = { useSystemThemeInput = it },
+        themeModeInput = themeModeInput,
+        onThemeModeInputChange = { themeModeInput = it },
+        saveThemeSettingsWithCharacterCard = saveGlobalSetting,
+        preferencesManager = preferencesManager,
+    )
+
+    KiyoriSettingsSectionCard(
+        title = stringResource(R.string.theme_statusbar),
+        icon = Icons.Default.VisibilityOff,
+        iconTone = KiyoriSemanticTone.CYAN,
+    ) {
+        KiyoriSettingsSwitchRow(
+            title = stringResource(R.string.theme_statusbar_hidden),
+            description = stringResource(R.string.theme_statusbar_hidden_desc),
+            checked = statusBarHiddenInput,
+            onCheckedChange = {
+                statusBarHiddenInput = it
+                saveGlobalSetting {
+                    preferencesManager.saveThemeSettings(statusBarHidden = it)
+                }
+            },
+        )
+    }
+
+    KiyoriFixedThemeInfoCard()
+}
+
+private fun ThemeSettingsShared.globalWriter(onSuccess: () -> Unit): SaveThemeSettingsAction = { write ->
+    scope.launch {
+        try {
+            write()
+            onSuccess()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            onFeedback(context.getString(R.string.kiyori_settings_operation_failed))
+        }
+    }
+}
+
+@Composable
+internal fun ThemeSettingsFontTab(shared: ThemeSettingsShared, onShowSaveSuccessMessage: () -> Unit) {
+    val preferencesManager = shared.preferencesManager
+    val saveGlobalSetting = shared.globalWriter(onShowSaveSuccessMessage)
     val useCustomFont by preferencesManager.useCustomFont.collectAsState(initial = false)
     val fontType by
         preferencesManager.fontType.collectAsState(
@@ -72,9 +132,6 @@ internal fun ThemeSettingsBasicTab(
     val customFontPath by preferencesManager.customFontPath.collectAsState(initial = null)
     val fontScale by preferencesManager.fontScale.collectAsState(initial = 1.0f)
 
-    var useSystemThemeInput by remember { mutableStateOf(useSystemTheme) }
-    var themeModeInput by remember { mutableStateOf(themeMode) }
-    var statusBarHiddenInput by remember { mutableStateOf(statusBarHidden) }
     var useCustomFontInput by remember { mutableStateOf(useCustomFont) }
     var fontTypeInput by remember { mutableStateOf(fontType) }
     var systemFontNameInput by remember { mutableStateOf(systemFontName) }
@@ -82,41 +139,18 @@ internal fun ThemeSettingsBasicTab(
     var fontScaleInput by remember { mutableFloatStateOf(fontScale) }
 
     LaunchedEffect(
-        useSystemTheme,
-        themeMode,
-        statusBarHidden,
         useCustomFont,
         fontType,
         systemFontName,
         customFontPath,
         fontScale,
     ) {
-        useSystemThemeInput = useSystemTheme
-        themeModeInput = themeMode
-        statusBarHiddenInput = statusBarHidden
         useCustomFontInput = useCustomFont
         fontTypeInput = fontType
         systemFontNameInput = systemFontName
         customFontPathInput = customFontPath
         fontScaleInput = fontScale
     }
-
-    // 应用主题与全局字体不能进入角色卡主题，否则切换角色会改变整个设置页和应用壳。
-    val saveGlobalSetting: SaveThemeSettingsAction = { action ->
-        shared.scope.launch {
-            action()
-            onShowSaveSuccessMessage()
-        }
-    }
-
-    ThemeSettingsThemeModeSection(
-        useSystemThemeInput = useSystemThemeInput,
-        onUseSystemThemeInputChange = { useSystemThemeInput = it },
-        themeModeInput = themeModeInput,
-        onThemeModeInputChange = { themeModeInput = it },
-        saveThemeSettingsWithCharacterCard = saveGlobalSetting,
-        preferencesManager = preferencesManager,
-    )
 
     ThemeSettingsFontSection(
         context = shared.context,
@@ -143,26 +177,6 @@ internal fun ThemeSettingsBasicTab(
                 },
             ),
     )
-
-    KiyoriSettingsSectionCard(
-        title = stringResource(R.string.theme_statusbar),
-        icon = Icons.Default.VisibilityOff,
-        iconTone = KiyoriSemanticTone.CYAN,
-    ) {
-        KiyoriSettingsSwitchRow(
-            title = stringResource(R.string.theme_statusbar_hidden),
-            description = stringResource(R.string.theme_statusbar_hidden_desc),
-            checked = statusBarHiddenInput,
-            onCheckedChange = {
-                statusBarHiddenInput = it
-                saveGlobalSetting {
-                    preferencesManager.saveThemeSettings(statusBarHidden = it)
-                }
-            },
-        )
-    }
-
-    KiyoriFixedThemeInfoCard()
 }
 
 @Composable

@@ -723,7 +723,7 @@ internal fun GlobalFontLivePreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val baseTypography = MaterialTheme.typography
+    val baseTypography = com.kiyori.design.theme.KiyoriTypography
     val previewTypography =
         remember(fontFamily, fontScale, baseTypography) {
             applyFontFamilyAndScaleToTypography(baseTypography, fontFamily, fontScale)

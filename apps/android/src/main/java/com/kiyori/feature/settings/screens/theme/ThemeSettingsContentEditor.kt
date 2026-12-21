@@ -1,6 +1,11 @@
 package com.kiyori.feature.settings.screens.theme
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +59,7 @@ internal data class ThemeSettingsShared(
 @NonRestartableComposable
 @Composable
 internal fun ThemeSettingsContent(
+    initialSection: String = "BASIC",
     onFeedback: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -81,6 +87,7 @@ internal fun ThemeSettingsContent(
     }.collectAsState(initial = null)
 
     ThemeSettingsContentEditor(
+        initialSection = initialSection,
         preferencesManager = preferencesManager,
         displayPreferencesManager = displayPreferencesManager,
         scope = scope,
@@ -93,6 +100,7 @@ internal fun ThemeSettingsContent(
 
 @Composable
 internal fun ThemeSettingsContentEditor(
+    initialSection: String = "BASIC",
     preferencesManager: UserPreferencesManager,
     displayPreferencesManager: DisplayPreferencesManager,
     scope: CoroutineScope,
@@ -115,39 +123,43 @@ internal fun ThemeSettingsContentEditor(
         CardDefaults.cardColors(
             containerColor = LocalKiyoriSettingsColors.current.cardBackground,
         )
-    var selectedThemeTab by rememberSaveable { mutableStateOf(ThemeSettingsTab.BASIC) }
-    var showResetConfirmation by remember { mutableStateOf(false) }
+    val sections = rememberSaveableStateHolder()
+    var selectedThemeTab by rememberSaveable(initialSection) {
+        mutableStateOf(ThemeSettingsTab.entries.firstOrNull { it.name == initialSection } ?: ThemeSettingsTab.BASIC)
+    }
+    val writes = remember { Mutex() }
+    val promptManager = remember(context) { ActivePromptManager.getInstance(context) }
+    var showResetConfirmation by remember(activePrompt) { mutableStateOf(false) }
     var resetInProgress by remember { mutableStateOf(false) }
     var resetFailed by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
     val activeThemeTargetName = activeCharacterGroup?.name ?: activeCharacterCard?.name
     val activeThemeTargetAvatarUri = activeGroupAvatarUri ?: activeCardAvatarUri
     val isGroupThemeTarget = activePrompt is ActivePrompt.CharacterGroup
 
-    suspend fun saveThemeToActiveTarget() {
-        when (activePrompt) {
-            is ActivePrompt.CharacterGroup -> {
-                activeCharacterGroup?.id?.let {
-                    preferencesManager.saveCurrentThemeToCharacterGroup(it)
-                }
-            }
-            is ActivePrompt.CharacterCard -> {
-                activeCharacterCard?.id?.let {
-                    preferencesManager.saveCurrentThemeToCharacterCard(it)
-                }
-            }
-        }
+    // Never attach a delayed picker result to a newly selected character.
+    suspend fun requireCurrentTarget() {
+        check(promptManager.activePromptFlow.first() == activePrompt)
     }
 
     fun saveThemeSettingsWithCharacterCard(saveAction: suspend () -> Unit) {
+        if (resetInProgress) return
         scope.launch {
             try {
-                saveAction()
-                saveThemeToActiveTarget()
+                writes.withLock {
+                    requireCurrentTarget()
+                    saveAction()
+                    requireCurrentTarget()
+                    when (activePrompt) {
+                        is ActivePrompt.CharacterGroup ->
+                            preferencesManager.saveCurrentThemeToCharacterGroup(activePrompt.id)
+                        is ActivePrompt.CharacterCard ->
+                            preferencesManager.saveCurrentThemeToCharacterCard(activePrompt.id)
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                AppLogger.e("ThemeSettings", "Failed to save theme settings", error)
+                AppLogger.e("ThemeSettings", "Theme write failed (${error.javaClass.simpleName})")
                 onFeedback(resources.getString(R.string.kiyori_settings_operation_failed))
             }
         }
@@ -168,63 +180,34 @@ internal fun ThemeSettingsContentEditor(
         onFeedback = onFeedback,
     )
 
+    val showSaved = { onFeedback(resources.getString(R.string.theme_saved)) }
     ThemeSettingsTabbedContent(
         selectedTab = selectedThemeTab,
         onSelectedTabChange = { selectedThemeTab = it },
-        scrollState = scrollState,
         modifier = Modifier.fillMaxSize(),
-        basicContent = {
-            ThemeSettingsBasicTab(
-                shared = shared,
-                onShowSaveSuccessMessage = {
-                    onFeedback(resources.getString(R.string.theme_saved))
-                },
-            )
-        },
-        backgroundContent = {
-            ThemeSettingsBackgroundTab(
-                shared = shared,
-                cardColors = cardColors,
-                scrollState = scrollState,
-                onShowSaveSuccessMessage = {
-                    onFeedback(resources.getString(R.string.theme_saved))
-                },
-            )
-        },
-        chatTabContent = { footer ->
-            ThemeSettingsChatTab(
-                shared = shared,
-                cardColors = cardColors,
-                scrollState = scrollState,
-                footerContent = footer,
-            )
-        },
-        inputContent = {
-            ThemeSettingsInputTab(
-                shared = shared,
-                onShowSaveSuccessMessage = {
-                    onFeedback(resources.getString(R.string.theme_saved))
-                },
-            )
-        },
-        interfaceContent = {
-            ThemeSettingsInterfaceTab(
-                shared = shared,
-                cardColors = cardColors,
-                onShowSaveSuccessMessage = {
-                    onFeedback(resources.getString(R.string.theme_saved))
-                },
-            )
-        },
-        footerContent = {
-            ThemeSettingsFooter(
-                onReset = {
-                    resetFailed = false
-                    showResetConfirmation = true
-                },
-            )
-        },
-    )
+    ) {
+        sections.SaveableStateProvider(selectedThemeTab.name) {
+            val scrollState = rememberScrollState()
+            key(activePrompt) {
+                ThemeStudioPage(
+                    selectedTab = selectedThemeTab,
+                    scrollState = scrollState,
+                    basicContent = { ThemeSettingsBasicTab(shared, showSaved) },
+                    fontContent = { ThemeSettingsFontTab(shared, showSaved) },
+                    backgroundContent = { ThemeSettingsBackgroundTab(shared, cardColors, scrollState, showSaved) },
+                    chatTabContent = { ThemeSettingsChatTab(shared, cardColors, scrollState, footerContent = {}) },
+                    inputContent = { ThemeSettingsInputTab(shared) },
+                    interfaceContent = { ThemeSettingsInterfaceTab(shared, cardColors) },
+                    footerContent = {
+                        ThemeSettingsFooter(onReset = {
+                            resetFailed = false
+                            showResetConfirmation = true
+                        })
+                    },
+                )
+            }
+        }
+    }
 
     if (showResetConfirmation) {
         KiyoriConfirmDialog(
@@ -244,11 +227,13 @@ internal fun ThemeSettingsContentEditor(
                 resetFailed = false
                 scope.launch {
                     try {
-                        preferencesManager.resetThemeSettings()
-                        if (isGroupThemeTarget) {
-                            activeCharacterGroup?.id?.let { preferencesManager.deleteCharacterGroupTheme(it) }
-                        } else {
-                            activeCharacterCard?.id?.let { preferencesManager.deleteCharacterCardTheme(it) }
+                        writes.withLock {
+                            requireCurrentTarget()
+                            preferencesManager.resetThemeSettings()
+                            when (activePrompt) {
+                                is ActivePrompt.CharacterGroup -> preferencesManager.deleteCharacterGroupTheme(activePrompt.id)
+                                is ActivePrompt.CharacterCard -> preferencesManager.deleteCharacterCardTheme(activePrompt.id)
+                            }
                         }
                         showResetConfirmation = false
                         onFeedback(resources.getString(R.string.theme_saved))
