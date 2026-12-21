@@ -1,20 +1,21 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantHeading
 import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,11 +27,19 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.platform.storage.ArtifactPathRules
 import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.util.AppLogger
@@ -71,7 +80,8 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
-    var probeResult by remember { mutableStateOf<String?>(null) }
+    var probeResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val settingsColors = LocalKiyoriSettingsColors.current
     val externalRoot = remember { Environment.getExternalStorageDirectory().absolutePath }
     val androidValidation = remember(androidRoot) { runCatching { ArtifactPathRules.androidRoot(androidRoot, externalRoot) } }
     val linuxValidation = remember(linuxRoot) { runCatching { ArtifactPathRules.linuxRoot(linuxRoot) } }
@@ -169,66 +179,140 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
                                     scope.launch {
                                         try {
                                             withContext(Dispatchers.IO) { KiyoriArtifactStoragePolicy.checkAndroidWrite(path) }
-                                            probeResult = observableResources.getString(R.string.artifact_storage_writable)
+                                            probeResult = true to observableResources.getString(R.string.artifact_storage_writable)
                                         } catch (cancelled: CancellationException) { throw cancelled
                                         } catch (failure: Exception) {
                                             AppLogger.e("ArtifactStorageSettings", "Directory write check failed", failure)
-                                            probeResult = observableResources.getString(R.string.artifact_storage_not_writable)
+                                            probeResult = false to observableResources.getString(R.string.artifact_storage_not_writable)
                                         } finally { busy = false }
                                     }
-                                }) { Text(stringResource(R.string.artifact_storage_check)) }
+                                }) {
+                                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.artifact_storage_check))
+                                }
                             }
-                            Text(probeResult ?: stringResource(R.string.artifact_storage_check_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val currentProbe = probeResult
+                            if (currentProbe != null) {
+                                AssistantInlineBanner(
+                                    message = currentProbe.second,
+                                    isError = !currentProbe.first,
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.artifact_storage_check_help),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = settingsColors.secondaryText,
+                                )
+                            }
                             androidValidation.getOrNull()?.let { ArtifactPathPreview("$it/office/…/report.pdf\n$it/bilibili/…\n$it/browser/…") }
+                            if (androidRoot != defaults.android) {
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        error = null
+                                        androidRoot = defaults.android
+                                        probeResult = null
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                ) {
+                                    Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.assistant_ws_reset_path))
+                                }
+                            }
                         }
                     }
                 } else {
                     KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_linux_label), stringResource(R.string.artifact_storage_linux_help)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             ArtifactPathField(linuxRoot, { linuxRoot = it; error = null }, !busy, linuxValidation.isFailure, R.string.artifact_storage_linux_invalid)
                             linuxValidation.getOrNull()?.let { ArtifactPathPreview("$it/code-runner/…\n$it/office/…/report.pdf") }
+                            if (linuxRoot != defaults.linux) {
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        error = null
+                                        linuxRoot = defaults.linux
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                ) {
+                                    Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.assistant_ws_reset_path))
+                                }
+                            }
                         }
                     }
                 }
-                TextButton(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    enabled = !busy && if (platform == 0) androidRoot != defaults.android else linuxRoot != defaults.linux,
-                    onClick = {
-                        error = null
-                        if (platform == 0) {
-                            androidRoot = defaults.android
-                            probeResult = null
-                        } else {
-                            linuxRoot = defaults.linux
-                        }
-                    },
-                ) { Text(stringResource(R.string.assistant_ws_reset_path)) }
-                Text(stringResource(R.string.artifact_storage_boundary), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                error?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
+                AssistantInlineBanner(
+                    message = stringResource(R.string.artifact_storage_boundary),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                error?.let {
+                    AssistantInlineBanner(
+                        message = it,
+                        isError = true,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
             }
-            Surface(tonalElevation = 2.dp) {
-                Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                    if (!valid) {
-                        val invalid = if (androidValidation.isFailure) 0 else 1
-                        TextButton(onClick = { platform = invalid }) {
-                            Text(
-                                stringResource(R.string.assistant_ws_invalid_folder, if (invalid == 0) "Android" else "Ubuntu"),
-                                color = MaterialTheme.colorScheme.error,
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = settingsColors.divider, thickness = 0.6.dp)
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 840.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (!valid) {
+                            val invalid = if (androidValidation.isFailure) 0 else 1
+                            AssistantInlineBanner(
+                                message = stringResource(R.string.assistant_ws_invalid_folder, if (invalid == 0) "Android" else "Ubuntu"),
+                                isError = true,
+                                actionLabel = if (invalid == 0) "Android" else "Ubuntu",
+                                onAction = { platform = invalid },
                             )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                AssistantStatusPill(
+                                    text = stringResource(if (dirty) R.string.artifact_storage_unsaved else R.string.artifact_storage_current),
+                                    tone = if (dirty) KiyoriSemanticTone.ORANGE else KiyoriSemanticTone.GREEN,
+                                    showDot = true,
+                                )
+                                if (dirty) {
+                                    Text(
+                                        text = stringResource(R.string.assistant_ws_paths),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = settingsColors.secondaryText,
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        AssistantHeading(
-                            stringResource(if (dirty) R.string.artifact_storage_unsaved else R.string.artifact_storage_current),
-                            if (dirty) stringResource(R.string.assistant_ws_paths) else null,
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = !busy && (androidRoot != defaults.android || linuxRoot != defaults.linux), onClick = {
-                            androidRoot = defaults.android; linuxRoot = defaults.linux; error = null; probeResult = null
-                        }) { Text(stringResource(R.string.artifact_storage_reset)) }
-                        Button(onClick = { save() }, enabled = !busy && dirty && valid, modifier = Modifier.weight(1f)) {
-                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Text(stringResource(R.string.artifact_storage_save))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(
+                                enabled = !busy && (androidRoot != defaults.android || linuxRoot != defaults.linux),
+                                shape = KiyoriUiShapes.control,
+                                onClick = {
+                                    androidRoot = defaults.android; linuxRoot = defaults.linux; error = null; probeResult = null
+                                },
+                            ) { Text(stringResource(R.string.artifact_storage_reset)) }
+                            Button(
+                                onClick = { save() },
+                                enabled = !busy && dirty && valid,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text(stringResource(R.string.artifact_storage_save))
+                            }
                         }
                     }
                 }
@@ -269,6 +353,27 @@ private fun ArtifactPathField(value: String, onChange: (String) -> Unit, enabled
 
 @Composable
 private fun ArtifactPathPreview(paths: String) {
-    Text(stringResource(R.string.artifact_storage_preview), style = MaterialTheme.typography.labelMedium)
-    SelectionContainer { Text(paths, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val settingsColors = LocalKiyoriSettingsColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            stringResource(R.string.artifact_storage_preview),
+            style = MaterialTheme.typography.labelMedium,
+            color = settingsColors.secondaryText,
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = KiyoriUiShapes.control,
+            color = settingsColors.pageBackground,
+            border = BorderStroke(0.6.dp, settingsColors.divider),
+        ) {
+            SelectionContainer {
+                Text(
+                    text = paths,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = settingsColors.secondaryText,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+    }
 }

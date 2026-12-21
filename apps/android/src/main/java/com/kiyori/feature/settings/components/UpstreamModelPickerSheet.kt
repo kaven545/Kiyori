@@ -196,20 +196,14 @@ internal fun UpstreamModelPickerSheet(
                 }
             }
 
-            FilterChip(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                selected = selectedOnly,
-                onClick = { selectedOnly = !selectedOnly },
-                label = { Text(stringResource(R.string.assistant_ws_chosen) + " · " + selectedModels.size) },
-            )
             KiyoriSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, top = 14.dp, end = 20.dp)
-                        .heightIn(min = 40.dp),
+                        .padding(start = 20.dp, top = 12.dp, end = 20.dp)
+                        .heightIn(min = 44.dp),
                 placeholder = stringResource(R.string.search_models),
                 leadingIcon = {
                     Icon(
@@ -231,6 +225,25 @@ internal fun UpstreamModelPickerSheet(
                 },
                 singleLine = true,
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                FilterChip(
+                    selected = selectedOnly,
+                    onClick = { selectedOnly = !selectedOnly },
+                    label = { Text("${stringResource(R.string.assistant_ws_chosen)} · ${selectedModels.size}") },
+                )
+                Text(
+                    text = stringResource(R.string.assistant_ws_matches, filteredModels.size, models.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Row(
                 modifier =

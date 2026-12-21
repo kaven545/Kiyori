@@ -2,23 +2,16 @@
 
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.ui.components.KiyoriModalBottomDrawer
-import com.ai.assistance.operit.data.model.ModelConfigSummary
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.lazy.items
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantNoMatches
 import android.annotation.SuppressLint
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -26,6 +19,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,15 +40,22 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.ModelConfigSummary
 import com.ai.assistance.operit.data.model.SummaryTriggerMode
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.DebouncedModelConfigAutoSaveEffect
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.feature.settings.components.ModelSettingsActionContentSpacing
 import com.kiyori.feature.settings.components.ModelSettingsActionHeight
@@ -74,7 +76,9 @@ import com.kiyori.runtime.api.chat.llmprovider.ModelConfigConnectionTester
 import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestOutcome
 import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestType
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
@@ -418,69 +422,89 @@ fun ModelConfigScreen(
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = settingsColors.cardBackground,
+                    border = BorderStroke(0.6.dp, settingsColors.divider),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                stringResource(R.string.select_model_config),
+                                text = stringResource(R.string.select_model_config),
                                 modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = settingsColors.accent,
                             )
-                            TextButton(onClick = { showAddConfigDialog = true }, enabled = initialized && !committing) {
-                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                            TextButton(
+                                onClick = { showAddConfigDialog = true },
+                                enabled = initialized && !committing,
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(stringResource(R.string.new_action))
                             }
                         }
                         Surface(
                             onClick = { choosingConfig = true },
                             enabled = initialized && !committing,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = settingsColors.pageBackground,
+                            border = BorderStroke(0.8.dp, settingsColors.accent.copy(alpha = 0.28f)),
                             shape = KiyoriUiShapes.control,
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Column(Modifier.weight(1f)) {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Outlined.Memory,
+                                    tone = KiyoriSemanticTone.BLUE,
+                                    contentDescription = null,
+                                    containerSize = 38.dp,
+                                    iconSize = 20.dp,
+                                    toneIsAuthoritative = true,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
-                                        selectedConfig.value?.name ?: when (selectedConfigLoadState) {
+                                        text = selectedConfig.value?.name ?: when (selectedConfigLoadState) {
                                             null -> stringResource(R.string.loading)
                                             else -> stringResource(R.string.assistant_ws_unavailable)
                                         },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
+                                        color = settingsColors.primaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                    persistedTestModelNames.firstOrNull()?.let { model ->
-                                        Text(model, style = MaterialTheme.typography.bodySmall)
+                                    val primaryModel = persistedTestModelNames.firstOrNull()
+                                    if (!primaryModel.isNullOrBlank()) {
+                                        val extraCount = persistedTestModelNames.size - 1
+                                        Text(
+                                            text = if (extraCount > 0) "$primaryModel  +$extraCount" else primaryModel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = settingsColors.secondaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
-                                Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.select_config))
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.select_config),
+                                    tint = settingsColors.secondaryText,
+                                )
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            selectedConfig.value?.takeIf { it.id != ModelConfigManager.DEFAULT_CONFIG_ID }?.let { current ->
-                                IconButton(
-                                    onClick = {
-                                        renameConfigName = current.name
-                                        showRenameConfigDialog = true
-                                    },
-                                    enabled = !committing,
-                                ) {
-                                    Icon(Icons.Outlined.Edit, stringResource(R.string.rename_action))
-                                }
-                                IconButton(
-                                    onClick = { pendingDeletion = PendingModelConfigDeletion(current.id, current.name) },
-                                    enabled = !committing && !isTestingConnection,
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Delete,
-                                        stringResource(R.string.delete_action),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             FilledTonalButton(
                                 onClick = {
                                     if (isTestingConnection) {
@@ -619,6 +643,38 @@ fun ModelConfigScreen(
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
+                            selectedConfig.value?.takeIf { it.id != ModelConfigManager.DEFAULT_CONFIG_ID }?.let { current ->
+                                OutlinedIconButton(
+                                    onClick = {
+                                        renameConfigName = current.name
+                                        showRenameConfigDialog = true
+                                    },
+                                    enabled = !committing,
+                                    shape = ModelSettingsActionShape,
+                                    border = BorderStroke(0.75.dp, settingsColors.divider),
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Edit,
+                                        contentDescription = stringResource(R.string.rename_action),
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
+                                OutlinedIconButton(
+                                    onClick = { pendingDeletion = PendingModelConfigDeletion(current.id, current.name) },
+                                    enabled = !committing && !isTestingConnection,
+                                    shape = ModelSettingsActionShape,
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = stringResource(R.string.delete_action),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
+                            }
                         }
 
                         AnimatedVisibility(
@@ -627,29 +683,52 @@ fun ModelConfigScreen(
                             exit = fadeOut() + shrinkVertically()
                         ) {
                             testResults?.let { results ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 12.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                    ),
-                                    shape = KiyoriUiShapes.small
+                                val passedCount = results.count { it.outcome == ModelConnectionTestOutcome.PASSED }
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = settingsColors.pageBackground,
+                                    border = BorderStroke(0.6.dp, settingsColors.divider),
+                                    shape = KiyoriUiShapes.control,
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
-                                        if (testedModelName.isNotEmpty()) {
-                                            Text(
-                                                text =
-                                                    stringResource(
-                                                        R.string.tested_model_name,
-                                                        testedModelName
-                                                    ),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = stringResource(R.string.assistant_ws_passed_summary, passedCount, results.size),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = settingsColors.primaryText,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                if (testedModelName.isNotEmpty()) {
+                                                    Text(
+                                                        text = stringResource(R.string.tested_model_name, testedModelName),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = settingsColors.accent,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            IconButton(
+                                                onClick = { testResults = null },
+                                                modifier = Modifier.size(36.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.close),
+                                                    tint = settingsColors.secondaryText,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
                                         }
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            color = settingsColors.divider,
+                                            thickness = 0.6.dp,
+                                        )
                                         results.forEachIndexed { index, item ->
                                             val statusText = item.statusText(context)
                                             val contentColor =
@@ -807,10 +886,24 @@ fun ModelConfigScreen(
 
         // 新建配置对话框
         if (showAddConfigDialog) {
+            val submitNewConfig = {
+                if (!committing && newConfigName.isNotBlank()) {
+                    commitThen {
+                        val configId = configManager.createConfig(newConfigName.trim())
+                        section = 0
+                        selectedConfigId = configId
+                        showAddConfigDialog = false
+                        newConfigName = ""
+                        showNotification(context.getString(R.string.new_config_created))
+                    }
+                }
+            }
             KiyoriAlertDialog(
                 onDismissRequest = {
-                    showAddConfigDialog = false
-                    newConfigName = ""
+                    if (!committing) {
+                        showAddConfigDialog = false
+                        newConfigName = ""
+                    }
                 },
                 title = {
                     Text(
@@ -830,6 +923,7 @@ fun ModelConfigScreen(
                         KiyoriOutlinedTextField(
                             value = newConfigName,
                             onValueChange = { newConfigName = it },
+                            enabled = !committing,
                             label = {
                                 Text(
                                     stringResource(R.string.model_config_name),
@@ -845,43 +939,57 @@ fun ModelConfigScreen(
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitNewConfig() }),
                         )
                     }
                 },
                 confirmButton = {
                     Button(
                         enabled = !committing && newConfigName.isNotBlank(),
-                        onClick = {
-                            if (newConfigName.isNotBlank()) {
-                                commitThen {
-                                    val configId = configManager.createConfig(newConfigName.trim())
-                                    section = 0
-                                    selectedConfigId = configId
-                                    showAddConfigDialog = false
-                                    newConfigName = ""
-                                    showNotification(context.getString(R.string.new_config_created))
-                                }
-                            }
-                        },
-                        shape = KiyoriUiShapes.small
-                    ) { Text(stringResource(R.string.create_action), style = MaterialTheme.typography.bodyMedium) }
+                        onClick = submitNewConfig,
+                        shape = KiyoriUiShapes.control
+                    ) {
+                        if (committing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(stringResource(R.string.create_action), style = MaterialTheme.typography.bodyMedium)
+                    }
                 },
                 dismissButton = {
                     TextButton(
+                        enabled = !committing,
                         onClick = {
                             showAddConfigDialog = false
                             newConfigName = ""
                         }
                     ) { Text(stringResource(R.string.cancel_action), style = MaterialTheme.typography.bodyMedium) }
-                },)
+                },
+            )
         }
 
         // 重命名配置对话框
         if (showRenameConfigDialog) {
+            val submitRenameConfig = {
+                if (!committing && renameConfigName.isNotBlank()) {
+                    commitThen {
+                        configManager.updateConfigBase(
+                            selectedConfigId,
+                            renameConfigName.trim()
+                        )
+                        showRenameConfigDialog = false
+                        renameConfigName = ""
+                        showNotification(context.getString(R.string.config_renamed))
+                    }
+                }
+            }
             KiyoriAlertDialog(
                 onDismissRequest = {
-                    showRenameConfigDialog = false
-                    renameConfigName = ""
+                    if (!committing) {
+                        showRenameConfigDialog = false
+                        renameConfigName = ""
+                    }
                 },
                 title = {
                     Text(
@@ -901,6 +1009,7 @@ fun ModelConfigScreen(
                         KiyoriOutlinedTextField(
                             value = renameConfigName,
                             onValueChange = { renameConfigName = it },
+                            enabled = !committing,
                             label = {
                                 Text(
                                     stringResource(R.string.model_config_name),
@@ -910,36 +1019,34 @@ fun ModelConfigScreen(
                             modifier = Modifier.fillMaxWidth(),
                             colors = kiyoriSettingsOutlinedTextFieldColors(),
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitRenameConfig() }),
                         )
                     }
                 },
                 confirmButton = {
                     Button(
                         enabled = !committing && renameConfigName.isNotBlank(),
-                        onClick = {
-                            if (renameConfigName.isNotBlank()) {
-                                commitThen {
-                                    configManager.updateConfigBase(
-                                        selectedConfigId,
-                                        renameConfigName.trim()
-                                    )
-                                    showRenameConfigDialog = false
-                                    renameConfigName = ""
-                                    showNotification(context.getString(R.string.config_renamed))
-                                }
-                            }
-                        },
-                        shape = KiyoriUiShapes.small
-                    ) { Text(stringResource(R.string.confirm_rename), style = MaterialTheme.typography.bodyMedium) }
+                        onClick = submitRenameConfig,
+                        shape = KiyoriUiShapes.control
+                    ) {
+                        if (committing) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(stringResource(R.string.confirm_rename), style = MaterialTheme.typography.bodyMedium)
+                    }
                 },
                 dismissButton = {
                     TextButton(
+                        enabled = !committing,
                         onClick = {
                             showRenameConfigDialog = false
                             renameConfigName = ""
                         }
                     ) { Text(stringResource(R.string.cancel_action), style = MaterialTheme.typography.bodyMedium) }
-                },)
+                },
+            )
         }
 
         pendingDeletion?.let { deletion ->
@@ -1053,15 +1160,17 @@ private fun CustomHeadersSettingsSection(
         )
     }
 
+    val settingsColors = LocalKiyoriSettingsColors.current
     val configuredHeadersCount =
         readyHeadersState?.entries?.count { it.first.trim().isNotEmpty() }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            .padding(vertical = 2.dp),
+        shape = KiyoriUiShapes.card,
+        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+        border = BorderStroke(0.6.dp, settingsColors.divider),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
@@ -1456,16 +1565,18 @@ private fun ContextSummarySettingsSection(
             .collect { persistSummaryIfNeeded() }
     }
 
+    val settingsColors = LocalKiyoriSettingsColors.current
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            shape = KiyoriUiShapes.control,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                .padding(vertical = 2.dp),
+            shape = KiyoriUiShapes.card,
+            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+            border = BorderStroke(0.6.dp, settingsColors.divider),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -1550,9 +1661,10 @@ private fun ContextSummarySettingsSection(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            shape = KiyoriUiShapes.control,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                .padding(vertical = 2.dp),
+            shape = KiyoriUiShapes.card,
+            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+            border = BorderStroke(0.6.dp, settingsColors.divider),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(
@@ -1749,44 +1861,91 @@ private fun ModelConfigurationPicker(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
+    val settingsColors = LocalKiyoriSettingsColors.current
     var query by remember { mutableStateOf("") }
     val matches = remember(summaries, query) { matchingConfigurations(summaries, query) }
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AssistantHeading(stringResource(R.string.select_config), modifier = Modifier.weight(1f))
+                AssistantHeading(
+                    title = stringResource(R.string.select_config),
+                    detail = stringResource(R.string.assistant_ws_config_hint),
+                    modifier = Modifier.weight(1f),
+                )
                 IconButton(onClick = { dismiss() }) {
                     Icon(Icons.Default.Close, stringResource(R.string.close))
                 }
             }
             AssistantSearch(query, stringResource(R.string.assistant_ws_search_config)) { query = it }
-            LazyColumn(Modifier.weight(1f, fill = false)) {
-                item {
-                    Text(
-                        stringResource(R.string.assistant_ws_config_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (matches.isEmpty()) item { AssistantNoMatches { query = "" } }
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                if (matches.isEmpty()) item { AssistantNoMatches(onReset = { query = "" }) }
                 items(matches, key = { it.id }) { config ->
                     val selected = config.id == currentId
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .selectable(selected = selected, role = Role.RadioButton) { onSelect(config.id) }
-                            .heightIn(min = 60.dp)
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    val models = getModelList(config.modelName)
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = if (selected) settingsColors.accent.copy(alpha = 0.10f) else settingsColors.cardBackground,
+                        border = BorderStroke(
+                            width = if (selected) 1.2.dp else 0.6.dp,
+                            color = if (selected) settingsColors.accent.copy(alpha = 0.55f) else settingsColors.divider,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = selected, role = Role.RadioButton) { onSelect(config.id) },
                     ) {
-                        AssistantHeading(
-                            title = config.name,
-                            detail = getModelList(config.modelName).joinToString(" · "),
-                            modifier = Modifier.weight(1f),
-                        )
-                        RadioButton(selected, onClick = null)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 64.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = config.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) settingsColors.accent else settingsColors.primaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    AssistantStatusPill(
+                                        text = config.apiProviderType.name,
+                                        tone = if (selected) KiyoriSemanticTone.BLUE else null,
+                                    )
+                                }
+                                Text(
+                                    text = if (models.isNotEmpty()) {
+                                        models.joinToString(" · ")
+                                    } else {
+                                        stringResource(R.string.kiyori_ai_settings_no_chat_model)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = settingsColors.secondaryText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            RadioButton(selected = selected, onClick = null)
+                        }
                     }
                 }
             }

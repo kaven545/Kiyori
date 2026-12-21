@@ -1,18 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.material3.FilledTonalButton
-import com.ai.assistance.operit.data.model.getModelList
-import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.CancellationException
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantNoMatches
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -20,9 +7,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,32 +33,40 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -76,12 +75,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
+import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.FunctionType
+import com.ai.assistance.operit.data.model.getModelList
+import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
 import com.kiyori.data.backup.BackupDirectoryStats
 import com.kiyori.data.backup.scanBackupDirectoryStats
+import com.kiyori.data.preferences.ActivePromptManager
+import com.kiyori.data.preferences.CharacterCardManager
+import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.WaifuPreferences
@@ -91,6 +96,9 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.integration.ai.KiyoriBangumiAccountSummaryCard
 import com.kiyori.integration.ai.KiyoriGitHubAccountSummaryCard
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
@@ -100,6 +108,8 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 internal enum class KiyoriAiAssistantSettingsAction {
@@ -370,30 +380,55 @@ internal fun KiyoriAiAssistantSettingsPage(
 ) {
     val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
+    val colors = LocalKiyoriSettingsColors.current
     val modelConfigManager = remember(context) { ModelConfigManager(context.applicationContext) }
     val functionalConfigManager = remember(context) { FunctionalConfigManager(context.applicationContext) }
     val toolPermissionSystem = remember(context) { ToolPermissionSystem.getInstance(context.applicationContext) }
     val waifuPreferences = remember(context) { WaifuPreferences.getInstance(context.applicationContext) }
     val wakePrefs = remember(context) { WakeWordPreferences(context.applicationContext) }
+    val activePromptManager = remember(context) { ActivePromptManager.getInstance(context.applicationContext) }
+    val characterCardManager = remember(context) { CharacterCardManager.getInstance(context.applicationContext) }
+    val characterGroupCardManager = remember(context) { CharacterGroupCardManager.getInstance(context.applicationContext) }
     val modelIds by modelConfigManager.configListFlow.collectAsState(initial = emptyList())
     val masterPermission by toolPermissionSystem.masterSwitchFlow.collectAsStateWithLifecycle<PermissionLevel?>(initialValue = null)
     val externalHttpState by AIForegroundService.externalHttpState.collectAsState()
     val replyExpressionEnabled by waifuPreferences.enableWaifuModeFlow.collectAsState(initial = false)
     val wakePhrase by wakePrefs.wakePhraseFlow.collectAsState(initial = WakeWordPreferences.DEFAULT_WAKE_PHRASE)
     val wakeListening by wakePrefs.alwaysListeningEnabledFlow.collectAsState(initial = false)
+    val activePrompt by activePromptManager.activePromptFlow.collectAsState(
+        initial = ActivePrompt.CharacterCard(CharacterCardManager.DEFAULT_CHARACTER_CARD_ID),
+    )
+    val activeCharacterName by remember(activePrompt) {
+        when (val prompt = activePrompt) {
+            is ActivePrompt.CharacterCard -> characterCardManager.getCharacterCardFlow(prompt.id)
+            is ActivePrompt.CharacterGroup -> flowOf(null)
+        }
+    }.collectAsState(initial = null)
+    val activeGroupName by remember(activePrompt) {
+        when (val prompt = activePrompt) {
+            is ActivePrompt.CharacterGroup -> characterGroupCardManager.getCharacterGroupCardFlow(prompt.id)
+            is ActivePrompt.CharacterCard -> flowOf(null)
+        }
+    }.collectAsState(initial = null)
+    val activePromptLabel = (activeGroupName?.name ?: activeCharacterName?.name)?.takeIf(String::isNotBlank)
     val assignments by functionalConfigManager.functionConfigMappingWithIndexFlow
         .collectAsStateWithLifecycle<Map<FunctionType, FunctionConfigMapping>?>(initialValue = null)
     val chat = assignments?.get(FunctionType.CHAT) ?: FunctionConfigMapping()
-    var loading by remember(chat) { mutableStateOf(true) }
-    var failed by remember(chat) { mutableStateOf(false) }
-    var activeChatModelLabel by remember(chat) { mutableStateOf<String?>(null) }
-    LaunchedEffect(chat, assignments != null) {
+    var retryToken by remember { mutableIntStateOf(0) }
+    var loading by remember(chat.configId, retryToken) { mutableStateOf(true) }
+    var failed by remember(chat.configId, retryToken) { mutableStateOf(false) }
+    var activeChatConfigName by remember(chat.configId) { mutableStateOf<String?>(null) }
+    var activeChatModelLabel by remember(chat.configId, chat.modelIndex) { mutableStateOf<String?>(null) }
+    LaunchedEffect(chat, assignments != null, retryToken) {
         if (assignments == null) return@LaunchedEffect
+        failed = false
         try {
             modelConfigManager.getModelConfigLoadStateFlow(chat.configId).collect { state ->
                 val config = (state as? ModelConfigManager.ModelConfigLoadState.Ready)?.config
+                activeChatConfigName = config?.name?.takeIf(String::isNotBlank)
                 activeChatModelLabel = config?.let {
                     getModelList(it.modelName).getOrNull(chat.modelIndex)?.takeIf(String::isNotBlank)
+                        ?: getModelList(it.modelName).firstOrNull()?.takeIf(String::isNotBlank)
                 }
                 failed = state is ModelConfigManager.ModelConfigLoadState.Corrupted
                 loading = false
@@ -451,45 +486,134 @@ internal fun KiyoriAiAssistantSettingsPage(
     ) {
         item(key = "assistant_search") {
             AssistantSearch(
-                query,
-                stringResource(R.string.assistant_ws_search),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                query = query,
+                placeholder = stringResource(R.string.assistant_ws_search),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             ) { query = it }
         }
 
         if (query.isBlank()) {
             item(key = "chat_assignment") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = colors.cardBackground,
+                    border = BorderStroke(0.6.dp, colors.divider),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(R.string.assistant_ws_chat_model),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Text(
-                            when {
-                                loading -> stringResource(R.string.loading)
-                                failed -> stringResource(R.string.assistant_ws_unavailable)
-                                else -> activeChatModelLabel ?: stringResource(R.string.kiyori_ai_settings_no_chat_model)
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                tone = if (failed) KiyoriSemanticTone.RED else KiyoriSemanticTone.BLUE,
+                                contentDescription = null,
+                                containerSize = 44.dp,
+                                iconSize = 22.dp,
+                                toneIsAuthoritative = true,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.assistant_ws_chat_model),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.secondaryText,
+                                )
+                                Text(
+                                    text = when {
+                                        loading -> stringResource(R.string.loading)
+                                        failed -> stringResource(R.string.assistant_ws_unavailable)
+                                        else -> activeChatModelLabel ?: stringResource(R.string.kiyori_ai_settings_no_chat_model)
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (failed) MaterialTheme.colorScheme.error else colors.primaryText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                activeChatConfigName?.takeIf { !loading && !failed }?.let { configName ->
+                                    Text(
+                                        text = configName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.secondaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (failed) {
+                                TextButton(onClick = { retryToken++ }) {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.toolbox_retry))
+                                }
+                            } else if (!loading) {
+                                AssistantStatusPill(
+                                    text = if (activeChatModelLabel != null) {
+                                        stringResource(R.string.assistant_ws_ready)
+                                    } else {
+                                        stringResource(R.string.kiyori_ai_settings_no_chat_model)
+                                    },
+                                    tone = if (activeChatModelLabel != null) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.ORANGE,
+                                    showDot = activeChatModelLabel != null,
+                                )
+                            }
+                        }
+                        if (modelCountValue != null || httpServiceValue != null || activePromptLabel != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                modelCountValue?.let {
+                                    AssistantStatusPill(text = it, tone = KiyoriSemanticTone.BLUE)
+                                }
+                                activePromptLabel?.let {
+                                    AssistantStatusPill(text = it, tone = KiyoriSemanticTone.PURPLE)
+                                }
+                                httpServiceValue?.let {
+                                    AssistantStatusPill(text = "HTTP $it", tone = KiyoriSemanticTone.GREEN, showDot = true)
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Button(
                                 onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text(stringResource(R.string.assistant_ws_configure)) }
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            ) {
+                                Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.assistant_ws_configure),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             FilledTonalButton(
                                 onClick = { onAction(KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG) },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text(stringResource(R.string.assistant_ws_assign)) }
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            ) {
+                                Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.assistant_ws_assign),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -497,7 +621,12 @@ internal fun KiyoriAiAssistantSettingsPage(
         }
 
         if (query.isNotBlank() && matches.isEmpty()) {
-            item(key = "no_settings") { AssistantNoMatches { query = "" } }
+            item(key = "no_settings") {
+                AssistantNoMatches(
+                    onReset = { query = "" },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
         } else {
             val groups = if (query.isBlank()) kiyoriAiAssistantSettingsGroups else listOf(
                 KiyoriAiAssistantSettingsGroupSpec(
@@ -515,6 +644,7 @@ internal fun KiyoriAiAssistantSettingsPage(
                     group.entries.forEachIndexed { index, entry ->
                         val liveValue = when (entry.action) {
                             KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> modelCountValue
+                            KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS -> activePromptLabel
                             KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> permissionValue
                             KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> httpServiceValue
                             KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> replyExpressionValue

@@ -3,6 +3,7 @@ package com.kiyori.feature.settings.sections
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,19 +29,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ApiKeyAvailabilityStatus
 import com.ai.assistance.operit.data.model.ApiKeyInfo
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
 import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.ApiKeyPoolAvailabilityTester
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -337,18 +344,20 @@ fun AdvancedSettingsSection(
         }
     }
 
+    val settingsColors = LocalKiyoriSettingsColors.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.control,
-        colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
+            .padding(vertical = 2.dp),
+        shape = KiyoriUiShapes.card,
+        colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+        border = BorderStroke(0.6.dp, settingsColors.divider),
         elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
@@ -368,7 +377,8 @@ fun AdvancedSettingsSection(
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                color = settingsColors.pageBackground,
+                border = BorderStroke(0.6.dp, settingsColors.divider),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(
@@ -588,6 +598,7 @@ fun AdvancedSettingsSection(
                     Button(
                         enabled = canEdit,
                         onClick = { showAddKeyDialog = true },
+                        shape = KiyoriUiShapes.control,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -597,29 +608,44 @@ fun AdvancedSettingsSection(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    OutlinedButton(
-                        enabled = canEdit,
-                        onClick = {
-                            importOwner = owner.toList()
-                            filePickerLauncher.launch("text/*")
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.batch_import_keys))
-                    }
+                        OutlinedButton(
+                            enabled = canEdit,
+                            onClick = {
+                                importOwner = owner.toList()
+                                filePickerLauncher.launch("text/*")
+                            },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.batch_import_keys),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
 
-                    OutlinedButton(
-                        enabled = apiKeyPool.isNotEmpty() && !importing,
-                        onClick = {
-                            showExportKeysConfirmDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.export_keys))
+                        OutlinedButton(
+                            enabled = apiKeyPool.isNotEmpty() && !importing,
+                            onClick = {
+                                showExportKeysConfirmDialog = true
+                            },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.export_keys),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
                     if (apiKeyPool.isNotEmpty()) {
@@ -628,8 +654,10 @@ fun AdvancedSettingsSection(
                         OutlinedButton(
                             enabled = canEdit,
                             onClick = { showClearPoolConfirmDialog = true },
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                         ) {
                             Icon(Icons.Outlined.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -755,7 +783,7 @@ private fun statusLabel(status: ApiKeyAvailabilityStatus): String = stringResour
 private fun keyLabel(entry: ApiKeyInfo, index: Int): String {
     // Legacy generated names may contain the entire secret for short keys.
     val label = stringResource(R.string.assistant_ws_pool_entry, index + 1)
-    return if (entry.key.length > 8) "$label  ••••${entry.key.takeLast(4)}" else label
+    return if (entry.key.length > 8) "$label · ••••${entry.key.takeLast(4)}" else label
 }
 
 @Composable
@@ -765,6 +793,7 @@ private fun KeyPoolBrowser(
     onEdit: (ApiKeyInfo) -> Unit,
     onDelete: (ApiKeyInfo) -> Unit,
 ) {
+    val settingsColors = LocalKiyoriSettingsColors.current
     val filters = listOf(
         null,
         ApiKeyAvailabilityStatus.UNAVAILABLE,
@@ -784,9 +813,9 @@ private fun KeyPoolBrowser(
     AssistantSections(
         titles = filters.map { status ->
             if (status == null) {
-                "${stringResource(R.string.assistant_ws_all)}  ${pool.size}"
+                "${stringResource(R.string.assistant_ws_all)} · ${pool.size}"
             } else {
-                "${statusLabel(status)}  ${counts[status] ?: 0}"
+                "${statusLabel(status)} · ${counts[status] ?: 0}"
             }
         },
         selected = selected,
@@ -794,23 +823,50 @@ private fun KeyPoolBrowser(
         selected = it
         requested = 0
     }
+    Spacer(Modifier.height(8.dp))
     if (indices.isEmpty()) {
-        Text(
-            text = stringResource(R.string.assistant_ws_pool_empty),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(vertical = 16.dp),
-        )
-    }
-    for (i in keyPageIndices(indices.size, page)) {
-        val index = indices[i]
-        val entry = pool[index]
-        key(entry.id) {
-            ApiKeyItem(entry, index, enabled, onEdit, onDelete)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = KiyoriUiShapes.control,
+            color = settingsColors.pageBackground,
+            border = BorderStroke(0.6.dp, settingsColors.divider),
+        ) {
+            Text(
+                text = stringResource(R.string.assistant_ws_pool_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = settingsColors.secondaryText,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            )
+        }
+    } else {
+        val pageRange = keyPageIndices(indices.size, page)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = KiyoriUiShapes.control,
+            color = settingsColors.pageBackground,
+            border = BorderStroke(0.6.dp, settingsColors.divider),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                pageRange.forEachIndexed { offset, i ->
+                    val index = indices[i]
+                    val entry = pool[index]
+                    key(entry.id) {
+                        ApiKeyItem(entry, index, enabled, onEdit, onDelete)
+                    }
+                    if (offset != pageRange.count() - 1) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 14.dp),
+                            color = settingsColors.divider,
+                            thickness = 0.6.dp,
+                        )
+                    }
+                }
+            }
         }
     }
     if (pages > 1) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -820,6 +876,7 @@ private fun KeyPoolBrowser(
             Text(
                 stringResource(R.string.assistant_ws_pool_page, page + 1, pages),
                 style = MaterialTheme.typography.labelMedium,
+                color = settingsColors.secondaryText,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -838,11 +895,18 @@ private fun ApiKeyItem(
     onEdit: (ApiKeyInfo) -> Unit,
     onDelete: (ApiKeyInfo) -> Unit
 ) {
+    val statusTone = when (keyInfo.availabilityStatus) {
+        ApiKeyAvailabilityStatus.AVAILABLE -> KiyoriSemanticTone.GREEN
+        ApiKeyAvailabilityStatus.UNAVAILABLE -> KiyoriSemanticTone.RED
+        ApiKeyAvailabilityStatus.UNTESTED -> null
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 52.dp)
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
             imageVector = Icons.Default.Key,
@@ -850,50 +914,41 @@ private fun ApiKeyItem(
             tint = kiyoriIconColor(Icons.Default.Key),
             modifier = Modifier.size(16.dp)
         )
-        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = keyLabel(keyInfo, index),
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Icon(
-            imageVector =
-                when (keyInfo.availabilityStatus) {
-                    ApiKeyAvailabilityStatus.AVAILABLE -> Icons.Default.CheckCircle
-                    ApiKeyAvailabilityStatus.UNAVAILABLE -> Icons.Default.Cancel
-                    ApiKeyAvailabilityStatus.UNTESTED -> Icons.AutoMirrored.Filled.HelpOutline
-                },
-            contentDescription = statusLabel(keyInfo.availabilityStatus),
-            tint =
-                when (keyInfo.availabilityStatus) {
-                    ApiKeyAvailabilityStatus.AVAILABLE -> MaterialTheme.colorScheme.primary
-                    ApiKeyAvailabilityStatus.UNAVAILABLE -> MaterialTheme.colorScheme.error
-                    ApiKeyAvailabilityStatus.UNTESTED -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            modifier = Modifier.size(16.dp)
+        AssistantStatusPill(
+            text = statusLabel(keyInfo.availabilityStatus),
+            tone = statusTone,
+            showDot = keyInfo.availabilityStatus != ApiKeyAvailabilityStatus.UNTESTED,
         )
         IconButton(
             enabled = enabled,
             onClick = { onEdit(keyInfo) },
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(44.dp)
         ) {
             Icon(
                 Icons.Outlined.Edit,
                 contentDescription = "${stringResource(R.string.edit_api_key)} · ${keyLabel(keyInfo, index)}",
                 tint = kiyoriIconColor(Icons.Outlined.Edit),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         IconButton(
             enabled = enabled,
             onClick = { onDelete(keyInfo) },
-            modifier = Modifier.size(48.dp)
+            modifier = Modifier.size(44.dp)
         ) {
             Icon(
                 Icons.Outlined.Delete,
                 contentDescription = "${stringResource(R.string.delete_api_key)} · ${keyLabel(keyInfo, index)}",
                 tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -909,9 +964,19 @@ private fun ApiKeyEditDialog(
     onSave: (ApiKeyInfo) -> Unit
 ) {
     var key by remember { mutableStateOf(keyInfo?.key ?: "") }
+    var revealKey by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) revealKey = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val isNew = keyInfo == null
     val candidate = key.trim()
     val duplicate = pool.any { it.id != keyInfo?.id && it.key == candidate }
+    val hasWhitespace = candidate.any(Char::isWhitespace)
     val position = if (isNew) pool.size else pool.indexOfFirst { it.id == keyInfo?.id }
     val label = stringResource(R.string.assistant_ws_pool_entry, position + 1)
 
@@ -921,12 +986,30 @@ private fun ApiKeyEditDialog(
         text = {
             KiyoriOutlinedTextField(
                 value = key,
-                onValueChange = { key = it },
-                label = { Text(stringResource(if (duplicate) R.string.assistant_ws_pool_duplicate else R.string.api_key)) },
-                isError = duplicate,
+                onValueChange = {
+                    key = it
+                    if (it.isEmpty()) revealKey = false
+                },
+                label = { Text(stringResource(R.string.api_key)) },
+                isError = duplicate || hasWhitespace,
+                supportingText = when {
+                    duplicate -> ({ Text(stringResource(R.string.assistant_ws_pool_duplicate)) })
+                    hasWhitespace -> ({ Text(stringResource(R.string.assistant_ws_pool_whitespace)) })
+                    else -> null
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = apiKeyVisualTransformation(revealKey),
+                trailingIcon = {
+                    if (key.isNotEmpty()) {
+                        IconButton(onClick = { revealKey = !revealKey }) {
+                            Icon(
+                                imageVector = if (revealKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = stringResource(if (revealKey) R.string.hide_api_key else R.string.show_api_key),
+                            )
+                        }
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
         },
@@ -946,7 +1029,7 @@ private fun ApiKeyEditDialog(
                     onSave(updated)
                 },
                 enabled = enabled && position >= 0 && !duplicate && candidate.isNotEmpty() &&
-                    candidate != keyInfo?.key && candidate.none(Char::isWhitespace)
+                    candidate != keyInfo?.key && !hasWhitespace
             ) {
                 Text(stringResource(R.string.save))
             }

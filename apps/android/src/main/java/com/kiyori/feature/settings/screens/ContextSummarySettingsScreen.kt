@@ -2,10 +2,6 @@
 
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantSections
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material3.Button
@@ -45,11 +42,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -75,10 +74,13 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
+import com.kiyori.feature.settings.components.AssistantScopeBanner
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.rememberModelConfigSaveCoordinator
 import com.kiyori.feature.settings.sections.ModelConfigInputPolicy
 import com.kiyori.platform.util.AppLogger
@@ -281,6 +283,10 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
         onHistoryErrorChange = { historyError = it }
     )
 
+    LaunchedEffect(section) {
+        scrollState.scrollTo(0)
+    }
+
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_context_summary),
         onBack = onBackPressed,
@@ -310,7 +316,12 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                         backgroundColor = componentBackgroundColor,
                     )
                 } else {
-                    AssistantHeading(stringResource(R.string.assistant_ws_global))
+                    AssistantScopeBanner(
+                        title = stringResource(R.string.assistant_ws_global_scope),
+                        subtitle = stringResource(R.string.assistant_ws_global),
+                        icon = Icons.Default.Public,
+                        iconTone = KiyoriSemanticTone.CYAN,
+                    )
                 }
                 Spacer(Modifier.size(12.dp))
 

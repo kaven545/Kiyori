@@ -1,20 +1,20 @@
 package com.kiyori.feature.settings.screens
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.rememberLazyListState
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantSections
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,10 +27,16 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mnn.DownloadState
 import com.ai.assistance.operit.data.mnn.MnnModel
 import com.ai.assistance.operit.data.mnn.MnnModelDownloadManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -130,49 +136,44 @@ fun MnnModelDownloadScreen(
                 }
                 errorMessage != null -> {
                     // 加载失败
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Error,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.error
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        KiyoriStateMessage(
+                            title = stringResource(R.string.mnn_load_failed),
+                            description = errorMessage ?: loadFailedMessage,
+                            icon = Icons.Outlined.ErrorOutline,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            action = {
+                                FilledTonalButton(
+                                    onClick = { scope.launch { refreshModels() } },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.mnn_retry))
+                                }
+                            },
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.mnn_load_failed),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = errorMessage ?: loadFailedMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = {
-                                scope.launch { refreshModels() }
-                            }
-                        ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.mnn_retry))
-                        }
                     }
                 }
                 modelList.isEmpty() -> {
                     // 模型列表为空
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = stringResource(R.string.mnn_no_models_downloaded),
-                            style = MaterialTheme.typography.bodyLarge
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        KiyoriStateMessage(
+                            title = stringResource(R.string.mnn_no_models_downloaded),
+                            icon = Icons.Outlined.CloudOff,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            action = {
+                                FilledTonalButton(
+                                    onClick = { scope.launch { refreshModels() } },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.mnn_refresh_models))
+                                }
+                            },
                         )
                     }
                 }
@@ -279,6 +280,7 @@ private fun ModelCard(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         color = settingsColors.cardBackground,
+        border = BorderStroke(0.6.dp, settingsColors.divider),
         tonalElevation = 0.dp,
     ) {
         Column(
@@ -291,13 +293,24 @@ private fun ModelCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = model.modelName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = model.modelName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = settingsColors.primaryText,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AssistantStatusPill(
+                        text = stringResource(R.string.mnn_model_size, model.size_gb),
+                        tone = KiyoriSemanticTone.BLUE,
+                    )
+                }
+
                 if (model.tags.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -305,44 +318,38 @@ private fun ModelCard(
                     ) {
                         model.tags.take(4).forEach { tag ->
                             Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                shape = KiyoriUiShapes.small,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 Text(
                                     text = tag,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = settingsColors.secondaryText,
                                 )
                             }
                         }
                     }
                 }
             }
-            
-            Spacer(modifier = Modifier.height(4.dp))
-            
-            // 模型大小
-            Text(
-                text = stringResource(R.string.mnn_model_size, model.size_gb),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            
+
             if (model.description.isNotEmpty()) {
                 var expanded by rememberSaveable(model.modelName) { mutableStateOf(false) }
                 var canExpand by remember(model.description) { mutableStateOf(false) }
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = model.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = settingsColors.secondaryText,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow },
                     overflow = TextOverflow.Ellipsis
                 )
                 if (expanded || canExpand) {
-                    TextButton(onClick = { expanded = !expanded }) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
                         Text(stringResource(if (expanded) R.string.collapse else R.string.model_config_expand))
                     }
                 }

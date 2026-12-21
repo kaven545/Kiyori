@@ -1,48 +1,62 @@
 package com.kiyori.feature.settings.screens
 
-import com.ai.assistance.operit.data.model.ActivePrompt
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.CustomEmoji
 import com.kiyori.data.preferences.CustomEmojiPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.viewmodels.CustomEmojiViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
@@ -155,42 +169,88 @@ fun CustomEmojiManagementScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
+                val settingsColors = LocalKiyoriSettingsColors.current
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AssistantHeading(stringResource(R.string.custom_emoji_bound_to_target), activeTargetName)
-                    CategorySelector(
-                        categories = categories,
-                        selectedCategory = selectedCategory,
-                        onCategorySelected = { managing = false; viewModel.selectCategory(it) },
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(
-                            onClick = {
-                                importGroup = selectedCategory
-                                importTarget = activeKey
-                                imagePickerLauncher.launch(arrayOf("image/*"))
-                            },
-                            enabled = !isLoading && selectedCategory in categories,
-                            modifier = Modifier.weight(1f),
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.card,
+                        color = settingsColors.cardBackground,
+                        border = BorderStroke(0.6.dp, settingsColors.divider),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(Icons.Outlined.Add, null)
-                            Text(stringResource(R.string.add_emoji))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Outlined.EmojiEmotions,
+                                    tone = KiyoriSemanticTone.PINK,
+                                    contentDescription = null,
+                                    containerSize = 36.dp,
+                                    iconSize = 19.dp,
+                                    toneIsAuthoritative = true,
+                                )
+                                AssistantHeading(
+                                    title = stringResource(R.string.custom_emoji_bound_to_target),
+                                    detail = activeTargetName,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            CategorySelector(
+                                categories = categories,
+                                selectedCategory = selectedCategory,
+                                onCategorySelected = { managing = false; viewModel.selectCategory(it) },
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        importGroup = selectedCategory
+                                        importTarget = activeKey
+                                        imagePickerLauncher.launch(arrayOf("image/*"))
+                                    },
+                                    enabled = !isLoading && selectedCategory in categories,
+                                    shape = KiyoriUiShapes.control,
+                                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.add_emoji))
+                                }
+                                FilterChip(
+                                    selected = managing,
+                                    onClick = { managing = !managing },
+                                    label = { Text("${stringResource(R.string.assistant_ws_edit)} · ${emojis.size}") },
+                                    shape = KiyoriUiShapes.control,
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        FilterChip(
-                            selected = managing,
-                            onClick = { managing = !managing },
-                            label = { Text(stringResource(R.string.assistant_ws_edit) + " · " + emojis.size) },
-                        )
                     }
                     if (isLoading) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else if (emojis.isEmpty()) {
-                        Text(
-                            stringResource(
-                                if (selectedCategory in categories) R.string.tap_button_add_emoji
-                                else R.string.assistant_ws_choose_group
-                            ),
-                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.card,
+                            color = settingsColors.cardBackground,
+                            border = BorderStroke(0.6.dp, settingsColors.divider),
+                        ) {
+                            KiyoriStateMessage(
+                                title = stringResource(
+                                    if (selectedCategory in categories) R.string.tap_button_add_emoji
+                                    else R.string.assistant_ws_choose_group
+                                ),
+                                icon = Icons.Outlined.EmojiEmotions,
+                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            )
+                        }
                     }
                 }
             }
@@ -330,9 +390,8 @@ fun CustomEmojiManagementScreen(
 }
 
 /**
- * 类别选择器
+ * 类别选择器（使用共享底部抽屉避免 DropdownMenu 内嵌输入框引发焦点冲突）
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategorySelector(
     categories: List<String>,
@@ -340,58 +399,137 @@ private fun CategorySelector(
     onCategorySelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val settingsColors = LocalKiyoriSettingsColors.current
+    var pickerOpen by remember { mutableStateOf(false) }
 
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
+    Surface(
         modifier = modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.control)
+            .clickable { pickerOpen = true },
+        shape = KiyoriUiShapes.control,
+        color = settingsColors.pageBackground,
+        border = BorderStroke(0.6.dp, settingsColors.divider),
     ) {
-        KiyoriOutlinedTextField(
-            value = selectedCategory,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(stringResource(R.string.select_category)) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = kiyoriSettingsOutlinedTextFieldColors(),
+        Row(
             modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
-        )
-
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            var query by remember { mutableStateOf("") }
-            if (categories.size > 6) {
-                AssistantSearch(query, stringResource(R.string.assistant_ws_find_group), Modifier.padding(8.dp)) {
-                    query = it
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.select_category),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = settingsColors.secondaryText,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = selectedCategory.ifBlank { stringResource(R.string.assistant_ws_choose_group) },
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = settingsColors.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (selectedCategory.isNotBlank() && selectedCategory !in CustomEmojiPreferences.BUILTIN_EMOTIONS) {
+                        AssistantStatusPill(
+                            text = stringResource(R.string.custom),
+                            tone = KiyoriSemanticTone.ORANGE,
+                        )
+                    }
                 }
             }
-            val visible = categories.filter { it.contains(query.trim(), ignoreCase = true) }
-            if (visible.isEmpty()) AssistantNoMatches { query = "" }
-            visible.forEach { category ->
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(category)
-                            if (category !in CustomEmojiPreferences.BUILTIN_EMOTIONS) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    Icons.Default.Star,
-                                    contentDescription = stringResource(R.string.custom),
-                                    modifier = Modifier.size(16.dp),
-                                    tint = kiyoriIconColor(Icons.Default.Star)
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.select_category),
+                tint = settingsColors.secondaryText,
+            )
+        }
+    }
+
+    if (pickerOpen) {
+        var query by remember { mutableStateOf("") }
+        val visible = remember(categories, query) {
+            categories.filter { it.contains(query.trim(), ignoreCase = true) }
+        }
+        KiyoriModalBottomDrawer(onDismissRequest = { pickerOpen = false }) { dismiss ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AssistantHeading(
+                        title = stringResource(R.string.select_category),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { dismiss() }) {
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close))
+                    }
+                }
+                if (categories.size > 6) {
+                    AssistantSearch(query, stringResource(R.string.assistant_ws_find_group)) { query = it }
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    if (visible.isEmpty()) {
+                        item { AssistantNoMatches(onReset = { query = "" }) }
+                    }
+                    items(visible, key = { it }) { category ->
+                        val isSelected = category == selectedCategory
+                        val isCustom = category !in CustomEmojiPreferences.BUILTIN_EMOTIONS
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = if (isSelected) settingsColors.accent.copy(alpha = 0.10f) else settingsColors.cardBackground,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.2.dp else 0.6.dp,
+                                color = if (isSelected) settingsColors.accent.copy(alpha = 0.55f) else settingsColors.divider,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(selected = isSelected, role = Role.RadioButton) {
+                                    onCategorySelected(category)
+                                    pickerOpen = false
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = category,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) settingsColors.accent else settingsColors.primaryText,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                if (isCustom) {
+                                    Icon(
+                                        Icons.Default.Star,
+                                        contentDescription = stringResource(R.string.custom),
+                                        modifier = Modifier.size(16.dp),
+                                        tint = kiyoriIconColor(Icons.Default.Star),
+                                    )
+                                }
+                                RadioButton(selected = isSelected, onClick = null)
                             }
                         }
-                    },
-                    onClick = {
-                        onCategorySelected(category)
-                        expanded = false
                     }
-                )
+                }
             }
         }
     }

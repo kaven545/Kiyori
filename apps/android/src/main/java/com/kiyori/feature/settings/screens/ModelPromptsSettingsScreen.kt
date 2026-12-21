@@ -1,8 +1,5 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantNoMatches
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -82,6 +79,9 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.feature.settings.components.CharacterCardDialog
 import com.kiyori.feature.settings.components.CompactAvatarPicker
 import com.kiyori.feature.settings.components.CompactTextFieldWithExpand
@@ -899,7 +899,7 @@ fun ModelPromptsSettingsScreen(
                     ),
                     selected = currentTab,
                     enabled = !promptMutationBusy,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 ) { currentTab = it }
 
                 // 内容区域

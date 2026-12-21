@@ -1,11 +1,8 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantNoMatches
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,6 +42,10 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
@@ -602,11 +603,38 @@ fun TokenUsageStatisticsScreen(
                     ) { section = it }
                 }
                 item(key = "time_range") {
-                    UsageSegmentedBar(
-                        options = UsageTimeRange.entries.map { it to stringResource(it.label) },
-                        selected = selectedRange,
-                        onSelect = { selectedRange = it },
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UsageTimeRange.entries.forEach { range ->
+                            val isSelected = selectedRange == range
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedRange = range },
+                                shape = KiyoriUiShapes.control,
+                                label = {
+                                    Text(
+                                        text = stringResource(range.label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = settingsColors.accent.copy(alpha = 0.14f),
+                                    selectedLabelColor = settingsColors.accent,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = settingsColors.divider,
+                                    selectedBorderColor = settingsColors.accent,
+                                ),
+                            )
+                        }
+                    }
                 }
 
                 if (section == 0) item(key = "hero_dashboard") {
@@ -658,14 +686,49 @@ fun TokenUsageStatisticsScreen(
                             AssistantSearch(query, stringResource(R.string.assistant_ws_cost_query)) {
                                 query = it
                             }
-                            AssistantSections(
-                                titles = ModelSortKey.entries.map { stringResource(it.label) },
-                                selected = modelSortKey.ordinal,
-                            ) { modelSortKey = ModelSortKey.entries[it] }
-                            Text(
-                                stringResource(R.string.assistant_ws_matches, matches.size, sortedModels.size),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    ModelSortKey.entries.forEach { key ->
+                                        val isSelected = modelSortKey == key
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = { modelSortKey = key },
+                                            shape = KiyoriUiShapes.control,
+                                            label = {
+                                                Text(
+                                                    text = stringResource(key.label),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = settingsColors.accent.copy(alpha = 0.14f),
+                                                selectedLabelColor = settingsColors.accent,
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = isSelected,
+                                                borderColor = settingsColors.divider,
+                                                selectedBorderColor = settingsColors.accent,
+                                            ),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.assistant_ws_matches, matches.size, sortedModels.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = settingsColors.secondaryText,
+                                )
+                            }
                         }
                     }
                     if (sortedModels.isEmpty()) {

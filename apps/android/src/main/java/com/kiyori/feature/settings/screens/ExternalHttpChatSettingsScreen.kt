@@ -1,12 +1,5 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantSections
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.activity.compose.BackHandler
-import com.kiyori.ui.components.LocalIsCurrentScreen
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -15,6 +8,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,15 +24,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.resolveColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
@@ -47,6 +38,7 @@ import androidx.compose.material.icons.filled.ToggleOn
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,27 +64,39 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.kiyori.data.preferences.ExternalHttpApiPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveColors
+import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.feature.settings.components.AssistantScopeBanner
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.integration.http.ExternalChatHttpNetworkInfo
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.CancellationException
@@ -369,10 +374,12 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                 }
             }
 
+            val portDirty = portText != savedPort.toString()
+            val tokenDirty = bearerTokenText != bearerToken
             AssistantSections(
                 titles = listOf(
-                    stringResource(R.string.assistant_ws_service),
-                    stringResource(R.string.assistant_ws_auth),
+                    stringResource(R.string.assistant_ws_service) + if (portDirty) " •" else "",
+                    stringResource(R.string.assistant_ws_auth) + if (tokenDirty) " •" else "",
                     stringResource(R.string.assistant_ws_addresses),
                     stringResource(R.string.assistant_ws_examples),
                 ),
@@ -468,7 +475,10 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                                         AIForegroundService.ensureRunningForExternalHttp(context)
                                     }
                                     showMessage(
-                                        if (allow) "已开启局域网监听（0.0.0.0）" else "已切换为仅本机回环监听（127.0.0.1）"
+                                        localizedResources.getString(
+                                            if (allow) R.string.assistant_ws_lan_enabled_notice
+                                            else R.string.assistant_ws_lan_disabled_notice
+                                        )
                                     )
                                 }
                             }
@@ -510,7 +520,10 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                                     }
                                     preferences.setIntentIntegrationEnabled(allowIntent)
                                     showMessage(
-                                        if (allowIntent) "已启用外部广播与 Tasker 授权接入" else "已关闭外部广播与 Tasker 接入"
+                                        localizedResources.getString(
+                                            if (allowIntent) R.string.assistant_ws_broadcast_enabled_notice
+                                            else R.string.assistant_ws_broadcast_disabled_notice
+                                        )
                                     )
                                 }
                             }
@@ -549,16 +562,17 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                         }
                         if (enabled) {
                             TextButton(enabled = !saving && !resettingToken, onClick = { runSettingAction { AIForegroundService.ensureRunningForExternalHttp(context) } }) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.external_http_chat_restart_service))
                             }
                         }
                     }
                 }
                 if (!serviceState.lastError.isNullOrBlank() && !serviceState.isRunning) {
-                    Text(
-                        stringResource(R.string.external_http_chat_status_error, serviceState.lastError.orEmpty()),
-                        color = MaterialTheme.colorScheme.error,
+                    AssistantInlineBanner(
+                        message = stringResource(R.string.external_http_chat_status_error, serviceState.lastError.orEmpty()),
+                        isError = true,
                     )
                 }
             } else if (section == 1) {
@@ -632,14 +646,16 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                                 }
                             }
                         ) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.external_http_chat_copy_token))
                         }
                         TextButton(
                             enabled = !saving && !resettingToken,
                             onClick = { resetTokenFailed = false; showResetTokenDialog = true }
                         ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null)
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.external_http_chat_reset_token))
                         }
                     }
@@ -674,12 +690,23 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.external_http_chat_copy_web_url))
                     }
                 }
                 if (!allowLanAccess) {
-                    Text(stringResource(R.string.assistant_ws_loopback))
+                    AssistantScopeBanner(
+                        title = stringResource(R.string.assistant_ws_loopback),
+                        subtitle = stringResource(R.string.assistant_ws_lan_off),
+                        icon = Icons.Outlined.Lock,
+                        iconTone = KiyoriSemanticTone.BLUE,
+                        trailing = {
+                            TextButton(onClick = { section = 0 }) {
+                                Text(stringResource(R.string.assistant_ws_lan_enable_action))
+                            }
+                        },
+                    )
                 } else if (runningPort != null) {
                     SettingsCard(
                         title = stringResource(R.string.external_http_chat_access_urls),
@@ -706,22 +733,55 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         } else {
                             accessUrls.forEach { url ->
-                                SelectionContainer {
-                                    Text(text = url, style = MaterialTheme.typography.bodyMedium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    SelectionContainer(modifier = Modifier.weight(1f)) {
+                                        Text(text = url, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            copyText(
+                                                text = url,
+                                                label = "external-http-lan-url",
+                                                successMessage = localizedResources.getString(R.string.external_http_chat_web_url_copied),
+                                            )
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = stringResource(R.string.copy),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             } else {
-                Text(stringResource(R.string.assistant_ws_masked), style = MaterialTheme.typography.bodySmall)
-                TextButton(
-                    enabled = bearerToken.isNotBlank(),
-                    onClick = { isTokenVisible = !isTokenVisible },
-                ) {
-                    Text(stringResource(if (isTokenVisible) R.string.external_http_chat_hide_token
-                        else R.string.external_http_chat_show_token))
-                }
+                AssistantScopeBanner(
+                    title = stringResource(if (isTokenVisible) R.string.external_http_chat_show_token else R.string.assistant_ws_auth),
+                    subtitle = stringResource(R.string.assistant_ws_masked),
+                    icon = if (isTokenVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    iconTone = if (isTokenVisible) KiyoriSemanticTone.ORANGE else KiyoriSemanticTone.BLUE,
+                    trailing = {
+                        TextButton(
+                            enabled = bearerToken.isNotBlank(),
+                            onClick = { isTokenVisible = !isTokenVisible },
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (isTokenVisible) R.string.external_http_chat_hide_token
+                                    else R.string.external_http_chat_show_token
+                                )
+                            )
+                        }
+                    },
+                )
                 SettingsCard(
                     title = stringResource(R.string.external_http_chat_sync_example),
                     subtitle = null,
@@ -741,7 +801,8 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.external_http_chat_copy_example))
                     }
                 }
@@ -765,7 +826,8 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.external_http_chat_copy_example))
                     }
                 }
@@ -789,7 +851,8 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                             )
                         }
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.external_http_chat_copy_example))
                     }
                 }
@@ -812,17 +875,19 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     ExampleBlock(intentAdbExample, exampleContainerColor)
-                    TextButton(
-                        onClick = {
-                            copyText(
-                                text = intentAdbExample,
-                                label = "external-intent-chat-adb",
-                                successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
-                            )
+                        TextButton(
+                            onClick = {
+                                copyText(
+                                    text = intentAdbExample,
+                                    label = "external-intent-chat-adb",
+                                    successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                                )
+                            }
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.external_http_chat_copy_example))
                         }
-                    ) {
-                        Text(stringResource(R.string.external_http_chat_copy_example))
-                    }
                 }
             }
         }

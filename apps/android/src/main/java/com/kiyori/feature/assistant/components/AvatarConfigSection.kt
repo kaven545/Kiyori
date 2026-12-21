@@ -1,9 +1,5 @@
 package com.kiyori.feature.assistant.components
 
-import androidx.compose.runtime.key
-import com.kiyori.feature.settings.components.AssistantSections
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -36,9 +33,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.assistant.viewmodel.AssistantConfigViewModel
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.runtime.avatar.common.control.AvatarController
 import com.kiyori.runtime.avatar.common.control.AvatarSettingKeys
 import com.kiyori.runtime.avatar.common.model.AvatarType
@@ -58,6 +59,7 @@ import com.kiyori.runtime.avatar.common.state.AvatarMoodTypeDefinition
 import com.kiyori.runtime.avatar.common.state.AvatarMoodTypes
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlinx.coroutines.delay
@@ -163,7 +165,12 @@ fun AvatarConfigSection(
             Spacer(modifier = Modifier.height(8.dp))
             AllAvatarImportGuideSection()
         } else if (currentAvatarModel == null) {
-            Text(stringResource(R.string.select_model))
+            KiyoriStateMessage(
+                title = stringResource(R.string.select_model),
+                icon = Icons.Default.Face,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            )
         } else if (section == 2) {
             var availableAnimations by remember(currentAvatarModel.id) {
                 mutableStateOf(emptyList<String>())

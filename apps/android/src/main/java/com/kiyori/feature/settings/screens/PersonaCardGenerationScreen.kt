@@ -1,8 +1,7 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.design.theme.KiyoriUiShapes
 import android.annotation.SuppressLint
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -12,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +42,11 @@ import com.kiyori.data.preferences.CharacterCardBilingualData
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.PersonaCardChatHistoryManager
 import com.kiyori.data.preferences.PromptTagManager
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.stream.Stream
@@ -48,6 +54,7 @@ import com.kiyori.runtime.api.chat.llmprovider.AIService
 import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.text.SimpleDateFormat
@@ -137,7 +144,7 @@ private data class CharacterChatMessage(
 )
 
 @SuppressLint("LocalContextGetResourceValueCall")
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PersonaCardGenerationScreen(
     onBackPressed: () -> Unit = {},
@@ -575,19 +582,34 @@ fun PersonaCardGenerationScreen(
                     Spacer(Modifier.height(12.dp))
 
                     // 人设生成依赖模型、用户资料与角色卡绑定，提供同一设置会话内的直达入口。
-                    TextButton(onClick = onNavigateToModelConfig, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.screen_title_model_config))
+                    Text(
+                        text = stringResource(R.string.assistant_ws_persona_links),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AssistChip(
+                            onClick = onNavigateToModelConfig,
+                            label = { Text(stringResource(R.string.screen_title_model_config)) },
+                        )
+                        AssistChip(
+                            onClick = onNavigateToModelPrompts,
+                            label = { Text(stringResource(R.string.screen_title_model_prompts_settings)) },
+                        )
+                        AssistChip(
+                            onClick = onNavigateToUserPreferences,
+                            label = { Text(stringResource(R.string.screen_title_user_preferences_settings)) },
+                        )
+                        AssistChip(
+                            onClick = onNavigateToSettings,
+                            label = { Text(stringResource(R.string.settings_title)) },
+                        )
                     }
-                    TextButton(onClick = onNavigateToModelPrompts, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.screen_title_model_prompts_settings))
-                    }
-                    TextButton(onClick = onNavigateToUserPreferences, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.screen_title_user_preferences_settings))
-                    }
-                    TextButton(onClick = onNavigateToSettings, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.settings_title))
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                     // 选择不同角色卡
                     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
@@ -860,39 +882,79 @@ fun PersonaCardGenerationScreen(
             }
         }
     ) {
+        val settingsColors = LocalKiyoriSettingsColors.current
+        val filledFieldsCount = fields.count { it.isNotBlank() }
+        val fieldProgress = if (fields.isNotEmpty()) filledFieldsCount.toFloat() / fields.size else 0f
         Column(modifier = Modifier.fillMaxSize()) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 shape = KiyoriUiShapes.card,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsColors.cardBackground,
+                border = BorderStroke(0.6.dp, settingsColors.divider),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        Modifier.weight(1f).clickable(enabled = !isGenerating && !clearingHistory) {
-                            scope.launch { drawerState.open() }
-                        }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        AssistantHeading(
-                            title = activeCard?.name ?: stringResource(R.string.no_character_card),
-                            detail = stringResource(
-                                R.string.assistant_ws_card_status,
-                                fields.count { it.isNotBlank() }, fields.size, chatMessages.size, MESSAGE_LIMIT,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.character_card_config))
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(enabled = !isGenerating && !clearingHistory) {
+                                    scope.launch { drawerState.open() }
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                tone = KiyoriSemanticTone.PURPLE,
+                                contentDescription = null,
+                                containerSize = 36.dp,
+                                iconSize = 19.dp,
+                                toneIsAuthoritative = true,
+                            )
+                            AssistantHeading(
+                                title = activeCard?.name ?: stringResource(R.string.no_character_card),
+                                detail = stringResource(
+                                    R.string.assistant_ws_card_status,
+                                    filledFieldsCount,
+                                    fields.size,
+                                    chatMessages.size,
+                                    MESSAGE_LIMIT,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.character_card_config),
+                                tint = settingsColors.secondaryText,
+                            )
+                        }
+                        IconButton(enabled = ready && !isGenerating, onClick = { showClearHistoryConfirm = true }) {
+                            Icon(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat_history))
+                        }
                     }
-                    IconButton(enabled = ready && !isGenerating, onClick = { showClearHistoryConfirm = true }) {
-                        Icon(Icons.Outlined.DeleteSweep, stringResource(R.string.clear_chat_history))
-                    }
+                    LinearProgressIndicator(
+                        progress = { fieldProgress },
+                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                            .height(4.dp),
+                    )
                 }
             }
             if (isGenerating) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (!isGenerating && chatMessages.size + 2 > MESSAGE_LIMIT) {
-                TextButton(onClick = { showMessageLimitWarning = true }) {
-                    Text(stringResource(R.string.message_limit_reached_message, MESSAGE_LIMIT))
-                }
+                AssistantInlineBanner(
+                    message = stringResource(R.string.message_limit_reached_message, MESSAGE_LIMIT),
+                    isError = true,
+                    actionLabel = stringResource(R.string.clear_chat_history),
+                    onAction = { showMessageLimitWarning = true },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
 
             // 聊天列表

@@ -1,8 +1,5 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantSections
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,13 +28,16 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -49,10 +50,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -62,8 +65,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.UserProfileDocumentRepository
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.components.rememberMarkdownSyntaxOutputTransformation
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.displays.MarkdownTextComposable
@@ -71,6 +77,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriScrollStateHandle
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -271,17 +278,21 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                 ) { selectedTab = it }
                 if (!loading && !loadFailed) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            AssistantStatusPill(
                                 text = if (hasUnsavedChanges) stringResource(R.string.workspace_unsaved) else "user.md",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                tone = if (hasUnsavedChanges) KiyoriSemanticTone.ORANGE else KiyoriSemanticTone.BLUE,
+                                showDot = hasUnsavedChanges,
                             )
                             Text(
                                 text = "${draftMarkdown.length} / ${UserProfileDocumentRepository.MAX_CONTENT_CHARS}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (exceedsLimit) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (exceedsLimit) MaterialTheme.colorScheme.error else settingsColors.secondaryText,
                             )
                         }
                         LinearProgressIndicator(
@@ -289,14 +300,15 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                                 (draftMarkdown.length.toFloat() / UserProfileDocumentRepository.MAX_CONTENT_CHARS)
                                     .coerceIn(0f, 1f)
                             },
+                            strokeCap = StrokeCap.Round,
                             color = if (exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().height(4.dp),
                         )
                         if (draftMarkdown.isBlank() || selectedTab == 1) {
                             Text(
                                 stringResource(R.string.user_md_description),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = settingsColors.secondaryText,
                             )
                         }
                     }
@@ -341,13 +353,27 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    color = settingsColors.cardBackground,
+                    border = BorderStroke(0.6.dp, settingsColors.divider),
                 ) {
                     if (loadFailed) {
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
-                            Text(stringResource(R.string.assistant_ws_profile_error))
-                            FilledTonalButton(onClick = { attempt++ }) { Text(stringResource(R.string.toolbox_retry)) }
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            KiyoriStateMessage(
+                                title = stringResource(R.string.assistant_ws_profile_error),
+                                icon = Icons.Outlined.ErrorOutline,
+                                iconTint = MaterialTheme.colorScheme.error,
+                                iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                action = {
+                                    FilledTonalButton(
+                                        onClick = { attempt++ },
+                                        shape = KiyoriUiShapes.control,
+                                    ) {
+                                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.toolbox_retry))
+                                    }
+                                },
+                            )
                         }
                     } else if (loading) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

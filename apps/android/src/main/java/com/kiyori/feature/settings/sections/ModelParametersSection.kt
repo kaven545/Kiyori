@@ -7,6 +7,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +36,7 @@ import com.ai.assistance.operit.data.model.StandardModelParameters
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
@@ -390,14 +392,16 @@ fun ModelParametersSection(
         )
     }
 
+    val settingsColors = LocalKiyoriSettingsColors.current
     var parametersExpanded by rememberSaveable(config.id) { mutableStateOf(true) }
     
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-            shape = KiyoriUiShapes.control,
-            colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
+            .padding(vertical = 2.dp),
+            shape = KiyoriUiShapes.card,
+            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+            border = BorderStroke(0.6.dp, settingsColors.divider),
             elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
     ) {
         Column(
@@ -476,7 +480,7 @@ fun ModelParametersSection(
                     AssistantSections(
                         titles = titles.mapIndexed { index, title ->
                             val group = groups[index]
-                            "$title  ${group.count { it.isEnabled }}/${group.size}"
+                            "$title · ${group.count { it.isEnabled }}/${group.size}"
                         },
                         selected = selectedTabIndex,
                     ) { index ->

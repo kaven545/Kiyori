@@ -1,11 +1,5 @@
 package com.kiyori.feature.settings.screens
 
-import kotlinx.coroutines.flow.collect
-import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.CancellationException
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantHeading
-import com.kiyori.feature.settings.components.AssistantNoMatches
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -14,16 +8,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
@@ -39,8 +38,13 @@ import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.util.AssetCopyUtils
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
@@ -52,7 +56,10 @@ import com.kiyori.runtime.api.chat.llmprovider.MediaLinkBuilder
 import com.kiyori.runtime.api.chat.llmprovider.ModelConnectionTestOutcome
 import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -125,35 +132,30 @@ fun FunctionalConfigScreen(
                     contentAlignment = Alignment.Center
             ) { CircularProgressIndicator() }
         } else if (hasLoadError) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(paddingValues).padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+            Box(
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Default.ErrorOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(48.dp),
+                KiyoriStateMessage(
+                    title = stringResource(R.string.functional_config_load_failed),
+                    icon = Icons.Default.ErrorOutline,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                    action = {
+                        FilledTonalButton(
+                            onClick = { loadRetryToken += 1 },
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.toolbox_retry))
+                        }
+                    },
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.functional_config_load_failed),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = { loadRetryToken += 1 },
-                    shape = KiyoriUiShapes.small,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.toolbox_retry))
-                }
             }
         } else {
             val configsById = remember(configSummaries) { configSummaries.associateBy { it.id } }
@@ -182,10 +184,16 @@ fun FunctionalConfigScreen(
                                 stringResource(R.string.assistant_ws_matches, tasks.size, FunctionType.entries.size),
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             TextButton(onClick = onNavigateToModelConfig) {
                                 Text(stringResource(R.string.manage_all_model_configs))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
@@ -232,9 +240,9 @@ fun FunctionalConfigScreen(
                             onClick = {
                                 showResetDialog = true
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = KiyoriUiShapes.small,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            shape = KiyoriUiShapes.control,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Icon(
                                 imageVector = Icons.Outlined.Refresh,
@@ -358,40 +366,60 @@ fun FunctionConfigCard(
         }
     }
 
+    val (fnIcon, fnTone) = functionTypeVisualMeta(functionType)
     Card(
             modifier = Modifier.fillMaxWidth(),
             shape = KiyoriUiShapes.card,
             colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+            border = BorderStroke(0.6.dp, settingsColors.divider),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 功能标题和描述
-            Column(modifier = Modifier.padding(12.dp)) {
-                AssistantHeading(
-                    title = getFunctionDisplayName(functionType),
-                    detail = getFunctionDescription(functionType),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    KiyoriSemanticIconBadge(
+                        imageVector = fnIcon,
+                        tone = fnTone,
+                        contentDescription = null,
+                        containerSize = 36.dp,
+                        iconSize = 19.dp,
+                        toneIsAuthoritative = true,
+                    )
+                    AssistantHeading(
+                        title = getFunctionDisplayName(functionType),
+                        detail = getFunctionDescription(functionType),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
 
                 // 当前配置
                 Surface(
                         modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
-                        shape = KiyoriUiShapes.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        shape = KiyoriUiShapes.control,
+                        color = settingsColors.pageBackground,
+                        border = BorderStroke(0.6.dp, settingsColors.divider),
                 ) {
                     Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                     text = stringResource(
                                         id = R.string.current_config_label,
                                         currentConfig?.name ?: stringResource(R.string.assistant_ws_missing)
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = settingsColors.primaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                             )
 
                             if (currentConfig != null) {
@@ -404,100 +432,19 @@ fun FunctionConfigCard(
                                 Text(
                                         text = stringResource(id = R.string.model_label, displayModel),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = settingsColors.secondaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = mediaSupportWarningResId != null
-                            ) {
-                                val warningResId = mediaSupportWarningResId
-                                if (warningResId != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(top = 6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Warning,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(id = warningResId),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
-                            
-                            // 测试结果显示
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = testResult != null,
-                                enter = fadeIn() + slideInHorizontally(),
-                                exit = fadeOut() + slideOutHorizontally()
-                            ) {
-                                testResult?.let { result ->
-                                    val color =
-                                            when (result.outcome) {
-                                                ModelConnectionTestOutcome.PASSED ->
-                                                    MaterialTheme.colorScheme.primary
-                                                ModelConnectionTestOutcome.UNVERIFIED ->
-                                                    MaterialTheme.colorScheme.tertiary
-                                                ModelConnectionTestOutcome.FAILED ->
-                                                    MaterialTheme.colorScheme.error
-                                            }
-                                    val icon =
-                                            when (result.outcome) {
-                                                ModelConnectionTestOutcome.PASSED ->
-                                                    Icons.Default.CheckCircle
-                                                ModelConnectionTestOutcome.UNVERIFIED ->
-                                                    Icons.Default.Info
-                                                ModelConnectionTestOutcome.FAILED ->
-                                                    Icons.Default.Warning
-                                            }
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(top = 4.dp).fillMaxWidth()
-                                    ) {
-                                        Icon(
-                                                icon,
-                                                contentDescription = null,
-                                                tint = color,
-                                                modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        ExpandableStatusText(
-                                                text = result.message,
-                                                color = color,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
-                                            onClick = { testResult = null },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = stringResource(R.string.close),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             // 测试按钮
-                            OutlinedButton(
+                            FilledTonalButton(
                                 enabled = currentConfig != null && !isTestingConnection,
                                 onClick = {
-                                    if (isTestingConnection) return@OutlinedButton
+                                    if (isTestingConnection) return@FilledTonalButton
                                     isTestingConnection = true
                                     scope.launch {
                                         testResult = null
@@ -815,35 +762,104 @@ fun FunctionConfigCard(
                                         }
                                     }
                                 },
-                                modifier = Modifier.heightIn(min = 40.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                shape = KiyoriUiShapes.extraSmall
+                                modifier = Modifier.heightIn(min = 38.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                shape = KiyoriUiShapes.control
                             ) {
                                 if (isTestingConnection) {
                                     CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(15.dp),
                                             strokeWidth = 2.dp
                                     )
                                 } else {
                                     Icon(
                                             Icons.Default.Dns,
                                             contentDescription = stringResource(id = R.string.test_connection_desc),
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(id = R.string.test), style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(id = R.string.test), style = MaterialTheme.typography.labelMedium)
                             }
-                            
-                            Spacer(modifier = Modifier.width(8.dp))
-                            
                             Icon(
                                     imageVector =
                                             if (expanded) Icons.Default.KeyboardArrowUp
                                             else Icons.Default.KeyboardArrowDown,
                                     contentDescription = stringResource(id = R.string.expand_desc),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = settingsColors.secondaryText
                             )
+                        }
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(visible = mediaSupportWarningResId != null) {
+                    mediaSupportWarningResId?.let { warningResId ->
+                        AssistantInlineBanner(
+                            message = stringResource(id = warningResId),
+                            isError = true,
+                            icon = Icons.Default.Warning,
+                        )
+                    }
+                }
+
+                // 测试结果显示
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = testResult != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    testResult?.let { result ->
+                        val color = when (result.outcome) {
+                            ModelConnectionTestOutcome.PASSED -> MaterialTheme.colorScheme.primary
+                            ModelConnectionTestOutcome.UNVERIFIED -> MaterialTheme.colorScheme.tertiary
+                            ModelConnectionTestOutcome.FAILED -> MaterialTheme.colorScheme.error
+                        }
+                        val icon = when (result.outcome) {
+                            ModelConnectionTestOutcome.PASSED -> Icons.Default.CheckCircle
+                            ModelConnectionTestOutcome.UNVERIFIED -> Icons.Default.Info
+                            ModelConnectionTestOutcome.FAILED -> Icons.Default.Warning
+                        }
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = if (result.outcome == ModelConnectionTestOutcome.FAILED) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                            } else {
+                                settingsColors.pageBackground
+                            },
+                            border = BorderStroke(0.6.dp, color.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            ) {
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                    tint = color,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                ExpandableStatusText(
+                                    text = result.message,
+                                    color = color,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = { testResult = null },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = settingsColors.secondaryText,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -887,21 +903,18 @@ fun FunctionConfigCard(
                                                         }
                                                     }
                                                 },
-                                        shape = KiyoriUiShapes.small,
+                                        shape = KiyoriUiShapes.control,
                                         color =
-                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                                                else MaterialTheme.colorScheme.surface,
+                                                if (isSelected) settingsColors.accent.copy(alpha = 0.10f)
+                                                else settingsColors.pageBackground,
                                         border =
                                                 BorderStroke(
-                                                        width = if (isSelected) 0.dp else 0.5.dp,
+                                                        width = if (isSelected) 1.dp else 0.6.dp,
                                                         color =
                                                                 if (isSelected)
-                                                                        MaterialTheme.colorScheme.primary
+                                                                        settingsColors.accent.copy(alpha = 0.55f)
                                                                 else
-                                                                        MaterialTheme.colorScheme
-                                                                                .outlineVariant.copy(
-                                                                                alpha = 0.5f
-                                                                        )
+                                                                        settingsColors.divider
                                                 )
                                 ) {
                                     Row(
@@ -1068,6 +1081,21 @@ fun getFunctionDescription(functionType: FunctionType): String {
         FunctionType.VIDEO_RECOGNITION -> stringResource(id = R.string.function_desc_video_recognition)
     }
 }
+
+private fun functionTypeVisualMeta(functionType: FunctionType): Pair<ImageVector, KiyoriSemanticTone> =
+    when (functionType) {
+        FunctionType.CHAT -> Icons.AutoMirrored.Filled.Chat to KiyoriSemanticTone.BLUE
+        FunctionType.SUMMARY -> Icons.Default.Summarize to KiyoriSemanticTone.CYAN
+        FunctionType.TITLE_GENERATION -> Icons.Default.Title to KiyoriSemanticTone.PURPLE
+        FunctionType.MEMORY -> Icons.Default.Psychology to KiyoriSemanticTone.PURPLE
+        FunctionType.UI_CONTROLLER -> Icons.Default.TouchApp to KiyoriSemanticTone.BLUE
+        FunctionType.TRANSLATION -> Icons.Default.Translate to KiyoriSemanticTone.GREEN
+        FunctionType.GREP -> Icons.Default.Search to KiyoriSemanticTone.CYAN
+        FunctionType.ROLE_RESPONSE_PLANNER -> Icons.Outlined.AutoAwesome to KiyoriSemanticTone.ORANGE
+        FunctionType.IMAGE_RECOGNITION -> Icons.Default.Image to KiyoriSemanticTone.PINK
+        FunctionType.AUDIO_RECOGNITION -> Icons.Default.GraphicEq to KiyoriSemanticTone.ORANGE
+        FunctionType.VIDEO_RECOGNITION -> Icons.Default.Videocam to KiyoriSemanticTone.RED
+    }
 
 private data class FunctionTestDisplay(
     val outcome: ModelConnectionTestOutcome,

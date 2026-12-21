@@ -1,14 +1,9 @@
 package com.kiyori.feature.settings.sections
 
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import android.annotation.SuppressLint
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,8 +14,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Search
@@ -40,6 +38,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ApiProtocol
@@ -57,6 +58,7 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.ModelConfigModelBindingCoordinator
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.DebouncedModelConfigAutoSaveEffect
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
@@ -919,12 +921,14 @@ fun ModelApiSettingsSection(
         }
     }
 
+    val settingsColors = LocalKiyoriSettingsColors.current
     Card(
             modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-            shape = KiyoriUiShapes.control,
-            colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
+                    .padding(vertical = 2.dp),
+            shape = KiyoriUiShapes.card,
+            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+            border = BorderStroke(0.6.dp, settingsColors.divider),
             elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
     ) {
         Column(
@@ -1089,7 +1093,7 @@ fun ModelApiSettingsSection(
                     }
                 )
             } else {
-                HorizontalDivider()
+                HorizontalDivider(color = settingsColors.divider, thickness = 0.6.dp)
                 SettingsSectionHeader(Icons.Default.Dns, stringResource(R.string.assistant_ws_endpoint))
                 SettingsTextField(
                         title = stringResource(R.string.api_endpoint),
@@ -1198,7 +1202,7 @@ fun ModelApiSettingsSection(
                         interactionSource = apiKeyInteractionSource
                 )
             }
-            HorizontalDivider()
+            HorizontalDivider(color = settingsColors.divider, thickness = 0.6.dp)
             ModelNameTagEditor(
                 models = modelNamesInput,
                 canAddManually = true,

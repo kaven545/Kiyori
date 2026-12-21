@@ -1,20 +1,24 @@
 package com.kiyori.feature.settings.screens
 
-import com.kiyori.feature.settings.components.AssistantSections
-import com.kiyori.feature.settings.components.AssistantSearch
-import com.kiyori.feature.settings.components.AssistantNoMatches
-import com.kiyori.feature.settings.components.AssistantHeading
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +31,10 @@ import com.ai.assistance.operit.data.model.TagType
 import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -106,7 +114,9 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
                 }
             }
             visible.forEach { (category, tags) ->
-                item(key = "category:$category") { AssistantHeading("$category · ${tags.size}") }
+                item(key = "category:$category") {
+                    AssistantHeading("$category · ${tags.size}", emphasized = true)
+                }
                 items(tags, key = { it.index }) { (_, preset) ->
                     PresetTagCard(
                         preset = preset,
@@ -191,10 +201,10 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-
+        border = BorderStroke(0.6.dp, settingsColors.divider),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -209,7 +219,8 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                     text = preset.getLocalizedName(context),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    color = settingsColors.primaryText,
                 )
                 // 标签类型徽章 (Tag type badge)
                 Surface(
@@ -227,38 +238,60 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = preset.getLocalizedDescription(context),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = settingsColors.secondaryText,
                 // 描述按真实文字高度排版，避免大字体被固定的两行高度裁切。
                 modifier = Modifier.fillMaxWidth()
             )
             var expanded by rememberSaveable { mutableStateOf(false) }
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(stringResource(if (expanded) R.string.collapse else R.string.assistant_ws_full))
-            }
-            if (expanded) {
-                Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Surface(
+                    shape = KiyoriUiShapes.control,
+                    color = settingsColors.pageBackground,
+                    border = BorderStroke(0.6.dp, settingsColors.divider),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     SelectionContainer {
                         Text(
                             text = preset.getLocalizedPromptContent(context),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = settingsColors.primaryText,
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
             }
-            FilledTonalButton(
-                onClick = { onUseClick(preset) },
-                modifier = Modifier.align(Alignment.End),
-                shape = KiyoriUiShapes.small
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.tag_add))
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(if (expanded) R.string.collapse else R.string.assistant_ws_full))
+                }
+                FilledTonalButton(
+                    onClick = { onUseClick(preset) },
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.tag_add))
+                }
             }
         }
     }

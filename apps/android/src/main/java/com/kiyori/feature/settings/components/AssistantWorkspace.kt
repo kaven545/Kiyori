@@ -1,16 +1,39 @@
 package com.kiyori.feature.settings.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
@@ -28,12 +55,29 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
+import kotlin.math.roundToInt
 
-/** Local navigation only. An editor can veto a change until its pending writes complete. */
+/**
+ * Local section navigation bar for AI Assistant settings workspaces.
+ *
+ * Automatically balances tabs evenly across the available width when all labels fit
+ * without clipping, and gracefully transitions to smooth horizontal scrolling with
+ * auto-centering when there are many tabs or large accessibility fonts.
+ * An editor can veto a change until its pending writes complete.
+ */
 @Composable
 internal fun AssistantSections(
     titles: List<String>,
@@ -42,40 +86,133 @@ internal fun AssistantSections(
     enabled: Boolean = true,
     onSelect: (Int) -> Unit,
 ) {
+    if (titles.isEmpty()) return
     val scroll = rememberScrollState()
     val focus = LocalFocusManager.current
+    val settingsColors = LocalKiyoriSettingsColors.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var center by remember(selected) { mutableIntStateOf(-1) }
-    LaunchedEffect(center, scroll.viewportSize) {
+    LaunchedEffect(center, scroll.viewportSize, reducedMotion) {
         if (center >= 0 && scroll.viewportSize > 0) {
-            scroll.scrollTo((center - scroll.viewportSize / 2).coerceAtLeast(0))
+            val target = (center - scroll.viewportSize / 2).coerceIn(0, scroll.maxValue)
+            if (reducedMotion) {
+                scroll.scrollTo(target)
+            } else {
+                scroll.animateScrollTo(target)
+            }
         }
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.6.dp, settingsColors.divider),
     ) {
-        Row(
-            Modifier.horizontalScroll(scroll).selectableGroup().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            titles.forEachIndexed { index, title ->
-                val active = selected == index
-                Surface(
-                    shape = KiyoriUiShapes.small,
-                    color = if (active) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                    contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .onGloballyPositioned {
-                            if (active) center = it.positionInParent().x.toInt() + it.size.width / 2
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
+            val trackMaxWidthPx = constraints.maxWidth
+            val spacingPx = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.roundToPx() }
+            Layout(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scroll)
+                    .selectableGroup(),
+                content = {
+                    titles.forEachIndexed { index, title ->
+                        val active = selected == index
+                        val containerColor by animateColorAsState(
+                            targetValue = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                            label = "assistantSectionContainer",
+                        )
+                        val contentColor by animateColorAsState(
+                            targetValue = if (active) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                            label = "assistantSectionContent",
+                        )
+                        Surface(
+                            shape = KiyoriUiShapes.small,
+                            color = containerColor,
+                            contentColor = contentColor,
+                            modifier = Modifier
+                                .onGloballyPositioned {
+                                    if (active) center = it.positionInParent().x.toInt() + it.size.width / 2
+                                }
+                                .selectable(active, enabled = enabled, role = Role.Tab) {
+                                    focus.clearFocus()
+                                    if (!active) onSelect(index)
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
-                        .selectable(active, enabled = enabled, role = Role.Tab) {
-                            focus.clearFocus()
-                            if (!active) onSelect(index)
-                        },
-                ) {
-                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), Alignment.Center) {
-                        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+            ) { measurables, incomingConstraints ->
+                val count = measurables.size
+                val totalSpacing = spacingPx * (count - 1).coerceAtLeast(0)
+                val intrinsicWidths = measurables.map { it.maxIntrinsicWidth(incomingConstraints.maxHeight) }
+                val naturalTotalWidth = intrinsicWidths.sum() + totalSpacing
+                val equalSlotWidth = if (count > 0) {
+                    ((trackMaxWidthPx - totalSpacing) / count).coerceAtLeast(0)
+                } else {
+                    0
+                }
+                val canDistributeEvenly =
+                    trackMaxWidthPx > 0 &&
+                        naturalTotalWidth <= trackMaxWidthPx &&
+                        intrinsicWidths.all { it <= equalSlotWidth }
+
+                val placeables = if (canDistributeEvenly) {
+                    val remainder = (trackMaxWidthPx - totalSpacing) - equalSlotWidth * count
+                    measurables.mapIndexed { index, measurable ->
+                        val slotWidth = equalSlotWidth + if (index < remainder) 1 else 0
+                        measurable.measure(
+                            Constraints(
+                                minWidth = slotWidth,
+                                maxWidth = slotWidth,
+                                minHeight = 0,
+                                maxHeight = incomingConstraints.maxHeight,
+                            )
+                        )
+                    }
+                } else {
+                    val loose = Constraints(
+                        minWidth = 0,
+                        maxWidth = Constraints.Infinity,
+                        minHeight = 0,
+                        maxHeight = incomingConstraints.maxHeight,
+                    )
+                    measurables.map { it.measure(loose) }
+                }
+
+                val layoutHeight = placeables.maxOfOrNull { it.height } ?: 0
+                val contentWidth = placeables.sumOf { it.width } + totalSpacing
+                val layoutWidth = maxOf(contentWidth, trackMaxWidthPx)
+                layout(layoutWidth, layoutHeight) {
+                    var x = 0
+                    placeables.forEachIndexed { index, placeable ->
+                        val y = ((layoutHeight - placeable.height) / 2f).roundToInt()
+                        placeable.placeRelative(x, y)
+                        x += placeable.width
+                        if (index != placeables.lastIndex) {
+                            x += spacingPx
+                        }
                     }
                 }
             }
@@ -88,6 +225,7 @@ internal fun AssistantSearch(
     query: String,
     placeholder: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onChange: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
@@ -95,11 +233,12 @@ internal fun AssistantSearch(
         value = query,
         onValueChange = onChange,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        enabled = enabled,
         placeholder = placeholder,
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }) {
+                IconButton(enabled = enabled, onClick = { onChange("") }) {
                     Icon(Icons.Default.Close, stringResource(R.string.clear_search))
                 }
             }
@@ -111,28 +250,222 @@ internal fun AssistantSearch(
 }
 
 @Composable
-internal fun AssistantHeading(title: String, detail: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+internal fun AssistantHeading(
+    title: String,
+    detail: String? = null,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+) {
+    val settingsColors = LocalKiyoriSettingsColors.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            title,
+            text = title,
             modifier = Modifier.semantics { heading() },
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (emphasized) settingsColors.accent else settingsColors.primaryText,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
         if (!detail.isNullOrBlank()) {
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = detail,
+                color = settingsColors.secondaryText,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
 
 @Composable
-internal fun AssistantNoMatches(onReset: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+internal fun AssistantNoMatches(
+    modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.assistant_ws_nothing),
+    description: String = stringResource(R.string.assistant_ws_nothing_hint),
+    onReset: () -> Unit,
+) {
+    val settingsColors = LocalKiyoriSettingsColors.current
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
+        shape = KiyoriUiShapes.card,
+        color = settingsColors.cardBackground,
+        border = BorderStroke(0.6.dp, settingsColors.divider),
     ) {
-        Text(stringResource(R.string.assistant_ws_nothing), style = MaterialTheme.typography.bodyLarge)
-        TextButton(onClick = onReset) { Text(stringResource(R.string.clear_search)) }
+        KiyoriStateMessage(
+            title = title,
+            description = description,
+            icon = Icons.Outlined.SearchOff,
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+            iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            action = {
+                FilledTonalButton(
+                    onClick = onReset,
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Text(stringResource(R.string.clear_search))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun AssistantStatusPill(
+    text: String,
+    tone: KiyoriSemanticTone? = null,
+    showDot: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val resolved = tone?.resolveColors()
+    val containerColor = resolved?.container ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor = resolved?.icon ?: MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        modifier = modifier,
+        shape = KiyoriUiShapes.small,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(contentColor),
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AssistantScopeBanner(
+    title: String,
+    subtitle: String? = null,
+    icon: ImageVector,
+    iconTone: KiyoriSemanticTone,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val settingsColors = LocalKiyoriSettingsColors.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
+        color = settingsColors.cardBackground,
+        border = BorderStroke(0.6.dp, settingsColors.divider),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = icon,
+                tone = iconTone,
+                contentDescription = null,
+                containerSize = 36.dp,
+                iconSize = 19.dp,
+                toneIsAuthoritative = true,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = settingsColors.primaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = settingsColors.secondaryText,
+                    )
+                }
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+internal fun AssistantInlineBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    icon: ImageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.Info,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    val settingsColors = LocalKiyoriSettingsColors.current
+    val containerColor = if (isError) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        settingsColors.cardBackground
+    }
+    val contentColor = if (isError) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        settingsColors.secondaryText
+    }
+    val iconColor = if (isError) {
+        MaterialTheme.colorScheme.error
+    } else {
+        settingsColors.accent
+    }
+    val borderColor = if (isError) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+    } else {
+        settingsColors.divider
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.control,
+        color = containerColor,
+        border = BorderStroke(0.6.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor,
+                modifier = Modifier.weight(1f),
+            )
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) {
+                    Text(
+                        text = actionLabel,
+                        color = if (isError) MaterialTheme.colorScheme.error else settingsColors.accent,
+                    )
+                }
+            }
+        }
     }
 }
