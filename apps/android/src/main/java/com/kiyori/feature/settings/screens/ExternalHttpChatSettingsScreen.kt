@@ -1,5 +1,12 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantSections
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -36,7 +43,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Router
-import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.ToggleOn
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -116,7 +122,17 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
     }
 
     var bearerTokenText by remember { mutableStateOf(bearerToken) }
-    var isTokenVisible by remember { mutableStateOf(false) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var isTokenVisible by remember(section, bearerToken) { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, section, bearerToken) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) isTokenVisible = false
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     var showResetTokenDialog by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var resettingToken by remember { mutableStateOf(false) }
@@ -157,12 +173,15 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
             }
         }
     }
-    val accessUrls = remember(savedPort, networkGeneration) {
+    val runningPort = serviceState.port?.takeIf { serviceState.isRunning }
+    val addressPort = runningPort ?: savedPort
+    val accessUrls = remember(addressPort, networkGeneration, allowLanAccess) {
+        if (!allowLanAccess) return@remember emptyList<String>()
         ExternalChatHttpNetworkInfo.getLocalIpv4Addresses().map { ip ->
-            "http://$ip:$savedPort"
+            "http://$ip:$addressPort"
         }
     }
-    val sampleBaseUrl = "http://127.0.0.1:$savedPort"
+    val sampleBaseUrl = "http://127.0.0.1:$addressPort"
     val webEntryUrl = "$sampleBaseUrl/"
     val webApiBaseUrl = "$sampleBaseUrl/api/"
     val exampleScripts = remember(sampleBaseUrl, bearerToken, isTokenVisible) {
@@ -189,13 +208,21 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
 
     fun showMessage(message: String) {
         scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
         }
     }
 
     fun copyText(text: String, label: String, successMessage: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        val clip = ClipData.newPlainText(label, text)
+        if (android.os.Build.VERSION.SDK_INT >= 24 && (label == "external-http-bearer-token" ||
+                (bearerToken.isNotBlank() && text.contains(bearerToken)))) {
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+        }
+        clipboard.setPrimaryClip(clip)
         showMessage(successMessage)
     }
 
@@ -221,6 +248,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
         }
         runSettingAction {
             preferences.setPort(parsedPort)
+            portText = parsedPort.toString()
             if (enabled) AIForegroundService.ensureRunningForExternalHttp(context)
             showMessage(localizedResources.getString(R.string.external_http_chat_port_saved))
         }
@@ -239,9 +267,31 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
         }
     }
 
+    val dirty = portText != savedPort.toString() || bearerTokenText != bearerToken
+    fun back() {
+        if (saving || resettingToken) return
+        if (dirty) showDiscard = true else onBackPressed()
+    }
+    BackHandler(enabled = LocalIsCurrentScreen.current && !showDiscard && !showResetTokenDialog, onBack = ::back)
+    if (showDiscard) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text(stringResource(R.string.assistant_ws_draft)) },
+            text = { Text(stringResource(R.string.assistant_ws_unsaved)) },
+            confirmButton = {
+                TextButton(onClick = { showDiscard = false; onBackPressed() }) {
+                    Text(stringResource(R.string.assistant_ws_discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscard = false }) { Text(stringResource(R.string.assistant_ws_stay)) }
+            },
+        )
+    }
+
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.kiyori_ai_settings_lan_automation),
-        onBack = onBackPressed,
+        onBack = ::back,
         snackbarHostState = snackbarHostState,
     ) { paddingValues ->
         Column(
@@ -283,26 +333,23 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (serviceState.isRunning) {
-                                stringResource(R.string.external_http_chat_service_enabled)
-                            } else {
-                                stringResource(R.string.external_http_chat_service_disabled)
+                            text = when {
+                                runningPort != null -> stringResource(R.string.assistant_ws_running, runningPort)
+                                serviceState.isRunning -> stringResource(R.string.external_http_chat_status_inconsistent)
+                                else -> stringResource(R.string.external_http_chat_status_stopped)
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (allowLanAccess) {
-                                accessUrls.firstOrNull() ?: sampleBaseUrl
-                            } else {
-                                "$sampleBaseUrl（仅本机回环）"
-                            },
+                            text = stringResource(R.string.assistant_ws_configured, savedPort) +
+                                if (dirty) " · " + stringResource(R.string.assistant_ws_draft) else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (serviceState.isRunning) {
+                    if (runningPort != null) {
                         IconButton(
                             onClick = {
                                 copyText(
@@ -322,459 +369,460 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                 }
             }
 
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_enable),
-                subtitle = stringResource(R.string.external_http_chat_enable_desc),
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.ToggleOn, contentDescription = null)
-                }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            AssistantSections(
+                titles = listOf(
+                    stringResource(R.string.assistant_ws_service),
+                    stringResource(R.string.assistant_ws_auth),
+                    stringResource(R.string.assistant_ws_addresses),
+                    stringResource(R.string.assistant_ws_examples),
+                ),
+                selected = section,
+            ) { section = it }
+            if (section == 0) {
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_enable),
+                    subtitle = stringResource(R.string.external_http_chat_enable_desc),
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.ToggleOn, contentDescription = null)
+                    }
                 ) {
-                    Text(
-                        text = if (enabled) {
-                            stringResource(R.string.external_http_chat_service_enabled)
-                        } else {
-                            stringResource(R.string.external_http_chat_service_disabled)
-                        },
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Switch(
-                        enabled = !saving && !resettingToken,
-                        checked = enabled,
-                        onCheckedChange = { checked ->
-                            runSettingAction {
-                                if (checked) {
-                                    preferences.ensureBearerToken()
-                                    preferences.setEnabled(true)
-                                    AIForegroundService.ensureRunningForExternalHttp(context)
-                                    snackbarHostState.showSnackbar(
-                                        localizedResources.getString(R.string.external_http_chat_service_enabled)
-                                    )
-                                } else {
-                                    preferences.setEnabled(false)
-                                    AIForegroundService.stopExternalHttp(context)
-                                    snackbarHostState.showSnackbar(
-                                        localizedResources.getString(R.string.external_http_chat_service_disabled)
-                                    )
-                                }
-                            }
-                        }
-                    )
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    color = cardBorderColor
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "允许局域网访问（明文 HTTP）",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Text(
-                            text = if (allowLanAccess) {
-                                "当前监听 0.0.0.0：局域网内设备可通过明文 HTTP 访问，仅建议在受信任私有网络开启。"
+                            text = if (enabled) {
+                                stringResource(R.string.external_http_chat_service_enabled)
                             } else {
-                                "默认仅监听 127.0.0.1（本机回环），关闭局域网暴露面以保护令牌与对话。"
+                                stringResource(R.string.external_http_chat_service_disabled)
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (allowLanAccess) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
-                    Switch(
-                        enabled = !saving && !resettingToken,
-                        checked = allowLanAccess,
-                        onCheckedChange = { allow ->
-                            runSettingAction {
-                                preferences.setAllowLanAccess(allow)
-                                if (enabled) {
-                                    AIForegroundService.ensureRunningForExternalHttp(context)
-                                }
-                                snackbarHostState.showSnackbar(
-                                    if (allow) "已开启局域网监听（0.0.0.0）" else "已切换为仅本机回环监听（127.0.0.1）"
-                                )
-                            }
-                        }
-                    )
-                }
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    color = cardBorderColor
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                    ) {
-                        Text(
-                            text = "允许外部广播与 Tasker 触发",
                             style = MaterialTheme.typography.bodyLarge
                         )
-                        Text(
-                            text = "默认关闭。开启后，外部应用需携带上方访问令牌（auth_token）并指定显式回调目标才可调用聊天或工作流。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Switch(
+                            enabled = !saving && !resettingToken,
+                            checked = enabled,
+                            onCheckedChange = { checked ->
+                                runSettingAction {
+                                    if (checked) {
+                                        preferences.ensureBearerToken()
+                                        preferences.setEnabled(true)
+                                        AIForegroundService.ensureRunningForExternalHttp(context)
+                                        showMessage(
+                                            localizedResources.getString(R.string.external_http_chat_service_enabled)
+                                        )
+                                    } else {
+                                        preferences.setEnabled(false)
+                                        AIForegroundService.stopExternalHttp(context)
+                                        showMessage(
+                                            localizedResources.getString(R.string.external_http_chat_service_disabled)
+                                        )
+                                    }
+                                }
+                            }
                         )
                     }
-                    Switch(
-                        enabled = !saving && !resettingToken,
-                        checked = intentIntegrationEnabled,
-                        onCheckedChange = { allowIntent ->
-                            runSettingAction {
-                                if (allowIntent) {
-                                    preferences.ensureBearerToken()
-                                }
-                                preferences.setIntentIntegrationEnabled(allowIntent)
-                                snackbarHostState.showSnackbar(
-                                    if (allowIntent) "已启用外部广播与 Tasker 授权接入" else "已关闭外部广播与 Tasker 接入"
-                                )
-                            }
-                        }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = cardBorderColor
                     )
-                }
-            }
 
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_port),
-                subtitle = stringResource(R.string.external_http_chat_port_desc),
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Router, contentDescription = null)
-                }
-            ) {
-                KiyoriOutlinedTextField(
-                    enabled = !saving && !resettingToken,
-                    value = portText,
-                    onValueChange = { newValue ->
-                        portText = newValue.filter { it.isDigit() }.take(5)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.external_http_chat_port)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(enabled = !saving && !resettingToken && portText != savedPort.toString(), onClick = ::savePort) {
-                        Text(stringResource(R.string.external_http_chat_save_port))
-                    }
-                    if (enabled) {
-                        TextButton(enabled = !saving && !resettingToken, onClick = { runSettingAction { AIForegroundService.ensureRunningForExternalHttp(context) } }) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null)
-                            Text(stringResource(R.string.external_http_chat_restart_service))
-                        }
-                    }
-                }
-            }
-
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_token),
-                subtitle = stringResource(R.string.external_http_chat_token_desc),
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Key, contentDescription = null)
-                }
-            ) {
-                KiyoriOutlinedTextField(
-                    enabled = !saving && !resettingToken,
-                    value = bearerTokenText,
-                    onValueChange = { bearerTokenText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.external_http_chat_token)) },
-                    singleLine = true,
-                    visualTransformation =
-                        if (isTokenVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                    trailingIcon = {
-                        IconButton(onClick = { isTokenVisible = !isTokenVisible }) {
-                            Icon(
-                                imageVector =
-                                    if (isTokenVisible) {
-                                        Icons.Default.VisibilityOff
-                                    } else {
-                                        Icons.Default.Visibility
-                                    },
-                                contentDescription =
-                                    stringResource(
-                                        if (isTokenVisible) {
-                                            R.string.external_http_chat_hide_token
-                                        } else {
-                                            R.string.external_http_chat_show_token
-                                        }
-                                    ),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.assistant_ws_lan),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = if (allowLanAccess) {
+                                    stringResource(R.string.assistant_ws_lan_note)
+                                } else {
+                                    stringResource(R.string.assistant_ws_lan_off)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (allowLanAccess) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
-                    },
-                    colors = kiyoriSettingsOutlinedTextFieldColors(),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(enabled = !saving && !resettingToken && bearerTokenText.trim() != bearerToken, onClick = ::saveToken) {
-                        Text(stringResource(R.string.external_http_chat_save_token))
-                    }
-                    TextButton(
-                        onClick = {
-                            if (bearerToken.isBlank()) {
-                                showMessage(
-                                    localizedResources.getString(
-                                        R.string.external_http_chat_token_not_generated
+                        Switch(
+                            enabled = !saving && !resettingToken,
+                            checked = allowLanAccess,
+                            onCheckedChange = { allow ->
+                                runSettingAction {
+                                    preferences.setAllowLanAccess(allow)
+                                    if (enabled) {
+                                        AIForegroundService.ensureRunningForExternalHttp(context)
+                                    }
+                                    showMessage(
+                                        if (allow) "已开启局域网监听（0.0.0.0）" else "已切换为仅本机回环监听（127.0.0.1）"
                                     )
-                                )
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = cardBorderColor
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.assistant_ws_broadcast),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = stringResource(R.string.assistant_ws_broadcast_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            enabled = !saving && !resettingToken,
+                            checked = intentIntegrationEnabled,
+                            onCheckedChange = { allowIntent ->
+                                runSettingAction {
+                                    if (allowIntent) {
+                                        preferences.ensureBearerToken()
+                                    }
+                                    preferences.setIntentIntegrationEnabled(allowIntent)
+                                    showMessage(
+                                        if (allowIntent) "已启用外部广播与 Tasker 授权接入" else "已关闭外部广播与 Tasker 接入"
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_port),
+                    subtitle = stringResource(R.string.external_http_chat_port_desc),
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Router, contentDescription = null)
+                    }
+                ) {
+                    KiyoriOutlinedTextField(
+                        enabled = !saving && !resettingToken,
+                        value = portText,
+                        onValueChange = { newValue ->
+                            portText = newValue.filter { it.isDigit() }.take(5)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.external_http_chat_port)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = kiyoriSettingsOutlinedTextFieldColors(),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(enabled = !saving && !resettingToken && portText != savedPort.toString(), onClick = ::savePort) {
+                            Text(stringResource(R.string.external_http_chat_save_port))
+                        }
+                        if (enabled) {
+                            TextButton(enabled = !saving && !resettingToken, onClick = { runSettingAction { AIForegroundService.ensureRunningForExternalHttp(context) } }) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                                Text(stringResource(R.string.external_http_chat_restart_service))
+                            }
+                        }
+                    }
+                }
+                if (!serviceState.lastError.isNullOrBlank() && !serviceState.isRunning) {
+                    Text(
+                        stringResource(R.string.external_http_chat_status_error, serviceState.lastError.orEmpty()),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            } else if (section == 1) {
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_token),
+                    subtitle = stringResource(R.string.external_http_chat_token_desc),
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Key, contentDescription = null)
+                    }
+                ) {
+                    KiyoriOutlinedTextField(
+                        enabled = !saving && !resettingToken,
+                        value = bearerTokenText,
+                        onValueChange = { bearerTokenText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.external_http_chat_token)) },
+                        singleLine = true,
+                        visualTransformation =
+                            if (isTokenVisible) {
+                                VisualTransformation.None
                             } else {
-                                copyText(
-                                    text = bearerToken,
-                                    label = "external-http-bearer-token",
-                                    successMessage = localizedResources.getString(R.string.external_http_chat_token_copied)
+                                PasswordVisualTransformation()
+                            },
+                        trailingIcon = {
+                            IconButton(onClick = { isTokenVisible = !isTokenVisible }) {
+                                Icon(
+                                    imageVector =
+                                        if (isTokenVisible) {
+                                            Icons.Default.VisibilityOff
+                                        } else {
+                                            Icons.Default.Visibility
+                                        },
+                                    contentDescription =
+                                        stringResource(
+                                            if (isTokenVisible) {
+                                                R.string.external_http_chat_hide_token
+                                            } else {
+                                                R.string.external_http_chat_show_token
+                                            }
+                                        ),
                                 )
                             }
+                        },
+                        colors = kiyoriSettingsOutlinedTextFieldColors(),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(enabled = !saving && !resettingToken && bearerTokenText.trim() != bearerToken, onClick = ::saveToken) {
+                            Text(stringResource(R.string.external_http_chat_save_token))
+                        }
+                        TextButton(
+                            enabled = bearerTokenText == bearerToken && !saving && !resettingToken,
+                            onClick = {
+                                if (bearerToken.isBlank()) {
+                                    showMessage(
+                                        localizedResources.getString(
+                                            R.string.external_http_chat_token_not_generated
+                                        )
+                                    )
+                                } else {
+                                    copyText(
+                                        text = bearerToken,
+                                        label = "external-http-bearer-token",
+                                        successMessage = localizedResources.getString(R.string.external_http_chat_token_copied)
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                            Text(stringResource(R.string.external_http_chat_copy_token))
+                        }
+                        TextButton(
+                            enabled = !saving && !resettingToken,
+                            onClick = { resetTokenFailed = false; showResetTokenDialog = true }
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null)
+                            Text(stringResource(R.string.external_http_chat_reset_token))
+                        }
+                    }
+                }
+            } else if (section == 2) {
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_web_title),
+                    subtitle = stringResource(R.string.external_http_chat_web_desc),
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Link, contentDescription = null)
+                    }
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = webEntryUrl,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.external_http_chat_web_note, webApiBaseUrl),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            copyText(
+                                text = webEntryUrl,
+                                label = "external-http-web-url",
+                                successMessage = localizedResources.getString(R.string.external_http_chat_web_url_copied)
+                            )
                         }
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                        Text(stringResource(R.string.external_http_chat_copy_token))
+                        Text(stringResource(R.string.external_http_chat_copy_web_url))
                     }
-                    TextButton(
-                        enabled = !saving && !resettingToken,
-                        onClick = { resetTokenFailed = false; showResetTokenDialog = true }
+                }
+                if (!allowLanAccess) {
+                    Text(stringResource(R.string.assistant_ws_loopback))
+                } else if (runningPort != null) {
+                    SettingsCard(
+                        title = stringResource(R.string.external_http_chat_access_urls),
+                        subtitle = null,
+                        containerColor = sectionContainerColor,
+                        borderColor = cardBorderColor,
+                        icon = {
+                            Icon(Icons.Default.Link, contentDescription = null)
+                        }
                     ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = null)
-                        Text(stringResource(R.string.external_http_chat_reset_token))
-                    }
-                }
-            }
-
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_status),
-                subtitle = null,
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.SettingsEthernet, contentDescription = null)
-                }
-            ) {
-                val activePort = serviceState.port
-                val lastError = serviceState.lastError
-                val statusText = when {
-                    serviceState.isRunning && activePort != null -> stringResource(
-                        R.string.external_http_chat_status_running,
-                        activePort
-                    )
-                    serviceState.isRunning -> stringResource(
-                        R.string.external_http_chat_status_inconsistent
-                    )
-                    !lastError.isNullOrBlank() -> stringResource(
-                        R.string.external_http_chat_status_error,
-                        lastError
-                    )
-                    else -> stringResource(R.string.external_http_chat_status_stopped)
-                }
-                Text(text = statusText, style = MaterialTheme.typography.bodyLarge)
-            }
-
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_web_title),
-                subtitle = stringResource(R.string.external_http_chat_web_desc),
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Link, contentDescription = null)
-                }
-            ) {
-                SelectionContainer {
-                    Text(
-                        text = webEntryUrl,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.external_http_chat_web_note, webApiBaseUrl),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(
-                    onClick = {
-                        copyText(
-                            text = webEntryUrl,
-                            label = "external-http-web-url",
-                            successMessage = localizedResources.getString(R.string.external_http_chat_web_url_copied)
+                        Text(
+                            text = stringResource(
+                                R.string.external_http_chat_bind_hint,
+                                runningPort
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.external_http_chat_copy_web_url))
-                }
-            }
-
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_access_urls),
-                subtitle = null,
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Link, contentDescription = null)
-                }
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.external_http_chat_bind_hint,
-                        savedPort
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                if (accessUrls.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.external_http_chat_no_lan_ip),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                } else {
-                    accessUrls.forEach { url ->
-                        SelectionContainer {
-                            Text(text = url, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        if (accessUrls.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.external_http_chat_no_lan_ip),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        } else {
+                            accessUrls.forEach { url ->
+                                SelectionContainer {
+                                    Text(text = url, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
                         }
                     }
                 }
-            }
-
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_sync_example),
-                subtitle = null,
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Link, contentDescription = null)
-                }
-            ) {
-                ExampleBlock(syncCurl, exampleContainerColor)
+            } else {
+                Text(stringResource(R.string.assistant_ws_masked), style = MaterialTheme.typography.bodySmall)
                 TextButton(
-                    onClick = {
-                        copyText(
-                            text = syncCurl,
-                            label = "external-http-sync-curl",
-                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
-                        )
+                    enabled = bearerToken.isNotBlank(),
+                    onClick = { isTokenVisible = !isTokenVisible },
+                ) {
+                    Text(stringResource(if (isTokenVisible) R.string.external_http_chat_hide_token
+                        else R.string.external_http_chat_show_token))
+                }
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_sync_example),
+                    subtitle = null,
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Link, contentDescription = null)
                     }
                 ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.external_http_chat_copy_example))
+                    ExampleBlock(syncCurl, exampleContainerColor)
+                    TextButton(
+                        onClick = {
+                            copyText(
+                                text = syncCurl,
+                                label = "external-http-sync-curl",
+                                successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Text(stringResource(R.string.external_http_chat_copy_example))
+                    }
                 }
-            }
 
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_async_example),
-                subtitle = null,
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Link, contentDescription = null)
-                }
-            ) {
-                ExampleBlock(asyncCurl, exampleContainerColor)
-                TextButton(
-                    onClick = {
-                        copyText(
-                            text = asyncCurl,
-                            label = "external-http-async-curl",
-                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
-                        )
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_async_example),
+                    subtitle = null,
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Link, contentDescription = null)
                     }
                 ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.external_http_chat_copy_example))
+                    ExampleBlock(asyncCurl, exampleContainerColor)
+                    TextButton(
+                        onClick = {
+                            copyText(
+                                text = asyncCurl,
+                                label = "external-http-async-curl",
+                                successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Text(stringResource(R.string.external_http_chat_copy_example))
+                    }
                 }
-            }
 
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_health_example),
-                subtitle = null,
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Link, contentDescription = null)
-                }
-            ) {
-                ExampleBlock(healthCurl, exampleContainerColor)
-                TextButton(
-                    onClick = {
-                        copyText(
-                            text = healthCurl,
-                            label = "external-http-health-curl",
-                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
-                        )
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_health_example),
+                    subtitle = null,
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Link, contentDescription = null)
                     }
                 ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null)
-                    Text(stringResource(R.string.external_http_chat_copy_example))
+                    ExampleBlock(healthCurl, exampleContainerColor)
+                    TextButton(
+                        onClick = {
+                            copyText(
+                                text = healthCurl,
+                                label = "external-http-health-curl",
+                                successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null)
+                        Text(stringResource(R.string.external_http_chat_copy_example))
+                    }
                 }
-            }
 
-            SettingsCard(
-                title = stringResource(R.string.external_http_chat_intent_title),
-                subtitle = stringResource(R.string.external_http_chat_intent_desc),
-                containerColor = sectionContainerColor,
-                borderColor = cardBorderColor,
-                icon = {
-                    Icon(Icons.Default.Link, contentDescription = null)
-                }
-            ) {
-                SelectionContainer {
-                    Text(
-                        text = intentOverview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                ExampleBlock(intentAdbExample, exampleContainerColor)
-                TextButton(
-                    onClick = {
-                        copyText(
-                            text = intentAdbExample,
-                            label = "external-intent-chat-adb",
-                            successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
-                        )
+                SettingsCard(
+                    title = stringResource(R.string.external_http_chat_intent_title),
+                    subtitle = stringResource(R.string.external_http_chat_intent_desc),
+                    containerColor = sectionContainerColor,
+                    borderColor = cardBorderColor,
+                    icon = {
+                        Icon(Icons.Default.Link, contentDescription = null)
                     }
                 ) {
-                    Text(stringResource(R.string.external_http_chat_copy_example))
+                    SelectionContainer {
+                        Text(
+                            text = intentOverview,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ExampleBlock(intentAdbExample, exampleContainerColor)
+                    TextButton(
+                        onClick = {
+                            copyText(
+                                text = intentAdbExample,
+                                label = "external-intent-chat-adb",
+                                successMessage = localizedResources.getString(R.string.external_http_chat_example_copied)
+                            )
+                        }
+                    ) {
+                        Text(stringResource(R.string.external_http_chat_copy_example))
+                    }
                 }
             }
         }

@@ -1,5 +1,9 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantNoMatches
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -77,17 +81,17 @@ private data class ModelUsageRowData(
         get() = if (inputTokens > 0L) (cachedInputTokens.toDouble() / inputTokens.toDouble()).coerceIn(0.0, 1.0) else null
 }
 
-private enum class UsageTimeRange(val label: String, val days: Int?) {
-    TODAY("今日", 1),
-    LAST_7D("近 7 天", 7),
-    LAST_30D("近 30 天", 30),
-    ALL("全部累计", null),
+private enum class UsageTimeRange(val label: Int, val days: Int?) {
+    TODAY(R.string.assistant_ws_today, 1),
+    LAST_7D(R.string.assistant_ws_week, 7),
+    LAST_30D(R.string.assistant_ws_month, 30),
+    ALL(R.string.assistant_ws_ledger, null),
 }
 
-private enum class ModelSortKey(val label: String) {
-    TOKENS("按消耗"),
-    COST("按费用"),
-    REQUESTS("按请求"),
+private enum class ModelSortKey(val label: Int) {
+    TOKENS(R.string.assistant_ws_tokens),
+    COST(R.string.assistant_ws_cost),
+    REQUESTS(R.string.assistant_ws_requests),
 }
 
 private const val DEFAULT_USD_TO_CNY_RATE = 7.2
@@ -520,6 +524,15 @@ fun TokenUsageStatisticsScreen(
         }
     }
 
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // Search only changes the detail list. All totals and chart denominators stay in range.
+    val matches = remember(sortedModels, query) {
+        val term = query.trim()
+        sortedModels.filter {
+            it.provider.contains(term, ignoreCase = true) || it.modelName.contains(term, ignoreCase = true)
+        }
+    }
     val listState = rememberLazyListState()
     val maxModelTokens = sortedModels.maxOfOrNull { it.totalTokens }?.coerceAtLeast(1L) ?: 1L
 
@@ -578,20 +591,28 @@ fun TokenUsageStatisticsScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // 1. 时间范围分段切换（今日 / 近 7 天 / 近 30 天 / 全部累计）
+                item(key = "usage_sections") {
+                    AssistantSections(
+                        titles = listOf(
+                            stringResource(R.string.assistant_ws_overview),
+                            stringResource(R.string.assistant_ws_breakdown),
+                            stringResource(R.string.assistant_ws_models),
+                        ),
+                        selected = section,
+                    ) { section = it }
+                }
                 item(key = "time_range") {
                     UsageSegmentedBar(
-                        options = UsageTimeRange.entries.map { it to it.label },
+                        options = UsageTimeRange.entries.map { it to stringResource(it.label) },
                         selected = selectedRange,
                         onSelect = { selectedRange = it },
                     )
                 }
 
-                // 2. Hero 费用、缓存收益与 2x2 KPI 仪表盘
-                item(key = "hero_dashboard") {
+                if (section == 0) item(key = "hero_dashboard") {
                     UsageHeroDashboardCard(
-                        scopeLabel = selectedRange.label,
-                        scopeHint = if (selectedRange == UsageTimeRange.ALL) "持久化总账" else "基于本机消息记录",
+                        scopeLabel = stringResource(selectedRange.label),
+                        scopeHint = stringResource(if (selectedRange == UsageTimeRange.ALL) R.string.assistant_ws_ledger else R.string.assistant_ws_records),
                         totalCostText = formatCurrencyAmount(toDisplayAmount(totalCostCny), displayCurrency),
                         cacheSavingsText = totalCacheSavingsCny.takeIf { it > 0.004 }?.let {
                             formatCurrencyAmount(toDisplayAmount(it), displayCurrency)
@@ -609,7 +630,7 @@ fun TokenUsageStatisticsScreen(
                 }
 
                 // 3. 每日趋势交互柱状图
-                item(key = "daily_trend") {
+                if (section == 0) item(key = "daily_trend") {
                     UsageDailyTrendChartCard(
                         points = dailyPoints,
                         metric = trendMetric,
@@ -619,7 +640,7 @@ fun TokenUsageStatisticsScreen(
                 }
 
                 // 4. 多维消耗占比横向百分比条（按模型 / 按服务商 / 最耗对话）
-                item(key = "share_breakdown") {
+                if (section == 1) item(key = "share_breakdown") {
                     UsageShareBreakdownCard(
                         dimension = shareDimension,
                         onDimensionChange = { shareDimension = it },
@@ -627,90 +648,73 @@ fun TokenUsageStatisticsScreen(
                     )
                 }
 
-                // 5. 模型明细与定价管理标题 + 排序胶囊
-                item(key = "model_list_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(id = R.string.settings_model_details),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
+                if (section == 2) {
+                    item(key = "model_list_header") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AssistantHeading(
+                                stringResource(R.string.settings_model_details),
+                                stringResource(R.string.settings_click_to_edit_pricing),
                             )
+                            AssistantSearch(query, stringResource(R.string.assistant_ws_cost_query)) {
+                                query = it
+                            }
+                            AssistantSections(
+                                titles = ModelSortKey.entries.map { stringResource(it.label) },
+                                selected = modelSortKey.ordinal,
+                            ) { modelSortKey = ModelSortKey.entries[it] }
                             Text(
-                                text = stringResource(id = R.string.settings_click_to_edit_pricing),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                stringResource(R.string.assistant_ws_matches, matches.size, sortedModels.size),
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            ModelSortKey.entries.forEach { key ->
-                                val sel = modelSortKey == key
-                                Surface(
-                                    onClick = { modelSortKey = key },
-                                    shape = CircleShape,
-                                    color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    }
+                    if (sortedModels.isEmpty()) {
+                        item(key = "empty_models") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = KiyoriUiShapes.card,
+                                color = settingsColors.cardBackground,
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Analytics,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(40.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                     Text(
-                                        text = key.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        text = stringResource(id = R.string.settings_no_token_records),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
-                    }
-                }
-
-                if (sortedModels.isEmpty()) {
-                    item(key = "empty_models") {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = KiyoriUiShapes.card,
-                            color = settingsColors.cardBackground,
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Analytics,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(40.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = stringResource(id = R.string.settings_no_token_records),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    } else if (matches.isEmpty()) {
+                        item { AssistantNoMatches { query = "" } }
+                    } else {
+                        items(matches, key = { "model:" + it.providerModel }) { row ->
+                            TokenUsageModelCard(
+                                row = row,
+                                shareOfMax = (row.totalTokens.toFloat() / maxModelTokens.toFloat()).coerceIn(0.02f, 1f),
+                                displayCurrency = displayCurrency,
+                                toDisplayAmount = ::toDisplayAmount,
+                                canReset = selectedRange == UsageTimeRange.ALL,
+                                onClick = {
+                                    selectedModel = row.providerModel
+                                    showPricingDialog = true
+                                },
+                                onResetClick = {
+                                    resetModel = row.providerModel
+                                    showResetModelDialog = true
+                                },
+                            )
                         }
-                    }
-                } else {
-                    items(sortedModels, key = { it.providerModel }) { row ->
-                        TokenUsageModelCard(
-                            row = row,
-                            shareOfMax = (row.totalTokens.toFloat() / maxModelTokens.toFloat()).coerceIn(0.02f, 1f),
-                            displayCurrency = displayCurrency,
-                            toDisplayAmount = ::toDisplayAmount,
-                            canReset = selectedRange == UsageTimeRange.ALL,
-                            onClick = {
-                                selectedModel = row.providerModel
-                                showPricingDialog = true
-                            },
-                            onResetClick = {
-                                resetModel = row.providerModel
-                                showResetModelDialog = true
-                            },
-                        )
                     }
                 }
 
