@@ -38,4 +38,23 @@
     <string name="assistant_ws_edit">管理</string>
     <string name="assistant_ws_choose_group">请先选择要添加表情的分组</string>
     <string name="assistant_ws_changed">分组已更改，请重新选择图片</string>
+    <string name="assistant_ws_avatar">形象模型</string>
+    <string name="assistant_ws_pose">位置与镜头</string>
+    <string name="assistant_ws_motion">情绪与动作</string>
+    <string name="assistant_ws_guide">导入指南</string>
+    <string name="assistant_ws_preview">形象预览</string>
+    <string name="assistant_ws_wake">唤醒识别</string>
+    <string name="assistant_ws_thinking">语音模型</string>
+    <string name="assistant_ws_response">唤醒响应</string>
+    <string name="assistant_ws_attachments">自动附加</string>
+    <string name="assistant_ws_samples">已录入 %1$d / 3</string>
+    <string name="assistant_ws_wake_methods">使用语音转写或个人录音模板识别唤醒词</string>
+    <string name="assistant_ws_voice_follow">跟随主对话</string>
+    <string name="assistant_ws_voice_only">仅用于语音唤醒和全屏通话。关闭思考可以缩短等待时间。</string>
+    <string name="assistant_ws_voice_override">使用独立语音模型</string>
+    <string name="assistant_ws_voice_override_hint">关闭时使用当前对话的模型</string>
+    <string name="assistant_ws_no_thinking">关闭思考</string>
+    <string name="assistant_ws_thinking_level">思考等级 %1$d</string>
+    <string name="assistant_ws_seconds">%1$d 秒</string>
+    <string name="assistant_ws_never">永不退出</string>
 </resources>

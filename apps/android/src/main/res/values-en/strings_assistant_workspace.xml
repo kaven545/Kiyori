@@ -38,4 +38,23 @@
     <string name="assistant_ws_edit">Manage</string>
     <string name="assistant_ws_choose_group">Select a group before adding images</string>
     <string name="assistant_ws_changed">Group changed. Select images again.</string>
+    <string name="assistant_ws_avatar">Model</string>
+    <string name="assistant_ws_pose">Position and camera</string>
+    <string name="assistant_ws_motion">Mood and motion</string>
+    <string name="assistant_ws_guide">Import guide</string>
+    <string name="assistant_ws_preview">Avatar preview</string>
+    <string name="assistant_ws_wake">Recognition</string>
+    <string name="assistant_ws_thinking">Voice model</string>
+    <string name="assistant_ws_response">Response</string>
+    <string name="assistant_ws_attachments">Attachments</string>
+    <string name="assistant_ws_samples">Recorded %1$d of 3</string>
+    <string name="assistant_ws_wake_methods">Detect the wake phrase using transcription or personal recordings</string>
+    <string name="assistant_ws_voice_follow">Use chat settings</string>
+    <string name="assistant_ws_voice_only">Applies to wake-up and full-screen calls. Disable reasoning for faster responses.</string>
+    <string name="assistant_ws_voice_override">Use a separate voice model</string>
+    <string name="assistant_ws_voice_override_hint">When off, use the current chat model</string>
+    <string name="assistant_ws_no_thinking">Reasoning off</string>
+    <string name="assistant_ws_thinking_level">Reasoning level %1$d</string>
+    <string name="assistant_ws_seconds">%1$d s</string>
+    <string name="assistant_ws_never">Never disconnect</string>
 </resources>

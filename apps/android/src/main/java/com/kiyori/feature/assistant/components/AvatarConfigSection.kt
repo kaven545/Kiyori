@@ -1,5 +1,9 @@
 package com.kiyori.feature.assistant.components
 
+import androidx.compose.runtime.key
+import com.kiyori.feature.settings.components.AssistantSections
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,78 +83,18 @@ fun AvatarConfigSection(
         val currentAvatarModel = uiState.currentAvatarModel
         val currentSettings = uiState.config
 
-        Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = stringResource(R.string.avatar_voice_call_enable_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(R.string.avatar_voice_call_enable_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Switch(
-                    checked = uiState.isVoiceCallAvatarEnabled,
-                    onCheckedChange = viewModel::updateVoiceCallAvatarEnabled
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            var availableAnimations by remember(currentAvatarModel?.id) {
-                mutableStateOf(emptyList<String>())
-            }
-
-            LaunchedEffect(avatarController, currentAvatarModel?.id) {
-                if (avatarController == null) {
-                    availableAnimations = emptyList()
-                    return@LaunchedEffect
-                }
-
-                while (isActive) {
-                    val latestAnimations =
-                        avatarController.availableAnimations
-                            .map { animationName -> animationName.trim() }
-                            .filter { animationName -> animationName.isNotBlank() }
-                            .distinct()
-
-                    if (latestAnimations != availableAnimations) {
-                        availableAnimations = latestAnimations
-                    }
-
-                    delay(300)
-                }
-            }
-
-            if (currentAvatarModel != null) {
-                MoodTriggerMappingSection(
-                    sectionStateKey = currentAvatarModel.id,
-                    avatarController = avatarController,
-                    availableAnimations = availableAnimations,
-                    moodAnimationMapping = uiState.moodAnimationMapping,
-                    customMoodDefinitions = uiState.customMoodDefinitions,
-                    onMoodAnimationMappingChange = { triggerKey, animationName ->
-                        viewModel.updateMoodAnimationMapping(triggerKey, animationName)
-                    },
-                    onUpsertCustomMoodDefinition = { originalKey, key, promptHint ->
-                        viewModel.upsertCustomMoodDefinition(originalKey, key, promptHint)
-                    },
-                    onDeleteCustomMoodDefinition = viewModel::deleteCustomMoodDefinition
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
+        var section by rememberSaveable { mutableIntStateOf(0) }
+        AssistantSections(
+            titles = listOf(
+                stringResource(R.string.assistant_ws_avatar),
+                stringResource(R.string.assistant_ws_pose),
+                stringResource(R.string.assistant_ws_motion),
+                stringResource(R.string.assistant_ws_guide),
+            ),
+            selected = section,
+        ) { section = it }
+        Spacer(Modifier.height(12.dp))
+        if (section == 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.weight(1f)) {
                     ModelSelector(
@@ -185,7 +129,86 @@ fun AvatarConfigSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)
             )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = stringResource(R.string.avatar_voice_call_enable_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.avatar_voice_call_enable_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = uiState.isVoiceCallAvatarEnabled,
+                    onCheckedChange = viewModel::updateVoiceCallAvatarEnabled
+                )
+            }
 
+            Spacer(modifier = Modifier.height(8.dp))
+        } else if (section == 3) {
+            Spacer(modifier = Modifier.height(8.dp))
+            HowToImportSection()
+            Spacer(modifier = Modifier.height(8.dp))
+            AllAvatarImportGuideSection()
+        } else if (currentAvatarModel == null) {
+            Text(stringResource(R.string.select_model))
+        } else if (section == 2) {
+            var availableAnimations by remember(currentAvatarModel.id) {
+                mutableStateOf(emptyList<String>())
+            }
+
+            LaunchedEffect(avatarController, currentAvatarModel.id) {
+                if (avatarController == null) {
+                    availableAnimations = emptyList()
+                    return@LaunchedEffect
+                }
+
+                while (isActive) {
+                    val latestAnimations =
+                        avatarController.availableAnimations
+                            .map { animationName -> animationName.trim() }
+                            .filter { animationName -> animationName.isNotBlank() }
+                            .distinct()
+
+                    if (latestAnimations != availableAnimations) {
+                        availableAnimations = latestAnimations
+                    }
+
+                    delay(300)
+                }
+            }
+
+            key(currentAvatarModel.id) {
+                MoodTriggerMappingSection(
+                    sectionStateKey = currentAvatarModel.id,
+                    avatarController = avatarController,
+                    availableAnimations = availableAnimations,
+                    moodAnimationMapping = uiState.moodAnimationMapping,
+                    customMoodDefinitions = uiState.customMoodDefinitions,
+                    onMoodAnimationMappingChange = { triggerKey, animationName ->
+                        viewModel.updateMoodAnimationMapping(triggerKey, animationName)
+                    },
+                    onUpsertCustomMoodDefinition = { originalKey, key, promptHint ->
+                        viewModel.upsertCustomMoodDefinition(originalKey, key, promptHint)
+                    },
+                    onDeleteCustomMoodDefinition = viewModel::deleteCustomMoodDefinition
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        } else {
             if (currentAvatarConfig != null && currentSettings != null) {
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -495,11 +518,7 @@ fun AvatarConfigSection(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            HowToImportSection()
-            Spacer(modifier = Modifier.height(8.dp))
-            AllAvatarImportGuideSection()
+        }
     }
 }
 

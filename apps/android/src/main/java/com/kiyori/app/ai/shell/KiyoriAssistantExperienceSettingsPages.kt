@@ -1,5 +1,14 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantHeading
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import com.kiyori.design.theme.KiyoriUiShapes
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -15,13 +24,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -33,8 +38,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
@@ -53,7 +56,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -163,41 +165,38 @@ internal fun KiyoriAvatarSettingsPage(
             modifier = Modifier.fillMaxWidth(),
         ) {
             item(key = "avatar_preview") {
-                if (!isPreviewCollapsed) {
-                    AvatarPreviewSection(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                                .padding(horizontal = 15.dp),
-                        uiState = uiState,
-                        avatarController = avatarController,
-                        onPreviewError = viewModel::updateErrorMessage,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = KiyoriUiShapes.card,
                 ) {
-                    IconButton(
-                        onClick = { isPreviewCollapsed = !isPreviewCollapsed },
-                    ) {
-                        Icon(
-                            imageVector =
-                                if (isPreviewCollapsed) {
-                                    Icons.Default.ExpandMore
-                                } else {
-                                    Icons.Default.ExpandLess
-                                },
-                            contentDescription =
-                                stringResource(
-                                    if (isPreviewCollapsed) {
-                                        R.string.model_config_expand
-                                    } else {
-                                        R.string.model_config_collapse
-                                    },
-                                ),
-                        )
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AssistantHeading(
+                                stringResource(R.string.assistant_ws_preview),
+                                uiState.currentAvatarConfig?.name,
+                                Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { isPreviewCollapsed = !isPreviewCollapsed }) {
+                                Text(
+                                    stringResource(
+                                        if (isPreviewCollapsed) R.string.model_config_expand
+                                        else R.string.model_config_collapse
+                                    )
+                                )
+                            }
+                        }
+                        if (!isPreviewCollapsed) {
+                            AvatarPreviewSection(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(1.55f),
+                                uiState = uiState,
+                                avatarController = avatarController,
+                                onPreviewError = viewModel::updateErrorMessage,
+                            )
+                        }
                     }
                 }
             }
@@ -334,6 +333,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
     val voiceWakeupUpdateFailedMessage = stringResource(R.string.voice_wakeup_update_failed)
     val microphonePermissionDeniedMessage = stringResource(R.string.microphone_permission_denied_toast)
 
+    var wakeSection by rememberSaveable { mutableIntStateOf(0) }
     var wakePhraseInput by rememberSaveable { mutableStateOf("") }
     var inactivityTimeoutInput by rememberSaveable { mutableStateOf("") }
     var wakeGreetingTextInput by rememberSaveable { mutableStateOf("") }
@@ -444,7 +444,49 @@ internal fun KiyoriVoiceWakeupSettingsPage(
             snackbarHostState = snackbarHostState,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            item(key = "wake_recognition") {
+            item(key = "wake_controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KiyoriSettingsRow(
+                        title = stringResource(R.string.voice_wakeup_always_listen_title),
+                        description = stringResource(R.string.voice_wakeup_always_listen_desc),
+                        kind = KiyoriSettingsRowKind.TOGGLE,
+                        icon = Icons.Default.Mic,
+                        iconTone = KiyoriSemanticTone.BLUE,
+                        checked = wakeListeningEnabled,
+                        onClick = {
+                            if (!wakeListeningEnabled) {
+                                val granted =
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    updateWakeSetting("Enable background wake listening") {
+                                        wakePrefs.saveAlwaysListeningEnabled(true)
+                                    }
+                                } else {
+                                    requestMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            } else {
+                                updateWakeSetting("Disable background wake listening") {
+                                    wakePrefs.saveAlwaysListeningEnabled(false)
+                                }
+                            }
+                        },
+                    )
+                    AssistantSections(
+                        titles = listOf(
+                            stringResource(R.string.assistant_ws_wake),
+                            stringResource(R.string.assistant_ws_thinking),
+                            stringResource(R.string.assistant_ws_response),
+                            stringResource(R.string.assistant_ws_attachments),
+                        ),
+                        selected = wakeSection,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) { wakeSection = it }
+                }
+            }
+            if (wakeSection == 0) item(key = "wake_recognition") {
                 val sttModeLabel = stringResource(R.string.voice_wakeup_mode_stt)
                 val personalModeLabel = stringResource(R.string.voice_wakeup_mode_personal)
                 val modeTitle = stringResource(R.string.voice_wakeup_mode_label)
@@ -460,7 +502,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                 ) {
                     KiyoriSettingsRow(
                         title = modeTitle,
-                        description = "选择唤醒词识别方案（语音转文字或个人声纹模板）",
+                        description = stringResource(R.string.assistant_ws_wake_methods),
                         kind = KiyoriSettingsRowKind.NAVIGATION,
                         icon = Icons.Outlined.Tune,
                         iconTone = KiyoriSemanticTone.CYAN,
@@ -495,37 +537,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             )
                         },
                     )
-                    KiyoriSettingsDivider()
-
-                    KiyoriSettingsRow(
-                        title = stringResource(R.string.voice_wakeup_always_listen_title),
-                        description = stringResource(R.string.voice_wakeup_always_listen_desc),
-                        kind = KiyoriSettingsRowKind.TOGGLE,
-                        icon = Icons.Default.Mic,
-                        iconTone = KiyoriSemanticTone.BLUE,
-                        checked = wakeListeningEnabled,
-                        onClick = {
-                            if (!wakeListeningEnabled) {
-                                val granted =
-                                    ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    updateWakeSetting("Enable background wake listening") {
-                                        wakePrefs.saveAlwaysListeningEnabled(true)
-                                    }
-                                } else {
-                                    requestMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            } else {
-                                updateWakeSetting("Disable background wake listening") {
-                                    wakePrefs.saveAlwaysListeningEnabled(false)
-                                }
-                            }
-                        },
-                    )
-
                     if (wakeRecognitionMode == WakeWordPreferences.WakeRecognitionMode.STT) {
                         KiyoriOutlinedTextField(
                             modifier =
@@ -623,25 +634,26 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                 }
             }
 
-            item(key = "voice_model_and_thinking") {
-                val selectedModelLabel = remember(availableVoiceModels, voiceModelConfigId, voiceModelIndex) {
+            if (wakeSection == 1) item(key = "voice_model_and_thinking") {
+                val followChat = stringResource(R.string.assistant_ws_voice_follow)
+                val selectedModelLabel = remember(availableVoiceModels, voiceModelConfigId, voiceModelIndex, followChat) {
                     availableVoiceModels.firstOrNull {
                         it.first == voiceModelConfigId && it.second == voiceModelIndex
                     }?.third ?: availableVoiceModels.firstOrNull { it.first == voiceModelConfigId }?.third
-                        ?: "未选择（跟随主对话）"
+                        ?: followChat
                 }
                 val thinkingPolicyLabel = when (voiceThinkingPolicy) {
-                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_OFF -> "关闭思考（低延迟推荐）"
-                    WakeWordPreferences.VoiceThinkingPolicy.FOLLOW_CHAT -> "跟随主对话"
-                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON -> "开启思考（${voiceThinkingQualityLevel} 级）"
+                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_OFF -> stringResource(R.string.assistant_ws_no_thinking)
+                    WakeWordPreferences.VoiceThinkingPolicy.FOLLOW_CHAT -> stringResource(R.string.assistant_ws_voice_follow)
+                    WakeWordPreferences.VoiceThinkingPolicy.FORCE_ON -> stringResource(R.string.assistant_ws_thinking_level, voiceThinkingQualityLevel)
                 }
                 KiyoriSettingsGroupSection(
-                    title = "语音专属模型与思考策略",
-                    description = "仅对语音唤醒与全屏语音通话生效，不影响主文字对话的模型和思考设置；推荐语音场景关闭思考以压低首字响应延迟。",
+                    title = stringResource(R.string.assistant_ws_thinking),
+                    description = stringResource(R.string.assistant_ws_voice_only),
                 ) {
                     KiyoriSettingsRow(
-                        title = "语音对话使用独立模型",
-                        description = "关闭时默认复用当前文字对话模型",
+                        title = stringResource(R.string.assistant_ws_voice_override),
+                        description = stringResource(R.string.assistant_ws_voice_override_hint),
                         kind = KiyoriSettingsRowKind.TOGGLE,
                         icon = Icons.Outlined.Memory,
                         iconTone = KiyoriSemanticTone.BLUE,
@@ -774,7 +786,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                 }
             }
 
-            item(key = "wake_response") {
+            if (wakeSection == 2) item(key = "wake_response") {
                 KiyoriSettingsGroupSection(
                     title = stringResource(R.string.kiyori_voice_wakeup_response_title),
                     description = stringResource(R.string.kiyori_voice_wakeup_response_desc),
@@ -785,7 +797,9 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                             .padding(horizontal = KIYORI_SETTINGS_FIELD_HORIZONTAL_PADDING_DP.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listOf(15 to "15 秒", 20 to "20 秒", 45 to "45 秒", 0 to "永不退出").forEach { (sec, label) ->
+                        listOf(15, 20, 45, 0).forEach { sec ->
+                            val label = if (sec == 0) stringResource(R.string.assistant_ws_never)
+                                else stringResource(R.string.assistant_ws_seconds, sec)
                             FilterChip(
                                 selected = inactivityTimeoutSeconds == sec,
                                 onClick = {
@@ -924,7 +938,7 @@ internal fun KiyoriVoiceWakeupSettingsPage(
                 }
             }
 
-            item(key = "wake_attachments") {
+            if (wakeSection == 3) item(key = "wake_attachments") {
                 KiyoriSettingsGroupSection(
                     title = stringResource(R.string.kiyori_voice_wakeup_attachments_title),
                     description =
@@ -972,7 +986,6 @@ internal fun KiyoriVoiceWakeupSettingsPage(
         if (personalWakeConfigDialogVisible) {
             PersonalWakeConfigDialog(
                 context = context,
-                coroutineScope = coroutineScope,
                 onDismiss = { personalWakeConfigDialogVisible = false },
                 onSave = { templates ->
                     updateWakeSetting(
@@ -1021,17 +1034,19 @@ internal fun KiyoriVoiceWakeupSettingsPage(
 @Composable
 private fun PersonalWakeConfigDialog(
     context: android.content.Context,
-    coroutineScope: kotlinx.coroutines.CoroutineScope,
     onDismiss: () -> Unit,
     onSave: (List<WakeWordPreferences.PersonalWakeTemplate>) -> Unit,
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var step1 by remember { mutableStateOf<FloatArray?>(null) }
     var step2 by remember { mutableStateOf<FloatArray?>(null) }
     var step3 by remember { mutableStateOf<FloatArray?>(null) }
     var recordingStep by remember { mutableIntStateOf(0) }
     var recordingError by remember { mutableStateOf<String?>(null) }
     var pendingRecordIndex by remember { mutableStateOf<Int?>(null) }
-    val canSave = step1 != null && step2 != null && step3 != null && recordingStep == 0
+    val recorded = listOfNotNull(step1, step2, step3).size
+    val idle = recordingStep == 0 && pendingRecordIndex == null
+    val canSave = recorded == 3 && idle
 
     fun startRecording(index: Int) {
         recordingStep = index
@@ -1081,7 +1096,12 @@ private fun PersonalWakeConfigDialog(
         onDismissRequest = { if (recordingStep == 0) onDismiss() },
         title = { Text(stringResource(R.string.voice_wakeup_personal_config_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.assistant_ws_samples, recorded))
+                LinearProgressIndicator(progress = { recorded / 3f }, modifier = Modifier.fillMaxWidth())
                 Text(
                     text = stringResource(R.string.voice_wakeup_personal_config_dialog_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -1104,7 +1124,7 @@ private fun PersonalWakeConfigDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(stringResource(R.string.voice_wakeup_personal_config_step, index))
+                        Text(stringResource(R.string.voice_wakeup_personal_config_step, index), Modifier.weight(1f))
                         val label =
                             when {
                                 recordingStep == index ->
@@ -1128,7 +1148,7 @@ private fun PersonalWakeConfigDialog(
                                     recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 }
                             },
-                            enabled = recordingStep == 0,
+                            enabled = idle,
                         ) {
                             Text(label)
                         }
@@ -1152,7 +1172,7 @@ private fun PersonalWakeConfigDialog(
         },
         dismissButton = {
             TextButton(
-                enabled = recordingStep == 0,
+                enabled = idle,
                 onClick = onDismiss,
             ) {
                 Text(stringResource(R.string.voice_wakeup_personal_config_cancel))
