@@ -35,4 +35,16 @@
     <string name="ks_preview">Preview</string>
     <string name="ks_layout_apply">Apply layout</string>
     <string name="ks_visible_count">%1$d / %2$d</string>
+    <string name="ks_read_more">More reader options</string>
+    <string name="ks_read_less">Fewer reader options</string>
+    <string name="ks_read_sections">Layout, cache, backups and diagnostics</string>
+    <string name="ks_text">Text and page turns</string>
+    <string name="ks_text_ex">Adjust how pages look and turn</string>
+    <string name="ks_cache">Reader downloads and cache</string>
+    <string name="ks_cache_ex">Manage offline reading</string>
+    <string name="ks_books_backup">Reader backup and restore</string>
+    <string name="ks_books_backup_ex">Reader data only. AI chats are excluded.</string>
+    <string name="ks_advanced">Advanced reader settings</string>
+    <string name="ks_advanced_ex">General options, logs and diagnostics</string>
+    <string name="ks_unavailable">Cannot open this tool. Check installation and permissions.</string>
 </resources>

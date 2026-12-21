@@ -6,6 +6,7 @@ import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import java.util.Locale
 
 internal sealed interface KiyoriSettingsSearchTarget {
+    data class Tool(val destination: ToolSettingsDestination) : KiyoriSettingsSearchTarget
     data class Page(val route: KiyoriSettingsRoute) : KiyoriSettingsSearchTarget
     data class Detail(val detail: KiyoriSettingsDetail) : KiyoriSettingsSearchTarget
 }
@@ -110,7 +111,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     }
     addAll(assistantSettingsCatalog(resolveString))
     kiyoriToolboxSpeechSettings.forEach { entry ->
-        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › $toolboxRoot › 语音转换",
+        addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › $toolboxRoot › ${resolveString(R.string.ks_speech)}",
             resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)
     }
     ToolboxPanel.entries.forEach { panel ->
@@ -119,10 +120,13 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
     }
     addEntry("toolbox.reset", resolveString(R.string.ks_reset), "$settingsRoot › $toolboxRoot",
         resolveString(R.string.ks_colors_ex), page(KiyoriSettingsRoute.MINI_APPS), "恢复默认分组与排序 恢复工具颜色 配色 reset")
-    addEntry("toolbox.anima.models", resolveString(R.string.ks_models), "$settingsRoot › $toolboxRoot › 本地生图",
+    addEntry("toolbox.anima.models", resolveString(R.string.ks_models), "$settingsRoot › $toolboxRoot › ${resolveString(R.string.ks_creation)}",
         resolveString(R.string.ks_models_ex), page(KiyoriSettingsRoute.ANIMA_MODELS), "Anima Nightmare NPU 天玑 9400 Harem 生图 量化 模型库 图片生成")
-    addEntry("toolbox.reading.settings", "阅读设置与书源管理", "$settingsRoot › $toolboxRoot › 影音与阅读",
-        "阅读排版、翻页、缓存代理、AI 翻译与书源管理", page(KiyoriSettingsRoute.MINI_APPS), "Legado 小说 漫画 书架 听书")
+    ToolSettingsDestination.entries.forEach { target ->
+        val section = if (target == ToolSettingsDestination.ENGINE) R.string.ks_creation else R.string.ks_reading
+        addEntry("toolbox.${target.id}", resolveString(target.title), "$settingsRoot › $toolboxRoot › ${resolveString(section)}",
+            resolveString(target.description), KiyoriSettingsSearchTarget.Tool(target), target.aliases)
+    }
     kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {
             KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> KiyoriSettingsDetail.LANGUAGE_SETTINGS

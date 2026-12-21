@@ -59,7 +59,6 @@ import com.kiyori.feature.toolbox.orderedToolboxFavorites
 import com.kiyori.feature.toolbox.rememberToolboxCatalog
 import com.kiyori.feature.toolbox.rememberToolboxPreferences
 import com.kiyori.integration.imagegeneration.NightmareLauncher
-import com.kiyori.integration.reading.ReaderLauncher
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
@@ -101,6 +100,7 @@ internal fun KiyoriToolboxSettingsPage(
     val enabled = display != null && !preferences.saving
     val scope = rememberCoroutineScope()
     val panel = ToolboxPanel.entries.firstOrNull { it.route == route }
+    var readingExpanded by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var resetColors by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val extras = remember(tools) {
@@ -204,18 +204,30 @@ internal fun KiyoriToolboxSettingsPage(
                 KiyoriSettingsDivider()
                 KiyoriSettingsRow(stringResource(R.string.ks_engine), stringResource(R.string.ks_engine_ex),
                     KiyoriSettingsRowKind.NAVIGATION, Icons.Outlined.Tune, KiyoriSemanticTone.PURPLE,
-                    enabled = supported, onClick = { NightmareLauncher.openSettings(context) })
+                    enabled = supported, onClick = { ToolSettingsDestination.ENGINE.open(context) })
             }
         }
         item("media") {
             KiyoriSettingsGroupSection(stringResource(R.string.ks_reading), "") {
                 KiyoriSettingsRow(stringResource(R.string.ks_reader), stringResource(R.string.ks_reader_ex),
                     KiyoriSettingsRowKind.NAVIGATION, Icons.Outlined.MenuBook, KiyoriSemanticTone.GREEN,
-                    onClick = { ReaderLauncher.openSettings(context) })
+                    onClick = { ToolSettingsDestination.READER.open(context) })
                 KiyoriSettingsDivider()
                 KiyoriSettingsRow(stringResource(R.string.ks_sources), stringResource(R.string.ks_sources_ex),
                     KiyoriSettingsRowKind.NAVIGATION, Icons.Outlined.BookmarkBorder,
-                    onClick = { ReaderLauncher.openBookSources(context) })
+                    onClick = { ToolSettingsDestination.SOURCES.open(context) })
+                KiyoriSettingsDivider()
+                KiyoriSettingsRow(stringResource(if (readingExpanded) R.string.ks_read_less else R.string.ks_read_more),
+                    stringResource(R.string.ks_read_sections), KiyoriSettingsRowKind.NAVIGATION, Icons.Outlined.Tune,
+                    onClick = { readingExpanded = !readingExpanded })
+                if (readingExpanded) {
+                    listOf(ToolSettingsDestination.TEXT, ToolSettingsDestination.DOWNLOAD,
+                        ToolSettingsDestination.BACKUP, ToolSettingsDestination.ADVANCED).forEach { target ->
+                        KiyoriSettingsDivider()
+                        KiyoriSettingsRow(stringResource(target.title), stringResource(target.description),
+                            KiyoriSettingsRowKind.NAVIGATION, onClick = { target.open(context) })
+                    }
+                }
                 KiyoriSettingsDivider()
                 KiyoriSettingsRow(stringResource(R.string.ks_music), stringResource(R.string.ks_music_ex),
                     KiyoriSettingsRowKind.NAVIGATION, Icons.Outlined.MusicNote, KiyoriSemanticTone.PINK,
@@ -297,12 +309,12 @@ internal val kiyoriToolboxSpeechSettings = listOf(
         R.string.kiyori_ai_settings_tts,
         R.string.kiyori_ai_settings_tts_desc,
         KiyoriSettingsDetail.TEXT_TO_SPEECH_SETTINGS,
-        "TTS 朗读 语音合成",
+        "TTS 朗读 语音合成 清洗正则 音色 试听 语速 音调 WAV VITS text to speech preview voices",
     ),
     KiyoriToolboxSpeechSetting(
         R.string.kiyori_ai_settings_stt,
         R.string.kiyori_ai_settings_stt_desc,
         KiyoriSettingsDetail.SPEECH_TO_TEXT_SETTINGS,
-        "STT ASR 语音识别",
+        "STT ASR 语音识别 热词 短句 离线语音 Sherpa 识别结果 转写 speech to text hotwords",
     ),
 )

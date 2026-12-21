@@ -35,4 +35,16 @@
     <string name="ks_preview">布局预览</string>
     <string name="ks_layout_apply">应用布局</string>
     <string name="ks_visible_count">%1$d / %2$d</string>
+    <string name="ks_read_more">更多阅读选项</string>
+    <string name="ks_read_less">收起阅读选项</string>
+    <string name="ks_read_sections">排版、缓存、备份和诊断</string>
+    <string name="ks_text">正文与翻页</string>
+    <string name="ks_text_ex">调整阅读时的显示和翻页行为</string>
+    <string name="ks_cache">阅读下载与缓存</string>
+    <string name="ks_cache_ex">管理离线阅读内容</string>
+    <string name="ks_books_backup">阅读备份与恢复</string>
+    <string name="ks_books_backup_ex">仅管理阅读数据，不包含 AI 对话</string>
+    <string name="ks_advanced">阅读高级设置</string>
+    <string name="ks_advanced_ex">常规选项、运行日志与诊断</string>
+    <string name="ks_unavailable">无法打开此工具，请检查安装和访问权限</string>
 </resources>

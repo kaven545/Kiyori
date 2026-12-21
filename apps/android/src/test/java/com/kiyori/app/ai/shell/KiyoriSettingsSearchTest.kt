@@ -34,6 +34,17 @@ class KiyoriSettingsSearchTest {
         }
     }
 
+    @Test fun `reader and generation actions launch the selected owner`() {
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
+        val targets = ToolSettingsDestination.entries
+        assertEquals(targets.size, targets.map { it.id }.distinct().size)
+        for (destination in targets) {
+            val entry = searchKiyoriSettings(catalog, destination.aliases.substringBefore(' '))
+                .single { it.id == "toolbox.${destination.id}" }
+            assertEquals(KiyoriSettingsSearchTarget.Tool(destination), entry.target)
+        }
+    }
+
     @Test fun `every organizer opens its own panel from search`() {
         val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         assertEquals(ToolboxPanel.entries.size, ToolboxPanel.entries.map { it.route }.distinct().size)
@@ -49,7 +60,7 @@ class KiyoriSettingsSearchTest {
         for (query in listOf("Anima", "Harem", "NPU", "天玑 9400", "模型库")) {
             val result = searchKiyoriSettings(catalog, query).single { it.id == "toolbox.anima.models" }
             assertEquals(KiyoriSettingsSearchTarget.Page(KiyoriSettingsRoute.ANIMA_MODELS), result.target)
-            assertEquals("$settingsRoot › $toolboxRoot › 本地生图", result.path)
+            assertEquals("$settingsRoot › $toolboxRoot › ${resolve(R.string.ks_creation)}", result.path)
         }
     }
     @Test fun `speech converters are unique toolbox results and wakeup stays with the assistant`() {
@@ -57,7 +68,7 @@ class KiyoriSettingsSearchTest {
         for (entry in kiyoriToolboxSpeechSettings) {
             val results = catalog.filter { it.target == KiyoriSettingsSearchTarget.Detail(entry.detail) }
             assertEquals(1, results.size)
-            assertEquals("$settingsRoot › $toolboxRoot › 语音转换", results.single().path)
+            assertEquals("$settingsRoot › $toolboxRoot › ${resolve(R.string.ks_speech)}", results.single().path)
             val alias = entry.keywords.substringBefore(' ')
             assertEquals(results, searchKiyoriSettings(catalog, alias))
         }

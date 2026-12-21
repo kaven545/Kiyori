@@ -89,6 +89,7 @@ Git blob 逐一校验。独立 JVM 与资源检查分开记，完整构建、真
 - T2b 新增 TOOLBOX_LIBRARY，搜索、分组移动、改色、按筛选批量显隐和恢复共用目录。排序保留停用槽位。ToolboxOrderTest JVM 4/4，Shell 与工作台 UI 用例待 Android。
 - T4b 新建使用内存草稿，在保存时核对旧配置后再启用。先释放保存状态再执行切换，不把密钥写入可恢复页面状态。SpeechEditorStateTest JVM 3/3。
 - T3a 共享排序与检索界面，独立提交成员关系。拖动与移除并发时不复活已移除项。ToolboxOrderTest JVM 5/5。
+- T5a 核实 MainIntent 的配置标签和 Nightmare 的 initial_view。统一七个外部目标，直接在当前会话打开，避免从搜索绕回设置首页。添加检索目标回归用例，Activity 往返待设备。
 
 ## 2026-12-21 AI 助手任务分区
 

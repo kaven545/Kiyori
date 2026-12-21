@@ -787,6 +787,7 @@ internal fun KiyoriAppShell(
                                     onBack = { onStateChange(state.closeSettingsRoute()) },
                                     onOpen = { target ->
                                         when (target) {
+                                            is KiyoriSettingsSearchTarget.Tool -> target.destination.open(documentContext)
                                             is KiyoriSettingsSearchTarget.Page -> onStateChange(state.openSettingsRoute(target.route))
                                             is KiyoriSettingsSearchTarget.Detail -> onOpenSettingsDetail(target.detail)
                                         }
