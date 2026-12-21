@@ -10,6 +10,7 @@ baseline: c036a03e
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-21 工具箱、界面定制与数据管理](#2026-12-21-工具箱界面定制与数据管理)
 - [2026-12-21 AI 助手任务分区](#2026-12-21-ai-助手任务分区)
 - [2026-12-14 AI 助手设置与视觉交互修复](#2026-12-14-ai-助手设置与视觉交互修复)
 - [2026-11-14 验证码弹窗交接与设置返回崩溃修复](#2026-11-14-验证码弹窗交接与设置返回崩溃修复)
@@ -30,6 +31,41 @@ baseline: c036a03e
 
 </details>
 <!-- doc-toc:end -->
+
+## 2026-12-21 工具箱、界面定制与数据管理
+
+基线 `84884e34ed74a869847e899a29e6ae24c88edaf5`，包含助手分支全部 11 个提交。
+在 `codex/kiyori-settings-reimagined` 分批开发。设备、迁移及完整构建保持 verification_pending。
+
+| 批次 | 旧入口与实际边界 | 方案及验收 |
+| --- | --- | --- |
+| T1 | 设置与工具箱齿轮 → MINI_APPS → 六组长列表、多个独立弹窗标志 | 将日常管理、工具服务、重置拆开。保留条件入口，列表和设置搜索使用同一目标，返回原会话 |
+| T2 | ToolboxPage → 常用、分组、搜索、长按、颜色、工具详情 | 用稳定 ID 建可检索的显示管理。隐藏仅影响工作台，保留常用顺序和独立快捷入口。列表、胶囊与自适应网格共用动作 |
+| T3 | GroupManager → 新建、改名、排序、删除、GroupEditor、MoveToolsDrawer、常用与抽屉编辑 | 只保留一个活跃编辑层，明确删除影响，切换分组或筛选后不可误操作不可见项 |
+| T4 | SpeechServicesSettingsScreen → TtsSettingsScreen、SpeechToTextSettingsScreen；阅读与工作台也使用配置 | 配置写入、试听与识别分离。切换与过期草稿、权限、录音与资源释放分别验证 |
+| T5 | ANIMA_MODELS、Nightmare 设置与模型库；阅读配置、书源；音乐设置及动态工具 | 进程交接按目标区分。处理旧系统限制，不恢复旧模型后端。保留安装、来源、书源编辑及各自账号和存储所有者 |
+| A1 | AppearanceSettings → 语言、主题、全局显示、布局 | 首页以当前外观和任务为索引。语言区分系统与明确选择，避免重置无关状态 |
+| A2 | ThemeSettingsScreen → 基础、字体与头像、聊天与气泡、背景、输入、界面、选择器与预览 | 拆分颜色、消息、字体、媒体和方案。静态会话样例不执行工具，文件选择取消不覆盖原值，离开时释放媒体 |
+| A3 | LayoutAdjustment 与 GlobalDisplay → 边距、字距、行高、段距、折叠、通知 | 滑动只改草稿，成组提交，核对真实渲染与极端字号。外观方案不携带凭据与设备路径 |
+| D1 | DataManagementSettings → ChatBackupSettingsScreen → 分项、数据库、完整快照、文件与自动备份 | 以任务切分创建和迁移。共享一次目录快照，区分不可读与空。复核保留策略及上次运行状态 |
+| D2 | RoomDatabaseBackupManager、RoomDatabaseRestoreManager、RawSnapshotBackupManager | 核对临时副本、完整性、空间、版本、失败与回滚。保护源文件，仅在隔离目录测试，不以名称或时间判断任意用户文件可删除 |
+| D3 | ChatHistorySettingsScreen → 角色与群组统计、批量选择、归属、记忆日期、工作区 | 对话检索、归属和空间分开，按稳定 ID 校验选择。保护子会话、项目引用和导入冲突 |
+| R1–R9 | 共享链路与历史契约 | 依次复查架构、功能、视觉、交互、并发、性能、隐私、导航与本地化、回归。每项记录证据及未验收范围 |
+
+Shell 持有设置来源、搜索和工具箱返回，Router 持有详情。工具的实际执行由原模块负责。
+ToolboxPreferences 管理目录偏好，MinusOneQuickToolsPreferences 独立。语音两类配置独立保存。
+主题、排版由原 UserPreferencesManager 写入。分项迁移按聊天、角色、记忆及模型配置各自格式处理，
+与 Room 原始数据库和完整快照区分。账号凭据、临时缓存和不可迁移设备资源不能混入新方案。
+
+交互上采用可扫描的操作行、明确的次要状态和渐进展开。长列表保留稳定身份，宽度与字号共同决定列数。
+依据 [Android 自适应布局](https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts)
+和 [Compose 状态保存](https://developer.android.com/develop/ui/compose/state-saving)，仅恢复页面位置与必要选择。
+参考 [周期任务](https://developer.android.com/reference/androidx/work/PeriodicWorkRequest) 和
+[备份排除规则](https://developer.android.com/identity/data/autobackup)，避免承诺准点执行，区分本地快照和可分享数据。
+
+**实施记录**
+
+- P0 核对 GitHub 分支及目录树，检查 Shell、设置会话、搜索、工具登记、独立进程、偏好与备份服务。发现模型搜索错投设置页、重组触发系统限制提示、语音保存串写、统计包含子会话等问题。
 
 ## 2026-12-21 AI 助手任务分区
 
