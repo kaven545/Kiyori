@@ -113,11 +113,14 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › $toolboxRoot › 语音转换",
             resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)
     }
-    listOf("工具箱布局", "常用工具", "AI 抽屉快捷工具", "管理分组", "恢复工具颜色", "恢复默认分组与排序").forEachIndexed { index, title ->
-        addEntry("toolbox.layout.$index", title, "$settingsRoot › $toolboxRoot", "管理工具箱布局、快捷入口与外观", page(KiyoriSettingsRoute.MINI_APPS), "胶囊 列表 排序 配色 抽屉")
+    ToolboxPanel.entries.forEach { panel ->
+        addEntry("toolbox.panel.${panel.name}", resolveString(panel.title), "$settingsRoot › $toolboxRoot",
+            resolveString(panel.description), page(panel.route), panel.aliases)
     }
-    addEntry("toolbox.anima.models", "图片生成模型管理", "$settingsRoot › $toolboxRoot › 本地生图",
-        "下载源、模型安装与删除、档位适配状态", page(KiyoriSettingsRoute.ANIMA_MODELS), "Anima Nightmare NPU 天玑 9400 Harem 生图 量化 模型库 图片生成")
+    addEntry("toolbox.reset", resolveString(R.string.ks_reset), "$settingsRoot › $toolboxRoot",
+        resolveString(R.string.ks_colors_ex), page(KiyoriSettingsRoute.MINI_APPS), "恢复默认分组与排序 恢复工具颜色 配色 reset")
+    addEntry("toolbox.anima.models", resolveString(R.string.ks_models), "$settingsRoot › $toolboxRoot › 本地生图",
+        resolveString(R.string.ks_models_ex), page(KiyoriSettingsRoute.ANIMA_MODELS), "Anima Nightmare NPU 天玑 9400 Harem 生图 量化 模型库 图片生成")
     addEntry("toolbox.reading.settings", "阅读设置与书源管理", "$settingsRoot › $toolboxRoot › 影音与阅读",
         "阅读排版、翻页、缓存代理、AI 翻译与书源管理", page(KiyoriSettingsRoute.MINI_APPS), "Legado 小说 漫画 书架 听书")
     kiyoriAppearanceSettingsGroups.forEach { group -> group.entries.forEach { entry ->

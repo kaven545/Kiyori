@@ -1,0 +1,35 @@
+<resources>
+    <string name="ks_organize">整理工具箱</string>
+    <string name="ks_favorite">常用工具</string>
+    <string name="ks_fav_ex">置顶常用工具并拖动排序</string>
+    <string name="ks_drawer">AI 抽屉快捷工具</string>
+    <string name="ks_draw_ex">独立于常用工具和负一屏</string>
+    <string name="ks_groups">管理分组</string>
+    <string name="ks_groups_ex">新建、排序或批量移动工具</string>
+    <string name="ks_layout_ex">切换显示方式，保留顺序与配色</string>
+    <string name="ks_count">%1$d 项</string>
+    <string name="ks_speech">语音转换</string>
+    <string name="ks_creation">图片生成</string>
+    <string name="ks_engine">生成偏好</string>
+    <string name="ks_engine_ex">加速、采样和缓存</string>
+    <string name="ks_models">图片生成模型管理</string>
+    <string name="ks_models_ex">选择来源、安装或移除本地模型</string>
+    <string name="ks_unsupported">需要 Android 12 或更高版本</string>
+    <string name="ks_reading">阅读与音乐</string>
+    <string name="ks_reader">阅读设置</string>
+    <string name="ks_reader_ex">阅读样式、翻页、翻译与备份</string>
+    <string name="ks_sources">书源管理</string>
+    <string name="ks_sources_ex">导入、分组和校验书源</string>
+    <string name="ks_music">音乐播放器</string>
+    <string name="ks_music_ex">音质、歌词与播放历史</string>
+    <string name="ks_more">更多工具</string>
+    <string name="ks_fewer">收起工具</string>
+    <string name="ks_extras">创作、影音与设备</string>
+    <string name="ks_reset">恢复默认设置</string>
+    <string name="ks_colors">恢复工具颜色</string>
+    <string name="ks_colors_ex">清除工具箱与 AI 抽屉共用的自定义颜色</string>
+    <string name="ks_order">恢复默认分组与排序</string>
+    <string name="ks_order_ex">移除自定义分组，重置排序、折叠和布局。常用、快捷工具和配色保持不变。</string>
+    <string name="ks_cancel">取消</string>
+    <string name="ks_apply_reset">确认恢复</string>
+</resources>

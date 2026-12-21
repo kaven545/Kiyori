@@ -34,6 +34,16 @@ class KiyoriSettingsSearchTest {
         }
     }
 
+    @Test fun `every organizer opens its own panel from search`() {
+        val catalog = buildKiyoriSettingsSearchCatalog(resolve)
+        assertEquals(ToolboxPanel.entries.size, ToolboxPanel.entries.map { it.route }.distinct().size)
+        ToolboxPanel.entries.forEach { panel ->
+            val row = searchKiyoriSettings(catalog, panel.aliases.substringBefore(' '))
+                .single { it.id == "toolbox.panel.${panel.name}" }
+            assertEquals(KiyoriSettingsSearchTarget.Page(panel.route), row.target)
+        }
+    }
+
     @Test fun `local generation models and download source are searchable in toolbox settings`() {
         val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         for (query in listOf("Anima", "Harem", "NPU", "天玑 9400", "模型库")) {

@@ -8,9 +8,11 @@ import com.abrah.nightmare.MainActivity
 
 /** 入口仅交接来源和已解析的外观快照，不加载原生库或创建第二任务 owner。 */
 internal object NightmareLauncher {
+    val isAvailable: Boolean get() = Build.VERSION.SDK_INT >= 31
+
     fun supported(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= 31) return true
-        Toast.makeText(context, "图片生成需要 Android 12 或更高版本", Toast.LENGTH_LONG).show()
+        if (isAvailable) return true
+        Toast.makeText(context, com.ai.assistance.operit.R.string.ks_unsupported, Toast.LENGTH_LONG).show()
         return false
     }
     fun intent(context: Context, settings: Boolean = false, initialView: String? = null): Intent = Intent(context, MainActivity::class.java).apply {

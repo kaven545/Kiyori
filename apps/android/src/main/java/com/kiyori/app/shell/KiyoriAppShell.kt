@@ -801,11 +801,16 @@ internal fun KiyoriAppShell(
                                     onStateChange(state.closeSettingsRoute().openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))
                                 },
                             )
-                        KiyoriSettingsRoute.MINI_APPS ->
+                        KiyoriSettingsRoute.MINI_APPS,
+                        KiyoriSettingsRoute.TOOLBOX_LAYOUT,
+                        KiyoriSettingsRoute.TOOLBOX_FAVORITES,
+                        KiyoriSettingsRoute.TOOLBOX_SHORTCUTS,
+                        KiyoriSettingsRoute.TOOLBOX_GROUPS ->
                             KiyoriToolboxSettingsPage(
+                                route = checkNotNull(state.settingsNavigation).currentRoute,
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onOpenDetail = onOpenSettingsDetail,
-                                onOpenAnimaModels = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ANIMA_MODELS)) },
+                                onRoute = { onStateChange(state.openSettingsRoute(it)) },
                                 onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
                                 onOpenToolboxEntry = onOpenToolboxEntry,
                             )
