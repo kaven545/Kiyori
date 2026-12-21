@@ -57,4 +57,15 @@
     <string name="assistant_ws_thinking_level">思考等级 %1$d</string>
     <string name="assistant_ws_seconds">%1$d 秒</string>
     <string name="assistant_ws_never">永不退出</string>
+    <string name="assistant_ws_policy">默认授权</string>
+    <string name="assistant_ws_policy_note">单项规则优先。没有单项规则时，内置免询问工具仍可直接运行，其余工具使用下方默认值。</string>
+    <string name="assistant_ws_exceptions">单项规则</string>
+    <string name="assistant_ws_inherit">移除单项规则</string>
+    <string name="assistant_ws_automatic">默认规则 · %1$s</string>
+    <string name="assistant_ws_explicit">单项规则 · %1$s</string>
+    <string name="assistant_ws_rules_error">无法读取工具权限</string>
+    <string name="assistant_ws_rule_search">搜索工具名或用途</string>
+    <string name="assistant_ws_reset_path">恢复此目录的默认值</string>
+    <string name="assistant_ws_paths">保存时将同时提交两个目录</string>
+    <string name="assistant_ws_invalid_folder">请先修正 %1$s</string>
 </resources>

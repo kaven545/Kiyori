@@ -50,6 +50,12 @@ enum class PermissionLevel {
     }
 }
 
+internal data class ToolPolicySnapshot(
+    val master: PermissionLevel,
+    val overrides: Map<String, PermissionLevel>,
+    val effective: Map<String, PermissionLevel>,
+)
+
 /**
  * Centralized tool permission system that manages both permission storage and checking
  */
@@ -187,6 +193,22 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         return PermissionLevel.fromString(preferences[key] ?: PermissionLevel.ASK.name)
     }
     
+    /** One DataStore emission for the whole page. Explicit ASK must survive grouping. */
+    internal fun observePolicy(tools: List<String>): Flow<ToolPolicySnapshot> {
+        val keys = tools.associateWith(::toolPermissionKey)
+        return context.toolPermissionsDataStore.data.map { preferences ->
+            ToolPolicySnapshot(
+                master = PermissionLevel.fromString(preferences[MASTER_SWITCH] ?: DEFAULT_MASTER_SWITCH),
+                overrides = buildMap {
+                    keys.forEach { (name, key) ->
+                        preferences[key]?.let { put(name, PermissionLevel.fromString(it)) }
+                    }
+                },
+                effective = tools.associateWith { effectivePermission(preferences, it) },
+            )
+        }
+    }
+
     suspend fun getToolPermissionOverride(toolName: String): PermissionLevel? {
         val preferences = context.toolPermissionsDataStore.data.first()
         val key = toolPermissionKey(toolName)

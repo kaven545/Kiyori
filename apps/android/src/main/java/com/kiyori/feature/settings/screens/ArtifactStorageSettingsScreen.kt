@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantHeading
 import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
@@ -44,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Suppress("DEPRECATION")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
     val context = LocalContext.current
@@ -72,6 +75,7 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
     val externalRoot = remember { Environment.getExternalStorageDirectory().absolutePath }
     val androidValidation = remember(androidRoot) { runCatching { ArtifactPathRules.androidRoot(androidRoot, externalRoot) } }
     val linuxValidation = remember(linuxRoot) { runCatching { ArtifactPathRules.linuxRoot(linuxRoot) } }
+    var platform by rememberSaveable { mutableIntStateOf(0) }
     val dirty = androidRoot != savedAndroid || linuxRoot != savedLinux
     val valid = androidValidation.isSuccess && linuxValidation.isSuccess
 
@@ -136,51 +140,88 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.artifact_storage_help), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_android_label), stringResource(R.string.artifact_storage_android_help)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ArtifactPathField(androidRoot, { androidRoot = it; error = null; probeResult = null }, !busy, androidValidation.isFailure, R.string.artifact_storage_android_invalid)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(enabled = !busy, onClick = {
-                                focus.clearFocus()
-                                try { picker.launch(null) } catch (failure: Exception) { error = observableResources.getString(R.string.artifact_storage_picker_error) }
-                            }) {
-                                KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.artifact_storage_choose))
-                            }
-                            TextButton(enabled = !busy && androidValidation.isSuccess, onClick = {
-                                busy = true
-                                error = null
-                                val path = androidValidation.getOrThrow()
-                                scope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) { KiyoriArtifactStoragePolicy.checkAndroidWrite(path) }
-                                        probeResult = observableResources.getString(R.string.artifact_storage_writable)
-                                    } catch (cancelled: CancellationException) { throw cancelled
-                                    } catch (failure: Exception) {
-                                        AppLogger.e("ArtifactStorageSettings", "Directory write check failed", failure)
-                                        probeResult = observableResources.getString(R.string.artifact_storage_not_writable)
-                                    } finally { busy = false }
+                AssistantSections(
+                    titles = listOf(
+                        "Android" + if (androidRoot != savedAndroid) " •" else "",
+                        "Ubuntu" + if (linuxRoot != savedLinux) " •" else "",
+                    ),
+                    selected = platform,
+                    enabled = !busy,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                ) { platform = it }
+                if (platform == 0) {
+                    KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_android_label), stringResource(R.string.artifact_storage_android_help)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ArtifactPathField(androidRoot, { androidRoot = it; error = null; probeResult = null }, !busy, androidValidation.isFailure, R.string.artifact_storage_android_invalid)
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(enabled = !busy, onClick = {
+                                    focus.clearFocus()
+                                    try { picker.launch(null) } catch (failure: Exception) { error = observableResources.getString(R.string.artifact_storage_picker_error) }
+                                }) {
+                                    KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.artifact_storage_choose))
                                 }
-                            }) { Text(stringResource(R.string.artifact_storage_check)) }
+                                TextButton(enabled = !busy && androidValidation.isSuccess, onClick = {
+                                    busy = true
+                                    error = null
+                                    val path = androidValidation.getOrThrow()
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { KiyoriArtifactStoragePolicy.checkAndroidWrite(path) }
+                                            probeResult = observableResources.getString(R.string.artifact_storage_writable)
+                                        } catch (cancelled: CancellationException) { throw cancelled
+                                        } catch (failure: Exception) {
+                                            AppLogger.e("ArtifactStorageSettings", "Directory write check failed", failure)
+                                            probeResult = observableResources.getString(R.string.artifact_storage_not_writable)
+                                        } finally { busy = false }
+                                    }
+                                }) { Text(stringResource(R.string.artifact_storage_check)) }
+                            }
+                            Text(probeResult ?: stringResource(R.string.artifact_storage_check_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            androidValidation.getOrNull()?.let { ArtifactPathPreview("$it/office/…/report.pdf\n$it/bilibili/…\n$it/browser/…") }
                         }
-                        Text(probeResult ?: stringResource(R.string.artifact_storage_check_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        androidValidation.getOrNull()?.let { ArtifactPathPreview("$it/office/…/report.pdf\n$it/bilibili/…\n$it/browser/…") }
+                    }
+                } else {
+                    KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_linux_label), stringResource(R.string.artifact_storage_linux_help)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ArtifactPathField(linuxRoot, { linuxRoot = it; error = null }, !busy, linuxValidation.isFailure, R.string.artifact_storage_linux_invalid)
+                            linuxValidation.getOrNull()?.let { ArtifactPathPreview("$it/code-runner/…\n$it/office/…/report.pdf") }
+                        }
                     }
                 }
-                KiyoriSettingsGroupSection(stringResource(R.string.artifact_storage_linux_label), stringResource(R.string.artifact_storage_linux_help)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ArtifactPathField(linuxRoot, { linuxRoot = it; error = null }, !busy, linuxValidation.isFailure, R.string.artifact_storage_linux_invalid)
-                        linuxValidation.getOrNull()?.let { ArtifactPathPreview("$it/code-runner/…\n$it/office/…/report.pdf") }
-                    }
-                }
+                TextButton(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    enabled = !busy && if (platform == 0) androidRoot != defaults.android else linuxRoot != defaults.linux,
+                    onClick = {
+                        error = null
+                        if (platform == 0) {
+                            androidRoot = defaults.android
+                            probeResult = null
+                        } else {
+                            linuxRoot = defaults.linux
+                        }
+                    },
+                ) { Text(stringResource(R.string.assistant_ws_reset_path)) }
                 Text(stringResource(R.string.artifact_storage_boundary), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
             }
             Surface(tonalElevation = 2.dp) {
                 Column(Modifier.widthIn(max = 840.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                    Text(stringResource(if (dirty) R.string.artifact_storage_unsaved else R.string.artifact_storage_current), style = MaterialTheme.typography.labelMedium)
+                    if (!valid) {
+                        val invalid = if (androidValidation.isFailure) 0 else 1
+                        TextButton(onClick = { platform = invalid }) {
+                            Text(
+                                stringResource(R.string.assistant_ws_invalid_folder, if (invalid == 0) "Android" else "Ubuntu"),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    } else {
+                        AssistantHeading(
+                            stringResource(if (dirty) R.string.artifact_storage_unsaved else R.string.artifact_storage_current),
+                            if (dirty) stringResource(R.string.assistant_ws_paths) else null,
+                        )
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(enabled = !busy && (androidRoot != defaults.android || linuxRoot != defaults.linux), onClick = {
                             androidRoot = defaults.android; linuxRoot = defaults.linux; error = null; probeResult = null
