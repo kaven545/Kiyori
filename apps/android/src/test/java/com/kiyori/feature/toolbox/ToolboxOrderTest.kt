@@ -1,0 +1,37 @@
+package com.kiyori.feature.toolbox
+
+import com.kiyori.data.preferences.updatedHiddenTools
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ToolboxOrderTest {
+    @Test fun hiddenSlotsStayInPlaceThroughDragAndRestore() {
+        val order = listOf("a", "offline", "c", "d")
+        val hidden = updatedHiddenTools(setOf("offline"), setOf("c"), visible = false)
+        val moved = moveToolboxItem(order.filterNot(hidden::contains), "d", ToolboxMove.FIRST)
+        val stored = mergeToolboxVisibleOrder(order, moved)
+        assertEquals(listOf("d", "offline", "c", "a"), stored)
+        val restored = updatedHiddenTools(hidden, setOf("c"), visible = true)
+        assertEquals(listOf("d", "c", "a"), stored.filterNot(restored::contains))
+    }
+
+    @Test fun repeatedPartialBatchesPreserveUnrelatedIds() {
+        val previous = setOf("a", "offline")
+        val ids = setOf("a", "c")
+        val hidden = updatedHiddenTools(previous, ids, false)
+        assertEquals(setOf("a", "offline", "c"), updatedHiddenTools(hidden, ids, false))
+        assertEquals(setOf("offline"), updatedHiddenTools(hidden, ids, true))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun invalidBatchIsRejected() {
+        updatedHiddenTools(emptySet(), setOf("x", " "), false)
+    }
+
+    @Test fun staleDragAndBoundaryMovesAreNoOps() {
+        val ids = listOf("a", "b")
+        assertEquals(ids, moveToolboxItem(ids, "b", "gone"))
+        assertEquals(ids, moveToolboxItem(ids, "a", ToolboxMove.PREVIOUS))
+        assertEquals(ids, moveToolboxItem(ids, "b", ToolboxMove.NEXT))
+    }
+}

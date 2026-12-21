@@ -32,7 +32,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 internal fun ToolboxFavoritesEditor(tools: List<ToolboxItem>, preferences: ToolboxPreferenceState, onDismiss: () -> Unit) {
     val palette = preferences.value?.colors.orEmpty()
-    ToolboxGroupEditor(tools, preferences, TOOLBOX_FAVORITES_GROUP, palette, onDismiss)
+    val visible = preferences.value?.let { tools.visibleOnWorkbench(it) }.orEmpty()
+    ToolboxGroupEditor(visible, preferences, TOOLBOX_FAVORITES_GROUP, palette, onDismiss)
 }
 
 /** 管理 AI 侧边抽屉的工具快捷入口，与左侧抽屉共用同一偏好键。 */

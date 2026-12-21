@@ -1,4 +1,31 @@
 <resources>
     <string name="ktm_grid">Grid</string>
     <string name="ktm_empty_preview">No tools available to preview</string>
+    <string name="ktm_library">Manage tools</string>
+    <string name="ktm_library_ex">Find tools and change their visibility without losing favorites or shortcuts.</string>
+    <string name="ktm_hide">Hide from toolbox</string>
+    <string name="ktm_all_hidden">All tools are hidden. Restore them in Manage tools in toolbox settings.</string>
+    <string name="ktm_settings">Open toolbox settings</string>
+    <string name="ktm_search">Search by name or purpose</string>
+    <string name="ktm_clear">Clear search</string>
+    <string name="ktm_all">All</string>
+    <string name="ktm_visible">Visible</string>
+    <string name="ktm_hidden">Hidden</string>
+    <string name="ktm_favorite">Favorites</string>
+    <string name="ktm_drawer">AI drawer</string>
+    <string name="ktm_library_hint">Hidden tools disappear from the toolbox and its search. AI drawer shortcuts, quick tools and plugins stay unchanged.</string>
+    <string name="ktm_show_batch">Show %1$d</string>
+    <string name="ktm_hide_batch">Hide %1$d</string>
+    <string name="ktm_empty">No matching tools</string>
+    <string name="ktm_clear_filter">Clear filters</string>
+    <string name="ktm_color">Set color</string>
+    <string name="ktm_move">Move to group</string>
+    <string name="ktm_choose">Manage %1$s</string>
+    <string name="ktm_group_content">Media and reading</string>
+    <string name="ktm_group_text">Text</string>
+    <string name="ktm_group_image">Images</string>
+    <string name="ktm_group_ai">AI assistant</string>
+    <string name="ktm_group_development">Development</string>
+    <string name="ktm_group_device">Device</string>
+    <string name="ktm_group_extension">Ungrouped</string>
 </resources>

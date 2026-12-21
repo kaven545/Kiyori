@@ -802,6 +802,7 @@ internal fun KiyoriAppShell(
                                 },
                             )
                         KiyoriSettingsRoute.MINI_APPS,
+                        KiyoriSettingsRoute.TOOLBOX_LIBRARY,
                         KiyoriSettingsRoute.TOOLBOX_LAYOUT,
                         KiyoriSettingsRoute.TOOLBOX_FAVORITES,
                         KiyoriSettingsRoute.TOOLBOX_SHORTCUTS,

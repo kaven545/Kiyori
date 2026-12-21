@@ -52,6 +52,7 @@ import com.kiyori.feature.toolbox.ToolboxAiDrawerShortcutsEditor
 import com.kiyori.feature.toolbox.ToolboxFavoritesEditor
 import com.kiyori.feature.toolbox.ToolboxGroupManager
 import com.kiyori.feature.toolbox.ToolboxLayoutPreview
+import com.kiyori.feature.toolbox.ToolboxLibrary
 import com.kiyori.feature.toolbox.ToolboxPreferenceNotice
 import com.kiyori.feature.toolbox.aiDrawerShortcutTools
 import com.kiyori.feature.toolbox.orderedToolboxFavorites
@@ -71,6 +72,8 @@ internal enum class ToolboxPanel(
     val route: KiyoriSettingsRoute,
     val aliases: String,
 ) {
+    LIBRARY(R.string.ktm_library, R.string.ktm_library_ex, Icons.Outlined.Widgets, KiyoriSemanticTone.GREEN,
+        KiyoriSettingsRoute.TOOLBOX_LIBRARY, "管理工具 全部工具 显示 隐藏 批量 筛选 颜色 恢复 搜索 移动 manage tools hide show visibility color"),
     LAYOUT(R.string.toolbox_layout_title, R.string.ks_layout_ex, Icons.Outlined.ViewAgenda, KiyoriSemanticTone.BLUE,
         KiyoriSettingsRoute.TOOLBOX_LAYOUT, "布局 胶囊 列表 网格 grid capsule list"),
     FAVORITES(R.string.ks_favorite, R.string.ks_fav_ex, Icons.Outlined.StarOutline, KiyoriSemanticTone.ORANGE,
@@ -108,6 +111,10 @@ internal fun KiyoriToolboxSettingsPage(
         }
     }
     BackHandler(onBack = onBack)
+    if (panel == ToolboxPanel.LIBRARY) {
+        ToolboxLibrary(tools, preferences, onBack, modifier)
+        return
+    }
     if (panel == ToolboxPanel.LAYOUT && display != null) {
         var draft by rememberSaveable(display.viewMode) { mutableStateOf(display.viewMode) }
         KiyoriCollapsingSettingsPage(
@@ -160,8 +167,10 @@ internal fun KiyoriToolboxSettingsPage(
                     if (index > 0) KiyoriSettingsDivider()
                     val summary = display?.let {
                         when (option) {
+                            ToolboxPanel.LIBRARY -> stringResource(R.string.ks_visible_count,
+                                tools.count { tool -> tool.id !in it.hiddenToolIds }, tools.size)
                             ToolboxPanel.LAYOUT -> stringResource(it.viewMode.titleRes())
-                            ToolboxPanel.FAVORITES -> stringResource(R.string.ks_count, orderedToolboxFavorites(tools, it.favorites).size)
+                            ToolboxPanel.FAVORITES -> stringResource(R.string.ks_count, orderedToolboxFavorites(tools.filterNot { tool -> tool.id in it.hiddenToolIds }, it.favorites).size)
                             ToolboxPanel.SHORTCUTS -> stringResource(R.string.ks_count, aiDrawerShortcutTools(tools, it.aiDrawerShortcuts).size)
                             ToolboxPanel.GROUPS -> stringResource(R.string.ks_count, it.layout.orderedGroups().size)
                         }
@@ -241,7 +250,7 @@ internal fun KiyoriToolboxSettingsPage(
         ToolboxPanel.FAVORITES -> ToolboxFavoritesEditor(tools, preferences, onDismiss = onBack)
         ToolboxPanel.SHORTCUTS -> ToolboxAiDrawerShortcutsEditor(tools, preferences, onDismiss = onBack)
         ToolboxPanel.GROUPS -> ToolboxGroupManager(tools, preferences, onDismiss = onBack)
-        ToolboxPanel.LAYOUT, null -> Unit
+        ToolboxPanel.LIBRARY, ToolboxPanel.LAYOUT, null -> Unit
     }
     resetColors?.let { colors ->
         KiyoriAlertDialog(

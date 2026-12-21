@@ -7,6 +7,7 @@ enum class KiyoriSettingsRoute {
     SEARCH,
     SCANNER,
     MINI_APPS,
+    TOOLBOX_LIBRARY,
     TOOLBOX_LAYOUT,
     TOOLBOX_FAVORITES,
     TOOLBOX_SHORTCUTS,

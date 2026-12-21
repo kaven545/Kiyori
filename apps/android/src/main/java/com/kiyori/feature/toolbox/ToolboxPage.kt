@@ -134,13 +134,14 @@ internal fun ToolboxPage(
     preferences: ToolboxPreferenceState = rememberToolboxPreferences(),
     onOpenWeather: () -> Unit = {},
 ) {
-    val tools = rememberToolboxCatalog()
+    val catalog = rememberToolboxCatalog()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var previousQuery by rememberSaveable { mutableStateOf("") }
     var editingGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val display = preferences.value ?: ToolboxDisplayPreferences()
+    val tools = remember(catalog, display.hiddenToolIds) { catalog.visibleOnWorkbench(display) }
     val palette = display.colors
     var movingId by rememberSaveable { mutableStateOf<String?>(null) }
     var coloringId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -276,7 +277,11 @@ internal fun ToolboxPage(
                                 ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
                             }
                         } else {
-                            item("favorites") {
+                            if (tools.isEmpty() && catalog.isNotEmpty()) item("hiddenTools") {
+                                Text(stringResource(R.string.ktm_all_hidden), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ktm_settings)) }
+                            }
+                            if (tools.isNotEmpty()) item("favorites") {
                                 ToolboxGroupCard {
                                     val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
                                     val favCollapsed = preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true
@@ -341,7 +346,7 @@ internal fun ToolboxPage(
             }
         }
         tools.firstOrNull { it.id == movingId }?.takeIf { active }?.let { tool ->
-            ToolboxMoveToolsDrawer(tools, preferences, setOf(tool.id), onDismiss = { movingId = null })
+            ToolboxMoveToolsDrawer(catalog, preferences, setOf(tool.id), onDismiss = { movingId = null })
         }
         tools.firstOrNull { it.id == coloringId }?.takeIf { active }?.let { tool ->
             ToolboxColorPicker(tool, preferences, onDismiss = { coloringId = null })
@@ -410,6 +415,11 @@ internal fun ToolboxPage(
                     ToolboxMenuAction("设置颜色", Icons.Outlined.Palette,
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { afterDismiss = { coloringId = tool.id }; dismiss() })
+                    ToolboxMenuAction(stringResource(R.string.ktm_hide), Icons.Outlined.VisibilityOff,
+                        enabled = preferences.value != null && !preferences.saving,
+                        onClick = { scope.launch {
+                            if (preferences.save { setToolsVisible(setOf(tool.id), false) }) dismiss()
+                        } })
                     ToolboxMenuAction("工具说明", Icons.Outlined.Info, enabled = !preferences.saving,
                         onClick = { if (!preferences.saving) { afterDismiss = { details = tool }; dismiss() } })
                     ToolboxPreferenceNotice(preferences)

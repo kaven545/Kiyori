@@ -42,8 +42,9 @@ internal fun ToolboxLayoutPreview(
     mode: ToolboxViewMode,
 ) {
     val sample = remember(tools, display) {
-        val favorites = orderedToolboxFavorites(tools, display.favorites)
-        (favorites + searchToolboxItems(tools, display, "")).distinctBy { it.id }.take(4)
+        val visible = tools.visibleOnWorkbench(display)
+        val favorites = orderedToolboxFavorites(visible, display.favorites)
+        (favorites + searchToolboxItems(visible, display, "")).distinctBy { it.id }.take(4)
     }
     if (sample.isEmpty()) Text(stringResource(R.string.ktm_empty_preview))
     else ToolboxToolCollection(sample, display.colors, mode, null, null)

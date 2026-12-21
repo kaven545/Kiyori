@@ -36,6 +36,7 @@ internal data class ToolboxDisplayPreferences(
     val layout: ToolboxLayout = ToolboxLayout(),
     val aiDrawerShortcuts: List<String> = defaultAiDrawerShortcuts,
     val viewMode: ToolboxViewMode = ToolboxViewMode.LIST,
+    val hiddenToolIds: Set<String> = emptySet(),
 )
 
 /** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
@@ -52,12 +53,14 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     // 旧版按 enum.valueOf 严格读取 view_mode_v1，写入新值会阻断整个目录加载。
     // 网格使用附加标记，旧版仍可恢复最近选择的列表或胶囊。
     private val gridKey = booleanPreferencesKey("grid_view_v1")
+    private val hiddenKey = stringSetPreferencesKey("hidden_tools_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
         ToolboxDisplayPreferences(
             favorites = values[favoritesKey]?.let { Json.decodeFromString<List<String>>(it).distinct() } ?: defaultToolboxFavorites,
             collapsed = values[collapsedKey].orEmpty(),
+            hiddenToolIds = values[hiddenKey].orEmpty(),
             categoryOrders = values[categoryOrdersKey]?.let {
                 Json.decodeFromString<Map<String, List<String>>>(it).mapValues { (_, ids) -> ids.distinct() }
             }.orEmpty(),
@@ -96,6 +99,13 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         }
     }.map { values ->
         mergeToolboxEntryPreferences(readDisplay(values))
+    }
+
+    /** 隐藏只限定工作台投影，不清除常用、归属、配色和其他入口。 */
+    suspend fun setToolsVisible(ids: Set<String>, visible: Boolean) {
+        store.edit { values ->
+            values[hiddenKey] = updatedHiddenTools(values[hiddenKey].orEmpty(), ids, visible)
+        }
     }
 
     suspend fun setViewMode(mode: ToolboxViewMode) {

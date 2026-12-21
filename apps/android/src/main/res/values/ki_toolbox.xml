@@ -34,4 +34,5 @@
     <string name="ks_apply_reset">确认恢复</string>
     <string name="ks_preview">布局预览</string>
     <string name="ks_layout_apply">应用布局</string>
+    <string name="ks_visible_count">%1$d / %2$d</string>
 </resources>

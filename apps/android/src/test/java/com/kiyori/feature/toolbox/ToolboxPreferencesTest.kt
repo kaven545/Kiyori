@@ -67,6 +67,18 @@ class ToolboxPreferencesTest {
         assertEquals(ToolboxViewMode.LIST, preferences.data.first().viewMode)
     }
 
+    @Test fun `workbench visibility is reversible and never rewrites favorites or shortcuts`() = runBlocking {
+        preferences.updateFavorites { listOf("offline", "a") }
+        preferences.updateAiDrawerShortcuts { listOf("a", "b") }
+        preferences.setToolColor("a", "BROWSER")
+        val before = preferences.data.first()
+        preferences.setToolsVisible(setOf("a", "offline"), false)
+        preferences.setToolsVisible(setOf("a"), true)
+        assertEquals(before.copy(hiddenToolIds = setOf("offline")), ToolboxPreferences(store).data.first())
+        preferences.setToolsVisible(setOf("offline"), true)
+        assertEquals(before, preferences.data.first())
+    }
+
     @Test fun `layout selection persists its stable name on disk without modifying default shortcuts`() = runBlocking {
         val disk = PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("layout.preferences_pb") }
         val owner = ToolboxPreferences(disk)

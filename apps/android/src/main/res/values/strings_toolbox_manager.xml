@@ -1,4 +1,31 @@
 <resources>
     <string name="ktm_grid">网格</string>
     <string name="ktm_empty_preview">还没有可预览的工具</string>
+    <string name="ktm_library">管理工具</string>
+    <string name="ktm_library_ex">搜索、批量隐藏或显示工具。常用顺序和快捷入口会保留。</string>
+    <string name="ktm_hide">从工具箱隐藏</string>
+    <string name="ktm_all_hidden">已隐藏所有工具，可在工具箱设置的「管理工具」中恢复。</string>
+    <string name="ktm_settings">打开工具箱设置</string>
+    <string name="ktm_search">搜索名称或用途</string>
+    <string name="ktm_clear">清空搜索</string>
+    <string name="ktm_all">全部</string>
+    <string name="ktm_visible">已显示</string>
+    <string name="ktm_hidden">已隐藏</string>
+    <string name="ktm_favorite">常用</string>
+    <string name="ktm_drawer">AI 抽屉</string>
+    <string name="ktm_library_hint">隐藏的工具不会出现在工具箱和工具搜索中。AI 抽屉、负一屏和插件状态不变。</string>
+    <string name="ktm_show_batch">显示 %1$d 项</string>
+    <string name="ktm_hide_batch">隐藏 %1$d 项</string>
+    <string name="ktm_empty">没有符合条件的工具</string>
+    <string name="ktm_clear_filter">清除筛选</string>
+    <string name="ktm_color">设置颜色</string>
+    <string name="ktm_move">移动到分组</string>
+    <string name="ktm_choose">管理%1$s</string>
+    <string name="ktm_group_content">影音阅读</string>
+    <string name="ktm_group_text">文本处理</string>
+    <string name="ktm_group_image">图片处理</string>
+    <string name="ktm_group_ai">AI 助手</string>
+    <string name="ktm_group_development">开发调试</string>
+    <string name="ktm_group_device">设备管理</string>
+    <string name="ktm_group_extension">未分组</string>
 </resources>
