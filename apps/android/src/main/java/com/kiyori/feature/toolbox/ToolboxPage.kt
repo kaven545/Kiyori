@@ -404,7 +404,7 @@ internal fun ToolboxPage(
                                 }
                                 if (preferences.save {
                                     if (inFavorites) updateFavorites(reorder)
-                                    else updateCategoryOrder(actualGroup, reorder)
+                                    else updateCategoryOrder(actualGroup, display.layout, reorder)
                                 }) dismiss()
                             } })
                     }

@@ -28,4 +28,27 @@
     <string name="ktm_group_development">Development</string>
     <string name="ktm_group_device">Device</string>
     <string name="ktm_group_extension">Ungrouped</string>
+    <string name="ktm_favorites">Favorites</string>
+    <string name="ktm_shortcuts">AI drawer shortcuts</string>
+    <string name="ktm_sort">Reorder</string>
+    <string name="ktm_add">Add</string>
+    <string name="ktm_done">Done</string>
+    <string name="ktm_up">Move up</string>
+    <string name="ktm_down">Move down</string>
+    <string name="ktm_position">%1$d of %2$d</string>
+    <string name="ktm_drag">Touch and hold to reorder</string>
+    <string name="ktm_drag_ex">Touch and hold to reorder. Release to save.</string>
+    <string name="ktm_drawer_ex">Hold and drag to reorder. Removing a shortcut keeps the tool and its data.</string>
+    <string name="ktm_fav_ex">Hold and drag to reorder. Restore hidden tools in Manage tools.</string>
+    <string name="ktm_empty_group">No available tools in this group</string>
+    <string name="ktm_empty_pins">No tools added yet</string>
+    <string name="ktm_empty_add">No more tools to add</string>
+    <string name="ktm_add_tool">Add %1$s</string>
+    <string name="ktm_remove_tool">Remove %1$s</string>
+    <string name="ktm_open">Open tool</string>
+    <string name="ktm_remove_drawer">Remove from AI drawer</string>
+    <string name="ktm_first">Move to top</string>
+    <string name="ktm_last">Move to bottom</string>
+    <string name="ktm_drawer_scope">Order applies to the AI drawer only. Colors are shared with the toolbox.</string>
+    <string name="ktm_cancel">Cancel</string>
 </resources>

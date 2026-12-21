@@ -242,6 +242,19 @@ class ToolboxPreferencesTest {
         assertEquals("BROWSER", state.colors["a"])
     }
 
+    @Test fun `stale drag cannot rewrite a deleted group`() = runBlocking {
+        preferences.createGroup("Temp")
+        val before = preferences.data.first()
+        val id = before.layout.groups.single().id
+        preferences.deleteGroup(id)
+        val removed = preferences.data.first()
+        try {
+            preferences.updateCategoryOrder(id, before.layout) { listOf("a") }
+            fail("Accepted obsolete drag")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(removed, preferences.data.first())
+    }
+
     @Test fun `deleting populated group moves hidden members into ungrouped and removes only its display metadata`() = runBlocking {
         preferences.createGroup("待整理")
         val id = preferences.data.first().layout.groups.single().id

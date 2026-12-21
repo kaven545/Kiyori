@@ -28,6 +28,13 @@ class ToolboxOrderTest {
         updatedHiddenTools(emptySet(), setOf("x", " "), false)
     }
 
+    @Test fun dragDoesNotResurrectRemovedMemberOrMoveConcurrentAddition() {
+        val stored = listOf("a", "new", "offline", "b")
+        assertEquals(listOf("b", "new", "offline", "a"),
+            reorderToolboxMembers(stored, listOf("b", "removed", "a")))
+        assertEquals(emptyList<String>(), reorderToolboxMembers(emptyList(), listOf("b", "a")))
+    }
+
     @Test fun staleDragAndBoundaryMovesAreNoOps() {
         val ids = listOf("a", "b")
         assertEquals(ids, moveToolboxItem(ids, "b", "gone"))

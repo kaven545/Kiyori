@@ -28,4 +28,27 @@
     <string name="ktm_group_development">开发调试</string>
     <string name="ktm_group_device">设备管理</string>
     <string name="ktm_group_extension">未分组</string>
+    <string name="ktm_favorites">常用工具</string>
+    <string name="ktm_shortcuts">AI 抽屉快捷工具</string>
+    <string name="ktm_sort">排序</string>
+    <string name="ktm_add">添加</string>
+    <string name="ktm_done">完成</string>
+    <string name="ktm_up">上移</string>
+    <string name="ktm_down">下移</string>
+    <string name="ktm_position">第 %1$d 项，共 %2$d 项</string>
+    <string name="ktm_drag">长按拖动排序</string>
+    <string name="ktm_drag_ex">长按拖动，松手即保存。</string>
+    <string name="ktm_drawer_ex">长按拖动排序。移除快捷入口会保留工具和数据。</string>
+    <string name="ktm_fav_ex">长按拖动排序。隐藏的工具可在「管理工具」中恢复。</string>
+    <string name="ktm_empty_group">分组里还没有可用工具</string>
+    <string name="ktm_empty_pins">尚未添加工具</string>
+    <string name="ktm_empty_add">没有可添加的工具</string>
+    <string name="ktm_add_tool">添加%1$s</string>
+    <string name="ktm_remove_tool">移除%1$s</string>
+    <string name="ktm_open">打开工具</string>
+    <string name="ktm_remove_drawer">从 AI 抽屉移除</string>
+    <string name="ktm_first">置顶</string>
+    <string name="ktm_last">置底</string>
+    <string name="ktm_drawer_scope">排序只影响 AI 抽屉，颜色与工具箱同步。</string>
+    <string name="ktm_cancel">取消</string>
 </resources>

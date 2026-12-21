@@ -231,8 +231,14 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         }
     }
 
-    suspend fun updateCategoryOrder(id: String, transform: (List<String>) -> List<String>) {
+    suspend fun updateCategoryOrder(
+        id: String,
+        expectedLayout: ToolboxLayout? = null,
+        transform: (List<String>) -> List<String>,
+    ) {
         store.edit { values ->
+            // 组内拖拽不能在其他窗口已删除或移动分组后恢复过期的顺序。
+            if (expectedLayout != null) require(readLayout(values) == expectedLayout)
             val orders = values[categoryOrdersKey]?.let {
                 Json.decodeFromString<Map<String, List<String>>>(it)
             }.orEmpty()

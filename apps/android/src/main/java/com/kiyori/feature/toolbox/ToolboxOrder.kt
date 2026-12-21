@@ -10,6 +10,12 @@ internal fun mergeToolboxVisibleOrder(stored: List<String>, visible: List<String
     }
 }
 
+/** 常用和快捷入口是显式成员列表。其他页面可能在拖动期间移除成员，不能把它补回。 */
+internal fun reorderToolboxMembers(stored: List<String>, requested: List<String>): List<String> {
+    val members = stored.toSet()
+    return mergeToolboxVisibleOrder(stored, requested.filter { it in members })
+}
+
 /** 拖拽目标以稳定 ID 解析，避免列表插入说明行或扩展更新后使用过期下标。 */
 internal fun moveToolboxItem(ids: List<String>, from: String, to: String): List<String> {
     val result = ids.distinct().toMutableList()

@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
-import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
 
@@ -104,16 +102,7 @@ internal fun ToolboxLibrary(
     ) {
         item("controls") {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                KiyoriSearchField(
-                    value = query, onValueChange = { query = it },
-                    placeholder = stringResource(R.string.ktm_search),
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = if (query.isEmpty()) null else {
-                        { IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear))
-                        } }
-                    },
-                )
+                ToolboxEditorSearch(query, enabled = true) { query = it }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(ToolboxFilter.entries, key = { it.name }) { option ->
                         FilterChip(
