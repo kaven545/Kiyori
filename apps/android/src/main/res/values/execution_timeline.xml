@@ -8,9 +8,13 @@
     <string name="execution_timeline_running_count">执行中 %1$d</string>
     <string name="execution_timeline_duration">累计 %1$s</string>
     <string name="execution_timeline_total">共 %1$d 步</string>
+    <string name="execution_timeline_all">全部 %1$d</string>
+    <string name="execution_timeline_pending_count">待确认 %1$d</string>
     <string name="execution_timeline_review">有步骤待确认</string>
     <string name="execution_timeline_latest">跳至最后一步</string>
     <string name="execution_timeline_no_failures">当前没有失败步骤</string>
+    <string name="execution_timeline_show_all">查看全部步骤</string>
+    <string name="execution_timeline_empty">暂无执行记录</string>
     <string name="execution_timeline_expanded">已展开</string>
     <string name="execution_timeline_collapsed">已收起</string>
 </resources>

@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
@@ -162,35 +162,10 @@ fun AiMessageComposable(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val badgePulseScale =
-                    if (isStreamingNow && !reducedMotion) {
-                        val pulseTransition = rememberInfiniteTransition(label = "aiBadgePulse")
-                        pulseTransition.animateFloat(
-                            initialValue = 0.92f,
-                            targetValue = 1.08f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 900),
-                                repeatMode = RepeatMode.Reverse,
-                            ),
-                            label = "aiBadgeScale",
-                        ).value
-                    } else {
-                        1f
-                    }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isStreamingNow) 1f else 0.85f),
-                    modifier = Modifier.size(22.dp).scale(badgePulseScale)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
+                StreamingAiBadgeIcon(
+                    isStreaming = isStreamingNow,
+                    reducedMotion = reducedMotion,
+                )
                 if (roleTitle.isNotEmpty()) {
                     Text(
                         text = roleTitle,
@@ -273,6 +248,52 @@ fun AiMessageComposable(
                     showLinkDialog = false
                     linkToPreview = ""
                 }
+            )
+        }
+    }
+}
+
+/**
+ * Isolates the streaming pulse animation into its own Draw-phase graphicsLayer scope so
+ * AiMessageComposable does not recompose 60-120 times per second during active generation.
+ */
+@Composable
+private fun StreamingAiBadgeIcon(
+    isStreaming: Boolean,
+    reducedMotion: Boolean,
+) {
+    val pulseScaleState =
+        if (isStreaming && !reducedMotion) {
+            val pulseTransition = rememberInfiniteTransition(label = "aiBadgePulse")
+            pulseTransition.animateFloat(
+                initialValue = 0.92f,
+                targetValue = 1.08f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 900),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "aiBadgeScale",
+            )
+        } else {
+            null
+        }
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isStreaming) 1f else 0.85f),
+        modifier = Modifier
+            .size(22.dp)
+            .graphicsLayer {
+                val scale = pulseScaleState?.value ?: 1f
+                scaleX = scale
+                scaleY = scale
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Outlined.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(13.dp),
             )
         }
     }

@@ -324,6 +324,9 @@ fun ChatArea(
     var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
     // true = pending jump was scheduled by streaming auto-follow (not by an explicit user jump)
     var pendingJumpIsAutoFollow by remember(currentChatId) { mutableStateOf(false) }
+    // Tracks whether the current scrollState.isScrollInProgress comes from our own auto-follow
+    // animation rather than a user drag/fling.
+    var isAutoFollowScrollActive by remember(currentChatId) { mutableStateOf(false) }
     val isUserDragging by scrollState.interactionSource.collectIsDraggedAsState()
     val latestAutoScrollToBottom by rememberUpdatedState(autoScrollToBottom)
     LaunchedEffect(isUserDragging) {
@@ -368,7 +371,9 @@ fun ChatArea(
                 onShowLatestDisplayWindow != null
         ) {
             onShowLatestDisplayWindow.invoke()
-        } else if (autoScrollToBottom && messagesCount > 0 && !isUserDragging) {
+        } else if (autoScrollToBottom && messagesCount > 0 && !isUserDragging &&
+            (!scrollState.isScrollInProgress || isAutoFollowScrollActive)
+        ) {
             pendingJumpIsAutoFollow = true
             pendingJumpToMessageTimestamp = lastMessage?.timestamp
         }
@@ -390,8 +395,9 @@ fun ChatArea(
 
         val targetAnchor = messageAnchors[targetTimestamp] ?: return@LaunchedEffect
         if (pendingJumpIsAutoFollow) {
-            if (!latestAutoScrollToBottom || isUserDragging) {
-                // User scrolled away (or is holding the list): drop the stale follow jump
+            val userFlingActive = scrollState.isScrollInProgress && !isAutoFollowScrollActive
+            if (!latestAutoScrollToBottom || isUserDragging || userFlingActive) {
+                // User scrolled/flung away (or is holding the list): drop the stale follow jump.
                 pendingJumpToMessageTimestamp = null
                 pendingJumpIsAutoFollow = false
                 return@LaunchedEffect
@@ -407,7 +413,16 @@ fun ChatArea(
             // Avoid starting a scroll mutation (and cancelling a fling) for a zero-pixel follow.
             val bottom = scrollState.maxValue
             if (!pendingJumpIsAutoFollow || scrollState.value != bottom) {
-                scrollState.animateScrollTo(bottom)
+                if (pendingJumpIsAutoFollow) {
+                    isAutoFollowScrollActive = true
+                    try {
+                        scrollState.animateScrollTo(bottom)
+                    } finally {
+                        isAutoFollowScrollActive = false
+                    }
+                } else {
+                    scrollState.animateScrollTo(bottom)
+                }
             }
         } else {
             val targetOffset =

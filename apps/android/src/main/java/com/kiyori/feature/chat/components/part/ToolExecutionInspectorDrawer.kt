@@ -5,8 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -14,13 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,10 +59,12 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSemanticAccentColor
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.SmokeAssessment
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +85,7 @@ private data class PreparedInspectorPayload(
  * ContentDetailDialog (fixes BUG-07 main-thread JSON freeze and adds Input / Output / Raw tabs,
  * background pre-chunking, inline search, per-parameter copy, and execution latency badges).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ToolExecutionInspectorDrawer(
     title: String,
@@ -88,10 +96,12 @@ internal fun ToolExecutionInspectorDrawer(
     resultText: String?,
     rawXmlText: String,
     durationMs: Long? = null,
+    assessment: SmokeAssessment? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
     val hasInput = parsedParams.isNotEmpty() || rawParamsText.isNotBlank()
     val hasOutput = !resultText.isNullOrBlank()
     var selectedTab by remember(hasOutput, hasInput) {
@@ -106,6 +116,14 @@ internal fun ToolExecutionInspectorDrawer(
     var copiedFeedback by remember(selectedTab) { mutableStateOf(false) }
     var copiedParamKey by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember(selectedTab) { mutableStateOf("") }
+    val inputListState = rememberLazyListState()
+    val outputListState = rememberLazyListState()
+    val rawListState = rememberLazyListState()
+    val activeListState = when (selectedTab) {
+        0 -> inputListState
+        1 -> outputListState
+        else -> rawListState
+    }
 
     LaunchedEffect(copiedFeedback) {
         if (copiedFeedback) {
@@ -166,14 +184,16 @@ internal fun ToolExecutionInspectorDrawer(
 
     // 后台过滤大体积输出或原始报文，保持搜索框输入流畅。
     val activePayload = if (selectedTab == 1) preparedOutput else preparedRaw
-    var filteredChunks by remember(activePayload, searchQuery) { mutableStateOf(activePayload.chunks) }
-    var matchedLineCount by remember(activePayload, searchQuery) { mutableIntStateOf(activePayload.lines.size) }
+    var filteredChunks by remember(activePayload) { mutableStateOf(activePayload.chunks) }
+    var matchedLineCount by remember(activePayload) { mutableIntStateOf(activePayload.lines.size) }
+    var filterRevision by remember(activePayload) { mutableIntStateOf(0) }
 
     LaunchedEffect(activePayload, searchQuery, selectedTab) {
         val needle = searchQuery.trim()
         if (selectedTab == 0 || needle.isEmpty()) {
             filteredChunks = activePayload.chunks
             matchedLineCount = activePayload.lines.size
+            filterRevision += 1
             return@LaunchedEffect
         }
         val (chunks, matches) =
@@ -183,6 +203,7 @@ internal fun ToolExecutionInspectorDrawer(
             }
         filteredChunks = chunks
         matchedLineCount = matches
+        filterRevision += 1
     }
 
     val currentTabCopyPayload =
@@ -219,18 +240,18 @@ internal fun ToolExecutionInspectorDrawer(
                 }
             },
         ) {
-            // Subtitle row: raw identifier + status pill + execution latency + payload metadata
-            Row(
+            // Subtitle metadata row: FlowRow avoids clipping long tool names/pills on narrow screens or large fonts.
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
                     shape = KiyoriUiShapes.extraSmall,
                     color = colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(
                         text = rawToolName.ifBlank { "tool" },
@@ -241,7 +262,7 @@ internal fun ToolExecutionInspectorDrawer(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-                ToolInspectorStatusPill(status = status)
+                ToolInspectorStatusPill(status = status, reducedMotion = reducedMotion)
                 durationMs?.let { elapsed ->
                     Surface(
                         shape = KiyoriUiShapes.pill,
@@ -249,7 +270,7 @@ internal fun ToolExecutionInspectorDrawer(
                     ) {
                         Text(
                             text = formatToolDuration(elapsed),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         )
@@ -266,7 +287,7 @@ internal fun ToolExecutionInspectorDrawer(
                     ) {
                         Text(
                             text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         )
@@ -274,26 +295,49 @@ internal fun ToolExecutionInspectorDrawer(
                 }
             }
 
-            val assessment = remember(rawToolName, status, resultText) {
+            val resolvedAssessment = assessment ?: remember(rawToolName, status, resultText) {
                 if (status == ToolStepStatus.SUCCESS) SmokeAssessment.parse(rawToolName, resultText) else null
             }
-            if (assessment != null) {
-                Text(
-                    text = assessment.label(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (assessment.failed) colorScheme.error else colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                )
-            }
-
-            val requested = assessment?.framesRequested
-            if (assessment != null && requested != null) {
-                Text(
-                    text = stringResource(R.string.trace_smoke_detail, assessment.framesRun, requested),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+            if (resolvedAssessment != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = KiyoriUiShapes.small,
+                    color = if (resolvedAssessment.failed) {
+                        colorScheme.errorContainer.copy(alpha = 0.42f)
+                    } else {
+                        colorScheme.surfaceContainerLow
+                    },
+                    border = BorderStroke(
+                        width = 0.5.dp,
+                        color = if (resolvedAssessment.failed) {
+                            colorScheme.error.copy(alpha = 0.35f)
+                        } else {
+                            colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        },
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = resolvedAssessment.label(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (resolvedAssessment.failed) colorScheme.error else colorScheme.onSurface,
+                        )
+                        val requested = resolvedAssessment.framesRequested
+                        if (requested != null) {
+                            Text(
+                                text = stringResource(R.string.trace_smoke_detail, resolvedAssessment.framesRun, requested),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             // Segmented tabs: Input / Output / Raw XML
@@ -382,15 +426,17 @@ internal fun ToolExecutionInspectorDrawer(
             val numberColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.ORANGE)
             val keywordColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.PURPLE)
 
-            SelectionContainer(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                SelectionContainer(
+                    modifier = Modifier.fillMaxSize(),
                 ) {
+                    LazyColumn(
+                        state = activeListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                     when (selectedTab) {
                         0 -> {
                             if (parsedParams.isNotEmpty()) {
@@ -517,7 +563,7 @@ internal fun ToolExecutionInspectorDrawer(
                             } else {
                                 itemsIndexed(
                                     items = filteredChunks,
-                                    key = { idx, _ -> "out-$idx-${searchQuery.hashCode()}" },
+                                    key = { idx, _ -> "out-$filterRevision-$idx" },
                                     contentType = { _, _ -> "output-chunk" },
                                 ) { _, chunkText ->
                                     val rendered =
@@ -572,7 +618,7 @@ internal fun ToolExecutionInspectorDrawer(
                             } else {
                                 itemsIndexed(
                                     items = filteredChunks,
-                                    key = { idx, _ -> "raw-$idx-${searchQuery.hashCode()}" },
+                                    key = { idx, _ -> "raw-$filterRevision-$idx" },
                                     contentType = { _, _ -> "raw-chunk" },
                                 ) { _, chunkText ->
                                     Text(
@@ -595,6 +641,11 @@ internal fun ToolExecutionInspectorDrawer(
                     }
                 }
             }
+                KiyoriLazyListScrollHandle(
+                    listState = activeListState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
+                )
+            }
         }
     }
 }
@@ -607,7 +658,10 @@ internal fun formatPayloadSize(charCount: Int): String =
     }
 
 @Composable
-private fun ToolInspectorStatusPill(status: ToolStepStatus) {
+private fun ToolInspectorStatusPill(
+    status: ToolStepStatus,
+    reducedMotion: Boolean = false,
+) {
     val colorScheme = MaterialTheme.colorScheme
     val successColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
     val (bg, fg, icon, labelRes) =
@@ -617,9 +671,19 @@ private fun ToolInspectorStatusPill(status: ToolStepStatus) {
             ToolStepStatus.FAILED ->
                 InspectorStatusStyle(colorScheme.errorContainer, colorScheme.onErrorContainer, Icons.Outlined.ErrorOutline, R.string.failed)
             ToolStepStatus.RUNNING ->
-                InspectorStatusStyle(colorScheme.primaryContainer, colorScheme.onPrimaryContainer, null, R.string.tool_status_running)
+                InspectorStatusStyle(
+                    colorScheme.primaryContainer,
+                    colorScheme.onPrimaryContainer,
+                    if (reducedMotion) Icons.Outlined.Schedule else null,
+                    R.string.tool_status_running,
+                )
             ToolStepStatus.UNKNOWN ->
-                InspectorStatusStyle(colorScheme.surfaceContainerHighest, colorScheme.onSurfaceVariant, Icons.Outlined.HelpOutline, R.string.tool_status_unknown)
+                InspectorStatusStyle(
+                    colorScheme.surfaceContainerHighest,
+                    colorScheme.onSurfaceVariant,
+                    Icons.AutoMirrored.Outlined.HelpOutline,
+                    R.string.tool_status_unknown,
+                )
         }
 
     Surface(shape = KiyoriUiShapes.pill, color = bg) {

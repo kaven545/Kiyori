@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.feature.chat.components.visual.LocalMessageOccurrence
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
@@ -37,7 +38,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
-/** Keep the reader above the two independent streaming/static Markdown compositions. */
+/** Keep the reader and cached timelines above the two independent streaming/static Markdown compositions. */
 @Composable
 internal fun rememberChatTraceGrouper(
     messageId: Long,
@@ -49,10 +50,12 @@ internal fun rememberChatTraceGrouper(
     dialogsEnabled: Boolean,
 ): ThinkToolsXmlNodeGrouper {
     val chatId = LocalXmlRenderHostContext.current?.chatId
-    val session = remember(chatId, messageId, revision, showThinking, mode, forceExpand, dialogsEnabled) {
-        TraceReaderSession("$chatId:$messageId:$revision")
+    val occurrence = LocalMessageOccurrence.current
+    val session = remember(chatId, messageId, occurrence, revision) {
+        val identity = if (occurrence == 0) "$chatId:$messageId:$revision" else "$chatId:$messageId:$occurrence:$revision"
+        TraceReaderSession(identity)
     }
-    return remember(session, streaming) {
+    return remember(session, streaming, showThinking, mode, forceExpand, dialogsEnabled) {
         ThinkToolsXmlNodeGrouper(showThinking, forceExpand, mode, streaming, dialogsEnabled, session)
     }
 }
@@ -61,6 +64,24 @@ internal class TraceReaderSession(val identity: String) {
     val reader by lazy { mutableStateOf<TraceReader?>(null) }
     // Only explicit gestures pin a provisional single-tool group through finalization.
     val interacted = mutableSetOf<String>()
+    // Keep per-group pairing index and last published timeline across stream->static renderer handover
+    // so neither the preview panel nor an open details drawer flashes back to a cold loading state.
+    private val indices = HashMap<String, Pair<Int, ToolCallPairingResolver.TraceIndex>>()
+    private val timelines = HashMap<String, ExecutionTimeline>()
+
+    fun indexFor(storeKey: String, startOffset: Int): ToolCallPairingResolver.TraceIndex {
+        val existing = indices[storeKey]
+        if (existing != null && existing.first == startOffset) return existing.second
+        return ToolCallPairingResolver.TraceIndex(startOffset).also {
+            indices[storeKey] = startOffset to it
+        }
+    }
+
+    fun cachedTimeline(storeKey: String): ExecutionTimeline? = timelines[storeKey]
+
+    fun cacheTimeline(storeKey: String, timeline: ExecutionTimeline) {
+        timelines[storeKey] = timeline
+    }
 }
 
 internal class ThinkToolsXmlNodeGrouper(
@@ -165,15 +186,17 @@ internal class ThinkToolsXmlNodeGrouper(
         val liveIndex = if (streaming) (end - 1 downTo start).firstOrNull {
             xmlStreamResolver(it) != null
         } else null
-        val input = TraceInput(nodes.subList(start, end), liveIndex, streaming, showThinkingProcess)
-        val index = remember(session, storeKey, start) { ToolCallPairingResolver.TraceIndex(start) }
+        val slice = if (start == 0 && end == nodes.size) nodes else ArrayList(nodes.subList(start, end))
+        val input = TraceInput(slice, liveIndex, streaming, showThinkingProcess)
+        val index = remember(session, storeKey, start) { session.indexFor(storeKey, start) }
         val timeline = if (forceExpandGroups) {
             // Share capture requires the entire result in the first composition.
             remember(input, index) { index.timeline(input) }
         } else {
-            rememberExecutionTimeline(index, input)
+            rememberExecutionTimeline(session, storeKey, index, input)
         }
-        val renderStep: @Composable (ExecutionTraceEntry) -> Unit = { entry ->
+        val reducedMotion = rememberKiyoriReducedMotion()
+        val renderStep: @Composable (ExecutionTraceEntry, Int?) -> Unit = { entry, ordinal ->
             val innerKey = "trace-$rendererId-${group.stableKey}-${entry.stableKey}"
             when (entry) {
                 is ExecutionTraceEntry.ThinkingStep -> xmlRenderer.RenderXmlContent(
@@ -201,6 +224,8 @@ internal class ThinkToolsXmlNodeGrouper(
                         step = entry,
                         enableDialogs = dialogsEnabled && !forceExpandGroups,
                         textColor = textColor,
+                        ordinal = ordinal,
+                        reducedMotion = reducedMotion,
                         renderSpecializedResult = specialized,
                     )
                 }
@@ -218,14 +243,15 @@ internal class ThinkToolsXmlNodeGrouper(
                         indentStart = 12,
                     )
                     Column(Modifier.fillMaxWidth().padding(start = 22.dp)) {
-                        all.entries.forEach { entry -> key(entry.stableKey) { renderStep(entry) } }
+                        all.entries.forEachIndexed { idx, entry ->
+                            key(entry.stableKey) { renderStep(entry, idx + 1) }
+                        }
                     }
                 }
             }
             return
         }
 
-        val reducedMotion = rememberKiyoriReducedMotion()
         val fade = animateFloatAsState(
             targetValue = if (isVisible) 1f else 0f,
             animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
@@ -246,8 +272,14 @@ internal class ThinkToolsXmlNodeGrouper(
             onToggle = { setExpanded(!expanded) },
             onDetails = if (dialogsEnabled) {
                 {
-                    setExpanded(expanded)
-                    session.reader.value = TraceReader(storeKey, timeline?.entries?.lastIndex ?: 0)
+                    // Pin a provisional single-tool group while inspecting it, without writing an
+                    // explicit expand/collapse override that would block automatic end-of-turn collapse.
+                    session.interacted.add(group.stableKey)
+                    session.reader.value = TraceReader(
+                        groupKey = storeKey,
+                        initialIndex = timeline?.entries?.lastIndex ?: 0,
+                        pendingInitialJump = timeline == null,
+                    )
                 }
             } else null,
         )
@@ -255,6 +287,7 @@ internal class ThinkToolsXmlNodeGrouper(
             TraceTimelineDrawer(
                 reader = reader,
                 timeline = timeline,
+                reducedMotion = reducedMotion,
                 onDismiss = { if (session.reader.value === reader) session.reader.value = null },
                 renderStep = renderStep,
             )
@@ -264,18 +297,23 @@ internal class ThinkToolsXmlNodeGrouper(
 
 @Composable
 private fun rememberExecutionTimeline(
+    session: TraceReaderSession,
+    storeKey: String,
     index: ToolCallPairingResolver.TraceIndex,
     input: TraceInput,
 ): ExecutionTimeline? {
     val latest = rememberUpdatedState(input)
-    var timeline by remember(index) { mutableStateOf<ExecutionTimeline?>(null) }
+    var timeline by remember(session, storeKey, index) {
+        mutableStateOf(session.cachedTimeline(storeKey))
+    }
     // Conflate pending work, not the running calculation. Restarting a large prefix on every
     // token can starve the first frame. A reserved preview also covers asynchronous cold loads.
-    LaunchedEffect(index) {
+    LaunchedEffect(session, storeKey, index) {
         snapshotFlow { latest.value }.conflate().collect { snapshot ->
             val next = withContext(Dispatchers.Default) {
                 index.timeline(snapshot) { coroutineContext.ensureActive() }
             }
+            session.cacheTimeline(storeKey, next)
             timeline = next
         }
     }

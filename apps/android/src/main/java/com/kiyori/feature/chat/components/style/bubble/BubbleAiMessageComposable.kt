@@ -28,9 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -206,12 +206,12 @@ fun BubbleAiMessageComposable(
     val targetAlpha = if (isHidden) 0f else 1f
     val targetOffsetY = if (isHidden && !reducedMotion) 100f else 0f
 
-    val alpha by animateFloatAsState(
+    val alphaState = animateFloatAsState(
         targetValue = targetAlpha,
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "bubbleAiAlpha"
     )
-    val offsetY by animateFloatAsState(
+    val offsetYState = animateFloatAsState(
         targetValue = targetOffsetY,
         animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "bubbleAiOffsetY"
@@ -284,8 +284,8 @@ fun BubbleAiMessageComposable(
                     bottom = 4.dp,
                 )
                 .then(sizeTrackingModifier)
-                .alpha(alpha)
-                .offset { IntOffset(0, offsetY.dp.roundToPx()) },
+                .graphicsLayer { alpha = alphaState.value }
+                .offset { IntOffset(0, offsetYState.value.dp.roundToPx()) },
         ) {
             if (headerVisible) {
                 Row(
@@ -421,8 +421,8 @@ fun BubbleAiMessageComposable(
         modifier = Modifier
             .padding(horizontal = 0.dp, vertical = 4.dp)
             .then(sizeTrackingModifier)
-            .alpha(alpha)
-            .offset { IntOffset(0, offsetY.dp.roundToPx()) },
+            .graphicsLayer { alpha = alphaState.value }
+            .offset { IntOffset(0, offsetYState.value.dp.roundToPx()) },
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Top
     ) {

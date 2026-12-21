@@ -53,13 +53,14 @@ internal data class TracePreviewItem(
 private val fileOperations = setOf(
     "list_files", "find_files", "read_file", "read_file_part", "read_file_full",
     "read_file_binary", "grep_code", "grep_context", "write_file", "edit_file",
+    "apply_file", "delete_file",
 )
 
 private fun ExecutionTraceEntry.previewItem(ordinal: Int): TracePreviewItem {
     val step = this as? ExecutionTraceEntry.PairedToolStep
     // Differentiate repeated file operations without showing full device paths, commands,
     // arbitrary parameters, provider errors or URLs. Skip oversized and ambiguous paths.
-    val file = if (step != null && step.displayToolName in fileOperations) {
+    val file = if (step != null && step.displayToolName.trim().lowercase() in fileOperations) {
         step.parsedParams.firstOrNull { it.name == "path" }?.value
             ?.takeIf { it.length in 1..512 && it.startsWith('/') && '?' !in it && '#' !in it }
             ?.trimEnd('/')?.substringAfterLast('/')
@@ -83,6 +84,12 @@ internal class ExecutionTimeline(
     val failures: List<ExecutionTraceEntry.PairedToolStep>,
     val summary: ExecutionTraceSummary,
     val successCount: Int,
+    val pendingCount: Int = entries.count {
+        it is ExecutionTraceEntry.PairedToolStep && it.indicator() == ToolStepStatus.UNKNOWN
+    },
+    private val ordinals: Map<String, Int> = buildMap(entries.size) {
+        entries.forEachIndexed { index, entry -> put(entry.stableKey, index + 1) }
+    },
 ) {
     val preview = (maxOf(0, entries.size - TRACE_PREVIEW_ROWS) until entries.size).map { index ->
         entries[index].previewItem(index + 1)
@@ -90,6 +97,8 @@ internal class ExecutionTimeline(
 
     fun rows(failedOnly: Boolean): List<ExecutionTraceEntry> =
         if (failedOnly) failures else entries
+
+    fun ordinalOf(entry: ExecutionTraceEntry): Int? = ordinals[entry.stableKey]
 }
 
 internal fun ToolCallPairingResolver.TraceIndex.timeline(
@@ -99,12 +108,16 @@ internal fun ToolCallPairingResolver.TraceIndex.timeline(
     val paired = resolve(input.nodes, input.liveIndex, checkpoint)
     val visible = ArrayList<ExecutionTraceEntry>(paired.size)
     val failures = ArrayList<ExecutionTraceEntry.PairedToolStep>()
+    val ordinals = HashMap<String, Int>(paired.size)
     var successes = 0
+    var pending = 0
     for (entry in paired) {
         checkpoint()
         when (entry) {
             is ExecutionTraceEntry.ThinkingStep -> if (input.showThinking) {
-                visible += if (!input.streaming && entry.isStreaming) entry.copy(isStreaming = false) else entry
+                val resolved = if (!input.streaming && entry.isStreaming) entry.copy(isStreaming = false) else entry
+                visible += resolved
+                ordinals[resolved.stableKey] = visible.size
             }
             is ExecutionTraceEntry.PairedToolStep -> {
                 // A stopped stream can leave a request without a terminal result. Never animate
@@ -113,10 +126,22 @@ internal fun ToolCallPairingResolver.TraceIndex.timeline(
                     entry.copy(status = ToolStepStatus.UNKNOWN)
                 } else entry
                 visible += step
+                ordinals[step.stableKey] = visible.size
                 if (step.isFailure()) failures += step
-                if (step.indicator() == ToolStepStatus.SUCCESS) successes++
+                when (step.indicator()) {
+                    ToolStepStatus.SUCCESS -> successes++
+                    ToolStepStatus.UNKNOWN -> pending++
+                    ToolStepStatus.RUNNING, ToolStepStatus.FAILED -> Unit
+                }
             }
         }
     }
-    return ExecutionTimeline(visible, failures, ToolCallPairingResolver.summarize(visible), successes)
+    return ExecutionTimeline(
+        entries = visible,
+        failures = failures,
+        summary = ToolCallPairingResolver.summarize(visible),
+        successCount = successes,
+        pendingCount = pending,
+        ordinals = ordinals,
+    )
 }

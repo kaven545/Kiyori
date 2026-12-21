@@ -5,14 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Schedule
@@ -33,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,12 +75,15 @@ internal fun PairedToolStepCard(
     step: ExecutionTraceEntry.PairedToolStep,
     enableDialogs: Boolean,
     textColor: Color,
+    ordinal: Int? = null,
+    reducedMotion: Boolean = rememberKiyoriReducedMotion(),
     renderSpecializedResult: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val successColor = kiyoriSemanticAccentColor(KiyoriSemanticTone.GREEN)
     val stepTitle = step.memoryTitleResource()?.let { stringResource(it) } ?: step.localizedTitle
+    val displayTitle = if (step.assessment != null) stringResource(R.string.trace_smoke_title) else stepTitle
     var showInspector by remember(step.stableKey) { mutableStateOf(false) }
 
     val indicator = step.indicator()
@@ -132,17 +134,25 @@ internal fun PairedToolStepCard(
                 ),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
+                    if (ordinal != null) {
+                        Text(
+                            text = "#$ordinal",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            maxLines = 1,
+                        )
+                    }
                     when (indicator) {
                         ToolStepStatus.RUNNING -> {
-                            if (!enableDialogs || rememberKiyoriReducedMotion()) {
+                            if (!enableDialogs || reducedMotion) {
                                 Icon(
                                     Icons.Outlined.Schedule,
                                     stringResource(R.string.execution_timeline_running),
@@ -183,45 +193,27 @@ internal fun PairedToolStepCard(
                         }
                     }
 
-                    Icon(
-                        imageVector = Icons.Outlined.Build,
-                        contentDescription = null,
-                        tint = colorScheme.primary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(14.dp),
-                    )
-
                     Text(
-                        text = if (step.assessment != null) stringResource(R.string.trace_smoke_title) else stepTitle,
+                        text = displayTitle,
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (indicator == ToolStepStatus.FAILED) colorScheme.error else colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
 
-                    if (step.conciseParamSummary.isNotBlank()) {
-                        Text(
-                            text = step.conciseParamSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = textColor.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-
                     step.durationMs?.let { elapsed ->
                         Surface(
                             shape = KiyoriUiShapes.pill,
-                            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
+                            color = colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
                         ) {
                             Text(
                                 text = formatToolDuration(elapsed),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
                             )
                         }
                     }
@@ -236,6 +228,17 @@ internal fun PairedToolStepCard(
                     }
                 }
 
+                if (step.conciseParamSummary.isNotBlank()) {
+                    Text(
+                        text = step.conciseParamSummary,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = textColor.copy(alpha = 0.68f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 22.dp),
+                    )
+                }
+
                 if (resultPreviewLine.isNotBlank() && (!step.isSpecializedResult || note != null)) {
                     Text(
                         text = resultPreviewLine,
@@ -244,7 +247,7 @@ internal fun PairedToolStepCard(
                             if (indicator == ToolStepStatus.FAILED) {
                                 colorScheme.error
                             } else {
-                                colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                colorScheme.onSurfaceVariant.copy(alpha = 0.80f)
                             },
                         maxLines = if (step.assessment != null || note != null) 3 else 1,
                         overflow = TextOverflow.Ellipsis,
@@ -277,14 +280,15 @@ internal fun PairedToolStepCard(
             }.trim()
         }
         ToolExecutionInspectorDrawer(
-            title = stepTitle,
+            title = displayTitle,
             rawToolName = step.displayToolName,
-            status = if (step.hasConflict) ToolStepStatus.UNKNOWN else step.status,
+            status = indicator,
             parsedParams = step.parsedParams,
             rawParamsText = step.rawToolXml,
             resultText = step.resultContent,
             rawXmlText = combinedRawXml,
             durationMs = step.durationMs,
+            assessment = step.assessment,
             onDismiss = { showInspector = false },
         )
     }

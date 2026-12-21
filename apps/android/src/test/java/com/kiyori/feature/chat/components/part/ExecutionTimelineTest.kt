@@ -192,4 +192,41 @@ class ExecutionTimelineTest {
         }
         assertEquals(20, index.timeline(input).successCount)
     }
+
+    @Test
+    fun ordinalsPreserveOriginalStepIndicesInFailedFilterView() {
+        val inputs = (1..30).flatMap { listOf(tool(it), result(it, if (it % 10 == 0) "error" else "ok")) }
+        val timeline = trace(inputs)
+        assertEquals(listOf(10, 20, 30), timeline.failures.map { timeline.ordinalOf(it) })
+        assertEquals(1, timeline.ordinalOf(timeline.entries.first()))
+        assertEquals(30, timeline.ordinalOf(timeline.entries.last()))
+    }
+
+    @Test
+    fun pendingCountDoesNotDoubleCountConflictingUnknownSteps() {
+        val duplicate = listOf(
+            tool(1),
+            tool(1),
+            xml("""<tool_result name="read_file" provider_call_id="1"><content>ambiguous</content></tool_result>"""),
+        )
+        val timeline = trace(duplicate, streaming = false)
+        assertEquals(3, timeline.entries.size)
+        // All three entries have indicator == UNKNOWN (two conflicted calls + one conflicted orphan without status),
+        // and each must be counted exactly once rather than adding unknownCount + reviewCount.
+        assertEquals(3, timeline.pendingCount)
+    }
+
+    @Test
+    fun sessionCachesIndexAndTimelineAcrossStreamToStaticHandover() {
+        val session = TraceReaderSession("chat:42:0")
+        val nodes = listOf(tool(1, "apply_file"), result(1, "ok"), tool(2, "DELETE_FILE"), result(2, "ok"))
+        val index1 = session.indexFor("chat:42:0:tools-only-0", 0)
+        val live = index1.timeline(TraceInput(nodes, null, streaming = true, showThinking = true))
+        session.cacheTimeline("chat:42:0:tools-only-0", live)
+
+        val index2 = session.indexFor("chat:42:0:tools-only-0", 0)
+        assertSame(index1, index2)
+        assertSame(live, session.cachedTimeline("chat:42:0:tools-only-0"))
+        assertEquals(listOf("1.kt", "2.kt"), live.preview.map { it.fileName })
+    }
 }

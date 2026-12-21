@@ -64,9 +64,19 @@ Compose 1.13.0-beta01、Material 3 1.5.0-beta01、JDK 21 做隔离编译。
 
 - 隔离 JUnit 4.13.2 运行 `ExecutionTimelineTest`、`ThinkToolsXmlNodeGrouperTest`、
   `ToolCallPairingResolverTest` 共 34 项通过，含 303 步、同长度中间修订、取消后继续解析和手动状态。
-- `./gradlew :app:assembleDebug --no-daemon --console=plain` 在分发包下载阶段报告
-  `java.net.SocketException: Network is unreachable`。未产生 Debug APK。
-  当前环境没有完整检出、Android SDK 和设备，不能把隔离结果当作完整 Android 构建或帧时间证据。
+2026-12-21 主仓合并复核与深度优化（以 `b47e8786` 为起点合并至 `main`）：
+
+- 审查并修复以下问题：
+  1. `TraceReaderSession` 缓存各组 `TraceIndex` 与最新 `ExecutionTimeline`（按会话/消息时间戳/出现次序/变体隔离，配置切换不重建会话），消除流转静态交接时预览卡与已打开详情抽屉的“加载中”闪屏。
+  2. 打开详情仅将临时单工具组写入 `session.interacted`，不再覆写 `TraceGroupExpansionStore` 手动开合偏好，避免流式查看详情后破坏回合结束自动收起。
+  3. 修复 `PairedToolStepCard` → `ToolExecutionInspectorDrawer` 状态口径不一致：传递 `step.indicator()` 与后台已解析的 `step.assessment`，消除检查失败在检查器中误显示绿色“成功”及主线程重复解析；补齐 `ToolInspectorStatusPill` 减少动态效果适配、`FlowRow` 防裁切、分页签独立 `LazyListState`、原子 `filterRevision` 搜索键与 `KiyoriLazyListScrollHandle`。
+  4. 修复 `AiMessageComposable` 流式徽标脉冲与 `BubbleAiMessageComposable` 显隐动画在组合期读取动画值导致的每帧整消息重组（下沉至 `graphicsLayer` 绘制期）；修复 `ChatArea` 自动跟随与用户上甩惯性滑动的竞态窗口。
+  5. 深化 `ExecutionTracePanel` 与 `TraceTimelineDrawer` 交互与视觉：保持 0 px 等高不变性的同时补齐绘制期细分隔线、分段纵轴连线、等宽数字对齐、失败行语义高亮、统一预览/底栏点击区、去重 `pendingCount`、详情顶部遥测条、全部/失败分段筛选、无失败空态一键返回全部、冷加载单次跳至末项、`KiyoriLazyListScrollHandle` 快速滚动与原始步序 `#ordinal` 徽标；修复 `PairedToolStepCard` 长工具名挤压耗时与右箭头的问题。
+- 完整父仓验证结果（2026-12-21）：
+  - 定向单元与 Robolectric Compose 界面测试：`.\gradlew.bat :app:testDebugUnitTest --tests "*ExecutionTimelineTest" --tests "*ThinkToolsXmlNodeGrouperTest" --tests "*ToolCallPairingResolverTest" --tests "*ExecutionTracePanelUiTest" --no-daemon --console=plain` 全部通过（41/41：`ExecutionTimelineTest` 14、`ThinkToolsXmlNodeGrouperTest` 9、`ToolCallPairingResolverTest` 14、`ExecutionTracePanelUiTest` 4，0 失败 0 跳过）。
+  - Android 界面测试编译：`.\gradlew.bat :app:compileDebugAndroidTestKotlin --no-daemon --console=plain` 通过（含 `ExecutionTracePanelAndroidTest`）。
+  - 完整 Debug APK 构建：`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 通过（含 `verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging`），产物 `build/android/app/outputs/apk/debug/app-debug.apk`（591,224,880 字节，SHA-256：`7BDB7E3BAFDF35FD750A70DFC56D08238FD5C63FFDAE648A5422CE48FCC283BE`）。
+  - 真机/模拟器现场：`adb devices -l` 当前无已连接设备，`connectedDebugAndroidTest`、真机手势/TalkBack 与 Perfetto FrameTimeline 基准仍保持 `verification_pending`。
 
 ### 合并前复验
 
