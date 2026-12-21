@@ -32,4 +32,6 @@
     <string name="ks_order_ex">移除自定义分组，重置排序、折叠和布局。常用、快捷工具和配色保持不变。</string>
     <string name="ks_cancel">取消</string>
     <string name="ks_apply_reset">确认恢复</string>
+    <string name="ks_preview">布局预览</string>
+    <string name="ks_layout_apply">应用布局</string>
 </resources>

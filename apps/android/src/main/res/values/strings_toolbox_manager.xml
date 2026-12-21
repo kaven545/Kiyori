@@ -1,0 +1,4 @@
+<resources>
+    <string name="ktm_grid">网格</string>
+    <string name="ktm_empty_preview">还没有可预览的工具</string>
+</resources>

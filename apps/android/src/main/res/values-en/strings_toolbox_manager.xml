@@ -1,0 +1,4 @@
+<resources>
+    <string name="ktm_grid">Grid</string>
+    <string name="ktm_empty_preview">No tools available to preview</string>
+</resources>

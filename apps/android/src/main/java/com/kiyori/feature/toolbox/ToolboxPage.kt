@@ -208,8 +208,17 @@ internal fun ToolboxPage(
                     headerActionWidth = (KiyoriTopBarGeometry.action * 3).dp,
                     headerAction = {
                         Row {
-                            val targetMode = if (display.viewMode == ToolboxViewMode.LIST) ToolboxViewMode.CAPSULES else ToolboxViewMode.LIST
-                            val targetLabel = stringResource(if (targetMode == ToolboxViewMode.CAPSULES) R.string.toolbox_layout_capsules else R.string.toolbox_layout_list)
+                            val targetMode = when (display.viewMode) {
+                                ToolboxViewMode.LIST -> ToolboxViewMode.CAPSULES
+                                ToolboxViewMode.CAPSULES -> ToolboxViewMode.GRID
+                                ToolboxViewMode.GRID -> ToolboxViewMode.LIST
+                            }
+                            val (labelRes, layoutIcon) = when (targetMode) {
+                                ToolboxViewMode.CAPSULES -> R.string.toolbox_layout_capsules to Icons.Outlined.Apps
+                                ToolboxViewMode.GRID -> R.string.ktm_grid to Icons.Outlined.GridView
+                                ToolboxViewMode.LIST -> R.string.toolbox_layout_list to Icons.AutoMirrored.Outlined.ViewList
+                            }
+                            val targetLabel = stringResource(labelRes)
                             KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
                                 Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
                             }
@@ -217,7 +226,7 @@ internal fun ToolboxPage(
                                 enabled = preferences.value != null && !preferences.saving,
                                 onClick = { scope.launch { preferences.save { setViewMode(targetMode) } } },
                             ) {
-                                Icon(if (targetMode == ToolboxViewMode.CAPSULES) Icons.Outlined.Apps else Icons.AutoMirrored.Outlined.ViewList,
+                                Icon(layoutIcon,
                                     stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.primary)
                             }
                             KiyoriTopBarIconButton(onClick = onOpenSettings) {

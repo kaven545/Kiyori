@@ -26,7 +26,7 @@ internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyo
 internal val defaultAiDrawerShortcuts = listOf("toolbox.memory_library")
 
 /** 名称为持久化协议，不能保存ordinal；旧数据没有此键时保留当前列表布局。 */
-internal enum class ToolboxViewMode { LIST, CAPSULES }
+internal enum class ToolboxViewMode { LIST, CAPSULES, GRID }
 
 internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,
@@ -49,6 +49,9 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val aiDrawerShortcutsKey = stringPreferencesKey("ai_drawer_shortcuts_v1")
     private val imageGroupMigrationKey = booleanPreferencesKey("image_group_v1")
     private val viewModeKey = stringPreferencesKey("view_mode_v1")
+    // 旧版按 enum.valueOf 严格读取 view_mode_v1，写入新值会阻断整个目录加载。
+    // 网格使用附加标记，旧版仍可恢复最近选择的列表或胶囊。
+    private val gridKey = booleanPreferencesKey("grid_view_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
@@ -63,7 +66,8 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             aiDrawerShortcuts = values[aiDrawerShortcutsKey]?.let {
                 Json.decodeFromString<List<String>>(it).filter(String::isNotBlank).distinct()
             } ?: defaultAiDrawerShortcuts,
-            viewMode = values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
+            viewMode = if (values[gridKey] == true) ToolboxViewMode.GRID
+                else values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
         )
     val data = store.data.onStart {
         val beforeMigration = store.data.first()
@@ -95,7 +99,13 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     }
 
     suspend fun setViewMode(mode: ToolboxViewMode) {
-        store.edit { it[viewModeKey] = mode.name }
+        store.edit { values ->
+            if (mode == ToolboxViewMode.GRID) values[gridKey] = true
+            else {
+                values.remove(gridKey)
+                values[viewModeKey] = mode.name
+            }
+        }
     }
 
     /** 颜色以稳定名称保存，不能保存会随色板排序变化的 ordinal。null 表示恢复默认。 */
@@ -119,6 +129,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             values.remove(categoryOrdersKey)
             values.remove(collapsedKey)
             values.remove(viewModeKey)
+            values.remove(gridKey)
         }
     }
 

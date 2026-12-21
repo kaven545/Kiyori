@@ -32,4 +32,6 @@
     <string name="ks_order_ex">Remove custom groups and reset order, collapsed sections and layout. Keep favorites, shortcuts and colors.</string>
     <string name="ks_cancel">Cancel</string>
     <string name="ks_apply_reset">Reset</string>
+    <string name="ks_preview">Preview</string>
+    <string name="ks_layout_apply">Apply layout</string>
 </resources>

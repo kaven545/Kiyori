@@ -55,6 +55,18 @@ class ToolboxPreferencesTest {
         assertEquals(before, ToolboxPreferences(store).data.first())
     }
 
+    @Test fun `grid preserves the legacy view name and resets independently`() = runBlocking {
+        preferences.setViewMode(ToolboxViewMode.CAPSULES)
+        preferences.setViewMode(ToolboxViewMode.GRID)
+        assertEquals("CAPSULES", store.data.first()[stringPreferencesKey("view_mode_v1")])
+        assertEquals(ToolboxViewMode.GRID, ToolboxPreferences(store).data.first().viewMode)
+        preferences.setViewMode(ToolboxViewMode.LIST)
+        assertEquals(ToolboxViewMode.LIST, preferences.data.first().viewMode)
+        preferences.setViewMode(ToolboxViewMode.GRID)
+        preferences.resetLayout()
+        assertEquals(ToolboxViewMode.LIST, preferences.data.first().viewMode)
+    }
+
     @Test fun `layout selection persists its stable name on disk without modifying default shortcuts`() = runBlocking {
         val disk = PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("layout.preferences_pb") }
         val owner = ToolboxPreferences(disk)

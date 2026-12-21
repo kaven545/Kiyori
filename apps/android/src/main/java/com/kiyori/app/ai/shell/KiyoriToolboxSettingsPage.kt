@@ -2,6 +2,12 @@ package com.kiyori.app.ai.shell
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Downloading
@@ -16,27 +22,36 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
+import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import com.kiyori.data.preferences.ToolboxViewMode
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.feature.toolbox.ToolboxAiDrawerShortcutsEditor
 import com.kiyori.feature.toolbox.ToolboxFavoritesEditor
 import com.kiyori.feature.toolbox.ToolboxGroupManager
+import com.kiyori.feature.toolbox.ToolboxLayoutPreview
 import com.kiyori.feature.toolbox.ToolboxPreferenceNotice
 import com.kiyori.feature.toolbox.aiDrawerShortcutTools
 import com.kiyori.feature.toolbox.orderedToolboxFavorites
@@ -47,10 +62,6 @@ import com.kiyori.integration.reading.ReaderLauncher
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.launch
-
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 
 internal enum class ToolboxPanel(
     val title: Int,
@@ -97,6 +108,50 @@ internal fun KiyoriToolboxSettingsPage(
         }
     }
     BackHandler(onBack = onBack)
+    if (panel == ToolboxPanel.LAYOUT && display != null) {
+        var draft by rememberSaveable(display.viewMode) { mutableStateOf(display.viewMode) }
+        KiyoriCollapsingSettingsPage(
+            title = stringResource(R.string.toolbox_layout_title), onBack = onBack, modifier = modifier,
+        ) {
+            item("layout-choice") {
+                KiyoriSettingsGroupSection("", stringResource(R.string.ks_layout_ex)) {
+                    Column(Modifier.selectableGroup()) {
+                        ToolboxViewMode.entries.forEach { mode ->
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .selectable(draft == mode, enabled = !preferences.saving,
+                                        role = Role.RadioButton, onClick = { draft = mode })
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = draft == mode, onClick = null)
+                                Text(stringResource(mode.titleRes()), Modifier.padding(start = 12.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            item("layout-preview") {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.ks_preview), style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 12.dp))
+                    ToolboxLayoutPreview(tools, display, draft)
+                }
+            }
+            item("layout-save") {
+                ToolboxPreferenceNotice(preferences)
+                Button(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    enabled = !preferences.saving && draft != display.viewMode,
+                    onClick = {
+                        val choice = draft
+                        scope.launch { if (preferences.save { setViewMode(choice) }) onBack() }
+                    },
+                ) { Text(stringResource(R.string.ks_layout_apply)) }
+            }
+        }
+        return
+    }
     KiyoriCollapsingSettingsPage(title = stringResource(R.string.toolbox), onBack = onBack, modifier = modifier) {
         item("organize") {
             ToolboxPreferenceNotice(preferences)
@@ -186,22 +241,7 @@ internal fun KiyoriToolboxSettingsPage(
         ToolboxPanel.FAVORITES -> ToolboxFavoritesEditor(tools, preferences, onDismiss = onBack)
         ToolboxPanel.SHORTCUTS -> ToolboxAiDrawerShortcutsEditor(tools, preferences, onDismiss = onBack)
         ToolboxPanel.GROUPS -> ToolboxGroupManager(tools, preferences, onDismiss = onBack)
-        ToolboxPanel.LAYOUT -> KiyoriSettingsSelectionSheet(
-            selection = KiyoriSettingsSelection(
-                title = stringResource(R.string.toolbox_layout_title),
-                currentValue = stringResource(display.viewMode.titleRes()),
-                options = ToolboxViewMode.entries.map { mode ->
-                    KiyoriSettingsSelectionOption(
-                        label = stringResource(mode.titleRes()),
-                        selected = display.viewMode == mode,
-                        onSelect = { scope.launch { preferences.save { setViewMode(mode) } } },
-                    )
-                },
-            ),
-            onDismiss = onBack,
-            onSelect = { it.onSelect() },
-        )
-        null -> Unit
+        ToolboxPanel.LAYOUT, null -> Unit
     }
     resetColors?.let { colors ->
         KiyoriAlertDialog(
@@ -231,6 +271,7 @@ internal fun KiyoriToolboxSettingsPage(
 
 internal fun ToolboxViewMode.titleRes(): Int = when (this) {
     ToolboxViewMode.CAPSULES -> R.string.toolbox_layout_capsules
+    ToolboxViewMode.GRID -> R.string.ktm_grid
     ToolboxViewMode.LIST -> R.string.toolbox_layout_list
 }
 
