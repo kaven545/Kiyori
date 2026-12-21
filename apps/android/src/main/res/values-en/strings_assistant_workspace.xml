@@ -30,4 +30,12 @@
     <string name="assistant_ws_card_status">Profile %1$d of %2$d · Messages %3$d of %4$d</string>
     <string name="assistant_ws_profile_error">Cannot read your profile. Retry before editing to protect the existing file.</string>
     <string name="assistant_ws_empty_response">No text was returned. Check the character profile.</string>
+    <string name="assistant_ws_pace">Pacing</string>
+    <string name="assistant_ws_emoji">Emoji</string>
+    <string name="assistant_ws_selfie">Selfies</string>
+    <string name="assistant_ws_instructions">Instructions</string>
+    <string name="assistant_ws_find_group">Find an emoji group</string>
+    <string name="assistant_ws_edit">Manage</string>
+    <string name="assistant_ws_choose_group">Select a group before adding images</string>
+    <string name="assistant_ws_changed">Group changed. Select images again.</string>
 </resources>

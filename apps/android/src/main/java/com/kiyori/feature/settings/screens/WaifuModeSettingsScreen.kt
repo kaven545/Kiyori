@@ -1,5 +1,8 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantSections
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,21 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
@@ -50,9 +48,7 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
 import com.kiyori.platform.util.AppLogger
@@ -121,6 +117,8 @@ fun WaifuModeSettingsScreen(
     var mergeDelayDraft by remember { mutableStateOf<Float?>(null) }
     val charDelay = characterDelayDraft?.toInt() ?: savedCharDelay
     val mergeSendDelayMs = mergeDelayDraft?.toInt() ?: savedMergeSendDelayMs
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var leaving by remember { mutableStateOf(false) }
     val saveMutex = remember { Mutex() }
 
     val saveSettings: (Boolean, suspend () -> Unit) -> Unit = { notifySaved, saveAction ->
@@ -187,15 +185,17 @@ fun WaifuModeSettingsScreen(
 
     // 返回时先落盘尚在防抖窗口内的草稿，再执行导航；保存后仍沿用现有“同步到当前角色目标”的语义。
     fun flushPromptDraftsAndThen(onDone: () -> Unit) {
+        if (leaving) return
         val custom = customPromptText
         val selfie = selfiePromptText
-        val saveCustom = custom != waifuCustomPrompt
-        val saveSelfie = selfie != selfiePrompt
-        if (!saveCustom && !saveSelfie) {
+        val saveCustom = customPromptDirty && custom != waifuCustomPrompt
+        val saveSelfie = selfiePromptDirty && selfie != selfiePrompt
+        if (!saveCustom && !saveSelfie && !saveMutex.isLocked) {
             onDone()
             return
         }
         val targetSnapshot = activePrompt
+        leaving = true
         scope.launch {
             try {
                 saveMutex.withLock {
@@ -206,16 +206,17 @@ fun WaifuModeSettingsScreen(
                         is ActivePrompt.CharacterCard -> waifuPreferences.saveCurrentWaifuSettingsToCharacterCard(targetSnapshot.id)
                     }
                 }
+                if (customPromptText != custom || selfiePromptText != selfie) return@launch
                 customPromptDirty = false
                 selfiePromptDirty = false
+                onDone()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 AppLogger.e("WaifuModeSettings", "Unable to flush reply prompt drafts", error)
-                // 不阻塞退出导航；提示由仍存活的页面宿主展示（若页面已销毁则由错误日志兜底）。
                 scope.launch { snackbarHostState.showSnackbar(operationFailedMessage) }
             } finally {
-                onDone()
+                leaving = false
             }
         }
     }
@@ -238,40 +239,10 @@ fun WaifuModeSettingsScreen(
         ) {
             // 1. 绑定作用域与主开关
             KiyoriSettingsSectionCard(
-                title = stringResource(R.string.kiyori_ai_settings_reply_expression),
+                title = activeTargetName.ifBlank { stringResource(R.string.kiyori_ai_settings_reply_expression) },
                 subtitle = stringResource(R.string.waifu_mode_description),
                 icon = Icons.Outlined.Forum,
                 iconTone = KiyoriSemanticTone.CYAN,
-                trailingHeader = {
-                    if (activeTargetName.isNotBlank()) {
-                        val badgeColors = KiyoriSemanticTone.BLUE.resolveColors()
-                        Surface(
-                            shape = KiyoriUiShapes.pill,
-                            color = badgeColors.container,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Link,
-                                    contentDescription = null,
-                                    tint = badgeColors.icon,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = activeTargetName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = badgeColors.icon,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                },
                 footerNote = stringResource(R.string.waifu_mode_explanation)
             ) {
                 KiyoriSettingsSwitchRow(
@@ -284,203 +255,223 @@ fun WaifuModeSettingsScreen(
                 )
             }
 
-            // 2. 分句节奏与消息合并策略
-            KiyoriSettingsSectionCard(
-                title = stringResource(R.string.typing_speed_settings),
-                subtitle = stringResource(R.string.typing_speed_desc),
-                icon = Icons.Outlined.Tune,
-                iconTone = KiyoriSemanticTone.BLUE,
-            ) {
-                val charsPerSecond = if (charDelay > 0) 1000f / charDelay else 0f
-                KiyoriSettingsSliderRow(
+            AssistantSections(
+                titles = listOf(
+                    stringResource(R.string.assistant_ws_pace),
+                    stringResource(R.string.assistant_ws_emoji),
+                    stringResource(R.string.assistant_ws_selfie),
+                    stringResource(R.string.assistant_ws_instructions),
+                ),
+                selected = section,
+            ) { section = it }
+
+            if (section == 0) {
+                KiyoriSettingsSectionCard(
                     title = stringResource(R.string.typing_speed_settings),
-                    description = stringResource(R.string.current_speed_format, charsPerSecond),
-                    value = charDelay.toFloat(),
-                    valueRange = 200f..1000f,
-                    valueLabel = stringResource(R.string.current_delay_format, charDelay),
-                    steps = 39,
-                    defaultValue = 250f,
-                    enabled = isWaifuModeEnabled,
-                    onValueChange = { characterDelayDraft = it },
-                    onValueChangeFinished = { committed ->
-                        characterDelayDraft = null
-                        saveSettings(true) { waifuPreferences.saveWaifuCharDelay(committed.toInt()) }
-                    },
-                    onReset = {
-                        characterDelayDraft = null
-                        saveSettings(true) { waifuPreferences.saveWaifuCharDelay(250) }
-                    }
-                )
-
-                KiyoriSettingsSectionDivider()
-
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.waifu_merge_send),
-                    description = stringResource(R.string.waifu_merge_send_desc),
-                    checked = enableMergeSend,
-                    enabled = isWaifuModeEnabled,
-                    onCheckedChange = { enabled ->
-                        saveSettings(true) { waifuPreferences.saveWaifuEnableMergeSend(enabled) }
-                    }
-                )
-
-                if (enableMergeSend) {
-                    KiyoriSettingsSectionDivider()
+                    subtitle = stringResource(R.string.typing_speed_desc),
+                    icon = Icons.Outlined.Tune,
+                    iconTone = KiyoriSemanticTone.BLUE,
+                ) {
+                    val charsPerSecond = if (charDelay > 0) 1000f / charDelay else 0f
                     KiyoriSettingsSliderRow(
-                        title = stringResource(R.string.waifu_merge_send_delay),
-                        description = stringResource(R.string.waifu_merge_send_delay_desc),
-                        value = mergeSendDelayMs.toFloat(),
-                        valueRange = 500f..10000f,
-                        valueLabel = stringResource(R.string.waifu_merge_send_delay_format, mergeSendDelayMs),
-                        steps = 94,
-                        defaultValue = WaifuPreferences.DEFAULT_WAIFU_MERGE_SEND_DELAY_MS.toFloat(),
+                        title = stringResource(R.string.typing_speed_settings),
+                        description = stringResource(R.string.current_speed_format, charsPerSecond),
+                        value = charDelay.toFloat(),
+                        valueRange = 200f..1000f,
+                        valueLabel = stringResource(R.string.current_delay_format, charDelay),
+                        steps = 39,
+                        defaultValue = 250f,
                         enabled = isWaifuModeEnabled,
-                        onValueChange = { mergeDelayDraft = it },
+                        onValueChange = { characterDelayDraft = it },
                         onValueChangeFinished = { committed ->
-                            mergeDelayDraft = null
-                            saveSettings(true) { waifuPreferences.saveWaifuMergeSendDelayMs(committed.toInt()) }
+                            characterDelayDraft = null
+                            saveSettings(true) { waifuPreferences.saveWaifuCharDelay(committed.toInt()) }
                         },
                         onReset = {
-                            mergeDelayDraft = null
-                            saveSettings(true) {
-                                waifuPreferences.saveWaifuMergeSendDelayMs(
-                                    WaifuPreferences.DEFAULT_WAIFU_MERGE_SEND_DELAY_MS
-                                )
+                            characterDelayDraft = null
+                            saveSettings(true) { waifuPreferences.saveWaifuCharDelay(250) }
+                        }
+                    )
+
+                    KiyoriSettingsSectionDivider()
+
+                    KiyoriSettingsSwitchRow(
+                        title = stringResource(R.string.waifu_merge_send),
+                        description = stringResource(R.string.waifu_merge_send_desc),
+                        checked = enableMergeSend,
+                        enabled = isWaifuModeEnabled,
+                        onCheckedChange = { enabled ->
+                            saveSettings(true) { waifuPreferences.saveWaifuEnableMergeSend(enabled) }
+                        }
+                    )
+
+                    if (enableMergeSend) {
+                        KiyoriSettingsSectionDivider()
+                        KiyoriSettingsSliderRow(
+                            title = stringResource(R.string.waifu_merge_send_delay),
+                            description = stringResource(R.string.waifu_merge_send_delay_desc),
+                            value = mergeSendDelayMs.toFloat(),
+                            valueRange = 500f..10000f,
+                            valueLabel = stringResource(R.string.waifu_merge_send_delay_format, mergeSendDelayMs),
+                            steps = 94,
+                            defaultValue = WaifuPreferences.DEFAULT_WAIFU_MERGE_SEND_DELAY_MS.toFloat(),
+                            enabled = isWaifuModeEnabled,
+                            onValueChange = { mergeDelayDraft = it },
+                            onValueChangeFinished = { committed ->
+                                mergeDelayDraft = null
+                                saveSettings(true) { waifuPreferences.saveWaifuMergeSendDelayMs(committed.toInt()) }
+                            },
+                            onReset = {
+                                mergeDelayDraft = null
+                                saveSettings(true) {
+                                    waifuPreferences.saveWaifuMergeSendDelayMs(
+                                        WaifuPreferences.DEFAULT_WAIFU_MERGE_SEND_DELAY_MS
+                                    )
+                                }
                             }
+                        )
+                    }
+
+                    KiyoriSettingsSectionDivider()
+
+                    KiyoriSettingsSwitchRow(
+                        title = stringResource(R.string.remove_punctuation),
+                        description = stringResource(R.string.remove_punctuation_desc),
+                        checked = removePunctuation,
+                        enabled = isWaifuModeEnabled,
+                        onCheckedChange = { enabled ->
+                            saveSettings(true) { waifuPreferences.saveWaifuRemovePunctuation(enabled) }
                         }
                     )
                 }
-
-                KiyoriSettingsSectionDivider()
-
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.remove_punctuation),
-                    description = stringResource(R.string.remove_punctuation_desc),
-                    checked = removePunctuation,
-                    enabled = isWaifuModeEnabled,
-                    onCheckedChange = { enabled ->
-                        saveSettings(true) { waifuPreferences.saveWaifuRemovePunctuation(enabled) }
-                    }
-                )
-            }
-
-            // 3. 表情、视觉与表达指令扩展
-            KiyoriSettingsSectionCard(
-                title = stringResource(R.string.waifu_custom_prompt),
-                subtitle = stringResource(R.string.waifu_custom_prompt_desc),
-                icon = Icons.Outlined.AutoAwesome,
-                iconTone = KiyoriSemanticTone.PURPLE,
-            ) {
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.enable_emoticons),
-                    description = stringResource(R.string.emoticons_desc),
-                    checked = enableEmoticons,
-                    enabled = isWaifuModeEnabled,
-                    onCheckedChange = { enabled ->
-                        saveSettings(true) { waifuPreferences.saveWaifuEnableEmoticons(enabled) }
-                    }
-                )
-
-                KiyoriSettingsSectionDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .alpha(if (isWaifuModeEnabled) 1f else 0.45f)
-                        .clickable(enabled = isWaifuModeEnabled, onClick = onNavigateToCustomEmoji)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = stringResource(R.string.manage_custom_emoji),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = settingsColors.primaryText
-                        )
-                        Text(
-                            text = stringResource(R.string.custom_emoji_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = settingsColors.secondaryText,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.manage_custom_emoji),
-                        tint = settingsColors.secondaryText
-                    )
+            } else {
+                val title = when (section) {
+                    1 -> R.string.assistant_ws_emoji
+                    2 -> R.string.enable_selfie_feature
+                    else -> R.string.waifu_custom_prompt
                 }
-
-                KiyoriSettingsSectionDivider()
-
-                KiyoriSettingsSwitchRow(
-                    title = stringResource(R.string.enable_selfie_feature),
-                    description = stringResource(R.string.selfie_feature_desc),
-                    checked = enableSelfie,
-                    enabled = isWaifuModeEnabled,
-                    onCheckedChange = { enabled ->
-                        saveSettings(true) { waifuPreferences.saveWaifuEnableSelfie(enabled) }
-                    }
-                )
-
-                if (enableSelfie) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        KiyoriOutlinedTextField(
-                            value = selfiePromptText,
-                            onValueChange = { newText ->
-                                selfiePromptText = newText
-                                selfiePromptDirty = true
-                            },
+                val description = when (section) {
+                    1 -> R.string.custom_emoji_desc
+                    2 -> R.string.selfie_feature_desc
+                    else -> R.string.waifu_custom_prompt_desc
+                }
+                KiyoriSettingsSectionCard(
+                    title = stringResource(title),
+                    subtitle = stringResource(description),
+                    icon = Icons.Outlined.AutoAwesome,
+                    iconTone = KiyoriSemanticTone.PURPLE,
+                ) {
+                    if (section == 1) {
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.enable_emoticons),
+                            description = stringResource(R.string.emoticons_desc),
+                            checked = enableEmoticons,
                             enabled = isWaifuModeEnabled,
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(R.string.appearance_description_label)) },
-                            placeholder = { Text(stringResource(R.string.appearance_prompt_placeholder)) },
-                            minLines = 3,
-                            maxLines = 6,
-                            colors = kiyoriSettingsOutlinedTextFieldColors(),
+                            onCheckedChange = { enabled ->
+                                saveSettings(true) { waifuPreferences.saveWaifuEnableEmoticons(enabled) }
+                            }
                         )
-                        Text(
-                            text = stringResource(R.string.appearance_prompt_tip),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = settingsColors.secondaryText
+
+                        KiyoriSettingsSectionDivider()
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .alpha(if (isWaifuModeEnabled) 1f else 0.45f)
+                                .clickable(enabled = isWaifuModeEnabled && !leaving) {
+                                    flushPromptDraftsAndThen(onNavigateToCustomEmoji)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.manage_custom_emoji),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = settingsColors.primaryText
+                                )
+                                Text(
+                                    text = stringResource(R.string.custom_emoji_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = settingsColors.secondaryText,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.manage_custom_emoji),
+                                tint = settingsColors.secondaryText
+                            )
+                        }
+                    } else if (section == 2) {
+                        KiyoriSettingsSwitchRow(
+                            title = stringResource(R.string.enable_selfie_feature),
+                            description = stringResource(R.string.selfie_feature_desc),
+                            checked = enableSelfie,
+                            enabled = isWaifuModeEnabled,
+                            onCheckedChange = { enabled ->
+                                saveSettings(true) { waifuPreferences.saveWaifuEnableSelfie(enabled) }
+                            }
                         )
+
+                        if (enableSelfie) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                KiyoriOutlinedTextField(
+                                    value = selfiePromptText,
+                                    onValueChange = { newText ->
+                                        selfiePromptText = newText
+                                        selfiePromptDirty = true
+                                    },
+                                    enabled = isWaifuModeEnabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text(stringResource(R.string.appearance_description_label)) },
+                                    placeholder = { Text(stringResource(R.string.appearance_prompt_placeholder)) },
+                                    minLines = 3,
+                                    maxLines = 6,
+                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
+                                )
+                                Text(
+                                    text = stringResource(R.string.appearance_prompt_tip),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = settingsColors.secondaryText
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            KiyoriOutlinedTextField(
+                                value = customPromptText,
+                                onValueChange = { newText ->
+                                    customPromptText = newText
+                                    customPromptDirty = true
+                                },
+                                enabled = isWaifuModeEnabled,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.waifu_custom_prompt)) },
+                                placeholder = { Text(stringResource(R.string.waifu_custom_prompt_placeholder)) },
+                                minLines = 3,
+                                maxLines = 8,
+                                colors = kiyoriSettingsOutlinedTextFieldColors(),
+                            )
+                            Text(
+                                text = stringResource(R.string.waifu_custom_prompt_tip),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = settingsColors.secondaryText
+                            )
+                        }
                     }
-                }
-
-                KiyoriSettingsSectionDivider()
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    KiyoriOutlinedTextField(
-                        value = customPromptText,
-                        onValueChange = { newText ->
-                            customPromptText = newText
-                            customPromptDirty = true
-                        },
-                        enabled = isWaifuModeEnabled,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(R.string.waifu_custom_prompt)) },
-                        placeholder = { Text(stringResource(R.string.waifu_custom_prompt_placeholder)) },
-                        minLines = 3,
-                        maxLines = 8,
-                        colors = kiyoriSettingsOutlinedTextFieldColors(),
-                    )
-                    Text(
-                        text = stringResource(R.string.waifu_custom_prompt_tip),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = settingsColors.secondaryText
-                    )
                 }
             }
 

@@ -1,9 +1,14 @@
 package com.kiyori.feature.settings.screens
 
+import com.ai.assistance.operit.data.model.ActivePrompt
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -33,7 +38,6 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CustomEmoji
 import com.kiyori.data.preferences.CustomEmojiPreferences
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.viewmodels.CustomEmojiViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -53,7 +57,6 @@ fun CustomEmojiManagementScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val settingsColors = LocalKiyoriSettingsColors.current
     // ViewModel 必须进入当前导航条目的 ViewModelStore，否则 viewModelScope 永不取消。
     val viewModel: CustomEmojiViewModel =
         viewModel(factory = CustomEmojiViewModel.Factory(context.applicationContext))
@@ -63,16 +66,25 @@ fun CustomEmojiManagementScreen(
     val categories by viewModel.categories.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val emojis by viewModel.emojisInCategory.collectAsState()
+    val prompt by viewModel.activePrompt.collectAsState()
+    val activeKey = when (val current = prompt) {
+        is ActivePrompt.CharacterCard -> "card:" + current.id
+        is ActivePrompt.CharacterGroup -> "group:" + current.id
+    }
     val activeTargetName by viewModel.activeTargetName.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val successMessage by viewModel.successMessage.collectAsState()
 
-    var showCreateCategoryDialog by remember { mutableStateOf(false) }
-    var showDeleteCategoryDialog by remember { mutableStateOf(false) }
-    var showDeleteEmojiDialog by remember { mutableStateOf<CustomEmoji?>(null) }
-    var showImagePreview by remember { mutableStateOf<Uri?>(null) }
-    var showResetDialog by remember { mutableStateOf(false) }
+    var showCreateCategoryDialog by remember(activeKey) { mutableStateOf(false) }
+    var deletingGroup by remember(activeKey) { mutableStateOf<String?>(null) }
+    var menuOpen by remember(activeKey) { mutableStateOf(false) }
+    var managing by rememberSaveable { mutableStateOf(false) }
+    var importGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var importTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var showDeleteEmojiDialog by remember(activeKey) { mutableStateOf<CustomEmoji?>(null) }
+    var showImagePreview by remember(activeKey) { mutableStateOf<Uri?>(null) }
+    var showResetDialog by remember(activeKey) { mutableStateOf(false) }
     val canDeleteSelectedCategory = viewModel.isCustomCategory(selectedCategory)
 
     // 图片选择器
@@ -80,8 +92,16 @@ fun CustomEmojiManagementScreen(
         // 系统文档选择器可浏览 OEM 相册界面隐藏的目录；仍只读取用户选中的 URI。
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
+        val group = importGroup
+        val target = importTarget
+        importGroup = null
+        importTarget = null
         if (uris.isNotEmpty()) {
-            viewModel.addEmojis(selectedCategory, uris)
+            if (group != null && group in categories && target == activeKey && group == selectedCategory) {
+                viewModel.addEmojis(group, uris)
+            } else {
+                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.assistant_ws_changed)) }
+            }
         }
     }
 
@@ -103,170 +123,85 @@ fun CustomEmojiManagementScreen(
         title = stringResource(R.string.manage_custom_emoji),
         onBack = onNavigateBack,
         snackbarHostState = snackbarHostState,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { imagePickerLauncher.launch(arrayOf("image/*")) }
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.add_emoji))
+        headerAction = {
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Default.MoreVert, stringResource(R.string.more))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.create_group)) },
+                        onClick = { menuOpen = false; showCreateCategoryDialog = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete_group)) },
+                        enabled = canDeleteSelectedCategory && !isLoading,
+                        onClick = { menuOpen = false; deletingGroup = selectedCategory },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reset_to_default)) },
+                        enabled = !isLoading,
+                        onClick = { menuOpen = false; showResetDialog = true },
+                    )
+                }
             }
-        }
+        },
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(96.dp),
+            modifier = Modifier.fillMaxSize().padding(paddingValues),
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 类别选择器
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = settingsColors.cardBackground
-                ),
-                border = BorderStroke(1.dp, settingsColors.divider),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Link,
-                        contentDescription = null,
-                        tint = kiyoriIconColor(Icons.Default.Link),
-                        modifier = Modifier.size(20.dp)
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AssistantHeading(stringResource(R.string.custom_emoji_bound_to_target), activeTargetName)
+                    CategorySelector(
+                        categories = categories,
+                        selectedCategory = selectedCategory,
+                        onCategorySelected = { managing = false; viewModel.selectCategory(it) },
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalButton(
+                            onClick = {
+                                importGroup = selectedCategory
+                                importTarget = activeKey
+                                imagePickerLauncher.launch(arrayOf("image/*"))
+                            },
+                            enabled = !isLoading && selectedCategory in categories,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.Add, null)
+                            Text(stringResource(R.string.add_emoji))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        FilterChip(
+                            selected = managing,
+                            onClick = { managing = !managing },
+                            label = { Text(stringResource(R.string.assistant_ws_edit) + " · " + emojis.size) },
+                        )
+                    }
+                    if (isLoading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (emojis.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.custom_emoji_bound_to_target),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = settingsColors.secondaryText
-                        )
-                        Text(
-                            text = activeTargetName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = settingsColors.primaryText
+                            stringResource(
+                                if (selectedCategory in categories) R.string.tap_button_add_emoji
+                                else R.string.assistant_ws_choose_group
+                            ),
                         )
                     }
                 }
             }
-
-            CategorySelector(
-                categories = categories,
-                selectedCategory = selectedCategory,
-                onCategorySelected = { viewModel.selectCategory(it) },
-                modifier = Modifier.padding(16.dp)
-            )
-            
-            // 分组管理和重置按钮
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 左侧：分组管理按钮
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // 创建分组按钮
-                    OutlinedButton(
-                        onClick = { showCreateCategoryDialog = true },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.create_group),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.create_group), style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    // 删除分组按钮
-                    OutlinedButton(
-                        onClick = { showDeleteCategoryDialog = true },
-                        enabled = canDeleteSelectedCategory,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = stringResource(R.string.delete_group),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.delete_group), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-
-                // 右侧：重置按钮
-                OutlinedButton(
-                    onClick = { showResetDialog = true },
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Restore,
-                        contentDescription = stringResource(R.string.reset_to_default),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.reset_to_default), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            // 提示信息
-            if (emojis.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.tap_button_add_emoji),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                // 表情网格
-                EmojiGrid(
-                    emojis = emojis,
-                    onEmojiClick = { emoji ->
-                        showImagePreview = viewModel.getEmojiUri(emoji)
-                    },
-                    onEmojiLongClick = { emoji ->
-                        showDeleteEmojiDialog = emoji
-                    },
-                    onEmojiDeleteClick = { emoji ->
-                        showDeleteEmojiDialog = emoji
-                    },
-                    getEmojiUri = { viewModel.getEmojiUri(it) },
-                    // 网格必须让出剩余高度，否则后续的加载指示器会被挤出 Column。
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
-            }
-
-            // 加载指示器
-            if (isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
+            items(emojis, key = { it.id }) { emoji ->
+                EmojiCard(
+                    emoji = emoji,
+                    onClick = { showImagePreview = viewModel.getEmojiUri(emoji) },
+                    onLongClick = { showDeleteEmojiDialog = emoji },
+                    onDeleteClick = { showDeleteEmojiDialog = emoji },
+                    uri = viewModel.getEmojiUri(emoji),
+                    showDeleteIcon = managing,
                 )
             }
         }
@@ -287,20 +222,20 @@ fun CustomEmojiManagementScreen(
     }
 
     // 删除类别确认对话框
-    if (showDeleteCategoryDialog) {
+    deletingGroup?.let { group ->
         KiyoriConfirmDialog(
             title = stringResource(R.string.delete_category),
-            message = stringResource(R.string.confirm_delete_category, selectedCategory),
+            message = stringResource(R.string.confirm_delete_category, group),
             confirmText = stringResource(R.string.delete),
             destructive = true,
-            confirmEnabled = canDeleteSelectedCategory,
+            confirmEnabled = canDeleteSelectedCategory && group == selectedCategory,
             onConfirm = {
-                if (canDeleteSelectedCategory) {
-                    viewModel.deleteCategory(selectedCategory)
-                    showDeleteCategoryDialog = false
+                if (canDeleteSelectedCategory && group == selectedCategory) {
+                    viewModel.deleteCategory(group)
+                    deletingGroup = null
                 }
             },
-            onDismiss = { showDeleteCategoryDialog = false },
+            onDismiss = { deletingGroup = null },
         )
     }
 
@@ -428,7 +363,15 @@ private fun CategorySelector(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            categories.forEach { category ->
+            var query by remember { mutableStateOf("") }
+            if (categories.size > 6) {
+                AssistantSearch(query, stringResource(R.string.assistant_ws_find_group), Modifier.padding(8.dp)) {
+                    query = it
+                }
+            }
+            val visible = categories.filter { it.contains(query.trim(), ignoreCase = true) }
+            if (visible.isEmpty()) AssistantNoMatches { query = "" }
+            visible.forEach { category ->
                 DropdownMenuItem(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -450,39 +393,6 @@ private fun CategorySelector(
                     }
                 )
             }
-        }
-    }
-}
-
-/**
- * 表情网格
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun EmojiGrid(
-    emojis: List<CustomEmoji>,
-    onEmojiClick: (CustomEmoji) -> Unit,
-    onEmojiLongClick: (CustomEmoji) -> Unit,
-    onEmojiDeleteClick: (CustomEmoji) -> Unit,
-    getEmojiUri: (CustomEmoji) -> Uri,
-    modifier: Modifier = Modifier
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-    ) {
-        items(emojis, key = { it.id }) { emoji ->
-            EmojiCard(
-                emoji = emoji,
-                onClick = { onEmojiClick(emoji) },
-                onLongClick = { onEmojiLongClick(emoji) },
-                onDeleteClick = { onEmojiDeleteClick(emoji) },
-                uri = getEmojiUri(emoji),
-                showDeleteIcon = true
-            )
         }
     }
 }
@@ -513,7 +423,7 @@ private fun EmojiCard(
                 model = uri,
                 contentDescription = emoji.emotionCategory,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Fit
             )
 
             if (showDeleteIcon) {
@@ -522,7 +432,8 @@ private fun EmojiCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(2.dp)
-                        .size(32.dp),
+                        .size(48.dp)
+                        .background(MaterialTheme.colorScheme.surface, KiyoriUiShapes.pill),
                 ) {
                     Icon(
                         Icons.Outlined.Delete,
