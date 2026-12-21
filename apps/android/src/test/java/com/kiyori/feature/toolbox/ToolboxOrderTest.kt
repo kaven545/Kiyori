@@ -1,6 +1,7 @@
 package com.kiyori.feature.toolbox
 
 import com.kiyori.data.preferences.updatedHiddenTools
+import com.kiyori.data.preferences.movedToolIds
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -33,6 +34,13 @@ class ToolboxOrderTest {
         assertEquals(listOf("b", "new", "offline", "a"),
             reorderToolboxMembers(stored, listOf("b", "removed", "a")))
         assertEquals(emptyList<String>(), reorderToolboxMembers(emptyList(), listOf("b", "a")))
+    }
+
+    @Test fun moveKeepsSelectionOrderAndExcludesExistingAndUnavailableMembers() {
+        val members = mapOf("x" to "A", "y" to "B", "z" to "C")
+        val selection = linkedSetOf("z", "y", "removed", "x")
+        assertEquals(listOf("z", "x"), movedToolIds(selection, members, "B").toList())
+        assertEquals(emptySet<String>(), movedToolIds(setOf("x"), members, "A"))
     }
 
     @Test fun staleDragAndBoundaryMovesAreNoOps() {

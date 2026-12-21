@@ -186,10 +186,16 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     }
 
     /** 归属与顺序一起提交，避免移动成功后仍残留在旧组或目标组出现两次。 */
-    suspend fun moveToolsToGroup(ids: Set<String>, group: String, visibleTargetIds: List<String>) {
+    suspend fun moveToolsToGroup(
+        ids: Set<String>,
+        group: String,
+        visibleTargetIds: List<String>,
+        expectedLayout: ToolboxLayout? = null,
+    ) {
         require(ids.isNotEmpty() && ids.all { it.isNotBlank() })
         store.edit { values ->
             val current = readLayout(values)
+            if (expectedLayout != null) require(current == expectedLayout)
             require(current.orderedGroups().any { it.id == group })
             val orders = values[categoryOrdersKey]?.let { Json.decodeFromString<Map<String, List<String>>>(it) }.orEmpty()
                 .mapValues { (_, stored) -> stored.filter { it !in ids }.distinct() }.toMutableMap()
@@ -200,9 +206,10 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         }
     }
 
-    suspend fun deleteGroup(id: String) {
+    suspend fun deleteGroup(id: String, expectedLayout: ToolboxLayout? = null) {
         store.edit { values ->
             val current = readLayout(values)
+            if (expectedLayout != null) require(current == expectedLayout)
             require(current.groups.any { it.id == id }) { "只能删除自定义分组" }
             val orders = values[categoryOrdersKey]?.let { Json.decodeFromString<Map<String, List<String>>>(it) }.orEmpty()
             val members = current.assignments.filterValues { it == id }.keys

@@ -242,6 +242,23 @@ class ToolboxPreferencesTest {
         assertEquals("BROWSER", state.colors["a"])
     }
 
+    @Test fun `group deletion and movement reject changes made after impact preview`() = runBlocking {
+        preferences.createGroup("Group")
+        val preview = preferences.data.first().layout
+        val id = preview.groups.single().id
+        preferences.moveToolsToGroup(setOf("new"), id, emptyList())
+        val current = preferences.data.first()
+        try {
+            preferences.deleteGroup(id, preview)
+            fail("An additional member was moved unexpectedly")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            preferences.moveToolsToGroup(setOf("new"), "TEXT", emptyList(), preview)
+            fail("Accepted stale membership")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(current, preferences.data.first())
+    }
+
     @Test fun `stale drag cannot rewrite a deleted group`() = runBlocking {
         preferences.createGroup("Temp")
         val before = preferences.data.first()
