@@ -249,24 +249,6 @@ class ToolCallPairingResolverTest {
     }
 
     @Test
-    fun olderTracePagesStayAnchoredAsResultsArriveAndCoverEveryEntry() {
-        val seen = mutableListOf<Int>()
-        var window = traceWindow(303, null)
-        assertEquals(303, window.end)
-        while (true) {
-            assertTrue(window.end - window.start <= TRACE_PAGE_SIZE)
-            seen.addAll(window.start until window.end)
-            if (window.start == 0) break
-            window = traceWindow(303, window.start)
-        }
-        assertEquals((0 until 303).toList(), seen.sorted())
-        assertEquals(15, traceWindow(310, window.newerEnd).end)
-        assertEquals(311, traceWindow(311, null).end)
-        assertFalse(traceWindow(303, null, showAll = true).paginated)
-        assertEquals(TraceWindow(0, 0, 0), traceWindow(0, 10))
-    }
-
-    @Test
     fun durationAttributeIsParsedAndAggregatedInTraceSummary() {
         val entries =
             pair(

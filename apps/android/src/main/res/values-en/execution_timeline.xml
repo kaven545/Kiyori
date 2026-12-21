@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="execution_timeline_title">Activity</string>
+    <string name="execution_timeline_count">Activity · %1$d</string>
+    <string name="execution_timeline_details">Details</string>
+    <string name="execution_timeline_success">Succeeded %1$d</string>
+    <string name="execution_timeline_running">Running</string>
+    <string name="execution_timeline_running_count">Running %1$d</string>
+    <string name="execution_timeline_duration">Cumulative %1$s</string>
+    <string name="execution_timeline_total">Total %1$d</string>
+    <string name="execution_timeline_review">Some steps need review</string>
+    <string name="execution_timeline_latest">Jump to last step</string>
+    <string name="execution_timeline_no_failures">No failed steps</string>
+    <string name="execution_timeline_expanded">Expanded</string>
+    <string name="execution_timeline_collapsed">Collapsed</string>
+</resources>

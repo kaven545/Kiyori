@@ -40,7 +40,7 @@ import com.kiyori.feature.chat.components.rememberChatMessageDisplayConfig
 import com.kiyori.feature.chat.components.visual.LocalCodeBlockVisualRenderer
 import com.kiyori.feature.chat.components.visual.rememberAiChatVisualBlockRenderer
 import com.kiyori.feature.chat.components.part.CustomXmlRenderer
-import com.kiyori.feature.chat.components.part.ThinkToolsXmlNodeGrouper
+import com.kiyori.feature.chat.components.part.rememberChatTraceGrouper
 import com.kiyori.feature.chat.components.rememberRevisableTextStream
 import com.kiyori.ui.common.markdown.StreamMarkdownChunks
 import com.kiyori.platform.util.stream.Stream
@@ -104,13 +104,15 @@ fun AiMessageComposable(
         )
     }
 
-    val nodeGrouper = remember(effectiveShowThinkingProcess, toolCollapseMode, expandThinkToolsGroups) {
-        ThinkToolsXmlNodeGrouper(
-            showThinkingProcess = effectiveShowThinkingProcess,
-            forceExpandGroups = expandThinkToolsGroups,
-            toolCollapseMode = toolCollapseMode
-        )
-    }
+    val nodeGrouper = rememberChatTraceGrouper(
+        messageId = message.timestamp,
+        revision = message.selectedVariantIndex,
+        streaming = isStreamingNow,
+        showThinking = effectiveShowThinkingProcess,
+        forceExpand = expandThinkToolsGroups,
+        mode = toolCollapseMode,
+        dialogsEnabled = enableDialogs,
+    )
     val rememberedOnLinkClick = remember(context, onLinkClick, enableDialogs) {
         onLinkClick ?: { url ->
             // 如果启用了弹窗，显示链接预览；否则使用系统浏览器打开

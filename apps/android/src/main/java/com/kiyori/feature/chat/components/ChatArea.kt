@@ -403,7 +403,12 @@ fun ChatArea(
         }
 
         if (targetIndex == messagesCount - 1) {
-            scrollState.animateScrollTo(scrollState.maxValue)
+            // A tool update may change the XML length without moving the bottom edge.
+            // Avoid starting a scroll mutation (and cancelling a fling) for a zero-pixel follow.
+            val bottom = scrollState.maxValue
+            if (!pendingJumpIsAutoFollow || scrollState.value != bottom) {
+                scrollState.animateScrollTo(bottom)
+            }
         } else {
             val targetOffset =
                 targetAnchor.absoluteTopPx.roundToInt().coerceIn(0, scrollState.maxValue)

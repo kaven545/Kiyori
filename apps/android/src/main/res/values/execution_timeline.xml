@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="execution_timeline_title">执行过程</string>
+    <string name="execution_timeline_count">执行过程 · %1$d 步</string>
+    <string name="execution_timeline_details">执行详情</string>
+    <string name="execution_timeline_success">成功 %1$d</string>
+    <string name="execution_timeline_running">执行中</string>
+    <string name="execution_timeline_running_count">执行中 %1$d</string>
+    <string name="execution_timeline_duration">累计 %1$s</string>
+    <string name="execution_timeline_total">共 %1$d 步</string>
+    <string name="execution_timeline_review">有步骤待确认</string>
+    <string name="execution_timeline_latest">跳至最后一步</string>
+    <string name="execution_timeline_no_failures">当前没有失败步骤</string>
+    <string name="execution_timeline_expanded">已展开</string>
+    <string name="execution_timeline_collapsed">已收起</string>
+</resources>
