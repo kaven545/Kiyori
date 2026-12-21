@@ -1,0 +1,16 @@
+<resources>
+    <string name="ki_layout_retry">无法读取排版设置，点按重试</string>
+    <string name="ki_layout_conflict">其他页面已更新排版。请载入最新设置后重新调整。</string>
+    <string name="ki_layout_revert">载入已保存的排版</string>
+    <string name="ki_layout_discard">放弃本次排版调整？</string>
+    <string name="ki_layout_discard_detail">预览中的修改尚未保存。</string>
+    <string name="ki_layout_leave">放弃修改</string>
+    <string name="ki_layout_preset">排版预设</string>
+    <string name="ki_layout_compact">紧凑</string>
+    <string name="ki_layout_reading">舒展</string>
+    <string name="ki_layout_sp">%1$.1f sp</string>
+    <string name="ki_layout_dp">%1$.0f dp</string>
+    <string name="ki_layout_factor">%1$.2f×</string>
+    <string name="ki_layout_hide">收起排版预览</string>
+    <string name="ki_layout_show">展开排版预览</string>
+</resources>
