@@ -16,6 +16,7 @@ import com.ai.assistance.operit.data.model.MemorySpace
 import com.kiyori.platform.util.LocaleUtils.LanguageCodes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -1040,31 +1041,38 @@ class UserPreferencesManager private constructor(private val context: Context) {
             preferences[FONT_SCALE] ?: 1.0f
         }
 
-    // 布局调整设置
-    val chatSettingsButtonEndPadding: Flow<Float> =
-        context.userPreferencesDataStore.data.map { preferences ->
-            preferences[CHAT_SETTINGS_BUTTON_END_PADDING] ?: 2f // 默认2dp
-        }
+    private fun Preferences.chatLayout(): ChatLayoutProfile = ChatLayoutProfile(
+        buttonEndPadding = this[CHAT_SETTINGS_BUTTON_END_PADDING] ?: 2f,
+        horizontalPadding = this[CHAT_AREA_HORIZONTAL_PADDING] ?: 16f,
+        lineHeight = this[AI_MARKDOWN_LINE_HEIGHT_MULTIPLIER] ?: 1f,
+        letterSpacing = this[AI_MARKDOWN_LETTER_SPACING] ?: 0f,
+        paragraphSpacing = this[AI_MARKDOWN_PARAGRAPH_SPACING] ?: 12f,
+    ).normalized()
 
-    val chatAreaHorizontalPadding: Flow<Float> =
-        context.userPreferencesDataStore.data.map { preferences ->
-            preferences[CHAT_AREA_HORIZONTAL_PADDING] ?: 16f // 默认16dp
-        }
+    internal val chatLayoutProfile: Flow<ChatLayoutProfile> =
+        context.userPreferencesDataStore.data.map { it.chatLayout() }.distinctUntilChanged()
 
-    val aiMarkdownLineHeightMultiplier: Flow<Float> =
-        context.userPreferencesDataStore.data.map { preferences ->
-            preferences[AI_MARKDOWN_LINE_HEIGHT_MULTIPLIER] ?: 1f
-        }
+    val chatSettingsButtonEndPadding: Flow<Float> = chatLayoutProfile.map { it.buttonEndPadding }
+    val chatAreaHorizontalPadding: Flow<Float> = chatLayoutProfile.map { it.horizontalPadding }
+    val aiMarkdownLineHeightMultiplier: Flow<Float> = chatLayoutProfile.map { it.lineHeight }
+    val aiMarkdownLetterSpacing: Flow<Float> = chatLayoutProfile.map { it.letterSpacing }
+    val aiMarkdownParagraphSpacing: Flow<Float> = chatLayoutProfile.map { it.paragraphSpacing }
 
-    val aiMarkdownLetterSpacing: Flow<Float> =
-        context.userPreferencesDataStore.data.map { preferences ->
-            preferences[AI_MARKDOWN_LETTER_SPACING] ?: 0f
+    // Compare inside DataStore's transaction so a restored draft cannot overwrite a newer style.
+    internal suspend fun saveChatLayoutProfile(expected: ChatLayoutProfile, draft: ChatLayoutProfile): Boolean {
+        val next = draft.normalized()
+        var applied = false
+        context.userPreferencesDataStore.edit { preferences ->
+            if (preferences.chatLayout() != expected) return@edit
+            preferences[CHAT_SETTINGS_BUTTON_END_PADDING] = next.buttonEndPadding
+            preferences[CHAT_AREA_HORIZONTAL_PADDING] = next.horizontalPadding
+            preferences[AI_MARKDOWN_LINE_HEIGHT_MULTIPLIER] = next.lineHeight
+            preferences[AI_MARKDOWN_LETTER_SPACING] = next.letterSpacing
+            preferences[AI_MARKDOWN_PARAGRAPH_SPACING] = next.paragraphSpacing
+            applied = true
         }
-
-    val aiMarkdownParagraphSpacing: Flow<Float> =
-        context.userPreferencesDataStore.data.map { preferences ->
-            preferences[AI_MARKDOWN_PARAGRAPH_SPACING] ?: 12f
-        }
+        return applied
+    }
 
     val convertLongPastedTextToFile: Flow<Boolean> =
         context.userPreferencesDataStore.data.map { preferences ->
