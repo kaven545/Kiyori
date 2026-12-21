@@ -104,4 +104,17 @@
     <string name="assistant_ws_unavailable">Cannot load model configuration</string>
     <string name="assistant_ws_customize">Choose a setting</string>
     <string name="assistant_ws_results">Results · %1$d</string>
+    <string name="assistant_ws_parameter_reset">Reset all %1$d parameters in this configuration to their defaults and turn them off. Custom parameters will be kept.</string>
+    <string name="assistant_ws_pool_prev">Previous</string>
+    <string name="assistant_ws_pool_next">Next</string>
+    <string name="assistant_ws_pool_page">Page %1$d of %2$d</string>
+    <string name="assistant_ws_pool_available">Available</string>
+    <string name="assistant_ws_pool_failed">Unavailable</string>
+    <string name="assistant_ws_pool_unknown">Untested</string>
+    <string name="assistant_ws_pool_empty">No keys with this status</string>
+    <string name="assistant_ws_pool_entry">Key %1$d</string>
+    <string name="assistant_ws_pool_duplicate">Key already in this pool</string>
+    <string name="assistant_ws_pool_delete">Remove “%1$s” from this configuration?</string>
+    <string name="assistant_ws_pool_duplicates">All keys in this file are already in the pool</string>
+    <string name="assistant_ws_pool_changed">Configuration changed. Select the file again.</string>
 </resources>

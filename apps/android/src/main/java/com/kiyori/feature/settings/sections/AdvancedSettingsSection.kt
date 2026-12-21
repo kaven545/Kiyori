@@ -1,15 +1,10 @@
 package com.kiyori.feature.settings.sections
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
@@ -23,6 +18,7 @@ import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +29,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ApiKeyAvailabilityStatus
@@ -45,22 +40,25 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.ApiKeyPoolAvailabilityTester
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.SettingsTextField
 import java.util.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
@@ -99,12 +97,18 @@ fun AdvancedSettingsSection(
             )
         }
 
-    var showAddKeyDialog by remember { mutableStateOf(false) }
-    var editingKey by remember { mutableStateOf<ApiKeyInfo?>(null) }
-    var showClearPoolConfirmDialog by remember { mutableStateOf(false) }
-    var showExportKeysConfirmDialog by remember { mutableStateOf(false) }
-
+    val owner = config.id to config.apiProviderTypeId
+    var showAddKeyDialog by remember(owner) { mutableStateOf(false) }
+    var editingKey by remember(owner) { mutableStateOf<ApiKeyInfo?>(null) }
+    var deletingKey by remember(owner) { mutableStateOf<ApiKeyInfo?>(null) }
+    var showClearPoolConfirmDialog by remember(owner) { mutableStateOf(false) }
+    var showExportKeysConfirmDialog by remember(owner) { mutableStateOf(false) }
+    var importing by remember(owner) { mutableStateOf(false) }
+    var importOwner by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var exportOwner by rememberSaveable { mutableStateOf(listOf<String>()) }
     val keyTestState by keyAvailabilityTester.state.collectAsState()
+    var saving by remember(owner) { mutableStateOf(false) }
+    val canEdit = !keyTestState.running && !importing && !saving
     val keyPoolSaveMutex = remember(config.id) { Mutex() }
     val requestQueueSaveMutex = remember(config.id) { Mutex() }
 
@@ -119,16 +123,16 @@ fun AdvancedSettingsSection(
             apiKeyPool = apiKeyPool
         )
 
-    suspend fun persistCurrentApiKeyPool() {
+    suspend fun persistCurrentApiKeyPool(): Boolean =
         keyPoolSaveMutex.withLock {
-            val latest = configManager.getModelConfig(config.id) ?: latestConfig
+            val latest = configManager.getModelConfig(config.id) ?: return@withLock false
             if (latest.apiProviderTypeId != keyPoolProviderId) {
                 // Provider switch in another section clears the stored pool. Never write this
                 // section's stale local keys back into the new provider's config.
                 keyPoolProviderId = latest.apiProviderTypeId
                 useApiKeyPool = latest.useMultipleApiKeys
                 apiKeyPool = latest.apiKeyPool
-                return@withLock
+                return@withLock false
             }
             val state = buildApiKeyPoolSaveState()
             configManager.updateApiKeyPoolSettings(
@@ -137,20 +141,26 @@ fun AdvancedSettingsSection(
                 apiKeyPool = state.apiKeyPool
             )
             EnhancedAIService.refreshAllServices(configManager.appContext)
+            true
         }
-    }
 
-    fun saveChanges() {
+    fun saveChanges(success: String = localizedResources.getString(R.string.advanced_settings_saved)) {
+        saving = true
         scope.launch {
             try {
                 keyAvailabilityTester.pauseAndJoin()
-                persistCurrentApiKeyPool()
-                showNotification(localizedResources.getString(R.string.advanced_settings_saved))
+                if (persistCurrentApiKeyPool()) {
+                    showNotification(success)
+                } else {
+                    showNotification(localizedResources.getString(R.string.save_failed))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 AppLogger.e("AdvancedSettingsSection", "保存 API Key 池失败", e)
                 showNotification(localizedResources.getString(R.string.save_failed))
+            } finally {
+                saving = false
             }
         }
     }
@@ -166,7 +176,7 @@ fun AdvancedSettingsSection(
             state.useMultipleApiKeys != current.useMultipleApiKeys ||
                 state.apiKeyPool != current.apiKeyPool
         ) {
-            persistCurrentApiKeyPool()
+            check(persistCurrentApiKeyPool()) { localizedResources.getString(R.string.save_failed) }
         }
         if (showSuccess) {
             showNotification(localizedResources.getString(R.string.advanced_settings_saved))
@@ -249,64 +259,81 @@ fun AdvancedSettingsSection(
             }
     }
 
-    fun exportKeyPoolToUri(uri: Uri) {
-        scope.launch {
-            try {
-                val content = apiKeyPool.joinToString("\n") { it.key }
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    outputStream.write(content.toByteArray())
-                } ?: throw IllegalStateException("openOutputStream returned null")
-
-                showNotification(localizedResources.getString(R.string.exported_keys_count, apiKeyPool.size))
-            } catch (e: Exception) {
-                showNotification(localizedResources.getString(R.string.export_keys_failed) + ": ${e.message}")
-            }
-        }
-    }
-
-    // 文件选择器
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        result.data?.data?.let { uri ->
-            scope.launch {
-                try {
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    val content = inputStream?.bufferedReader()?.use { it.readText() } ?: ""
-
-                    val keys = content.lines()
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-
-                    if (keys.isEmpty()) {
-                        showNotification(localizedResources.getString(R.string.no_valid_keys_found))
-                        return@launch
-                    }
-
-                    val newKeys = keys.mapIndexed { _, key ->
-                        ApiKeyInfo(
-                            id = UUID.randomUUID().toString(),
-                            name = localizedResources.getString(R.string.advanced_import_key, key.takeLast(4)),
-                            key = key,
-                            isEnabled = true
-                        )
-                    }
-
-                    apiKeyPool = apiKeyPool + newKeys
-                    saveChanges()
-                    showNotification(localizedResources.getString(R.string.imported_keys_count, keys.size))
-                } catch (e: Exception) {
-                    showNotification(localizedResources.getString(R.string.batch_import_failed) + ": ${e.message}")
-                }
-            }
-        }
-    }
-
     val exportFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
-        if (uri != null) {
-            exportKeyPoolToUri(uri)
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (owner.toList() != exportOwner) {
+            showNotification(localizedResources.getString(R.string.assistant_ws_pool_changed))
+            return@rememberLauncherForActivityResult
+        }
+        val snapshot = apiKeyPool
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
+                        .bufferedWriter().use { writer ->
+                            snapshot.forEachIndexed { index, entry ->
+                                if (index > 0) writer.newLine()
+                                writer.write(entry.key)
+                            }
+                        }
+                }
+                showNotification(localizedResources.getString(R.string.exported_keys_count, snapshot.size))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showNotification(localizedResources.getString(R.string.export_keys_failed))
+            }
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        if (importOwner != owner.toList() || !canEdit) {
+            showNotification(localizedResources.getString(R.string.assistant_ws_pool_changed))
+            return@rememberLauncherForActivityResult
+        }
+        importing = true
+        scope.launch {
+            try {
+                val keys = withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openInputStream(uri)).bufferedReader().useLines { lines ->
+                        lines.map { it.removePrefix("\uFEFF").trim() }
+                            .filter { it.isNotEmpty() && it.none(Char::isWhitespace) }
+                            .toCollection(linkedSetOf<String>())
+                    }
+                }
+                if (owner != (latestConfig.id to latestConfig.apiProviderTypeId) || keyAvailabilityTester.isRunning()) {
+                    showNotification(localizedResources.getString(R.string.assistant_ws_pool_changed))
+                    return@launch
+                }
+                if (keys.isEmpty()) {
+                    showNotification(localizedResources.getString(R.string.no_valid_keys_found))
+                    return@launch
+                }
+                apiKeyPool.forEach { keys.remove(it.key) }
+                if (keys.isEmpty()) {
+                    showNotification(localizedResources.getString(R.string.assistant_ws_pool_duplicates))
+                    return@launch
+                }
+                val newKeys = keys.mapIndexed { index, key ->
+                    ApiKeyInfo(
+                        id = UUID.randomUUID().toString(),
+                        name = localizedResources.getString(R.string.assistant_ws_pool_entry, apiKeyPool.size + index + 1),
+                        key = key,
+                        isEnabled = true,
+                    )
+                }
+                apiKeyPool = apiKeyPool + newKeys
+                saveChanges(localizedResources.getString(R.string.imported_keys_count, newKeys.size))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                showNotification(localizedResources.getString(R.string.batch_import_failed))
+            } finally {
+                importing = false
+            }
         }
     }
 
@@ -441,6 +468,7 @@ fun AdvancedSettingsSection(
                 }
                 Switch(
                     checked = useApiKeyPool,
+                    enabled = canEdit,
                     onCheckedChange = {
                         useApiKeyPool = it
                         saveChanges()
@@ -457,58 +485,25 @@ fun AdvancedSettingsSection(
                 Column {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-                    val maxEditableKeys = 20
-                    val isLargeKeyPool = apiKeyPool.size > maxEditableKeys
-
                     if (apiKeyPool.isEmpty()) {
                         Text(
                             stringResource(R.string.api_key_pool_empty),
                             modifier = Modifier.padding(vertical = 8.dp),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else if (isLargeKeyPool) {
-                        Text(
-                            text = stringResource(R.string.api_key_pool_keys_count, apiKeyPool.size),
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(R.string.api_key_pool_large_hint, maxEditableKeys),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        Column {
-                            apiKeyPool.forEach { keyInfo ->
-                                ApiKeyItem(
-                                    keyInfo = keyInfo,
-                                    onEdit = { editingKey = it },
-                                    onDelete = { keyToDelete ->
-                                        apiKeyPool = apiKeyPool.filter { it.id != keyToDelete.id }
-                                        saveChanges()
-                                    }
-                                )
-                            }
+                        key(owner) {
+                            KeyPoolBrowser(
+                                pool = apiKeyPool,
+                                enabled = canEdit,
+                                onEdit = { editingKey = it },
+                                onDelete = { deletingKey = it },
+                            )
                         }
-                    }
+                        Spacer(Modifier.height(12.dp))
 
-                    if (apiKeyPool.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = stringResource(
-                                R.string.api_key_pool_test_progress,
-                                apiKeyPool.count { it.availabilityStatus == ApiKeyAvailabilityStatus.AVAILABLE },
-                                apiKeyPool.count { it.availabilityStatus == ApiKeyAvailabilityStatus.UNAVAILABLE },
-                                apiKeyPool.count { it.availabilityStatus == ApiKeyAvailabilityStatus.UNTESTED }
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        if (keyTestState.totalToTest > 0) {
+                        if (keyTestState.running && keyTestState.totalToTest > 0) {
                             Text(
                                 text = stringResource(
                                     R.string.api_key_pool_test_run_progress,
@@ -547,7 +542,9 @@ fun AdvancedSettingsSection(
                                         )
                                     }
                                 },
-                                enabled = !keyAvailabilityTester.isRunning(),
+                                enabled = canEdit && apiKeyPool.any {
+                                    it.isEnabled && it.availabilityStatus == ApiKeyAvailabilityStatus.UNTESTED
+                                },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(
@@ -563,7 +560,7 @@ fun AdvancedSettingsSection(
 
                             OutlinedButton(
                                 onClick = { keyAvailabilityTester.pause() },
-                                enabled = keyAvailabilityTester.isRunning(),
+                                enabled = keyTestState.running,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(stringResource(R.string.api_key_pool_test_pause))
@@ -573,6 +570,7 @@ fun AdvancedSettingsSection(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         OutlinedButton(
+                            enabled = canEdit,
                             onClick = {
                                 apiKeyPool = apiKeyPool.map {
                                     it.copy(availabilityStatus = ApiKeyAvailabilityStatus.UNTESTED)
@@ -587,26 +585,23 @@ fun AdvancedSettingsSection(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    if (!isLargeKeyPool) {
-                        Button(
-                            onClick = { editingKey = null; showAddKeyDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.add_api_key))
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        enabled = canEdit,
+                        onClick = { showAddKeyDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.add_api_key))
                     }
-                    
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     OutlinedButton(
+                        enabled = canEdit,
                         onClick = {
-                            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                                type = "text/*"
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                            }
-                            filePickerLauncher.launch(intent)
+                            importOwner = owner.toList()
+                            filePickerLauncher.launch("text/*")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -616,6 +611,7 @@ fun AdvancedSettingsSection(
                     }
 
                     OutlinedButton(
+                        enabled = apiKeyPool.isNotEmpty() && !importing,
                         onClick = {
                             showExportKeysConfirmDialog = true
                         },
@@ -626,10 +622,11 @@ fun AdvancedSettingsSection(
                         Text(stringResource(R.string.export_keys))
                     }
 
-                    if (apiKeyPool.isNotEmpty() && isLargeKeyPool) {
+                    if (apiKeyPool.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
 
                         OutlinedButton(
+                            enabled = canEdit,
                             onClick = { showClearPoolConfirmDialog = true },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
@@ -651,27 +648,36 @@ fun AdvancedSettingsSection(
         }
     }
 
-    if (showClearPoolConfirmDialog) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showClearPoolConfirmDialog = false },
-            title = { Text(stringResource(R.string.clear_api_key_pool)) },
-            text = { Text(stringResource(R.string.clear_api_key_pool_confirm_message, apiKeyPool.size)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        apiKeyPool = emptyList()
-                        saveChanges()
-                        showClearPoolConfirmDialog = false
-                        showNotification(localizedResources.getString(R.string.api_key_pool_cleared))
-                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
-                    Text(stringResource(R.string.confirm_delete))
-                }
+    deletingKey?.let { entry ->
+        val position = apiKeyPool.indexOfFirst { it.id == entry.id }
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.delete_api_key),
+            message = stringResource(R.string.assistant_ws_pool_delete, keyLabel(entry, position)),
+            confirmText = stringResource(R.string.confirm_delete),
+            destructive = true,
+            confirmEnabled = canEdit && position >= 0,
+            onConfirm = {
+                apiKeyPool = apiKeyPool.filterNot { it.id == entry.id }
+                deletingKey = null
+                saveChanges()
             },
-            dismissButton = {
-                TextButton(onClick = { showClearPoolConfirmDialog = false }) {
-                    Text(stringResource(R.string.cancel_action))
-                }
-            }
+            onDismiss = { deletingKey = null },
+        )
+    }
+
+    if (showClearPoolConfirmDialog) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.clear_api_key_pool),
+            message = stringResource(R.string.clear_api_key_pool_confirm_message, apiKeyPool.size),
+            confirmText = stringResource(R.string.confirm_delete),
+            destructive = true,
+            confirmEnabled = canEdit && apiKeyPool.isNotEmpty(),
+            onConfirm = {
+                apiKeyPool = emptyList()
+                showClearPoolConfirmDialog = false
+                saveChanges(localizedResources.getString(R.string.api_key_pool_cleared))
+            },
+            onDismiss = { showClearPoolConfirmDialog = false },
         )
     }
 
@@ -690,6 +696,7 @@ fun AdvancedSettingsSection(
                 Button(
                     onClick = {
                         showExportKeysConfirmDialog = false
+                        exportOwner = owner.toList()
                         exportFileLauncher.launch("api_keys.txt")
                     }
                 ) {
@@ -707,6 +714,8 @@ fun AdvancedSettingsSection(
     if (showAddKeyDialog || editingKey != null) {
         ApiKeyEditDialog(
             keyInfo = editingKey,
+            pool = apiKeyPool,
+            enabled = canEdit,
             onDismiss = { showAddKeyDialog = false; editingKey = null },
             onSave = { keyInfo ->
                 if (editingKey == null) { // Add new key
@@ -722,9 +731,110 @@ fun AdvancedSettingsSection(
     }
 }
 
+private const val KEYS_PER_PAGE = 8
+
+internal fun keyPageCount(size: Int): Int =
+    if (size <= 0) 0 else 1 + (size - 1) / KEYS_PER_PAGE
+
+internal fun keyPageIndices(size: Int, requested: Int): IntRange {
+    if (size <= 0) return IntRange.EMPTY
+    val first = requested.coerceIn(0, keyPageCount(size) - 1) * KEYS_PER_PAGE
+    return first until (first + minOf(KEYS_PER_PAGE, size - first))
+}
+
+@Composable
+private fun statusLabel(status: ApiKeyAvailabilityStatus): String = stringResource(
+    when (status) {
+        ApiKeyAvailabilityStatus.AVAILABLE -> R.string.assistant_ws_pool_available
+        ApiKeyAvailabilityStatus.UNAVAILABLE -> R.string.assistant_ws_pool_failed
+        ApiKeyAvailabilityStatus.UNTESTED -> R.string.assistant_ws_pool_unknown
+    }
+)
+
+@Composable
+private fun keyLabel(entry: ApiKeyInfo, index: Int): String {
+    // Legacy generated names may contain the entire secret for short keys.
+    val label = stringResource(R.string.assistant_ws_pool_entry, index + 1)
+    return if (entry.key.length > 8) "$label  ••••${entry.key.takeLast(4)}" else label
+}
+
+@Composable
+private fun KeyPoolBrowser(
+    pool: List<ApiKeyInfo>,
+    enabled: Boolean,
+    onEdit: (ApiKeyInfo) -> Unit,
+    onDelete: (ApiKeyInfo) -> Unit,
+) {
+    val filters = listOf(
+        null,
+        ApiKeyAvailabilityStatus.UNAVAILABLE,
+        ApiKeyAvailabilityStatus.UNTESTED,
+        ApiKeyAvailabilityStatus.AVAILABLE,
+    )
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var requested by rememberSaveable { mutableIntStateOf(0) }
+    val counts = remember(pool) { pool.groupingBy { it.availabilityStatus }.eachCount() }
+    val indices = remember(pool, selected) {
+        val status = filters[selected]
+        pool.indices.filter { status == null || pool[it].availabilityStatus == status }
+    }
+    val pages = keyPageCount(indices.size)
+    val page = requested.coerceIn(0, (pages - 1).coerceAtLeast(0))
+    LaunchedEffect(pages) { if (requested >= pages) requested = (pages - 1).coerceAtLeast(0) }
+    AssistantSections(
+        titles = filters.map { status ->
+            if (status == null) {
+                "${stringResource(R.string.assistant_ws_all)}  ${pool.size}"
+            } else {
+                "${statusLabel(status)}  ${counts[status] ?: 0}"
+            }
+        },
+        selected = selected,
+    ) {
+        selected = it
+        requested = 0
+    }
+    if (indices.isEmpty()) {
+        Text(
+            text = stringResource(R.string.assistant_ws_pool_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(vertical = 16.dp),
+        )
+    }
+    for (i in keyPageIndices(indices.size, page)) {
+        val index = indices[i]
+        val entry = pool[index]
+        key(entry.id) {
+            ApiKeyItem(entry, index, enabled, onEdit, onDelete)
+        }
+    }
+    if (pages > 1) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = { requested = page - 1 }, enabled = page > 0) {
+                Text(stringResource(R.string.assistant_ws_pool_prev))
+            }
+            Text(
+                stringResource(R.string.assistant_ws_pool_page, page + 1, pages),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            TextButton(onClick = { requested = page + 1 }, enabled = page + 1 < pages) {
+                Text(stringResource(R.string.assistant_ws_pool_next))
+            }
+        }
+    }
+}
+
 @Composable
 private fun ApiKeyItem(
     keyInfo: ApiKeyInfo,
+    index: Int,
+    enabled: Boolean,
     onEdit: (ApiKeyInfo) -> Unit,
     onDelete: (ApiKeyInfo) -> Unit
 ) {
@@ -742,7 +852,7 @@ private fun ApiKeyItem(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "${keyInfo.name} (...${keyInfo.key.takeLast(4)})",
+            text = keyLabel(keyInfo, index),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f)
         )
@@ -753,7 +863,7 @@ private fun ApiKeyItem(
                     ApiKeyAvailabilityStatus.UNAVAILABLE -> Icons.Default.Cancel
                     ApiKeyAvailabilityStatus.UNTESTED -> Icons.AutoMirrored.Filled.HelpOutline
                 },
-            contentDescription = null,
+            contentDescription = statusLabel(keyInfo.availabilityStatus),
             tint =
                 when (keyInfo.availabilityStatus) {
                     ApiKeyAvailabilityStatus.AVAILABLE -> MaterialTheme.colorScheme.primary
@@ -763,23 +873,25 @@ private fun ApiKeyItem(
             modifier = Modifier.size(16.dp)
         )
         IconButton(
+            enabled = enabled,
             onClick = { onEdit(keyInfo) },
             modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 Icons.Outlined.Edit,
-                contentDescription = stringResource(R.string.edit_api_key), 
+                contentDescription = "${stringResource(R.string.edit_api_key)} · ${keyLabel(keyInfo, index)}",
                 tint = kiyoriIconColor(Icons.Outlined.Edit),
                 modifier = Modifier.size(16.dp)
             )
         }
         IconButton(
+            enabled = enabled,
             onClick = { onDelete(keyInfo) },
             modifier = Modifier.size(48.dp)
         ) {
             Icon(
                 Icons.Outlined.Delete,
-                contentDescription = stringResource(R.string.delete_api_key), 
+                contentDescription = "${stringResource(R.string.delete_api_key)} · ${keyLabel(keyInfo, index)}",
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(16.dp)
             )
@@ -791,11 +903,17 @@ private fun ApiKeyItem(
 @Composable
 private fun ApiKeyEditDialog(
     keyInfo: ApiKeyInfo?,
+    pool: List<ApiKeyInfo>,
+    enabled: Boolean,
     onDismiss: () -> Unit,
     onSave: (ApiKeyInfo) -> Unit
 ) {
     var key by remember { mutableStateOf(keyInfo?.key ?: "") }
     val isNew = keyInfo == null
+    val candidate = key.trim()
+    val duplicate = pool.any { it.id != keyInfo?.id && it.key == candidate }
+    val position = if (isNew) pool.size else pool.indexOfFirst { it.id == keyInfo?.id }
+    val label = stringResource(R.string.assistant_ws_pool_entry, position + 1)
 
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
@@ -804,7 +922,8 @@ private fun ApiKeyEditDialog(
             KiyoriOutlinedTextField(
                 value = key,
                 onValueChange = { key = it },
-                label = { Text(stringResource(R.string.api_key)) },
+                label = { Text(stringResource(if (duplicate) R.string.assistant_ws_pool_duplicate else R.string.api_key)) },
+                isError = duplicate,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
@@ -814,12 +933,20 @@ private fun ApiKeyEditDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val finalName = "API Key ${key.takeLast(4)}"
-                    val newKeyInfo = keyInfo?.copy(name = finalName, key = key)
-                        ?: ApiKeyInfo(id = UUID.randomUUID().toString(), name = finalName, key = key, isEnabled = true)
-                    onSave(newKeyInfo)
+                    val updated = keyInfo?.copy(
+                        name = label,
+                        key = candidate,
+                        availabilityStatus = ApiKeyAvailabilityStatus.UNTESTED,
+                    ) ?: ApiKeyInfo(
+                        id = UUID.randomUUID().toString(),
+                        name = label,
+                        key = candidate,
+                        isEnabled = true,
+                    )
+                    onSave(updated)
                 },
-                enabled = key.isNotBlank()
+                enabled = enabled && position >= 0 && !duplicate && candidate.isNotEmpty() &&
+                    candidate != keyInfo?.key && candidate.none(Char::isWhitespace)
             ) {
                 Text(stringResource(R.string.save))
             }
@@ -830,4 +957,4 @@ private fun ApiKeyEditDialog(
             }
         }
     )
-} 
+}

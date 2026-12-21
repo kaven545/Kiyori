@@ -104,4 +104,17 @@
     <string name="assistant_ws_unavailable">无法读取模型配置</string>
     <string name="assistant_ws_customize">选择要调整的功能</string>
     <string name="assistant_ws_results">搜索结果 · %1$d</string>
+    <string name="assistant_ws_parameter_reset">将本配置的全部 %1$d 项参数恢复为默认值，并关闭所有参数开关。自定义参数会保留。</string>
+    <string name="assistant_ws_pool_prev">上一页</string>
+    <string name="assistant_ws_pool_next">下一页</string>
+    <string name="assistant_ws_pool_page">第 %1$d 页，共 %2$d 页</string>
+    <string name="assistant_ws_pool_available">可用</string>
+    <string name="assistant_ws_pool_failed">不可用</string>
+    <string name="assistant_ws_pool_unknown">未检测</string>
+    <string name="assistant_ws_pool_empty">此状态下没有密钥</string>
+    <string name="assistant_ws_pool_entry">密钥 %1$d</string>
+    <string name="assistant_ws_pool_duplicate">密钥已在池中</string>
+    <string name="assistant_ws_pool_delete">要从此配置中移除“%1$s”吗？</string>
+    <string name="assistant_ws_pool_duplicates">文件中的密钥都已存在</string>
+    <string name="assistant_ws_pool_changed">配置已更改，请重新选择文件</string>
 </resources>

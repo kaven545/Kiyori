@@ -4,13 +4,27 @@ import androidx.compose.ui.text.AnnotatedString
 import com.ai.assistance.operit.data.model.ModelConfigSummary
 import com.kiyori.feature.settings.screens.matchingConfigurations
 import com.kiyori.feature.settings.sections.apiKeyVisualTransformation
-import org.junit.Assert.assertEquals
+import com.kiyori.feature.settings.sections.keyPageCount
+import com.kiyori.feature.settings.sections.keyPageIndices
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelConfigSettingsContractTest {
+    @Test
+    fun `pool pages cover every key once and clamp after removal`() {
+        for (size in listOf(0, 1, 8, 9, 20, 21, 41, 256)) {
+            val visited = (0 until keyPageCount(size)).flatMap { keyPageIndices(size, it) }
+            assertEquals((0 until size).toList(), visited)
+        }
+        assertTrue(keyPageIndices(0, 12).isEmpty())
+        assertEquals(0..7, keyPageIndices(8, 1))
+        assertEquals(0..7, keyPageIndices(30, -1))
+        assertEquals(16..20, keyPageIndices(21, 5))
+    }
+
     @Test
     fun `hidden keys never expose short values or prefixes and offsets stay stable`() {
         for (key in listOf("x", "abcdefgh", "0123456789abcdef")) {

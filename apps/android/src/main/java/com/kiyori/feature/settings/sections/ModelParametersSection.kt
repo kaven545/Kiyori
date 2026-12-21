@@ -3,12 +3,10 @@
 package com.kiyori.feature.settings.sections
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,15 +15,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,16 +32,17 @@ import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ParameterCategory
 import com.ai.assistance.operit.data.model.ParameterValueType
 import com.ai.assistance.operit.data.model.StandardModelParameters
-import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.ModelConfigSaveCoordinator
 import com.kiyori.feature.settings.RegisterModelConfigSaveAction
+import com.kiyori.feature.settings.components.AssistantSections
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.chat.resolveUiModelCapabilityProfile
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.UUID
@@ -55,13 +51,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Composable
@@ -72,7 +66,10 @@ fun ModelParametersSection(
         showNotification: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var showAddParameterDialog by remember { mutableStateOf(false) }
+    var showAddParameterDialog by remember(config.id) { mutableStateOf(false) }
+    var showResetDialog by remember(config.id) { mutableStateOf(false) }
+    var selectedTabIndex by rememberSaveable(config.id) { mutableIntStateOf(0) }
+    var editorRevision by remember(config.id) { mutableIntStateOf(0) }
     val latestConfig by rememberUpdatedState(config)
     val currentShowNotification by rememberUpdatedState(showNotification)
 
@@ -123,7 +120,7 @@ fun ModelParametersSection(
         }
     }
 
-    suspend fun persistCurrentParameters() {
+    suspend fun persistCurrentParameters(propagateFailure: Boolean = false) {
         if (!parametersLoaded) return
         parameterSaveMutex.withLock {
             val snapshot = parameters
@@ -140,6 +137,7 @@ fun ModelParametersSection(
                 throw e
             } catch (e: Exception) {
                 AppLogger.e("ModelParametersSection", "Failed to save model parameters", e)
+                if (propagateFailure) throw e
                 currentShowNotification(
                     saveFailedText + (e.message?.let { ": $it" } ?: "")
                 )
@@ -150,7 +148,7 @@ fun ModelParametersSection(
     RegisterModelConfigSaveAction(
         coordinator = saveCoordinator,
         key = "parameters:${config.id}"
-    ) { persistCurrentParameters() }
+    ) { persistCurrentParameters(propagateFailure = true) }
 
     LaunchedEffect(config.id) {
         parameterAutoSaveRequests
@@ -252,6 +250,7 @@ fun ModelParametersSection(
             persistedSignature != lastSavedSignature -> {
                 // External reset/import replaced this config: refresh the editor state.
                 parameters = paramList
+                editorRevision++
                 lastSavedSignature = persistedSignature
                 parameterErrors.clear()
             }
@@ -299,6 +298,7 @@ fun ModelParametersSection(
                         )
                     }
             parameters = resetParams
+            editorRevision++
             parameterErrors.clear()
             persistCurrentParameters()
             if (lastSavedSignature == resetParams.toString()) {
@@ -314,7 +314,7 @@ fun ModelParametersSection(
     val customParams = parameters.filter { it.isCustom }
 
     // 状态
-    var parameterToEdit by remember { mutableStateOf<com.ai.assistance.operit.data.model.CustomParameterData?>(null) }
+    var parameterToEdit by remember(config.id) { mutableStateOf<com.ai.assistance.operit.data.model.CustomParameterData?>(null) }
 
     if (showAddParameterDialog || parameterToEdit != null) {
         AddCustomParameterDialog(
@@ -348,10 +348,14 @@ fun ModelParametersSection(
                         persistCurrentParameters()
 
                         if (lastSavedSignature == updatedParameters.toString()) {
+                            parameterErrors.clear()
+                            selectedTabIndex = 3
                             showNotification(
                                 if (editingExisting) customParameterUpdatedText else customParameterAddedText
                             )
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         AppLogger.e(
                             "ModelParametersSection",
@@ -372,8 +376,21 @@ fun ModelParametersSection(
         )
     }
 
-    // UI部分
-    var parametersExpanded by rememberSaveable { mutableStateOf(false) }
+    if (showResetDialog) {
+        KiyoriConfirmDialog(
+            title = resetParametersText,
+            message = stringResource(R.string.assistant_ws_parameter_reset, parameters.size),
+            confirmText = resetParametersText,
+            destructive = true,
+            onConfirm = {
+                showResetDialog = false
+                resetParameters()
+            },
+            onDismiss = { showResetDialog = false },
+        )
+    }
+
+    var parametersExpanded by rememberSaveable(config.id) { mutableStateOf(true) }
     
     Card(
         modifier = Modifier
@@ -449,92 +466,33 @@ fun ModelParametersSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    val parameterTabs = listOf(
-                            ParameterTab(
-                                    id = "generation",
-                                    title = stringResource(R.string.generation_parameters),
-                                    icon = Icons.Default.AutoFixHigh,
-                                    category = ParameterCategory.GENERATION
-                            ),
-                            ParameterTab(
-                                    id = "creativity",
-                                    title = stringResource(R.string.creativity_parameters),
-                                    icon = Icons.Default.Lightbulb,
-                                    category = ParameterCategory.CREATIVITY
-                            ),
-                            ParameterTab(
-                                    id = "repetition",
-                                    title = stringResource(R.string.repetition_parameters),
-                                    icon = Icons.Default.Repeat,
-                                    category = ParameterCategory.REPETITION
-                            ),
-                            ParameterTab(
-                                    id = "custom",
-                                    title = customParametersSectionText,
-                                    icon = Icons.Outlined.Settings,
-                                    category = ParameterCategory.OTHER,
-                                    isCustom = true
-                            )
+                    val groups = listOf(generationParams, creativityParams, repetitionParams, customParams)
+                    val titles = listOf(
+                        stringResource(R.string.generation_parameters),
+                        stringResource(R.string.creativity_parameters),
+                        stringResource(R.string.repetition_parameters),
+                        customParametersSectionText,
                     )
-
-                    var selectedTabIndex by remember(config.id) { mutableIntStateOf(0) }
-
-                    SecondaryScrollableTabRow(
-                            selectedTabIndex = selectedTabIndex,
-                            edgePadding = 0.dp,
-                            containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 40.dp)
-                                    .padding(vertical = 2.dp),
-                            indicator = {
-                                TabRowDefaults.SecondaryIndicator(
-                                        Modifier.tabIndicatorOffset(selectedTabIndex),
-                                        color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                    ) {
-                        parameterTabs.forEachIndexed { index, tab ->
-                            Tab(
-                                    selected = selectedTabIndex == index,
-                                    onClick = { selectedTabIndex = index },
-                                    modifier = Modifier.heightIn(min = 40.dp),
-                                    text = {
-                                        Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                    imageVector = tab.icon,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                    text = tab.title,
-                                                    style = MaterialTheme.typography.labelLarge
-                                            )
-                                        }
-                                    }
-                            )
+                    AssistantSections(
+                        titles = titles.mapIndexed { index, title ->
+                            val group = groups[index]
+                            "$title  ${group.count { it.isEnabled }}/${group.size}"
+                        },
+                        selected = selectedTabIndex,
+                    ) { index ->
+                        if (selectedTabIndex != index) {
+                            // Invalid text lives only in the outgoing editor. Its last valid value survives.
+                            parameterErrors.clear()
+                            selectedTabIndex = index
                         }
                     }
 
-                    Crossfade(targetState = parameterTabs[selectedTabIndex].id, modifier = Modifier.fillMaxWidth()) { tabId ->
-                        val currentTab = parameterTabs.first { it.id == tabId }
-                        val displayedParams =
-                                when {
-                                    currentTab.isCustom -> customParams
-                                    currentTab.category == ParameterCategory.GENERATION -> generationParams
-                                    currentTab.category == ParameterCategory.CREATIVITY -> creativityParams
-                                    currentTab.category == ParameterCategory.REPETITION -> repetitionParams
-                                    else -> emptyList()
-                                }
-
+                    key(selectedTabIndex, editorRevision) {
+                        val displayedParams = groups[selectedTabIndex]
                         if (displayedParams.isEmpty()) {
                             ParametersEmptyState(
                                     message =
-                                            if (currentTab.isCustom)
+                                            if (selectedTabIndex == groups.lastIndex)
                                                 stringResource(R.string.parameters_empty_custom)
                                             else
                                                 stringResource(R.string.parameters_empty_category)
@@ -591,8 +549,9 @@ fun ModelParametersSection(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
-                            onClick = { resetParameters() },
+                        OutlinedButton(
+                            onClick = { showResetDialog = true },
+                            enabled = parametersLoaded && parameters.isNotEmpty(),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(resetParametersText)
@@ -600,6 +559,7 @@ fun ModelParametersSection(
                         
                         Button(
                             onClick = { showAddParameterDialog = true },
+                            enabled = parametersLoaded,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(addCustomParameterText)
@@ -1172,14 +1132,6 @@ private fun ParameterCategory.toDisplayString(): String {
         ParameterCategory.OTHER -> stringResource(R.string.other_parameters)
     }
 }
-
-private data class ParameterTab(
-        val id: String,
-        val title: String,
-        val icon: ImageVector,
-        val category: ParameterCategory?,
-        val isCustom: Boolean = false
-)
 
 @Composable
 private fun ParametersEmptyState(message: String) {
