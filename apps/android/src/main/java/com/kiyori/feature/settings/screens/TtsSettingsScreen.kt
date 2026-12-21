@@ -7,17 +7,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -26,12 +23,10 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.api.voice.*
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
@@ -62,7 +57,8 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
     var add by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var newType by remember { mutableStateOf(VoiceServiceType.SIMPLE_TTS) }
-    var delete by remember { mutableStateOf<String?>(null) }
+    val creating = state.draft?.creating == true
+    val conflict = state.draft?.dirty == true && state.draft?.original != state.snapshot?.current
     var reveal by remember { mutableStateOf(false) }
     var voices by remember(profile?.serviceType, profile?.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var loadingVoices by remember { mutableStateOf(false) }
@@ -80,7 +76,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
             testStartMs = 0L
         }
     }
-    LaunchedEffect(profile?.id, profile?.serviceType) { invalidFields.clear(); reveal = false; saved = false }
+    LaunchedEffect(profile?.id, profile?.serviceType, creating) { invalidFields.clear(); reveal = false; saved = false }
     fun guard(action: () -> Unit) { if (!busy) { if (dirty) leave = action else action() } }
     BackHandler(enabled = current) { if (testState.busy) test.cancel() else guard(onBack) }
     LaunchedEffect(current) { if (!current) test.cancel() }
@@ -96,72 +92,23 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
             Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // 顶部当前音色与并发流式状态摘要卡
-                profile?.let { activeProfile ->
-                    val currentVoice = if (activeProfile.serviceType == VoiceServiceType.VITS_TTS) {
-                        activeProfile.vitsConfig.speakerId.ifBlank { "默认说话人" }
-                    } else {
-                        activeProfile.httpConfig.voiceId.ifBlank { "默认音色" }
-                    }
-                    SpeechConfigCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            KiyoriSemanticIconBadge(
-                                imageVector = Icons.Outlined.RecordVoiceOver,
-                                tone = KiyoriSemanticTone.PURPLE,
-                                contentDescription = null,
-                                containerSize = 44.dp,
-                                iconSize = 22.dp,
-                                toneIsAuthoritative = true,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = "${activeProfile.name} · ${OfficialTtsPresets.title(activeProfile.serviceType)}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = buildString {
-                                        append("音色：$currentVoice · 语速 ${"%.2f".format(activeProfile.speechRate)}×")
-                                        lastTestLatencyMs?.let { append(" · 实测合成 ${it}ms") }
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Text(
-                            text = "已启用自适应首句快切与 3 路并发预取管线，长段回复播报自动消除句间等待。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                state.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = model::reload, enabled = !busy) { Text(stringResource(R.string.ki_voice_reload)) }
                 }
-                Text("管理朗读与合成使用的语音配置。编辑后保存；测试使用当前草稿，不更改已保存配置。", style = MaterialTheme.typography.bodyMedium)
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = model::reload, enabled = !busy) { Text("重新读取") } }
-                SpeechConfigCard {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("语音配置", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { guard { add = true } }, enabled = !busy && state.snapshot != null, shape = KiyoriUiShapes.control) { Text("新建") }
-                    }
-                    SpeechProfileDropdown(state.snapshot?.current?.name ?: "正在加载", !busy,
-                        state.snapshot?.profiles.orEmpty().map { it.id to "${it.name} · ${OfficialTtsPresets.title(it.serviceType)}" }) { id -> guard { model.select(id); saved = false } }
-                    var deleting by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { deleting = true }, enabled = !busy && state.snapshot?.profiles.orEmpty().size > 1) { Text("删除其他配置") }
-                        DropdownMenu(deleting, onDismissRequest = { deleting = false }) {
-                            state.snapshot?.profiles?.filter { it.id != state.snapshot?.current?.id }?.forEach { item ->
-                                DropdownMenuItem(text = { Text(item.name) }, onClick = { deleting = false; delete = item.id })
-                            }
-                        }
-                    }
-                }
+                SpeechProfileControls(
+                    activeId = state.snapshot?.current?.id,
+                    options = state.snapshot?.profiles.orEmpty().map {
+                        it.id to stringResource(R.string.ki_voice_label, it.name, OfficialTtsPresets.title(it.serviceType))
+                    },
+                    enabled = !busy,
+                    creating = creating,
+                    conflict = conflict,
+                    onNew = { guard { add = true } },
+                    onSelect = { id -> guard { model.select(id); saved = false } },
+                    onDelete = model::delete,
+                    onDiscard = { model.discard(); invalidFields.clear(); draftEpoch++ },
+                )
                 if (profile != null) {
                     fun edit(change: (TtsProfile) -> TtsProfile) { saved = false; model.edit(change) }
                     SpeechConfigCard {
@@ -236,7 +183,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
                             Slider(profile.pitch.coerceIn(0.5f, 2f), { value -> edit { it.copy(pitch = value) } }, valueRange = 0.5f..2f, enabled = !busy)
                         }
                     }
-                    key(profile.id, profile.serviceType, state.draft?.original?.updatedAt, draftEpoch) {
+                    key(profile.id, profile.serviceType, state.draft?.original?.updatedAt, creating, draftEpoch) {
                         TtsAdvancedSettings(profile, !busy, invalidJson, { field, invalid -> invalidFields[field] = invalid }, ::edit)
                     }
                     if (invalidJson) Text("请先修正高级设置中的 JSON", color = MaterialTheme.colorScheme.error)
@@ -271,7 +218,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
                     }
                     if (saved) Text("配置已保存", color = MaterialTheme.colorScheme.primary)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { model.save { saved = true } }, enabled = !busy && !invalidJson && !invalidRules && dirty && profile.name.isNotBlank(), shape = KiyoriUiShapes.control) { Text("保存配置") }
+                        Button(onClick = { model.save { saved = true } }, enabled = !conflict && !busy && !invalidJson && !invalidRules && dirty && profile.name.isNotBlank() && OfficialTtsPresets.validate(profile.serviceType, profile.httpConfig) == null, shape = KiyoriUiShapes.control) { Text(stringResource(if (creating) R.string.ki_voice_save else R.string.ki_voice_update)) }
                         OutlinedButton(onClick = { guard(onWorkbench) }, enabled = !busy, shape = KiyoriUiShapes.control) { Text("打开合成工作台") }
                     }
                 }
@@ -283,12 +230,11 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
             SettingsTextField(title = "名称", value = name, onValueChange = { name = it }, enabled = !busy)
             SpeechProfileDropdown(OfficialTtsPresets.title(newType), !busy, VoiceServiceType.entries.map { it.name to OfficialTtsPresets.title(it) }) { newType = VoiceServiceType.valueOf(it) }
         }
-    }, confirmButton = { TextButton(onClick = { model.create(name, newType) { add = false; name = "" } }, enabled = !busy && name.isNotBlank()) { Text("创建") } }, dismissButton = { TextButton(onClick = { add = false }, enabled = !busy) { Text("取消") } })
+    }, confirmButton = { TextButton(onClick = { model.create(name, newType); add = false; name = ""; saved = false }, enabled = !busy && name.isNotBlank()) { Text(stringResource(R.string.ki_voice_new_draft)) } }, dismissButton = { TextButton(onClick = { add = false }, enabled = !busy) { Text("取消") } })
     if (leave != null) KiyoriAlertDialog(onDismissRequest = { leave = null }, title = { Text("有未保存的更改") }, text = { Text("保存后继续，或放弃当前草稿。") },
-        confirmButton = { TextButton(onClick = { val action = leave; model.save { leave = null; action?.invoke() } }, enabled = profile?.name?.isNotBlank() == true && !busy && !invalidJson && !invalidRules) { Text("保存并继续") } },
+        confirmButton = { TextButton(onClick = { val action = leave; model.save { leave = null; action?.invoke() } }, enabled = profile != null && profile.name.isNotBlank() && !conflict && !busy && !invalidJson && !invalidRules && OfficialTtsPresets.validate(profile.serviceType, profile.httpConfig) == null) { Text("保存并继续") } },
         dismissButton = { TextButton(onClick = { val action = leave; model.discard(); invalidFields.clear(); draftEpoch++; leave = null; action?.invoke() }) { Text("放弃更改") } })
-    if (delete != null) KiyoriAlertDialog(onDismissRequest = { delete = null }, title = { Text("删除配置？") }, text = { Text("该操作不删除系统音色或平台账号。") },
-        confirmButton = { TextButton(onClick = { delete?.let(model::delete); delete = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } }, dismissButton = { TextButton(onClick = { delete = null }) { Text("取消") } })
+
 }
 
 @Composable
