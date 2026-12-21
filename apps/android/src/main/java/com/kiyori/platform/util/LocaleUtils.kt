@@ -99,19 +99,39 @@ object LocaleUtils {
     }
 
     /**
-     * 获取当前应用设置的语言
+     * 规范化用户保存的语言偏好：保留「跟随系统」（[LanguageCodes.AUTO]），
+     * 仅对显式选择的语言执行标准代码归一，用于界面选中态与摘要展示。
+     */
+    fun normalizePreferredLanguageCode(savedLanguage: String?): String {
+        val trimmed = savedLanguage?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed.equals(LanguageCodes.AUTO, ignoreCase = true)) {
+            return LanguageCodes.AUTO
+        }
+        return resolveSupportedLanguageCode(trimmed)
+    }
+
+    /**
+     * 获取用户明确保存的语言偏好代码（可能为 [LanguageCodes.AUTO] 表示跟随系统）。
+     */
+    fun getPreferredLanguageCode(context: Context): String {
+        return try {
+            val savedLanguage = UserPreferencesManager.getInstance(context).getCurrentLanguage()
+            normalizePreferredLanguageCode(savedLanguage)
+        } catch (e: Exception) {
+            AppLogger.e("LocaleUtils", "读取应用语言偏好失败", e)
+            LanguageCodes.AUTO
+        }
+    }
+
+    /**
+     * 获取当前应用实际生效的语言代码（若偏好为跟随系统则解析为系统语言）。
      * @param context 上下文
      * @return 当前语言代码，如zh、en
      */
     fun getCurrentLanguage(context: Context): String {
-        try {
-            val savedLanguage =
-                    UserPreferencesManager.getInstance(context).getCurrentLanguage()
-            if (savedLanguage.isNotEmpty() && savedLanguage != LanguageCodes.AUTO) {
-                return resolveSupportedLanguageCode(savedLanguage)
-            }
-        } catch (e: Exception) {
-            AppLogger.e("LocaleUtils", "读取应用语言设置失败", e)
+        val preferred = getPreferredLanguageCode(context)
+        if (preferred != LanguageCodes.AUTO) {
+            return preferred
         }
 
         return getCurrentSystemLanguage(context)
@@ -149,8 +169,12 @@ object LocaleUtils {
         
         // 根据Android版本应用语言设置
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Android 13+ 使用AppCompatDelegate API
-            val localeList = LocaleListCompat.create(localeToSet)
+            // Android 13+ 使用AppCompatDelegate API；跟随系统时清空应用级覆写，让系统语言变化自动生效
+            val localeList = if (languageCode.isBlank() || languageCode == LanguageCodes.AUTO) {
+                LocaleListCompat.getEmptyLocaleList()
+            } else {
+                LocaleListCompat.create(localeToSet)
+            }
             AppCompatDelegate.setApplicationLocales(localeList)
         } else {
             // 较旧版本Android使用资源配置

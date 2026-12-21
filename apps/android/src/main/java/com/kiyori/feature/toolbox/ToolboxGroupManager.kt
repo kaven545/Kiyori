@@ -4,6 +4,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,9 +21,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.preferences.toolboxGroupNameError
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.launch
@@ -66,47 +72,98 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
                 }
             }) {
             ToolboxPreferenceNotice(preferences)
-            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(horizontal = 16.dp)) {
+            LazyColumn(
+                Modifier.weight(1f),
+                state = listState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 itemsIndexed(groups, key = { _, group -> group.id }) { index, group ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val title = group.displayTitle()
-                        val items = members[group.id].orEmpty()
-                        val canSort = enabled && items.size > 1
-                        Column(Modifier.weight(1f).heightIn(min = 56.dp).clickable(
-                            enabled = canSort, onClickLabel = stringResource(R.string.ktm_arrange),
-                            onClick = { editing = group.id },
-                        ).padding(horizontal = 8.dp, vertical = 8.dp)) {
-                            Text(title, style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(R.string.ktm_group_size, items.size, items.count { it.id in display.hiddenToolIds }),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Box {
-                            IconButton(enabled = enabled, onClick = { menu = group.id }) {
-                                Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, title))
+                    val settingsColors = LocalKiyoriSettingsColors.current
+                    val title = group.displayTitle()
+                    val items = members[group.id].orEmpty()
+                    val canSort = enabled && items.size > 1
+                    val isCustom = group.id.startsWith("custom:")
+                    val isCollapsed = group.id in display.collapsed
+                    Surface(
+                        shape = KiyoriUiShapes.card,
+                        color = settingsColors.cardBackground,
+                        border = BorderStroke(0.6.dp, settingsColors.divider),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 6.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 56.dp)
+                                    .clickable(
+                                        enabled = canSort,
+                                        onClickLabel = stringResource(R.string.ktm_arrange),
+                                        onClick = { editing = group.id },
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = settingsColors.primaryText,
+                                    )
+                                    if (isCustom) {
+                                        AssistantStatusPill(
+                                            text = stringResource(R.string.ks_toolbox_badge_custom),
+                                            tone = KiyoriSemanticTone.PURPLE,
+                                        )
+                                    }
+                                    if (isCollapsed) {
+                                        AssistantStatusPill(
+                                            text = stringResource(R.string.ks_toolbox_badge_collapsed),
+                                            tone = KiyoriSemanticTone.ORANGE,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(R.string.ktm_group_size, items.size, items.count { it.id in display.hiddenToolIds }),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = settingsColors.secondaryText,
+                                )
                             }
-                            DropdownMenu(expanded = menu == group.id, onDismissRequest = { menu = null }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.ktm_arrange)) }, enabled = canSort,
-                                    onClick = { menu = null; editing = group.id })
-                                DropdownMenuItem(text = { Text(stringResource(
-                                    if (group.id in display.collapsed) R.string.ktm_expand else R.string.ktm_collapse,
-                                )) }, onClick = {
-                                    menu = null
-                                    scope.launch { preferences.save { toggleCategory(group.id) } }
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.ktm_up)) }, enabled = index > 0, onClick = {
-                                    menu = null; scope.launch { preferences.save {
-                                        updateGroupOrder { moveToolboxItem(it, group.id, ToolboxMove.PREVIOUS) }
-                                    } }
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.ktm_down)) }, enabled = index < groups.lastIndex, onClick = {
-                                    menu = null; scope.launch { preferences.save {
-                                        updateGroupOrder { moveToolboxItem(it, group.id, ToolboxMove.NEXT) }
-                                    } }
-                                })
-                                if (group.id.startsWith("custom:")) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.ktm_rename)) }, onClick = { menu = null; naming = group.id; name = group.title })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.ktm_delete), color = MaterialTheme.colorScheme.error) },
-                                        onClick = { menu = null; deleting = group.id })
+                            Box {
+                                IconButton(enabled = enabled, onClick = { menu = group.id }) {
+                                    Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, title))
+                                }
+                                DropdownMenu(expanded = menu == group.id, onDismissRequest = { menu = null }) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.ktm_arrange)) }, enabled = canSort,
+                                        onClick = { menu = null; editing = group.id })
+                                    DropdownMenuItem(text = { Text(stringResource(
+                                        if (isCollapsed) R.string.ktm_expand else R.string.ktm_collapse,
+                                    )) }, onClick = {
+                                        menu = null
+                                        scope.launch { preferences.save { toggleCategory(group.id) } }
+                                    })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.ktm_up)) }, enabled = index > 0, onClick = {
+                                        menu = null; scope.launch { preferences.save {
+                                            updateGroupOrder { moveToolboxItem(it, group.id, ToolboxMove.PREVIOUS) }
+                                        } }
+                                    })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.ktm_down)) }, enabled = index < groups.lastIndex, onClick = {
+                                        menu = null; scope.launch { preferences.save {
+                                            updateGroupOrder { moveToolboxItem(it, group.id, ToolboxMove.NEXT) }
+                                        } }
+                                    })
+                                    if (isCustom) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_rename)) }, onClick = { menu = null; naming = group.id; name = group.title })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_delete), color = MaterialTheme.colorScheme.error) },
+                                            onClick = { menu = null; deleting = group.id })
+                                    }
                                 }
                             }
                         }

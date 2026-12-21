@@ -408,30 +408,32 @@ internal fun AssistantInlineBanner(
     message: String,
     modifier: Modifier = Modifier,
     isError: Boolean = false,
-    icon: ImageVector = if (isError) Icons.Outlined.ErrorOutline else Icons.Outlined.Info,
+    tone: KiyoriSemanticTone? = null,
+    icon: ImageVector = if (isError || tone == KiyoriSemanticTone.RED) Icons.Outlined.ErrorOutline else Icons.Outlined.Info,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
     val settingsColors = LocalKiyoriSettingsColors.current
-    val containerColor = if (isError) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        settingsColors.cardBackground
+    val resolvedTone = tone?.resolveColors()
+    val effectiveError = isError || tone == KiyoriSemanticTone.RED
+    val containerColor = when {
+        effectiveError -> MaterialTheme.colorScheme.errorContainer
+        resolvedTone != null -> resolvedTone.container.copy(alpha = 0.55f)
+        else -> settingsColors.cardBackground
     }
-    val contentColor = if (isError) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        settingsColors.secondaryText
+    val contentColor = when {
+        effectiveError -> MaterialTheme.colorScheme.onErrorContainer
+        else -> settingsColors.primaryText
     }
-    val iconColor = if (isError) {
-        MaterialTheme.colorScheme.error
-    } else {
-        settingsColors.accent
+    val iconColor = when {
+        effectiveError -> MaterialTheme.colorScheme.error
+        resolvedTone != null -> resolvedTone.icon
+        else -> settingsColors.accent
     }
-    val borderColor = if (isError) {
-        MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-    } else {
-        settingsColors.divider
+    val borderColor = when {
+        effectiveError -> MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+        resolvedTone != null -> resolvedTone.icon.copy(alpha = 0.25f)
+        else -> settingsColors.divider
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -462,7 +464,7 @@ internal fun AssistantInlineBanner(
                 TextButton(onClick = onAction) {
                     Text(
                         text = actionLabel,
-                        color = if (isError) MaterialTheme.colorScheme.error else settingsColors.accent,
+                        color = if (effectiveError) MaterialTheme.colorScheme.error else iconColor,
                     )
                 }
             }

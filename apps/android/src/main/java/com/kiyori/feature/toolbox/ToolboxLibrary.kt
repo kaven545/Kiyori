@@ -1,12 +1,15 @@
 package com.kiyori.feature.toolbox
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,16 +17,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import com.kiyori.data.preferences.ToolboxVisibilityChange
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import kotlinx.coroutines.launch
 
 internal enum class ToolboxFilter(val label: Int) {
@@ -70,6 +81,7 @@ internal fun ToolboxLibrary(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalKiyoriSettingsColors.current
     val display = preferences.value
     val enabled = display != null && !preferences.saving
     val scope = rememberCoroutineScope()
@@ -112,115 +124,206 @@ internal fun ToolboxLibrary(
         onBack = back, modifier = modifier, listState = listState, collapseOnScroll = false,
     ) {
         item("controls") {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToolboxEditorSearch(query, enabled = true) { query = it }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ToolboxFilter.entries, key = { it.name }) { option ->
-                        FilterChip(
-                            selected = filter == option, onClick = { filter = option },
-                            label = { Text(stringResource(option.label)) },
-                        )
+            KiyoriSettingsGroupCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ToolboxEditorSearch(query, enabled = true) { query = it }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ToolboxFilter.entries, key = { it.name }) { option ->
+                            FilterChip(
+                                selected = filter == option, onClick = { filter = option },
+                                label = { Text(stringResource(option.label)) },
+                            )
+                        }
                     }
-                }
-                Text(
-                    stringResource(R.string.ktm_library_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ToolboxPreferenceNotice(preferences)
-                lastChange?.let { change ->
                     Row(
-                        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            stringResource(
-                                if (change.shown) R.string.ktm_shown else R.string.ktm_hidden_now,
-                                change.affected.size,
-                            ),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = stringResource(R.string.ktm_library_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                         )
-                        TextButton(enabled = enabled, onClick = {
-                            scope.launch {
-                                if (preferences.save { undoVisibility(change) }) lastChange = null
-                            }
-                        }) { Text(stringResource(R.string.ktm_undo)) }
+                        if (display != null) {
+                            AssistantStatusPill(
+                                text = stringResource(R.string.ks_toolbox_matches_count, matches.size),
+                                tone = KiyoriSemanticTone.BLUE,
+                            )
+                        }
                     }
-                }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (hidden.isNotEmpty()) FilledTonalButton(
-                        enabled = enabled, onClick = { changeVisibility(hidden, true) },
-                    ) { Text(stringResource(R.string.ktm_show_batch, hidden.size)) }
-                    if (visible.isNotEmpty()) TextButton(
-                        enabled = enabled, onClick = { changeVisibility(visible, false) },
-                    ) { Text(stringResource(R.string.ktm_hide_batch, visible.size)) }
+                    ToolboxPreferenceNotice(preferences)
+                    AnimatedVisibility(visible = lastChange != null) {
+                        lastChange?.let { change ->
+                            Surface(
+                                shape = KiyoriUiShapes.control,
+                                color = colors.accent.copy(alpha = 0.10f),
+                                border = BorderStroke(0.8.dp, colors.accent.copy(alpha = 0.28f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (change.shown) R.string.ktm_shown else R.string.ktm_hidden_now,
+                                            change.affected.size,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.primaryText,
+                                    )
+                                    TextButton(enabled = enabled, onClick = {
+                                        scope.launch {
+                                            if (preferences.save { undoVisibility(change) }) lastChange = null
+                                        }
+                                    }) {
+                                        Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.ktm_undo))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (hidden.isNotEmpty() || visible.isNotEmpty()) {
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (hidden.isNotEmpty()) FilledTonalButton(
+                                enabled = enabled,
+                                shape = KiyoriUiShapes.control,
+                                onClick = { changeVisibility(hidden, true) },
+                            ) { Text(stringResource(R.string.ktm_show_batch, hidden.size)) }
+                            if (visible.isNotEmpty()) OutlinedButton(
+                                enabled = enabled,
+                                shape = KiyoriUiShapes.control,
+                                onClick = { changeVisibility(visible, false) },
+                            ) { Text(stringResource(R.string.ktm_hide_batch, visible.size)) }
+                        }
+                    }
                 }
             }
         }
         if (display != null && matches.isEmpty()) item("empty") {
-            Text(stringResource(R.string.ktm_empty), style = MaterialTheme.typography.bodyMedium)
-            if (filter != ToolboxFilter.ALL || query.isNotEmpty()) {
-                TextButton(onClick = { filter = ToolboxFilter.ALL; query = "" }) {
-                    Text(stringResource(R.string.ktm_clear_filter))
-                }
+            AssistantNoMatches(
+                title = stringResource(R.string.ktm_empty),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                filter = ToolboxFilter.ALL
+                query = ""
             }
         }
         if (display != null) items(matches, key = { "tool:" + it.id }) { tool ->
             val checked = tool.id in visible
             val group = groups[toolboxGroupId(tool, display)]
+            val favorite = tool.id in display.favorites
+            val shortcut = tool.id in display.aiDrawerShortcuts
             var menu by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = KiyoriUiShapes.card,
+                color = colors.cardBackground,
+                border = BorderStroke(0.6.dp, colors.divider),
+            ) {
                 Row(
-                    Modifier.weight(1f).heightIn(min = 56.dp)
-                        .toggleable(checked, enabled, Role.Switch) { changeVisibility(setOf(tool.id), it) }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ToolboxToolIcon(tool, display.colors, compact = true)
-                    Column(Modifier.weight(1f)) {
-                        Text(tool.title, style = MaterialTheme.typography.titleSmall)
-                        if (group != null) Text(
-                            group.displayTitle(), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked, onCheckedChange = null, enabled = enabled)
-                }
-                Box {
-                    IconButton(enabled = enabled, onClick = { menu = true }) {
-                        Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, tool.title))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        val favorite = tool.id in display.favorites
-                        val shortcut = tool.id in display.aiDrawerShortcuts
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (favorite) R.string.ktm_unpin else R.string.ktm_pin)) },
-                            onClick = {
-                                menu = false
-                                scope.launch {
-                                    preferences.save {
-                                        updateFavorites { if (favorite) it - tool.id else (it + tool.id).distinct() }
-                                    }
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .toggleable(checked, enabled, Role.Switch) { changeVisibility(setOf(tool.id), it) }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ToolboxToolIcon(tool, display.colors, compact = true)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = tool.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (group != null) {
+                                    Text(
+                                        text = group.displayTitle(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.secondaryText,
+                                    )
                                 }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (shortcut) R.string.ktm_unlink else R.string.ktm_link)) },
-                            onClick = {
-                                menu = false
-                                scope.launch {
-                                    preferences.save {
-                                        updateAiDrawerShortcuts { if (shortcut) it - tool.id else (it + tool.id).distinct() }
-                                    }
+                                if (favorite) {
+                                    AssistantStatusPill(
+                                        text = stringResource(R.string.ks_toolbox_badge_favorite),
+                                        tone = KiyoriSemanticTone.ORANGE,
+                                    )
                                 }
-                            },
-                        )
-                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_color)) },
-                            onClick = { menu = false; colorId = tool.id })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_move)) },
-                            onClick = { menu = false; moveId = tool.id })
+                                if (shortcut) {
+                                    AssistantStatusPill(
+                                        text = stringResource(R.string.ks_toolbox_badge_drawer),
+                                        tone = KiyoriSemanticTone.CYAN,
+                                    )
+                                }
+                            }
+                        }
+                        Switch(checked, onCheckedChange = null, enabled = enabled)
+                    }
+                    Box {
+                        IconButton(enabled = enabled, onClick = { menu = true }) {
+                            Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, tool.title))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (favorite) R.string.ktm_unpin else R.string.ktm_pin)) },
+                                onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        preferences.save {
+                                            updateFavorites { if (favorite) it - tool.id else (it + tool.id).distinct() }
+                                        }
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (shortcut) R.string.ktm_unlink else R.string.ktm_link)) },
+                                onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        preferences.save {
+                                            updateAiDrawerShortcuts { if (shortcut) it - tool.id else (it + tool.id).distinct() }
+                                        }
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(text = { Text(stringResource(R.string.ktm_color)) },
+                                onClick = { menu = false; colorId = tool.id })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.ktm_move)) },
+                                onClick = { menu = false; moveId = tool.id })
+                        }
                     }
                 }
             }

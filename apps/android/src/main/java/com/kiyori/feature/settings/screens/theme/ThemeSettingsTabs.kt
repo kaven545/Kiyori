@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -61,6 +62,7 @@ internal enum class ThemeSettingsTab(
     val iconTone: KiyoriSemanticTone,
 ) {
     BASIC(R.string.theme_tab_basic, Icons.Default.Brightness6, KiyoriSemanticTone.BLUE),
+    SCHEMES(R.string.ki_theme_tab_schemes, Icons.Outlined.Style, KiyoriSemanticTone.PINK),
     FONT(R.string.ki_studio_font, Icons.Default.TextFields, KiyoriSemanticTone.PURPLE),
     CHAT(R.string.theme_tab_chat, Icons.Default.ChatBubble, KiyoriSemanticTone.PURPLE),
     BACKGROUND(R.string.theme_tab_background, Icons.Default.Wallpaper, KiyoriSemanticTone.PINK),
@@ -119,6 +121,7 @@ internal fun ThemeStudioPage(
     selectedTab: ThemeSettingsTab,
     scrollState: ScrollState,
     basicContent: @Composable () -> Unit,
+    schemesContent: @Composable () -> Unit,
     fontContent: @Composable () -> Unit,
     backgroundContent: @Composable () -> Unit,
     chatTabContent: @Composable () -> Unit,
@@ -141,6 +144,7 @@ internal fun ThemeStudioPage(
                     basicContent()
                     footerContent()
                 }
+                ThemeSettingsTab.SCHEMES -> schemesContent()
                 ThemeSettingsTab.FONT -> fontContent()
                 ThemeSettingsTab.BACKGROUND -> backgroundContent()
                 ThemeSettingsTab.INPUT -> inputContent()

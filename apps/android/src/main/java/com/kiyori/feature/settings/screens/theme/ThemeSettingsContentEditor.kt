@@ -193,6 +193,7 @@ internal fun ThemeSettingsContentEditor(
                     selectedTab = selectedThemeTab,
                     scrollState = scrollState,
                     basicContent = { ThemeSettingsBasicTab(shared, showSaved) },
+                    schemesContent = { ThemeSettingsSchemesTab(shared) },
                     fontContent = { ThemeSettingsFontTab(shared, showSaved) },
                     backgroundContent = { ThemeSettingsBackgroundTab(shared, cardColors, scrollState, showSaved) },
                     chatTabContent = { ThemeSettingsChatTab(shared, cardColors, scrollState, footerContent = {}) },

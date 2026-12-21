@@ -93,6 +93,7 @@ class UserPreferencesManager private constructor(private val context: Context) {
         // 主题设置相关键
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val USE_SYSTEM_THEME = booleanPreferencesKey("use_system_theme")
+        private val CUSTOM_THEME_SCHEMES_JSON = stringPreferencesKey("custom_theme_schemes_json")
         private val USE_BACKGROUND_IMAGE = booleanPreferencesKey("use_background_image")
         private val BACKGROUND_IMAGE_URI = stringPreferencesKey("background_image_uri")
         private val BACKGROUND_IMAGE_OPACITY = floatPreferencesKey("background_image_opacity")
@@ -1890,6 +1891,86 @@ class UserPreferencesManager private constructor(private val context: Context) {
 
     suspend fun hasCharacterGroupTheme(characterGroupId: String): Boolean {
         return hasThemeByPrefix(getCharacterGroupThemePrefix(characterGroupId))
+    }
+
+    val customThemeSchemesFlow: Flow<List<PortableThemeScheme>> =
+        context.userPreferencesDataStore.data.map { preferences ->
+            ThemeSchemeCatalog.decodeStoredSchemes(preferences[CUSTOM_THEME_SCHEMES_JSON])
+        }
+
+    suspend fun saveCustomThemeSchemes(schemes: List<PortableThemeScheme>) {
+        val encoded = ThemeSchemeCatalog.encodeStoredSchemes(schemes)
+        context.userPreferencesDataStore.edit { preferences ->
+            preferences[CUSTOM_THEME_SCHEMES_JSON] = encoded
+        }
+    }
+
+    /**
+     * 应用可迁移主题方案：仅写入安全样式字段，保留用户既有的本机背景图、头像和自定义字体文件。
+     */
+    suspend fun applyPortableThemeScheme(scheme: PortableThemeScheme) {
+        val safe = scheme.sanitized()
+        context.userPreferencesDataStore.edit { preferences ->
+            preferences[THEME_MODE] = safe.themeMode
+            preferences[USE_SYSTEM_THEME] = safe.useSystemTheme
+            preferences[CHAT_STYLE] = safe.chatStyle
+            preferences[INPUT_STYLE] = safe.inputStyle
+            preferences[CHAT_HEADER_TRANSPARENT] = safe.chatHeaderTransparent
+            preferences[CHAT_HEADER_OVERLAY_MODE] = safe.chatHeaderOverlayMode
+            preferences[CHAT_INPUT_TRANSPARENT] = safe.chatInputTransparent
+            preferences[CHAT_INPUT_FLOATING] = safe.chatInputFloating
+            preferences[BUBBLE_SHOW_AVATAR] = safe.bubbleShowAvatar
+            preferences[BUBBLE_WIDE_LAYOUT_ENABLED] = safe.bubbleWideLayoutEnabled
+            preferences[CURSOR_USER_BUBBLE_FOLLOW_THEME] = safe.cursorUserBubbleFollowTheme
+            if (safe.cursorUserBubbleColor != null) {
+                preferences[CURSOR_USER_BUBBLE_COLOR] = safe.cursorUserBubbleColor
+            } else {
+                preferences.remove(CURSOR_USER_BUBBLE_COLOR)
+            }
+            if (safe.bubbleUserBubbleColor != null) {
+                preferences[BUBBLE_USER_BUBBLE_COLOR] = safe.bubbleUserBubbleColor
+            } else {
+                preferences.remove(BUBBLE_USER_BUBBLE_COLOR)
+            }
+            if (safe.bubbleAiBubbleColor != null) {
+                preferences[BUBBLE_AI_BUBBLE_COLOR] = safe.bubbleAiBubbleColor
+            } else {
+                preferences.remove(BUBBLE_AI_BUBBLE_COLOR)
+            }
+            if (safe.bubbleUserTextColor != null) {
+                preferences[BUBBLE_USER_TEXT_COLOR] = safe.bubbleUserTextColor
+            } else {
+                preferences.remove(BUBBLE_USER_TEXT_COLOR)
+            }
+            if (safe.bubbleAiTextColor != null) {
+                preferences[BUBBLE_AI_TEXT_COLOR] = safe.bubbleAiTextColor
+            } else {
+                preferences.remove(BUBBLE_AI_TEXT_COLOR)
+            }
+            preferences[BUBBLE_USER_FONT_SCALE] = safe.bubbleUserFontScale
+            preferences[BUBBLE_AI_FONT_SCALE] = safe.bubbleAiFontScale
+            preferences[BUBBLE_USER_SHOW_BUBBLE] = safe.bubbleUserShowBubble
+            preferences[BUBBLE_AI_SHOW_BUBBLE] = safe.bubbleAiShowBubble
+            preferences[BUBBLE_USER_ROUNDED_CORNERS_ENABLED] = safe.bubbleUserRoundedCornersEnabled
+            preferences[BUBBLE_AI_ROUNDED_CORNERS_ENABLED] = safe.bubbleAiRoundedCornersEnabled
+            preferences[BUBBLE_USER_CONTENT_PADDING_LEFT] = safe.bubbleUserContentPaddingLeft
+            preferences[BUBBLE_USER_CONTENT_PADDING_RIGHT] = safe.bubbleUserContentPaddingRight
+            preferences[BUBBLE_AI_CONTENT_PADDING_LEFT] = safe.bubbleAiContentPaddingLeft
+            preferences[BUBBLE_AI_CONTENT_PADDING_RIGHT] = safe.bubbleAiContentPaddingRight
+            preferences[KEY_AVATAR_SHAPE] = safe.avatarShape
+            preferences[KEY_AVATAR_CORNER_RADIUS] = safe.avatarCornerRadius
+            preferences[FONT_SCALE] = safe.fontScale
+            preferences[KEY_SHOW_THINKING_PROCESS] = safe.showThinkingProcess
+            preferences[KEY_SHOW_STATUS_TAGS] = safe.showStatusTags
+            preferences[KEY_SHOW_MODEL_PROVIDER] = safe.showModelProvider
+            preferences[KEY_SHOW_MODEL_NAME] = safe.showModelName
+            preferences[KEY_SHOW_ROLE_NAME] = safe.showRoleName
+            preferences[KEY_SHOW_USER_NAME] = safe.showUserName
+            preferences[KEY_SHOW_MESSAGE_TOKEN_STATS] = safe.showMessageTokenStats
+            preferences[KEY_SHOW_MESSAGE_TIMING_STATS] = safe.showMessageTimingStats
+            preferences[KEY_SHOW_MESSAGE_TIMESTAMP] = safe.showMessageTimestamp
+            preferences[KEY_SHOW_INPUT_PROCESSING_STATUS] = safe.showInputProcessingStatus
+        }
     }
 
     suspend fun resolveThemePreferenceSnapshot(

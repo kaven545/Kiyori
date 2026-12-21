@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -10,12 +11,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import kotlinx.coroutines.launch
@@ -60,11 +65,18 @@ internal fun ToolboxColorPicker(tool: ToolboxItem, preferences: ToolboxPreferenc
                 }
                 items(listOf<KiyoriSettingsHomeIconPalette?>(null) + KiyoriSettingsHomeIconPalette.entries,
                     key = { it?.name ?: "default" }) { color ->
+                    val settingsColors = LocalKiyoriSettingsColors.current
                     val selected = preferences.value?.colors?.get(tool.id) == color?.name
                     val palette = color?.let { mapOf(tool.id to it.name) }.orEmpty()
-                    Surface(shape = MaterialTheme.shapes.medium,
-                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = if (selected) settingsColors.accent.copy(alpha = 0.12f) else settingsColors.cardBackground,
+                        border = BorderStroke(
+                            width = if (selected) 1.4.dp else 0.7.dp,
+                            color = if (selected) settingsColors.accent else settingsColors.divider,
+                        ),
+                        modifier = Modifier.clip(KiyoriUiShapes.control),
+                    ) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(
                                 selected = selected, enabled = enabled, role = Role.RadioButton,
@@ -74,13 +86,18 @@ internal fun ToolboxColorPicker(tool: ToolboxItem, preferences: ToolboxPreferenc
                                         if (preferences.save { setToolColor(tool.id, color?.name) }) dismiss()
                                     }
                                 },
-                            ).padding(horizontal = 8.dp, vertical = 4.dp),
+                            ).padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ToolboxToolIcon(tool, palette, compact = true)
-                            Text(stringResource(color?.let(toolboxColorLabels::getValue) ?: R.string.ktm_auto),
-                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = stringResource(color?.let(toolboxColorLabels::getValue) ?: R.string.ktm_auto),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) settingsColors.accent else settingsColors.primaryText,
+                            )
                             RadioButton(selected = selected, onClick = null, enabled = enabled)
                         }
                     }

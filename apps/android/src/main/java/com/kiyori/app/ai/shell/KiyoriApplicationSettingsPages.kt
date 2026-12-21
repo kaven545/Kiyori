@@ -87,6 +87,8 @@ import com.kiyori.data.backup.scanBackupDirectoryStats
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
+import com.kiyori.data.preferences.ChatLayoutProfile
+import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.preferences.WaifuPreferences
@@ -668,6 +670,7 @@ internal fun KiyoriAiAssistantSettingsPage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriAppearanceSettingsPage(
     onAction: (KiyoriAppearanceSettingsAction) -> Unit,
@@ -678,18 +681,26 @@ internal fun KiyoriAppearanceSettingsPage(
     val scope = rememberCoroutineScope()
     val preferencesManager =
         remember(context) { UserPreferencesManager.getInstance(context.applicationContext) }
+    val displayPreferencesManager =
+        remember(context) { DisplayPreferencesManager.getInstance(context.applicationContext) }
     val useSystemTheme by preferencesManager.useSystemTheme.collectAsState(initial = false)
     val themeMode by
         preferencesManager.themeMode.collectAsState(initial = UserPreferencesManager.THEME_MODE_LIGHT)
     val chatStyle by
         preferencesManager.chatStyle.collectAsState(initial = UserPreferencesManager.CHAT_STYLE_CURSOR)
-    val currentLanguageCode = remember(context) { LocaleUtils.getCurrentLanguage(context) }
-    val currentLanguageLabel =
-        remember(currentLanguageCode) {
-            LocaleUtils.getSupportedLanguages()
-                .firstOrNull { it.code == currentLanguageCode }
-                ?.displayName
-        }
+    val layoutProfile by preferencesManager.chatLayoutProfile.collectAsState(initial = ChatLayoutProfile())
+    val visualAnswersEnabled by displayPreferencesManager.enableVisualAnswers.collectAsState(initial = true)
+    val preferredLanguageCode = remember(context) { LocaleUtils.getPreferredLanguageCode(context) }
+    val resolvedLanguageCode = remember(context) { LocaleUtils.getCurrentLanguage(context) }
+    val supportedLanguages = remember { LocaleUtils.getSupportedLanguages() }
+    val resolvedLanguageName = remember(resolvedLanguageCode, supportedLanguages) {
+        supportedLanguages.firstOrNull { it.code == resolvedLanguageCode }?.nativeName ?: resolvedLanguageCode
+    }
+    val currentLanguageLabel = if (preferredLanguageCode == LocaleUtils.LanguageCodes.AUTO) {
+        stringResource(R.string.ki_lang_summary_system, resolvedLanguageName)
+    } else {
+        supportedLanguages.firstOrNull { it.code == preferredLanguageCode }?.nativeName ?: resolvedLanguageName
+    }
     val themeSummary =
         stringResource(
             when {
@@ -707,6 +718,15 @@ internal fun KiyoriAppearanceSettingsPage(
                 R.string.kiyori_appearance_summary_classic
             },
         )
+    val layoutSummary = when (layoutProfile) {
+        ChatLayoutProfile.Compact -> stringResource(R.string.ki_layout_compact)
+        ChatLayoutProfile.Reading -> stringResource(R.string.ki_layout_reading)
+        else -> stringResource(R.string.ki_appearance_layout_badge, layoutProfile.lineHeight)
+    }
+    val displaySummary = stringResource(
+        if (visualAnswersEnabled) R.string.ki_appearance_display_summary_visual
+        else R.string.ki_appearance_display_summary_plain,
+    )
 
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_appearance_settings_title),
@@ -715,7 +735,6 @@ internal fun KiyoriAppearanceSettingsPage(
         modifier = modifier,
     ) {
         item(key = "appearance_quick_theme_switcher") {
-            val colors = LocalKiyoriSettingsColors.current
             val selectedQuick = when {
                 useSystemTheme -> 0
                 themeMode == UserPreferencesManager.THEME_MODE_DARK -> 2
@@ -728,55 +747,66 @@ internal fun KiyoriAppearanceSettingsPage(
                     stringResource(R.string.kiyori_appearance_settings_theme_title),
                 ),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    AppearanceThemePreviewOption(
-                        label = stringResource(R.string.kiyori_appearance_summary_follow_system),
-                        icon = Icons.Outlined.BrightnessAuto,
-                        swatchTop = Color(0xFFF3F4F6),
-                        swatchBottom = Color(0xFF1C1F26),
-                        selected = selectedQuick == 0,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            scope.launch { preferencesManager.saveThemeSettings(useSystemTheme = true) }
-                        },
-                    )
-                    AppearanceThemePreviewOption(
-                        label = stringResource(R.string.kiyori_appearance_summary_light),
-                        icon = Icons.Outlined.LightMode,
-                        swatchTop = Color(0xFFFFFFFF),
-                        swatchBottom = Color(0xFFE9EEF6),
-                        selected = selectedQuick == 1,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            scope.launch {
-                                preferencesManager.saveThemeSettings(
-                                    themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
-                                    useSystemTheme = false,
-                                )
-                            }
-                        },
-                    )
-                    AppearanceThemePreviewOption(
-                        label = stringResource(R.string.kiyori_appearance_summary_dark),
-                        icon = Icons.Outlined.DarkMode,
-                        swatchTop = Color(0xFF181B22),
-                        swatchBottom = Color(0xFF282E3A),
-                        selected = selectedQuick == 2,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            scope.launch {
-                                preferencesManager.saveThemeSettings(
-                                    themeMode = UserPreferencesManager.THEME_MODE_DARK,
-                                    useSystemTheme = false,
-                                )
-                            }
-                        },
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppearanceThemePreviewOption(
+                            label = stringResource(R.string.kiyori_appearance_summary_follow_system),
+                            icon = Icons.Outlined.BrightnessAuto,
+                            swatchTop = Color(0xFFF3F4F6),
+                            swatchBottom = Color(0xFF1C1F26),
+                            selected = selectedQuick == 0,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch { preferencesManager.saveThemeSettings(useSystemTheme = true) }
+                            },
+                        )
+                        AppearanceThemePreviewOption(
+                            label = stringResource(R.string.kiyori_appearance_summary_light),
+                            icon = Icons.Outlined.LightMode,
+                            swatchTop = Color(0xFFFFFFFF),
+                            swatchBottom = Color(0xFFE9EEF6),
+                            selected = selectedQuick == 1,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    preferencesManager.saveThemeSettings(
+                                        themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
+                                        useSystemTheme = false,
+                                    )
+                                }
+                            },
+                        )
+                        AppearanceThemePreviewOption(
+                            label = stringResource(R.string.kiyori_appearance_summary_dark),
+                            icon = Icons.Outlined.DarkMode,
+                            swatchTop = Color(0xFF181B22),
+                            swatchBottom = Color(0xFF282E3A),
+                            selected = selectedQuick == 2,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    preferencesManager.saveThemeSettings(
+                                        themeMode = UserPreferencesManager.THEME_MODE_DARK,
+                                        useSystemTheme = false,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AssistantStatusPill(text = styleSummary, tone = KiyoriSemanticTone.PINK)
+                        AssistantStatusPill(text = layoutSummary, tone = KiyoriSemanticTone.ORANGE)
+                        AssistantStatusPill(text = currentLanguageLabel, tone = KiyoriSemanticTone.BLUE)
+                    }
                 }
             }
         }
@@ -789,8 +819,8 @@ internal fun KiyoriAppearanceSettingsPage(
                     val value = when (entry.action) {
                         KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> currentLanguageLabel
                         KiyoriAppearanceSettingsAction.OPEN_THEME -> "$themeSummary · $styleSummary"
-                        KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> null
-                        KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> null
+                        KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> displaySummary
+                        KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> layoutSummary
                     }
                     KiyoriSettingsRow(
                         title = stringResource(entry.titleRes),
@@ -870,6 +900,7 @@ private fun AppearanceThemePreviewOption(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriDataSettingsPage(
     onAction: (KiyoriDataSettingsAction) -> Unit,
@@ -892,6 +923,7 @@ internal fun KiyoriDataSettingsPage(
         backupStats = runCatching { scanBackupDirectoryStats(context.applicationContext) }.getOrNull()
     }
     val totalBackupFiles = backupStats?.totalFileCount ?: 0
+    val unreadableDirCount = backupStats?.unreadableDirCount ?: 0
     val latestBackupTimeLabel = remember(backupStats) {
         backupStats?.latestRoomBackupTimeMillis?.let { latest ->
             SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(latest))
@@ -924,7 +956,7 @@ internal fun KiyoriDataSettingsPage(
                     ) {
                         KiyoriSemanticIconBadge(
                             imageVector = Icons.Outlined.CloudDone,
-                            tone = KiyoriSemanticTone.GREEN,
+                            tone = if (unreadableDirCount > 0) KiyoriSemanticTone.ORANGE else KiyoriSemanticTone.GREEN,
                             contentDescription = null,
                             containerSize = 44.dp,
                             iconSize = 22.dp,
@@ -955,12 +987,63 @@ internal fun KiyoriDataSettingsPage(
                             )
                         }
                     }
-                    Button(
-                        onClick = { onAction(KiyoriDataSettingsAction.OPEN_BACKUP) },
-                        shape = KiyoriUiShapes.control,
-                        modifier = Modifier.fillMaxWidth(),
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(stringResource(R.string.kiyori_data_settings_backup_title))
+                        AssistantStatusPill(
+                            text = stringResource(R.string.ki_data_pill_chats, visibleChatCount),
+                            tone = KiyoriSemanticTone.BLUE,
+                        )
+                        AssistantStatusPill(
+                            text = stringResource(R.string.ki_data_pill_backups, totalBackupFiles),
+                            tone = KiyoriSemanticTone.GREEN,
+                        )
+                        if (latestBackupTimeLabel != null) {
+                            AssistantStatusPill(
+                                text = stringResource(R.string.ki_data_pill_latest, latestBackupTimeLabel),
+                                tone = KiyoriSemanticTone.CYAN,
+                                showDot = true,
+                            )
+                        }
+                        if (unreadableDirCount > 0) {
+                            AssistantStatusPill(
+                                text = stringResource(R.string.ki_data_pill_unreadable, unreadableDirCount),
+                                tone = KiyoriSemanticTone.RED,
+                                showDot = true,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Button(
+                            onClick = { onAction(KiyoriDataSettingsAction.OPEN_BACKUP) },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        ) {
+                            Icon(Icons.Default.Backup, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.kiyori_data_settings_backup_title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { onAction(KiyoriDataSettingsAction.OPEN_CHAT_HISTORY) },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.ki_data_action_history),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

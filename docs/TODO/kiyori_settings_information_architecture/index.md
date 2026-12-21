@@ -115,11 +115,29 @@ Git blob 逐一校验。独立 JVM 与资源检查分开记，完整构建、真
 完整工具链与 Android 设备验收仍为 verification_pending。
 
 **本轮实施记录**
+
 - T6 工具目录增加常用与 AI 抽屉的单项动作、按真实写入差集撤销显隐。独立 Kotlin/JUnit ToolboxOrderTest 7/7，中英文资源键与占位符一致。
 - T4d 离线模型在派发前登记任务，取消后恢复可操作状态。按清单核对模型文件与使用租约，保留未知文件。独立 JVM 临时目录 3/3，双语 XML 已核对。
 - A3a 五个原键按同一份排版快照读取，写入时复核基准值。独立 Kotlin/JUnit 边界、兼容和草稿 3/3。
 - A2a 分区保留位置，宽屏用侧栏，重置收回基础页。角色写入排队并核对，添加无资源加载的方案预览。Kotlin PSI 与中英文 XML 检查通过。
 - A3b 排版预设与可撤销草稿替代松手直写。和真实 Markdown 共用行距与段距，短屏回流，横屏分栏。Kotlin PSI 及 XML 检查通过。
+
+**本地全量合入与最终收尾（2026-12-21，含 T/A/D/R 全批次深度重构与美学打磨）**
+
+- **合入与拓扑**：无冲突合并 `origin/codex/kiyori-settings-reimagined-continuation`（涵盖 `reimagined`、`reimagined-next`、`reimagined-continuation` 线性链全量提交）至 `main`。
+- **工具箱与语音美学打磨（T1–T6 深化）**：
+  - `KiyoriToolboxSettingsPage` 新增工具箱总览 Hero 卡片（可见数、当前布局模式、常用/抽屉/分组徽章与双快捷操作按钮）；布局子页升级为带语义图标与简介的单选行、卡片化 `ToolboxLayoutPreview` 与底部「还原当前 + 应用布局」双操作栏。
+  - `ToolboxLibrary` 全面卡片化（搜索/筛选/匹配计数头卡、带动画的撤销横幅、工具卡片内直接呈现「常用 / 抽屉」状态徽章与 `AssistantNoMatches` 空态）；`ToolboxGroupManager` 与 `ToolboxColorPicker` 统一卡片圆角、边框与选中态。
+  - `SpeechProfileControls` 卡片化并接入 `AssistantInlineBanner` 呈现冲突与新建草稿提示；`TtsSettingsScreen` 升级为 `AssistantSections` 均衡四分区导航、圆角进度条试听卡与双操作底栏；`TtsEditorPanels` 改用 `KiyoriSettingsSliderRow`；`SpeechToTextSettingsScreen` 补齐 `ON_PAUSE` 敏感凭据自动遮罩并将后处理/热词文案全部中英文资源化。
+- **界面定制收尾（A1 / A3 / A4 / A5）**：
+  - **A1 语言与外观总览**：`LocaleUtils` 新增 `normalizePreferredLanguageCode` / `getPreferredLanguageCode`，修复「跟随系统」无法正确选中与 Android 13+ 切回跟随系统未清空应用级 Locale 覆写的问题；`LanguageSettingsScreen` 拆分「自动适配（跟随系统）」与「指定界面语言」并展示实时解析结果卡；`KiyoriAppearanceSettingsPage` 在全部 4 个入口行展示实时摘要与状态徽章。
+  - **A3/A4 排版与全局显示**：`LayoutAdjustmentSettingsScreen` 升级 `KiyoriStateMessage` 错误恢复、`AssistantInlineBanner` 并发冲突提示、预览卡实时四指标胶囊与底部「载入已保存 + 保存排版」双按钮；`GlobalDisplaySettingsScreen` 重构为 `AssistantSections` 三任务分区（对话与输入 / 屏幕与通知 / 扩展与系统），清除全部硬编码中文。
+  - **A5 主题方案库（Theme Schemes Studio）**：新增 `ThemeSchemeStore.kt`（`PortableThemeScheme`、`ThemeSchemeCatalog`，内置 4 套精选方案与最多 24 套有界自定义方案持久化，严格校验并拒绝本地路径/URI/凭据字段）与 `ThemeSchemesTab.kt`，正式接入 `ThemeSnapshotPreview` 实现「浏览预览 ≠ 立即应用」、保存当前样式、应用、复制、重命名、删除与便携 JSON 导出/导入，并同步更新设置搜索关键词。
+- **数据备份与对话历史治理重构（D1–D5）**：
+  - `KiyoriDataSettingsPage` 升级总览 Hero 卡片（含对话数、备份文件数、最近快照时间与不可读目录告警徽章）及「数据备份 + 对话治理」双操作按钮。
+  - `BackupSettingsTabs` 与 `BackupCards` 接入 `AssistantSections` 均衡导航、新增「分项迁移 / Room 数据库 / 完整快照」三层作用域说明卡、明确区分不可读目录（权限受限横幅 + 刷新）与空目录（0 文件提示）、新增自动备份运行回执状态卡并清除全部硬编码中文。
+  - 新增 `ChatHistoryGovernance.kt` 纯逻辑治理层并在 `ChatHistorySettingsScreen` 落地：隔离主会话与子智能体子会话（修复历史页统计与批量管理混入子会话的 P0 缺陷，同时保留全部工作区绑定扫描避免误删子会话工作区）、新增 4 态筛选胶囊（全部 / 未绑角色 / 角色已失联 / 含工作区）、实时校验稳定 ID 并提示被筛选隐藏的已选项（仅对当前可见已选项提交或一键清除隐藏项）、修复 `UnboundWorkspaceCard` 过期选中残留并接入 `KiyoriStateMessage` 空态。
+- **验证边界**：定向单元测试（含新增 `ThemeSchemeStoreTest`、`ChatHistoryGovernanceTest`、`LocalePreferenceTest` 与既有设置/工具箱/语音/排版/阅读书源套件）、文档检查、正式准备检查与标准串行 Debug APK 构建全部验证；真机窄屏/大字、TalkBack、设备存储权限与真实语音/备份恢复流程保持 `verification_pending`。
 
 ## 2026-12-21 AI 助手任务分区
 

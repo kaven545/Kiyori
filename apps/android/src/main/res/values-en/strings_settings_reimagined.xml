@@ -1,0 +1,136 @@
+<resources>
+    <!-- Toolbox Settings & Library Polish -->
+    <string name="ks_toolbox_overview_title">Toolbox overview</string>
+    <string name="ks_toolbox_overview_subtitle">Showing %1$d / %2$d tools · Layout: %3$s</string>
+    <string name="ks_toolbox_action_library">Manage tools</string>
+    <string name="ks_toolbox_action_layout">Switch layout</string>
+    <string name="ks_toolbox_pill_favorites">Favorites %1$d</string>
+    <string name="ks_toolbox_pill_shortcuts">Drawer %1$d</string>
+    <string name="ks_toolbox_pill_groups">Groups %1$d</string>
+    <string name="ks_toolbox_layout_capsules_desc">Compact horizontal capsules for quick one-handed taps</string>
+    <string name="ks_toolbox_layout_grid_desc">Adaptive multi-column cards scaling with font and width</string>
+    <string name="ks_toolbox_layout_list_desc">Detailed rows showing full tool titles and descriptions</string>
+    <string name="ks_toolbox_layout_current">Active</string>
+    <string name="ks_toolbox_layout_preview_badge">Preview: %1$s</string>
+    <string name="ks_toolbox_layout_revert">Revert</string>
+    <string name="ks_toolbox_matches_count">%1$d matched</string>
+    <string name="ks_toolbox_badge_favorite">Favorite</string>
+    <string name="ks_toolbox_badge_drawer">Drawer</string>
+    <string name="ks_toolbox_badge_custom">Custom</string>
+    <string name="ks_toolbox_badge_collapsed">Collapsed</string>
+
+    <!-- Speech Settings Polish & Post-Process Localization -->
+    <string name="ki_speech_postprocess_title">Transcript post-processing &amp; hotwords</string>
+    <string name="ki_speech_postprocess_desc">Automatically fix proper nouns, trim trailing periods on short voice commands, and normalize spacing before committing transcripts.</string>
+    <string name="ki_speech_postprocess_enable">Enable transcript post-processing</string>
+    <string name="ki_speech_postprocess_enable_desc">Applies to both full-screen voice chat and wake-word input</string>
+    <string name="ki_speech_postprocess_trim_period">Trim trailing period on short utterances</string>
+    <string name="ki_speech_postprocess_trim_period_desc">Removes trailing periods on single-sentence voice commands under 14 chars</string>
+    <string name="ki_speech_postprocess_cjk_spacing">Auto-space CJK and Latin/digits</string>
+    <string name="ki_speech_postprocess_cjk_spacing_desc">Keeps URLs and paths intact while improving mixed-script readability</string>
+    <string name="ki_speech_postprocess_hotwords_label">Custom hotword replacements (one per line, wrong=correct)</string>
+    <string name="ki_speech_postprocess_hotwords_save">Save hotwords</string>
+    <string name="ki_speech_postprocess_hotwords_saved">Hotword list saved</string>
+    <string name="ki_voice_test_title">Synthesis preview &amp; export</string>
+    <string name="ki_voice_dirty_badge">Unsaved changes</string>
+
+    <!-- Appearance, Language, Layout & Global Display (A1 / A3 / A4) -->
+    <string name="ki_lang_mode_system">Following system</string>
+    <string name="ki_lang_mode_manual">Explicit language</string>
+    <string name="ki_lang_resolved_now">Currently displaying: %1$s</string>
+    <string name="ki_lang_follow_system_desc">Matches device system language automatically (currently %1$s)</string>
+    <string name="ki_lang_section_system">Automatic</string>
+    <string name="ki_lang_section_explicit">Choose app language</string>
+    <string name="ki_lang_summary_system">System · %1$s</string>
+    <string name="ki_appearance_overview_title">Current appearance</string>
+    <string name="ki_appearance_layout_badge">Line %1$.2f×</string>
+    <string name="ki_appearance_display_summary_visual">Visual answers on</string>
+    <string name="ki_appearance_display_summary_plain">Plain text</string>
+    <string name="ki_layout_save_action">Save layout</string>
+    <string name="ki_layout_load_latest">Load latest</string>
+    <string name="ki_layout_error_title">Layout settings unavailable</string>
+    <string name="ki_layout_metrics_line">Line %1$.2f×</string>
+    <string name="ki_layout_metrics_letter">Letter %1$.1fsp</string>
+    <string name="ki_layout_metrics_para">Para %1$.0fdp</string>
+    <string name="ki_layout_metrics_pad">Pad %1$.0fdp</string>
+    <string name="ki_display_tab_chat">Chat &amp; input</string>
+    <string name="ki_display_tab_screen">Display &amp; alerts</string>
+    <string name="ki_display_tab_runtime">Extensions &amp; system</string>
+    <string name="ki_display_screen_section_title">Motion &amp; screen display</string>
+    <string name="ki_display_notify_disabled_hint">Reply notifications are turned off; sound and vibration options are disabled.</string>
+    <string name="ki_display_reset_section_title">Reset display preferences</string>
+    <string name="ki_display_reset_section_desc">Restores chat behavior, screen motion, notifications, and runtime options on this page without affecting models or chat history.</string>
+    <string name="ki_display_unsaved_hint">Unsaved text change; tap the save icon on the right to commit</string>
+
+    <!-- Theme Schemes Studio (A5) -->
+    <string name="ki_theme_tab_schemes">Schemes</string>
+    <string name="ki_theme_schemes_preview_title">Live scheme preview</string>
+    <string name="ki_theme_schemes_preview_subtitle">Browsing previews does not change your active theme until you tap Apply.</string>
+    <string name="ki_theme_schemes_previewing_badge">Previewing: %1$s</string>
+    <string name="ki_theme_schemes_apply">Apply scheme</string>
+    <string name="ki_theme_schemes_applied">Applied scheme \"%1$s\"</string>
+    <string name="ki_theme_schemes_save_current">Save current</string>
+    <string name="ki_theme_schemes_import_json">Import JSON</string>
+    <string name="ki_theme_schemes_export_json">Copy JSON</string>
+    <string name="ki_theme_schemes_exported">Copied portable scheme JSON (local paths &amp; credentials excluded)</string>
+    <string name="ki_theme_schemes_builtin_section">Built-in presets</string>
+    <string name="ki_theme_schemes_custom_section">Saved schemes (%1$d / %2$d)</string>
+    <string name="ki_theme_schemes_custom_empty">No custom schemes saved yet. Snapshot your current style to reuse or share anytime.</string>
+    <string name="ki_theme_schemes_builtin_badge">Built-in</string>
+    <string name="ki_theme_schemes_custom_badge">Custom</string>
+    <string name="ki_theme_schemes_duplicate">Duplicate</string>
+    <string name="ki_theme_schemes_rename">Rename</string>
+    <string name="ki_theme_schemes_delete">Delete scheme</string>
+    <string name="ki_theme_schemes_save_title">Save current style as scheme</string>
+    <string name="ki_theme_schemes_rename_title">Rename scheme</string>
+    <string name="ki_theme_schemes_name_label">Scheme name</string>
+    <string name="ki_theme_schemes_name_hint">e.g. Midnight Focus Bubbles</string>
+    <string name="ki_theme_schemes_portable_note">Only portable visual style fields are stored or exported (theme mode, bubble colors, scales, padding). Device file paths, avatars, fonts, and credentials are always excluded.</string>
+    <string name="ki_theme_schemes_import_title">Import theme scheme JSON</string>
+    <string name="ki_theme_schemes_import_label">Paste scheme JSON</string>
+    <string name="ki_theme_schemes_import_invalid">Invalid scheme JSON or unsupported fields. Please verify the content.</string>
+    <string name="ki_theme_schemes_import_success">Imported \"%1$s\" and loaded preview</string>
+    <string name="ki_theme_schemes_limit_reached">Custom scheme limit (%1$d) reached. Delete an existing scheme first.</string>
+    <string name="ki_theme_schemes_delete_confirm">Delete custom scheme \"%1$s\"? Your currently active theme will remain unchanged.</string>
+    <string name="ki_theme_schemes_preset_daylight">Clear Daylight</string>
+    <string name="ki_theme_schemes_preset_daylight_desc">Crisp light classic stream with high readability</string>
+    <string name="ki_theme_schemes_preset_midnight">Deep Midnight</string>
+    <string name="ki_theme_schemes_preset_midnight_desc">Low-glare dark modern bubbles for long night sessions</string>
+    <string name="ki_theme_schemes_preset_warm_paper">Warm Paper</string>
+    <string name="ki_theme_schemes_preset_warm_paper_desc">Soft paper-toned light bubbles with generous padding</string>
+    <string name="ki_theme_schemes_preset_aurora">Aurora Compact</string>
+    <string name="ki_theme_schemes_preset_aurora_desc">Follows system theme with wide bubbles and metadata badges</string>
+    <string name="ki_theme_schemes_saved">Saved scheme \"%1$s\"</string>
+    <string name="ki_theme_schemes_duplicated">Duplicated scheme \"%1$s\"</string>
+    <string name="ki_theme_schemes_deleted">Deleted scheme \"%1$s\"</string>
+    <string name="ki_theme_schemes_copy_suffix">Copy</string>
+
+    <!-- Data Backup & Chat History Overhaul (D1 - D5) -->
+    <string name="ki_data_action_history">Chat governance</string>
+    <string name="ki_data_pill_chats">Chats %1$d</string>
+    <string name="ki_data_pill_backups">Backups %1$d</string>
+    <string name="ki_data_pill_unreadable">%1$d dirs unreadable</string>
+    <string name="ki_data_pill_latest">Latest %1$s</string>
+    <string name="ki_backup_loading_retention">Loading database retention policy…</string>
+    <string name="ki_backup_unreadable_banner">%1$d backup directories could not be read (storage permission may be restricted). Counts shown do not mean the folder is empty.</string>
+    <string name="ki_backup_empty_directory_hint">All readable backup directories are currently empty (0 files). Exports and snapshots will appear here automatically.</string>
+    <string name="ki_backup_tier_guide_title">Backup tiers &amp; scope</string>
+    <string name="ki_backup_tier_guide_modules">Modular export: Export chats, character cards, memories, and model configs individually for cross-device sharing.</string>
+    <string name="ki_backup_tier_guide_room">Room database: Snapshot the structured local database; restoring replaces current local state and restarts.</string>
+    <string name="ki_backup_tier_guide_raw">Full snapshot: Packages database and local app files (credentials and tokens stay excluded unless explicitly selected).</string>
+    <string name="ki_backup_receipt_title">Auto-backup receipt</string>
+    <string name="ki_backup_receipt_ok">Healthy</string>
+    <string name="ki_backup_receipt_error">Last failed</string>
+    <string name="ki_backup_receipt_never">Not run yet</string>
+    <string name="ki_history_filter_all">All (%1$d)</string>
+    <string name="ki_history_filter_unbound">Unbound (%1$d)</string>
+    <string name="ki_history_filter_missing">Missing card (%1$d)</string>
+    <string name="ki_history_filter_workspace">Has workspace (%1$d)</string>
+    <string name="ki_history_subagent_protected">%1$d child subagent sessions are isolated and protected from batch deletion or rebinding.</string>
+    <string name="ki_history_hidden_selected_warning">%1$d selected chats are hidden by the current filter. Only the %2$d visible selected items will be affected, or prune hidden selections now.</string>
+    <string name="ki_history_prune_hidden">Keep visible only</string>
+    <string name="ki_history_stat_missing">Unbound / missing</string>
+    <string name="ki_history_stat_workspaces">Unbound workspaces</string>
+    <string name="ki_history_stat_subagents">Protected subagents</string>
+    <string name="ki_history_empty_workspaces_title">Workspace storage is clean</string>
+</resources>

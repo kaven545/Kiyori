@@ -185,6 +185,21 @@ fun BackupFilesStatisticsCard(
             }
 
             if (!isScanning) {
+                val totalFiles = chatBackupCount + characterCardBackupCount + memoryBackupCount +
+                    modelConfigBackupCount + roomDbBackupCount
+                if (unreadableDirCount > 0) {
+                    AssistantInlineBanner(
+                        message = stringResource(R.string.ki_backup_unreadable_banner, unreadableDirCount),
+                        tone = KiyoriSemanticTone.RED,
+                        actionLabel = stringResource(R.string.backup_refresh),
+                        onAction = onRefresh,
+                    )
+                } else if (totalFiles == 0) {
+                    AssistantInlineBanner(
+                        message = stringResource(R.string.ki_backup_empty_directory_hint),
+                        tone = KiyoriSemanticTone.CYAN,
+                    )
+                }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = KiyoriUiShapes.control,
@@ -203,14 +218,9 @@ fun BackupFilesStatisticsCard(
                             modifier = Modifier.padding(top = 1.dp).size(16.dp),
                         )
                         Text(
-                            text =
-                                if (unreadableDirCount > 0) {
-                                    "${stringResource(R.string.backup_files_location_hint)}\n注意：有 $unreadableDirCount 个备份目录无法读取（可能缺少存储权限），统计值可能不完整。"
-                                } else {
-                                    stringResource(R.string.backup_files_location_hint)
-                                },
+                            text = stringResource(R.string.backup_files_location_hint),
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (unreadableDirCount > 0) MaterialTheme.colorScheme.error else colors.secondaryText,
+                            color = colors.secondaryText,
                         )
                     }
                 }

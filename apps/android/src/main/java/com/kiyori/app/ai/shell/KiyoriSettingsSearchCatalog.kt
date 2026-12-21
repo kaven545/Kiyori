@@ -134,10 +134,16 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> KiyoriSettingsDetail.GLOBAL_DISPLAY_SETTINGS
             KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> KiyoriSettingsDetail.LAYOUT_ADJUSTMENT_SETTINGS
         }
+        val appearanceKeywords = when (entry.action) {
+            KiyoriAppearanceSettingsAction.OPEN_LANGUAGE -> "语言 跟随系统 中文 English language follow system locale"
+            KiyoriAppearanceSettingsAction.OPEN_THEME -> "深色 浅色 字体 壁纸 背景 颜色 方案库 主题方案 预设 导出 导入 theme scheme preset"
+            KiyoriAppearanceSettingsAction.OPEN_GLOBAL_DISPLAY -> "对话 输入 通知 动效 帧率 可视化回答 截图 display notifications visual answers"
+            KiyoriAppearanceSettingsAction.OPEN_LAYOUT_ADJUSTMENT -> "排版 行高 字距 段距 边距 紧凑 舒展 typography line height spacing"
+        }
         addEntry("appearance.${entry.action}", resolveString(entry.titleRes),
             "$settingsRoot › ${resolveString(R.string.kiyori_appearance_settings_title)} › ${resolveString(group.titleRes)}",
             resolveString(entry.descriptionRes),
-            detail(screen), if (entry.action == KiyoriAppearanceSettingsAction.OPEN_THEME) "深色 浅色 字体 壁纸 背景 颜色" else "")
+            detail(screen), appearanceKeywords)
     } }
     kiyoriDataSettingsGroups.forEach { group -> group.entries.forEach { entry ->
         val screen = when (entry.action) {

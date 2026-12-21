@@ -59,6 +59,9 @@ import com.kiyori.data.backup.BackupDirectoryStats
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.components.BackupFilesStatisticsCard
 import com.kiyori.feature.settings.components.CharacterCardManagementCard
 import com.kiyori.feature.settings.components.CharacterCardOperation
@@ -101,51 +104,13 @@ internal fun BackupSettingsTabBar(
     onSelectTab: (BackupSettingsTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BackupSettingsTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            Surface(
-                modifier =
-                    Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(KiyoriUiShapes.control)
-                        .selectable(selected = selected, role = Role.Tab) { onSelectTab(tab) },
-                shape = KiyoriUiShapes.control,
-                color = if (selected) colors.accent.copy(alpha = 0.14f) else colors.cardBackground,
-                border = BorderStroke(1.dp, if (selected) colors.accent else colors.divider),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        tint = if (selected) colors.accent else colors.secondaryText,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(tab.titleRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) colors.accent else colors.primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
+    val labels = BackupSettingsTab.entries.map { stringResource(it.titleRes) }
+    AssistantSections(
+        titles = labels,
+        selected = selectedTab.ordinal,
+        onSelect = { onSelectTab(BackupSettingsTab.entries[it]) },
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 @Composable
@@ -237,6 +202,36 @@ internal fun BackupOverviewTab(
                             color = colors.secondaryText,
                         )
                     }
+                }
+            }
+        }
+        item {
+            KiyoriSettingsSectionCard(
+                title = stringResource(R.string.ki_backup_tier_guide_title),
+                icon = Icons.Outlined.Security,
+                iconTone = KiyoriSemanticTone.GREEN,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ki_backup_tier_guide_modules),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.primaryText,
+                    )
+                    KiyoriSettingsSectionDivider()
+                    Text(
+                        text = stringResource(R.string.ki_backup_tier_guide_room),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.primaryText,
+                    )
+                    KiyoriSettingsSectionDivider()
+                    Text(
+                        text = stringResource(R.string.ki_backup_tier_guide_raw),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                    )
                 }
             }
         }
@@ -379,7 +374,7 @@ internal fun BackupSystemTab(
                 title = stringResource(R.string.backup_room_db_title),
                 subtitle =
                     roomDbMaxBackupCount?.let { stringResource(R.string.backup_room_db_subtitle, it) }
-                        ?: "正在读取数据库保留策略…",
+                        ?: stringResource(R.string.ki_backup_loading_retention),
                 icon = Icons.Default.Storage,
                 iconTone = KiyoriSemanticTone.BLUE,
             ) {
@@ -567,17 +562,53 @@ internal fun BackupSystemTab(
                         }
                     }
 
-                    Text(
-                        text = stringResource(R.string.backup_room_db_last_success, timeText),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                    if (roomDbLastError.isNotBlank()) {
-                        Text(
-                            text = stringResource(R.string.backup_room_db_last_error, roomDbLastError),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = colors.pageBackground,
+                        border = BorderStroke(0.7.dp, colors.divider),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ki_backup_receipt_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryText,
+                                )
+                                val (receiptLabel, receiptTone) = when {
+                                    roomDbLastError.isNotBlank() ->
+                                        stringResource(R.string.ki_backup_receipt_error) to KiyoriSemanticTone.RED
+                                    roomDbLastSuccessTime > 0L ->
+                                        stringResource(R.string.ki_backup_receipt_ok) to KiyoriSemanticTone.GREEN
+                                    else ->
+                                        stringResource(R.string.ki_backup_receipt_never) to KiyoriSemanticTone.ORANGE
+                                }
+                                AssistantStatusPill(
+                                    text = receiptLabel,
+                                    tone = receiptTone,
+                                    showDot = true,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.backup_room_db_last_success, timeText),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
+                            if (roomDbLastError.isNotBlank()) {
+                                AssistantInlineBanner(
+                                    message = stringResource(R.string.backup_room_db_last_error, roomDbLastError),
+                                    tone = KiyoriSemanticTone.RED,
+                                )
+                            }
+                        }
                     }
                 }
             }

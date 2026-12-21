@@ -1,12 +1,14 @@
 package com.kiyori.feature.settings.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FormatLineSpacing
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Tune
@@ -20,22 +22,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.ChatLayoutProfile
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.chatMessageTextStyle
 import com.kiyori.design.theme.forChat
 import com.kiyori.design.theme.markdownSettings
+import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
@@ -76,6 +83,8 @@ fun LayoutAdjustmentSettingsScreen(onNavigateBack: () -> Unit) {
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     var conflict by remember { mutableStateOf(false) }
     val dirty = draft != baseline
+    val hasConflict = dirty && (conflict || persisted != baseline)
+    val canSave = dirty && !saving && !readFailed && persisted == baseline && !conflict
     LaunchedEffect(persisted, saving, dirty) {
         val current = persisted ?: return@LaunchedEffect
         if (!saving && (!dirty || draft == current)) {
@@ -89,8 +98,15 @@ fun LayoutAdjustmentSettingsScreen(onNavigateBack: () -> Unit) {
             if (draft != baseline) confirmLeave = true else onNavigateBack()
         }
     }
+    fun revertToPersisted() {
+        persisted?.let {
+            baseline = it
+            draft = it
+        }
+        conflict = false
+    }
     fun applyDraft() {
-        if (saving || readFailed || persisted == null || draft == baseline) return
+        if (!canSave) return
         val target = draft
         saving = true
         scope.launch {
@@ -119,14 +135,25 @@ fun LayoutAdjustmentSettingsScreen(onNavigateBack: () -> Unit) {
         snackbarHostState = feedback.hostState,
         headerAction = {
             IconButton(
-                enabled = dirty && !saving && !readFailed && persisted == baseline && !conflict,
+                enabled = canSave,
                 onClick = ::applyDraft,
             ) { Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.save)) }
         },
     ) { insets ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
             if (readFailed) {
-                TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.ki_layout_retry)) }
+                KiyoriStateMessage(
+                    title = stringResource(R.string.ki_layout_error_title),
+                    description = stringResource(R.string.ki_layout_retry),
+                    icon = Icons.Outlined.ErrorOutline,
+                    modifier = Modifier.align(Alignment.Center),
+                    action = {
+                        FilledTonalButton(
+                            onClick = { attempt++ },
+                            shape = KiyoriUiShapes.control,
+                        ) { Text(stringResource(R.string.toolbox_retry)) }
+                    },
+                )
                 return@BoxWithConstraints
             }
             if (persisted == null) {
@@ -140,7 +167,7 @@ fun LayoutAdjustmentSettingsScreen(onNavigateBack: () -> Unit) {
             val editorScroll = rememberScrollState()
             var expanded by rememberSaveable { mutableStateOf(true) }
             val preview: @Composable (Dp) -> Unit = { height ->
-                PinnedLayoutLivePreviewCard(draft, height, expanded) { expanded = !expanded }
+                PinnedLayoutLivePreviewCard(draft, dirty, height, expanded) { expanded = !expanded }
             }
             val editor: @Composable (Modifier) -> Unit = { modifier ->
                 Column(
@@ -148,31 +175,54 @@ fun LayoutAdjustmentSettingsScreen(onNavigateBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (!wide && !pinned) preview(180.dp)
-                    if (dirty && (conflict || persisted != baseline)) {
-                        Text(stringResource(R.string.ki_layout_conflict), color = MaterialTheme.colorScheme.error)
+                    if (hasConflict) {
+                        AssistantInlineBanner(
+                            message = stringResource(R.string.ki_layout_conflict),
+                            tone = KiyoriSemanticTone.RED,
+                            actionLabel = stringResource(R.string.ki_layout_load_latest),
+                            onAction = if (!saving) ::revertToPersisted else null,
+                        )
                     }
                     LayoutAdjustments(draft, !saving) { if (!saving) draft = it }
                     if (dirty) {
-                        OutlinedButton(
-                            enabled = !saving,
-                            onClick = {
-                                persisted?.let { baseline = it; draft = it }
-                                conflict = false
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(stringResource(R.string.ki_layout_revert)) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                enabled = !saving,
+                                onClick = ::revertToPersisted,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) { Text(stringResource(R.string.ki_layout_revert)) }
+                            Button(
+                                enabled = canSave,
+                                onClick = ::applyDraft,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) {
+                                Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.ki_layout_save_action))
+                            }
+                        }
                     }
                 }
             }
             if (wide) {
                 val height = (maxHeight - 96.dp).coerceAtLeast(96.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { preview(height) }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                        preview(height)
+                    }
                     editor(Modifier.weight(1f))
                 }
             } else {
                 Column {
-                    if (pinned) preview(pinnedHeight)
+                    if (pinned) {
+                        Spacer(Modifier.height(6.dp))
+                        preview(pinnedHeight)
+                    }
                     editor(Modifier.weight(1f))
                 }
             }
@@ -257,9 +307,11 @@ private fun LayoutSlider(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PinnedLayoutLivePreviewCard(
     draft: ChatLayoutProfile,
+    dirty: Boolean,
     height: Dp,
     expanded: Boolean,
     toggle: () -> Unit,
@@ -267,15 +319,32 @@ private fun PinnedLayoutLivePreviewCard(
     val colors = LocalKiyoriSettingsColors.current
     val markdown = stringResource(R.string.layout_adjustment_preview_markdown).replace("\\n", "\n")
     KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.layout_adjustment_preview_title),
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.layout_adjustment_preview_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
+                )
+                if (dirty) {
+                    AssistantStatusPill(
+                        text = stringResource(R.string.ki_voice_dirty_badge),
+                        tone = KiyoriSemanticTone.ORANGE,
+                        showDot = true,
+                    )
+                }
+            }
             Icon(
                 Icons.Outlined.Tune, contentDescription = null,
-                modifier = Modifier.padding(end = draft.buttonEndPadding.dp).size(22.dp),
+                modifier = Modifier.padding(end = draft.buttonEndPadding.dp).size(20.dp),
                 tint = colors.secondaryText,
             )
             IconButton(onClick = toggle) {
@@ -285,21 +354,33 @@ private fun PinnedLayoutLivePreviewCard(
                 )
             }
         }
-        if (expanded) {
-            KiyoriSettingsSectionDivider()
-            Box(
-                Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState())
-                    .padding(horizontal = draft.horizontalPadding.dp, vertical = 12.dp),
-            ) {
-                CompositionLocalProvider(LocalAiMarkdownTextLayoutSettings provides draft.markdownSettings().forChat()) {
-                    MarkdownTextComposable(
-                        text = markdown,
-                        textColor = colors.primaryText,
-                        modifier = Modifier.fillMaxWidth(),
-                        fontSize = chatMessageTextStyle().fontSize,
-                        enableDialogs = false,
-                        onLinkClicked = {},
-                    )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AssistantStatusPill(text = stringResource(R.string.ki_layout_metrics_line, draft.lineHeight), tone = KiyoriSemanticTone.BLUE)
+            AssistantStatusPill(text = stringResource(R.string.ki_layout_metrics_letter, draft.letterSpacing), tone = KiyoriSemanticTone.CYAN)
+            AssistantStatusPill(text = stringResource(R.string.ki_layout_metrics_para, draft.paragraphSpacing), tone = KiyoriSemanticTone.PURPLE)
+            AssistantStatusPill(text = stringResource(R.string.ki_layout_metrics_pad, draft.horizontalPadding), tone = KiyoriSemanticTone.GREEN)
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column {
+                KiyoriSettingsSectionDivider()
+                Box(
+                    Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState())
+                        .padding(horizontal = draft.horizontalPadding.dp, vertical = 12.dp),
+                ) {
+                    CompositionLocalProvider(LocalAiMarkdownTextLayoutSettings provides draft.markdownSettings().forChat()) {
+                        MarkdownTextComposable(
+                            text = markdown,
+                            textColor = colors.primaryText,
+                            modifier = Modifier.fillMaxWidth(),
+                            fontSize = chatMessageTextStyle().fontSize,
+                            enableDialogs = false,
+                            onLinkClicked = {},
+                        )
+                    }
                 }
             }
         }

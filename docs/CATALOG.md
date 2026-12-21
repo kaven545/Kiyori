@@ -27,6 +27,7 @@
 | [2026-12-20-multi-branch-consolidation-and-hardening.md](../.agents/project-memory/2026-12-20-multi-branch-consolidation-and-hardening.md) | 2026-12-20 多分支深度整合、审计修复与全量测试清零 |
 | [2026-12-21-assistant-settings-ui-refactor.md](../.agents/project-memory/2026-12-21-assistant-settings-ui-refactor.md) | 2026-12-21 AI 助手设置工作台深度视觉与交互重构 |
 | [2026-12-21-chat-render-cancel-tool-network-hardening.md](../.agents/project-memory/2026-12-21-chat-render-cancel-tool-network-hardening.md) | 2026-12-21 对话渲染卡死、停止失效、OkHttp 代理崩溃与工具/记忆库深度加固 |
+| [2026-12-21-settings-reimagined-completion.md](../.agents/project-memory/2026-12-21-settings-reimagined-completion.md) | 2026-12-21 工具箱、界面定制、主题方案库与数据治理全面重构收尾 |
 | [2026-12-21-stable-execution-timeline-audit.md](../.agents/project-memory/2026-12-21-stable-execution-timeline-audit.md) | 2026-12-21 稳定执行轨迹合并审计、渲染性能与详情交互加固 |
 
 ## .agents/rules

@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,10 +49,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SttPostProcessPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.runtime.api.speech.OfficialSttPresets
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
@@ -110,9 +116,20 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
     val validation = edited?.let { validateSpeechProfile(it.serviceType, it.httpConfig) }
     val dirty = draft?.dirty == true
 
-    LaunchedEffect(snapshot?.current?.id, edited?.serviceType) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(snapshot?.current?.id, edited?.serviceType, currentScreen) {
         revealKey = false
         revealSecondarySecret = false
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                revealKey = false
+                revealSecondarySecret = false
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 
     fun guarded(action: () -> Unit) {
@@ -142,35 +159,12 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 state.error?.let { message ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = KiyoriUiShapes.card,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-                if (snapshot == null && state.error != null) {
-                    TextButton(onClick = model::reload) {
-                        Text(stringResource(R.string.speech_stt_reload))
-                    }
+                    AssistantInlineBanner(
+                        message = message,
+                        tone = KiyoriSemanticTone.RED,
+                        actionLabel = if (snapshot == null) stringResource(R.string.speech_stt_reload) else null,
+                        onAction = if (snapshot == null && !state.saving) model::reload else null,
+                    )
                 }
 
                 SpeechProfileControls(
@@ -459,18 +453,18 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                 // 识别文本后处理与自定义热词
                 SpeechConfigCard {
                     Text(
-                        text = "识别文本后处理与热词",
+                        text = stringResource(R.string.ki_speech_postprocess_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "在语音识别结果提交前自动修正专有名词、清理短句末尾冗余句号并规范空格（实时生效）。",
+                        text = stringResource(R.string.ki_speech_postprocess_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     KiyoriSettingsSwitchRow(
-                        title = "启用识别结果后处理",
-                        description = "统一应用于全屏语音对话与语音唤醒输入",
+                        title = stringResource(R.string.ki_speech_postprocess_enable),
+                        description = stringResource(R.string.ki_speech_postprocess_enable_desc),
                         checked = postProcessOptions.enabled,
                         onCheckedChange = { checked ->
                             postProcessScope.launch { postProcessPrefs.saveEnabled(checked) }
@@ -478,23 +472,23 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                     )
                     if (postProcessOptions.enabled) {
                         KiyoriSettingsSwitchRow(
-                            title = "短句自动去除末尾句号",
-                            description = "14 字以内的单句语音指令去除尾部句号，输入更利落",
+                            title = stringResource(R.string.ki_speech_postprocess_trim_period),
+                            description = stringResource(R.string.ki_speech_postprocess_trim_period_desc),
                             checked = postProcessOptions.trimShortTrailingPeriod,
                             onCheckedChange = { checked ->
                                 postProcessScope.launch { postProcessPrefs.saveTrimShortTrailingPeriod(checked) }
                             },
                         )
                         KiyoriSettingsSwitchRow(
-                            title = "中英文与数字间自动加空格",
-                            description = "保留 URL 与路径完整，提升中英混说排版观感",
+                            title = stringResource(R.string.ki_speech_postprocess_cjk_spacing),
+                            description = stringResource(R.string.ki_speech_postprocess_cjk_spacing_desc),
                             checked = postProcessOptions.normalizeCjkLatinSpacing,
                             onCheckedChange = { checked ->
                                 postProcessScope.launch { postProcessPrefs.saveNormalizeCjkLatinSpacing(checked) }
                             },
                         )
                         SettingsTextField(
-                            title = "自定义热词替换表（每行一条，支持 误识别=正确词）",
+                            title = stringResource(R.string.ki_speech_postprocess_hotwords_label),
                             value = hotwordsDraft,
                             singleLine = false,
                             minLines = 3,
@@ -516,12 +510,12 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                                         hotwordsDirty = false
                                         postProcessScope.launch {
                                             postProcessPrefs.saveHotwordsRaw(payload)
-                                            feedback.show("热词表已保存")
+                                            feedback.show(localizedResources.getString(R.string.ki_speech_postprocess_hotwords_saved))
                                         }
                                     },
                                     shape = KiyoriUiShapes.control,
                                 ) {
-                                    Text("保存热词表")
+                                    Text(stringResource(R.string.ki_speech_postprocess_hotwords_save))
                                 }
                             }
                         }

@@ -23,12 +23,17 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.feature.settings.components.AssistantInlineBanner
 import com.kiyori.runtime.api.voice.*
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
 import com.kiyori.ui.components.settings.SettingsTextField
 import com.kiyori.ui.speech.*
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -64,13 +69,27 @@ internal fun TtsEnginePanel(
                 VoiceServiceType.XFYUN_WEB_TTS -> R.string.ki_voice_web_hint
                 else -> R.string.ki_voice_paid_hint
             }
-            Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
-            if (linkFailed) Text(stringResource(R.string.ki_voice_docs_failed), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = {
-                linkFailed = try { uriHandler.openUri(preset.documentation); false } catch (_: Exception) { true }
-            }) { Text(stringResource(R.string.ki_voice_docs)) }
+            AssistantInlineBanner(
+                message = stringResource(hint),
+                tone = KiyoriSemanticTone.BLUE,
+                actionLabel = stringResource(R.string.ki_voice_docs),
+                onAction = {
+                    linkFailed = try { uriHandler.openUri(preset.documentation); false } catch (_: Exception) { true }
+                },
+            )
+            if (linkFailed) {
+                AssistantInlineBanner(
+                    message = stringResource(R.string.ki_voice_docs_failed),
+                    tone = KiyoriSemanticTone.RED,
+                )
+            }
         }
-        if (profile.serviceType == VoiceServiceType.SIMPLE_TTS) Text(stringResource(R.string.ki_voice_system), style = MaterialTheme.typography.bodySmall)
+        if (profile.serviceType == VoiceServiceType.SIMPLE_TTS) {
+            AssistantInlineBanner(
+                message = stringResource(R.string.ki_voice_system),
+                tone = KiyoriSemanticTone.CYAN,
+            )
+        }
         if (profile.serviceType == VoiceServiceType.VITS_TTS) {
             SettingsTextField(title = stringResource(R.string.ki_voice_package), value = profile.vitsConfig.packagePath, enabled = !busy,
                 onValueChange = { value -> edit { it.copy(vitsConfig = it.vitsConfig.copy(packagePath = value)) } })
@@ -181,19 +200,20 @@ internal fun TtsVoicePanel(
 
 @Composable
 private fun VoiceSlider(title: String, value: Float, enabled: Boolean, change: (Float) -> Unit) {
-    Text(stringResource(R.string.ki_voice_number, title, "%.2f".format(value)))
-    Slider(
-        value = value.coerceIn(0.5f, 2f),
-        onValueChange = change,
-        modifier = Modifier.semantics { contentDescription = title },
+    val clamped = value.coerceIn(0.5f, 2f)
+    KiyoriSettingsSliderRow(
+        title = title,
+        value = clamped,
         valueRange = 0.5f..2f,
+        steps = 29,
+        valueLabel = String.format(Locale.US, "%.2f×", clamped),
+        defaultValue = 1f,
         enabled = enabled,
+        onValueChange = { raw -> change((raw * 20f).roundToInt() / 20f) },
+        onValueChangeFinished = {},
+        onReset = { change(1f) },
+        modifier = Modifier.semantics { contentDescription = title },
     )
-    if (value != 1f) {
-        TextButton(onClick = { change(1f) }, enabled = enabled) {
-            Text(stringResource(R.string.ki_voice_normal))
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

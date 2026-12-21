@@ -5,14 +5,24 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -20,11 +30,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.feature.settings.components.AssistantInlineBanner
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantStatusPill
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -53,6 +69,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
     val state by model.state.collectAsState()
     val testState by test.state.collectAsState()
     val context = LocalContext.current
+    val colors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val current = LocalIsCurrentScreen.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -140,6 +157,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
             } finally { exporting = false }
         }
     }
+    val scrollState = rememberScrollState()
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_text_to_speech),
         onBack = ::back,
@@ -147,12 +165,16 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(
-                Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(scrollState).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                state.error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = model::reload, enabled = !busy) { Text(stringResource(R.string.ki_voice_reload)) }
+                state.error?.let { err ->
+                    AssistantInlineBanner(
+                        message = err,
+                        tone = KiyoriSemanticTone.RED,
+                        actionLabel = stringResource(R.string.ki_voice_reload),
+                        onAction = if (!busy) model::reload else null,
+                    )
                 }
                 if (state.snapshot != null || state.error == null) SpeechProfileControls(
                     activeId = state.snapshot?.current?.id,
@@ -168,50 +190,111 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
                     onDiscard = ::discard,
                 )
                 if (profile != null) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TtsPanel.entries.forEach { item ->
-                            FilterChip(
-                                selected = panel == item,
-                                onClick = { panel = item },
-                                enabled = !busy && !invalidJson,
-                                label = { Text(stringResource(item.title)) },
-                            )
-                        }
-                    }
+                    val panelLabels = TtsPanel.entries.map { stringResource(it.title) }
+                    AssistantSections(
+                        titles = panelLabels,
+                        selected = panel.ordinal,
+                        onSelect = { idx ->
+                            if (!busy && !invalidJson) {
+                                panel = TtsPanel.entries[idx]
+                            }
+                        },
+                    )
                     key(profile.id, profile.serviceType, state.draft?.original?.updatedAt, creating, epoch) {
                         when (panel) {
                             TtsPanel.ENGINE -> TtsEnginePanel(profile, busy, model::edit)
                             TtsPanel.VOICE -> TtsVoicePanel(
                                 profile, busy, lookup,
-                                onQuery = {
-                                    lookup = !lookup
-                                },
+                                onQuery = { lookup = !lookup },
                                 voices = voices, error = lookupError, edit = model::edit,
                             )
                             TtsPanel.ADVANCED -> TtsAdvancedSettings(
                                 profile, !busy, { field, invalid -> invalidFields[field] = invalid }, model::edit,
                             )
                             TtsPanel.TEST -> SpeechConfigCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    KiyoriSemanticIconBadge(
+                                        imageVector = Icons.Outlined.RecordVoiceOver,
+                                        tone = KiyoriSemanticTone.PURPLE,
+                                        contentDescription = null,
+                                        containerSize = 34.dp,
+                                        iconSize = 18.dp,
+                                        toneIsAuthoritative = true,
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.ki_voice_test_title),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.primaryText,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.ki_voice_preview_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.secondaryText,
+                                        )
+                                    }
+                                    testState.artifact?.let { artifact ->
+                                        AssistantStatusPill(
+                                            text = stringResource(R.string.ki_voice_elapsed, artifact.elapsedMs),
+                                            tone = KiyoriSemanticTone.GREEN,
+                                        )
+                                    }
+                                }
                                 SettingsTextField(
                                     title = stringResource(R.string.ki_voice_preview_text),
                                     value = testText, singleLine = false, minLines = 3, maxLines = 6,
                                     enabled = !busy, onValueChange = { testText = it },
                                 )
-                                Text(stringResource(R.string.ki_voice_preview_hint), style = MaterialTheme.typography.bodySmall)
                                 if (testState.busy) {
-                                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    TextButton(onClick = test::cancel) { Text(stringResource(android.R.string.cancel)) }
+                                    LinearProgressIndicator(
+                                        strokeCap = StrokeCap.Round,
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = testState.stage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.secondaryText,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = test::cancel) {
+                                            Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(android.R.string.cancel))
+                                        }
+                                    }
                                 } else {
                                     Button(
                                         onClick = { test.synthesize(profile, testText) },
                                         enabled = !busy && issue == null && testText.isNotBlank(),
                                         shape = KiyoriUiShapes.control,
-                                    ) { Text(stringResource(R.string.ki_voice_synth)) }
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.ki_voice_synth))
+                                    }
+                                    if (testState.stage.isNotBlank()) {
+                                        Text(
+                                            text = testState.stage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.secondaryText,
+                                        )
+                                    }
                                 }
-                                if (testState.stage.isNotBlank()) Text(testState.stage, style = MaterialTheme.typography.bodySmall)
-                                testState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                testState.error?.let { err ->
+                                    AssistantInlineBanner(message = err, tone = KiyoriSemanticTone.RED)
+                                }
                                 testState.artifact?.let { artifact ->
-                                    Text(stringResource(R.string.ki_voice_elapsed, artifact.elapsedMs))
                                     TtsAudioPreview(artifact, !busy) {
                                         test.prepareExport()?.let {
                                             try {
@@ -228,13 +311,36 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
                             }
                         }
                     }
-                    issue?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (dirty) Button(
-                            onClick = { model.save { feedback.show(context.getString(R.string.ki_voice_saved)) } },
-                            enabled = canSave, shape = KiyoriUiShapes.control,
-                        ) { Text(stringResource(if (creating) R.string.ki_voice_save else R.string.ki_voice_update)) }
-                        OutlinedButton(onClick = { guard(onWorkbench) }, enabled = !busy, shape = KiyoriUiShapes.control) {
+                    issue?.let {
+                        AssistantInlineBanner(
+                            message = stringResource(it),
+                            tone = KiyoriSemanticTone.RED,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (dirty) {
+                            Button(
+                                onClick = { model.save { feedback.show(context.getString(R.string.ki_voice_saved)) } },
+                                enabled = canSave,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) {
+                                Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(if (creating) R.string.ki_voice_save else R.string.ki_voice_update))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { guard(onWorkbench) },
+                            enabled = !busy,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Outlined.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.ki_voice_open))
                         }
                     }
