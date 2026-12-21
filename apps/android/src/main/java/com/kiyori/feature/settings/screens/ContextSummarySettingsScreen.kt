@@ -2,6 +2,10 @@
 
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantSections
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material3.Button
@@ -84,7 +87,6 @@ import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -104,6 +106,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     val modelConfigManager = remember { ModelConfigManager(context) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    var section by rememberSaveable { mutableIntStateOf(0) }
     val scrollState = rememberScrollState()
     val resetHistoryDoneMessage = stringResource(R.string.context_reset_history_done)
     val saveCoordinator = rememberModelConfigSaveCoordinator()
@@ -290,21 +293,26 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .verticalScroll(scrollState)
             ) {
-                SettingsInfoBanner(
-                    text = stringResource(id = R.string.context_summary_note),
-                    backgroundColor = componentBackgroundColor
-                )
-                Spacer(modifier = Modifier.size(12.dp))
-
-                SectionTitle(
-                    text = stringResource(id = R.string.model_config),
-                    icon = Icons.Default.Link
-                )
-                BoundModelConfigCard(
-                    configDisplayName = currentConfigDisplayName,
-                    backgroundColor = componentBackgroundColor
-                )
-                Spacer(modifier = Modifier.size(12.dp))
+                // Preserve the draft and all save registrations across section changes.
+                AssistantSections(
+                    titles = listOf(
+                        stringResource(R.string.assistant_ws_window) + if (contextError != null) " •" else "",
+                        stringResource(R.string.assistant_ws_summary) + if (summaryError != null) " •" else "",
+                        stringResource(R.string.assistant_ws_history) + if (historyError != null) " •" else "",
+                        stringResource(R.string.assistant_ws_execution),
+                    ),
+                    selected = section,
+                ) { section = it }
+                Spacer(Modifier.size(12.dp))
+                if (section < 2) {
+                    BoundModelConfigCard(
+                        configDisplayName = currentConfigDisplayName,
+                        backgroundColor = componentBackgroundColor,
+                    )
+                } else {
+                    AssistantHeading(stringResource(R.string.assistant_ws_global))
+                }
+                Spacer(Modifier.size(12.dp))
 
                 // 自定义总结规则自动保存
                 ContextSummaryCustomRulesAutoSaveEffect(
@@ -317,59 +325,61 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                     onSummaryErrorChange = { summaryError = it }
                 )
 
-                RenderContextSummaryConfigSections(
-                    componentBackgroundColor = componentBackgroundColor,
-                    contextLengthInput = contextLengthInput,
-                    onContextLengthInputChange = {
-                        contextLengthInput = it
-                        contextError = null
-                    },
-                    maxContextLengthInput = maxContextLengthInput,
-                    onMaxContextLengthInputChange = {
-                        maxContextLengthInput = it
-                        contextError = null
-                    },
-                    contextError = contextError,
-                    enableSummary = enableSummary,
-                    onEnableSummaryChange = { enableSummary = it },
-                    useAbsoluteSummaryThreshold = useAbsoluteSummaryThreshold,
-                    onUseAbsoluteSummaryThresholdChange = { useAbsoluteSummaryThreshold = it },
-                    summaryTokenLimitInput = summaryTokenLimitInput,
-                    onSummaryTokenLimitInputChange = { summaryTokenLimitInput = it },
-                    summaryTokenThresholdInput = summaryTokenThresholdInput,
-                    onSummaryTokenThresholdInputChange = {
-                        summaryTokenThresholdInput = it
-                        summaryError = null
-                    },
-                    enableSummaryByMessageCount = enableSummaryByMessageCount,
-                    onEnableSummaryByMessageCountChange = { enableSummaryByMessageCount = it },
-                    summaryMessageCountThresholdInput = summaryMessageCountThresholdInput,
-                    onSummaryMessageCountThresholdInputChange = {
-                        summaryMessageCountThresholdInput = it
-                        summaryError = null
-                    },
-                    summaryCustomRulesInput = summaryCustomRulesInput,
-                    onSummaryCustomRulesInputChange = {
-                        summaryCustomRulesInput = it
-                    },
-                    summaryError = summaryError
-                )
-
-                Spacer(modifier = Modifier.size(12.dp))
-                ChatRequestLimitSection(apiPreferences, componentBackgroundColor, snackbarHostState)
-                Spacer(modifier = Modifier.size(12.dp))
-                SubagentEngineSettingsEntrySection(apiPreferences, componentBackgroundColor)
-                Spacer(modifier = Modifier.size(12.dp))
-                RenderHistoryRetentionSection(
-                    componentBackgroundColor = componentBackgroundColor,
-                    maxImageHistoryUserTurnsInput = maxImageHistoryUserTurnsInput,
-                    onMaxImageHistoryUserTurnsInputChange = { maxImageHistoryUserTurnsInput = it },
-                    maxMediaHistoryUserTurnsInput = maxMediaHistoryUserTurnsInput,
-                    onMaxMediaHistoryUserTurnsInputChange = { maxMediaHistoryUserTurnsInput = it },
-                    onReset = { showResetHistoryDialog = true },
-                    historyError = historyError
-                )
-
+                when (section) {
+                    0, 1 -> RenderContextSummaryConfigSections(
+                        showWindow = section == 0,
+                        componentBackgroundColor = componentBackgroundColor,
+                        contextLengthInput = contextLengthInput,
+                        onContextLengthInputChange = {
+                            contextLengthInput = it
+                            contextError = null
+                        },
+                        maxContextLengthInput = maxContextLengthInput,
+                        onMaxContextLengthInputChange = {
+                            maxContextLengthInput = it
+                            contextError = null
+                        },
+                        contextError = contextError,
+                        enableSummary = enableSummary,
+                        onEnableSummaryChange = { enableSummary = it },
+                        useAbsoluteSummaryThreshold = useAbsoluteSummaryThreshold,
+                        onUseAbsoluteSummaryThresholdChange = { useAbsoluteSummaryThreshold = it },
+                        summaryTokenLimitInput = summaryTokenLimitInput,
+                        onSummaryTokenLimitInputChange = { summaryTokenLimitInput = it },
+                        summaryTokenThresholdInput = summaryTokenThresholdInput,
+                        onSummaryTokenThresholdInputChange = {
+                            summaryTokenThresholdInput = it
+                            summaryError = null
+                        },
+                        enableSummaryByMessageCount = enableSummaryByMessageCount,
+                        onEnableSummaryByMessageCountChange = { enableSummaryByMessageCount = it },
+                        summaryMessageCountThresholdInput = summaryMessageCountThresholdInput,
+                        onSummaryMessageCountThresholdInputChange = {
+                            summaryMessageCountThresholdInput = it
+                            summaryError = null
+                        },
+                        summaryCustomRulesInput = summaryCustomRulesInput,
+                        onSummaryCustomRulesInputChange = {
+                            summaryCustomRulesInput = it
+                        },
+                        summaryError = summaryError
+                    )
+                    2 -> RenderHistoryRetentionSection(
+                        componentBackgroundColor = componentBackgroundColor,
+                        maxImageHistoryUserTurnsInput = maxImageHistoryUserTurnsInput,
+                        onMaxImageHistoryUserTurnsInputChange = { maxImageHistoryUserTurnsInput = it },
+                        maxMediaHistoryUserTurnsInput = maxMediaHistoryUserTurnsInput,
+                        onMaxMediaHistoryUserTurnsInputChange = { maxMediaHistoryUserTurnsInput = it },
+                        onReset = { showResetHistoryDialog = true },
+                        historyError = historyError
+                    )
+                    3 -> {
+                        ChatRequestLimitSection(apiPreferences, componentBackgroundColor, snackbarHostState)
+                        Spacer(modifier = Modifier.size(12.dp))
+                        SubagentEngineSettingsEntrySection(apiPreferences, componentBackgroundColor)
+                        Spacer(modifier = Modifier.size(12.dp))
+                    }
+                }
                 Spacer(modifier = Modifier.size(16.dp))
             }
 
@@ -714,6 +724,7 @@ private fun ContextSummaryCustomRulesAutoSaveEffect(
 
 @Composable
 private fun RenderContextSummaryConfigSections(
+    showWindow: Boolean,
     componentBackgroundColor: Color,
     contextLengthInput: String,
     onContextLengthInputChange: (String) -> Unit,
@@ -736,46 +747,47 @@ private fun RenderContextSummaryConfigSections(
     onSummaryCustomRulesInputChange: (String) -> Unit,
     summaryError: String?
 ) {
-    SectionTitle(
-        text = stringResource(id = R.string.settings_context_title),
-        icon = Icons.Default.Analytics
-    )
-    SettingsInfoBanner(
-        text = stringResource(id = R.string.settings_context_card_content),
-        backgroundColor = componentBackgroundColor
-    )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_context_length),
-        subtitle = stringResource(id = R.string.settings_context_length_subtitle),
-        value = contextLengthInput,
-        onValueChange = onContextLengthInputChange,
-        unitText = "K",
-        backgroundColor = componentBackgroundColor,
-        allowDecimal = true,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
-    )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_max_context_length),
-        subtitle = stringResource(id = R.string.settings_max_context_length_subtitle),
-        value = maxContextLengthInput,
-        onValueChange = onMaxContextLengthInputChange,
-        unitText = "K",
-        backgroundColor = componentBackgroundColor,
-        allowDecimal = true,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
-    )
-    contextError?.let {
-        Text(
-            text = it,
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 4.dp)
+    if (showWindow) {
+        SectionTitle(
+            text = stringResource(id = R.string.settings_context_title),
+            icon = Icons.Default.Analytics
         )
+        SettingsInfoBanner(
+            text = stringResource(id = R.string.settings_context_card_content),
+            backgroundColor = componentBackgroundColor
+        )
+        SettingsInputField(
+            title = stringResource(id = R.string.settings_context_length),
+            subtitle = stringResource(id = R.string.settings_context_length_subtitle),
+            value = contextLengthInput,
+            onValueChange = onContextLengthInputChange,
+            unitText = "K",
+            backgroundColor = componentBackgroundColor,
+            allowDecimal = true,
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
+        )
+        SettingsInputField(
+            title = stringResource(id = R.string.settings_max_context_length),
+            subtitle = stringResource(id = R.string.settings_max_context_length_subtitle),
+            value = maxContextLengthInput,
+            onValueChange = onMaxContextLengthInputChange,
+            unitText = "K",
+            backgroundColor = componentBackgroundColor,
+            allowDecimal = true,
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
+        )
+        contextError?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        return
     }
-
-    Spacer(modifier = Modifier.size(8.dp))
     SectionTitle(
         text = stringResource(id = R.string.settings_summary_title),
         icon = Icons.Default.Summarize
@@ -787,6 +799,10 @@ private fun RenderContextSummaryConfigSections(
         onCheckedChange = onEnableSummaryChange,
         backgroundColor = componentBackgroundColor
     )
+    if (!enableSummary) {
+        summaryError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        return
+    }
     SettingsSwitchRow(
         title = stringResource(R.string.settings_summary_absolute),
         subtitle = stringResource(R.string.settings_summary_absolute_desc),
@@ -795,27 +811,30 @@ private fun RenderContextSummaryConfigSections(
         enabled = enableSummary,
         backgroundColor = componentBackgroundColor,
     )
-    SettingsInputField(
-        title = stringResource(R.string.settings_summary_token_limit),
-        subtitle = stringResource(R.string.settings_summary_token_limit_desc),
-        value = summaryTokenLimitInput,
-        onValueChange = onSummaryTokenLimitInputChange,
-        enabled = enableSummary && useAbsoluteSummaryThreshold,
-        backgroundColor = componentBackgroundColor,
-        allowDecimal = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-    )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_summary_threshold),
-        subtitle = stringResource(id = R.string.settings_summary_threshold_subtitle),
-        value = summaryTokenThresholdInput,
-        onValueChange = onSummaryTokenThresholdInputChange,
-        backgroundColor = componentBackgroundColor,
-        enabled = enableSummary && !useAbsoluteSummaryThreshold,
-        allowDecimal = true,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
-    )
+    if (useAbsoluteSummaryThreshold) {
+        SettingsInputField(
+            title = stringResource(R.string.settings_summary_token_limit),
+            subtitle = stringResource(R.string.settings_summary_token_limit_desc),
+            value = summaryTokenLimitInput,
+            onValueChange = onSummaryTokenLimitInputChange,
+            enabled = enableSummary && useAbsoluteSummaryThreshold,
+            backgroundColor = componentBackgroundColor,
+            allowDecimal = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
+    } else {
+        SettingsInputField(
+            title = stringResource(id = R.string.settings_summary_threshold),
+            subtitle = stringResource(id = R.string.settings_summary_threshold_subtitle),
+            value = summaryTokenThresholdInput,
+            onValueChange = onSummaryTokenThresholdInputChange,
+            backgroundColor = componentBackgroundColor,
+            enabled = enableSummary && !useAbsoluteSummaryThreshold,
+            allowDecimal = true,
+            keyboardOptions =
+                KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
+        )
+    }
     SettingsSwitchRow(
         title = stringResource(id = R.string.settings_enable_summary_by_message_count),
         subtitle = stringResource(id = R.string.settings_enable_summary_by_message_count_desc),
@@ -824,15 +843,17 @@ private fun RenderContextSummaryConfigSections(
         backgroundColor = componentBackgroundColor,
         enabled = enableSummary
     )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_summary_message_count_threshold),
-        subtitle = stringResource(id = R.string.settings_summary_message_count_threshold_subtitle),
-        value = summaryMessageCountThresholdInput,
-        onValueChange = onSummaryMessageCountThresholdInputChange,
-        unitText = stringResource(id = R.string.model_config_unit_items),
-        backgroundColor = componentBackgroundColor,
-        enabled = enableSummary && enableSummaryByMessageCount
-    )
+    if (enableSummaryByMessageCount) {
+        SettingsInputField(
+            title = stringResource(id = R.string.settings_summary_message_count_threshold),
+            subtitle = stringResource(id = R.string.settings_summary_message_count_threshold_subtitle),
+            value = summaryMessageCountThresholdInput,
+            onValueChange = onSummaryMessageCountThresholdInputChange,
+            unitText = stringResource(id = R.string.model_config_unit_items),
+            backgroundColor = componentBackgroundColor,
+            enabled = enableSummary && enableSummaryByMessageCount
+        )
+    }
     summaryError?.let {
         Text(
             text = it,

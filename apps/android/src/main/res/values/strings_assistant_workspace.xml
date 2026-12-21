@@ -14,4 +14,11 @@
     <string name="assistant_ws_save_problem">未能保存更改，请检查输入后重试</string>
     <string name="assistant_ws_route">服务商与协议</string>
     <string name="assistant_ws_endpoint">地址与认证</string>
+    <string name="assistant_ws_functions">搜索任务、配置或模型</string>
+    <string name="assistant_ws_window">上下文</string>
+    <string name="assistant_ws_summary">自动总结</string>
+    <string name="assistant_ws_history">历史媒体</string>
+    <string name="assistant_ws_execution">执行设置</string>
+    <string name="assistant_ws_missing">找不到绑定配置</string>
+    <string name="assistant_ws_global">对所有对话生效</string>
 </resources>

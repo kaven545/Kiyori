@@ -14,4 +14,11 @@
     <string name="assistant_ws_save_problem">Could not save changes. Check your entries and try again.</string>
     <string name="assistant_ws_route">Provider and protocol</string>
     <string name="assistant_ws_endpoint">Endpoint and authentication</string>
+    <string name="assistant_ws_functions">Search tasks, configurations or models</string>
+    <string name="assistant_ws_window">Context</string>
+    <string name="assistant_ws_summary">Summary</string>
+    <string name="assistant_ws_history">Media history</string>
+    <string name="assistant_ws_execution">Execution</string>
+    <string name="assistant_ws_missing">Assigned configuration unavailable</string>
+    <string name="assistant_ws_global">Applies across conversations</string>
 </resources>

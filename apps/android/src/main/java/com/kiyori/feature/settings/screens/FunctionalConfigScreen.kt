@@ -1,5 +1,10 @@
 package com.kiyori.feature.settings.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.CancellationException
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantHeading
+import com.kiyori.feature.settings.components.AssistantNoMatches
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -10,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +28,6 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
-import com.ai.assistance.operit.core.chat.hooks.toPromptTurns
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelConfigSummary
@@ -35,10 +38,8 @@ import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.util.AssetCopyUtils
 import com.kiyori.data.preferences.ModelConfigManager
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
@@ -64,7 +65,7 @@ fun FunctionalConfigScreen(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
-    val settingsColors = LocalKiyoriSettingsColors.current
+    var query by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -98,6 +99,8 @@ fun FunctionalConfigScreen(
         hasLoadError = false
         try {
             configSummaries = modelConfigManager.getAllConfigSummaries()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             AppLogger.e(FUNCTIONAL_CONFIG_LOG_TAG, "Failed to load model summaries", error)
             hasLoadError = true
@@ -151,115 +154,77 @@ fun FunctionalConfigScreen(
                 }
             }
         } else {
+            val configsById = remember(configSummaries) { configSummaries.associateBy { it.id } }
+            val search = query.trim()
+            val tasks = FunctionType.entries.filter { type ->
+                val mapping = configMappingWithIndex.value[type]
+                val config = configsById[mapping?.configId ?: FunctionalConfigManager.DEFAULT_CONFIG_ID]
+                val title = getFunctionDisplayName(type)
+                val description = getFunctionDescription(type)
+                search.isEmpty() || title.contains(search, ignoreCase = true) ||
+                    description.contains(search, ignoreCase = true) ||
+                    config?.name?.contains(search, ignoreCase = true) == true ||
+                    config?.let { getModelByIndex(it.modelName, mapping?.modelIndex ?: 0) }
+                        ?.contains(search, ignoreCase = true) == true
+            }
             LazyColumn(
-                    modifier =
-                            Modifier.fillMaxSize()
-                                    .padding(paddingValues)
-                                    .padding(horizontal = 16.dp)
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    Card(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            shape = KiyoriUiShapes.card,
-                            colors =
-                                    CardDefaults.cardColors(
-                                            containerColor = settingsColors.cardBackground
-                                    ),
-                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                            ) {
-                                KiyoriSemanticIconBadge(
-                                        imageVector = Icons.Outlined.Settings,
-                                        tone = KiyoriSemanticTone.CYAN,
-                                        contentDescription = null,
-                                        containerSize = 34.dp,
-                                        iconSize = 18.dp,
-                                        shape = KiyoriUiShapes.control
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                        text = stringResource(id = R.string.functional_model_config_title),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                )
-                            }
-
+                item(key = "assignment_controls") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AssistantSearch(query, stringResource(R.string.assistant_ws_functions)) { query = it }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                    text = stringResource(id = R.string.functional_model_config_desc),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(bottom = 8.dp)
+                                stringResource(R.string.assistant_ws_matches, tasks.size, FunctionType.entries.size),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium,
                             )
-
-                            HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                            )
-
-                            Row(
-                                    modifier =
-                                            Modifier.fillMaxWidth()
-                                                    .heightIn(min = 48.dp)
-                                                    .clickable { onNavigateToModelConfig() }
-                                                    .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                    Text(
-                                            text = stringResource(id = R.string.manage_all_model_configs),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                    )
-                                    Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = stringResource(id = R.string.manage_model_configs_desc),
-                                            tint = MaterialTheme.colorScheme.primary
-                                    )
+                            TextButton(onClick = onNavigateToModelConfig) {
+                                Text(stringResource(R.string.manage_all_model_configs))
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
-
-                // 功能类型列表
-                items(FunctionType.values()) { functionType ->
+                if (tasks.isEmpty()) {
+                    item { AssistantNoMatches { query = "" } }
+                }
+                items(tasks, key = { it.name }) { functionType ->
                     val currentConfigMapping =
                             configMappingWithIndex.value[functionType]
                                     ?: FunctionConfigMapping(FunctionalConfigManager.DEFAULT_CONFIG_ID, 0)
-                    val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
+                    val currentConfig = configsById[currentConfigMapping.configId]
 
-                    FunctionConfigCard(
-                            functionType = functionType,
-                            currentConfig = currentConfig,
-                            currentModelIndex = currentConfigMapping.modelIndex,
-                            availableConfigs = configSummaries,
-                            onConfigSelected = { configId, modelIndex ->
-                                scope.launch {
-                                    functionalConfigManager.setConfigForFunction(
-                                            functionType,
-                                            configId,
-                                            modelIndex
-                                    )
-                                    // 刷新服务实例
-                                    EnhancedAIService.refreshServiceForFunction(
-                                            context,
-                                            functionType
-                                    )
-                                    showMessage(localizedResources.getString(R.string.config_saved))
-                                }
-                            },
-                            onMessage = ::showMessage,
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
+                    // Dispose the probe and its result when the assignment changes.
+                    key(currentConfigMapping.configId, currentConfigMapping.modelIndex) {
+                        FunctionConfigCard(
+                                functionType = functionType,
+                                currentConfig = currentConfig,
+                                currentModelIndex = currentConfigMapping.modelIndex,
+                                availableConfigs = configSummaries,
+                                onConfigSelected = { configId, modelIndex ->
+                                    scope.launch {
+                                        functionalConfigManager.setConfigForFunction(
+                                                functionType,
+                                                configId,
+                                                modelIndex
+                                        )
+                                        // 刷新服务实例
+                                        EnhancedAIService.refreshServiceForFunction(
+                                                context,
+                                                functionType
+                                        )
+                                        showMessage(localizedResources.getString(R.string.config_saved))
+                                    }
+                                },
+                                onMessage = ::showMessage,
+                        )
+                    }
                 }
 
-                item {
+                if (search.isEmpty()) item(key = "reset_all") {
                     // 重置按钮
                     OutlinedButton(
                             onClick = {
@@ -327,7 +292,7 @@ fun FunctionConfigCard(
         onMessage: (String) -> Unit,
 ) {
     val settingsColors = LocalKiyoriSettingsColors.current
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var expandedConfigId by remember { mutableStateOf<String?>(null) } // 记录当前展开的配置的模型列表
     val context = LocalContext.current
     val localizedResources = LocalResources.current
@@ -395,28 +360,15 @@ fun FunctionConfigCard(
             modifier = Modifier.fillMaxWidth(),
             shape = KiyoriUiShapes.card,
             colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-            border =
-                    BorderStroke(
-                            0.5.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // 功能标题和描述
             Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                        text = getFunctionDisplayName(functionType),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                AssistantHeading(
+                    title = getFunctionDisplayName(functionType),
+                    detail = getFunctionDescription(functionType),
                 )
-
-                Text(
-                        text = getFunctionDescription(functionType),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // 当前配置
@@ -434,7 +386,7 @@ fun FunctionConfigCard(
                             Text(
                                     text = stringResource(
                                         id = R.string.current_config_label,
-                                        currentConfig?.name ?: stringResource(id = R.string.default_config)
+                                        currentConfig?.name ?: stringResource(R.string.assistant_ws_missing)
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
@@ -541,7 +493,7 @@ fun FunctionConfigCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // 测试按钮
                             OutlinedButton(
-                                enabled = !isTestingConnection,
+                                enabled = currentConfig != null && !isTestingConnection,
                                 onClick = {
                                     if (isTestingConnection) return@OutlinedButton
                                     isTestingConnection = true
