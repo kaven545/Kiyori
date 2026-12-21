@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -151,7 +152,8 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                    .pointerInput(Unit) {},
                 contentAlignment = Alignment.Center
             ) {
                 Column(

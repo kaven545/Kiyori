@@ -7,10 +7,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,27 +77,27 @@ fun DraggableNodeCard(
     val nodeStyle = when (node) {
         is TriggerNode -> NodeStyle(
             tone = KiyoriSemanticTone.GREEN,
-            icon = Icons.Default.PlayArrow,
+            icon = Icons.Outlined.PlayArrow,
             label = stringResource(R.string.workflow_node_label_trigger)
         )
         is ExecuteNode -> NodeStyle(
             tone = KiyoriSemanticTone.BLUE,
-            icon = Icons.Outlined.Settings,
+            icon = Icons.Outlined.Build,
             label = stringResource(R.string.workflow_node_label_execute)
         )
         is ConditionNode -> NodeStyle(
             tone = KiyoriSemanticTone.ORANGE,
-            icon = Icons.Outlined.Settings,
+            icon = Icons.AutoMirrored.Outlined.AltRoute,
             label = stringResource(R.string.workflow_node_label_condition)
         )
         is LogicNode -> NodeStyle(
             tone = KiyoriSemanticTone.PURPLE,
-            icon = Icons.Outlined.Settings,
+            icon = Icons.Outlined.AccountTree,
             label = stringResource(R.string.workflow_node_label_logic)
         )
         is ExtractNode -> NodeStyle(
             tone = KiyoriSemanticTone.CYAN,
-            icon = Icons.Outlined.Settings,
+            icon = Icons.Outlined.FilterAlt,
             label = stringResource(R.string.workflow_node_label_extract)
         )
     }

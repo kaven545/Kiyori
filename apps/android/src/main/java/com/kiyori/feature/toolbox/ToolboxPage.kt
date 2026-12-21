@@ -50,6 +50,7 @@ import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
@@ -273,11 +274,19 @@ internal fun ToolboxPage(
                         modifier = Modifier.weight(1f)) {
                         if (tools.isEmpty() && catalog.isNotEmpty()) {
                             item("hiddenTools") {
-                                Text(stringResource(R.string.ktm_all_hidden), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = {
-                                    if (searching) closeSearch()
-                                    onOpenSettings()
-                                }) { Text(stringResource(R.string.ktm_settings)) }
+                                KiyoriStateMessage(
+                                    title = stringResource(R.string.ktm_all_hidden),
+                                    icon = Icons.Outlined.Widgets,
+                                    action = {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                if (searching) closeSearch()
+                                                onOpenSettings()
+                                            },
+                                            shape = KiyoriUiShapes.control,
+                                        ) { Text(stringResource(R.string.ktm_settings)) }
+                                    },
+                                )
                             }
                         } else if (searching) {
                             item("search") {

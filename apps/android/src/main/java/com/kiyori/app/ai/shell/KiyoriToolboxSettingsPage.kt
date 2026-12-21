@@ -284,105 +284,53 @@ internal fun KiyoriToolboxSettingsPage(
     KiyoriCollapsingSettingsPage(title = stringResource(R.string.toolbox), onBack = onBack, modifier = modifier) {
         if (display != null) {
             item("toolbox-hero") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = KiyoriUiShapes.card,
-                    color = colors.cardBackground,
-                    border = BorderStroke(0.6.dp, colors.divider),
+                // 使用与其他设置入口一致的无边框分组卡片呈现工具箱概览，避免与下方入口重复双按钮
+                KiyoriSettingsGroupSection(
+                    title = stringResource(R.string.ks_toolbox_overview_title),
+                    description = "",
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            KiyoriSemanticIconBadge(
-                                imageVector = Icons.Outlined.Widgets,
-                                tone = KiyoriSemanticTone.CYAN,
-                                contentDescription = null,
-                                containerSize = 44.dp,
-                                iconSize = 22.dp,
-                                toneIsAuthoritative = true,
+                        KiyoriSemanticIconBadge(
+                            imageVector = Icons.Outlined.Widgets,
+                            tone = KiyoriSemanticTone.CYAN,
+                            contentDescription = null,
+                            containerSize = 36.dp,
+                            iconSize = 19.dp,
+                            toneIsAuthoritative = true,
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.ks_toolbox_overview_subtitle,
+                                    visibleCount,
+                                    tools.size,
+                                    stringResource(display.viewMode.titleRes()),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.primaryText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(R.string.ks_toolbox_overview_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.primaryText,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.ks_toolbox_overview_subtitle,
-                                        visibleCount,
-                                        tools.size,
-                                        stringResource(display.viewMode.titleRes()),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.secondaryText,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            AssistantStatusPill(
-                                text = stringResource(display.viewMode.titleRes()),
-                                tone = KiyoriSemanticTone.BLUE,
-                                showDot = true,
+                            Text(
+                                text = "${stringResource(R.string.ks_toolbox_pill_favorites, favoriteCount)} · ${stringResource(R.string.ks_toolbox_pill_shortcuts, shortcutCount)} · ${stringResource(R.string.ks_toolbox_pill_groups, groupCount)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            AssistantStatusPill(
-                                text = stringResource(R.string.ks_toolbox_pill_favorites, favoriteCount),
-                                tone = KiyoriSemanticTone.ORANGE,
-                            )
-                            AssistantStatusPill(
-                                text = stringResource(R.string.ks_toolbox_pill_shortcuts, shortcutCount),
-                                tone = KiyoriSemanticTone.CYAN,
-                            )
-                            AssistantStatusPill(
-                                text = stringResource(R.string.ks_toolbox_pill_groups, groupCount),
-                                tone = KiyoriSemanticTone.PURPLE,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Button(
-                                onClick = { onRoute(KiyoriSettingsRoute.TOOLBOX_LIBRARY) },
-                                enabled = enabled,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            ) {
-                                Icon(Icons.Outlined.Widgets, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.ks_toolbox_action_library),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { onRoute(KiyoriSettingsRoute.TOOLBOX_LAYOUT) },
-                                enabled = enabled,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                            ) {
-                                Icon(Icons.Outlined.ViewAgenda, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.ks_toolbox_action_layout),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        AssistantStatusPill(
+                            text = stringResource(display.viewMode.titleRes()),
+                            tone = KiyoriSemanticTone.BLUE,
+                            showDot = true,
+                        )
                     }
                 }
             }

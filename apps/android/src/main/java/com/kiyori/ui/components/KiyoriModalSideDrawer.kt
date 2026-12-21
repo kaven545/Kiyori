@@ -35,6 +35,7 @@ import androidx.compose.ui.zIndex
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlinx.coroutines.flow.collect
 
@@ -86,7 +87,9 @@ internal fun KiyoriModalSideDrawer(
                 Modifier
                     .fillMaxSize()
                     .background(
-                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f * visibilityFraction),
+                        MaterialTheme.colorScheme.scrim.copy(
+                            alpha = KiyoriSurfaceTokens.modalScrimAlpha * visibilityFraction,
+                        ),
                     )
                     .clickable(
                         interactionSource = backgroundInteractionSource,
@@ -121,7 +124,7 @@ internal fun KiyoriModalSideDrawer(
                         bottomStart = 0.dp,
                     ),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp,
+                shadowElevation = KiyoriSurfaceTokens.sheetElevation,
             ) {
                 content()
             }

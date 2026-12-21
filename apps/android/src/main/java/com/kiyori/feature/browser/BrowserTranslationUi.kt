@@ -253,7 +253,8 @@ private fun BrowserTranslationBar(
                 if (running) CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(37.dp), strokeWidth = 2.dp, color = accent.icon)
             }
         } else Surface(Modifier.width((windowWidth - 24.dp).coerceIn(0.dp, 560.dp)).onSizeChanged { barSize = it },
-            shape = KiyoriUiShapes.pill, color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
+            shape = if (message != null) KiyoriUiShapes.card else KiyoriUiShapes.pill,
+            color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -285,7 +286,7 @@ private fun BrowserTranslationBar(
                                 enabled && config != null -> "恢复原文"
                                 else -> "翻译"
                             },
-                            style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     IconButton(onClick = onCollapse, modifier = Modifier.size(34.dp)) { Icon(Icons.Outlined.ChevronRight, "收起翻译条", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }

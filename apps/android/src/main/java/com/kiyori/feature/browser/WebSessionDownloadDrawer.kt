@@ -130,9 +130,7 @@ import kotlinx.coroutines.launch
  * 固定浅色绿在深色表面上过亮且与其余深色功能色不成套。
  */
 private val DownloadAccentColor: Color
-    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        com.kiyori.design.theme.KiyoriSemanticTone.GREEN.resolveColors().icon
-    } else Color(0xFF27A866)
+    @Composable get() = com.kiyori.design.theme.KiyoriSemanticTone.GREEN.resolveColors().icon
 private const val DOWNLOAD_DRAWER_TAG = "WebSessionDownloadDrawer"
 
 private data class BrowserDownloadDeleteRequest(
@@ -1063,24 +1061,25 @@ private fun DownloadDrawerTaskCard(
                             accentColor = KiyoriSemanticTone.BLUE.resolveColors().icon,
                         )
                     }
+                    val destructiveColor = KiyoriSemanticTone.RED.resolveColors().icon
                     when {
                         item.status == "completed" -> {
                             DownloadInlineAction("打开", onClick)
-                            DownloadInlineAction("删除", onDelete)
+                            DownloadInlineAction("删除", onDelete, accentColor = destructiveColor)
                         }
                         item.canPause -> {
                             DownloadInlineAction("暂停", onPause)
-                            DownloadInlineAction("取消", onCancel)
+                            DownloadInlineAction("取消", onCancel, accentColor = destructiveColor)
                         }
                         item.canResume -> {
                             DownloadInlineAction("继续", onResume)
-                            DownloadInlineAction("取消", onCancel)
+                            DownloadInlineAction("取消", onCancel, accentColor = destructiveColor)
                         }
                         item.canRetry -> {
                             DownloadInlineAction("重试", onRetry)
-                            DownloadInlineAction("删除", onDelete)
+                            DownloadInlineAction("删除", onDelete, accentColor = destructiveColor)
                         }
-                        else -> DownloadInlineAction("删除", onDelete)
+                        else -> DownloadInlineAction("删除", onDelete, accentColor = destructiveColor)
                     }
                     DownloadInlineAction("更多", onShowActions)
                 }

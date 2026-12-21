@@ -98,7 +98,17 @@ import kotlinx.coroutines.*
 
 @Composable internal fun AnimeBangumiAccountCard(state: AnimeBangumiAccountState,onLogin: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ElevatedCard(onClick = onLogin,modifier = Modifier.fillMaxWidth(),enabled = state.loaded) {
+        Surface(
+            onClick = onLogin,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = state.loaded,
+            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
+            color = com.kiyori.design.theme.kiyoriSurfaceColors().card,
+            border = androidx.compose.foundation.BorderStroke(
+                com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                MaterialTheme.colorScheme.outlineVariant,
+            ),
+        ) {
             Row(Modifier.padding(16.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val profile = state.profile
                 if(!profile?.avatar.isNullOrBlank()) AsyncImage(animeDisplayImage(profile.avatar),"Bangumi 账号头像",Modifier.size(48.dp).clip(CircleShape))

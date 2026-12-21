@@ -19,8 +19,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,7 +124,6 @@ fun LanguageSettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = KiyoriUiShapes.card,
                 color = colors.cardBackground,
-                border = BorderStroke(0.6.dp, colors.divider),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -132,7 +131,7 @@ fun LanguageSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     KiyoriSemanticIconBadge(
-                        imageVector = Icons.Default.Language,
+                        imageVector = Icons.Outlined.Language,
                         tone = KiyoriSemanticTone.BLUE,
                         contentDescription = null,
                         containerSize = 42.dp,
@@ -165,7 +164,7 @@ fun LanguageSettingsScreen(
             if (isChangingLanguage) {
                 KiyoriSettingsSectionCard(
                     title = stringResource(R.string.select_language),
-                    icon = Icons.Default.Language,
+                    icon = Icons.Outlined.Language,
                     iconTone = KiyoriSemanticTone.BLUE,
                 ) {
                     Column(
@@ -203,7 +202,7 @@ fun LanguageSettingsScreen(
 
                     KiyoriSettingsSectionCard(
                         title = stringResource(R.string.ki_lang_section_explicit),
-                        icon = Icons.Default.Language,
+                        icon = Icons.Outlined.Language,
                         iconTone = KiyoriSemanticTone.BLUE,
                     ) {
                         explicitLanguages.forEachIndexed { index, language ->

@@ -2072,12 +2072,12 @@ private fun TurnLedgerCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (group.failedToolCount > 0) {
-                        Surface(shape = RoundedCornerShape(5.dp), color = red.icon) {
+                        Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.error) {
                             Text(
                                 text = "失败 ${group.failedToolCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onError,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -2220,11 +2220,11 @@ private fun TurnStepRowItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (hasFailure) {
-                        Surface(shape = RoundedCornerShape(4.dp), color = red.icon) {
+                        Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.error) {
                             Text(
                                 text = "失败${if (entity.failedToolCount > 0) " ${entity.failedToolCount}" else ""}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onError,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                             )
                         }

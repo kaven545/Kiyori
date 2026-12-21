@@ -43,6 +43,7 @@ import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
@@ -134,7 +135,7 @@ fun LayoutAdjustmentSettingsScreen(onNavigateBack: () -> Unit) {
         onBack = ::back,
         snackbarHostState = feedback.hostState,
         headerAction = {
-            IconButton(
+            KiyoriTopBarIconButton(
                 enabled = canSave,
                 onClick = ::applyDraft,
             ) { Icon(Icons.Outlined.Save, contentDescription = stringResource(R.string.save)) }

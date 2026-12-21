@@ -2,14 +2,14 @@ package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,28 +78,28 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "权限管理",
                         description = "查看并授权应用权限、系统访问及无障碍 / Shizuku / Root 等高级设备能力",
-                        icon = Icons.Default.Security,
+                        icon = Icons.Outlined.Security,
                         iconTone = KiyoriSemanticTone.GREEN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "存储与路径",
                         description = "管理工作区、下载目录、主动导出根与 AI 产物保存位置",
-                        icon = Icons.Default.Folder,
+                        icon = Icons.Outlined.Folder,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "网络代理",
                         description = "管理应用内 Mihomo 订阅、节点测速、策略组与模块分流规则",
-                        icon = Icons.Default.VpnKey,
+                        icon = Icons.Outlined.VpnKey,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "日志控制台",
                         description = "实时查看、按级别与模块筛选并导出应用、扩展、阅读及崩溃日志",
-                        icon = Icons.Default.BugReport,
+                        icon = Icons.Outlined.BugReport,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE,
                     ),
@@ -113,21 +113,21 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "开源协议",
                         description = "查看 Gradle、Rust 与原生闭环组件许可证正文及项目来源",
-                        icon = Icons.Default.Code,
+                        icon = Icons.Outlined.Code,
                         iconTone = KiyoriSemanticTone.ORANGE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "用户协议",
                         description = "了解原生模块服务边界、高影响操作准则与责任分配说明",
-                        icon = Icons.Default.Description,
+                        icon = Icons.Outlined.Description,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "隐私政策",
                         description = "了解本地存储、对外传输场景、加密边界与数据管理方式",
-                        icon = Icons.Default.PrivacyTip,
+                        icon = Icons.Outlined.PrivacyTip,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
                     ),
@@ -141,7 +141,7 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "重新查看首次引导",
                         description = "从欢迎页重新浏览 6 步产品介绍；保留已有数据与授权",
-                        icon = Icons.Default.AutoAwesome,
+                        icon = Icons.Outlined.AutoAwesome,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW,
                     ),

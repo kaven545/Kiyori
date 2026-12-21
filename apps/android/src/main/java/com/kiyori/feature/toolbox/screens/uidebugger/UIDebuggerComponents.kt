@@ -155,7 +155,11 @@ fun UIDebuggerOverlay(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer
                 ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                border = androidx.compose.foundation.BorderStroke(
+                    com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                    MaterialTheme.colorScheme.outlineVariant,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = com.kiyori.design.theme.KiyoriSurfaceTokens.flatElevation)
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp)

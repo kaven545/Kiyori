@@ -72,6 +72,7 @@ import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsSliderRow
 import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
+import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -257,6 +258,7 @@ fun GlobalDisplaySettingsScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
+                                    colors = kiyoriSettingsOutlinedTextFieldColors(),
                                     trailingIcon = {
                                         if (isUserNameDirty) {
                                             IconButton(
@@ -638,6 +640,7 @@ fun GlobalDisplaySettingsScreen(
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         singleLine = true,
+                                        colors = kiyoriSettingsOutlinedTextFieldColors(),
                                         trailingIcon = {
                                             if (isSuDirty) {
                                                 IconButton(

@@ -293,7 +293,7 @@ private fun RowScope.PackageManagerTopBarActionButton(
                 PackageTab.SKILLS -> R.string.screen_title_skill_market
                 PackageTab.MCP -> R.string.mcp_market
             }), KiyoriActionRole.NAVIGATE, enabled = childActionEnabled,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onMarketClick)
+            onClick = onMarketClick)
 
         PackageManagerTopBarAction.ADD -> {
             var scriptMenuExpanded by remember(selectedTab) { mutableStateOf(false) }

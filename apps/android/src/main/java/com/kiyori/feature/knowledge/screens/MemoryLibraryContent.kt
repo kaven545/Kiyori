@@ -7,6 +7,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -69,6 +71,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -247,38 +250,41 @@ internal fun MemoryLibraryContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Surface(
-                            onClick = onFolders,
-                            enabled = !busy,
-                            shape = KiyoriUiShapes.pill,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                            modifier = Modifier.weight(1f, fill = false),
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Surface(
+                                onClick = onFolders,
+                                enabled = !busy,
+                                shape = KiyoriUiShapes.pill,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                             ) {
-                                KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(17.dp))
-                                Text(
-                                    text = if (state.selectedFolderPath.isBlank()) spaceName
-                                    else "$spaceName / ${state.selectedFolderPath.substringAfterLast('/')}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Icon(
-                                    Icons.Outlined.ExpandMore,
-                                    null,
-                                    Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(
+                                    modifier = Modifier.heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    KiyoriFolderIcon(Icons.Outlined.FolderOpen, null, Modifier.size(17.dp))
+                                    Text(
+                                        text = if (state.selectedFolderPath.isBlank()) spaceName
+                                        else "$spaceName / ${state.selectedFolderPath.substringAfterLast('/')}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        Icons.Outlined.ExpandMore,
+                                        null,
+                                        Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
-
-                        Spacer(Modifier.weight(1f))
 
                         IconButton(
                             onClick = { keyboard?.hide(); showFilters = true },
@@ -657,12 +663,11 @@ internal fun MemoryLibraryContent(
                 }
 
                 if (showLoading && state.memories.isNotEmpty() && !state.showGraph) {
-                    CircularProgressIndicator(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(16.dp)
-                            .size(24.dp),
-                        strokeWidth = 2.dp,
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(2.5.dp),
                     )
                 }
 
@@ -671,6 +676,7 @@ internal fun MemoryLibraryContent(
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
                             .padding(16.dp)
                     ) {
                         ExtendedFloatingActionButton(

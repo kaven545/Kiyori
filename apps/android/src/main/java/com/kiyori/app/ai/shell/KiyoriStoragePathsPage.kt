@@ -121,8 +121,11 @@ internal fun KiyoriStoragePathsPage(
     }
 
     KiyoriSettingsTheme {
-        Box(modifier = Modifier.fillMaxSize()) {
-            KiyoriCollapsingSettingsPage(title = "存储与路径", onBack = onBack) {
+        KiyoriCollapsingSettingsPage(
+            title = "存储与路径",
+            onBack = onBack,
+            snackbarHostState = feedback.hostState,
+        ) {
                 item(key = "storage_overview") {
                     StorageCapacityOverviewCard(
                         capacity = capacity,
@@ -302,11 +305,6 @@ internal fun KiyoriStoragePathsPage(
                         }
                     }
                 }
-            }
-            SnackbarHost(
-                hostState = feedback.hostState,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-            )
         }
         if (editing) {
             val previewValidationError = remember(draft) {
@@ -603,7 +601,7 @@ private fun StorageInlinePathStrip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onCopy, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onCopy, modifier = Modifier.size(44.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.ContentCopy,
                     contentDescription = "复制$label",

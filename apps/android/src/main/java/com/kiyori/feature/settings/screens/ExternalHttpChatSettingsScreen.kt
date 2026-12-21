@@ -99,6 +99,7 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
+import com.kiyori.ui.components.settings.kiyoriSettingsSwitchColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -411,6 +412,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                         Switch(
                             enabled = !saving && !resettingToken,
                             checked = enabled,
+                            colors = kiyoriSettingsSwitchColors(),
                             onCheckedChange = { checked ->
                                 runSettingAction {
                                     if (checked) {
@@ -434,6 +436,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),
+                        thickness = 0.6.dp,
                         color = cardBorderColor
                     )
 
@@ -468,6 +471,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                         Switch(
                             enabled = !saving && !resettingToken,
                             checked = allowLanAccess,
+                            colors = kiyoriSettingsSwitchColors(),
                             onCheckedChange = { allow ->
                                 runSettingAction {
                                     preferences.setAllowLanAccess(allow)
@@ -487,6 +491,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),
+                        thickness = 0.6.dp,
                         color = cardBorderColor
                     )
 
@@ -513,6 +518,7 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
                         Switch(
                             enabled = !saving && !resettingToken,
                             checked = intentIntegrationEnabled,
+                            colors = kiyoriSettingsSwitchColors(),
                             onCheckedChange = { allowIntent ->
                                 runSettingAction {
                                     if (allowIntent) {

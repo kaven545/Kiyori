@@ -57,7 +57,9 @@ fun PackageItem(
                                 Text(
                                         text = name,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                         text = description,

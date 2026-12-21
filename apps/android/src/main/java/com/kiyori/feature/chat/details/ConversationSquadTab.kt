@@ -1332,7 +1332,7 @@ private fun SquadSwimlaneCard(
                             SquadAvatarBadge(
                                 text = m.badge,
                                 container = if (isSel) colors.icon else colors.container,
-                                content = if (isSel) Color.White else colors.icon,
+                                content = if (isSel) MaterialTheme.colorScheme.onPrimary else colors.icon,
                             )
                             Text(
                                 text = m.title.take(5),

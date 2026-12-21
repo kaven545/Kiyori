@@ -65,7 +65,7 @@ internal fun KiyoriFileManagerMinimizedIndicator(
                     onLongPress = { closeEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED) },
                     onLongPressGestureFinished = { closeEvent(BrowserMinimizedIndicatorCloseEvent.GESTURE_FINISHED) },
                     onConfirmBrowserDownload = {}, onCancelBrowserDownload = {}, idleIcon = Icons.Outlined.Folder,
-                    accentColor = androidx.compose.ui.graphics.Color(0xFFB88632),
+                    accentColor = KiyoriSemanticTone.ORANGE.resolveColors().icon,
                 )
                 if (closeState.isCloseActionVisible && !closeState.isLongPressGestureActive) Box(Modifier.offset(x = 18.dp, y = (-18).dp).size(BROWSER_MINIMIZED_INDICATOR_CLOSE_ACTION_SIZE_DP.dp)) {
                     WebSessionMinimizedCloseAction("关闭文件管理器", onClose)

@@ -136,8 +136,12 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
     val runningTasks = history.tasks.size - endedTasks
 
     KiyoriSettingsTheme {
-        Box(modifier.fillMaxSize()) {
-            KiyoriCollapsingSettingsPage(title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE, onBack = onBack) {
+        KiyoriCollapsingSettingsPage(
+            title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE,
+            onBack = onBack,
+            snackbarHostState = snackbar,
+            modifier = modifier,
+        ) {
                 item(key = "display") {
                     KiyoriSettingsGroupSection("浏览显示", "立即应用于双栏文件列表。") {
                         FileSettingsRow("显示密度", "同时调整文字、图标与行高", value = fileManagerDensityLabel(settings.itemSize), icon = Icons.Outlined.ViewCompact, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.DENSITY) }
@@ -233,8 +237,6 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                         FileSettingsRow("恢复默认侧栏布局", "恢复分类、内置入口与顺序，保留自建入口", icon = Icons.Outlined.RestartAlt, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.RESET_DRAWER) }
                     }
                 }
-            }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
         }
         panel?.let { current ->
             when (current) {

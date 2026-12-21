@@ -158,8 +158,8 @@ internal fun QuestionBankLibraryTab(
                             modifier = Modifier
                                 .clip(mockShape)
                                 .clickable { onOpenSubPage(StudySubPage.MOCK_EXAM) }
-                                .height(32.dp)
-                                .padding(horizontal = 9.dp),
+                                .heightIn(min = 36.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -335,14 +335,14 @@ private fun BrowseStyleToggleChip(
     Surface(
         shape = chipShape,
         color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        shadowElevation = if (selected) 1.dp else 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
                 .clip(chipShape)
                 .clickable(onClick = onClick)
-                .height(27.dp)
-                .padding(horizontal = 9.dp),
+                .heightIn(min = 34.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -112,7 +113,7 @@ fun WeatherAppScreen(
     val repository = remember(context) { WeatherRepository.getInstance(context.applicationContext) }
     val workspaceState by repository.workspaceState.collectAsState()
     val scope = rememberCoroutineScope()
-    val isDarkTheme = isSystemInDarkTheme()
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val reducedMotion = rememberKiyoriReducedMotion()
 
     var subpage by rememberSaveable(initialOpenCityManager) {
@@ -372,10 +373,10 @@ private fun WeatherTopBar(
             }
         }
 
-        IconButton(onClick = onOpenCities, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onOpenCities, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Outlined.LocationCity, contentDescription = "城市管理", tint = onSkyColor)
         }
-        IconButton(onClick = onRefresh, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
             if (isRefreshing) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
@@ -386,7 +387,7 @@ private fun WeatherTopBar(
                 Icon(Icons.Outlined.Refresh, contentDescription = "刷新天气", tint = onSkyColor)
             }
         }
-        IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
             Icon(Icons.Outlined.Settings, contentDescription = "天气设置", tint = onSkyColor)
         }
     }

@@ -340,26 +340,7 @@ fun GridWorkflowCanvas(
                     color = labelTextColor
                 }
 
-                // 绘制网格点背景
-                val points = mutableListOf<Offset>()
-                var x = 0f
-                while (x <= width) {
-                    var y = 0f
-                    while (y <= height) {
-                        points.add(Offset(x, y))
-                        y += cellSizePx
-                    }
-                    x += cellSizePx
-                }
-
-                drawPoints(
-                    points = points,
-                    pointMode = PointMode.Points,
-                    color = canvasGridDotColor,
-                    strokeWidth = 6f, // 增大点的尺寸
-                    cap = StrokeCap.Round
-                )
-
+                // 网格点已由外层视口 Canvas 统一绘制，此处仅绘制连接线与参考线，避免双层错位与每帧数千点分配。
                 val referenceLineColor = orangeColors.icon.copy(alpha = 0.82f)
                 val referenceLineWidth = 2.5f
                 val referenceDash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
@@ -488,7 +469,8 @@ fun GridWorkflowCanvas(
                         val dx = targetCenterX - sourceCenterX
                         val dy = targetCenterY - sourceCenterY
                         val centerDistance = kotlin.math.sqrt(dx * dx + dy * dy)
-                        
+                        if (centerDistance <= 1f) return@forEach
+
                         // 计算从源节点到目标节点的方向
                         val directionX = dx / centerDistance
                         val directionY = dy / centerDistance

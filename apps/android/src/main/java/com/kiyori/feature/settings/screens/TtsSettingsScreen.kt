@@ -163,7 +163,7 @@ internal fun TtsSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
         onBack = ::back,
         snackbarHostState = feedback.hostState,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(max = 840.dp).fillMaxWidth().verticalScroll(scrollState).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

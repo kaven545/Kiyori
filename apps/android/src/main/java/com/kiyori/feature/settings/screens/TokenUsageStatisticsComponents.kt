@@ -94,37 +94,36 @@ internal fun <T> UsageSegmentedBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             options.forEach { (value, label) ->
                 val isSel = value == selected
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(KiyoriUiShapes.extraSmall)
+                        .clip(KiyoriUiShapes.small)
                         .selectable(selected = isSel, role = Role.Tab, onClick = { onSelect(value) }),
-                    shape = KiyoriUiShapes.extraSmall,
-                    color = if (isSel) MaterialTheme.colorScheme.surface else Color.Transparent,
-                    shadowElevation = if (isSel) 1.dp else 0.dp,
+                    shape = KiyoriUiShapes.small,
+                    color = if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent,
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                            .heightIn(min = 40.dp)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -168,7 +167,6 @@ internal fun UsageHeroDashboardCard(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         color = settingsColors.cardBackground,
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(
             modifier = Modifier
@@ -201,16 +199,21 @@ internal fun UsageHeroDashboardCard(
                 if (exchangeRateText != null) {
                     Surface(
                         onClick = onClickExchangeRate,
-                        shape = CircleShape,
+                        shape = KiyoriUiShapes.pill,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.heightIn(min = 36.dp),
                     ) {
-                        Text(
-                            text = exchangeRateText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = exchangeRateText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

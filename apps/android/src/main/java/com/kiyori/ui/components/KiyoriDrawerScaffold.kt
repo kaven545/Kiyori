@@ -65,7 +65,7 @@ internal fun ColumnScope.KiyoriDrawerScaffold(
         }
         IconButton(
             onClick = onClose,
-            modifier = if (compact) Modifier.size(38.dp) else Modifier,
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 Icons.Outlined.Close,

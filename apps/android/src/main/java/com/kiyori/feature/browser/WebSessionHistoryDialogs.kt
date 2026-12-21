@@ -272,7 +272,10 @@ internal fun WebSessionHistoryDeleteConfirmationDialog(
                 if (failed) {
                     Text("移除失败，请检查存储状态后重试", color = MaterialTheme.colorScheme.error)
                 }
-                if (deleting) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (deleting) androidx.compose.material3.LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = KiyoriSemanticTone.BLUE.resolveColors().icon,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,

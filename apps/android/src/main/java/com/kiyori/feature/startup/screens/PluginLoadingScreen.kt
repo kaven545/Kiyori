@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -278,29 +279,31 @@ private fun ExpandedLoadingView(
         tonalElevation = 2.dp,
         shadowElevation = 8.dp
     ) {
-        Box(modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)) {
-            // 折叠按钮
-            IconButton(onClick = onCollapse, modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(0.dp)) {
-                Icon(
-                    Icons.Default.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.plugin_collapse),
-                )
-            }
-            // 跳过加载按钮 - 放在右上角
-            TextButton(
-                onClick = onSkip,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .heightIn(min = 48.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(id = R.string.plugin_skip),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                IconButton(onClick = onCollapse) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.plugin_collapse),
+                    )
+                }
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.plugin_skip),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
 
             // 主要内容区域
@@ -309,7 +312,7 @@ private fun ExpandedLoadingView(
                     modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 // 应用名称/Logo
                 Text(

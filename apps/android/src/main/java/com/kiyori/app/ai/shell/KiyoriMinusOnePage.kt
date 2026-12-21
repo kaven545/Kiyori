@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -381,11 +382,7 @@ private fun KiyoriMinusOneDataSection(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (item.action == KiyoriMinusOneDataAction.OPEN_BOOKMARK_DRAWER) {
-                                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                                    Icon(item.icon, null, Modifier.size(20.dp), tint = colors.icon)
-                                }
-                            } else WebSessionBrowserMenuIconBadge(
+                            WebSessionBrowserMenuIconBadge(
                                 imageVector = item.icon,
                                 tone = item.tone,
                                 contentDescription = null,
@@ -479,7 +476,8 @@ private fun KiyoriMinusOneQuickToolCell(tool: KiyoriMinusOneQuickTool, customCol
     Column(
         modifier =
             Modifier
-                .width(72.dp)
+                .fillMaxWidth()
+                .widthIn(max = 80.dp)
                 .kiyoriPressScale(interaction)
                 .clip(KiyoriUiShapes.card)
                 .heightIn(min = 48.dp)

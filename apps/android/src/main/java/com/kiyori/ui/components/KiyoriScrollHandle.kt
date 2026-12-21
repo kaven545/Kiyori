@@ -15,11 +15,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -59,8 +60,10 @@ internal fun KiyoriScrollHandle(fraction: () -> Float, onSeek: (Float) -> Unit, 
                 onDragStarted = { dragFraction = readFraction().coerceIn(0f, 1f); dragging = true; draggingChanged(true) },
                 onDragStopped = { dragging = false; draggingChanged(false) }),
             shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
-            color = Color.White, contentColor = Color.Black,
-            border = BorderStroke(.5.dp, Color.Black.copy(alpha = .12f)), shadowElevation = 0.dp) {
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = KiyoriSurfaceTokens.flatElevation) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Rounded.KeyboardArrowUp, null, Modifier.size(20.dp))
                 Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp))

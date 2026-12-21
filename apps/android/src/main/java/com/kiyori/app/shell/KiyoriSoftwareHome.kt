@@ -662,12 +662,13 @@ private fun KiyoriWeatherButton(
                             modifier = Modifier.size(23.dp),
                         )
                         state.highestAlertSeverity?.let { severity ->
+                            val isDarkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(WeatherPalette.alertAccentColor(severity, isDark = false)),
+                                    .background(WeatherPalette.alertAccentColor(severity, isDark = isDarkCanvas)),
                             )
                         }
                     }

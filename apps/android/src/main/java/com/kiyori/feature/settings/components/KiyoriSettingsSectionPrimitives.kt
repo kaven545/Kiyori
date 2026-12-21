@@ -318,13 +318,13 @@ internal fun KiyoriSettingsColorChip(
             if (isCustom && onReset != null && enabled) {
                 IconButton(
                     onClick = onReset,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.RestartAlt,
                         contentDescription = stringResource(R.string.reset_to_default),
                         tint = colors.secondaryText,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

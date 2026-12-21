@@ -660,17 +660,21 @@ fun ModelConfigScreen(
                                         modifier = Modifier.size(19.dp),
                                     )
                                 }
+                                val canDelete = !committing && !isTestingConnection
                                 OutlinedIconButton(
                                     onClick = { pendingDeletion = PendingModelConfigDeletion(current.id, current.name) },
-                                    enabled = !committing && !isTestingConnection,
+                                    enabled = canDelete,
                                     shape = ModelSettingsActionShape,
-                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                                    border = BorderStroke(
+                                        0.75.dp,
+                                        MaterialTheme.colorScheme.error.copy(alpha = if (canDelete) 0.35f else 0.16f),
+                                    ),
                                     modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         Icons.Outlined.Delete,
                                         contentDescription = stringResource(R.string.delete_action),
-                                        tint = MaterialTheme.colorScheme.error,
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = if (canDelete) 1f else 0.38f),
                                         modifier = Modifier.size(19.dp),
                                     )
                                 }
@@ -714,7 +718,7 @@ fun ModelConfigScreen(
                                             }
                                             IconButton(
                                                 onClick = { testResults = null },
-                                                modifier = Modifier.size(36.dp),
+                                                modifier = Modifier.size(48.dp),
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Close,

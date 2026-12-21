@@ -218,8 +218,12 @@ internal fun WebSessionBrowserCookieSheet(
                     cookies.forEach { cookie ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.surface,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = WebSessionBrowserPopupShape,
+                            border = androidx.compose.foundation.BorderStroke(
+                                com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                                MaterialTheme.colorScheme.outlineVariant,
+                            ),
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),

@@ -13,24 +13,25 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -77,9 +78,12 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriScrollStateHandle
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriTopBarActionPill
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -181,32 +185,21 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
         title = stringResource(R.string.kiyori_ai_settings_user_profile),
         onBack = ::navigateBackSafely,
         snackbarHostState = snackbarHostState,
+        headerActionWidth = 136.dp,
         headerAction = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                FilledTonalButton(
+                val canSave = !loading && !loadFailed && hasUnsavedChanges && !exceedsLimit && !saving
+                KiyoriTopBarActionPill(
+                    label = stringResource(R.string.save_action),
+                    icon = Icons.Outlined.Save,
+                    enabled = canSave,
+                    busy = saving,
+                    emphasized = canSave,
                     onClick = ::saveDocument,
-                    enabled = !loading && !loadFailed && hasUnsavedChanges && !exceedsLimit && !saving,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(15.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = stringResource(R.string.save_action),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                )
                 Box {
                     KiyoriTopBarIconButton(enabled = !saving && !loading && !loadFailed, onClick = { showMoreMenu = true }) {
                         Icon(
@@ -234,7 +227,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.user_md_reset)) },
-                            leadingIcon = { Icon(Icons.Default.Restore, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Outlined.Restore, contentDescription = null) },
                             onClick = {
                                 showMoreMenu = false
                                 showResetDialog = true
@@ -243,7 +236,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                         archiveMarkdown?.let { archive ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.user_md_legacy_archive)) },
-                                leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
                                 onClick = {
                                     showMoreMenu = false
                                     archiveSheetMarkdown = archive
@@ -260,14 +253,14 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
             modifier =
                 Modifier.fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Column(
                 modifier =
                     Modifier.align(Alignment.TopCenter)
                         .fillMaxHeight()
                         .widthIn(max = 840.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AssistantSections(
                     titles = listOf(
@@ -314,7 +307,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                     }
                 }
 
-                // 空文档时提供一键插入推荐结构模板
+                // 空文档时提供一键插入推荐结构模板，遵循设置页统一卡片视觉与 48dp 最小触控高度
                 if (!loading && !saving && !loadFailed && draftMarkdown.isBlank()) {
                     Surface(
                         onClick = {
@@ -324,37 +317,51 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             }
                             selectedTab = 0
                         },
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.card,
+                        color = settingsColors.cardBackground,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Icon(
+                            KiyoriSemanticIconBadge(
                                 imageVector = Icons.Outlined.AutoAwesome,
+                                tone = KiyoriSemanticTone.BLUE,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
+                                containerSize = 36.dp,
+                                iconSize = 19.dp,
+                                toneIsAuthoritative = true,
                             )
-                            Text(
-                                text = stringResource(R.string.user_md_reset),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.user_md_reset),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = settingsColors.primaryText,
+                                )
+                                Text(
+                                    text = stringResource(R.string.user_md_editor_placeholder),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = settingsColors.secondaryText,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = settingsColors.mutedIcon,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
 
-                Surface(
+                KiyoriSettingsGroupCard(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    shape = KiyoriUiShapes.card,
-                    color = settingsColors.cardBackground,
-                    border = BorderStroke(0.6.dp, settingsColors.divider),
                 ) {
                     if (loadFailed) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

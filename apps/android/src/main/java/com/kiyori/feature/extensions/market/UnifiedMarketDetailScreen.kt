@@ -211,7 +211,7 @@ fun UnifiedMarketDetailScreen(
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
     val pullToRefreshState = rememberPullToRefreshState()
-    val tabHeaderIndex = 2
+    val tabHeaderIndex = 1
     val shouldPinTitle by remember {
         derivedStateOf { listState.firstVisibleItemIndex >= tabHeaderIndex }
     }

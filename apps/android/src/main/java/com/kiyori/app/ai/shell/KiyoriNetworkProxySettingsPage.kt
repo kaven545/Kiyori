@@ -539,21 +539,20 @@ private fun KiyoriNetworkProxySettingsPageContent(
         }
 
     key(pageSection) {
-        KiyoriCollapsingSettingsPage(
-            title = pageSection.title,
-            onBack = {
-                if (pageSection == NetworkProxyPageSection.OVERVIEW) onBack() else pageSection = NetworkProxyPageSection.OVERVIEW
-            },
-            modifier = modifier,
-            headerActionWidth = NETWORK_PROXY_HEADER_ACTION_WIDTH_DP.dp,
-            headerAction = {
-                if (
-                    pageSection == NetworkProxyPageSection.CURRENT_NODE &&
-                        sectionSubscription != null &&
-                        selectedGroupTab != null
-                ) {
-                    val headerSubscription = sectionSubscription
-                    val headerGroup = selectedGroupTab
+        val showCurrentNodeActions =
+            pageSection == NetworkProxyPageSection.CURRENT_NODE &&
+                sectionSubscription != null &&
+                selectedGroupTab != null
+        val sectionHeaderActionWidth = when {
+            showCurrentNodeActions || pageSection == NetworkProxyPageSection.LOGS -> NETWORK_PROXY_HEADER_ACTION_WIDTH_DP.dp
+            pageSection == NetworkProxyPageSection.SCRIPTS -> com.kiyori.design.theme.KiyoriTopBarGeometry.action.dp
+            else -> com.kiyori.design.theme.KiyoriTopBarGeometry.action.dp
+        }
+        val sectionHeaderAction: (@Composable () -> Unit)? = when {
+            showCurrentNodeActions -> {
+                {
+                    val headerSubscription = sectionSubscription!!
+                    val headerGroup = selectedGroupTab!!
                     Row {
                         KiyoriTopBarIconButton(
                             enabled = controlsEnabled,
@@ -599,7 +598,9 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         }
                     }
                 }
-                if (pageSection == NetworkProxyPageSection.LOGS) {
+            }
+            pageSection == NetworkProxyPageSection.LOGS -> {
+                {
                     Row {
                         KiyoriTopBarIconButton(
                             enabled = proxyLogs.isNotEmpty() && activeOperation == null,
@@ -680,7 +681,9 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         }
                     }
                 }
-                if (pageSection == NetworkProxyPageSection.SCRIPTS) {
+            }
+            pageSection == NetworkProxyPageSection.SCRIPTS -> {
+                {
                     KiyoriTopBarIconButton(
                         enabled = controlsEnabled && !scriptCatalogRefreshing,
                         onClick = { refreshScriptCatalog() },
@@ -692,7 +695,17 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         }
                     }
                 }
+            }
+            else -> null
+        }
+        KiyoriCollapsingSettingsPage(
+            title = pageSection.title,
+            onBack = {
+                if (pageSection == NetworkProxyPageSection.OVERVIEW) onBack() else pageSection = NetworkProxyPageSection.OVERVIEW
             },
+            modifier = modifier,
+            headerActionWidth = sectionHeaderActionWidth,
+            headerAction = sectionHeaderAction,
         ) {
         if (pageSection == NetworkProxyPageSection.OVERVIEW) {
             item(key = "network_proxy_overview_status") {

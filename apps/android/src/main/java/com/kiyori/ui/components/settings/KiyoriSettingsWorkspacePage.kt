@@ -24,6 +24,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kiyori.design.theme.KiyoriTopBarGeometry
@@ -61,6 +62,7 @@ internal fun KiyoriSettingsWorkspacePage(
     navigationIcon: KiyoriSettingsNavigationIcon = KiyoriSettingsNavigationIcon.BACK,
     snackbarHostState: SnackbarHostState? = null,
     headerAction: (@Composable () -> Unit)? = null,
+    headerActionWidth: Dp = KiyoriTopBarGeometry.action.dp,
     floatingActionButton: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -153,7 +155,7 @@ internal fun KiyoriSettingsWorkspacePage(
                 onBack = onBack,
                 navigationIcon = navigationIcon,
                 headerAction = headerAction,
-                headerActionWidth = KiyoriTopBarGeometry.action.dp,
+                headerActionWidth = headerActionWidth,
                 statusBarHeight = statusBarHeight,
                 frame = headerFrame,
                 modifier = Modifier.zIndex(1f),

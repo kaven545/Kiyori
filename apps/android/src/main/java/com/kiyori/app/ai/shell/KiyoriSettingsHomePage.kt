@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -50,12 +51,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -386,7 +389,8 @@ private fun KiyoriSettingsThemeShortcut(
             modifier =
                 Modifier
                     .size(KiyoriTopBarGeometry.action.dp)
-                    .clickable { onExpandedChange(!expanded) }
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { onExpandedChange(!expanded) }
                     .padding(2.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -478,10 +482,10 @@ private fun KiyoriSettingsHeaderAction(
         if (onClick == null) {
             Modifier.alpha(0.48f).semantics { disabled() }
         } else {
-            Modifier.clickable(onClick = onClick)
+            Modifier.clickable(role = Role.Button, onClick = onClick)
         }
     Box(
-        modifier = Modifier.size(KiyoriTopBarGeometry.action.dp).then(interactionModifier).padding(2.dp),
+        modifier = Modifier.size(KiyoriTopBarGeometry.action.dp).clip(CircleShape).then(interactionModifier).padding(2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

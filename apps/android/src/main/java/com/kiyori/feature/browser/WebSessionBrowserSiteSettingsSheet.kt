@@ -246,7 +246,7 @@ internal fun WebSessionBrowserSiteSettingsSheet(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.web_session_back),
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 },

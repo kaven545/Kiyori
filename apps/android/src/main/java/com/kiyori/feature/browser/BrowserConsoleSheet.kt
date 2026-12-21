@@ -265,7 +265,10 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                     enter = KiyoriMotion.panelEnter(reducedMotion),
                     exit = KiyoriMotion.panelExit(reducedMotion),
                 ) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon,
+                    )
                 }
                 HorizontalDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

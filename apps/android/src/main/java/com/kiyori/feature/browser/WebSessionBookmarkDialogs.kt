@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BookmarkAddressConflict
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.normalizeWebSessionBookmarkUrl
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -170,7 +172,10 @@ internal fun WebSessionBookmarkEditorDialog(
                         )
                     }
                 }
-                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (saving) LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = KiyoriSemanticTone.BLUE.resolveColors().icon,
+                )
                 HorizontalDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -336,7 +341,10 @@ internal fun WebSessionBookmarkTextDialog(
                         maxLines = if (multiline) 10 else 1,
                     )
                 }
-                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (saving) LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = KiyoriSemanticTone.BLUE.resolveColors().icon,
+                )
                 HorizontalDivider()
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
@@ -426,7 +434,10 @@ internal fun WebSessionBookmarkConfirmDialog(
                     Text(message, style = MaterialTheme.typography.bodyMedium)
                     failure?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
-                if (committing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (committing) LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = KiyoriSemanticTone.BLUE.resolveColors().icon,
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss, enabled = !committing) { Text("取消") }

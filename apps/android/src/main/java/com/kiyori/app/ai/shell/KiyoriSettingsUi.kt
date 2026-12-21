@@ -264,7 +264,7 @@ internal fun KiyoriSettingsActionRow(
                 tone = effectiveTone,
                 contentDescription = null,
                 containerSize = 32.dp,
-                iconSize = 19.dp,
+                iconSize = 20.dp,
                 toneIsAuthoritative = true,
             )
             Spacer(Modifier.width(12.dp))

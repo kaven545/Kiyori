@@ -287,7 +287,6 @@ internal fun AssistantNoMatches(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         shape = KiyoriUiShapes.card,
         color = settingsColors.cardBackground,
-        border = BorderStroke(0.6.dp, settingsColors.divider),
     ) {
         KiyoriStateMessage(
             title = title,
@@ -361,7 +360,6 @@ internal fun AssistantScopeBanner(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         color = settingsColors.cardBackground,
-        border = BorderStroke(0.6.dp, settingsColors.divider),
     ) {
         Row(
             modifier = Modifier

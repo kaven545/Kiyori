@@ -57,6 +57,7 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
@@ -139,7 +140,7 @@ fun CustomEmojiManagementScreen(
         snackbarHostState = snackbarHostState,
         headerAction = {
             Box {
-                IconButton(onClick = { menuOpen = true }) {
+                KiyoriTopBarIconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Default.MoreVert, stringResource(R.string.more))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

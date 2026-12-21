@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileManagerFilterDraft
 import com.kiyori.feature.files.models.FileManagerItemType
@@ -81,9 +82,18 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         validation?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(bottom = 8.dp)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { draft = FileManagerFilterDraft() }, modifier = Modifier.weight(1f), enabled = confirmed == null) { Text("重置") }
-            Button(onClick = { confirmed = draft; dismiss() }, modifier = Modifier.weight(1f),
-                enabled = validation == null && confirmed == null) { Text("应用") }
+            OutlinedButton(
+                onClick = { draft = FileManagerFilterDraft() },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = KiyoriUiShapes.control,
+                enabled = confirmed == null,
+            ) { Text("重置") }
+            Button(
+                onClick = { confirmed = draft; dismiss() },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = KiyoriUiShapes.control,
+                enabled = validation == null && confirmed == null,
+            ) { Text("应用") }
         }
     }) { _ ->
         FileManagerFormSection("名称与类型")
@@ -105,8 +115,14 @@ internal fun FileManagerFilterFormDrawer(title: String, location: String, initia
         }
         KiyoriOutlinedTextField(draft.formats, { draft = draft.copy(formats = it) }, Modifier.fillMaxWidth(),
             label = { Text("扩展名（逗号分隔）") }, placeholder = { Text("如 ${categoryFormats.take(2).joinToString().ifEmpty { "pdf, zip" }}") }, singleLine = true)
-        if (allowNoExtension) Row(Modifier.fillMaxWidth().toggleable(draft.noExtension, role = Role.Checkbox,
-            onValueChange = { draft = draft.copy(noExtension = it) }), verticalAlignment = Alignment.CenterVertically) {
+        if (allowNoExtension) Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(draft.noExtension, role = Role.Checkbox, onValueChange = { draft = draft.copy(noExtension = it) }),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Checkbox(draft.noExtension, null); Text("包含无扩展名文件", style = MaterialTheme.typography.bodyMedium)
         }
         FileManagerFormSection("大小")

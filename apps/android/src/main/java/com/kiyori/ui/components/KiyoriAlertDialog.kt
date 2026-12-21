@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -114,7 +115,11 @@ fun KiyoriDialogConfirmButton(
             else ButtonDefaults.textButtonColors(),
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = LocalContentColor.current,
+            )
             Box(Modifier.size(8.dp))
         }
         Text(text)
@@ -198,7 +203,7 @@ fun KiyoriTextInputDialog(
     val focusRequester = remember { FocusRequester() }
     KiyoriAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(title) },
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
             // 正文作为整体滚动：短屏/大字体时，独立的说明滚动区仍会把后面的输入框挤出可视区。
             Column(

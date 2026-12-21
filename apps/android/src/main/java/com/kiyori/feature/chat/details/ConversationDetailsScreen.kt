@@ -312,19 +312,19 @@ fun ConversationDetailsScreen(
     val auditToolbarActions: @Composable RowScope.() -> Unit = {
         IconButton(
             onClick = { auditSearchVisible = !auditSearchVisible },
-            modifier = Modifier.size(38.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Search,
                 contentDescription = stringResource(R.string.audit_toggle_search),
                 tint = if (auditSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         Box {
             IconButton(
                 onClick = { auditMenuOpen = true },
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.MoreVert,

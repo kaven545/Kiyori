@@ -210,7 +210,7 @@ fun WorkflowListScreen(
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 92.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (listError != null) {

@@ -226,7 +226,7 @@ internal fun ToolboxGroupEditor(
                                             true
                                         })
                                     }
-                                }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 ToolboxToolIcon(tool, palette, compact = true)
                                 Text(tool.title, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)

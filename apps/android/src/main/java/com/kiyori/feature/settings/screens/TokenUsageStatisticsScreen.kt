@@ -12,10 +12,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,7 +51,9 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriTopBarActionPill
 import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.time.Instant
@@ -527,6 +530,7 @@ fun TokenUsageStatisticsScreen(
 
     var section by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
+    var showHeaderMenu by remember { mutableStateOf(false) }
     // Search only changes the detail list. All totals and chart denominators stay in range.
     val matches = remember(sortedModels, query) {
         val term = query.trim()
@@ -541,42 +545,74 @@ fun TokenUsageStatisticsScreen(
         title = stringResource(R.string.kiyori_ai_settings_usage_cost),
         onBack = onBackPressed,
         snackbarHostState = snackbarHostState,
+        headerActionWidth = 128.dp,
         headerAction = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Surface(
+                KiyoriTopBarActionPill(
+                    label = "${displayCurrency.symbol} ${displayCurrency.code}",
+                    tone = KiyoriSemanticTone.BLUE,
                     onClick = {
                         displayCurrency = if (displayCurrency == PricingCurrency.CNY) PricingCurrency.USD else PricingCurrency.CNY
                     },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = "${displayCurrency.symbol} ${displayCurrency.code}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                    )
-                }
-                KiyoriTopBarIconButton(onClick = { showExchangeRateDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Outlined.CurrencyExchange,
-                        contentDescription = stringResource(id = R.string.settings_exchange_rate_title),
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                KiyoriTopBarIconButton(
-                    onClick = { showResetDialog = true },
-                    enabled = selectedRange == UsageTimeRange.ALL,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.RestartAlt,
-                        contentDescription = stringResource(id = R.string.settings_reset_all_counts),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
+                )
+                Box {
+                    KiyoriTopBarIconButton(onClick = { showHeaderMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.more),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showHeaderMenu,
+                        onDismissRequest = { showHeaderMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(stringResource(id = R.string.settings_exchange_rate_title))
+                                    Text(
+                                        text = "1 USD ≈ ${String.format(Locale.US, "%.2f", usdToCnyRate)} CNY",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = settingsColors.secondaryText,
+                                    )
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.CurrencyExchange,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                showHeaderMenu = false
+                                showExchangeRateDialog = true
+                            },
+                        )
+                        val canResetAll = selectedRange == UsageTimeRange.ALL
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(id = R.string.settings_reset_all_counts),
+                                    color = if (canResetAll) MaterialTheme.colorScheme.error else settingsColors.secondaryText,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.RestartAlt,
+                                    contentDescription = null,
+                                    tint = if (canResetAll) MaterialTheme.colorScheme.error else settingsColors.secondaryText,
+                                )
+                            },
+                            enabled = canResetAll,
+                            onClick = {
+                                showHeaderMenu = false
+                                showResetDialog = true
+                            },
+                        )
+                    }
                 }
             }
         },
@@ -733,19 +769,14 @@ fun TokenUsageStatisticsScreen(
                     }
                     if (sortedModels.isEmpty()) {
                         item(key = "empty_models") {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = KiyoriUiShapes.card,
-                                color = settingsColors.cardBackground,
-                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            ) {
+                            KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(28.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Analytics,
+                                        imageVector = Icons.Outlined.Analytics,
                                         contentDescription = null,
                                         modifier = Modifier.size(40.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -893,17 +924,19 @@ fun TokenUsageStatisticsScreen(
                         FilterChip(
                             selected = billingMode == BillingMode.TOKEN,
                             onClick = { billingMode = BillingMode.TOKEN },
+                            shape = KiyoriUiShapes.control,
                             label = { Text(stringResource(id = R.string.settings_billing_mode_token)) },
                             modifier = Modifier.weight(1f),
                         )
                         FilterChip(
                             selected = billingMode == BillingMode.COUNT,
                             onClick = { billingMode = BillingMode.COUNT },
+                            shape = KiyoriUiShapes.control,
                             label = { Text(stringResource(id = R.string.settings_billing_mode_count)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(thickness = 0.6.dp, color = settingsColors.divider)
                     if (billingMode == BillingMode.TOKEN) {
                         KiyoriOutlinedTextField(
                             value = inputPrice,
@@ -1075,7 +1108,6 @@ private fun TokenUsageModelCard(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         color = settingsColors.cardBackground,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1208,12 +1240,12 @@ private fun TokenUsageModelCard(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (canReset) {
-                        IconButton(onClick = onResetClick, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = onResetClick, modifier = Modifier.size(44.dp)) {
                             Icon(
-                                imageVector = Icons.Default.RestartAlt,
+                                imageVector = Icons.Outlined.RestartAlt,
                                 contentDescription = stringResource(id = R.string.settings_reset_model_counts),
                                 tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
@@ -266,7 +267,10 @@ internal fun KiyoriDownloadDrawerHost(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (fullScreen) Column(Modifier.fillMaxSize(), content = content)
+        if (fullScreen) Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            content = content,
+        )
         else WebSessionBrowserBottomDrawer(
             isVisible = isVisible,
             layout = drawerLayout,

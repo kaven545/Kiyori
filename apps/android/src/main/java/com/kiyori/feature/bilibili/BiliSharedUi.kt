@@ -82,7 +82,17 @@ internal fun BiliAccountCard(account: BilibiliAccount?, loaded: Boolean, error: 
         catch (e: Exception) { profileError = bangumiError(e) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ElevatedCard(onClick = onLogin, enabled = loaded, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card) {
+        Surface(
+            onClick = onLogin,
+            enabled = loaded,
+            modifier = Modifier.fillMaxWidth(),
+            shape = KiyoriUiShapes.card,
+            color = com.kiyori.design.theme.kiyoriSurfaceColors().card,
+            border = androidx.compose.foundation.BorderStroke(
+                com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
+                MaterialTheme.colorScheme.outlineVariant,
+            ),
+        ) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (profile?.avatar?.isNotBlank() == true) AsyncImage(profile!!.avatar, "账号头像", Modifier.size(48.dp).clip(KiyoriUiShapes.pill))
                 else Icon(Icons.Outlined.AccountCircle, null, Modifier.size(48.dp), tint = kiyoriIconColor(Icons.Outlined.AccountCircle))

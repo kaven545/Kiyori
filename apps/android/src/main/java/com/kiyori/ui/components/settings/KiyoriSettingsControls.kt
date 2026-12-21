@@ -51,6 +51,16 @@ internal fun kiyoriSettingsOutlinedTextFieldColors() =
     )
 
 @Composable
+internal fun kiyoriSettingsSwitchColors() =
+    SwitchDefaults.colors(
+        checkedThumbColor = LocalKiyoriSettingsColors.current.accentContent,
+        checkedTrackColor = LocalKiyoriSettingsColors.current.accent,
+        uncheckedThumbColor = LocalKiyoriSettingsColors.current.cardBackground,
+        uncheckedTrackColor = LocalKiyoriSettingsColors.current.disabledTrack,
+        uncheckedBorderColor = Color.Transparent,
+    )
+
+@Composable
 internal fun KiyoriSettingsSwitchRow(
     title: String,
     description: String = "",
@@ -95,14 +105,7 @@ internal fun KiyoriSettingsSwitchRow(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = colors.accentContent,
-                    checkedTrackColor = colors.accent,
-                    uncheckedThumbColor = colors.cardBackground,
-                    uncheckedTrackColor = colors.disabledTrack,
-                    uncheckedBorderColor = Color.Transparent,
-                ),
+            colors = kiyoriSettingsSwitchColors(),
         )
     }
 }
@@ -182,7 +185,7 @@ internal fun KiyoriSettingsSliderRow(
                 if (canReset) {
                     IconButton(
                         onClick = { onReset?.invoke() },
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.RestartAlt,

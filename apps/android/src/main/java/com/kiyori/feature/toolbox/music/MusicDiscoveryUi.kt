@@ -247,8 +247,9 @@ internal fun MusicCatalogHeaderCard(
                     FilledTonalButton(
                         onClick = onPlayAll,
                         enabled = trackCount > 0,
-                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp),
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(3.dp))
@@ -257,8 +258,9 @@ internal fun MusicCatalogHeaderCard(
                     OutlinedButton(
                         onClick = onShufflePlay,
                         enabled = trackCount > 1,
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp),
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
                     ) {
                         Icon(Icons.Rounded.Shuffle, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(3.dp))
@@ -267,8 +269,9 @@ internal fun MusicCatalogHeaderCard(
                     OutlinedButton(
                         onClick = onFavoriteAll,
                         enabled = trackCount > 0 && canEdit,
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp),
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
                     ) {
                         Icon(Icons.Filled.FavoriteBorder, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(3.dp))
@@ -277,8 +280,9 @@ internal fun MusicCatalogHeaderCard(
                     OutlinedButton(
                         onClick = onAddToPlaylist,
                         enabled = trackCount > 0 && canEdit,
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp),
+                        shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 38.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(3.dp))
@@ -310,7 +314,7 @@ internal fun MusicMyLibraryHeaderCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = com.kiyori.design.theme.KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
@@ -328,10 +332,10 @@ internal fun MusicMyLibraryHeaderCard(
                     )
                 }
                 if (isCustomList) {
-                    IconButton(onClick = onRename, enabled = canEdit, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onRename, enabled = canEdit, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.Edit, "重命名列表", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = onDelete, enabled = canEdit, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDelete, enabled = canEdit, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.DeleteOutline, "删除列表", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -344,8 +348,9 @@ internal fun MusicMyLibraryHeaderCard(
                 FilledTonalButton(
                     onClick = onPlayAll,
                     enabled = trackCount > 0,
-                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp),
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 38.dp),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null, Modifier.size(17.dp))
                     Spacer(Modifier.width(3.dp))
@@ -354,8 +359,9 @@ internal fun MusicMyLibraryHeaderCard(
                 OutlinedButton(
                     onClick = onShufflePlay,
                     enabled = trackCount > 1,
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp),
+                    shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 38.dp),
                 ) {
                     Icon(Icons.Rounded.Shuffle, null, Modifier.size(15.dp))
                     Spacer(Modifier.width(3.dp))

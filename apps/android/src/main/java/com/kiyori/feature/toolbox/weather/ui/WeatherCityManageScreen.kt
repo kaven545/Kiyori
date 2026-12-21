@@ -543,16 +543,16 @@ private fun SavedCityPreviewCard(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (canMoveUp) {
-                    IconButton(onClick = onMoveUp, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onMoveUp, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.ArrowUpward, "上移", modifier = Modifier.size(18.dp))
                     }
                 }
                 if (canMoveDown) {
-                    IconButton(onClick = onMoveDown, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onMoveDown, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.ArrowDownward, "下移", modifier = Modifier.size(18.dp))
                     }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = "删除$cityName",

@@ -237,14 +237,14 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
         if (!separateLabel) {
             Text(label, Modifier.width(if (label.length > 3) 100.dp else 44.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
         }
-        IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(36.dp)) {
+        IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Outlined.Remove, "减小$label", modifier = Modifier.size(18.dp))
         }
         DocumentReaderSlider(value.toFloat(), { set(it.roundToInt(), true) },
                 onCommit = { workspace.updateEditorPreferences(workspace.editorPreferences) },
                 onCancel = workspace::cancelEditorPreferencePreview, modifier = Modifier.weight(1f).height(36.dp),
                 valueRange = bounds.first.toFloat()..bounds.last.toFloat(), steps = bounds.last - bounds.first - 1, compact = true)
-        IconButton({ set(value + 1, false) }, enabled = value < bounds.last, modifier = Modifier.size(36.dp)) {
+        IconButton({ set(value + 1, false) }, enabled = value < bounds.last, modifier = Modifier.size(44.dp)) {
             Icon(Icons.Outlined.Add, "增大$label", modifier = Modifier.size(18.dp))
         }
         if (!separateLabel) Text(display, Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, maxLines = 1)

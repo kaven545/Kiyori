@@ -1276,8 +1276,9 @@ private fun GroupedToolRail(
                     }
                 }
             }
-            HorizontalDivider(
-                modifier = Modifier.fillMaxHeight().width(0.5.dp),
+            VerticalDivider(
+                modifier = Modifier.fillMaxHeight(),
+                thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             )
         }

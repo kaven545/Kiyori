@@ -21,6 +21,8 @@ import com.ai.assistance.operit.data.model.ModelConfigSummary
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.browser.browser.*
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -171,7 +173,10 @@ internal fun BrowserTranslationSettingsSheet(
     if (testDialog) KiyoriAlertDialog(onDismissRequest = { testJob?.cancel(); testDialog = false }, title = { Text("测试连接") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(testResult ?: "向 ${draft.provider.label} 发送测试句 \"Hello, world!\" 验证接口与密钥。", style = MaterialTheme.typography.bodyMedium)
-            if (testRunning) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (testRunning) LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = KiyoriSemanticTone.BLUE.resolveColors().icon,
+            )
         } },
         confirmButton = {
             if (!testRunning && testResult == null) TextButton(onClick = {

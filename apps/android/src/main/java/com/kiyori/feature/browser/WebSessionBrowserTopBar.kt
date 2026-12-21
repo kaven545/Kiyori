@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -72,6 +73,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -117,7 +119,7 @@ internal const val WEB_SESSION_SEARCH_SCREEN_SUBMIT_ICON_SIZE_DP = 21
 internal const val WEB_SESSION_SEARCH_SCREEN_ENGINE_ICON_SIZE_DP = 18
 internal const val WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_HEIGHT_DP = 42
 internal const val WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_ICON_SIZE_DP = 19
-internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_WIDTH_DP = 46
+internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_WIDTH_DP = 58
 internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_ICON_SIZE_DP = 14
 internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_LABEL_SIZE_SP = 10
 internal const val WEB_SESSION_SEARCH_SCREEN_CURRENT_OUTER_VERTICAL_PADDING_DP = 4
@@ -150,10 +152,11 @@ internal fun WebSessionBrowserTopBar(
     onStopLoading: (() -> Unit)? = null,
 ) {
     val httpsColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val loadingBlueColors = KiyoriSemanticTone.BLUE.resolveColors()
     val incognitoColors = KiyoriSemanticTone.PURPLE.resolveColors()
     val reducedMotion = rememberKiyoriReducedMotion()
     val animatedProgress by animateFloatAsState(
-        targetValue = (loadProgress.coerceIn(0, 100) / 100f),
+        targetValue = (loadProgress.coerceAtLeast(if (isLoading) 6 else 0).coerceIn(0, 100) / 100f),
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "browserLoadProgress",
     )
@@ -187,6 +190,7 @@ internal fun WebSessionBrowserTopBar(
                             Modifier
                                 .weight(1f)
                                 .height(WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP.dp)
+                                .clip(KiyoriUiShapes.field)
                                 .clickable(role = Role.Button, onClick = onOpenSearch),
                         shape = KiyoriUiShapes.field,
                         color = if (isIncognito) incognitoColors.container.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background,
@@ -277,15 +281,17 @@ internal fun WebSessionBrowserTopBar(
                     )
                 }
             }
-            if (isLoading && loadProgress in 1..99) {
+            if (isLoading && loadProgress in 0..99) {
+                val indicatorColor = if (isIncognito) incognitoColors.icon else loadingBlueColors.icon
                 LinearProgressIndicator(
                     progress = { animatedProgress },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(2.dp),
-                    color = if (isIncognito) incognitoColors.icon else MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Transparent,
+                        .height(2.5.dp),
+                    color = indicatorColor,
+                    trackColor = indicatorColor.copy(alpha = 0.16f),
+                    strokeCap = StrokeCap.Round,
                 )
             }
         }
@@ -731,6 +737,8 @@ internal fun WebSessionBrowserSearchScreen(
                         Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .imePadding()
                             .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1034,23 +1042,21 @@ private fun UrlActionButton(
     Column(
         modifier =
             Modifier
-                .width(WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_WIDTH_DP.dp)
+                .widthIn(min = WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_WIDTH_DP.dp)
+                .heightIn(min = 48.dp)
                 .clip(KiyoriUiShapes.control)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 1.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             modifier =
-                Modifier
-                    // 图标向文字靠近，避免纵向动作看起来上下分离。
-                    .offset(y = 1.dp)
-                    .size(
-                        WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_ICON_SIZE_DP.dp,
-                    ),
+                Modifier.size(
+                    WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_ICON_SIZE_DP.dp,
+                ),
             tint = colors.icon,
         )
         Text(
@@ -1058,6 +1064,7 @@ private fun UrlActionButton(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }

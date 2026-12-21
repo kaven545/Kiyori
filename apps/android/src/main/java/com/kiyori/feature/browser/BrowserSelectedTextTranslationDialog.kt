@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kiyori.runtime.browser.browser.*
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -50,8 +51,10 @@ internal fun BrowserSelectedTextTranslationDialog(text: String, onDismiss: () ->
             }, onDismiss = { settings = false })
         return
     }
+    var copiedTranslation by remember(translated) { mutableStateOf(false) }
+    val loadingColor = com.kiyori.design.theme.KiyoriSemanticTone.BLUE.resolveColors().icon
     KiyoriAlertDialog(onDismissRequest = onDismiss,
-        title = { Text("翻译选中文本") },
+        title = { Text("翻译选中文本", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(config?.let { "${browserTranslationLanguages.getValue(it.source)} → ${browserTranslationLanguages.getValue(it.target)} · ${it.provider.label}" }
@@ -59,7 +62,7 @@ internal fun BrowserSelectedTextTranslationDialog(text: String, onDismiss: () ->
                 Text("仅发送本次选文，可能按字符或 Token 收费。点击翻译后发起请求；关闭取消，不自动重试。", style = MaterialTheme.typography.bodySmall)
                 SelectionContainer { Text(text.take(12000), style = MaterialTheme.typography.bodyMedium) }
                 if (text.length > 12000) Text("选文共 ${text.length} 字符，仅预览前 12000 字符；请缩小选区后翻译。", color = MaterialTheme.colorScheme.error)
-                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = loadingColor)
                 translated?.let { value -> HorizontalDivider(); SelectionContainer { Text(value) } }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { settings = true }, enabled = !running && loaded) { Text("翻译设置") }
@@ -67,7 +70,8 @@ internal fun BrowserSelectedTextTranslationDialog(text: String, onDismiss: () ->
                     TextButton(onClick = {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                             .setPrimaryClip(ClipData.newPlainText("translation", value))
-                    }) { Text("复制译文") }
+                        copiedTranslation = true
+                    }) { Text(if (copiedTranslation) "已复制译文" else "复制译文") }
                 }
             }
         },
