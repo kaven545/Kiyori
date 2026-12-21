@@ -271,7 +271,7 @@ internal fun KiyoriToolboxSettingsPage(
             text = {
                 Column {
                     Text(stringResource(if (colors) R.string.ks_colors_ex else R.string.ks_order_ex))
-                    preferences.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    preferences.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {

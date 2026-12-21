@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
+import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.app.ai.navigation.NavigationSurface
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
@@ -414,14 +415,21 @@ internal fun orderedToolboxGroup(items: List<ToolboxItem>, group: String, prefer
 internal fun List<ToolboxItem>.visibleOnWorkbench(display: ToolboxDisplayPreferences): List<ToolboxItem> =
     if (display.hiddenToolIds.isEmpty()) this else filterNot { it.id in display.hiddenToolIds }
 
+internal fun orderedToolboxGroups(
+    items: List<ToolboxItem>,
+    preferences: ToolboxDisplayPreferences,
+): Map<ToolboxGroup, List<ToolboxItem>> {
+    val groups = items.groupBy { toolboxGroupId(it, preferences) }
+    return preferences.layout.orderedGroups().associateWith { group ->
+        orderedToolboxGroup(groups[group.id].orEmpty(), group.id, preferences)
+    }
+}
+
 internal fun searchToolboxItems(
     items: List<ToolboxItem>,
     preferences: ToolboxDisplayPreferences,
     query: String,
 ): List<ToolboxItem> {
-    val groups = items.groupBy { toolboxGroupId(it, preferences) }
-    val ordered = preferences.layout.orderedGroups().flatMap { group ->
-        orderedToolboxGroup(groups[group.id].orEmpty(), group.id, preferences)
-    }
+    val ordered = orderedToolboxGroups(items, preferences).values.flatten()
     return if (query.isBlank()) ordered else ordered.filter { it.matches(query) }
 }

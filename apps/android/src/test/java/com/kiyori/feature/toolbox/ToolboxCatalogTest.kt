@@ -11,6 +11,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolboxCatalogTest {
+    @Test fun groupProjectionRespectsCustomOrderAndIncludesEmptyGroups() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.memory_library")))
+        val prefs = ToolboxDisplayPreferences(layout = ToolboxLayout(order = listOf("AI", "CONTENT")))
+        val projection = orderedToolboxGroups(tools, prefs)
+        assertEquals("AI", projection.keys.first().id)
+        assertEquals("toolbox.memory_library", projection.values.first().single().id)
+        assertEquals(prefs.layout.orderedGroups(), projection.keys.toList())
+        assertEquals(searchToolboxItems(tools, prefs, ""), projection.values.flatten())
+    }
+
     @Test fun libraryFindsHiddenToolsAndPreservesIndependentShortcutOrder() {
         val tools = buildToolboxCatalog(emptyList())
         val prefs = ToolboxDisplayPreferences(

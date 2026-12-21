@@ -3,7 +3,6 @@ package com.kiyori.feature.toolbox
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -39,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
@@ -68,13 +66,12 @@ import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.ui.components.settings.calculateKiyoriSettingsHeaderFrame
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Stable
 internal class ToolboxPreferenceState(val store: ToolboxPreferences) {
     var value by mutableStateOf<ToolboxDisplayPreferences?>(null)
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<Int?>(null)
     var saving by mutableStateOf(false)
     var reload by mutableIntStateOf(0)
     suspend fun save(block: suspend ToolboxPreferences.() -> Unit): Boolean {
@@ -83,14 +80,14 @@ internal class ToolboxPreferenceState(val store: ToolboxPreferences) {
         return try {
             store.block()
             // 等待持久值后再放开交互，避免拖拽草稿撤销时短暂回到旧顺序。
-            value = store.data.first()
+            value = store.currentDisplay()
             error = null
             true
         }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            KiyoriLogger.e("ToolboxPreferences", "Unable to save display preferences", error)
-            this.error = "保存工具箱设置失败，请重试。"
+            KiyoriLogger.e("ToolboxPreferences", "Display preference write failed: ${error.javaClass.simpleName}")
+            this.error = R.string.ktm_save_error
             false
         }
         finally { saving = false }
@@ -105,8 +102,9 @@ internal fun rememberToolboxPreferences(): ToolboxPreferenceState {
         try { state.store.data.collect { state.value = it; state.error = null } }
         catch (error: CancellationException) { throw error }
         catch (error: Exception) {
-            KiyoriLogger.e("ToolboxPreferences", "Unable to read display preferences", error)
-            state.value = null; state.error = "无法读取工具箱设置。"
+            KiyoriLogger.e("ToolboxPreferences", "Display preference read failed: ${error.javaClass.simpleName}")
+            state.value = null
+            state.error = R.string.ktm_read_error
         }
     }
     return state
@@ -147,9 +145,10 @@ internal fun ToolboxPage(
     var coloringId by rememberSaveable { mutableStateOf<String?>(null) }
     var menuId by rememberSaveable { mutableStateOf<String?>(null) }
     var menuGroup by rememberSaveable { mutableStateOf<String?>(null) }
-    var details by remember { mutableStateOf<ToolboxItem?>(null) }
+    var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val searchState = rememberLazyListState()
+    val searchLabel = stringResource(R.string.ktm_search_tools)
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     val reducedMotion = rememberKiyoriReducedMotion()
@@ -168,11 +167,11 @@ internal fun ToolboxPage(
         // 重进组合时会再次启动 effect；仅真实改词才滚到顶部，工具返回保留原位置。
         if (previousQuery != query) { searchState.scrollToItem(0); previousQuery = query }
     }
-    LaunchedEffect(tools, menuId, coloringId, movingId, details?.id) {
+    LaunchedEffect(tools, menuId, coloringId, movingId, detailsId) {
         if (menuId != null && tools.none { it.id == menuId }) menuId = null
         if (coloringId != null && tools.none { it.id == coloringId }) coloringId = null
         if (movingId != null && tools.none { it.id == movingId }) movingId = null
-        if (details != null && tools.none { it.id == details?.id }) details = null
+        if (detailsId != null && tools.none { it.id == detailsId }) detailsId = null
     }
     val open: (ToolboxItem) -> Unit = { tool ->
         focus.clearFocus()
@@ -199,7 +198,7 @@ internal fun ToolboxPage(
                 // 白色 chrome 必须先绘制再消费顶部 inset，不能让分组画布露到系统栏。
                 com.kiyori.ui.components.KiyoriStatusBarSurface()
                 if (!searching) KiyoriCollapsingSettingsHeader(
-                    title = "工具箱",
+                    title = stringResource(R.string.toolbox),
                     onBack = { onBack?.invoke() },
                     navigationIcon = KiyoriSettingsNavigationIcon.BACK,
                     navigationIconVisible = onBack != null,
@@ -221,7 +220,7 @@ internal fun ToolboxPage(
                             }
                             val targetLabel = stringResource(labelRes)
                             KiyoriTopBarIconButton(onClick = { onSearchChange(true) }) {
-                                Icon(Icons.Outlined.Search, "搜索工具", tint = kiyoriIconColor(Icons.Outlined.Search))
+                                Icon(Icons.Outlined.Search, searchLabel, tint = kiyoriIconColor(Icons.Outlined.Search))
                             }
                             KiyoriTopBarIconButton(
                                 enabled = preferences.value != null && !preferences.saving,
@@ -231,24 +230,24 @@ internal fun ToolboxPage(
                                     stringResource(R.string.toolbox_switch_layout, targetLabel), tint = MaterialTheme.colorScheme.primary)
                             }
                             KiyoriTopBarIconButton(onClick = onOpenSettings) {
-                                Icon(Icons.Outlined.Settings, "工具箱设置",
+                                Icon(Icons.Outlined.Settings, stringResource(R.string.ktm_settings),
                                     tint = KiyoriSettingsHomeIconPalette.AI_ASSISTANT.resolveSettingsHomeIconColors().icon)
                             }
                         }
                     },
                 ) else KiyoriSearchTopBar(
                     leading = { IconButton(onClick = { closeSearch() }, modifier = Modifier.size(KiyoriSearchGeometry.leadingAction.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "退出搜索", Modifier.size(21.dp))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.ktm_exit_search), Modifier.size(21.dp))
                     } },
                     trailing = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = ""; requester.requestFocus() }) {
-                            Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(21.dp))
+                            Icon(Icons.Outlined.Close, stringResource(R.string.ktm_clear), Modifier.size(21.dp))
                         }
                     },
                 ) {
                     KiyoriSearchField(query, { query = it }, Modifier.weight(1f).focusRequester(requester)
-                        .semantics { contentDescription = "搜索工具" },
-                        placeholder = "搜索名称或用途",
+                        .semantics { contentDescription = searchLabel },
+                        placeholder = stringResource(R.string.ktm_search),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
                 }
@@ -258,34 +257,45 @@ internal fun ToolboxPage(
                 // DataStore 的首个值到达前没有可展示的布局。不能把默认 LIST 当作
                 // 已加载偏好绘制，否则胶囊用户每次重进组合都会看到一帧列表。
                 if (preferences.value != null) {
-                    val matches = remember(tools, query, display) {
-                        searchToolboxItems(tools, display, query)
+                    val groups = remember(tools, display.layout, display.categoryOrders) {
+                        orderedToolboxGroups(tools, display)
+                    }
+                    val matches = remember(tools, display.layout, display.categoryOrders, searching, query) {
+                        when {
+                            !searching -> emptyList()
+                            query.isBlank() -> groups.values.flatten()
+                            else -> groups.values.flatten().filter { it.matches(query) }
+                        }
                     }
                     LazyColumn(state = if (searching) searchState else listState,
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = if (!searching && onBack == null) 86.dp else 24.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.weight(1f)) {
-                        if (searching) {
+                        if (tools.isEmpty() && catalog.isNotEmpty()) {
+                            item("hiddenTools") {
+                                Text(stringResource(R.string.ktm_all_hidden), style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = {
+                                    if (searching) closeSearch()
+                                    onOpenSettings()
+                                }) { Text(stringResource(R.string.ktm_settings)) }
+                            }
+                        } else if (searching) {
                             item("search") {
-                                Text(if (query.isBlank()) "全部工具 · ${tools.size}" else "找到 ${matches.size} 个工具", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
+                                Text(stringResource(if (query.isBlank()) R.string.ktm_all_count else R.string.ktm_match_count, matches.size), Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (matches.isEmpty()) KiyoriStateMessage(
-                                    "未找到相关工具", "试试更短的名称，或输入 PDF、朗读等用途。",
+                                    stringResource(R.string.ktm_no_results), stringResource(R.string.ktm_retry_terms),
                                     badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
-                                    action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") } },
+                                    action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text(stringResource(R.string.ktm_show_all)) } },
                                 )
                                 ToolboxToolCollection(matches, palette, display.viewMode, open, { showMenu(it, toolboxGroupId(it, display)) })
                             }
                         } else {
-                            if (tools.isEmpty() && catalog.isNotEmpty()) item("hiddenTools") {
-                                Text(stringResource(R.string.ktm_all_hidden), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ktm_settings)) }
-                            }
                             if (tools.isNotEmpty()) item("favorites") {
                                 ToolboxGroupCard {
                                     val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
                                     val favCollapsed = preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true
-                                    ToolboxSectionTitle("常用工具", favCollapsed,
+                                    ToolboxSectionTitle(stringResource(R.string.ktm_favorites), favCollapsed,
                                         count = favorites.size,
                                         enabled = preferences.value != null && !preferences.saving,
                                         onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
@@ -297,19 +307,18 @@ internal fun ToolboxPage(
                                     ) {
                                         Column {
                                             if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
-                                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.ktm_add_favorite))
                                             }
                                             ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                         }
                                     }
                                 }
                             }
-                            display.layout.orderedGroups().forEach { category ->
-                                val items = orderedToolboxGroup(tools, category.id, display)
+                            groups.forEach { (category, items) ->
                                 if (items.isNotEmpty()) item(category.id) {
                                     ToolboxGroupCard {
                                         val catCollapsed = preferences.value?.collapsed?.contains(category.id) == true
-                                        ToolboxSectionTitle(category.title, catCollapsed,
+                                        ToolboxSectionTitle(category.displayTitle(), catCollapsed,
                                             count = items.size,
                                             enabled = preferences.value != null && !preferences.saving,
                                             onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
@@ -330,14 +339,14 @@ internal fun ToolboxPage(
                 } else if (preferences.error != null) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         KiyoriStateMessage(
-                            title = "无法读取工具箱设置",
-                            description = preferences.error.orEmpty(),
+                            title = stringResource(R.string.ktm_read_error),
+                            description = stringResource(R.string.ktm_unchanged),
                             icon = Icons.Outlined.ErrorOutline,
                             iconTint = MaterialTheme.colorScheme.error,
                             iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                             action = {
                                 Button(onClick = { preferences.error = null; preferences.reload++ }) {
-                                    Text("重新读取")
+                                    Text(stringResource(R.string.ktm_retry))
                                 }
                             },
                         )
@@ -357,7 +366,7 @@ internal fun ToolboxPage(
         tools.firstOrNull { it.id == menuId }?.takeIf { active }?.let { tool ->
             val inFavorites = menuGroup == TOOLBOX_FAVORITES_GROUP
             val actualGroup = toolboxGroupId(tool, display)
-            val groupTitle = if (inFavorites) "常用工具" else display.layout.orderedGroups().firstOrNull { it.id == actualGroup }?.title ?: "未分组"
+            val groupTitle = if (inFavorites) stringResource(R.string.ktm_favorites) else display.layout.orderedGroups().firstOrNull { it.id == actualGroup }?.displayTitle() ?: stringResource(R.string.ktm_group_extension)
             val groupItems = if (inFavorites) orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
                 else orderedToolboxGroup(tools, actualGroup, display)
             val groupIds = groupItems.map { it.id }
@@ -369,29 +378,29 @@ internal fun ToolboxPage(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ToolboxToolIcon(tool, palette)
                         Column(Modifier.weight(1f)) { Text(tool.title, style = MaterialTheme.typography.titleMedium)
-                            Text("排序范围：$groupTitle", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Text(stringResource(R.string.ktm_scope, groupTitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         if (preferences.saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
-                    ToolboxMenuAction("打开工具", Icons.AutoMirrored.Outlined.OpenInNew, enabled = !preferences.saving,
+                    ToolboxMenuAction(stringResource(R.string.ktm_open), Icons.AutoMirrored.Outlined.OpenInNew, enabled = !preferences.saving,
                         onClick = { if (!preferences.saving) { afterDismiss = { open(tool) }; dismiss() } })
                     val favorite = tool.id in preferences.value?.favorites.orEmpty()
-                    ToolboxMenuAction(if (favorite) "移出常用" else "添加到常用", if (favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                    ToolboxMenuAction(if (favorite) stringResource(R.string.ktm_unpin) else stringResource(R.string.ktm_pin), if (favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { scope.launch {
                             if (preferences.save { updateFavorites { if (tool.id in it) it - tool.id else it + tool.id } }) dismiss()
                         } })
                     val inAiDrawer = tool.id in display.aiDrawerShortcuts
-                    ToolboxMenuAction(if (inAiDrawer) "已添加到 AI 左抽屉" else "添加到 AI 左抽屉", Icons.AutoMirrored.Outlined.Shortcut,
+                    ToolboxMenuAction(if (inAiDrawer) stringResource(R.string.ktm_pinned_drawer) else stringResource(R.string.ktm_pin_drawer), Icons.AutoMirrored.Outlined.Shortcut,
                         enabled = preferences.value != null && !preferences.saving && !inAiDrawer,
                         onClick = { scope.launch {
                             if (preferences.save { updateAiDrawerShortcuts { it + tool.id } }) dismiss()
                         } })
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     listOf(
-                        Triple(ToolboxMove.FIRST, "置顶", Icons.Outlined.VerticalAlignTop),
-                        Triple(ToolboxMove.LAST, "置底", Icons.Outlined.VerticalAlignBottom),
-                        Triple(ToolboxMove.PREVIOUS, "前移", Icons.Outlined.ArrowUpward),
-                        Triple(ToolboxMove.NEXT, "后移", Icons.Outlined.ArrowDownward),
+                        Triple(ToolboxMove.FIRST, stringResource(R.string.ktm_first), Icons.Outlined.VerticalAlignTop),
+                        Triple(ToolboxMove.LAST, stringResource(R.string.ktm_last), Icons.Outlined.VerticalAlignBottom),
+                        Triple(ToolboxMove.PREVIOUS, stringResource(R.string.ktm_up), Icons.Outlined.ArrowUpward),
+                        Triple(ToolboxMove.NEXT, stringResource(R.string.ktm_down), Icons.Outlined.ArrowDownward),
                     ).forEach { (move, label, icon) ->
                         ToolboxMenuAction(label, icon,
                             enabled = preferences.value != null && !preferences.saving && moveToolboxItem(groupIds, tool.id, move) != groupIds,
@@ -409,10 +418,10 @@ internal fun ToolboxPage(
                             } })
                     }
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    ToolboxMenuAction("移动到分组", Icons.AutoMirrored.Outlined.DriveFileMove,
+                    ToolboxMenuAction(stringResource(R.string.ktm_move), Icons.AutoMirrored.Outlined.DriveFileMove,
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { afterDismiss = { movingId = tool.id }; dismiss() })
-                    ToolboxMenuAction("设置颜色", Icons.Outlined.Palette,
+                    ToolboxMenuAction(stringResource(R.string.ktm_color), Icons.Outlined.Palette,
                         enabled = preferences.value != null && !preferences.saving,
                         onClick = { afterDismiss = { coloringId = tool.id }; dismiss() })
                     ToolboxMenuAction(stringResource(R.string.ktm_hide), Icons.Outlined.VisibilityOff,
@@ -420,18 +429,18 @@ internal fun ToolboxPage(
                         onClick = { scope.launch {
                             if (preferences.save { setToolsVisible(setOf(tool.id), false) }) dismiss()
                         } })
-                    ToolboxMenuAction("工具说明", Icons.Outlined.Info, enabled = !preferences.saving,
-                        onClick = { if (!preferences.saving) { afterDismiss = { details = tool }; dismiss() } })
+                    ToolboxMenuAction(stringResource(R.string.ktm_info), Icons.Outlined.Info, enabled = !preferences.saving,
+                        onClick = { if (!preferences.saving) { afterDismiss = { detailsId = tool.id }; dismiss() } })
                     ToolboxPreferenceNotice(preferences)
                     TextButton(onClick = dismiss, enabled = !preferences.saving, modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text("取消") }
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text(stringResource(R.string.ktm_cancel)) }
                 }
             }
         }
-        details?.takeIf { active && tools.any { current -> current.id == it.id } }?.let { tool ->
-            KiyoriAlertDialog(onDismissRequest = { details = null }, icon = { ToolboxToolIcon(tool, palette) }, title = { Text(tool.title) },
-                text = { Text(tool.description.ifBlank { "此工具由已启用的扩展提供。" }, Modifier.verticalScroll(rememberScrollState())) },
-                confirmButton = { TextButton(onClick = { details = null }) { Text("关闭") } })
+        tools.firstOrNull { it.id == detailsId }?.takeIf { active }?.let { tool ->
+            KiyoriAlertDialog(onDismissRequest = { detailsId = null }, icon = { ToolboxToolIcon(tool, palette) }, title = { Text(tool.title) },
+                text = { Text(if (tool.description.isBlank()) stringResource(R.string.ktm_extension) else tool.description, Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = { detailsId = null }) { Text(stringResource(R.string.ktm_close)) } })
         }
     }
 }
@@ -452,12 +461,14 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "toolboxGroupChevron",
     )
+    val state = if (collapsed) stringResource(R.string.ktm_collapsed, count)
+        else stringResource(R.string.ktm_expanded)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .semantics { heading(); stateDescription = if (collapsed) "已折叠，$count 个工具" else "已展开" }
+        .semantics { heading(); stateDescription = state }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
             enabled = enabled, role = Role.Button,
-            onClickLabel = if (collapsed) "展开$title" else "收起$title", onClick = onToggle,
-            onLongClickLabel = "管理$title", onLongClick = onManage),
+            onClickLabel = stringResource(if (collapsed) R.string.ktm_expand_group else R.string.ktm_collapse_group, title), onClick = onToggle,
+            onLongClickLabel = stringResource(R.string.ktm_choose, title), onLongClick = onManage),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f, fill = false),
@@ -504,10 +515,11 @@ internal fun ToolboxMenuAction(label: String, icon: ImageVector,
 
 @Composable
 internal fun ToolboxPreferenceNotice(state: ToolboxPreferenceState) {
-    if (state.error != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(state.error.orEmpty(), Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    val error = state.error
+    if (error != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(error), Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         TextButton(onClick = { state.error = null; if (state.value == null) state.reload++ }) {
-            Text(if (state.value == null) "重新读取" else "关闭提示")
+            Text(if (state.value == null) stringResource(R.string.ktm_retry) else stringResource(R.string.ktm_dismiss))
         }
     } else if (state.value == null) LinearProgressIndicator(Modifier.fillMaxWidth())
 }

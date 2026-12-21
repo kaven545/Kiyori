@@ -72,6 +72,10 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             viewMode = if (values[gridKey] == true) ToolboxViewMode.GRID
                 else values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
         )
+    // 保存后重读确认时不再订阅一次带迁移的完整数据流，避免每次点击重复解码布局。
+    internal suspend fun currentDisplay(): ToolboxDisplayPreferences =
+        mergeToolboxEntryPreferences(readDisplay(store.data.first()))
+
     val data = store.data.onStart {
         val beforeMigration = store.data.first()
         val beforeDisplay = readDisplay(beforeMigration)

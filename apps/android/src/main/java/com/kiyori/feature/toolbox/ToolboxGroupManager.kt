@@ -133,7 +133,7 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
                     KiyoriCompactTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.ktm_name)) },
                         singleLine = true, enabled = enabled, isError = name.isNotEmpty() && error != null,
                         supportingText = { Text(message) })
-                    preferences.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    preferences.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = { TextButton(enabled = enabled && error == null, onClick = { scope.launch {
@@ -149,7 +149,7 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
             title = stringResource(R.string.ktm_confirm_delete, groups.firstOrNull { it.id == id }?.title.orEmpty()),
             message = stringResource(R.string.ktm_impact, assigned, unavailable),
             extraContent = {
-                preferences.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                preferences.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             },
             confirmEnabled = preferences.value != null,
             busy = preferences.saving,
