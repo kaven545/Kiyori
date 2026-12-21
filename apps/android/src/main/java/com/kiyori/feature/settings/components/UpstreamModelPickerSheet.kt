@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.components
 
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,13 +79,15 @@ internal fun UpstreamModelPickerSheet(
     var deselectedExistingModels by remember {
         mutableStateOf<Set<String>>(emptySet())
     }
+    var selectedOnly by rememberSaveable { mutableStateOf(false) }
     val filteredModels =
-        remember(searchQuery, models) {
+        remember(searchQuery, models, selectedOnly, selectedModels) {
             val normalizedQuery = searchQuery.trim()
+            val candidates = if (selectedOnly) models.filter { it.id in selectedModels } else models
             if (normalizedQuery.isEmpty()) {
-                models
+                candidates
             } else {
-                models.filter { model ->
+                candidates.filter { model ->
                     model.id.contains(normalizedQuery, ignoreCase = true) ||
                         model.name.contains(normalizedQuery, ignoreCase = true)
                 }
@@ -193,6 +196,12 @@ internal fun UpstreamModelPickerSheet(
                 }
             }
 
+            FilterChip(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                selected = selectedOnly,
+                onClick = { selectedOnly = !selectedOnly },
+                label = { Text(stringResource(R.string.assistant_ws_chosen) + " · " + selectedModels.size) },
+            )
             KiyoriSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },

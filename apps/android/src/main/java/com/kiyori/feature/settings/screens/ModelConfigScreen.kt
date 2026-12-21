@@ -2,9 +2,12 @@
 
 package com.kiyori.feature.settings.screens
 
+import androidx.compose.foundation.lazy.items
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantNoMatches
 import android.annotation.SuppressLint
 import androidx.compose.animation.*
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,17 +26,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -62,7 +61,6 @@ import com.kiyori.feature.settings.sections.ModelApiSettingsSection
 import com.kiyori.feature.settings.sections.ModelConfigInputPolicy
 import com.kiyori.feature.settings.sections.ModelParametersSection
 import com.kiyori.feature.settings.sections.SettingsInfoBanner
-import com.kiyori.feature.settings.sections.SettingsSectionHeader
 import com.kiyori.feature.settings.sections.SettingsSwitchRow
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.chat.llmprovider.AIService
@@ -82,7 +80,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -199,7 +196,7 @@ fun ModelConfigScreen(
     val configList = configManager.configListFlow.collectAsState(initial = listOf("default")).value
     // 进入页面时默认选中“对话功能”当前绑定的模型配置
     var selectedConfigId by remember { mutableStateOf(ModelConfigManager.DEFAULT_CONFIG_ID) }
-    val selectedConfig = remember { mutableStateOf<ModelConfigData?>(null) }
+    val selectedConfig = remember(selectedConfigId) { mutableStateOf<ModelConfigData?>(null) }
     val keyAvailabilityTester =
         remember(selectedConfigId) {
             ApiKeyPoolAvailabilityTester(selectedConfigId, configManager)
@@ -211,7 +208,9 @@ fun ModelConfigScreen(
     // UI状态
     var showAddConfigDialog by remember { mutableStateOf(false) }
     var showRenameConfigDialog by remember { mutableStateOf(false) }
-    var isDropdownExpanded by remember { mutableStateOf(false) }
+    var choosingConfig by remember { mutableStateOf(false) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var committing by remember { mutableStateOf(false) }
     var newConfigName by remember { mutableStateOf("") }
     var renameConfigName by remember { mutableStateOf("") }
     var pendingDeletion by remember { mutableStateOf<PendingModelConfigDeletion?>(null) }
@@ -283,6 +282,25 @@ fun ModelConfigScreen(
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // A section switch removes editors from composition. Keep them mounted until the
+    // coordinator confirms the write, including jobs launched by recycled lazy items.
+    fun commitThen(change: suspend () -> Unit) {
+        if (committing) return
+        committing = true
+        scope.launch {
+            try {
+                saveCoordinator.flushAll(showSuccess = false)
+                change()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                showNotification(context.getString(R.string.assistant_ws_save_problem))
+            } finally {
+                committing = false
+            }
         }
     }
 
@@ -395,191 +413,70 @@ fun ModelConfigScreen(
             }
 
             item(key = "config_selector") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+                Surface(
                     shape = KiyoriUiShapes.card,
-                    colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-                    border =
-                        BorderStroke(
-                            0.7.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    color = settingsColors.cardBackground,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 stringResource(R.string.select_model_config),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-
-                            OutlinedButton(
-                                onClick = { showAddConfigDialog = true },
-                                shape = KiyoriUiShapes.control,
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.heightIn(min = 40.dp),
-                                colors =
-                                    ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    )
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text(
-                                    stringResource(R.string.new_action),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                            TextButton(onClick = { showAddConfigDialog = true }, enabled = !committing) {
+                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                                Text(stringResource(R.string.new_action))
                             }
                         }
-
-                        val selectedConfigName =
-                            configNameMap[selectedConfigId]
-                                ?: stringResource(R.string.default_profile)
-
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { isDropdownExpanded = true },
-                            shape = KiyoriUiShapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            tonalElevation = 0.5.dp,
+                            onClick = { choosingConfig = true },
+                            enabled = !committing,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = KiyoriUiShapes.control,
                         ) {
                             Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp, horizontal = 16.dp),
+                                Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = selectedConfigName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-
-                                @OptIn(ExperimentalAnimationApi::class)
-                                AnimatedContent(
-                                    targetState = isDropdownExpanded,
-                                    transitionSpec = {
-                                        (fadeIn() + scaleIn()).togetherWith(fadeOut() + scaleOut())
-                                    }
-                                ) { expanded ->
-                                    Icon(
-                                        if (expanded) Icons.Default.KeyboardArrowUp
-                                        else Icons.Default.KeyboardArrowDown,
-                                        contentDescription = stringResource(R.string.select_config),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        selectedConfig.value?.name ?: configNameMap[selectedConfigId]
+                                            ?: stringResource(R.string.loading),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                     )
+                                    persistedTestModelNames.firstOrNull()?.let { model ->
+                                        Text(model, style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
+                                Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.select_config))
                             }
                         }
-
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (selectedConfigId != "default") {
-                                OutlinedButton(
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            selectedConfig.value?.takeIf { it.id != ModelConfigManager.DEFAULT_CONFIG_ID }?.let { current ->
+                                IconButton(
                                     onClick = {
-                                        renameConfigName = selectedConfig.value?.name ?: ""
+                                        renameConfigName = current.name
                                         showRenameConfigDialog = true
                                     },
-                                    contentPadding =
-                                        PaddingValues(
-                                            horizontal =
-                                                ModelSettingsActionHorizontalPadding
-                                        ),
-                                    modifier =
-                                        Modifier
-                                            .weight(0.92f)
-                                            .heightIn(min = ModelSettingsActionHeight),
-                                    shape = ModelSettingsActionShape
+                                    enabled = !committing,
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(ModelSettingsActionIconSize)
-                                    )
-                                    Spacer(
-                                        modifier =
-                                            Modifier.width(ModelSettingsActionContentSpacing)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.rename_action),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
+                                    Icon(Icons.Outlined.Edit, stringResource(R.string.rename_action))
                                 }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        val currentConfig = selectedConfig.value
-                                        if (currentConfig != null) {
-                                            pendingDeletion =
-                                                PendingModelConfigDeletion(
-                                                    id = currentConfig.id,
-                                                    name = currentConfig.name,
-                                                )
-                                        }
-                                    },
-                                    contentPadding =
-                                        PaddingValues(
-                                            horizontal =
-                                                ModelSettingsActionHorizontalPadding
-                                        ),
-                                    colors =
-                                        ButtonDefaults.outlinedButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.error
-                                        ),
-                                    border =
-                                        BorderStroke(
-                                            0.8.dp,
-                                            MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
-                                        ),
-                                    modifier =
-                                        Modifier
-                                            .weight(0.82f)
-                                            .heightIn(min = ModelSettingsActionHeight),
-                                    shape = ModelSettingsActionShape
+                                IconButton(
+                                    onClick = { pendingDeletion = PendingModelConfigDeletion(current.id, current.name) },
+                                    enabled = !committing && !isTestingConnection,
                                 ) {
                                     Icon(
                                         Icons.Outlined.Delete,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(ModelSettingsActionIconSize)
-                                    )
-                                    Spacer(
-                                        modifier =
-                                            Modifier.width(ModelSettingsActionContentSpacing)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.delete_action),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelMedium
+                                        stringResource(R.string.delete_action),
+                                        tint = MaterialTheme.colorScheme.error,
                                     )
                                 }
                             }
-
                             FilledTonalButton(
                                 onClick = {
                                     if (isTestingConnection) {
@@ -680,13 +577,7 @@ fun ModelConfigScreen(
                                 },
                                 modifier =
                                     Modifier
-                                        .weight(
-                                            if (selectedConfigId == "default") {
-                                                1f
-                                            } else {
-                                                1.16f
-                                            }
-                                        )
+                                        .weight(1f)
                                         .heightIn(min = ModelSettingsActionHeight),
                                 contentPadding =
                                     PaddingValues(
@@ -695,8 +586,7 @@ fun ModelConfigScreen(
                                     ),
                                 shape = ModelSettingsActionShape,
                                 enabled =
-                                    isTestingConnection ||
-                                        selectedConfig.value != null
+                                    isTestingConnection || (!committing && selectedConfig.value != null)
                             ) {
                                 if (isTestingConnection) {
                                     CircularProgressIndicator(
@@ -814,124 +704,125 @@ fun ModelConfigScreen(
                         }
                     }
 
-                    DropdownMenu(
-                        expanded = isDropdownExpanded,
-                        onDismissRequest = { isDropdownExpanded = false },
-                        modifier = Modifier.width(280.dp),
-                        properties = PopupProperties(focusable = true)
-                    ) {
-                        configList.forEach { configId ->
-                            val configName =
-                                configNameMap[configId] ?: stringResource(R.string.unnamed_profile)
-                            val isSelected = configId == selectedConfigId
+                }
+            }
 
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = configName,
-                                        fontWeight =
-                                            if (isSelected) FontWeight.SemiBold
-                                            else FontWeight.Normal,
-                                        color =
-                                            if (isSelected)
-                                                MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon =
-                                    if (isSelected) {
-                                        {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = stringResource(R.string.selected_desc),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    } else null,
-                                onClick = {
-                                    selectedConfigId = configId
-                                    isDropdownExpanded = false
-                                },
-                                colors =
-                                    MenuDefaults.itemColors(
-                                        textColor =
-                                            if (isSelected)
-                                                MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurface
-                                    ),
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
+            item(key = "config_sections") {
+                AssistantSections(
+                    titles = listOf(
+                        stringResource(R.string.assistant_ws_connection),
+                        stringResource(R.string.assistant_ws_generation),
+                        stringResource(R.string.assistant_ws_request),
+                    ),
+                    selected = section,
+                    enabled = !committing,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) { target -> commitThen { section = target } }
+            }
 
-                            if (configId != configList.last()) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                    thickness = 0.5.dp
-                                )
-                            }
-                        }
+            selectedConfig.value?.let { config ->
+                if (section == 0) {
+                    item(key = "model_api_${config.id}") {
+                        ModelApiSettingsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            keyAvailabilityTester = keyAvailabilityTester,
+                            showNotification = { message -> showNotification(message) },
+                            showUndoableNotification = { message ->
+                                snackbarHostState.showSnackbar(
+                                    message = message,
+                                    actionLabel = context.getString(R.string.undo),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                ) == SnackbarResult.ActionPerformed
+                            },
+                            navigateToMnnModelDownload = navigateToMnnModelDownload
+                        )
+                    }
+                } else if (section == 1) {
+                    item(key = "context_summary_${config.id}") {
+                        ContextSummarySettingsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            scope = scope,
+                            showNotification = { message -> showNotification(message) }
+                        )
+                    }
+
+                    item(key = "model_parameters_${config.id}") {
+                        ModelParametersSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            showNotification = { message -> showNotification(message) }
+                        )
+                    }
+                } else {
+                    item(key = "custom_headers_${config.id}") {
+                        CustomHeadersSettingsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            showNotification = { message -> showNotification(message) }
+                        )
+                    }
+
+                    item(key = "advanced_${config.id}") {
+                        AdvancedSettingsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            keyAvailabilityTester = keyAvailabilityTester,
+                            showNotification = { message -> showNotification(message) }
+                        )
                     }
                 }
             }
 
-            selectedConfig.value?.let { config ->
-                item(key = "model_api_${config.id}") {
-                    ModelApiSettingsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        keyAvailabilityTester = keyAvailabilityTester,
-                        showNotification = { message -> showNotification(message) },
-                        showUndoableNotification = { message ->
-                            snackbarHostState.showSnackbar(
-                                message = message,
-                                actionLabel = context.getString(R.string.undo),
-                                withDismissAction = true,
-                                duration = SnackbarDuration.Short
-                            ) == SnackbarResult.ActionPerformed
-                        },
-                        navigateToMnnModelDownload = navigateToMnnModelDownload
-                    )
-                }
+        }
 
-                item(key = "context_summary_${config.id}") {
-                    ContextSummarySettingsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        scope = scope,
-                        showNotification = { message -> showNotification(message) }
-                    )
-                }
-
-                item(key = "model_parameters_${config.id}") {
-                    ModelParametersSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        showNotification = { message -> showNotification(message) }
-                    )
-                }
-
-                item(key = "custom_headers_${config.id}") {
-                    CustomHeadersSettingsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        showNotification = { message -> showNotification(message) }
-                    )
-                }
-
-                item(key = "advanced_${config.id}") {
-                    AdvancedSettingsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        keyAvailabilityTester = keyAvailabilityTester,
-                        showNotification = { message -> showNotification(message) }
-                    )
-                }
-            }
-
+        if (choosingConfig) {
+            var query by remember { mutableStateOf("") }
+            val names = configList.filter { configNameMap[it].orEmpty().contains(query.trim(), ignoreCase = true) }
+            KiyoriAlertDialog(
+                onDismissRequest = { choosingConfig = false },
+                title = { Text(stringResource(R.string.select_config)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.assistant_ws_config_hint), style = MaterialTheme.typography.bodySmall)
+                        AssistantSearch(query, stringResource(R.string.assistant_ws_search_config)) { query = it }
+                        if (names.isEmpty()) AssistantNoMatches { query = "" }
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                            items(names, key = { it }) { id ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                        .clickable(enabled = !committing) {
+                                            choosingConfig = false
+                                            if (id != selectedConfigId) {
+                                                commitThen {
+                                                    selectedConfigId = id
+                                                    section = 0
+                                                    listState.scrollToItem(0)
+                                                }
+                                            }
+                                        }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(configNameMap[id] ?: stringResource(R.string.loading), Modifier.weight(1f))
+                                    if (id == selectedConfigId) {
+                                        Icon(Icons.Default.Check, stringResource(R.string.selected_desc))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { choosingConfig = false }) { Text(stringResource(R.string.cancel)) }
+                },
+            )
         }
 
         // 新建配置对话框
@@ -979,10 +870,12 @@ fun ModelConfigScreen(
                 },
                 confirmButton = {
                     Button(
+                        enabled = !committing && newConfigName.isNotBlank(),
                         onClick = {
                             if (newConfigName.isNotBlank()) {
-                                scope.launch {
-                                    val configId = configManager.createConfig(newConfigName)
+                                commitThen {
+                                    val configId = configManager.createConfig(newConfigName.trim())
+                                    section = 0
                                     selectedConfigId = configId
                                     showAddConfigDialog = false
                                     newConfigName = ""
@@ -1042,14 +935,15 @@ fun ModelConfigScreen(
                 },
                 confirmButton = {
                     Button(
+                        enabled = !committing && renameConfigName.isNotBlank(),
                         onClick = {
                             if (renameConfigName.isNotBlank()) {
-                                scope.launch {
+                                commitThen {
                                     configManager.updateConfigBase(
                                         selectedConfigId,
-                                        renameConfigName
+                                        renameConfigName.trim()
                                     )
-                                    configNameMap[selectedConfigId] = renameConfigName
+                                    configNameMap[selectedConfigId] = renameConfigName.trim()
                                     showRenameConfigDialog = false
                                     renameConfigName = ""
                                     showNotification(context.getString(R.string.config_renamed))
@@ -1085,7 +979,7 @@ fun ModelConfigScreen(
                     TextButton(
                         onClick = {
                             pendingDeletion = null
-                            scope.launch {
+                            commitThen {
                                 configManager.deleteConfig(deletion.id)
                                 selectedConfigId = ModelConfigManager.DEFAULT_CONFIG_ID
                                 showNotification(context.getString(R.string.config_deleted))
@@ -1123,7 +1017,7 @@ private fun CustomHeadersSettingsSection(
     var headersState by remember(config.id) {
         mutableStateOf(parseHeaderEntries(config.customHeaders))
     }
-    var headersExpanded by rememberSaveable(config.id) { mutableStateOf(false) }
+    var headersExpanded by rememberSaveable(config.id) { mutableStateOf(true) }
     var showHeaderPresetsMenu by remember { mutableStateOf(false) }
     val saveFailedText = stringResource(R.string.save_failed)
     val saveMutex = remember(config.id) { Mutex() }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assistant_ws_connection">Connection</string>
+    <string name="assistant_ws_generation">Generation</string>
+    <string name="assistant_ws_request">Requests</string>
+    <string name="assistant_ws_search_config">Find a configuration</string>
+    <string name="assistant_ws_nothing">No matches</string>
+    <string name="assistant_ws_original">Default order</string>
+    <string name="assistant_ws_small">Smallest first</string>
+    <string name="assistant_ws_large">Largest first</string>
+    <string name="assistant_ws_chosen">Selected only</string>
+    <string name="assistant_ws_matches">Showing %1$d of %2$d</string>
+    <string name="assistant_ws_config_hint">Choose a configuration to edit. Assign models to tasks in Function models.</string>
+    <string name="assistant_ws_save_problem">Could not save changes. Check your entries and try again.</string>
+    <string name="assistant_ws_route">Provider and protocol</string>
+    <string name="assistant_ws_endpoint">Endpoint and authentication</string>
+</resources>

@@ -1,31 +1,28 @@
 package com.kiyori.feature.settings.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantSections
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mnn.DownloadState
 import com.ai.assistance.operit.data.mnn.MnnModel
@@ -34,7 +31,6 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -48,11 +44,9 @@ fun MnnModelDownloadScreen(
     onBackPressed: () -> Unit
 ) {
     val context = LocalContext.current
-    val settingsColors = LocalKiyoriSettingsColors.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val downloadManager = remember { MnnModelDownloadManager.getInstance(context) }
-    val keyboardController = LocalSoftwareKeyboardController.current
     val deleteModelDoneMessage = stringResource(R.string.mnn_delete_model_done)
     val deleteModelFailedMessage = stringResource(R.string.mnn_delete_model_failed)
     
@@ -60,18 +54,21 @@ fun MnnModelDownloadScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showDeleteDialog by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     
-    // 过滤后的模型列表
-    val filteredModels = remember(modelList, searchQuery) {
-        if (searchQuery.isBlank()) {
-            modelList
-        } else {
-            modelList.filter { model ->
-                model.modelName.contains(searchQuery, ignoreCase = true) ||
-                model.description.contains(searchQuery, ignoreCase = true) ||
-                model.tags.any { it.contains(searchQuery, ignoreCase = true) }
-            }
+    var order by rememberSaveable { mutableIntStateOf(0) }
+    val resultsState = rememberLazyListState()
+    val filteredModels = remember(modelList, searchQuery, order) {
+        val query = searchQuery.trim()
+        val results = modelList.filter { model ->
+            model.modelName.contains(query, ignoreCase = true) ||
+                model.description.contains(query, ignoreCase = true) ||
+                model.tags.any { it.contains(query, ignoreCase = true) }
+        }
+        when (order) {
+            1 -> results.sortedBy { it.size_gb }
+            2 -> results.sortedByDescending { it.size_gb }
+            else -> results
         }
     }
 
@@ -182,70 +179,36 @@ fun MnnModelDownloadScreen(
                 else -> {
                     // 显示模型列表
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // 搜索栏
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = settingsColors.pageBackground,
-                            shadowElevation = 0.dp,
+                        LazyColumn(
+                            state = resultsState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            KiyoriSearchField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                placeholder = stringResource(R.string.mnn_search_models),
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Search, contentDescription = null)
-                                },
-                                trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(
-                                                Icons.Outlined.Clear,
-                                                contentDescription = stringResource(R.string.clear),
-                                            )
-                                        }
+                            item(key = "directory-controls") {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AssistantSearch(searchQuery, stringResource(R.string.mnn_search_models)) {
+                                        searchQuery = it
                                     }
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = { keyboardController?.hide() }
-                                ),
-                            )
-                        }
-                        
-                        // 模型列表
-                        if (filteredModels.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(32.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = Icons.Default.SearchOff,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(64.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
+                                    AssistantSections(
+                                        titles = listOf(
+                                            stringResource(R.string.assistant_ws_original),
+                                            stringResource(R.string.assistant_ws_small),
+                                            stringResource(R.string.assistant_ws_large),
+                                        ),
+                                        selected = order,
+                                    ) { order = it }
                                     Text(
-                                        text = stringResource(R.string.mnn_no_search_results),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        stringResource(R.string.assistant_ws_matches, filteredModels.size, modelList.size),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                items(filteredModels, key = { it.modelName }) { model ->
+                            if (filteredModels.isEmpty()) {
+                                item { AssistantNoMatches { searchQuery = "" } }
+                            } else {
+                                items(filteredModels, key = { "model:" + it.modelName }) { model ->
                                     ModelCard(
                                         model = model,
                                         downloadManager = downloadManager,
@@ -321,7 +284,7 @@ private fun ModelCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp)
+                .padding(16.dp)
         ) {
             // 名称和标签分层，窄屏/大字时标签不挤占模型身份。
             Column(
@@ -332,8 +295,6 @@ private fun ModelCard(
                     text = model.modelName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
                 
@@ -342,7 +303,7 @@ private fun ModelCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        model.tags.take(2).forEach { tag ->
+                        model.tags.take(4).forEach { tag ->
                             Surface(
                                 shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.primaryContainer
@@ -368,16 +329,23 @@ private fun ModelCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             
-            // 描述
             if (model.description.isNotEmpty()) {
+                var expanded by rememberSaveable(model.modelName) { mutableStateOf(false) }
+                var canExpand by remember(model.description) { mutableStateOf(false) }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = model.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    maxLines = 1,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    onTextLayout = { if (!expanded) canExpand = it.hasVisualOverflow },
                     overflow = TextOverflow.Ellipsis
                 )
+                if (expanded || canExpand) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(stringResource(if (expanded) R.string.collapse else R.string.model_config_expand))
+                    }
+                }
             }
             
             Spacer(modifier = Modifier.height(8.dp))

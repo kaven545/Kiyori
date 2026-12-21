@@ -1,5 +1,8 @@
 package com.kiyori.feature.settings.sections
 
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import android.annotation.SuppressLint
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
@@ -935,7 +938,7 @@ fun ModelApiSettingsSection(
         ) {
             SettingsSectionHeader(
                     icon = Icons.Default.Api,
-                    title = stringResource(R.string.api_settings)
+                    title = stringResource(R.string.assistant_ws_route)
             )
 
             var showApiProviderSheet by remember { mutableStateOf(false) }
@@ -1091,6 +1094,8 @@ fun ModelApiSettingsSection(
                     }
                 )
             } else {
+                HorizontalDivider()
+                SettingsSectionHeader(Icons.Default.Dns, stringResource(R.string.assistant_ws_endpoint))
                 SettingsTextField(
                         title = stringResource(R.string.api_endpoint),
                         subtitle = stringResource(R.string.api_endpoint_placeholder),
@@ -1155,7 +1160,9 @@ fun ModelApiSettingsSection(
                 }
 
                 val apiKeyInteractionSource = remember { MutableInteractionSource() }
+                var revealKey by remember(config.id, selectedProviderTypeId) { mutableStateOf(false) }
                 val isApiKeyFocused by apiKeyInteractionSource.collectIsFocusedAsState()
+                LaunchedEffect(isApiKeyFocused) { if (!isApiKeyFocused) revealKey = false }
 
                 SettingsTextField(
                         title = stringResource(R.string.api_key),
@@ -1173,10 +1180,21 @@ fun ModelApiSettingsSection(
                                 keyboardType = KeyboardType.Text,
                                 imeAction = ImeAction.Next
                         ),
-                        visualTransformation = if (isApiKeyFocused || apiKeyInput.isEmpty()) VisualTransformation.None else ApiKeyVisualTransformation(),
+                        visualTransformation = if (revealKey || apiKeyInput.isEmpty()) VisualTransformation.None else ApiKeyVisualTransformation(),
+                        trailingIcon = {
+                            if (!isUsingDefaultApiKey && apiKeyInput.isNotEmpty()) {
+                                IconButton(onClick = { revealKey = !revealKey }) {
+                                    Icon(
+                                        if (revealKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        stringResource(if (revealKey) R.string.hide_api_key else R.string.show_api_key),
+                                    )
+                                }
+                            }
+                        },
                         interactionSource = apiKeyInteractionSource
                 )
             }
+            HorizontalDivider()
             ModelNameTagEditor(
                 models = modelNamesInput,
                 canAddManually = true,
