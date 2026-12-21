@@ -19,6 +19,68 @@ internal data class KiyoriSettingsSearchEntry(
     val keywords: String = "",
 )
 
+internal fun assistantSearchId(action: KiyoriAiAssistantSettingsAction): String = "ai.$action"
+
+/** Scope search to static labels and aliases. Model names, wake words and credentials stay out. */
+internal fun assistantSettingsCatalog(
+    resolveString: (Int) -> String,
+): List<KiyoriSettingsSearchEntry> = buildList {
+    val settingsRoot = resolveString(R.string.settings_title)
+    kiyoriAiAssistantSettingsGroups.forEach { group ->
+        group.entries.forEach { entry ->
+            val screen = when (entry.action) {
+                KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> KiyoriSettingsDetail.MODEL_CONFIG
+                KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG -> KiyoriSettingsDetail.FUNCTIONAL_CONFIG
+                KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS -> KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES -> KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS -> KiyoriSettingsDetail.AVATAR_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> KiyoriSettingsDetail.WAIFU_MODE_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS -> KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY -> KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> KiyoriSettingsDetail.TOOL_PERMISSION
+                KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE -> KiyoriSettingsDetail.TOKEN_USAGE_STATISTICS
+                KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> KiyoriSettingsDetail.EXTERNAL_HTTP_CHAT_SETTINGS
+                KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE -> KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS
+            }
+            add(KiyoriSettingsSearchEntry(assistantSearchId(entry.action), resolveString(entry.titleRes), "$settingsRoot › ${resolveString(R.string.kiyori_ai_settings_title)} › ${resolveString(group.titleRes)}",
+                resolveString(entry.descriptionRes), KiyoriSettingsSearchTarget.Detail(screen), when (entry.action) {
+                    KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG ->
+                        "API Key APIKEY 密钥 接口 模型 地址 token provider 供应商 端点 模型列表 请求参数 连接测试 DeepSeek OpenAI MNN 本地模型 下载 参数 请求头 密钥池 headers protocol"
+                    KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
+                        "function model 功能模型 分配 对话 总结 记忆 多媒体识别 摘要 嵌入 embedding 视觉 语音"
+                    KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
+                        "角色卡 提示词 人设 群组 标签 标签市场 人设卡 生成 prompt role character card persona tag market"
+                    KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
+                        "用户资料 user.md 个人资料 偏好 用户上下文 profile user preferences"
+                    KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS ->
+                        "虚拟形象 模型 3D 动作 情绪 映射 预览 avatar model emotion animation preview"
+                    KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE ->
+                        "回复与表情 分句 节奏 标点 表情 自拍 自定义回复 自定义提示词 waifu selfie emoticon reply prompt 自定义表情 表情包 分组"
+                    KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS ->
+                        "语音唤醒 唤醒词 后台监听 语音响应 麦克风 wake word voice wakeup microphone 个人模板 语音模型 录音 自动附加"
+                    KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY ->
+                        "上下文 自动总结 窗口 规则 历史 媒体保留 context summary token window retention 子代理 并发 深度 subagent"
+                    KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS ->
+                        "AI 工具授权 工具权限 允许 询问 禁止 例外 全局开关 tool permission allow ask forbid security 例外规则 单项规则"
+                    KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE ->
+                        "AI 用量 费用 token 请求 汇率 自定义定价 账单 usage cost pricing statistics exchange rate"
+                    KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT ->
+                        "局域网 自动化 HTTP Web 服务 端口 令牌 curl Tasker 广播 intent external chat LAN"
+                    KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE ->
+                        "AI 产物 保存位置 目录 Android Ubuntu 路径 导出 下载 artifact storage path directory"
+                }))
+        }
+    }
+}
+
+internal fun assistantSearchResults(
+    catalog: List<KiyoriSettingsSearchEntry>,
+    query: String,
+): List<KiyoriAiAssistantSettingsEntrySpec> {
+    val byId = kiyoriAiAssistantSettingsGroups.flatMap { it.entries }.associateBy { assistantSearchId(it.action) }
+    return searchKiyoriSettings(catalog, query).map { byId.getValue(it.id) }
+}
+
 /** 仅投影现有设置目录；结果进入原页面，搜索不读取或改写设置值。 */
 internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): List<KiyoriSettingsSearchEntry> = buildList {
     val settingsRoot = resolveString(R.string.settings_title)
@@ -46,49 +108,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         }
         if (target != null) addEntry("home.${entry.action}", entry.title, settingsRoot, "打开${entry.title}设置", target)
     }
-    kiyoriAiAssistantSettingsGroups.forEach { group -> group.entries.forEach { entry ->
-        val screen = when (entry.action) {
-            KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> KiyoriSettingsDetail.MODEL_CONFIG
-            KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG -> KiyoriSettingsDetail.FUNCTIONAL_CONFIG
-            KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS -> KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES -> KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS -> KiyoriSettingsDetail.AVATAR_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> KiyoriSettingsDetail.WAIFU_MODE_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS -> KiyoriSettingsDetail.VOICE_WAKEUP_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY -> KiyoriSettingsDetail.CONTEXT_SUMMARY_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> KiyoriSettingsDetail.TOOL_PERMISSION
-            KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE -> KiyoriSettingsDetail.TOKEN_USAGE_STATISTICS
-            KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> KiyoriSettingsDetail.EXTERNAL_HTTP_CHAT_SETTINGS
-            KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE -> KiyoriSettingsDetail.ARTIFACT_STORAGE_SETTINGS
-        }
-        addEntry("ai.${entry.action}", resolveString(entry.titleRes), "$settingsRoot › ${resolveString(R.string.kiyori_ai_settings_title)} › ${resolveString(group.titleRes)}",
-            resolveString(entry.descriptionRes), detail(screen), when (entry.action) {
-                KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG ->
-                    "API Key APIKEY 密钥 接口 模型 地址 token provider 供应商 端点 模型列表 请求参数 连接测试 DeepSeek OpenAI"
-                KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
-                    "function model 功能模型 分配 对话 总结 记忆 多媒体识别 摘要 嵌入 embedding 视觉 语音"
-                KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
-                    "角色卡 提示词 人设 群组 标签 标签市场 人设卡 生成 prompt role character card persona tag market"
-                KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
-                    "用户资料 user.md 个人资料 偏好 用户上下文 profile user preferences"
-                KiyoriAiAssistantSettingsAction.OPEN_AVATAR_SETTINGS ->
-                    "虚拟形象 模型 3D 动作 情绪 映射 预览 avatar model emotion animation preview"
-                KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE ->
-                    "回复与表情 分句 节奏 标点 表情 自拍 自定义回复 自定义提示词 waifu selfie emoticon reply prompt"
-                KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS ->
-                    "语音唤醒 唤醒词 后台监听 语音响应 麦克风 wake word voice wakeup microphone"
-                KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY ->
-                    "上下文 自动总结 窗口 规则 历史 媒体保留 context summary token window retention"
-                KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS ->
-                    "AI 工具授权 工具权限 允许 询问 禁止 例外 全局开关 tool permission allow ask forbid security"
-                KiyoriAiAssistantSettingsAction.OPEN_TOKEN_USAGE ->
-                    "AI 用量 费用 token 请求 汇率 自定义定价 账单 usage cost pricing statistics exchange rate"
-                KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT ->
-                    "局域网 自动化 HTTP Web 服务 端口 令牌 curl Tasker 广播 intent external chat LAN"
-                KiyoriAiAssistantSettingsAction.OPEN_ARTIFACT_STORAGE ->
-                    "AI 产物 保存位置 目录 Android Ubuntu 路径 导出 下载 artifact storage path directory"
-            })
-    } }
+    addAll(assistantSettingsCatalog(resolveString))
     kiyoriToolboxSpeechSettings.forEach { entry ->
         addEntry("toolbox.${entry.detail}", resolveString(entry.titleRes), "$settingsRoot › $toolboxRoot › 语音转换",
             resolveString(entry.descriptionRes), detail(entry.detail), entry.keywords)

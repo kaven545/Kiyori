@@ -97,4 +97,11 @@
     <string name="assistant_ws_discard">Discard changes</string>
     <string name="assistant_ws_stay">Keep editing</string>
     <string name="assistant_ws_unsaved">Leave without saving the port or token?</string>
+    <string name="assistant_ws_search">Find settings like API keys, emoji or cost</string>
+    <string name="assistant_ws_chat_model">Chat model</string>
+    <string name="assistant_ws_configure">Edit configuration</string>
+    <string name="assistant_ws_assign">Assign models</string>
+    <string name="assistant_ws_unavailable">Cannot load model configuration</string>
+    <string name="assistant_ws_customize">Choose a setting</string>
+    <string name="assistant_ws_results">Results · %1$d</string>
 </resources>

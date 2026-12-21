@@ -97,4 +97,11 @@
     <string name="assistant_ws_discard">放弃更改</string>
     <string name="assistant_ws_stay">继续编辑</string>
     <string name="assistant_ws_unsaved">端口或令牌尚未保存，确定退出吗？</string>
+    <string name="assistant_ws_search">搜索设置，如密钥、表情或费用</string>
+    <string name="assistant_ws_chat_model">当前对话模型</string>
+    <string name="assistant_ws_configure">编辑配置</string>
+    <string name="assistant_ws_assign">分配模型</string>
+    <string name="assistant_ws_unavailable">无法读取模型配置</string>
+    <string name="assistant_ws_customize">选择要调整的功能</string>
+    <string name="assistant_ws_results">搜索结果 · %1$d</string>
 </resources>

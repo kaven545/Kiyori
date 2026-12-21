@@ -11,6 +11,29 @@ class KiyoriSettingsSearchTest {
     private val settingsRoot = resolve(R.string.settings_title)
     private val toolboxRoot = resolve(R.string.toolbox)
 
+    @Test fun `assistant catalog has one entry per destination and shares global search aliases`() {
+        val assistant = assistantSettingsCatalog(resolve)
+        val global = buildKiyoriSettingsSearchCatalog(resolve)
+        assertEquals(assistant, global.filter { it.id.startsWith("ai.") })
+        assertEquals(12, assistant.size)
+        assertEquals(assistant.size, assistant.map { it.target }.distinct().size)
+        assertEquals(KiyoriAiAssistantSettingsAction.entries.map(::assistantSearchId).toSet(), assistant.map { it.id }.toSet())
+        assertTrue(assistantSearchResults(assistant, "   ").isEmpty())
+        assertTrue(assistantSearchResults(assistant, "MNN Tasker").isEmpty())
+        val lookups = mapOf(
+            "  mnn  下载 " to KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG,
+            "自动附加" to KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS,
+            "角色卡 标签市场" to KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS,
+            "自定义表情" to KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE,
+            "subagent" to KiyoriAiAssistantSettingsAction.OPEN_CONTEXT_SUMMARY,
+            "单项规则" to KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS,
+            "tasker" to KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT,
+        )
+        lookups.forEach { (query, destination) ->
+            assertEquals(query, destination, assistantSearchResults(assistant, query).single().action)
+        }
+    }
+
     @Test fun `local generation models and download source are searchable in toolbox settings`() {
         val catalog = buildKiyoriSettingsSearchCatalog(resolve)
         for (query in listOf("Anima", "Harem", "NPU", "天玑 9400", "模型库")) {
