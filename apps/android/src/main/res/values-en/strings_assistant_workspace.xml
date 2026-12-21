@@ -21,4 +21,10 @@
     <string name="assistant_ws_execution">Execution</string>
     <string name="assistant_ws_missing">Assigned configuration unavailable</string>
     <string name="assistant_ws_global">Applies across conversations</string>
+    <string name="assistant_ws_characters">Search character names or descriptions</string>
+    <string name="assistant_ws_groups">Search groups or members</string>
+    <string name="assistant_ws_tags">Search tags or prompt text</string>
+    <string name="assistant_ws_presets">Search categories, tags or content</string>
+    <string name="assistant_ws_all">All</string>
+    <string name="assistant_ws_full">Read full prompt</string>
 </resources>

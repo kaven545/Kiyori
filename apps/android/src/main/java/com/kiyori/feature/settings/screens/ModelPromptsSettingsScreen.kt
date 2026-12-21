@@ -1,5 +1,8 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantNoMatches
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -22,17 +25,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
@@ -57,7 +55,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,7 +62,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
-import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.CharacterCard
@@ -164,7 +160,7 @@ fun ModelPromptsSettingsScreen(
     )
 
     // 状态
-    var currentTab by remember { mutableIntStateOf(0) } // 0: 角色卡, 1: 标签, 2: 群组
+    var currentTab by rememberSaveable { mutableIntStateOf(0) } // 0: 角色卡, 1: 标签, 2: 群组
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     // 角色卡相关状态
@@ -895,48 +891,16 @@ fun ModelPromptsSettingsScreen(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // 三项目标切换使用中性表面承载，选中态仅通过蓝色语义容器表达，避免旧白底
-                // 标签按内容测量，不能 fillMaxHeight 抢占正文的可用视口。
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp)
-                            .heightIn(min = 48.dp)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PromptTargetTab(
-                            selected = currentTab == 0,
-                            icon = Icons.Default.Person,
-                            label = stringResource(R.string.character_cards),
-                            onClick = { currentTab = 0 },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PromptTargetTab(
-                            selected = currentTab == 1,
-                            icon = Icons.AutoMirrored.Filled.Label,
-                            label = stringResource(R.string.tags),
-                            onClick = { currentTab = 1 },
-                            modifier = Modifier.weight(1f),
-                        )
-                        PromptTargetTab(
-                            selected = currentTab == 2,
-                            icon = Icons.Default.People,
-                            label = stringResource(R.string.character_groups),
-                            onClick = { currentTab = 2 },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+                AssistantSections(
+                    titles = listOf(
+                        stringResource(R.string.character_cards) + " · " + allCharacterCards.size,
+                        stringResource(R.string.tags) + " · " + allTags.size,
+                        stringResource(R.string.character_groups) + " · " + allCharacterGroups.size,
+                    ),
+                    selected = currentTab,
+                    enabled = !promptMutationBusy,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                ) { currentTab = it }
 
                 // 内容区域
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1932,60 +1896,6 @@ enum class ExportMode {
     COLOR_QR
 }
 
-@Composable
-private fun PromptTargetTab(
-    selected: Boolean,
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val containerColor =
-        if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            androidx.compose.ui.graphics.Color.Transparent
-        }
-    val contentColor =
-        if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-
-    Surface(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(KiyoriUiShapes.small)
-            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
-        shape = KiyoriUiShapes.small,
-        color = containerColor,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                color = contentColor,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 // 角色卡标签页
 @Composable
 fun CharacterCardTab(
@@ -2014,11 +1924,16 @@ fun CharacterCardTab(
     }
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
-    val sortedCharacterCards = remember(characterCards, sortOption) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val sortedCharacterCards = remember(characterCards, sortOption, query) {
+        val term = query.trim()
+        val matches = characterCards.filter {
+            it.name.contains(term, ignoreCase = true) || it.description.contains(term, ignoreCase = true)
+        }
         when (sortOption) {
-            CharacterCardSortOption.DEFAULT -> characterCards
-            CharacterCardSortOption.NAME_ASC -> characterCards.sortedBy { it.name.lowercase() }
-            CharacterCardSortOption.CREATED_DESC -> characterCards.sortedByDescending { it.updatedAt }
+            CharacterCardSortOption.DEFAULT -> matches
+            CharacterCardSortOption.NAME_ASC -> matches.sortedBy { it.name.lowercase() }
+            CharacterCardSortOption.CREATED_DESC -> matches.sortedByDescending { it.updatedAt }
         }
     }
 
@@ -2033,20 +1948,8 @@ fun CharacterCardTab(
             Column(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // 第一行：标题和新建按钮
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.character_card_management),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
+                AssistantSearch(query, stringResource(R.string.assistant_ws_characters)) { query = it }
+                Spacer(Modifier.height(8.dp))
 
                 // 第二行：功能按钮 + 排序图标
                 Row(
@@ -2057,26 +1960,8 @@ fun CharacterCardTab(
                     var importMenuExpanded by remember { mutableStateOf(false) }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        IconButton(
-                            onClick = onAddCharacterCard,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = stringResource(R.string.create_new),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = onNavigateToPersonaGeneration,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = stringResource(R.string.ai_creation),
-                                modifier = Modifier.size(18.dp)
-                            )
+                        FilledTonalButton(onClick = onAddCharacterCard) {
+                            Text(stringResource(R.string.create_new))
                         }
 
                         Box {
@@ -2174,7 +2059,16 @@ fun CharacterCardTab(
             }
         }
 
-        // 角色卡列表
+        item {
+            OutlinedButton(onClick = onNavigateToPersonaGeneration, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.ai_creation))
+            }
+        }
+        if (sortedCharacterCards.isEmpty() && query.isNotBlank()) {
+            item { AssistantNoMatches { query = "" } }
+        }
         items(sortedCharacterCards, key = { it.id }) { characterCard ->
             CharacterCardItem(
                 characterCard = characterCard,
@@ -2500,6 +2394,7 @@ fun CharacterCardItem(
         }
     }
 // 标签标签页
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagTab(
     tags: List<PromptTag>,
@@ -2512,6 +2407,15 @@ fun TagTab(
     isExporting: Boolean,
     onNavigateToMarket: () -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val sortedTags = remember(query, tags) {
+        val term = query.trim()
+        tags.filter {
+            it.name.contains(term, ignoreCase = true) ||
+                it.description.contains(term, ignoreCase = true) ||
+                it.promptContent.contains(term, ignoreCase = true)
+        }.sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -2521,18 +2425,12 @@ fun TagTab(
             Column(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // 第一行：标题和新建按钮
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                    Text(
-                        text = stringResource(R.string.tag_management),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
+                AssistantSearch(query, stringResource(R.string.assistant_ws_tags)) { query = it }
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Button(
                         onClick = onAddTag,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -2541,15 +2439,6 @@ fun TagTab(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.create_new_tag), style = MaterialTheme.typography.bodyMedium)
                     }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // 第二行：导入/导出/市场
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     OutlinedButton(
                         onClick = onImportTags,
                         enabled = !isImporting && !isExporting,
@@ -2601,7 +2490,9 @@ fun TagTab(
             }
         }
 
-        val sortedTags = tags.sortedBy { it.name.lowercase(Locale.ROOT) }
+        if (sortedTags.isEmpty() && query.isNotBlank()) {
+            item { AssistantNoMatches { query = "" } }
+        }
         if (sortedTags.isNotEmpty()) {
             item {
                 Text(
@@ -2634,6 +2525,18 @@ fun GroupCardTab(
     onDuplicateGroup: (CharacterGroupCard) -> Unit,
     onSetActiveGroup: (String) -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val memberIndex = remember(characterCards) { characterCards.associate { it.id to it.name } }
+    val visibleGroups = remember(query, groups, memberIndex) {
+        val term = query.trim()
+        groups.filter { group ->
+            group.name.contains(term, ignoreCase = true) ||
+                group.description.contains(term, ignoreCase = true) ||
+                group.members.any { member ->
+                    memberIndex[member.characterCardId]?.contains(term, ignoreCase = true) == true
+                }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2644,13 +2547,10 @@ fun GroupCardTab(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.character_groups),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            IconButton(onClick = onAddGroup, modifier = Modifier.size(40.dp)) {
+            AssistantSearch(query, stringResource(R.string.assistant_ws_groups), Modifier.weight(1f)) {
+                query = it
+            }
+            IconButton(onClick = onAddGroup, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Add,
                     contentDescription = stringResource(R.string.create),
@@ -2659,7 +2559,9 @@ fun GroupCardTab(
             }
         }
 
-        if (groups.isEmpty()) {
+        if (visibleGroups.isEmpty() && query.isNotBlank()) {
+            AssistantNoMatches { query = "" }
+        } else if (groups.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -2674,9 +2576,9 @@ fun GroupCardTab(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(groups, key = { it.id }) { group ->
+                items(visibleGroups, key = { it.id }) { group ->
                     val memberNames = group.members.mapNotNull { member ->
-                        characterCards.firstOrNull { it.id == member.characterCardId }?.name
+                        memberIndex[member.characterCardId]
                     }
                     GroupCardItem(
                         group = group,

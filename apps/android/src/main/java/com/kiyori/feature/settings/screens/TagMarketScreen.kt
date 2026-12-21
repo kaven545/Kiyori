@@ -1,21 +1,17 @@
 package com.kiyori.feature.settings.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import com.kiyori.feature.settings.components.AssistantSections
+import com.kiyori.feature.settings.components.AssistantSearch
+import com.kiyori.feature.settings.components.AssistantNoMatches
+import com.kiyori.feature.settings.components.AssistantHeading
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Label
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.data.model.PromptTag
 import com.ai.assistance.operit.data.model.TagType
 import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -60,6 +55,27 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
     var creatingTag by remember { mutableStateOf(false) }
     var createFailed by remember { mutableStateOf(false) }
 
+    var query by rememberSaveable { mutableStateOf("") }
+    var categoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    val locale = localizedResources.configuration.locales[0]
+    val catalog = remember(locale, context) {
+        bilingualPresetTags.withIndex().groupBy { it.value.getLocalizedCategory(context) }
+    }
+    val categories = catalog.keys.toList()
+    val activeCategory = categoryName?.takeIf { it in catalog }
+    val visible = remember(catalog, query, activeCategory) {
+        val term = query.trim()
+        catalog.filterKeys { activeCategory == null || it == activeCategory }
+            .mapValues { (category, presets) ->
+                presets.filter { (_, preset) ->
+                    category.contains(term, ignoreCase = true) ||
+                        preset.getLocalizedName(context).contains(term, ignoreCase = true) ||
+                        preset.getLocalizedDescription(context).contains(term, ignoreCase = true) ||
+                        preset.getLocalizedPromptContent(context).contains(term, ignoreCase = true)
+                }
+            }.filterValues { it.isNotEmpty() }
+    }
+
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_tag_market),
         onBack = onBackPressed,
@@ -72,19 +88,26 @@ fun TagMarketScreen(onBackPressed: () -> Unit) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 按分类分组显示标签 (Group tags by category)
-            val groupedTags = bilingualPresetTags.groupBy { it.getLocalizedCategory(context) }
-            groupedTags.forEach { (category, tags) ->
-                item {
-                    Text(
-                        text = category,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
-                    )
+            item(key = "filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistantSearch(query, stringResource(R.string.assistant_ws_presets)) { query = it }
+                    AssistantSections(
+                        titles = listOf(stringResource(R.string.assistant_ws_all)) + categories,
+                        selected = categories.indexOfFirst { it == activeCategory } + 1,
+                    ) { categoryName = categories.getOrNull(it - 1) }
                 }
-
-                items(tags) { preset ->
+            }
+            if (visible.isEmpty()) {
+                item {
+                    AssistantNoMatches {
+                        query = ""
+                        categoryName = null
+                    }
+                }
+            }
+            visible.forEach { (category, tags) ->
+                item(key = "category:$category") { AssistantHeading("$category · ${tags.size}") }
+                items(tags, key = { it.index }) { (_, preset) ->
                     PresetTagCard(
                         preset = preset,
                         context = context,
@@ -168,7 +191,7 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-        border = BorderStroke(1.dp, settingsColors.divider),
+
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -184,6 +207,7 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                 )
                 Text(
                     text = preset.getLocalizedName(context),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -211,19 +235,23 @@ private fun PresetTagCard(preset: PresetTagBilingual, context: android.content.C
                 // 描述按真实文字高度排版，避免大字体被固定的两行高度裁切。
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(stringResource(R.string.tag_content), style = MaterialTheme.typography.labelMedium)
-            Text(
-                text = preset.getLocalizedPromptContent(context),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 6,
-                modifier = Modifier.heightIn(max = 100.dp)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.collapse else R.string.assistant_ws_full))
+            }
+            if (expanded) {
+                Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    SelectionContainer {
+                        Text(
+                            text = preset.getLocalizedPromptContent(context),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+            FilledTonalButton(
                 onClick = { onUseClick(preset) },
                 modifier = Modifier.align(Alignment.End),
                 shape = KiyoriUiShapes.small

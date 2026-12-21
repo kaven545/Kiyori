@@ -21,4 +21,10 @@
     <string name="assistant_ws_execution">执行设置</string>
     <string name="assistant_ws_missing">找不到绑定配置</string>
     <string name="assistant_ws_global">对所有对话生效</string>
+    <string name="assistant_ws_characters">搜索角色名称或简介</string>
+    <string name="assistant_ws_groups">搜索群组或成员</string>
+    <string name="assistant_ws_tags">搜索标签或提示词</string>
+    <string name="assistant_ws_presets">搜索分类、标签或内容</string>
+    <string name="assistant_ws_all">全部</string>
+    <string name="assistant_ws_full">查看完整提示词</string>
 </resources>
