@@ -1,0 +1,26 @@
+<resources>
+    <string name="ki_sherpa_title">Sherpa NCNN · Zipformer</string>
+    <string name="ki_sherpa_summary">About %1$s for offline Chinese and English recognition</string>
+    <string name="ki_sherpa_ready">Ready</string>
+    <string name="ki_sherpa_download">Downloading</string>
+    <string name="ki_sherpa_verify">Verifying</string>
+    <string name="ki_sherpa_import">Importing</string>
+    <string name="ki_sherpa_error">Retry needed</string>
+    <string name="ki_sherpa_absent">Not installed</string>
+    <string name="ki_sherpa_checking">Checking SHA-256</string>
+    <string name="ki_sherpa_importing">Verifying and importing</string>
+    <string name="ki_sherpa_progress">Downloaded %1$s of %2$s</string>
+    <string name="ki_sherpa_resume">Resume (%1$s saved)</string>
+    <string name="ki_sherpa_start">Download model (%1$s)</string>
+    <string name="ki_sherpa_pick">Import offline package</string>
+    <string name="ki_sherpa_hint">Select the official .tar.bz2, .tar or .zip archive, or select all %1$d model files.</string>
+    <string name="ki_sherpa_in_use">Model in use</string>
+    <string name="ki_sherpa_delete">Remove local model</string>
+    <string name="ki_sherpa_delete_detail">Removes the offline model and partial downloads (about %1$s). Profiles and transcripts stay intact. Download or import the model again before offline transcription.</string>
+    <string name="ki_sherpa_deleted">Local model removed</string>
+    <string name="ki_sherpa_failed">Could not remove the model. Stop transcription and check storage before retrying.</string>
+    <string name="ki_sherpa_mirror">HF-Mirror</string>
+    <string name="ki_sherpa_official">Hugging Face</string>
+    <string name="ki_sherpa_picker_error">Cannot open the file picker. Check your files app.</string>
+    <string name="ki_sherpa_retry">Model installation failed. Check available space, download source or package integrity and retry.</string>
+</resources>

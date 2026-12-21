@@ -55,6 +55,11 @@ import com.kiyori.runtime.api.speech.SherpaSttModels
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriStatusBadge
 import java.util.Locale
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -71,17 +76,22 @@ internal fun SherpaSttModelCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val current = LocalIsCurrentScreen.current
+    var picking by rememberSaveable { mutableStateOf(false) }
+    var deleting by androidx.compose.runtime.remember { mutableStateOf(false) }
     val state by SherpaSttModels.state.collectAsState()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(context) {
-        SherpaSttModels.refreshStatus(context)
+        withContext(Dispatchers.IO) { SherpaSttModels.refreshStatus(context) }
     }
 
     val offlineImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
-        if (uris.isNotEmpty()) {
+        val requested = picking
+        picking = false
+        if (requested && current && uris.isNotEmpty() && !state.isBusy && !state.isReady) {
             SherpaSttModels.startOfflineImport(context, uris)
         }
     }
@@ -128,27 +138,27 @@ internal fun SherpaSttModelCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = SherpaSttModels.MODEL_DISPLAY_NAME,
+                        text = stringResource(R.string.ki_sherpa_title),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "约 ${formatMiB(state.totalBytes)} · 全离线中英文识别 · 按需下载以减小安装包体积",
+                        text = stringResource(R.string.ki_sherpa_summary, formatMiB(state.totalBytes)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 KiyoriStatusBadge(
-                    label = when (state.phase) {
-                        SherpaSttModelPhase.READY -> "已就绪"
-                        SherpaSttModelPhase.DOWNLOADING -> "下载中"
-                        SherpaSttModelPhase.VERIFYING -> "校验中"
-                        SherpaSttModelPhase.IMPORTING -> "导入中"
-                        SherpaSttModelPhase.ERROR -> "待重试"
-                        SherpaSttModelPhase.NOT_INSTALLED -> "未下载"
-                    },
+                    label = stringResource(when (state.phase) {
+                        SherpaSttModelPhase.READY -> R.string.ki_sherpa_ready
+                        SherpaSttModelPhase.DOWNLOADING -> R.string.ki_sherpa_download
+                        SherpaSttModelPhase.VERIFYING -> R.string.ki_sherpa_verify
+                        SherpaSttModelPhase.IMPORTING -> R.string.ki_sherpa_import
+                        SherpaSttModelPhase.ERROR -> R.string.ki_sherpa_error
+                        SherpaSttModelPhase.NOT_INSTALLED -> R.string.ki_sherpa_absent
+                    }),
                     containerColor = when (state.phase) {
                         SherpaSttModelPhase.READY -> MaterialTheme.colorScheme.primaryContainer
                         SherpaSttModelPhase.ERROR -> MaterialTheme.colorScheme.errorContainer
@@ -178,16 +188,15 @@ internal fun SherpaSttModelCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = buildString {
-                                append(
-                                    when (state.phase) {
-                                        SherpaSttModelPhase.VERIFYING -> "正在校验 SHA-256"
-                                        SherpaSttModelPhase.IMPORTING -> "正在校验并导入"
-                                        else -> "已下载 ${formatMiB(state.downloadedBytes)} / ${formatMiB(state.totalBytes)}"
-                                    },
+                            text = when (state.phase) {
+                                SherpaSttModelPhase.VERIFYING -> stringResource(R.string.ki_sherpa_checking)
+                                SherpaSttModelPhase.IMPORTING -> stringResource(R.string.ki_sherpa_importing)
+                                else -> stringResource(
+                                    R.string.ki_sherpa_progress,
+                                    formatMiB(state.downloadedBytes),
+                                    formatMiB(state.totalBytes),
                                 )
-                                state.currentFileName?.let { append(" · ").append(it) }
-                            },
+                            } + state.currentFileName?.let { " · $it" }.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -197,14 +206,14 @@ internal fun SherpaSttModelCard(
                         TextButton(onClick = { SherpaSttModels.cancelActiveTask(context) }) {
                             Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("取消")
+                            Text(stringResource(android.R.string.cancel))
                         }
                     }
                 }
             } else if (!state.isReady) {
-                state.errorMessage?.let { err ->
+                if (state.errorMessage != null) {
                     Text(
-                        text = err,
+                        text = stringResource(R.string.ki_sherpa_retry),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -218,8 +227,8 @@ internal fun SherpaSttModelCard(
                         FilterChip(
                             selected = state.selectedSource == source,
                             onClick = { SherpaSttModels.selectSource(source) },
-                            enabled = enabled,
-                            label = { Text(source.displayName, style = MaterialTheme.typography.labelMedium) },
+                            enabled = enabled && !picking,
+                            label = { Text(stringResource(if (source == SherpaSttModelSource.HF_MIRROR) R.string.ki_sherpa_mirror else R.string.ki_sherpa_official), style = MaterialTheme.typography.labelMedium) },
                         )
                     }
                 }
@@ -230,29 +239,44 @@ internal fun SherpaSttModelCard(
                 ) {
                     Button(
                         onClick = { SherpaSttModels.startDownload(context, state.selectedSource) },
-                        enabled = enabled,
+                        enabled = enabled && !picking,
                         shape = KiyoriUiShapes.control,
                     ) {
                         Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (state.resumableBytes > 0L) {
-                                "继续下载（已存 ${formatMiB(state.resumableBytes)}）"
+                                stringResource(R.string.ki_sherpa_resume, formatMiB(state.resumableBytes))
                             } else {
-                                "下载离线模型（${formatMiB(state.totalBytes)}）"
+                                stringResource(R.string.ki_sherpa_start, formatMiB(state.totalBytes))
                             },
                         )
                     }
                     OutlinedButton(
-                        onClick = { offlineImportLauncher.launch(arrayOf("*/*")) },
-                        enabled = enabled,
+                        onClick = {
+                            if (!picking) {
+                                picking = true
+                                try {
+                                    offlineImportLauncher.launch(arrayOf("*/*"))
+                                } catch (_: Exception) {
+                                    picking = false
+                                    onFeedback?.invoke(context.getString(R.string.ki_sherpa_picker_error))
+                                }
+                            }
+                        },
+                        enabled = enabled && !picking,
                         shape = KiyoriUiShapes.control,
                     ) {
                         Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("导入离线包")
+                        Text(stringResource(R.string.ki_sherpa_pick))
                     }
                 }
+                Text(
+                    stringResource(R.string.ki_sherpa_hint, SherpaSttModels.FILES.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else if (allowDelete) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -261,29 +285,40 @@ internal fun SherpaSttModelCard(
                 ) {
                     TextButton(
                         onClick = { confirmDelete = true },
-                        enabled = enabled && state.inUseCount == 0,
+                        enabled = enabled && !deleting && state.inUseCount == 0,
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (state.inUseCount > 0) "语音识别使用中" else "删除模型释放空间")
+                        Text(stringResource(if (state.inUseCount > 0) R.string.ki_sherpa_in_use else R.string.ki_sherpa_delete))
                     }
                 }
             }
         }
     }
 
-    if (confirmDelete) {
+    LaunchedEffect(state.isReady, state.inUseCount, allowDelete) {
+        if (!state.isReady || state.inUseCount != 0 || !allowDelete) confirmDelete = false
+    }
+    if (confirmDelete && state.isReady && allowDelete && state.inUseCount == 0) {
         KiyoriConfirmDialog(
-            title = "删除本地语音模型",
-            message = "删除后将释放约 ${formatMiB(state.totalBytes)} 存储空间，下次使用本地 Sherpa NCNN 语音转文字前可随时重新下载或导入。",
-            confirmText = "确认删除",
+            title = stringResource(R.string.ki_sherpa_delete),
+            message = stringResource(R.string.ki_sherpa_delete_detail, formatMiB(state.totalBytes)),
+            confirmText = stringResource(R.string.ki_voice_delete),
             destructive = true,
+            busy = deleting || !enabled,
             onConfirm = {
-                confirmDelete = false
-                scope.launch {
-                    val result = SherpaSttModels.deleteInstalledModel(context)
-                    result.onSuccess { onFeedback?.invoke("已删除本地语音模型") }
-                        .onFailure { onFeedback?.invoke(it.message ?: "删除本地语音模型失败") }
+                if (!deleting && enabled) {
+                    confirmDelete = false
+                    deleting = true
+                    scope.launch {
+                        try {
+                            val result = SherpaSttModels.deleteInstalledModel(context)
+                            val message = if (result.isSuccess) R.string.ki_sherpa_deleted else R.string.ki_sherpa_failed
+                            onFeedback?.invoke(context.getString(message))
+                        } finally {
+                            deleting = false
+                        }
+                    }
                 }
             },
             onDismiss = { confirmDelete = false },

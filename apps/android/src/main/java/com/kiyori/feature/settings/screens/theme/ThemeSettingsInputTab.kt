@@ -30,7 +30,6 @@ private enum class InputGlassMaterial {
 @Composable
 internal fun ThemeSettingsInputTab(
     shared: ThemeSettingsShared,
-    onShowSaveSuccessMessage: () -> Unit,
 ) {
     val preferencesManager = shared.preferencesManager
     val inputStyle by preferencesManager.inputStyle.collectAsState(
@@ -96,7 +95,6 @@ internal fun ThemeSettingsInputTab(
                 shared.saveThemeSettingsWithCharacterCard {
                     preferencesManager.saveThemeSettings(inputStyle = style)
                 }
-                onShowSaveSuccessMessage()
             },
         )
     }
@@ -116,7 +114,6 @@ internal fun ThemeSettingsInputTab(
                 shared.saveThemeSettingsWithCharacterCard {
                     preferencesManager.saveThemeSettings(chatInputTransparent = it)
                 }
-                onShowSaveSuccessMessage()
             },
         )
         KiyoriSettingsSectionDivider()
@@ -129,7 +126,6 @@ internal fun ThemeSettingsInputTab(
                 shared.saveThemeSettingsWithCharacterCard {
                     preferencesManager.saveThemeSettings(chatInputFloating = it)
                 }
-                onShowSaveSuccessMessage()
             },
         )
 
@@ -157,7 +153,6 @@ internal fun ThemeSettingsInputTab(
                                 chatInputWaterGlass = water,
                             )
                         }
-                        onShowSaveSuccessMessage()
                     },
                 )
             }

@@ -5,6 +5,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -25,7 +27,7 @@ internal fun TtsAudioPreview(artifact: TtsArtifact, enabled: Boolean, onExport: 
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val current = LocalIsCurrentScreen.current
-    val player = remember(artifact.file) {
+    val player = remember(artifact.file, lifecycle) {
         ExoPlayer.Builder(context).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).setUsage(C.USAGE_MEDIA).build(), true)
             setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(artifact.file))); prepare()
@@ -58,19 +60,23 @@ internal fun TtsAudioPreview(artifact: TtsArtifact, enabled: Boolean, onExport: 
             duration = player.duration.coerceAtLeast(0)
         }
     }
-    Text("${artifact.profileName} · ${artifact.characters} 字符 · ${artifact.file.extension.uppercase()} · ${artifact.file.length() / 1024} KiB",
+    val size by produceState(0L, artifact.file) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { artifact.file.length() / 1024 }
+    }
+    Text(stringResource(R.string.ki_voice_info, artifact.profileName, artifact.characters, artifact.file.extension.uppercase(), size),
         style = MaterialTheme.typography.bodySmall)
-    if (error) Text("试听失败，音频文件仍可导出后检查", color = MaterialTheme.colorScheme.error)
+    if (error) Text(stringResource(R.string.ki_voice_preview_failed), color = MaterialTheme.colorScheme.error)
     Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
         onValueChange = { val target = it.toLong(); position = target; player.seekTo(target) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = enabled && duration > 0)
     Text(
         "${position / 1000 / 60}:${(position / 1000 % 60).toString().padStart(2, '0')} / ${duration / 1000 / 60}:${(duration / 1000 % 60).toString().padStart(2, '0')}",
         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = {
             if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }
-        }, enabled = enabled && !error, shape = KiyoriUiShapes.control) { Text(if (playing) "暂停" else "试听") }
-        Button(onClick = onExport, enabled = enabled, shape = KiyoriUiShapes.control) { Text("导出音频") }
+        }, enabled = enabled && !error, shape = KiyoriUiShapes.control) { Text(stringResource(if (playing) R.string.ki_voice_pause else R.string.ki_voice_listen)) }
+        Button(onClick = onExport, enabled = enabled, shape = KiyoriUiShapes.control) { Text(stringResource(R.string.ki_voice_export)) }
     }
 }

@@ -114,4 +114,35 @@ class SpeechProfilesIntegrationTest {
         assertEquals("", old.appId); assertEquals("", old.accessKey); assertEquals("", old.apiSecret)
         assertEquals("fixture", old.apiKey)
     }
+
+    @Test fun switchingBeforeSaveRejectsAStaleEditorForBothEngines() = runBlocking {
+        val (editor, workbench, projected) = fixture()
+        val previousInput = editor.getCurrentSttProfile()
+        val previousOutput = editor.getCurrentTtsProfile()
+        val input = workbench.createSttProfile("Second input", previousInput.copy(serviceType = SpeechServiceType.DOUBAO_WEB_STT))
+        val output = workbench.createTtsProfile("Second output", previousOutput)
+        assertTrue(runCatching { editor.updateSttProfile(previousInput.copy(name = "stale"), previousInput) }.isFailure)
+        assertTrue(runCatching { editor.updateTtsProfile(previousOutput.copy(name = "stale"), previousOutput) }.isFailure)
+        assertTrue(runCatching { editor.createSttProfileIfCurrent("stale", previousInput, previousInput) }.isFailure)
+        assertTrue(runCatching { editor.createTtsProfileIfCurrent("stale", previousOutput, previousOutput) }.isFailure)
+        assertEquals(listOf(previousInput, input), editor.sttProfilesSnapshotFlow.first().profiles)
+        assertEquals(listOf(previousOutput, output), editor.ttsProfilesSnapshotFlow.first().profiles)
+        assertEquals(output, editor.getCurrentTtsProfile())
+        assertEquals(input, editor.getCurrentSttProfile())
+        assertEquals(input.serviceType, projected.value)
+    }
+
+    @Test fun invalidSelectionsAndNonfiniteRatesLeaveBothActiveProfilesIntact() = runBlocking {
+        val (editor, workbench, _) = fixture()
+        val input = editor.getCurrentSttProfile()
+        val output = editor.getCurrentTtsProfile()
+        assertTrue(runCatching { workbench.selectTtsProfile("missing") }.isFailure)
+        assertTrue(runCatching { workbench.selectSttProfile("missing") }.isFailure)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, 0f, -1f)) {
+            assertTrue(runCatching { workbench.updateTtsProfile(output.copy(pitch = bad)) }.isFailure)
+            assertTrue(runCatching { workbench.updateTtsProfile(output.copy(speechRate = bad)) }.isFailure)
+        }
+        assertEquals(input, editor.getCurrentSttProfile())
+        assertEquals(output, editor.getCurrentTtsProfile())
+    }
 }

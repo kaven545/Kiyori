@@ -1,0 +1,27 @@
+<resources>
+    <string name="ki_voice_read_failed">Could not read profiles. Try reloading.</string>
+    <string name="ki_voice_write_failed">Could not complete the operation. Check the active profile and available storage.</string>
+    <string name="ki_voice_reset_failed">Profile saved. Restart the app to reload the speech engine.</string>
+    <string name="ki_voice_draft">New draft · Save to activate</string>
+    <string name="ki_voice_conflict">The active profile changed elsewhere. Your draft is intact. Discard it to load the latest version.</string>
+    <string name="ki_voice_revert">Discard draft</string>
+    <string name="ki_voice_new_draft">Edit new profile</string>
+    <string name="ki_voice_active">In use</string>
+    <string name="ki_voice_delete_others">Delete another profile</string>
+    <string name="ki_voice_delete_detail">Delete “%1$s”? Local models and accounts will be kept.</string>
+    <string name="ki_voice_expanded">Expanded</string>
+    <string name="ki_voice_collapsed">Collapsed</string>
+    <string name="ki_voice_create">New</string>
+    <string name="ki_voice_unsaved">Unsaved changes</string>
+    <string name="ki_voice_leave">Save and activate this profile or discard the draft to continue.</string>
+    <string name="ki_voice_save_next">Save and continue</string>
+    <string name="ki_voice_saved">Profile saved</string>
+    <string name="ki_voice_save">Save and activate</string>
+    <string name="ki_voice_update">Save changes</string>
+    <string name="ki_voice_reload">Reload</string>
+    <string name="ki_voice_label">%1$s · %2$s</string>
+    <string name="ki_voice_default_name">Profile name</string>
+    <string name="ki_voice_new_profile">New speech profile</string>
+    <string name="ki_voice_delete">Delete</string>
+    <string name="ki_voice_delete_title">Delete profile?</string>
+</resources>

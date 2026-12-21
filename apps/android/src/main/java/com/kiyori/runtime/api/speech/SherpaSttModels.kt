@@ -24,6 +24,7 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -151,6 +152,7 @@ object SherpaSttModels {
     private val transferMutex = Mutex()
     private val activeLeases = AtomicInteger(0)
     private var activeTask: Job? = null
+    private val leaseLock = Any()
 
     private val _state = MutableStateFlow(SherpaSttModelState())
     val state: StateFlow<SherpaSttModelState> = _state.asStateFlow()
@@ -184,12 +186,15 @@ object SherpaSttModels {
         }.getOrDefault(false)
 
     /** 刷新模型安装状态与可续传字节数。 */
-    fun refreshStatus(context: Context) {
+    fun refreshStatus(context: Context) = refreshStatus(context, afterCancellation = false)
+
+    private fun refreshStatus(context: Context, afterCancellation: Boolean) {
+        val previous = _state.value
         val dir = modelDirectory(context)
         val ready = isInstalled(dir)
         val partial = computeResumableBytes(stagingDirectory(dir))
         _state.update { current ->
-            if (current.isBusy) return@update current
+            if (!afterCancellation && (current.isBusy || current.phase != previous.phase)) return@update current
             current.copy(
                 phase = if (ready) SherpaSttModelPhase.READY else SherpaSttModelPhase.NOT_INSTALLED,
                 downloadedBytes = if (ready) TOTAL_BYTES else partial,
@@ -216,80 +221,82 @@ object SherpaSttModels {
     }
 
     /** 语音识别期间持有租约，防止用户同时删除正在被原生引擎映射的模型文件。 */
-    fun acquireLease(): Closeable {
+    fun acquireLease(): Closeable = synchronized(leaseLock) {
         val count = activeLeases.incrementAndGet()
         _state.update { it.copy(inUseCount = count) }
         var closed = false
-        return Closeable {
-            if (!closed) {
-                closed = true
-                val next = activeLeases.decrementAndGet().coerceAtLeast(0)
-                _state.update { it.copy(inUseCount = next) }
+        Closeable {
+            synchronized(leaseLock) {
+                if (!closed) {
+                    closed = true
+                    val next = activeLeases.decrementAndGet().coerceAtLeast(0)
+                    _state.update { it.copy(inUseCount = next) }
+                }
             }
         }
+    }
+
+    /** Register before dispatch. Cancellation retains ownership until cleanup has finished. */
+    @Synchronized
+    private fun startTransfer(
+        context: Context,
+        phase: SherpaSttModelPhase,
+        transfer: suspend () -> Unit,
+    ) {
+        if (activeTask?.isCompleted == false || state.value.isReady || state.value.isBusy) return
+        val task = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                _state.update { it.copy(phase = phase, errorMessage = null, currentFileName = null) }
+                transfer()
+            } catch (cancelled: CancellationException) {
+                // A regular refresh ignores busy phases. This is the only worker allowed to finish its own phase.
+                refreshStatus(context, afterCancellation = true)
+                throw cancelled
+            } catch (error: Exception) {
+                KiyoriLogger.i(TAG, "Model preparation failed: ${error.javaClass.simpleName}")
+                _state.update { it.copy(phase = SherpaSttModelPhase.ERROR, errorMessage = "模型准备失败，请检查存储空间后重试。") }
+            }
+        }
+        activeTask = task
+        task.start()
     }
 
     fun startDownload(
         context: Context,
         source: SherpaSttModelSource = _state.value.selectedSource,
     ) {
-        val appContext = context.applicationContext
-        scope.launch {
-            if (_state.value.isBusy) return@launch
-            val job = scope.launch {
-                val connectionFactory =
-                    KiyoriNetworkProxyManager.getInstance(appContext)
-                        .connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
-                downloadInternal(
-                    targetDir = modelDirectory(appContext),
-                    source = source,
-                    connectionFactory = connectionFactory,
-                )
-            }
-            activeTask = job
-            job.join()
+        val app = context.applicationContext
+        startTransfer(app, SherpaSttModelPhase.DOWNLOADING) {
+            val factory = KiyoriNetworkProxyManager.getInstance(app)
+                .connectionFactoryBlocking(KiyoriNetworkModule.DOWNLOADS)
+            currentCoroutineContext().ensureActive()
+            downloadInternal(modelDirectory(app), source, factory)
         }
     }
 
-    fun cancelActiveTask(context: Context) {
+    @Synchronized
+    fun cancelActiveTask(@Suppress("UNUSED_PARAMETER") context: Context) {
         activeTask?.cancel()
-        activeTask = null
-        refreshStatus(context.applicationContext)
     }
 
     fun startOfflineImport(context: Context, uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val appContext = context.applicationContext
-        scope.launch {
-            if (_state.value.isBusy) return@launch
-            val job = scope.launch {
-                importFromUrisInternal(appContext, uris)
-            }
-            activeTask = job
-            job.join()
+        val app = context.applicationContext
+        startTransfer(app, SherpaSttModelPhase.IMPORTING) {
+            importFromUrisInternal(app, uris)
         }
     }
 
     suspend fun deleteInstalledModel(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
         transferMutex.withLock {
-            if (activeLeases.get() > 0) {
-                return@withLock Result.failure(IllegalStateException("本地语音识别正在使用模型，请先停止当前语音任务后再删除。"))
-            }
-            val dir = modelDirectory(context.applicationContext)
-            val staging = stagingDirectory(dir)
-            runCatching {
-                if (dir.exists()) dir.deleteRecursively()
-                if (staging.exists()) staging.deleteRecursively()
-            }.onSuccess {
-                _state.update {
-                    it.copy(
-                        phase = SherpaSttModelPhase.NOT_INSTALLED,
-                        downloadedBytes = 0L,
-                        resumableBytes = 0L,
-                        currentFileName = null,
-                        errorMessage = null,
-                    )
-                }
+            synchronized(leaseLock) {
+                runCatching {
+                    check(activeLeases.get() == 0 && state.value.isReady)
+                    val dir = modelDirectory(context.applicationContext)
+                    val names = FILES.map { it.name }
+                    deleteSherpaFiles(stagingDirectory(dir), names, includeParts = true)
+                    deleteSherpaFiles(dir, names, includeParts = false)
+                }.also { refreshStatus(context) }
             }
         }
     }
@@ -374,6 +381,7 @@ object SherpaSttModels {
                 _state.update { it.copy(downloadedBytes = verifiedPrefixBytes) }
             }
 
+            currentCoroutineContext().ensureActive()
             publishVerifiedStagingDir(staging, targetDir)
             _state.update {
                 it.copy(
@@ -398,7 +406,7 @@ object SherpaSttModels {
             }
             throw cancelled
         } catch (error: Exception) {
-            KiyoriLogger.e(TAG, "Sherpa NCNN 模型下载失败", error)
+            KiyoriLogger.i(TAG, "Model download failed: ${error.javaClass.simpleName}")
             val partial = computeResumableBytes(staging)
             _state.update {
                 it.copy(
@@ -406,7 +414,7 @@ object SherpaSttModels {
                     downloadedBytes = partial,
                     resumableBytes = partial,
                     currentFileName = null,
-                    errorMessage = error.message ?: "模型下载失败，请检查网络或尝试切换镜像源。",
+                    errorMessage = "模型下载失败，请检查网络或尝试切换镜像源。",
                 )
             }
             false
@@ -480,7 +488,7 @@ object SherpaSttModels {
         val targetDir = modelDirectory(context)
         val staging = File(targetDir.parentFile ?: targetDir, ".$MODEL_DIR_NAME.import")
         try {
-            if (staging.exists()) staging.deleteRecursively()
+            if (staging.exists()) deleteSherpaFiles(staging, FILES.map { it.name }, false)
             if (!staging.mkdirs()) throw IOException("无法创建离线导入暂存目录")
             ensureFreeSpace(staging, TOTAL_BYTES + 32L * 1024L * 1024L)
             _state.update {
@@ -521,6 +529,7 @@ object SherpaSttModels {
             }
 
             verifyAllStagedFiles(staging)
+            currentCoroutineContext().ensureActive()
             publishVerifiedStagingDir(staging, targetDir)
             _state.update {
                 it.copy(
@@ -533,17 +542,16 @@ object SherpaSttModels {
             }
             KiyoriLogger.i(TAG, "Sherpa NCNN 模型离线导入并校验完成")
         } catch (cancelled: CancellationException) {
-            staging.deleteRecursively()
-            refreshStatus(context)
+            runCatching { deleteSherpaFiles(staging, FILES.map { it.name }, false) }
             throw cancelled
         } catch (error: Exception) {
-            KiyoriLogger.e(TAG, "Sherpa NCNN 模型离线导入失败", error)
-            staging.deleteRecursively()
+            KiyoriLogger.i(TAG, "Model import failed: ${error.javaClass.simpleName}")
+            deleteSherpaFiles(staging, FILES.map { it.name }, false)
             _state.update {
                 it.copy(
                     phase = SherpaSttModelPhase.ERROR,
                     currentFileName = null,
-                    errorMessage = error.message ?: "离线模型导入失败，请确认选择了完整的 7 个模型文件或官方 .tar.bz2 / .zip 包。",
+                    errorMessage = "离线模型导入失败，请确认选择了完整的 7 个模型文件或官方 .tar.bz2 / .zip 包。",
                 )
             }
         }
@@ -552,13 +560,14 @@ object SherpaSttModels {
     internal suspend fun importFromTarBz2Stream(input: InputStream, targetDir: File) = transferMutex.withLock {
         val staging = File(targetDir.parentFile ?: targetDir, ".$MODEL_DIR_NAME.import")
         try {
-            if (staging.exists()) staging.deleteRecursively()
+            if (staging.exists()) deleteSherpaFiles(staging, FILES.map { it.name }, false)
             if (!staging.mkdirs()) throw IOException("无法创建离线导入暂存目录")
             extractTarArchive(TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(input))), staging)
             verifyAllStagedFiles(staging)
+            currentCoroutineContext().ensureActive()
             publishVerifiedStagingDir(staging, targetDir)
         } finally {
-            if (staging.exists()) staging.deleteRecursively()
+            if (staging.exists()) deleteSherpaFiles(staging, FILES.map { it.name }, false)
         }
     }
 
@@ -620,6 +629,7 @@ object SherpaSttModels {
         spec: SherpaSttModelFileSpec,
         onBytes: (Long) -> Unit,
     ) {
+        if (destination.exists()) throw IOException("Duplicate model entry")
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         FileOutputStream(destination).use { output ->
@@ -671,7 +681,7 @@ object SherpaSttModels {
         for (spec in FILES) {
             atomicMove(File(staging, spec.name), File(targetDir, spec.name))
         }
-        staging.deleteRecursively()
+        if (staging.list()?.isEmpty() == true) staging.delete()
     }
 
     private fun computeResumableBytes(staging: File): Long {

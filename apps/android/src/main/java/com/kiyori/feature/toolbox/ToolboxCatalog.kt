@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
+import com.ai.assistance.operit.data.preferences.ToolboxGroup
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.app.ai.navigation.NavigationSurface
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
@@ -32,6 +33,8 @@ internal enum class ToolboxCategory {
     val title: String get() = defaultToolboxGroups.first { it.id == name }.title
 }
 
+private val toolboxWordSeparator = Regex("\\s+")
+
 internal data class ToolboxItem(
     val id: String,
     val title: String,
@@ -41,8 +44,9 @@ internal data class ToolboxItem(
     val entry: NavigationEntrySpec? = null,
     val keywords: String = "",
 ) {
-    fun matches(query: String): Boolean = query.trim().split(Regex("\\s+")).all { word ->
-        listOf(title, description, keywords, entry?.title.orEmpty()).any { it.contains(word, ignoreCase = true) }
+    fun matches(query: String): Boolean = query.trim().split(toolboxWordSeparator).all { word ->
+        title.contains(word, ignoreCase = true) || description.contains(word, ignoreCase = true) ||
+            keywords.contains(word, ignoreCase = true) || entry?.title?.contains(word, ignoreCase = true) == true
     }
 }
 
@@ -407,40 +411,25 @@ internal fun orderedToolboxGroup(items: List<ToolboxItem>, group: String, prefer
     return ordered + available.filter { it.id !in known }
 }
 
-internal fun searchToolboxItems(items: List<ToolboxItem>, preferences: ToolboxDisplayPreferences, query: String): List<ToolboxItem> =
-    preferences.layout.orderedGroups().flatMap { orderedToolboxGroup(items, it.id, preferences) }
-        .filter { it.matches(query) }
+/** 完整目录供设置与快捷入口使用，工作台只投影用户选择展示的工具。 */
+internal fun List<ToolboxItem>.visibleOnWorkbench(display: ToolboxDisplayPreferences): List<ToolboxItem> =
+    if (display.hiddenToolIds.isEmpty()) this else filterNot { it.id in display.hiddenToolIds }
 
-/** 可见槽位按新顺序填回；停用扩展占据的隐藏槽位不被擦除，新工具追加。 */
-internal fun mergeToolboxVisibleOrder(stored: List<String>, visible: List<String>): List<String> {
-    val pending = ArrayDeque(visible.distinct())
-    val visibleIds = visible.toSet()
-    return buildList {
-        stored.distinct().forEach { id -> add(if (id in visibleIds) pending.removeFirst() else id) }
-        addAll(pending)
+internal fun orderedToolboxGroups(
+    items: List<ToolboxItem>,
+    preferences: ToolboxDisplayPreferences,
+): Map<ToolboxGroup, List<ToolboxItem>> {
+    val groups = items.groupBy { toolboxGroupId(it, preferences) }
+    return preferences.layout.orderedGroups().associateWith { group ->
+        orderedToolboxGroup(groups[group.id].orEmpty(), group.id, preferences)
     }
 }
 
-/** 拖拽目标以稳定 ID 解析，避免列表插入说明行或扩展更新后使用过期下标。 */
-internal fun moveToolboxItem(ids: List<String>, from: String, to: String): List<String> {
-    val result = ids.distinct().toMutableList()
-    val source = result.indexOf(from)
-    val target = result.indexOf(to)
-    if (source >= 0 && target >= 0) result.add(target, result.removeAt(source))
-    return result
-}
-
-internal enum class ToolboxMove { FIRST, LAST, PREVIOUS, NEXT }
-
-internal fun moveToolboxItem(ids: List<String>, id: String, move: ToolboxMove): List<String> {
-    val unique = ids.distinct()
-    val index = unique.indexOf(id)
-    if (index < 0) return unique
-    val target = when (move) {
-        ToolboxMove.FIRST -> 0
-        ToolboxMove.LAST -> unique.lastIndex
-        ToolboxMove.PREVIOUS -> (index - 1).coerceAtLeast(0)
-        ToolboxMove.NEXT -> (index + 1).coerceAtMost(unique.lastIndex)
-    }
-    return moveToolboxItem(unique, id, unique[target])
+internal fun searchToolboxItems(
+    items: List<ToolboxItem>,
+    preferences: ToolboxDisplayPreferences,
+    query: String,
+): List<ToolboxItem> {
+    val ordered = orderedToolboxGroups(items, preferences).values.flatten()
+    return if (query.isBlank()) ordered else ordered.filter { it.matches(query) }
 }

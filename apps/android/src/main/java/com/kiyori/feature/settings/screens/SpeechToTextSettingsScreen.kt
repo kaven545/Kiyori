@@ -2,7 +2,6 @@ package com.kiyori.feature.settings.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,16 +17,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.SttPostProcessPreferences
-import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.runtime.api.speech.OfficialSttPresets
@@ -65,7 +58,6 @@ import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.runtime.api.speech.SttTranscriptPostProcessor
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
-import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
@@ -76,6 +68,7 @@ import com.kiyori.ui.speech.SherpaSttModelCard
 import com.kiyori.ui.speech.SpeechCapabilityBadges
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
+import com.kiyori.ui.speech.SpeechProfileControls
 import com.kiyori.ui.speech.SpeechProfilesViewModel
 import com.kiyori.ui.speech.descriptionRes
 import com.kiyori.ui.speech.titleRes
@@ -109,7 +102,7 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
     var newType by remember { mutableStateOf(SpeechServiceType.SHERPA_NCNN) }
     var revealKey by remember { mutableStateOf(false) }
     var revealSecondarySecret by remember { mutableStateOf(false) }
-    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    val conflict = draft?.dirty == true && draft.original != snapshot?.current
     var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
     var savedNotice by remember { mutableStateOf(false) }
     var pendingDeleteNoticeId by remember { mutableStateOf<String?>(null) }
@@ -148,55 +141,6 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 顶部当前活跃引擎状态卡：一眼掌握当前 STT 引擎、能力徽章与快速试说入口
-                snapshot?.current?.let { activeProfile ->
-                    SpeechConfigCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            KiyoriSemanticIconBadge(
-                                imageVector = Icons.Outlined.GraphicEq,
-                                tone = KiyoriSemanticTone.CYAN,
-                                contentDescription = null,
-                                containerSize = 44.dp,
-                                iconSize = 22.dp,
-                                toneIsAuthoritative = true,
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = activeProfile.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = stringResource(activeProfile.serviceType.titleRes()),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = { guarded(onWorkbench) },
-                                enabled = !state.saving,
-                                shape = KiyoriUiShapes.control,
-                            ) {
-                                Text("试说")
-                            }
-                        }
-                        SpeechCapabilityBadges(type = activeProfile.serviceType)
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.speech_stt_settings_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 state.error?.let { message ->
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
@@ -229,63 +173,19 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                     }
                 }
 
-                // 配置切换与管理卡片
-                SpeechConfigCard {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.speech_stt_service),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = { guarded { addDialog = true } },
-                            enabled = !state.saving && snapshot != null,
-                            shape = KiyoriUiShapes.control
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.new_action))
-                        }
-                    }
-                    SpeechProfileDropdown(
-                        value = snapshot?.current?.name ?: stringResource(R.string.speech_stt_loading),
-                        enabled = !state.saving,
-                        selectedId = snapshot?.current?.id,
-                        options = snapshot?.profiles.orEmpty().map {
-                            it.id to (it.name + " · " + stringResource(it.serviceType.titleRes()))
-                        },
-                        onSelect = { id -> guarded { savedNotice = false; model.select(id) } },
-                    )
-                    var deleting by remember { mutableStateOf(false) }
-                    if (snapshot?.profiles.orEmpty().size > 1) {
-                        Box {
-                            TextButton(
-                                onClick = { deleting = true },
-                                enabled = !state.saving,
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                )
-                            ) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.speech_stt_delete_profile))
-                            }
-                            DropdownMenu(deleting, onDismissRequest = { deleting = false }) {
-                                snapshot?.profiles?.filter { it.id != snapshot.current.id }?.forEach { profile ->
-                                    DropdownMenuItem(
-                                        text = { Text(profile.name) },
-                                        onClick = { deleting = false; deleteId = profile.id }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                SpeechProfileControls(
+                    activeId = snapshot?.current?.id,
+                    options = snapshot?.profiles.orEmpty().map {
+                        it.id to stringResource(R.string.ki_voice_label, it.name, stringResource(it.serviceType.titleRes()))
+                    },
+                    enabled = !state.saving,
+                    creating = draft?.creating == true,
+                    conflict = conflict,
+                    onNew = { guarded { addDialog = true } },
+                    onSelect = { id -> guarded { savedNotice = false; model.select(id) } },
+                    onDelete = { id -> pendingDeleteNoticeId = id; model.delete(id) },
+                    onDiscard = model::discard,
+                )
 
                 // 引擎详情与凭据表单卡片
                 if (edited != null) SpeechConfigCard {
@@ -533,13 +433,13 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                                 feedback.show(localizedResources.getString(R.string.speech_stt_saved_config))
                             }
                         },
-                        enabled = dirty && !state.saving && validation == null && edited.name.isNotBlank(),
+                        enabled = dirty && !conflict && !state.saving && validation == null && edited.name.isNotBlank(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = KiyoriUiShapes.control
                     ) {
-                        Text(stringResource(R.string.speech_stt_save_config))
+                        Text(stringResource(if (draft?.creating == true) R.string.ki_voice_save else R.string.ki_voice_update))
                     }
                     if (dirty) {
                         Text(
@@ -677,15 +577,13 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                 TextButton(
                     enabled = newName.isNotBlank() && !state.saving,
                     onClick = {
-                        model.create(newName, newType) {
-                            newName = ""
-                            addDialog = false
-                            savedNotice = false
-                            feedback.show(localizedResources.getString(R.string.speech_stt_profile_created))
-                        }
+                        model.create(newName, newType)
+                        newName = ""
+                        addDialog = false
+                        savedNotice = false
                     }
                 ) {
-                    Text(stringResource(R.string.speech_stt_add_profile))
+                    Text(stringResource(R.string.ki_voice_new_draft))
                 }
             },
             dismissButton = {
@@ -710,25 +608,6 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                 action?.invoke()
             },
             onDismiss = { leaving = null }
-        )
-    }
-
-    if (deleteId != null) {
-        KiyoriConfirmDialog(
-            title = stringResource(R.string.speech_stt_delete_profile),
-            message = stringResource(R.string.speech_stt_delete_detail),
-            confirmText = stringResource(R.string.speech_stt_delete_profile),
-            dismissText = stringResource(android.R.string.cancel),
-            destructive = true,
-            busy = state.saving,
-            onConfirm = {
-                deleteId?.let { id ->
-                    pendingDeleteNoticeId = id
-                    model.delete(id)
-                }
-                deleteId = null
-            },
-            onDismiss = { deleteId = null }
         )
     }
 

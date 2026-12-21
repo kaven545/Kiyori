@@ -1,0 +1,16 @@
+<resources>
+    <string name="ki_layout_retry">Could not read layout settings. Tap to retry</string>
+    <string name="ki_layout_conflict">The layout changed elsewhere. Reload the saved settings before editing again.</string>
+    <string name="ki_layout_revert">Reload saved layout</string>
+    <string name="ki_layout_discard">Discard your layout changes?</string>
+    <string name="ki_layout_discard_detail">Your preview changes have not been saved.</string>
+    <string name="ki_layout_leave">Discard</string>
+    <string name="ki_layout_preset">Layout presets</string>
+    <string name="ki_layout_compact">Compact</string>
+    <string name="ki_layout_reading">Spacious</string>
+    <string name="ki_layout_sp">%1$.1f sp</string>
+    <string name="ki_layout_dp">%1$.0f dp</string>
+    <string name="ki_layout_factor">%1$.2f×</string>
+    <string name="ki_layout_hide">Collapse layout preview</string>
+    <string name="ki_layout_show">Expand layout preview</string>
+</resources>

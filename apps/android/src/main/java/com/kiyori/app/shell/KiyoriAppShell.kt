@@ -787,6 +787,7 @@ internal fun KiyoriAppShell(
                                     onBack = { onStateChange(state.closeSettingsRoute()) },
                                     onOpen = { target ->
                                         when (target) {
+                                            is KiyoriSettingsSearchTarget.Tool -> target.destination.open(documentContext)
                                             is KiyoriSettingsSearchTarget.Page -> onStateChange(state.openSettingsRoute(target.route))
                                             is KiyoriSettingsSearchTarget.Detail -> onOpenSettingsDetail(target.detail)
                                         }
@@ -801,11 +802,17 @@ internal fun KiyoriAppShell(
                                     onStateChange(state.closeSettingsRoute().openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))
                                 },
                             )
-                        KiyoriSettingsRoute.MINI_APPS ->
+                        KiyoriSettingsRoute.MINI_APPS,
+                        KiyoriSettingsRoute.TOOLBOX_LIBRARY,
+                        KiyoriSettingsRoute.TOOLBOX_LAYOUT,
+                        KiyoriSettingsRoute.TOOLBOX_FAVORITES,
+                        KiyoriSettingsRoute.TOOLBOX_SHORTCUTS,
+                        KiyoriSettingsRoute.TOOLBOX_GROUPS ->
                             KiyoriToolboxSettingsPage(
+                                route = checkNotNull(state.settingsNavigation).currentRoute,
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 onOpenDetail = onOpenSettingsDetail,
-                                onOpenAnimaModels = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.ANIMA_MODELS)) },
+                                onRoute = { onStateChange(state.openSettingsRoute(it)) },
                                 onOpenMusicSettings = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.MUSIC)) },
                                 onOpenToolboxEntry = onOpenToolboxEntry,
                             )

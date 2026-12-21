@@ -14,13 +14,15 @@ internal fun chatMessageTextStyle(): TextStyle =
 internal fun ProvideChatMessageTextLayout(content: @Composable () -> Unit) {
     ProvideAiMarkdownTextLayoutSettings {
         val settings = LocalAiMarkdownTextLayoutSettings.current
-        // Canvas 的原始行距为 1.3；阅读基线适度放松，用户行距/段距仍在此基础上生效。
         CompositionLocalProvider(
-            LocalAiMarkdownTextLayoutSettings provides settings.copy(
-                lineHeightMultiplier = settings.lineHeightMultiplier * 1.12f,
-                paragraphSpacingDp = settings.paragraphSpacingDp + 4f,
-            ),
+            LocalAiMarkdownTextLayoutSettings provides settings.forChat(),
             content = content,
         )
     }
 }
+
+// Keep editor previews and both chat renderers on the same Canvas baseline.
+internal fun AiMarkdownTextLayoutSettings.forChat() = copy(
+    lineHeightMultiplier = lineHeightMultiplier * 1.12f,
+    paragraphSpacingDp = paragraphSpacingDp + 4f,
+)

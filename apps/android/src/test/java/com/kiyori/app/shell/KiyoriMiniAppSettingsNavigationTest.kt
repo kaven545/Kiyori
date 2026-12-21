@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KiyoriMiniAppSettingsNavigationTest {
+    @Test fun `organizers restore search or toolbox exactly once`() {
+        val source = KiyoriShellState().openSettings(KiyoriSettingsOrigin.AI_HOST)
+        for (parent in listOf(KiyoriSettingsRoute.SEARCH, KiyoriSettingsRoute.MINI_APPS)) {
+            val start = source.openSettingsRoute(parent)
+            for (route in listOf(KiyoriSettingsRoute.TOOLBOX_LIBRARY, KiyoriSettingsRoute.TOOLBOX_LAYOUT,
+                KiyoriSettingsRoute.TOOLBOX_GROUPS, KiyoriSettingsRoute.TOOLBOX_SHORTCUTS,
+                KiyoriSettingsRoute.TOOLBOX_FAVORITES)) {
+                val child = start.openSettingsRoute(route)
+                val restored = restoreKiyoriShellState(child.toKiyoriShellSaveableValues())
+                assertEquals(start, restored.handleBack().state)
+                assertEquals(source, restored.handleBack().state.handleBack().state)
+            }
+        }
+    }
+
     @Test fun `anima model settings restore and return through toolbox to original settings origin`() {
         val source = KiyoriShellState().selectPrimary(PrimaryDestination.MINI_APP_HOME)
         val toolbox = source.openSettings(KiyoriSettingsOrigin.MINI_APP_HOME, KiyoriSettingsRoute.MINI_APPS)

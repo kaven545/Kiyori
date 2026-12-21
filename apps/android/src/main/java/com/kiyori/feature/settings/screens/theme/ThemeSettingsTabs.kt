@@ -2,7 +2,15 @@ package com.kiyori.feature.settings.screens.theme
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,8 +47,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -55,6 +61,7 @@ internal enum class ThemeSettingsTab(
     val iconTone: KiyoriSemanticTone,
 ) {
     BASIC(R.string.theme_tab_basic, Icons.Default.Brightness6, KiyoriSemanticTone.BLUE),
+    FONT(R.string.ki_studio_font, Icons.Default.TextFields, KiyoriSemanticTone.PURPLE),
     CHAT(R.string.theme_tab_chat, Icons.Default.ChatBubble, KiyoriSemanticTone.PURPLE),
     BACKGROUND(R.string.theme_tab_background, Icons.Default.Wallpaper, KiyoriSemanticTone.PINK),
     INPUT(R.string.theme_tab_input, Icons.Default.Keyboard, KiyoriSemanticTone.CYAN),
@@ -65,60 +72,80 @@ internal enum class ThemeSettingsTab(
 internal fun ThemeSettingsTabbedContent(
     selectedTab: ThemeSettingsTab,
     onSelectedTabChange: (ThemeSettingsTab) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val state = rememberLazyListState()
+    BoxWithConstraints(modifier) {
+        val rail = maxWidth >= 840.dp && LocalDensity.current.fontScale <= 1.45f
+        LaunchedEffect(selectedTab, rail) {
+            state.scrollToItem(selectedTab.ordinal)
+        }
+        val tabs: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+            items(ThemeSettingsTab.entries, key = { it.name }) { tab ->
+                ThemeSettingsTabPill(tab, selectedTab == tab, { onSelectedTabChange(tab) }, rail)
+            }
+        }
+        if (rail) {
+            Row {
+                LazyColumn(
+                    state = state,
+                    modifier = Modifier.width(212.dp).fillMaxHeight().selectableGroup(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    content = tabs,
+                )
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = 1080.dp)) { content() }
+                }
+            }
+        } else {
+            Column {
+                LazyRow(
+                    state = state,
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = tabs,
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ThemeStudioPage(
+    selectedTab: ThemeSettingsTab,
+    scrollState: ScrollState,
     basicContent: @Composable () -> Unit,
+    fontContent: @Composable () -> Unit,
     backgroundContent: @Composable () -> Unit,
-    chatTabContent: @Composable (footer: @Composable () -> Unit) -> Unit,
+    chatTabContent: @Composable () -> Unit,
     inputContent: @Composable () -> Unit,
     interfaceContent: @Composable () -> Unit,
     footerContent: @Composable () -> Unit,
-    scrollState: ScrollState,
-    modifier: Modifier = Modifier,
 ) {
-    val tabListState = rememberLazyListState()
-
-    LaunchedEffect(selectedTab) {
-        scrollState.scrollTo(0)
-        tabListState.animateScrollToItem(selectedTab.ordinal)
+    if (selectedTab == ThemeSettingsTab.CHAT) {
+        chatTabContent()
+        return
     }
-
-    Column(modifier = modifier) {
-        LazyRow(
-            state = tabListState,
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
+                .verticalScroll(scrollState).padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(ThemeSettingsTab.entries, key = { it.name }) { tab ->
-                ThemeSettingsTabPill(
-                    tab = tab,
-                    selected = selectedTab == tab,
-                    onClick = { onSelectedTabChange(tab) },
-                )
-            }
-        }
-
-        if (selectedTab == ThemeSettingsTab.CHAT) {
-            // 聊天标签使用顶部固定实时预览 + 下方滚动参数区，避免反复上下滚动。
-            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                chatTabContent(footerContent)
-            }
-        } else {
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(scrollState)
-                        .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when (selectedTab) {
-                    ThemeSettingsTab.BASIC -> basicContent()
-                    ThemeSettingsTab.BACKGROUND -> backgroundContent()
-                    ThemeSettingsTab.INPUT -> inputContent()
-                    ThemeSettingsTab.INTERFACE -> interfaceContent()
-                    ThemeSettingsTab.CHAT -> Unit
+            when (selectedTab) {
+                ThemeSettingsTab.BASIC -> {
+                    basicContent()
+                    footerContent()
                 }
-                footerContent()
+                ThemeSettingsTab.FONT -> fontContent()
+                ThemeSettingsTab.BACKGROUND -> backgroundContent()
+                ThemeSettingsTab.INPUT -> inputContent()
+                ThemeSettingsTab.INTERFACE -> interfaceContent()
+                ThemeSettingsTab.CHAT -> Unit
             }
         }
     }
@@ -129,16 +156,17 @@ private fun ThemeSettingsTabPill(
     tab: ThemeSettingsTab,
     selected: Boolean,
     onClick: () -> Unit,
+    rail: Boolean,
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val iconColors = tab.iconTone.resolveColors()
     Surface(
         modifier =
             Modifier
-                .heightIn(min = 42.dp)
+                .then(if (rail) Modifier.fillMaxWidth() else Modifier)
+                .heightIn(min = 48.dp)
                 .clip(KiyoriUiShapes.control)
-                .semantics { this.selected = selected }
-                .clickable(role = Role.Tab, onClick = onClick),
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick),
         shape = KiyoriUiShapes.control,
         color = if (selected) colors.accent else colors.cardBackground,
         border = if (selected) null else BorderStroke(0.8.dp, colors.divider),
@@ -168,7 +196,6 @@ private fun ThemeSettingsTabPill(
 internal fun ThemeSettingsFooter(
     onReset: () -> Unit,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
     Spacer(modifier = Modifier.height(4.dp))
     OutlinedButton(
         onClick = onReset,

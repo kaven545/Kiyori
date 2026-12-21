@@ -55,6 +55,30 @@ class ToolboxPreferencesTest {
         assertEquals(before, ToolboxPreferences(store).data.first())
     }
 
+    @Test fun `grid preserves the legacy view name and resets independently`() = runBlocking {
+        preferences.setViewMode(ToolboxViewMode.CAPSULES)
+        preferences.setViewMode(ToolboxViewMode.GRID)
+        assertEquals("CAPSULES", store.data.first()[stringPreferencesKey("view_mode_v1")])
+        assertEquals(ToolboxViewMode.GRID, ToolboxPreferences(store).data.first().viewMode)
+        preferences.setViewMode(ToolboxViewMode.LIST)
+        assertEquals(ToolboxViewMode.LIST, preferences.data.first().viewMode)
+        preferences.setViewMode(ToolboxViewMode.GRID)
+        preferences.resetLayout()
+        assertEquals(ToolboxViewMode.LIST, preferences.data.first().viewMode)
+    }
+
+    @Test fun `workbench visibility is reversible and never rewrites favorites or shortcuts`() = runBlocking {
+        preferences.updateFavorites { listOf("offline", "a") }
+        preferences.updateAiDrawerShortcuts { listOf("a", "b") }
+        preferences.setToolColor("a", "BROWSER")
+        val before = preferences.data.first()
+        preferences.setToolsVisible(setOf("a", "offline"), false)
+        preferences.setToolsVisible(setOf("a"), true)
+        assertEquals(before.copy(hiddenToolIds = setOf("offline")), ToolboxPreferences(store).data.first())
+        preferences.setToolsVisible(setOf("offline"), true)
+        assertEquals(before, preferences.data.first())
+    }
+
     @Test fun `layout selection persists its stable name on disk without modifying default shortcuts`() = runBlocking {
         val disk = PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("layout.preferences_pb") }
         val owner = ToolboxPreferences(disk)
@@ -216,6 +240,36 @@ class ToolboxPreferencesTest {
         assertEquals(listOf("target-hidden", "target-new", "a", "b"), state.categoryOrders[id])
         assertEquals(listOf("b", "a"), state.favorites)
         assertEquals("BROWSER", state.colors["a"])
+    }
+
+    @Test fun `group deletion and movement reject changes made after impact preview`() = runBlocking {
+        preferences.createGroup("Group")
+        val preview = preferences.data.first().layout
+        val id = preview.groups.single().id
+        preferences.moveToolsToGroup(setOf("new"), id, emptyList())
+        val current = preferences.data.first()
+        try {
+            preferences.deleteGroup(id, preview)
+            fail("An additional member was moved unexpectedly")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            preferences.moveToolsToGroup(setOf("new"), "TEXT", emptyList(), preview)
+            fail("Accepted stale membership")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(current, preferences.data.first())
+    }
+
+    @Test fun `stale drag cannot rewrite a deleted group`() = runBlocking {
+        preferences.createGroup("Temp")
+        val before = preferences.data.first()
+        val id = before.layout.groups.single().id
+        preferences.deleteGroup(id)
+        val removed = preferences.data.first()
+        try {
+            preferences.updateCategoryOrder(id, before.layout) { listOf("a") }
+            fail("Accepted obsolete drag")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(removed, preferences.data.first())
     }
 
     @Test fun `deleting populated group moves hidden members into ungrouped and removes only its display metadata`() = runBlocking {

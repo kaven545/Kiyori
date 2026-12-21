@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,13 +32,11 @@ import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider
 import com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard
 import com.kiyori.ui.components.settings.KiyoriSettingsSwitchRow
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun ThemeSettingsInterfaceTab(
     shared: ThemeSettingsShared,
     cardColors: CardColors,
-    onShowSaveSuccessMessage: () -> Unit,
 ) {
     val preferencesManager = shared.preferencesManager
     val chatHeaderTransparent by
@@ -55,8 +54,8 @@ internal fun ThemeSettingsInterfaceTab(
     var historyIconColorInput by
         remember { mutableIntStateOf(historyIconColor ?: defaultHeaderIconColor) }
     var pipIconColorInput by remember { mutableIntStateOf(pipIconColor ?: defaultHeaderIconColor) }
-    var currentColorPickerMode by remember { mutableStateOf("historyIcon") }
-    var showColorPicker by remember { mutableStateOf(false) }
+    var currentColorPickerMode by rememberSaveable { mutableStateOf("historyIcon") }
+    var showColorPicker by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(
         chatHeaderTransparent,
@@ -93,7 +92,6 @@ internal fun ThemeSettingsInterfaceTab(
                 shared.saveThemeSettingsWithCharacterCard {
                     preferencesManager.saveThemeSettings(chatHeaderTransparent = it)
                 }
-                onShowSaveSuccessMessage()
             },
         )
 
@@ -109,7 +107,6 @@ internal fun ThemeSettingsInterfaceTab(
                         shared.saveThemeSettingsWithCharacterCard {
                             preferencesManager.saveThemeSettings(chatHeaderOverlayMode = it)
                         }
-                        onShowSaveSuccessMessage()
                     },
                 )
             }
@@ -138,7 +135,6 @@ internal fun ThemeSettingsInterfaceTab(
                     shared.saveThemeSettingsWithCharacterCard {
                         preferencesManager.clearThemeColors(clearChatHeaderHistoryIconColor = true)
                     }
-                    onShowSaveSuccessMessage()
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -155,7 +151,6 @@ internal fun ThemeSettingsInterfaceTab(
                     shared.saveThemeSettingsWithCharacterCard {
                         preferencesManager.clearThemeColors(clearChatHeaderPipIconColor = true)
                     }
-                    onShowSaveSuccessMessage()
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -181,20 +176,20 @@ internal fun ThemeSettingsInterfaceTab(
                 val selectedColor =
                     if (currentColorPickerMode == "historyIcon") historyIcon else pipIcon
                 selectedColor?.let { color ->
-                    shared.scope.launch { preferencesManager.addRecentColor(color) }
+                    val picker = currentColorPickerMode
                     if (currentColorPickerMode == "historyIcon") {
                         historyIconColorInput = color
                     } else {
                         pipIconColorInput = color
                     }
                     shared.saveThemeSettingsWithCharacterCard {
-                        if (currentColorPickerMode == "historyIcon") {
+                        if (picker == "historyIcon") {
                             preferencesManager.saveThemeSettings(chatHeaderHistoryIconColor = color)
                         } else {
                             preferencesManager.saveThemeSettings(chatHeaderPipIconColor = color)
                         }
+                        preferencesManager.addRecentColor(color)
                     }
-                    onShowSaveSuccessMessage()
                 }
             },
             onDismiss = { showColorPicker = false },

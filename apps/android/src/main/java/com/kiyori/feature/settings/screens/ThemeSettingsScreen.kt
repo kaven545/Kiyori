@@ -12,7 +12,10 @@ import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 
 @Composable
-fun ThemeSettingsScreen(onBackPressed: () -> Unit) {
+fun ThemeSettingsScreen(onBackPressed: () -> Unit) = ThemeSettingsScreen(onBackPressed, "BASIC")
+
+@Composable
+fun ThemeSettingsScreen(onBackPressed: () -> Unit, initialSection: String) {
     val feedback = rememberKiyoriSnackbarFeedback()
     KiyoriSettingsWorkspacePage(
         title = stringResource(R.string.screen_title_theme_settings),
@@ -22,7 +25,7 @@ fun ThemeSettingsScreen(onBackPressed: () -> Unit) {
         Box(
             modifier = Modifier.fillMaxSize().padding(paddingValues),
         ) {
-            ThemeSettingsContent(onFeedback = feedback::show)
+            ThemeSettingsContent(initialSection = initialSection, onFeedback = feedback::show)
         }
     }
 }

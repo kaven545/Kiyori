@@ -93,6 +93,34 @@ class ToolboxToolListLayoutTest {
         }
     }
 
+    @Test fun gridAdaptsToLargeTextAndPreviewHasNoActions() {
+        val grid = com.kiyori.data.preferences.ToolboxViewMode.GRID
+        for (width in listOf(320, 840)) for (font in listOf(1f, 2f)) {
+            val opened = mutableListOf<String>()
+            val managed = mutableListOf<String>()
+            render(width, font, dark = false) {
+                ToolboxToolCollection(tools, emptyMap(), grid, { opened += it.id }, { managed += it.id })
+            }.use { rendered ->
+                val actions = rendered.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(tools.size, actions.size)
+                actions.forEach { node ->
+                    assertTrue(node.boundsInRoot.width >= 48 && node.boundsInRoot.height >= 48)
+                    assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+                    assertTrue(node.config[SemanticsActions.OnLongClick].action!!.invoke())
+                }
+                assertEquals(tools.map { it.id }, opened)
+                assertEquals(opened, managed)
+            }
+        }
+        for (mode in com.kiyori.data.preferences.ToolboxViewMode.entries) {
+            render(360) {
+                ToolboxLayoutPreview(tools, com.kiyori.data.preferences.ToolboxDisplayPreferences(), mode)
+            }.use { rendered ->
+                assertTrue(rendered.nodes().none { it.config.getOrNull(SemanticsActions.OnClick) != null })
+            }
+        }
+    }
+
     @Test fun listUsesCompactDefaultRowsWithoutShrinkingItsActions() {
         val compact = tools.take(1).map { it.copy(title = "文件", description = "打开文档") }
         render(360) {

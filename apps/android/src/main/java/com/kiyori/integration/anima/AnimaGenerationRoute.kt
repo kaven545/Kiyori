@@ -68,7 +68,7 @@ private fun NightmareRoute(settings: Boolean, onBack: () -> Unit) {
         // 配置重建不重开 Activity；结果由 ActivityResultRegistry 交回原来源。
         if (!launched) {
             launched = true
-            if (NightmareLauncher.supported(context)) launcher.launch(NightmareLauncher.intent(context, settings))
+            if (NightmareLauncher.supported(context)) launcher.launch(NightmareLauncher.intent(context, initialView = if (settings) "models" else null))
             else onBack()
         }
     }

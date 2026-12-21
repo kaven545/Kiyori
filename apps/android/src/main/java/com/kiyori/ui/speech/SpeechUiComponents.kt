@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -56,7 +57,7 @@ internal fun SpeechProfileDropdown(
     onSelect: (String) -> Unit,
 ) = SpeechProfileDropdown(
     value = value,
-    enabled = enabled,
+    enabled = enabled && options.isNotEmpty(),
     options = options,
     selectedId = null,
     onSelect = onSelect,
@@ -78,13 +79,14 @@ internal fun SpeechProfileDropdown(
         label = "speechDropdownChevron",
     )
     LaunchedEffect(enabled) { if (!enabled) expanded = false }
+    val description = stringResource(if (expanded) R.string.ki_voice_expanded else R.string.ki_voice_collapsed)
     Box {
         Surface(
             onClick = { expanded = true },
-            enabled = enabled,
+            enabled = enabled && options.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { stateDescription = if (expanded) "已展开" else "已折叠" },
+                .semantics { stateDescription = description },
             shape = KiyoriUiShapes.field,
             border = BorderStroke(
                 1.dp,
@@ -105,7 +107,7 @@ internal fun SpeechProfileDropdown(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 )

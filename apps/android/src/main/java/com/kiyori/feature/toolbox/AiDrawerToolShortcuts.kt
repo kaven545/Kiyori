@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
 import com.kiyori.ui.components.KiyoriDrawerNavigationRow
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -51,9 +53,9 @@ internal fun AiDrawerToolShortcuts(
         }
     }
     // 外层关闭/扩展停用后释放菜单；自身移除成功仍等待底部抽屉退出动画。
-    LaunchedEffect(enabled, tools.map { it.id }) {
-        if (!enabled || tools.none { it.id == menuId }) menuId = null
-        if (!enabled || tools.none { it.id == colorId }) colorId = null
+    LaunchedEffect(enabled, visible.map { it.id }) {
+        if (!enabled || visible.none { it.id == menuId }) menuId = null
+        if (!enabled || visible.none { it.id == colorId }) colorId = null
     }
     AiDrawerShortcutRows(visible, display?.colors.orEmpty(), selectedEntryId, enabled, open, { menuId = it.id })
     ToolboxPreferenceNotice(preferences)
@@ -66,20 +68,20 @@ internal fun AiDrawerToolShortcuts(
             confirmDismiss = { !preferences.saving }) { dismiss ->
             KiyoriDrawerScaffold(title = tool.title, onClose = dismiss, scrollableContent = false) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    ToolboxMenuAction("打开工具", Icons.AutoMirrored.Outlined.OpenInNew, !preferences.saving) {
+                    ToolboxMenuAction(stringResource(R.string.ktm_open), Icons.AutoMirrored.Outlined.OpenInNew, !preferences.saving) {
                         afterDismiss = { open(tool) }; dismiss()
                     }
-                    ToolboxMenuAction("从 AI 左抽屉移除", Icons.Outlined.RemoveCircleOutline, !preferences.saving) {
+                    ToolboxMenuAction(stringResource(R.string.ktm_remove_drawer), Icons.Outlined.RemoveCircleOutline, !preferences.saving) {
                         scope.launch {
                             if (preferences.save { updateAiDrawerShortcuts { it - tool.id } }) dismiss()
                         }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     listOf(
-                        Triple(ToolboxMove.FIRST, "置顶", Icons.Outlined.VerticalAlignTop),
-                        Triple(ToolboxMove.LAST, "置底", Icons.Outlined.VerticalAlignBottom),
-                        Triple(ToolboxMove.PREVIOUS, "前移", Icons.Outlined.ArrowUpward),
-                        Triple(ToolboxMove.NEXT, "后移", Icons.Outlined.ArrowDownward),
+                        Triple(ToolboxMove.FIRST, stringResource(R.string.ktm_first), Icons.Outlined.VerticalAlignTop),
+                        Triple(ToolboxMove.LAST, stringResource(R.string.ktm_last), Icons.Outlined.VerticalAlignBottom),
+                        Triple(ToolboxMove.PREVIOUS, stringResource(R.string.ktm_up), Icons.Outlined.ArrowUpward),
+                        Triple(ToolboxMove.NEXT, stringResource(R.string.ktm_down), Icons.Outlined.ArrowDownward),
                     ).forEach { (move, title, icon) ->
                         val ids = visible.map { it.id }
                         ToolboxMenuAction(title, icon, !preferences.saving && moveToolboxItem(ids, tool.id, move) != ids) {
@@ -93,10 +95,10 @@ internal fun AiDrawerToolShortcuts(
                         }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    ToolboxMenuAction("设置颜色", Icons.Outlined.Palette, !preferences.saving) {
+                    ToolboxMenuAction(stringResource(R.string.ktm_color), Icons.Outlined.Palette, !preferences.saving) {
                         afterDismiss = { colorId = tool.id }; dismiss()
                     }
-                    Text("排序仅影响 AI 左抽屉，颜色与工具箱同步。移除快捷入口不会删除工具或数据。",
+                    Text(stringResource(R.string.ktm_drawer_scope),
                         Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ToolboxPreferenceNotice(preferences)
@@ -113,7 +115,7 @@ internal fun AiDrawerShortcutRows(
 ) {
     tools.forEach { tool -> key(tool.id) {
         KiyoriDrawerNavigationRow(icon = tool.icon,
-            label = tool.title, selected = tool.entry?.entryId == selectedEntryId, enabled = enabled,
+            label = tool.title, selected = selectedEntryId != null && tool.entry?.entryId == selectedEntryId, enabled = enabled,
             colorsOverride = toolboxColors(tool, palette),
             onClick = { onOpen(tool) }, onLongClick = { onMenu(tool) })
     } }

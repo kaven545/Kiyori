@@ -11,6 +11,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ToolboxCatalogTest {
+    @Test fun groupProjectionRespectsCustomOrderAndIncludesEmptyGroups() {
+        val tools = buildToolboxCatalog(listOf(entry("toolbox.memory_library")))
+        val prefs = ToolboxDisplayPreferences(layout = ToolboxLayout(order = listOf("AI", "CONTENT")))
+        val projection = orderedToolboxGroups(tools, prefs)
+        assertEquals("AI", projection.keys.first().id)
+        assertEquals("toolbox.memory_library", projection.values.first().single().id)
+        assertEquals(prefs.layout.orderedGroups(), projection.keys.toList())
+        assertEquals(searchToolboxItems(tools, prefs, ""), projection.values.flatten())
+    }
+
+    @Test fun libraryFindsHiddenToolsAndPreservesIndependentShortcutOrder() {
+        val tools = buildToolboxCatalog(emptyList())
+        val prefs = ToolboxDisplayPreferences(
+            hiddenToolIds = setOf(DOCUMENT_TOOL_ID),
+            aiDrawerShortcuts = listOf(MUSIC_TOOL_ID, "gone", DOCUMENT_TOOL_ID),
+        )
+        val workbench = tools.visibleOnWorkbench(prefs)
+        assertFalse(workbench.any { it.id == DOCUMENT_TOOL_ID })
+        assertTrue(searchToolboxItems(workbench, prefs, "文档").isEmpty())
+        assertEquals(listOf(DOCUMENT_TOOL_ID),
+            filterToolboxLibrary(tools, prefs, ToolboxFilter.HIDDEN, "文档").map { it.id })
+        assertEquals(listOf(MUSIC_TOOL_ID, DOCUMENT_TOOL_ID),
+            filterToolboxLibrary(tools, prefs, ToolboxFilter.SHORTCUTS, "").map { it.id })
+    }
+
     @Test fun toolTopBarsUseTheSamePresentationAsTheCatalog() {
         val expected = mapOf("toolbox.sql_viewer" to "数据库工具", "toolbox.html_packager" to "应用工坊",
             "toolbox.tool_tester" to "工具测试", "toolbox.process_limit_remover" to "幻象进程限制",

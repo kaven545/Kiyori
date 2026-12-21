@@ -13,7 +13,11 @@ import com.kiyori.data.preferences.versionedPreferencesDataStore
 import com.kiyori.runtime.api.speech.SpeechServiceFactory
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -66,7 +70,14 @@ class SpeechServiceProfilesPreferences internal constructor(
     data class SttProfilesSnapshot(val profiles: List<SttProfile>, val current: SttProfile)
     data class TtsProfilesSnapshot(val profiles: List<TtsProfile>, val current: TtsProfile)
 
+    // Settings, workbench and the reader host can construct different wrappers for the same stores.
+    // Keep each committed selection and its legacy projection in order across all those wrappers.
+    private suspend fun <T> writeProfile(lock: Mutex, block: suspend () -> T): T =
+        lock.withLock { withContext(NonCancellable) { block() } }
+
     companion object {
+        private val ttsWrites = Mutex()
+        private val sttWrites = Mutex()
         private const val LEGACY_TTS_PROFILE_ID = "legacy-tts-profile"
         private const val LEGACY_STT_PROFILE_ID = "legacy-stt-profile"
         private val TTS_PROFILES = stringPreferencesKey("tts_profiles")
@@ -191,19 +202,41 @@ class SpeechServiceProfilesPreferences internal constructor(
     suspend fun getCurrentSttProfile(): SttProfile = currentSttProfileOrNullFlow.first()
         ?: error("Current STT profile is missing")
 
-    suspend fun createTtsProfile(name: String, template: TtsProfile? = null): TtsProfile {
+    suspend fun createTtsProfile(name: String, template: TtsProfile? = null): TtsProfile =
+        createTtsProfileIfCurrent(name, template, expected = null)
+
+    internal suspend fun createTtsProfileIfCurrent(
+        name: String,
+        template: TtsProfile?,
+        expected: TtsProfile?,
+    ): TtsProfile = writeProfile(ttsWrites) {
         val base = template ?: getCurrentTtsProfile()
         val now = System.currentTimeMillis()
-        val profile = base.copy(id = UUID.randomUUID().toString(), name = requireName(name), createdAt = now, updatedAt = now)
+        val profile = base.copy(
+            id = UUID.randomUUID().toString(),
+            name = requireName(name),
+            speechRate = requirePositive(base.speechRate, "TTS speech rate"),
+            pitch = requirePositive(base.pitch, "TTS pitch"),
+            cleanerRegexs = base.cleanerRegexs.filter(String::isNotBlank),
+            createdAt = now,
+            updatedAt = now,
+        )
         dataStore.edit { preferences ->
-            preferences[TTS_PROFILES] = json.encodeToString(decodeTtsProfiles(preferences[TTS_PROFILES]) + profile)
+            val profiles = decodeTtsProfiles(preferences[TTS_PROFILES])
+            if (expected != null) {
+                check(profiles.single { it.id == preferences[CURRENT_TTS_PROFILE_ID] } == expected)
+            }
+            preferences[TTS_PROFILES] = json.encodeToString(profiles + profile)
             preferences[CURRENT_TTS_PROFILE_ID] = profile.id
         }
         projectTtsProfile(profile)
-        return profile
+        profile
     }
 
-    suspend fun updateTtsProfile(profile: TtsProfile, expectedProfile: TtsProfile? = null): TtsProfile {
+    suspend fun updateTtsProfile(profile: TtsProfile, expectedProfile: TtsProfile? = null): TtsProfile =
+        writeProfile(ttsWrites) { updateTtsProfileLocked(profile, expectedProfile) }
+
+    private suspend fun updateTtsProfileLocked(profile: TtsProfile, expectedProfile: TtsProfile?): TtsProfile {
         val normalized = profile.copy(
             name = requireName(profile.name),
             cleanerRegexs = profile.cleanerRegexs.filter(String::isNotBlank),
@@ -211,100 +244,118 @@ class SpeechServiceProfilesPreferences internal constructor(
             pitch = requirePositive(profile.pitch, "TTS pitch"),
             updatedAt = System.currentTimeMillis(),
         )
-        var active = false
-        dataStore.edit { preferences ->
-            val existing = decodeTtsProfiles(preferences[TTS_PROFILES]).find { it.id == normalized.id }
-                ?: error("TTS profile does not exist: ${normalized.id}")
-            check(expectedProfile == null || existing == expectedProfile) {
-                "语音配置已在其他入口更新，请重新读取后编辑"
+        val committed = dataStore.edit { preferences ->
+            val profiles = decodeTtsProfiles(preferences[TTS_PROFILES])
+            val existing = profiles.single { it.id == normalized.id }
+            if (expectedProfile != null) {
+                check(existing == expectedProfile && preferences[CURRENT_TTS_PROFILE_ID] == existing.id)
             }
-            preferences[TTS_PROFILES] = json.encodeToString(
-                decodeTtsProfiles(preferences[TTS_PROFILES]).map { if (it.id == normalized.id) normalized.copy(createdAt = existing.createdAt) else it }
-            )
-            active = preferences[CURRENT_TTS_PROFILE_ID] == normalized.id
+            val saved = normalized.copy(createdAt = existing.createdAt)
+            preferences[TTS_PROFILES] = json.encodeToString(profiles.map { if (it.id == saved.id) saved else it })
         }
-        val updated = ttsProfilesFlow.first().first { it.id == normalized.id }
-        if (active) projectTtsProfile(updated)
+        val updated = decodeTtsProfiles(committed[TTS_PROFILES]).single { it.id == normalized.id }
+        if (committed[CURRENT_TTS_PROFILE_ID] == updated.id) projectTtsProfile(updated)
         return updated
     }
 
-    suspend fun createSttProfile(name: String, template: SttProfile? = null): SttProfile {
+    suspend fun createSttProfile(name: String, template: SttProfile? = null): SttProfile =
+        createSttProfileIfCurrent(name, template, expected = null)
+
+    internal suspend fun createSttProfileIfCurrent(
+        name: String,
+        template: SttProfile?,
+        expected: SttProfile?,
+    ): SttProfile = writeProfile(sttWrites) {
         val base = template ?: getCurrentSttProfile()
         val now = System.currentTimeMillis()
         val profile = base.copy(id = UUID.randomUUID().toString(), name = requireName(name), createdAt = now, updatedAt = now)
         dataStore.edit { preferences ->
-            preferences[STT_PROFILES] = json.encodeToString(decodeSttProfiles(preferences[STT_PROFILES]) + profile)
+            val profiles = decodeSttProfiles(preferences[STT_PROFILES])
+            if (expected != null) {
+                check(profiles.single { it.id == preferences[CURRENT_STT_PROFILE_ID] } == expected)
+            }
+            preferences[STT_PROFILES] = json.encodeToString(profiles + profile)
             preferences[CURRENT_STT_PROFILE_ID] = profile.id
         }
         projectSttProfile(profile)
-        return profile
+        profile
     }
 
-    suspend fun updateSttProfile(profile: SttProfile, expectedProfile: SttProfile? = null): SttProfile {
+    suspend fun updateSttProfile(profile: SttProfile, expectedProfile: SttProfile? = null): SttProfile =
+        writeProfile(sttWrites) { updateSttProfileLocked(profile, expectedProfile) }
+
+    private suspend fun updateSttProfileLocked(profile: SttProfile, expectedProfile: SttProfile?): SttProfile {
         val normalized = profile.copy(name = requireName(profile.name), updatedAt = System.currentTimeMillis())
-        var active = false
-        dataStore.edit { preferences ->
-            val existing = decodeSttProfiles(preferences[STT_PROFILES]).find { it.id == normalized.id }
-                ?: error("STT profile does not exist: ${normalized.id}")
-            check(expectedProfile == null || existing == expectedProfile) {
-                "语音配置已在其他入口更新，请重新打开后编辑"
+        val committed = dataStore.edit { preferences ->
+            val profiles = decodeSttProfiles(preferences[STT_PROFILES])
+            val existing = profiles.single { it.id == normalized.id }
+            if (expectedProfile != null) {
+                check(existing == expectedProfile && preferences[CURRENT_STT_PROFILE_ID] == existing.id)
             }
-            preferences[STT_PROFILES] = json.encodeToString(
-                decodeSttProfiles(preferences[STT_PROFILES]).map { if (it.id == normalized.id) normalized.copy(createdAt = existing.createdAt) else it }
-            )
-            active = preferences[CURRENT_STT_PROFILE_ID] == normalized.id
+            val saved = normalized.copy(createdAt = existing.createdAt)
+            preferences[STT_PROFILES] = json.encodeToString(profiles.map { if (it.id == saved.id) saved else it })
         }
-        val updated = sttProfilesFlow.first().first { it.id == normalized.id }
-        if (active) projectSttProfile(updated)
+        val updated = decodeSttProfiles(committed[STT_PROFILES]).single { it.id == normalized.id }
+        if (committed[CURRENT_STT_PROFILE_ID] == updated.id) projectSttProfile(updated)
         return updated
     }
 
-    suspend fun selectTtsProfile(id: String) {
-        val profile = ttsProfilesFlow.first().first { it.id == id }
-        dataStore.edit { it[CURRENT_TTS_PROFILE_ID] = id }
-        projectTtsProfile(profile)
+    suspend fun selectTtsProfile(id: String) = writeProfile(ttsWrites) {
+        val committed = dataStore.edit { preferences ->
+            check(decodeTtsProfiles(preferences[TTS_PROFILES]).any { it.id == id })
+            preferences[CURRENT_TTS_PROFILE_ID] = id
+        }
+        projectTtsProfile(decodeTtsProfiles(committed[TTS_PROFILES]).single { it.id == id })
     }
 
-    suspend fun selectSttProfile(id: String) {
-        val profile = sttProfilesFlow.first().first { it.id == id }
-        dataStore.edit { it[CURRENT_STT_PROFILE_ID] = id }
-        projectSttProfile(profile)
+    suspend fun selectSttProfile(id: String) = writeProfile(sttWrites) {
+        val committed = dataStore.edit { preferences ->
+            check(decodeSttProfiles(preferences[STT_PROFILES]).any { it.id == id })
+            preferences[CURRENT_STT_PROFILE_ID] = id
+        }
+        projectSttProfile(decodeSttProfiles(committed[STT_PROFILES]).single { it.id == id })
     }
 
     suspend fun renameTtsProfile(id: String, name: String): TtsProfile =
-        updateTtsProfile(getTtsProfile(id).copy(name = name))
+        writeProfile(ttsWrites) { updateTtsProfileLocked(getTtsProfile(id).copy(name = name), null) }
 
     suspend fun renameSttProfile(id: String, name: String): SttProfile =
-        updateSttProfile(getSttProfile(id).copy(name = name))
+        writeProfile(sttWrites) { updateSttProfileLocked(getSttProfile(id).copy(name = name), null) }
 
     /** Synchronizes the legacy settings editor into the active profiles. */
     suspend fun syncFromLegacyPreferences() {
         syncTtsFromLegacyPreferences()
-        val stt = getCurrentSttProfile()
-        updateSttProfile(
-            stt.copy(
-                serviceType = legacyPreferences.sttServiceTypeFlow.first(),
-                httpConfig = legacyPreferences.sttHttpConfigFlow.first(),
+        writeProfile(sttWrites) {
+            val stt = getCurrentSttProfile()
+            updateSttProfileLocked(
+                stt.copy(
+                    serviceType = legacyPreferences.sttServiceTypeFlow.first(),
+                    httpConfig = legacyPreferences.sttHttpConfigFlow.first(),
+                ),
+                expectedProfile = stt,
             )
-        )
+        }
     }
 
     /** TTS 编辑器只同步自己的配置，不能覆盖工作台刚保存的 STT。 */
     suspend fun syncTtsFromLegacyPreferences() {
-        val tts = getCurrentTtsProfile()
-        updateTtsProfile(
-            tts.copy(
-                serviceType = legacyPreferences.ttsServiceTypeFlow.first(),
-                httpConfig = legacyPreferences.ttsHttpConfigFlow.first(),
-                vitsConfig = legacyPreferences.ttsVitsPackageConfigFlow.first(),
-                cleanerRegexs = legacyPreferences.ttsCleanerRegexsFlow.first(),
-                speechRate = legacyPreferences.ttsSpeechRateFlow.first(),
-                pitch = legacyPreferences.ttsPitchFlow.first(),
+        writeProfile(ttsWrites) {
+            val tts = getCurrentTtsProfile()
+            updateTtsProfileLocked(
+                tts.copy(
+                    serviceType = legacyPreferences.ttsServiceTypeFlow.first(),
+                    httpConfig = legacyPreferences.ttsHttpConfigFlow.first(),
+                    vitsConfig = legacyPreferences.ttsVitsPackageConfigFlow.first(),
+                    cleanerRegexs = legacyPreferences.ttsCleanerRegexsFlow.first(),
+                    speechRate = legacyPreferences.ttsSpeechRateFlow.first(),
+                    pitch = legacyPreferences.ttsPitchFlow.first(),
+                ),
+                expectedProfile = tts,
             )
-        )
+        }
     }
 
-    suspend fun deleteTtsProfile(id: String) {
+    suspend fun deleteTtsProfile(id: String): Unit = writeProfile(ttsWrites) {
         dataStore.edit { preferences ->
             check(preferences[CURRENT_TTS_PROFILE_ID] != id) { "The active TTS profile cannot be deleted" }
             val profiles = decodeTtsProfiles(preferences[TTS_PROFILES])
@@ -313,7 +364,7 @@ class SpeechServiceProfilesPreferences internal constructor(
         }
     }
 
-    suspend fun deleteSttProfile(id: String) {
+    suspend fun deleteSttProfile(id: String): Unit = writeProfile(sttWrites) {
         dataStore.edit { preferences ->
             check(preferences[CURRENT_STT_PROFILE_ID] != id) { "The active STT profile cannot be deleted" }
             val profiles = decodeSttProfiles(preferences[STT_PROFILES])
@@ -337,5 +388,5 @@ class SpeechServiceProfilesPreferences internal constructor(
     }
 
     private fun requireName(name: String): String = name.trim().also { check(it.isNotEmpty()) { "Speech profile name is empty" } }
-    private fun requirePositive(value: Float, label: String): Float = value.also { check(it > 0f) { "$label must be positive" } }
+    private fun requirePositive(value: Float, label: String): Float = value.also { check(it.isFinite() && it > 0f) { "$label must be positive" } }
 }

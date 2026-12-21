@@ -26,7 +26,7 @@ internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyo
 internal val defaultAiDrawerShortcuts = listOf("toolbox.memory_library")
 
 /** 名称为持久化协议，不能保存ordinal；旧数据没有此键时保留当前列表布局。 */
-internal enum class ToolboxViewMode { LIST, CAPSULES }
+internal enum class ToolboxViewMode { LIST, CAPSULES, GRID }
 
 internal data class ToolboxDisplayPreferences(
     val favorites: List<String> = defaultToolboxFavorites,
@@ -36,6 +36,7 @@ internal data class ToolboxDisplayPreferences(
     val layout: ToolboxLayout = ToolboxLayout(),
     val aiDrawerShortcuts: List<String> = defaultAiDrawerShortcuts,
     val viewMode: ToolboxViewMode = ToolboxViewMode.LIST,
+    val hiddenToolIds: Set<String> = emptySet(),
 )
 
 /** 常用、分类顺序与折叠共用一个持久来源；新增键缺省为空，兼容原有设置。 */
@@ -49,12 +50,17 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val aiDrawerShortcutsKey = stringPreferencesKey("ai_drawer_shortcuts_v1")
     private val imageGroupMigrationKey = booleanPreferencesKey("image_group_v1")
     private val viewModeKey = stringPreferencesKey("view_mode_v1")
+    // 旧版按 enum.valueOf 严格读取 view_mode_v1，写入新值会阻断整个目录加载。
+    // 网格使用附加标记，旧版仍可恢复最近选择的列表或胶囊。
+    private val gridKey = booleanPreferencesKey("grid_view_v1")
+    private val hiddenKey = stringSetPreferencesKey("hidden_tools_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
         values[layoutKey]?.let { Json.decodeFromString<ToolboxLayout>(it).validated() } ?: ToolboxLayout()
     private fun readDisplay(values: Preferences): ToolboxDisplayPreferences =
         ToolboxDisplayPreferences(
             favorites = values[favoritesKey]?.let { Json.decodeFromString<List<String>>(it).distinct() } ?: defaultToolboxFavorites,
             collapsed = values[collapsedKey].orEmpty(),
+            hiddenToolIds = values[hiddenKey].orEmpty(),
             categoryOrders = values[categoryOrdersKey]?.let {
                 Json.decodeFromString<Map<String, List<String>>>(it).mapValues { (_, ids) -> ids.distinct() }
             }.orEmpty(),
@@ -63,8 +69,13 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             aiDrawerShortcuts = values[aiDrawerShortcutsKey]?.let {
                 Json.decodeFromString<List<String>>(it).filter(String::isNotBlank).distinct()
             } ?: defaultAiDrawerShortcuts,
-            viewMode = values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
+            viewMode = if (values[gridKey] == true) ToolboxViewMode.GRID
+                else values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
         )
+    // 保存后重读确认时不再订阅一次带迁移的完整数据流，避免每次点击重复解码布局。
+    internal suspend fun currentDisplay(): ToolboxDisplayPreferences =
+        mergeToolboxEntryPreferences(readDisplay(store.data.first()))
+
     val data = store.data.onStart {
         val beforeMigration = store.data.first()
         val beforeDisplay = readDisplay(beforeMigration)
@@ -94,8 +105,32 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         mergeToolboxEntryPreferences(readDisplay(values))
     }
 
+    /** 隐藏只限定工作台投影，不清除常用、归属、配色和其他入口。 */
+    suspend fun setToolsVisible(ids: Set<String>, visible: Boolean): ToolboxVisibilityChange {
+        lateinit var change: ToolboxVisibilityChange
+        store.edit { values ->
+            val before = values[hiddenKey].orEmpty()
+            val after = updatedHiddenTools(before, ids, visible)
+            change = ToolboxVisibilityChange.between(before, after, visible)
+            values[hiddenKey] = after
+        }
+        return change
+    }
+
+    suspend fun undoVisibility(change: ToolboxVisibilityChange) {
+        store.edit { values ->
+            values[hiddenKey] = change.undo(values[hiddenKey].orEmpty())
+        }
+    }
+
     suspend fun setViewMode(mode: ToolboxViewMode) {
-        store.edit { it[viewModeKey] = mode.name }
+        store.edit { values ->
+            if (mode == ToolboxViewMode.GRID) values[gridKey] = true
+            else {
+                values.remove(gridKey)
+                values[viewModeKey] = mode.name
+            }
+        }
     }
 
     /** 颜色以稳定名称保存，不能保存会随色板排序变化的 ordinal。null 表示恢复默认。 */
@@ -119,6 +154,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             values.remove(categoryOrdersKey)
             values.remove(collapsedKey)
             values.remove(viewModeKey)
+            values.remove(gridKey)
         }
     }
 
@@ -165,10 +201,16 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     }
 
     /** 归属与顺序一起提交，避免移动成功后仍残留在旧组或目标组出现两次。 */
-    suspend fun moveToolsToGroup(ids: Set<String>, group: String, visibleTargetIds: List<String>) {
+    suspend fun moveToolsToGroup(
+        ids: Set<String>,
+        group: String,
+        visibleTargetIds: List<String>,
+        expectedLayout: ToolboxLayout? = null,
+    ) {
         require(ids.isNotEmpty() && ids.all { it.isNotBlank() })
         store.edit { values ->
             val current = readLayout(values)
+            if (expectedLayout != null) require(current == expectedLayout)
             require(current.orderedGroups().any { it.id == group })
             val orders = values[categoryOrdersKey]?.let { Json.decodeFromString<Map<String, List<String>>>(it) }.orEmpty()
                 .mapValues { (_, stored) -> stored.filter { it !in ids }.distinct() }.toMutableMap()
@@ -179,9 +221,10 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         }
     }
 
-    suspend fun deleteGroup(id: String) {
+    suspend fun deleteGroup(id: String, expectedLayout: ToolboxLayout? = null) {
         store.edit { values ->
             val current = readLayout(values)
+            if (expectedLayout != null) require(current == expectedLayout)
             require(current.groups.any { it.id == id }) { "只能删除自定义分组" }
             val orders = values[categoryOrdersKey]?.let { Json.decodeFromString<Map<String, List<String>>>(it) }.orEmpty()
             val members = current.assignments.filterValues { it == id }.keys
@@ -210,8 +253,14 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
         }
     }
 
-    suspend fun updateCategoryOrder(id: String, transform: (List<String>) -> List<String>) {
+    suspend fun updateCategoryOrder(
+        id: String,
+        expectedLayout: ToolboxLayout? = null,
+        transform: (List<String>) -> List<String>,
+    ) {
         store.edit { values ->
+            // 组内拖拽不能在其他窗口已删除或移动分组后恢复过期的顺序。
+            if (expectedLayout != null) require(readLayout(values) == expectedLayout)
             val orders = values[categoryOrdersKey]?.let {
                 Json.decodeFromString<Map<String, List<String>>>(it)
             }.orEmpty()

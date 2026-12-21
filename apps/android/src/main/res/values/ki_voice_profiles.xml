@@ -1,0 +1,27 @@
+<resources>
+    <string name="ki_voice_read_failed">无法读取配置，请重新加载</string>
+    <string name="ki_voice_write_failed">无法完成操作。请核对当前配置和可用空间后重试。</string>
+    <string name="ki_voice_reset_failed">配置已保存。语音引擎未能重启，请重启应用。</string>
+    <string name="ki_voice_draft">新配置草稿 · 保存后启用</string>
+    <string name="ki_voice_conflict">当前配置已在别处更改。草稿仍在此处，放弃草稿可加载最新配置。</string>
+    <string name="ki_voice_revert">放弃草稿</string>
+    <string name="ki_voice_new_draft">编辑新配置</string>
+    <string name="ki_voice_active">正在使用</string>
+    <string name="ki_voice_delete_others">删除其他配置</string>
+    <string name="ki_voice_delete_detail">删除“%1$s”？本地模型和平台账号将保留。</string>
+    <string name="ki_voice_expanded">已展开</string>
+    <string name="ki_voice_collapsed">已折叠</string>
+    <string name="ki_voice_create">新建</string>
+    <string name="ki_voice_unsaved">有未保存的更改</string>
+    <string name="ki_voice_leave">保存并启用此配置，或放弃草稿后继续。</string>
+    <string name="ki_voice_save_next">保存并继续</string>
+    <string name="ki_voice_saved">配置已保存</string>
+    <string name="ki_voice_save">保存并启用</string>
+    <string name="ki_voice_update">保存更改</string>
+    <string name="ki_voice_reload">重新加载</string>
+    <string name="ki_voice_label">%1$s · %2$s</string>
+    <string name="ki_voice_default_name">配置名称</string>
+    <string name="ki_voice_new_profile">新建语音配置</string>
+    <string name="ki_voice_delete">删除</string>
+    <string name="ki_voice_delete_title">删除配置？</string>
+</resources>

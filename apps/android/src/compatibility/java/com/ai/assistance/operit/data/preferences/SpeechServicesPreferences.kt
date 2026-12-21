@@ -228,44 +228,10 @@ class SpeechServicesPreferences(private val context: Context) {
             speechRate?.let { prefs[TTS_SPEECH_RATE] = it }
             pitch?.let { prefs[TTS_PITCH] = it }
 
-            // 根据服务类型保存相应的配置
-            when (serviceType) {
-                VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.OPENAI_WS_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.SIMPLE_TTS -> {
-                    // 系统 TTS 不需要额外配置
-                }
-                VoiceServiceFactory.VoiceServiceType.SILICONFLOW_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.MINIMAX_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.MIMO_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.DOUBAO_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.OPENAI_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.ZHIPU_TTS,
-                VoiceServiceFactory.VoiceServiceType.ALIYUN_TTS,
-                VoiceServiceFactory.VoiceServiceType.VOLCENGINE_TTS,
-                VoiceServiceFactory.VoiceServiceType.XFYUN_TTS,
-                VoiceServiceFactory.VoiceServiceType.XFYUN_WEB_TTS,
-                VoiceServiceFactory.VoiceServiceType.DOUBAO_WEB_TTS -> {
-                    httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-                VoiceServiceFactory.VoiceServiceType.VITS_TTS -> {
-                    vitsConfig?.let { prefs[TTS_VITS_PACKAGE_CONFIG] = serializerJson.encodeToString(it) }
-                }
-            }
+            // A profile projects all of its supplied values, including system locale/voice.
+            // Leaving a previous service's HTTP config here could resurrect its credentials on sync.
+            httpConfig?.let { prefs[TTS_HTTP_CONFIG] = serializerJson.encodeToString(it) }
+            vitsConfig?.let { prefs[TTS_VITS_PACKAGE_CONFIG] = serializerJson.encodeToString(it) }
         }
     }
 
@@ -284,14 +250,7 @@ class SpeechServicesPreferences(private val context: Context) {
         dataStore.edit { prefs ->
             prefs[STT_SERVICE_TYPE] = serviceType.name
 
-            when (serviceType) {
-                SpeechServiceFactory.SpeechServiceType.SHERPA_NCNN,
-                SpeechServiceFactory.SpeechServiceType.DOUBAO_WEB_STT -> {
-                }
-                else -> {
-                    httpConfig?.let { prefs[STT_HTTP_CONFIG] = serializerJson.encodeToString(it) }
-                }
-            }
+            httpConfig?.let { prefs[STT_HTTP_CONFIG] = serializerJson.encodeToString(it) }
         }
     }
 }

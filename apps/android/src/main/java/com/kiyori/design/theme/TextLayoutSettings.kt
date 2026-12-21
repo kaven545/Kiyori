@@ -7,6 +7,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.kiyori.data.preferences.ChatLayoutProfile
 import com.kiyori.data.preferences.UserPreferencesManager
 
 /**
@@ -30,19 +31,13 @@ val LocalAiMarkdownTextLayoutSettings = compositionLocalOf {
 fun ProvideAiMarkdownTextLayoutSettings(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
-    val lineHeightMultiplier by preferencesManager.aiMarkdownLineHeightMultiplier.collectAsState(initial = 1f)
-    val letterSpacing by preferencesManager.aiMarkdownLetterSpacing.collectAsState(initial = 0f)
-    val paragraphSpacing by preferencesManager.aiMarkdownParagraphSpacing.collectAsState(initial = 12f)
-
-    val settings = remember(lineHeightMultiplier, letterSpacing, paragraphSpacing) {
-        AiMarkdownTextLayoutSettings(
-            lineHeightMultiplier = lineHeightMultiplier,
-            letterSpacingSp = letterSpacing,
-            paragraphSpacingDp = paragraphSpacing
-        )
-    }
-
-    CompositionLocalProvider(LocalAiMarkdownTextLayoutSettings provides settings) {
-        content()
-    }
+    val layout by preferencesManager.chatLayoutProfile.collectAsState(initial = ChatLayoutProfile())
+    val settings = remember(layout) { layout.markdownSettings() }
+    CompositionLocalProvider(LocalAiMarkdownTextLayoutSettings provides settings, content = content)
 }
+
+internal fun ChatLayoutProfile.markdownSettings() = AiMarkdownTextLayoutSettings(
+    lineHeightMultiplier = lineHeight,
+    letterSpacingSp = letterSpacing,
+    paragraphSpacingDp = paragraphSpacing,
+)
