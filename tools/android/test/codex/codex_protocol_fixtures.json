@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.178.0",
+  "observed_date": "2026-12-22",
+  "protocol_v2_schema_sha256": "7ff933f0b2690465848c50d69e18ee2a3064a62491793be3c38dd19f9c2d1224",
+  "sanitized": true,
+  "transcripts": {
+    "minimal_text_turn": {
+      "description": "EN03/EN04: initialize -> thread/start -> out-of-order turn/started -> duplicate Chinese delta -> item/completed calibration -> turn/completed",
+      "inbound": [
+        {"id": 1, "result": {"userAgent": "codex-app-server/0.178.0"}},
+        {"id": 2, "result": {"thread": {"id": "thr_fixture_001"}}},
+        {"method": "thread/started", "params": {"thread": {"id": "thr_fixture_001"}}},
+        {"method": "turn/started", "params": {"threadId": "thr_fixture_001", "turn": {"id": "trn_fixture_001", "status": "inProgress"}}},
+        {"id": 3, "result": {"turn": {"id": "trn_fixture_001", "status": "inProgress"}}},
+        {"method": "item/started", "params": {"threadId": "thr_fixture_001", "turnId": "trn_fixture_001", "item": {"id": "itm_msg_001", "type": "agentMessage"}}},
+        {"method": "item/agentMessage/delta", "params": {"threadId": "thr_fixture_001", "turnId": "trn_fixture_001", "itemId": "itm_msg_001", "delta": "收到"}},
+        {"method": "item/agentMessage/delta", "params": {"threadId": "thr_fixture_001", "turnId": "trn_fixture_001", "itemId": "itm_msg_001", "delta": "收到"}},
+        {"method": "item/completed", "params": {"threadId": "thr_fixture_001", "turnId": "trn_fixture_001", "item": {"id": "itm_msg_001", "type": "agentMessage", "text": "收到收到"}}},
+        {"method": "thread/tokenUsage/updated", "params": {"threadId": "thr_fixture_001", "turnId": "trn_fixture_001", "tokenUsage": {"total": {"inputTokens": 42, "outputTokens": 8, "cachedInputTokens": 0}, "last": {"inputTokens": 42, "outputTokens": 8, "cachedInputTokens": 0}}}},
+        {"method": "turn/completed", "params": {"threadId": "thr_fixture_001", "turn": {"id": "trn_fixture_001", "status": "completed"}}}
+      ]
+    },
+    "interrupt_with_late_terminal": {
+      "description": "EN05: turn/interrupt returns empty ack while turn/completed arrives later with real terminal status",
+      "inbound": [
+        {"id": 4, "result": {}},
+        {"method": "turn/completed", "params": {"threadId": "thr_fixture_001", "turn": {"id": "trn_fixture_002", "status": "interrupted"}}}
+      ]
+    },
+    "approval_and_resolution": {
+      "description": "EN07: server approval request bound to hostEpoch+rpcId followed by serverRequest/resolved",
+      "inbound": [
+        {"id": 71, "method": "item/fileChange/requestApproval", "params": {"threadId": "thr_fixture_001", "turnId": "trn_fixture_003", "itemId": "itm_fc_001", "reason": "Apply patch to sample/Prices.kt", "availableDecisions": ["accept", "decline"]}},
+        {"method": "serverRequest/resolved", "params": {"threadId": "thr_fixture_001", "requestId": 71}}
+      ]
+    }
+  }
+}

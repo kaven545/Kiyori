@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Button
@@ -117,6 +118,7 @@ import kotlinx.coroutines.launch
 
 internal enum class KiyoriAiAssistantSettingsAction {
     OPEN_MODEL_CONFIG,
+    OPEN_ENGINE_MANAGEMENT,
     OPEN_FUNCTIONAL_CONFIG,
     OPEN_MODEL_PROMPTS,
     OPEN_USER_PREFERENCES,
@@ -171,6 +173,13 @@ internal val kiyoriAiAssistantSettingsGroups =
                         icon = Icons.Outlined.Settings,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG,
+                    ),
+                    KiyoriAiAssistantSettingsEntrySpec(
+                        titleRes = R.string.kiyori_ai_settings_engines,
+                        descriptionRes = R.string.kiyori_ai_settings_engines_desc,
+                        icon = Icons.Outlined.Terminal,
+                        iconTone = KiyoriSemanticTone.GREEN,
+                        action = KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT,
                     ),
                     KiyoriAiAssistantSettingsEntrySpec(
                         titleRes = R.string.kiyori_ai_settings_function_models,
@@ -337,6 +346,9 @@ internal val KIYORI_DATA_SETTINGS_PAGE_TITLE_RES = R.string.kiyori_data_settings
 
 internal enum class KiyoriAccountCenterAction {
     OPEN_KIYORI,
+    OPEN_GOOGLE,
+    OPEN_CHATGPT,
+    OPEN_DEEPSEEK,
     OPEN_GITHUB,
     OPEN_BILIBILI,
     OPEN_DOUBAO,
@@ -989,6 +1001,27 @@ internal fun KiyoriAccountConnectionsSettingsPage(
                 onClick = { onAction(KiyoriAccountCenterAction.OPEN_KIYORI) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 loading = !accountInitialized,
+            )
+        }
+        item(key = "ai_cloud_services_header") {
+            KiyoriAiCloudServicesSectionHeader()
+        }
+        item(key = "google_account") {
+            KiyoriGoogleAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_GOOGLE) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        item(key = "chatgpt_account") {
+            KiyoriChatGptAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_CHATGPT) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        item(key = "deepseek_account") {
+            KiyoriDeepSeekAccountSummaryCard(
+                onClick = { onAction(KiyoriAccountCenterAction.OPEN_DEEPSEEK) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
         item(key = "connected_services_header") {

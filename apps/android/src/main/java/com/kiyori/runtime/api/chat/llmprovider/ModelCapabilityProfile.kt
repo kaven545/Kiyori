@@ -185,6 +185,7 @@ object ModelCapabilityResolver {
         modelName: String,
         apiEndpoint: String,
         providerIdentityType: ApiProviderType = providerType,
+        accessProfile: AccessProfile = AccessProfile.STANDARD,
     ): ModelCapabilityProfile {
         if (providerType == ApiProviderType.OPENAI_RESPONSES || providerType == ApiProviderType.OPENAI_RESPONSES_GENERIC) {
             return resolveFromCore(
@@ -193,6 +194,7 @@ object ModelCapabilityResolver {
                 model = modelName,
                 endpoint = apiEndpoint,
                 identity = providerIdentityType,
+                accessProfile = accessProfile,
             )
         }
         if (providerType == ApiProviderType.OPENAI ||
@@ -230,6 +232,7 @@ object ModelCapabilityResolver {
         val model: String,
         val endpoint: String,
         val identity: ApiProviderType,
+        val accessProfile: AccessProfile = AccessProfile.STANDARD,
     )
 
     private val profileCache =
@@ -242,8 +245,9 @@ object ModelCapabilityResolver {
         model: String,
         endpoint: String,
         identity: ApiProviderType,
+        accessProfile: AccessProfile = AccessProfile.STANDARD,
     ): ModelCapabilityProfile {
-        val cacheKey = ProfileCacheKey(protocol, provider, model, endpoint, identity)
+        val cacheKey = ProfileCacheKey(protocol, provider, model, endpoint, identity, accessProfile)
         profileCache[cacheKey]?.let { return it }
         val isOpenAiContract =
             provider == ApiProviderType.OPENAI || provider == ApiProviderType.OPENAI_RESPONSES
@@ -263,8 +267,9 @@ object ModelCapabilityResolver {
         }
         val namespace = if (snapshot.isNull("namespace")) null else snapshot.getString("namespace")
         val isResponses = protocol == ReasoningWireFormat.RESPONSES
+        val isChatGptPlan = accessProfile == AccessProfile.CHATGPT_PLAN
         val resolved = ModelCapabilityProfile(
-            profileId = snapshot.getString("profile_id"),
+            profileId = if (isChatGptPlan) "${snapshot.getString("profile_id")}-chatgpt-plan" else snapshot.getString("profile_id"),
             modelFamily = snapshot.getString("model_family"),
             providerContractAuthority =
                 when {
@@ -282,13 +287,14 @@ object ModelCapabilityResolver {
             executionPersistence =
                 when {
                     !isResponses -> ExecutionPersistenceCapability.NONE
+                    isChatGptPlan -> ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
                     snapshot.getBoolean("background") -> ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
                     else -> ExecutionPersistenceCapability.RESPONSES_AT_MOST_ONCE
                 },
-            promptCache = if (namespace != null) PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY else PromptCacheCapability.NONE,
-            promptCacheNamespace = namespace,
+            promptCache = if (!isChatGptPlan && namespace != null) PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY else PromptCacheCapability.NONE,
+            promptCacheNamespace = if (isChatGptPlan) null else namespace,
             toolSchema = if (snapshot.getBoolean("strict")) ToolSchemaCapability.STRICT_WHEN_SCHEMA_COMPATIBLE else ToolSchemaCapability.BASELINE,
-            toolDiscovery = if (snapshot.getBoolean("search")) ToolDiscoveryCapability.OPENAI_TOOL_SEARCH else ToolDiscoveryCapability.EAGER_ONLY,
+            toolDiscovery = if (!isChatGptPlan && snapshot.getBoolean("search")) ToolDiscoveryCapability.OPENAI_TOOL_SEARCH else ToolDiscoveryCapability.EAGER_ONLY,
         )
         if (profileCache.size >= 256) {
             profileCache.clear()
@@ -378,6 +384,7 @@ object ModelRequestCompiler {
         val resumableBackground =
             profile.executionPersistence ==
                 ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
+        val isChatGptPlan = profile.profileId.endsWith("-chatgpt-plan")
         val promptCacheEnabled =
             profile.promptCache == PromptCacheCapability.OPENAI_PROMPT_CACHE_KEY
 
@@ -395,7 +402,7 @@ object ModelRequestCompiler {
                     profile.reasoningReplay ==
                         ReasoningReplayCapability.OPENAI_ENCRYPTED_CONTENT,
             background = resumableBackground,
-            store = false.takeIf { resumableBackground },
+            store = false.takeIf { resumableBackground || isChatGptPlan },
             promptCacheEnabled = promptCacheEnabled,
             promptCacheNamespace = profile.promptCacheNamespace,
             strictToolSchemasWhenCompatible =

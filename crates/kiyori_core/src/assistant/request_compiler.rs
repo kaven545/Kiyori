@@ -1,5 +1,6 @@
 //! 统一 Responses 请求编译链；只转换调用者提供的参数和历史，不持有 HTTP、凭据或数据。
 use super::{
+    chatgpt_plan::{self, AccessProfile},
     model_profile::{self, ModelProtocol, ProviderIdentity, ResolvedModelProfile},
     model_request::{self, UserExecutionIntent},
     prompt_cache, responses_features, responses_request, tool_discovery,
@@ -18,6 +19,7 @@ pub struct RequestConfiguration {
     pub tool_call_enabled: bool,
     pub session_cache_key: Option<String>,
     pub disable_encrypted_reasoning: bool,
+    pub access_profile: AccessProfile,
 }
 
 impl RequestConfiguration {
@@ -57,6 +59,7 @@ impl RequestConfiguration {
             Some(Value::Bool(disabled)) => *disabled,
             _ => return Err(E::InvalidField),
         };
+        let access_profile = AccessProfile::from_json_field(value.get("accessProfile"))?;
         let provider = match value.get("providerContract").and_then(Value::as_str) {
             Some("openai") => ProviderIdentity::OpenAi,
             Some("compatible") => ProviderIdentity::OpenAiCompatible,
@@ -81,6 +84,7 @@ impl RequestConfiguration {
             tool_call_enabled: flag("toolCallEnabled")?,
             session_cache_key,
             disable_encrypted_reasoning,
+            access_profile,
         })
     }
 }
@@ -134,6 +138,10 @@ pub fn compile(
         &config.model,
         &config.endpoint,
     );
+    if config.access_profile == AccessProfile::ChatGptPlan {
+        chatgpt_plan::validate_target_eligibility(config.provider, &profile, config.stream)?;
+        chatgpt_plan::restrict_profile(&mut profile);
+    }
     if config.disable_encrypted_reasoning {
         profile.profile.encrypted_reasoning = false;
     }
@@ -235,6 +243,9 @@ pub fn compile(
         && let Some(limit) = model_profile::deepseek_output_limit(&config.model)
     {
         request["max_output_tokens"] = json!(limit);
+    }
+    if config.access_profile == AccessProfile::ChatGptPlan {
+        chatgpt_plan::enforce_wire_contract(&mut request)?;
     }
     let request_json = request.to_string();
     if request_json.len() > 16 * 1024 * 1024 {
@@ -373,6 +384,7 @@ mod tests {
                     tool_call_enabled: case["tools_enabled"].as_bool().unwrap(),
                     session_cache_key: None,
                     disable_encrypted_reasoning: false,
+                    access_profile: AccessProfile::Standard,
                 },
             );
             if let Some(error) = case["error"].as_str() {
@@ -415,6 +427,7 @@ mod tests {
             tool_call_enabled: true,
             session_cache_key: None,
             disable_encrypted_reasoning: false,
+            access_profile: AccessProfile::Standard,
         };
         for source in [
             r#"{"model":"gpt-4.1","messages":[]}"#,
@@ -467,6 +480,7 @@ mod tests {
             tool_call_enabled: false,
             session_cache_key: None,
             disable_encrypted_reasoning: false,
+            access_profile: AccessProfile::Standard,
         };
         let source = json!({"messages":[{"role":"user","content":"dynamic"}]});
         let first: Value =
@@ -493,5 +507,50 @@ mod tests {
         )
         .unwrap();
         assert!(empty.get("prompt_cache_key").is_none());
+    }
+
+    #[test]
+    fn chatgpt_plan_profile_enforces_official_endpoint_store_false_and_strips_disallowed_fields() {
+        let plan_cfg = |endpoint: &str, provider: ProviderIdentity, stream: bool| RequestConfiguration {
+            provider,
+            provider_identity: provider,
+            model: "gpt-5.6".into(),
+            endpoint: endpoint.into(),
+            enable_thinking: true,
+            thinking_quality_level: 3,
+            stream,
+            tool_call_enabled: false,
+            session_cache_key: Some("chat-1".into()),
+            disable_encrypted_reasoning: false,
+            access_profile: AccessProfile::ChatGptPlan,
+        };
+        let source = json!({
+            "temperature": 0.8,
+            "top_p": 0.9,
+            "max_output_tokens": 2048,
+            "metadata": {"trace": "no"},
+            "messages": [
+                {"role": "system", "content": "Answer concisely."},
+                {"role": "user", "content": "7 + 5"}
+            ]
+        })
+        .to_string();
+        // Compatible or non-official endpoints must be rejected for ChatGPT Plan.
+        assert!(compile(&source, plan_cfg("https://relay.example.com/v1/responses", ProviderIdentity::OpenAi, true)).is_err());
+        assert!(compile(&source, plan_cfg("https://api.openai.com/v1/responses", ProviderIdentity::OpenAiCompatible, true)).is_err());
+        assert!(compile(&source, plan_cfg("https://api.openai.com/v1/responses", ProviderIdentity::OpenAi, false)).is_err());
+
+        let compiled = compile(
+            &source,
+            plan_cfg("https://api.openai.com/v1/responses", ProviderIdentity::OpenAi, true),
+        )
+        .unwrap();
+        let wire: Value = serde_json::from_str(&compiled.request_json).unwrap();
+        assert_eq!(wire["stream"], json!(true));
+        assert_eq!(wire["store"], json!(false));
+        assert!(!compiled.tool_search_added);
+        for forbidden in ["background", "temperature", "top_p", "max_output_tokens", "metadata", "prompt_cache_options"] {
+            assert!(wire.get(forbidden).is_none(), "forbidden field present: {forbidden}");
+        }
     }
 }

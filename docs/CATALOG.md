@@ -27,6 +27,8 @@
 | [2026-12-20-multi-branch-consolidation-and-hardening.md](../.agents/project-memory/2026-12-20-multi-branch-consolidation-and-hardening.md) | 2026-12-20 多分支深度整合、审计修复与全量测试清零 |
 | [2026-12-21-assistant-settings-ui-refactor.md](../.agents/project-memory/2026-12-21-assistant-settings-ui-refactor.md) | 2026-12-21 AI 助手设置工作台深度视觉与交互重构 |
 | [2026-12-21-chat-render-cancel-tool-network-hardening.md](../.agents/project-memory/2026-12-21-chat-render-cancel-tool-network-hardening.md) | 2026-12-21 对话渲染卡死、停止失效、OkHttp 代理崩溃与工具/记忆库深度加固 |
+| [2026-12-21-global-ui-unification-and-polish.md](../.agents/project-memory/2026-12-21-global-ui-unification-and-polish.md) | 2026-12-21 全项目 UI 统一规范与高优视觉缺陷收口 |
+| [2026-12-21-music-source-ipc-chunking.md](../.agents/project-memory/2026-12-21-music-source-ipc-chunking.md) | 2026-12-21 音乐隔离服务 IPC 分片传输修复 |
 | [2026-12-21-settings-reimagined-completion.md](../.agents/project-memory/2026-12-21-settings-reimagined-completion.md) | 2026-12-21 工具箱、界面定制、主题方案库与数据治理全面重构收尾 |
 | [2026-12-21-stable-execution-timeline-audit.md](../.agents/project-memory/2026-12-21-stable-execution-timeline-audit.md) | 2026-12-21 稳定执行轨迹合并审计、渲染性能与详情交互加固 |
 
@@ -985,6 +987,12 @@
 | [02_module_coverage.md](TODO/ui_style_unification/02_module_coverage.md) | 全应用页面与模块覆盖矩阵 |
 | [index.md](TODO/ui_style_unification/index.md) | 全软件 UI 风格统一优化 |
 
+## docs/TODO/unified_accounts_and_engines
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/unified_accounts_and_engines/index.md) | 统一账号与智能体引擎融合专项 |
+
 ## docs/TODO/unified_model_capability_and_resumable_execution
 
 | 文档 | 用途或标题 |
@@ -1087,6 +1095,7 @@
 | [speech_synthesis.md](doc-src/contracts/speech_synthesis.md) | 文字转语音 |
 | [speech_transcription.md](doc-src/contracts/speech_transcription.md) | 语音转文字 |
 | [toolbox_workbench.md](doc-src/contracts/toolbox_workbench.md) | 工具工作台呈现与任务契约 |
+| [unified_accounts_and_engines.md](doc-src/contracts/unified_accounts_and_engines.md) | 统一账号与智能体引擎契约 |
 | [webtoapp_packaging.md](doc-src/contracts/webtoapp_packaging.md) | 网页打包内置合同 |
 
 ## docs/doc-src/decisions

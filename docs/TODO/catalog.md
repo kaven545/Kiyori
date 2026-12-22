@@ -102,6 +102,7 @@
 | [ToolPkg AST 压缩](toolpkg_protection_ast_minify/index.md) | `toolpkg_protection_ast_minify` |
 | [Tools 目录重整](tools_directory_reorganization/index.md) | `tools_directory_reorganization` |
 | [全软件 UI 风格统一优化](ui_style_unification/index.md) | `ui_style_unification` |
+| [统一账号与智能体引擎融合专项](unified_accounts_and_engines/index.md) | `unified_accounts_and_engines` |
 | [GPT-5.6 可恢复执行与统一模型能力](unified_model_capability_and_resumable_execution/index.md) | `unified_model_capability_and_resumable_execution` |
 | [用户 Markdown 档案](user_md_profile/index.md) | `user_md_profile` |
 | [WebToApp 网页打包内置](webtoapp_integration/index.md) | `webtoapp_integration` |

@@ -30,7 +30,11 @@ import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.navigation.AppRouterGateway
 import com.kiyori.app.ai.shell.BangumiAccountScreen
 import com.kiyori.app.ai.shell.BilibiliAccountScreen
+import com.kiyori.app.ai.shell.ChatGptAccountDetailPage
+import com.kiyori.app.ai.shell.DeepSeekAccountDetailPage
 import com.kiyori.app.ai.shell.DoubaoAccountScreen
+import com.kiyori.app.ai.shell.EngineManagementPage
+import com.kiyori.app.ai.shell.GoogleAccountDetailPage
 import com.kiyori.app.ai.shell.KiyoriAccountAccessPage
 import com.kiyori.app.ai.shell.KiyoriAccountCenterAction
 import com.kiyori.app.ai.shell.KiyoriAccountConnectionsSettingsPage
@@ -645,6 +649,7 @@ sealed class Screen(
                             KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES ->
                                 UserPreferencesSettings
                             KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> ModelConfig
+                            KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT -> EngineManagement
                             KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
                                 FunctionalConfig
                             KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
@@ -707,6 +712,9 @@ sealed class Screen(
                     navigateTo(
                         when (action) {
                             KiyoriAccountCenterAction.OPEN_KIYORI -> KiyoriAccountDetail
+                            KiyoriAccountCenterAction.OPEN_GOOGLE -> GoogleAccount
+                            KiyoriAccountCenterAction.OPEN_CHATGPT -> ChatGptAccount
+                            KiyoriAccountCenterAction.OPEN_DEEPSEEK -> DeepSeekAccount
                             KiyoriAccountCenterAction.OPEN_GITHUB -> GitHubAccount
                             KiyoriAccountCenterAction.OPEN_BILIBILI -> BilibiliAccount
                             KiyoriAccountCenterAction.OPEN_DOUBAO -> DoubaoAccount
@@ -738,6 +746,95 @@ sealed class Screen(
             KiyoriAccountDetailPage(
                 onOpenAccess = { navigateTo(KiyoriAccountAccess) },
                 onOpenSecurity = { navigateTo(KiyoriAccountSecurity) },
+            )
+        }
+    }
+
+    data object GoogleAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_google,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            GoogleAccountDetailPage()
+        }
+    }
+
+    data object ChatGptAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_chatgpt,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            ChatGptAccountDetailPage()
+        }
+    }
+
+    data object DeepSeekAccount :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_account_provider_deepseek,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            DeepSeekAccountDetailPage(
+                onOpenModelConfig = { navigateTo(ModelConfig) },
+            )
+        }
+    }
+
+    data object EngineManagement :
+            Screen(
+                navItem = NavItem.Settings,
+                titleRes = R.string.kiyori_engines_title,
+                participatesInCrossfadeTransition = false,
+                usesEmbeddedSettingsTopBar = true,
+            ) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            EngineManagementPage(
+                onOpenAccounts = { navigateTo(AccountConnectionsSettings) },
+                onOpenToolPermissions = { navigateTo(ToolPermission) },
             )
         }
     }

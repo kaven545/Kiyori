@@ -4,6 +4,9 @@
 
 ## 最近整理
 
+2026-12-22 [统一账号与智能体引擎融合专项](unified_accounts_and_engines/index.md)：
+完成 Google、ChatGPT、DeepSeek 三项账号目录与加密凭据底座、Room 35 引擎执行四表、Rust/Kotlin ChatGPT 套餐受限 Responses 合同、独立 UID `:agent-runtime-contract` + `:codex-runtime` 模块、Codex App Server JSONL/恢复/受控四工具补丁审阅与 7 语种设置/对话 UI；真机 OAuth、GMS/DSH 现场与 Android arm64 Codex 二进制打包保持 `verification_pending`。
+
 2026-12-11 [Scene 性能监控内置工具](scene_performance_monitor/index.md)：
 原生工作台、设备与应用采样、目标图层帧时间、后台记录和悬浮窗融合；实现与验收状态由专项维护。
 
@@ -96,7 +99,7 @@
 | AI 配置 | [供应商与协议](api_provider_configuration_redesign/index.md) | 配置来源、请求编译与 UI |
 | 扩展 | [内置脚本契约](kiyori_extension_script_brand_migration/index.md) · [Bilibili](bilibili_toolkit/index.md) · [Windows 工具包](windows_toolkit_refinement/index.md) | 品牌、宿主变量与远程连接 |
 | 办公 | [办公文档套件](office_document_suite/index.md) | 多模态页图、原生对象、增量编辑与放映验收 |
-| 账号 | [账号中心重设计](account_center_redesign/index.md) · [DeepSeek 账号登录](deepseek_account_login/index.md) | 我的账号信息架构、统一卡片、原 owner 与接入边界 |
+| 账号 | [账号中心重设计](account_center_redesign/index.md) · [DeepSeek 账号登录](deepseek_account_login/index.md) · [统一账号与智能体引擎](unified_accounts_and_engines/index.md) | 我的账号信息架构、统一卡片、原 owner、三项新连接与双引擎融合边界 |
 | 搜索 | [OpenAI 搜索](openai_hosted_web_search/index.md) · [DeepSeek 官方搜索](deepseek_web_search/index.md) | 独立工具配置、证据与请求边界 |
 | 终端 | [代码运行与环境](code_runner_terminal_toolchain/index.md) · [Ubuntu rootfs](kiyori_ubuntu_26_rootfs_upgrade/index.md) · [第 3 轮工具链缺陷修复](toolchain_r3_fixes/index.md) | PTY、工具链、安装和设备执行 |
 | 平台 | [Shizuku 与日志](kiyori_shizuku_privileged_execution_and_log_migration/index.md) | 权限、执行身份和诊断 |

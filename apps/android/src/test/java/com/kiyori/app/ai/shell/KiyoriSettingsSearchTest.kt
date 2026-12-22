@@ -15,13 +15,14 @@ class KiyoriSettingsSearchTest {
         val assistant = assistantSettingsCatalog(resolve)
         val global = buildKiyoriSettingsSearchCatalog(resolve)
         assertEquals(assistant, global.filter { it.id.startsWith("ai.") })
-        assertEquals(12, assistant.size)
+        assertEquals(13, assistant.size)
         assertEquals(assistant.size, assistant.map { it.target }.distinct().size)
         assertEquals(KiyoriAiAssistantSettingsAction.entries.map(::assistantSearchId).toSet(), assistant.map { it.id }.toSet())
         assertTrue(assistantSearchResults(assistant, "   ").isEmpty())
         assertTrue(assistantSearchResults(assistant, "MNN Tasker").isEmpty())
         val lookups = mapOf(
             "  mnn  下载 " to KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG,
+            "codex 引擎管理" to KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT,
             "自动附加" to KiyoriAiAssistantSettingsAction.OPEN_VOICE_WAKEUP_SETTINGS,
             "角色卡 标签市场" to KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS,
             "自定义表情" to KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE,
@@ -121,6 +122,18 @@ class KiyoriSettingsSearchTest {
         assertEquals(
             KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
             catalog.single { it.id == "account.kiyori.security" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.GOOGLE_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.google" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.chatgpt" }.target,
+        )
+        assertEquals(
+            KiyoriSettingsSearchTarget.Detail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL),
+            catalog.single { it.id == "account.deepseek" }.target,
         )
         assertEquals(accessPath, catalog.single { it.id == "account.kiyori.devices" }.path)
         assertEquals(securityPath, catalog.single { it.id == "account.kiyori.activity" }.path)

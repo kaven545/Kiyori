@@ -1,0 +1,396 @@
+package com.kiyori.platform.services.core
+
+import com.ai.assistance.operit.data.model.InputProcessingState
+import com.kiyori.capability.engines.AdmittedRun
+import com.kiyori.capability.engines.CloseReason
+import com.kiyori.capability.engines.EngineAdapter
+import com.kiyori.capability.engines.EngineEvent
+import com.kiyori.capability.engines.EngineEventSink
+import com.kiyori.capability.engines.EngineItemKind
+import com.kiyori.capability.engines.EnginePlanStep
+import com.kiyori.capability.engines.EngineRunPhase
+import com.kiyori.capability.engines.EngineSession
+import com.kiyori.capability.engines.EngineTerminalStatus
+import com.kiyori.capability.engines.EngineUsageReport
+import com.kiyori.capability.engines.PendingRequestRef
+import com.kiyori.capability.engines.ResumeRef
+import com.kiyori.capability.engines.RunId
+import com.kiyori.capability.engines.TurnPlan
+import com.kiyori.capability.engines.UserDecision
+import com.kiyori.data.engines.EngineBindingRepository
+import com.kiyori.data.engines.EngineRunRepository
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+data class EngineActivityItemSnapshot(
+    val itemId: String,
+    val kind: EngineItemKind,
+    val state: String,
+    val summary: String,
+)
+
+data class EngineActivitySnapshot(
+    val chatId: String,
+    val runId: RunId,
+    val engineId: String,
+    val phase: EngineRunPhase,
+    val stopping: Boolean = false,
+    val items: List<EngineActivityItemSnapshot> = emptyList(),
+    val planSteps: List<EnginePlanStep> = emptyList(),
+    val pendingApproval: PendingRequestRef? = null,
+    val terminalOutputTail: String = "",
+    val diffFiles: List<String> = emptyList(),
+    val usage: EngineUsageReport? = null,
+    val startedAtMillis: Long = System.currentTimeMillis(),
+    val lastEventAtMillis: Long = System.currentTimeMillis(),
+    val errorCode: String? = null,
+)
+
+/**
+ * Coordinates external-engine turns (Codex or test adapters like `fake-dsh`) inside Kiyori's
+ * sole [ChatTurnAdmissionCoordinator] slot. Persists run/item milestones, maintains a single
+ * zero-jitter [EngineActivitySnapshot] per chat, and routes interrupt/approval decisions safely.
+ */
+class ExternalEngineTurnRunner(
+    private val adapterResolver: (com.kiyori.capability.engines.EngineId) -> EngineAdapter?,
+    private val bindingRepository: EngineBindingRepository?,
+    private val runRepository: EngineRunRepository?,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+) {
+    private val activeSessions = ConcurrentHashMap<String, ActiveExternalRun>()
+    private val _activityByChat = MutableStateFlow<Map<String, EngineActivitySnapshot>>(emptyMap())
+    val activityByChat: StateFlow<Map<String, EngineActivitySnapshot>> = _activityByChat.asStateFlow()
+
+    private data class ActiveExternalRun(
+        val runId: RunId,
+        val turnId: Long,
+        val session: EngineSession,
+        val plan: TurnPlan,
+    )
+
+    fun hasActiveRun(chatId: String): Boolean = activeSessions.containsKey(chatId)
+
+    suspend fun interrupt(chatId: String, expectedTurnId: Long? = null): Boolean {
+        val active = activeSessions[chatId] ?: return false
+        if (expectedTurnId != null && active.turnId != expectedTurnId) return false
+        updateActivity(chatId) { it.copy(stopping = true, lastEventAtMillis = clockMillis()) }
+        active.session.interrupt(active.runId)
+        return true
+    }
+
+    suspend fun submitApprovalDecision(
+        chatId: String,
+        request: PendingRequestRef,
+        decision: UserDecision,
+    ): Boolean {
+        val active = activeSessions[chatId] ?: return false
+        active.session.decide(request, decision)
+        updateActivity(chatId) { current ->
+            if (current.pendingApproval?.rpcId == request.rpcId && current.pendingApproval.hostEpoch == request.hostEpoch) {
+                current.copy(
+                    pendingApproval = null,
+                    phase = EngineRunPhase.RUNNING,
+                    lastEventAtMillis = clockMillis(),
+                )
+            } else {
+                current
+            }
+        }
+        return true
+    }
+
+    suspend fun execute(
+        receipt: ChatTurnSubmissionReceipt,
+        plan: TurnPlan,
+        promptText: String,
+        publicationPort: TurnPublicationPort,
+    ) {
+        val runId = RunId(receipt.submissionId)
+        val adapter = adapterResolver(plan.engine)
+            ?: run {
+                publicationPort.publishFinalReceipt(
+                    receipt,
+                    InputProcessingState.Error("Engine unavailable: ${plan.engine.value}"),
+                    null,
+                )
+                return
+            }
+
+        val now = clockMillis()
+        publishActivity(
+            EngineActivitySnapshot(
+                chatId = plan.chatId,
+                runId = runId,
+                engineId = plan.engine.value,
+                phase = EngineRunPhase.PREPARED,
+                startedAtMillis = now,
+                lastEventAtMillis = now,
+            ),
+        )
+
+        var session: EngineSession? = null
+        val textBuffers = LinkedHashMap<String, StringBuilder>()
+        val terminalTail = StringBuilder()
+        var currentPhase = EngineRunPhase.PREPARED
+        var terminalStatus: EngineTerminalStatus? = null
+        var terminalErrorCode: String? = null
+        var assistantMessage = publicationPort.allocateAssistantMessage(
+            chatId = plan.chatId,
+            providerLabel = plan.engine.value,
+            modelLabel = plan.modelId,
+        )
+
+        try {
+            publicationPort.persistUserMessage(plan.chatId, promptText)
+            publicationPort.updateInputProcessingState(
+                plan.chatId,
+                InputProcessingState.Processing("Running ${plan.engine.value}…"),
+            )
+
+            val resolvedBinding = bindingRepository?.getResolvedBinding(plan.chatId)
+            val resumeRef = resolvedBinding?.localLink?.remoteThreadId?.let { tid ->
+                ResumeRef(threadId = tid, workspaceGrantId = plan.workspaceGrantId)
+            }
+
+            runRepository?.createPreparedRun(
+                runId = runId,
+                bindingId = plan.bindingId,
+                bindingRevision = plan.revision,
+                messageTimestamp = assistantMessage.timestamp,
+            )
+
+            session = adapter.open(plan, resumeRef)
+            activeSessions[plan.chatId] = ActiveExternalRun(
+                runId = runId,
+                turnId = receipt.turnId,
+                session = session,
+                plan = plan,
+            )
+
+            val inputDigest = sha256Hex("${plan.chatId}|${plan.modelId}|$promptText")
+            runRepository?.markStartIntent(
+                runId = runId,
+                bindingId = plan.bindingId,
+                hostEpoch = 0L,
+                remoteThreadId = resumeRef?.threadId,
+                inputDigest = inputDigest,
+            )
+            currentPhase = EngineRunPhase.START_INTENT
+            updateActivity(plan.chatId) { it.copy(phase = EngineRunPhase.START_INTENT, lastEventAtMillis = clockMillis()) }
+
+            var lastPersistMillis = 0L
+            var pendingBytesSinceCheckpoint = 0
+
+            val sink = EngineEventSink { event ->
+                val eventNow = clockMillis()
+                when (event) {
+                    is EngineEvent.Started -> {
+                        currentPhase = EngineRunPhase.RUNNING
+                        bindingRepository?.attachRemoteThread(plan.bindingId, event.threadId)
+                        runRepository?.markRunning(runId, event.threadId, event.remoteTurnId, event.hostEpoch)
+                        updateActivity(plan.chatId) { it.copy(phase = EngineRunPhase.RUNNING, lastEventAtMillis = eventNow) }
+                    }
+
+                    is EngineEvent.TextDelta -> {
+                        textBuffers.getOrPut(event.itemId) { StringBuilder() }.append(event.delta)
+                        pendingBytesSinceCheckpoint += event.delta.length
+                        if (eventNow - lastPersistMillis >= CHECKPOINT_INTERVAL_MS ||
+                            pendingBytesSinceCheckpoint >= CHECKPOINT_CHAR_THRESHOLD
+                        ) {
+                            assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
+                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                            lastPersistMillis = eventNow
+                            pendingBytesSinceCheckpoint = 0
+                        }
+                        updateActivity(plan.chatId) { it.copy(lastEventAtMillis = eventNow) }
+                    }
+
+                    is EngineEvent.ItemUpsert -> {
+                        if (event.kind == EngineItemKind.AGENT_MESSAGE && event.finalText != null) {
+                            textBuffers[event.itemId] = StringBuilder(event.finalText)
+                            assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
+                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                        }
+                        runRepository?.upsertItem(runId, event.itemId, event.kind, event.state, event.safeSummary)
+                        updateActivity(plan.chatId) { current ->
+                            val updated = current.items.filterNot { it.itemId == event.itemId } +
+                                EngineActivityItemSnapshot(event.itemId, event.kind, event.state, event.safeSummary)
+                            current.copy(items = updated, lastEventAtMillis = eventNow)
+                        }
+                    }
+
+                    is EngineEvent.PlanChanged -> {
+                        updateActivity(plan.chatId) { it.copy(planSteps = event.steps, lastEventAtMillis = eventNow) }
+                    }
+
+                    is EngineEvent.ApprovalRequested -> {
+                        currentPhase = EngineRunPhase.WAITING_APPROVAL
+                        // Checkpoint visible text immediately before entering approval wait.
+                        if (textBuffers.isNotEmpty()) {
+                            assistantMessage = assistantMessage.copy(content = combineText(textBuffers))
+                            publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+                        }
+                        runRepository?.transitionPhase(runId, EngineRunPhase.RUNNING, EngineRunPhase.WAITING_APPROVAL)
+                        updateActivity(plan.chatId) {
+                            it.copy(
+                                phase = EngineRunPhase.WAITING_APPROVAL,
+                                pendingApproval = event.request,
+                                lastEventAtMillis = eventNow,
+                            )
+                        }
+                    }
+
+                    is EngineEvent.ApprovalCleared -> {
+                        currentPhase = EngineRunPhase.RUNNING
+                        runRepository?.transitionPhase(runId, EngineRunPhase.WAITING_APPROVAL, EngineRunPhase.RUNNING)
+                        updateActivity(plan.chatId) { current ->
+                            val cleared = if (current.pendingApproval?.rpcId == event.rpcId) null else current.pendingApproval
+                            current.copy(phase = EngineRunPhase.RUNNING, pendingApproval = cleared, lastEventAtMillis = eventNow)
+                        }
+                    }
+
+                    is EngineEvent.ToolProgress -> {
+                        if (!event.outputDelta.isNullOrEmpty()) {
+                            terminalTail.append(event.outputDelta)
+                            if (terminalTail.length > MAX_TERMINAL_TAIL_CHARS) {
+                                terminalTail.delete(0, terminalTail.length - MAX_TERMINAL_TAIL_CHARS)
+                            }
+                        }
+                        updateActivity(plan.chatId) {
+                            it.copy(terminalOutputTail = terminalTail.toString(), lastEventAtMillis = eventNow)
+                        }
+                    }
+
+                    is EngineEvent.DiffReady -> {
+                        updateActivity(plan.chatId) {
+                            it.copy(diffFiles = event.affectedFiles, lastEventAtMillis = eventNow)
+                        }
+                    }
+
+                    is EngineEvent.UsageObserved -> {
+                        updateActivity(plan.chatId) { it.copy(usage = event.usage, lastEventAtMillis = eventNow) }
+                    }
+
+                    is EngineEvent.Terminal -> {
+                        terminalStatus = event.status
+                        terminalErrorCode = event.errorCode
+                        val nextPhase = when (event.status) {
+                            EngineTerminalStatus.COMPLETED -> EngineRunPhase.COMPLETED
+                            EngineTerminalStatus.INTERRUPTED -> EngineRunPhase.INTERRUPTED
+                            EngineTerminalStatus.FAILED -> EngineRunPhase.FAILED
+                            EngineTerminalStatus.UNCERTAIN -> EngineRunPhase.UNCERTAIN
+                        }
+                        runRepository?.transitionPhase(
+                            runId = runId,
+                            expectedPhase = currentPhase,
+                            nextPhase = nextPhase,
+                            terminalCode = event.errorCode,
+                            messageTimestamp = assistantMessage.timestamp,
+                        )
+                        currentPhase = nextPhase
+                        updateActivity(plan.chatId) {
+                            it.copy(
+                                phase = nextPhase,
+                                stopping = false,
+                                pendingApproval = null,
+                                errorCode = event.errorCode,
+                                lastEventAtMillis = eventNow,
+                            )
+                        }
+                    }
+                }
+            }
+
+            session.start(
+                run = AdmittedRun(
+                    runId = runId,
+                    chatId = plan.chatId,
+                    turnId = receipt.turnId,
+                    promptText = promptText,
+                    plan = plan,
+                ),
+                sink = sink,
+            )
+
+            val finalText = combineText(textBuffers)
+            assistantMessage = assistantMessage.copy(content = finalText)
+            if (finalText.isNotEmpty()) {
+                publicationPort.updateAssistantMessage(plan.chatId, assistantMessage)
+            }
+
+            val finalUiState = when (terminalStatus) {
+                EngineTerminalStatus.COMPLETED -> InputProcessingState.Completed
+                EngineTerminalStatus.INTERRUPTED -> InputProcessingState.Idle
+                EngineTerminalStatus.FAILED -> InputProcessingState.Error(terminalErrorCode ?: "Engine turn failed")
+                EngineTerminalStatus.UNCERTAIN, null -> InputProcessingState.Error(terminalErrorCode ?: "Status uncertain")
+            }
+            publicationPort.updateInputProcessingState(plan.chatId, finalUiState)
+            publicationPort.publishFinalReceipt(
+                receipt = receipt,
+                finalState = finalUiState,
+                finalAssistantMessage = assistantMessage.takeIf { it.content.isNotEmpty() },
+            )
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                runRepository?.expireUnclaimedActions(runId, "CANCELLED")
+                session?.close(CloseReason.USER_STOP)
+                publicationPort.updateInputProcessingState(plan.chatId, InputProcessingState.Idle)
+                publicationPort.publishFinalReceipt(receipt, InputProcessingState.Idle, assistantMessage.takeIf { it.content.isNotEmpty() })
+            }
+            throw cancelled
+        } catch (error: Throwable) {
+            withContext(NonCancellable) {
+                runRepository?.expireUnclaimedActions(runId, "ERROR")
+                updateActivity(plan.chatId) {
+                    it.copy(
+                        phase = EngineRunPhase.FAILED,
+                        stopping = false,
+                        pendingApproval = null,
+                        errorCode = error.message ?: error::class.java.simpleName,
+                        lastEventAtMillis = clockMillis(),
+                    )
+                }
+                val errState = InputProcessingState.Error(error.message ?: error::class.java.simpleName)
+                publicationPort.updateInputProcessingState(plan.chatId, errState)
+                publicationPort.publishFinalReceipt(receipt, errState, assistantMessage.takeIf { it.content.isNotEmpty() })
+            }
+        } finally {
+            withContext(NonCancellable) {
+                // Only remove if this exact run still owns the active chat slot.
+                activeSessions.computeIfPresent(plan.chatId) { _, existing ->
+                    if (existing.runId == runId) null else existing
+                }
+                runCatching { session?.close(CloseReason.IDLE_RECLAIM) }
+            }
+        }
+    }
+
+    private fun combineText(buffers: Map<String, StringBuilder>): String =
+        buffers.values.joinToString("\n") { it.toString() }.trim()
+
+    private fun publishActivity(snapshot: EngineActivitySnapshot) {
+        _activityByChat.value = _activityByChat.value + (snapshot.chatId to snapshot)
+    }
+
+    private fun updateActivity(chatId: String, transform: (EngineActivitySnapshot) -> EngineActivitySnapshot) {
+        val current = _activityByChat.value[chatId] ?: return
+        _activityByChat.value = _activityByChat.value + (chatId to transform(current))
+    }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private const val CHECKPOINT_INTERVAL_MS = 500L
+        private const val CHECKPOINT_CHAR_THRESHOLD = 8 * 1024
+        private const val MAX_TERMINAL_TAIL_CHARS = 64 * 1024
+    }
+}

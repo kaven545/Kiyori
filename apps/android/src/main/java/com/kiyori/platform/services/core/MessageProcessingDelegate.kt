@@ -1189,6 +1189,94 @@ class MessageProcessingDelegate(
     }
 
     /**
+     * Admits and executes an external-engine turn (e.g. Codex) inside the exact same
+     * [ChatTurnAdmissionCoordinator] slot shared by the main UI, floating window, and HTTP bridge.
+     */
+    fun submitExternalEngineTurn(
+        chatId: String,
+        plan: com.kiyori.capability.engines.TurnPlan,
+        promptText: String,
+        runner: ExternalEngineTurnRunner,
+        consumeComposerDraft: Boolean = true,
+    ): ChatTurnSubmissionResult {
+        val trimmed = promptText.trim()
+        if (trimmed.isEmpty()) {
+            return ChatTurnSubmissionResult.Rejected(chatId, "Message is empty")
+        }
+        val chatRuntime = runtimeFor(chatId)
+        val processing = EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing))
+        return admissionCoordinator.tryAdmit(chatId) { receipt ->
+            if (consumeComposerDraft) {
+                consumeSubmittedDraft(chatId, expectedText = promptText)
+            }
+            chatRuntime.isLoading.value = true
+            resetCurrentTurnToolInvocationCount(chatId)
+            updateGlobalLoadingState()
+            setChatInputProcessingState(chatId, processing)
+
+            val publicationPort = object : TurnPublicationPort {
+                override suspend fun persistUserMessage(chatId: String, text: String): ChatMessage {
+                    val userMsg = ChatMessage(
+                        sender = "user",
+                        content = text,
+                        timestamp = System.currentTimeMillis(),
+                    )
+                    addMessageToChat(chatId, userMsg)
+                    return userMsg
+                }
+
+                override suspend fun allocateAssistantMessage(
+                    chatId: String,
+                    providerLabel: String,
+                    modelLabel: String,
+                ): ChatMessage {
+                    val aiMsg = ChatMessage(
+                        sender = "ai",
+                        content = "",
+                        timestamp = System.currentTimeMillis() + 1L,
+                        provider = providerLabel,
+                        modelName = modelLabel,
+                    )
+                    addMessageToChat(chatId, aiMsg)
+                    return aiMsg
+                }
+
+                override suspend fun updateAssistantMessage(chatId: String, message: ChatMessage) {
+                    addMessageToChat(chatId, message)
+                }
+
+                override fun updateInputProcessingState(chatId: String, state: EnhancedInputProcessingState) {
+                    setChatInputProcessingState(chatId, state)
+                }
+
+                override fun publishFinalReceipt(
+                    receipt: ChatTurnSubmissionReceipt,
+                    finalState: EnhancedInputProcessingState,
+                    finalAssistantMessage: ChatMessage?,
+                ) {
+                    receipt.publishFinalAssistantMessage(finalAssistantMessage)
+                    cleanupRuntimeAfterSend(chatId, chatRuntime, receipt.turnId, finalState)
+                }
+            }
+
+            val sendJob = coroutineScope.launch(Dispatchers.IO) {
+                runner.execute(
+                    receipt = receipt,
+                    plan = plan,
+                    promptText = trimmed,
+                    publicationPort = publicationPort,
+                )
+            }
+            chatRuntime.sendJob = sendJob
+            sendJob.invokeOnCompletion { failure ->
+                if (failure != null) {
+                    cleanupRuntimeAfterSend(chatId, chatRuntime, receipt.turnId, EnhancedInputProcessingState.Idle)
+                }
+            }
+        }
+    }
+
+    /**
      * 执行单轮普通发送。
      *
      * 这里必须保持为独立 suspend 入口，不能重新内联进 launch：vivo Android 16 的 ART

@@ -564,7 +564,7 @@ class KiyoriSettingsPagesTest {
             KIYORI_VOICE_WAKEUP_SETTINGS_PAGE_TITLE_RES,
         )
         assertEquals(
-            listOf(3, 4, 3, 2),
+            listOf(4, 4, 3, 2),
             kiyoriAiAssistantSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
@@ -579,6 +579,7 @@ class KiyoriSettingsPagesTest {
         assertEquals(
             listOf(
                 R.string.kiyori_ai_settings_model_api,
+                R.string.kiyori_ai_settings_engines,
                 R.string.kiyori_ai_settings_function_models,
                 R.string.kiyori_ai_settings_prompts_roles,
                 R.string.kiyori_ai_settings_user_profile,
@@ -774,6 +775,10 @@ class KiyoriSettingsPagesTest {
             Screen.KiyoriAccountDetail,
             Screen.KiyoriAccountAccess,
             Screen.KiyoriAccountSecurity,
+            Screen.GoogleAccount,
+            Screen.ChatGptAccount,
+            Screen.DeepSeekAccount,
+            Screen.EngineManagement,
             Screen.BilibiliAccount,
             Screen.DoubaoAccount,
             Screen.BangumiAccount,
@@ -824,6 +829,10 @@ class KiyoriSettingsPagesTest {
             Screen.KiyoriAccountDetail,
             Screen.KiyoriAccountAccess,
             Screen.KiyoriAccountSecurity,
+            Screen.GoogleAccount,
+            Screen.ChatGptAccount,
+            Screen.DeepSeekAccount,
+            Screen.EngineManagement,
             Screen.BilibiliAccount,
             Screen.DoubaoAccount,
             Screen.BangumiAccount,

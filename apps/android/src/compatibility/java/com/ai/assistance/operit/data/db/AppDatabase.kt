@@ -39,6 +39,11 @@ import com.kiyori.data.agent.ConversationTurnStepDao
 import com.kiyori.data.agent.ConversationTurnStepEntity
 import com.kiyori.data.agent.SubagentSessionDao
 import com.kiyori.data.agent.SubagentSessionEntity
+import com.kiyori.data.engines.EngineActionEntity
+import com.kiyori.data.engines.EngineBindingEntity
+import com.kiyori.data.engines.EngineDao
+import com.kiyori.data.engines.EngineItemEntity
+import com.kiyori.data.engines.EngineRunEntity
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -64,6 +69,10 @@ import com.kiyori.data.agent.SubagentSessionEntity
         ChatTask::class,
         SubagentSessionEntity::class,
         ConversationTurnStepEntity::class,
+        EngineBindingEntity::class,
+        EngineRunEntity::class,
+        EngineItemEntity::class,
+        EngineActionEntity::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -92,6 +101,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun conversationPlanDao(): ConversationPlanDao
     abstract fun subagentSessionDao(): SubagentSessionDao
     abstract fun conversationTurnStepDao(): ConversationTurnStepDao
+    abstract fun engineDao(): EngineDao
 
     companion object {
         @Volatile
@@ -949,6 +959,83 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_34_35 = object : Migration(34, 35) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `engine_bindings` (
+                        `chatId` TEXT NOT NULL,
+                        `bindingId` TEXT NOT NULL,
+                        `engineId` TEXT NOT NULL,
+                        `fundingKind` TEXT NOT NULL,
+                        `modelLabel` TEXT NOT NULL,
+                        `revision` INTEGER NOT NULL,
+                        `parentChatId` TEXT,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`chatId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_engine_bindings_bindingId` ON `engine_bindings` (`bindingId`)"
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `engine_runs` (
+                        `runId` TEXT NOT NULL,
+                        `bindingId` TEXT NOT NULL,
+                        `bindingRevision` INTEGER NOT NULL,
+                        `messageTimestamp` INTEGER,
+                        `variantIndex` INTEGER NOT NULL,
+                        `phase` TEXT NOT NULL,
+                        `nextOrdinal` INTEGER NOT NULL DEFAULT 0,
+                        `terminalCode` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`runId`),
+                        FOREIGN KEY(`bindingId`) REFERENCES `engine_bindings`(`bindingId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_engine_runs_bindingId_phase` ON `engine_runs` (`bindingId`, `phase`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_engine_runs_phase_updatedAt` ON `engine_runs` (`phase`, `updatedAt`)"
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `engine_items` (
+                        `runId` TEXT NOT NULL,
+                        `itemKey` TEXT NOT NULL,
+                        `ordinal` INTEGER NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `safeSummary` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`runId`, `itemKey`),
+                        FOREIGN KEY(`runId`) REFERENCES `engine_runs`(`runId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_engine_items_runId_ordinal` ON `engine_items` (`runId`, `ordinal`)"
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `engine_actions` (
+                        `actionKey` TEXT NOT NULL,
+                        `runId` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `payloadDigest` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `attempt` INTEGER NOT NULL DEFAULT 0,
+                        `resultCode` TEXT,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`actionKey`),
+                        FOREIGN KEY(`runId`) REFERENCES `engine_runs`(`runId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_engine_actions_runId_state` ON `engine_actions` (`runId`, `state`)"
+                )
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -1116,7 +1203,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 34
+        const val CURRENT_SCHEMA_VERSION: Int = 35
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -1151,7 +1238,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_30_31,
             MIGRATION_31_32,
             MIGRATION_32_33,
-            MIGRATION_33_34
+            MIGRATION_33_34,
+            MIGRATION_34_35
         )
 
         /**
@@ -1186,7 +1274,11 @@ abstract class AppDatabase : RoomDatabase() {
                 db.query("SELECT taskId, chatId, title, note, status, sortOrder, createdBy, createdAt, updatedAt FROM chat_tasks LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT childChatId, permissionProfile, approvalMode, allowedToolsJson, deniedToolsJson FROM subagent_sessions LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT stepId, chatId, turnIndex, stepIndex, triggerMessageTimestamp, stepType, startedAt, completedAt FROM conversation_turn_steps LIMIT 0").use { it.moveToFirst() }
-                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps")) {
+                db.query("SELECT chatId, bindingId, engineId, fundingKind, modelLabel, revision, parentChatId, updatedAt FROM engine_bindings LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT runId, bindingId, bindingRevision, messageTimestamp, variantIndex, phase, nextOrdinal, terminalCode, createdAt, updatedAt FROM engine_runs LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT runId, itemKey, ordinal, kind, state, safeSummary, updatedAt FROM engine_items LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT actionKey, runId, kind, payloadDigest, state, attempt, resultCode, updatedAt FROM engine_actions LIMIT 0").use { it.moveToFirst() }
+                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks", "subagent_sessions", "conversation_turn_steps", "engine_bindings", "engine_runs", "engine_items", "engine_actions")) {
                     db.query("PRAGMA foreign_key_check($table)").use { cursor ->
                         require(!cursor.moveToFirst()) { "Backup contains an invalid reference in $table" }
                     }

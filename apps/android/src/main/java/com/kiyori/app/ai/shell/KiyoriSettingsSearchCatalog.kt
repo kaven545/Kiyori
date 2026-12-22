@@ -31,6 +31,7 @@ internal fun assistantSettingsCatalog(
         group.entries.forEach { entry ->
             val screen = when (entry.action) {
                 KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> KiyoriSettingsDetail.MODEL_CONFIG
+                KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT -> KiyoriSettingsDetail.ENGINE_MANAGEMENT
                 KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG -> KiyoriSettingsDetail.FUNCTIONAL_CONFIG
                 KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS -> KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS
                 KiyoriAiAssistantSettingsAction.OPEN_USER_PREFERENCES -> KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS
@@ -47,6 +48,8 @@ internal fun assistantSettingsCatalog(
                 resolveString(entry.descriptionRes), KiyoriSettingsSearchTarget.Detail(screen), when (entry.action) {
                     KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG ->
                         "API Key APIKEY 密钥 接口 模型 地址 token provider 供应商 端点 模型列表 请求参数 连接测试 DeepSeek OpenAI MNN 本地模型 下载 参数 请求头 密钥池 headers protocol"
+                    KiyoriAiAssistantSettingsAction.OPEN_ENGINE_MANAGEMENT ->
+                        "engine codex app-server 引擎管理 引擎 默认引擎 代码开发 补丁 隔离 诊断 runtime companion"
                     KiyoriAiAssistantSettingsAction.OPEN_FUNCTIONAL_CONFIG ->
                         "function model 功能模型 分配 对话 总结 记忆 多媒体识别 摘要 嵌入 embedding 视觉 语音"
                     KiyoriAiAssistantSettingsAction.OPEN_MODEL_PROMPTS ->
@@ -310,6 +313,30 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         resolveString(R.string.kiyori_account_security_summary),
         detail(KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY),
         "退出登录 退出账号 注销本机",
+    )
+    addEntry(
+        "account.google",
+        resolveString(R.string.kiyori_account_provider_google),
+        accountRoot,
+        resolveString(R.string.kiyori_account_provider_google_desc),
+        detail(KiyoriSettingsDetail.GOOGLE_ACCOUNT_DETAIL),
+        "Google 谷歌 账号 Drive 云端",
+    )
+    addEntry(
+        "account.chatgpt",
+        resolveString(R.string.kiyori_account_provider_chatgpt),
+        accountRoot,
+        resolveString(R.string.kiyori_account_provider_chatgpt_desc),
+        detail(KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL),
+        "ChatGPT OpenAI 套餐 Codex 订阅 工作区",
+    )
+    addEntry(
+        "account.deepseek",
+        resolveString(R.string.kiyori_account_provider_deepseek),
+        accountRoot,
+        resolveString(R.string.kiyori_account_provider_deepseek_desc),
+        detail(KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL),
+        "DeepSeek DSH Host 账号 余额 API 密钥",
     )
     addEntry(
         "account.doubao",

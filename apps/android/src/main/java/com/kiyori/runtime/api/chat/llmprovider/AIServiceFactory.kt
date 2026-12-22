@@ -427,6 +427,34 @@ object AIServiceFactory {
     }
 
     /**
+     * Restricted factory entry for verified account-plan direct inference (e.g. ChatGPT Plan).
+     * Intentionally bypasses ToolPkg provider lookup, user custom headers, key pools, and
+     * compatible endpoint routing so plan bearer tokens never leave official destinations.
+     */
+    fun createAccountService(
+        profile: AccountInferenceProfile,
+        tokenProvider: ApiKeyProvider,
+        httpClient: OkHttpClient = ChatGptPlanTransport.buildRestrictedClient(),
+    ): AIService {
+        ChatGptPlanTransport.validateOfficialResponsesDestination(profile.officialEndpoint, "POST")
+        return OpenAIResponsesProvider(
+            responsesApiEndpoint = profile.officialEndpoint,
+            apiKeyProvider = tokenProvider,
+            modelName = profile.modelSlug,
+            client = httpClient,
+            customHeaders = emptyMap(),
+            responsesProviderType = ApiProviderType.OPENAI_RESPONSES,
+            capabilityProviderType = ApiProviderType.OPENAI_RESPONSES,
+            supportsVision = profile.supportsVision,
+            supportsAudio = false,
+            supportsVideo = false,
+            enableToolCall = profile.supportsTools,
+            disableEncryptedReasoningReplay = true,
+            accessProfile = AccessProfile.CHATGPT_PLAN,
+        )
+    }
+
+    /**
      * 创建AI服务实例
      *
      * @param config 模型配置数据

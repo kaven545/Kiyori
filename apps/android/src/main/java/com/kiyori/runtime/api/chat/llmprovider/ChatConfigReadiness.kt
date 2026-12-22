@@ -16,7 +16,9 @@ enum class ChatConfigReadinessIssue {
     ENDPOINT_INVALID,
     MODEL_MISSING,
     API_KEY_MISSING,
-    API_KEY_INVALID
+    API_KEY_INVALID,
+    ACCOUNT_GRANT_REQUIRED,
+    ACCOUNT_MODEL_UNAVAILABLE,
 }
 
 data class ChatConfigReadinessResult(val issue: ChatConfigReadinessIssue? = null) {
@@ -97,6 +99,20 @@ object ChatConfigReadiness {
         }
         if ((keyIsRequired || hasConfiguredKey) && !hasUsableKey) {
             return ChatConfigReadinessResult(ChatConfigReadinessIssue.API_KEY_INVALID)
+        }
+        return ChatConfigReadinessResult()
+    }
+
+    fun evaluateAccountPlan(
+        hasVerifiedPlanGrant: Boolean,
+        selectedModelSlug: String,
+        catalogSlugs: Set<String>,
+    ): ChatConfigReadinessResult {
+        if (!hasVerifiedPlanGrant) {
+            return ChatConfigReadinessResult(ChatConfigReadinessIssue.ACCOUNT_GRANT_REQUIRED)
+        }
+        if (selectedModelSlug.isBlank() || selectedModelSlug !in catalogSlugs) {
+            return ChatConfigReadinessResult(ChatConfigReadinessIssue.ACCOUNT_MODEL_UNAVAILABLE)
         }
         return ChatConfigReadinessResult()
     }

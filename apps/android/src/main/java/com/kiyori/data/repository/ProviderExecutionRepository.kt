@@ -186,7 +186,22 @@ class ProviderExecutionRepository private constructor(
                 ProviderExecutionStatus.SUBMITTING_TOOL_OUTPUT.name,
                 ProviderExecutionStatus.CANCELLING.name,
             )
-        )
+        ).filter { it.transportKind != NON_RESUMABLE_PLAN_TRANSPORT_KIND }
+
+    /**
+     * Registers a non-resumable parent execution row for ChatGPT Plan Responses turns so
+     * native tool calls still satisfy `ToolInvocationLedgerEntity` foreign-key & identity invariants
+     * without ever being picked up by background GET stream resumption.
+     */
+    suspend fun createNonResumablePlanExecution(
+        execution: ProviderExecutionEntity,
+        initialMessageState: MessageProviderStateEntity,
+    ) {
+        require(execution.transportKind == NON_RESUMABLE_PLAN_TRANSPORT_KIND) {
+            "Expected transportKind=$NON_RESUMABLE_PLAN_TRANSPORT_KIND"
+        }
+        createExecution(execution, initialMessageState)
+    }
 
     suspend fun updateStatus(
         localExecutionId: String,
@@ -401,6 +416,7 @@ class ProviderExecutionRepository private constructor(
         }
 
     companion object {
+        const val NON_RESUMABLE_PLAN_TRANSPORT_KIND = "RESPONSES_CHATGPT_PLAN"
         private val TOOL_OWNER_EPOCH = UUID.randomUUID().toString()
         private fun newAuthorizationGeneration(): String = "$TOOL_OWNER_EPOCH:${UUID.randomUUID()}"
 

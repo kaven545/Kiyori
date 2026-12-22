@@ -1,0 +1,215 @@
+package com.kiyori.data.engines
+
+import com.kiyori.capability.engines.WorkspaceGrantSummary
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+data class GrantedFileEntry(
+    val fileRef: String,
+    val relativePath: String,
+    val canonicalFile: File,
+    val sizeBytes: Long,
+    val sha256: String,
+    val lineEnding: String,
+    val hasUtf8Bom: Boolean,
+    val endsWithNewline: Boolean,
+)
+
+data class ExcludedFileNotice(
+    val relativePath: String,
+    val reasonCode: String,
+)
+
+data class WorkspaceGrantRecord(
+    val grantId: String,
+    val chatId: String,
+    val rootAlias: String,
+    val rootDirectory: File,
+    val grantEpoch: Long,
+    val workspaceRevision: Long,
+    val createdAtMillis: Long,
+    val expiresAtMillis: Long,
+    val files: List<GrantedFileEntry>,
+    val excluded: List<ExcludedFileNotice>,
+    @Volatile var revoked: Boolean = false,
+) {
+    fun toSummary(nowMillis: Long = System.currentTimeMillis()): WorkspaceGrantSummary =
+        WorkspaceGrantSummary(
+            grantId = grantId,
+            chatId = chatId,
+            rootAlias = rootAlias,
+            fileCount = files.size,
+            totalBytes = files.sumOf { it.sizeBytes },
+            excludedCount = excluded.size,
+            grantEpoch = grantEpoch,
+            workspaceRevision = workspaceRevision,
+            valid = !revoked && nowMillis <= expiresAtMillis,
+        )
+}
+
+/**
+ * Owns device-private explicit workspace grants. Enforces hard file count/size caps,
+ * rejects symlinks/path traversal/binary files/sensitive dotfiles (`.env`, `.git`, `.codex`, keys),
+ * and binds every granted file to its baseline SHA-256 digest.
+ */
+class WorkspaceGrantStore(
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+) {
+    private val grants = ConcurrentHashMap<String, WorkspaceGrantRecord>()
+
+    fun createGrant(
+        chatId: String,
+        rootDirectory: File,
+        rootAlias: String,
+        selectedRelativePaths: List<String>,
+        grantEpoch: Long,
+        workspaceRevision: Long,
+        ttlMillis: Long = DEFAULT_GRANT_TTL_MILLIS,
+    ): WorkspaceGrantRecord {
+        val canonicalRoot = rootDirectory.canonicalFile
+        val rootPath = canonicalRoot.toPath()
+        val accepted = mutableListOf<GrantedFileEntry>()
+        val excluded = mutableListOf<ExcludedFileNotice>()
+        var totalBytes = 0L
+
+        for (rawRelative in selectedRelativePaths.distinct()) {
+            val normalized = rawRelative.replace('\\', '/').trim().removePrefix("/")
+            if (normalized.isEmpty() || normalized.contains("..") || normalized.startsWith("/")) {
+                excluded += ExcludedFileNotice(rawRelative, "PATH_TRAVERSAL")
+                continue
+            }
+            if (isSensitivePath(normalized)) {
+                excluded += ExcludedFileNotice(normalized, "SENSITIVE_PATH_EXCLUDED")
+                continue
+            }
+            val targetPath = rootPath.resolve(normalized)
+            if (Files.isSymbolicLink(targetPath) || hasSymlinkSegment(rootPath, targetPath)) {
+                excluded += ExcludedFileNotice(normalized, "SYMLINK_REJECTED")
+                continue
+            }
+            val file = targetPath.toFile()
+            val canonicalTarget = runCatching { file.canonicalFile }.getOrNull()
+            if (canonicalTarget == null || !canonicalTarget.toPath().startsWith(rootPath) || !canonicalTarget.isFile) {
+                excluded += ExcludedFileNotice(normalized, "OUTSIDE_ROOT_OR_MISSING")
+                continue
+            }
+            if (accepted.size >= MAX_FILES) {
+                excluded += ExcludedFileNotice(normalized, "FILE_COUNT_LIMIT")
+                continue
+            }
+            val size = canonicalTarget.length()
+            if (size > MAX_FILE_BYTES) {
+                excluded += ExcludedFileNotice(normalized, "FILE_TOO_LARGE")
+                continue
+            }
+            if (totalBytes + size > MAX_TOTAL_BYTES) {
+                excluded += ExcludedFileNotice(normalized, "TOTAL_SIZE_LIMIT")
+                continue
+            }
+            val bytes = runCatching { canonicalTarget.readBytes() }.getOrNull()
+            if (bytes == null) {
+                excluded += ExcludedFileNotice(normalized, "UNREADABLE")
+                continue
+            }
+            if (looksBinary(bytes)) {
+                excluded += ExcludedFileNotice(normalized, "BINARY_FILE_EXCLUDED")
+                continue
+            }
+            val hasBom = bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+            val text = String(bytes, if (hasBom) 3 else 0, bytes.size - if (hasBom) 3 else 0, Charsets.UTF_8)
+            val lineEnding = if (text.contains("\r\n")) "\r\n" else "\n"
+            val endsWithNewline = text.endsWith("\n")
+            totalBytes += size
+            accepted += GrantedFileEntry(
+                fileRef = "f_${accepted.size + 1}_${UUID.randomUUID().toString().take(8)}",
+                relativePath = normalized,
+                canonicalFile = canonicalTarget,
+                sizeBytes = size,
+                sha256 = sha256Hex(bytes),
+                lineEnding = lineEnding,
+                hasUtf8Bom = hasBom,
+                endsWithNewline = endsWithNewline,
+            )
+        }
+
+        val now = clockMillis()
+        val record = WorkspaceGrantRecord(
+            grantId = "wg_${UUID.randomUUID()}",
+            chatId = chatId,
+            rootAlias = rootAlias,
+            rootDirectory = canonicalRoot,
+            grantEpoch = grantEpoch,
+            workspaceRevision = workspaceRevision,
+            createdAtMillis = now,
+            expiresAtMillis = now + ttlMillis,
+            files = accepted,
+            excluded = excluded,
+        )
+        grants[record.grantId] = record
+        return record
+    }
+
+    fun getValidGrant(grantId: String): WorkspaceGrantRecord? {
+        val record = grants[grantId] ?: return null
+        if (record.revoked || clockMillis() > record.expiresAtMillis) return null
+        return record
+    }
+
+    fun revokeGrant(grantId: String) {
+        grants[grantId]?.revoked = true
+    }
+
+    fun revokeAllForChat(chatId: String) {
+        grants.values.filter { it.chatId == chatId }.forEach { it.revoked = true }
+    }
+
+    private fun hasSymlinkSegment(rootPath: java.nio.file.Path, targetPath: java.nio.file.Path): Boolean {
+        var current: java.nio.file.Path? = targetPath
+        while (current != null && current != rootPath) {
+            if (Files.isSymbolicLink(current)) return true
+            current = current.parent
+        }
+        return Files.isSymbolicLink(rootPath)
+    }
+
+    companion object {
+        const val MAX_FILES = 100
+        const val MAX_FILE_BYTES = 1L * 1024 * 1024
+        const val MAX_TOTAL_BYTES = 10L * 1024 * 1024
+        const val DEFAULT_GRANT_TTL_MILLIS = 60L * 60 * 1000L
+
+        private val forbiddenSegments = setOf(
+            ".git", ".codex", ".ssh", ".gnupg", ".aws", ".gradle", "build", "node_modules", ".venv",
+        )
+        private val forbiddenFileNames = setOf(
+            "local.properties", "keystore.jks", "auth.json", "id_rsa", "id_ed25519",
+        )
+        private val forbiddenExtensions = setOf(
+            ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx", ".env",
+        )
+
+        fun isSensitivePath(normalizedRelativePath: String): Boolean {
+            val segments = normalizedRelativePath.split('/').filter { it.isNotEmpty() }
+            if (segments.any { it.lowercase() in forbiddenSegments }) return true
+            val fileName = segments.lastOrNull()?.lowercase().orEmpty()
+            if (fileName == ".env" || fileName.startsWith(".env.") || fileName in forbiddenFileNames) return true
+            if (forbiddenExtensions.any { fileName.endsWith(it) }) return true
+            return false
+        }
+
+        fun looksBinary(bytes: ByteArray): Boolean {
+            val sampleLen = minOf(bytes.size, 8192)
+            for (i in 0 until sampleLen) {
+                if (bytes[i] == 0.toByte()) return true
+            }
+            return false
+        }
+
+        fun sha256Hex(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+}

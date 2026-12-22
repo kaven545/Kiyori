@@ -65,6 +65,14 @@ class KiyoriApplicationSettingsLocalizationTest {
             "kiyori_account_detail_about_title",
             "kiyori_account_detail_local_note",
             "kiyori_account_detail_bangumi_note",
+            "kiyori_account_group_ai_cloud",
+            "kiyori_account_provider_google",
+            "kiyori_account_provider_chatgpt",
+            "kiyori_account_provider_deepseek",
+            "kiyori_account_status_plan_granted",
+            "kiyori_account_status_identity_only",
+            "kiyori_account_status_api_only",
+            "kiyori_account_detail_model_count",
         )
 
     private val expectedKeys = listOf(

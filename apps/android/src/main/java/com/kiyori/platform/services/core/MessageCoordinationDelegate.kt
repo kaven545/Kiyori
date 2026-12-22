@@ -100,6 +100,9 @@ data class FrozenComposerSubmission(
     val attachments: List<com.ai.assistance.operit.data.model.AttachmentInfo> = emptyList(),
     val replyToMessage: ChatMessage? = null,
     val consumeComposerDraftOnAccept: Boolean = true,
+    val selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
+    val entryOrigin: com.kiyori.capability.engines.EntryOrigin =
+        com.kiyori.capability.engines.EntryOrigin.LEGACY_UNSPECIFIED,
 )
 
 /** 只有前台的隐式发送可以读取输入框。空正文也是确定的发送内容，不能用 null 让下层重读。 */

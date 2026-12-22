@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "runtime_id": "codex-app-server",
+  "companion_application_id": "com.kiyori.codexruntime",
+  "contract_major": 1,
+  "contract_minor": 0,
+  "observed_date": "2026-12-22",
+  "cli": {
+    "package": "@openai/codex",
+    "version": "0.178.0",
+    "source": "host-verified-codex-cli",
+    "protocol_v1_schema_sha256": "4cfe0f91dbaf6832037c569fd3645494e5fd2aac51d0af1909ea8906fe40a038",
+    "protocol_v2_schema_sha256": "7ff933f0b2690465848c50d69e18ee2a3064a62491793be3c38dd19f9c2d1224",
+    "supported_methods": [
+      "initialize",
+      "initialized",
+      "model/list",
+      "thread/start",
+      "thread/resume",
+      "thread/read",
+      "thread/turns/list",
+      "thread/items/list",
+      "turn/start",
+      "turn/interrupt"
+    ],
+    "supported_notifications": [
+      "thread/started",
+      "turn/started",
+      "turn/completed",
+      "turn/plan/updated",
+      "turn/diff/updated",
+      "thread/tokenUsage/updated",
+      "item/started",
+      "item/completed",
+      "item/agentMessage/delta",
+      "item/commandExecution/outputDelta",
+      "item/fileChange/outputDelta",
+      "item/fileChange/patchUpdated",
+      "item/mcpToolCall/progress",
+      "item/plan/delta",
+      "serverRequest/resolved"
+    ],
+    "supported_server_requests": [
+      "item/commandExecution/requestApproval",
+      "item/fileChange/requestApproval",
+      "item/permissions/requestApproval",
+      "item/tool/requestUserInput",
+      "mcpServer/elicitation/request"
+    ]
+  },
+  "android_target": {
+    "abi": "arm64-v8a",
+    "min_sdk": 26,
+    "target_sdk": 36,
+    "packaged_executable_name": "libcodex_cli.so",
+    "binary_status": "verification_pending_not_bundled",
+    "binary_sha256": null,
+    "license": "Apache-2.0",
+    "notes": "Protocol schema verified against codex-cli 0.178.0 on 2026-12-22. Android aarch64 Bionic binary bundling remains verification_pending until a reproducible verified ELF artifact is locked."
+  },
+  "security_policy": {
+    "default_max_level": "L2",
+    "shell_tool_enabled": false,
+    "shell_snapshot_enabled": false,
+    "inherit_environment": "none",
+    "allowed_mcp_tools": [
+      "kiyori_list_selection",
+      "kiyori_read_selection",
+      "kiyori_propose_patch",
+      "kiyori_get_patch_status"
+    ]
+  }
+}

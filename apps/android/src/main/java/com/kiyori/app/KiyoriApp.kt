@@ -1212,6 +1212,9 @@ internal fun resolveKiyoriSettingsSearchDetail(detail: KiyoriSettingsDetail): Sc
     KiyoriSettingsDetail.KIYORI_ACCOUNT_DETAIL -> Screen.KiyoriAccountDetail
     KiyoriSettingsDetail.KIYORI_ACCOUNT_ACCESS -> Screen.KiyoriAccountAccess
     KiyoriSettingsDetail.KIYORI_ACCOUNT_SECURITY -> Screen.KiyoriAccountSecurity
+    KiyoriSettingsDetail.GOOGLE_ACCOUNT_DETAIL -> Screen.GoogleAccount
+    KiyoriSettingsDetail.CHATGPT_ACCOUNT_DETAIL -> Screen.ChatGptAccount
+    KiyoriSettingsDetail.DEEPSEEK_ACCOUNT_DETAIL -> Screen.DeepSeekAccount
     KiyoriSettingsDetail.GITHUB_ACCOUNT_DETAIL -> Screen.GitHubAccount
     KiyoriSettingsDetail.BILIBILI_ACCOUNT_DETAIL -> Screen.BilibiliAccount
     KiyoriSettingsDetail.DOUBAO_ACCOUNT_DETAIL -> Screen.DoubaoAccount
@@ -1220,6 +1223,7 @@ internal fun resolveKiyoriSettingsSearchDetail(detail: KiyoriSettingsDetail): Sc
     KiyoriSettingsDetail.APPEARANCE_SETTINGS -> Screen.AppearanceSettings
     KiyoriSettingsDetail.DATA_MANAGEMENT_SETTINGS -> Screen.DataManagementSettings
     KiyoriSettingsDetail.MODEL_CONFIG -> Screen.ModelConfig
+    KiyoriSettingsDetail.ENGINE_MANAGEMENT -> Screen.EngineManagement
     KiyoriSettingsDetail.FUNCTIONAL_CONFIG -> Screen.FunctionalConfig
     KiyoriSettingsDetail.MODEL_PROMPTS_SETTINGS -> Screen.ModelPromptsSettings
     KiyoriSettingsDetail.USER_PREFERENCES_SETTINGS -> Screen.UserPreferencesSettings

@@ -151,6 +151,16 @@ internal fun ConversationChangesTab(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val engine = remember(context) { WorkspaceChangesEngine(context) }
+    val patchRepo = remember(context) {
+        runCatching { com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).patchProposalRepository }
+            .getOrNull()
+    }
+    val allPatchProposals by remember(patchRepo) {
+        patchRepo?.allProposals ?: flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val chatPatchProposals = remember(chatId, allPatchProposals) {
+        if (chatId.isNullOrBlank()) emptyList() else allPatchProposals.filter { it.chatId == chatId }
+    }
 
     val workspaceSnapshot by remember(chatId, repository) {
         if (chatId.isNullOrBlank() || repository == null) flowOf(null)
@@ -293,6 +303,47 @@ internal fun ConversationChangesTab(
                             }
                         }
                     }
+                }
+            }
+
+            if (chatPatchProposals.isNotEmpty() && patchRepo != null) {
+                item(key = "codex_patch_proposals") {
+                    EnginePatchReviewSection(
+                        proposals = chatPatchProposals,
+                        onApplySelected = { selected ->
+                            scope.launch {
+                                var applied = 0
+                                var failed = 0
+                                for (proposal in selected) {
+                                    when (
+                                        patchRepo.approveAndApply(
+                                            proposalId = proposal.proposalId,
+                                            expectedBaseDigest = proposal.baseDigest,
+                                            expectedTargetDigest = proposal.targetDigest,
+                                            expectedGrantEpoch = proposal.grantEpoch,
+                                        )
+                                    ) {
+                                        is com.kiyori.data.engines.WritebackResult.Applied,
+                                        is com.kiyori.data.engines.WritebackResult.AlreadyApplied,
+                                        -> applied++
+                                        else -> failed++
+                                    }
+                                }
+                                statusBanner = (failed == 0) to "Applied $applied, failed/conflicted $failed"
+                                refreshTick++
+                            }
+                        },
+                        onReject = { proposal ->
+                            patchRepo.reject(proposal.proposalId)
+                        },
+                        onUndoApplied = { proposal ->
+                            scope.launch {
+                                val res = patchRepo.undoApplied(proposal.proposalId)
+                                statusBanner = (res is com.kiyori.data.engines.WritebackResult.Applied) to res.toString()
+                                refreshTick++
+                            }
+                        },
+                    )
                 }
             }
 

@@ -56,6 +56,8 @@ data class PendingQueueMessageItem(
     val replyToMessage: ChatMessage? = null,
     val status: PendingQueueItemStatus = PendingQueueItemStatus.QUEUED,
     val statusMessage: String? = null,
+    val selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
+    val requiresManualConfirm: Boolean = false,
 )
 
 @Composable

@@ -539,6 +539,21 @@ android {
         check(accountKeys.matches(Regex("[A-Za-z0-9_.,=-]*"))) { "Invalid Kiyori Account ticket key set." }
         buildConfigField("String", "KIYORI_ACCOUNT_ORIGIN", "\"$accountOrigin\"")
         buildConfigField("String", "KIYORI_ACCOUNT_TICKET_KEYS", "\"$accountKeys\"")
+        val googleServerClientId =
+            providers.gradleProperty("kiyori.google.serverClientId").orNull
+                ?: localProperties.getProperty("KIYORI_GOOGLE_SERVER_CLIENT_ID")
+                ?: ""
+        val chatGptEligibility =
+            providers.gradleProperty("kiyori.chatgpt.eligibility").orNull
+                ?: localProperties.getProperty("KIYORI_CHATGPT_ELIGIBILITY")
+                ?: "LOCAL_PERSONAL_OR_OSS"
+        val chatGptPrivateClientId =
+            providers.gradleProperty("kiyori.chatgpt.privateClientId").orNull
+                ?: localProperties.getProperty("KIYORI_CHATGPT_PRIVATE_CLIENT_ID")
+                ?: ""
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"$googleServerClientId\"")
+        buildConfigField("String", "CHATGPT_ELIGIBILITY_MODE", "\"$chatGptEligibility\"")
+        buildConfigField("String", "CHATGPT_PRIVATE_CLIENT_ID", "\"$chatGptPrivateClientId\"")
     }
 
     buildTypes {
@@ -1597,6 +1612,7 @@ dependencies {
     // 使用普通 BOM 让阅读显式版本参与解析，不能将其静默压回缺少接口的稳定版。
     implementation(platform(libs.compose.bom))
     implementation(project(":reader"))
+    implementation(project(":agent-runtime-contract"))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)

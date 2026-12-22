@@ -34,6 +34,7 @@ class OpenAIResponsesProvider(
     supportsVideo: Boolean = false,
     enableToolCall: Boolean = false,
     private val disableEncryptedReasoningReplay: Boolean = false,
+    private val accessProfile: AccessProfile = AccessProfile.STANDARD,
 ) : OpenAIProvider(
     apiEndpoint = responsesApiEndpoint,
     apiKeyProvider = apiKeyProvider,
@@ -54,7 +55,8 @@ class OpenAIResponsesProvider(
 
     override val useResponsesApi: Boolean = true
     override val supportsResponsesStreamResumption: Boolean =
-        modelCapabilityProfile.executionPersistence ==
+        accessProfile != AccessProfile.CHATGPT_PLAN &&
+            modelCapabilityProfile.executionPersistence ==
             ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
 
     override fun createRequestBody(
@@ -142,6 +144,7 @@ class OpenAIResponsesProvider(
             toolCallEnabled = enableToolCall,
             sessionCacheKey = sessionCacheKey,
             disableEncryptedReasoning = disableEncryptedReasoningReplay,
+            accessProfile = accessProfile,
         )
     }
 
@@ -190,6 +193,7 @@ internal object OpenAIResponsesModelCompiler {
         toolCallEnabled: Boolean,
         sessionCacheKey: String? = null,
         disableEncryptedReasoning: Boolean = false,
+        accessProfile: AccessProfile = AccessProfile.STANDARD,
     ): JSONObject {
         val contract = when (provider) {
             ApiProviderType.OPENAI_RESPONSES -> "openai"
@@ -208,6 +212,9 @@ internal object OpenAIResponsesModelCompiler {
         }
         if (disableEncryptedReasoning) {
             configuration.put("disableEncryptedReasoning", true)
+        }
+        if (accessProfile != AccessProfile.STANDARD) {
+            configuration.put("accessProfile", accessProfile.wireValue)
         }
         return OpenAIResponsesPayloadAdapter.compileWithHistoryErrors {
             try {

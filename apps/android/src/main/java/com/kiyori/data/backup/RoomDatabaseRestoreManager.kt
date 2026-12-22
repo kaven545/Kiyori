@@ -456,6 +456,11 @@ object RoomDatabaseRestoreManager {
                     targetWal = targetWal,
                     targetShm = targetShm
                 )
+                // 恢复数据库后立即轮换本机引擎映射代际，防止旧快照误连此前的活动 thread 或工作区授权。
+                runCatching {
+                    com.kiyori.platform.engines.LocalEngineLinkStore(context.applicationContext)
+                        .rotateRestoreGeneration()
+                }
             }
         } finally {
             runCatching { stagingDir.deleteRecursively() }

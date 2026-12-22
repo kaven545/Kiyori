@@ -36,8 +36,11 @@ internal class PendingMessageQueueStore {
         isQueueBlocked: Boolean,
         attachments: List<AttachmentInfo> = emptyList(),
         replyToMessage: ChatMessage? = null,
+        selectionStamp: com.kiyori.capability.engines.SelectionStamp? = null,
     ): PendingQueueMessageItem {
         synchronized(lock) {
+            val manualOnly = selectionStamp != null &&
+                selectionStamp.engineId != com.kiyori.capability.engines.EngineId.KIYORI
             val item = PendingQueueMessageItem(
                 id = nextMessageId.getAndIncrement(),
                 text = text,
@@ -45,6 +48,8 @@ internal class PendingMessageQueueStore {
                 replyToMessage = replyToMessage,
                 status = PendingQueueItemStatus.QUEUED,
                 statusMessage = null,
+                selectionStamp = selectionStamp,
+                requiresManualConfirm = manualOnly,
             )
             updateState(chatId) { state ->
                 state.copy(
@@ -171,6 +176,10 @@ internal class PendingMessageQueueStore {
                     updateState(chatId) { it.copy(autoDequeueEligible = false) }
                     return@synchronized null
                 }
+            if (head.requiresManualConfirm) {
+                updateState(chatId) { it.copy(autoDequeueEligible = false) }
+                return@synchronized null
+            }
             updateState(chatId) { current ->
                 current.copy(
                     messages = current.messages.filterNot { it.id == head.id },

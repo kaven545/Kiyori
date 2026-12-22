@@ -133,6 +133,37 @@ class MultiServiceManager(
         return createLease(managedService)
     }
 
+    /**
+     * Turn-scoped lease for verified ChatGPT Plan direct inference.
+     * Deliberately isolated from legacy configId#modelIndex caches so account/epoch switches
+     * can never reuse a stale plan service or fall back to index 0.
+     */
+    suspend fun acquireServiceForPlan(
+        profile: com.kiyori.runtime.api.chat.llmprovider.AccountInferenceProfile,
+        tokenProvider: com.kiyori.runtime.api.chat.llmprovider.ApiKeyProvider,
+    ): ServiceLease {
+        ensureInitialized()
+        val service = AIServiceFactory.createAccountService(profile = profile, tokenProvider = tokenProvider)
+        val transientConfig = profile.toTransientModelView()
+        val managedService = ManagedService(
+            service = service,
+            modelConfig = transientConfig,
+            modelIndex = 0,
+        )
+        managedService.leaseState.acquire()
+        return ServiceLease(
+            closeAction = {
+                serviceMutex.withLock {
+                    retireManagedServiceLocked(managedService)
+                }
+                releaseLease(managedService)
+            },
+            service = service,
+            modelConfig = transientConfig,
+            modelParameters = emptyList(),
+        )
+    }
+
     private suspend fun createLease(managedService: ManagedService): ServiceLease {
         try {
             val modelParameters =

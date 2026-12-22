@@ -583,6 +583,100 @@ forbidden_import_roots = [
 forbid_inherited_runtime = true
 
 [[ownership]]
+id = "kiyori-capability-accounts"
+path = "apps/android/src/main/java/com/kiyori/capability/accounts/**"
+owner = "kiyori-accounts-contracts"
+sync_zone = "C"
+phase = "unified-accounts-engines"
+allowed_import_roots = [
+  "com.kiyori.capability.accounts",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-capability-engines"
+path = "apps/android/src/main/java/com/kiyori/capability/engines/**"
+owner = "kiyori-engines-contracts"
+sync_zone = "C"
+phase = "unified-accounts-engines"
+allowed_import_roots = [
+  "com.kiyori.capability.accounts",
+  "com.kiyori.capability.engines",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-data-engines"
+path = "apps/android/src/main/java/com/kiyori/data/engines/**"
+owner = "kiyori-engines-data"
+sync_zone = "C"
+phase = "unified-accounts-engines"
+allowed_import_roots = [
+  "com.kiyori.capability.accounts",
+  "com.kiyori.capability.engines",
+  "com.kiyori.data.engines",
+  "com.kiyori.platform.engines",
+  "com.ai.assistance.operit.data.db.AppDatabase",
+  "com.ai.assistance.operit.data.model.ChatEntity",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-platform-engines"
+path = "apps/android/src/main/java/com/kiyori/platform/engines/**"
+owner = "kiyori-engines-platform"
+sync_zone = "C"
+phase = "unified-accounts-engines"
+allowed_import_roots = [
+  "com.kiyori.capability",
+  "com.kiyori.platform",
+  "com.kiyori.engine.ipc",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.data",
+  "com.kiyori.runtime",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-runtime-engines"
+path = "apps/android/src/main/java/com/kiyori/runtime/engines/**"
+owner = "kiyori-engines-runtime"
+sync_zone = "C"
+phase = "unified-accounts-engines"
+allowed_import_roots = [
+  "com.kiyori.capability",
+  "com.kiyori.data.engines",
+  "com.kiyori.platform.accounts",
+  "com.kiyori.platform.engines",
+  "com.kiyori.platform.logging",
+  "com.kiyori.runtime.engines",
+  "com.kiyori.engine.ipc",
+]
+forbidden_import_roots = [
+  "com.kiyori.app",
+  "com.kiyori.feature",
+  "com.kiyori.integration",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
 id = "kiyori-capability-ai"
 path = "apps/android/src/main/java/com/kiyori/capability/ai/**"
 owner = "kiyori-ai-contracts"

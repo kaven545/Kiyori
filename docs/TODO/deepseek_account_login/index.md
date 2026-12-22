@@ -2,6 +2,8 @@
 
 观察日期：2026-12-16。状态：只读调研与专项结论已记录，登录实现未开始，真实登录与运行时 PoC 均未执行。
 
+> 2026-12-22 交叉衔接：统一账号目录、DeepSeek API 密钥只读投影与 DSH Host 脱敏桥接口（基于上游 `0.3.0-rc.4` 基线）已登记在 [统一账号与智能体引擎融合专项](../unified_accounts_and_engines/index.md)；以下保留 2026-12-16 基于 `0.3.0-rc.1` 的原始调研证据，不改写历史结论，真实 DSH Host 运行时 PoC 与真机登录仍保持 `verification_pending`。
+
 本文记录 Kiyori 在账号中心评估新增“DeepSeek 账号”登录时的可行性、所有权与实施边界。范围是 Kiyori 当前 Android 架构、dsh-Go 对 DSH Host 账号能力的复用方式，以及 DeepSeek Harness 0.3.0-rc.1 的官方包契约；非目标是交付登录 UI、OAuth 客户端、Node/DSH Host、模型路由或搜索行为变更。
 
 ## 1. 本轮决策

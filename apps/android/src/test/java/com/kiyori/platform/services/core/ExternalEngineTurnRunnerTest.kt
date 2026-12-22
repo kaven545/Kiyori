@@ -1,0 +1,157 @@
+package com.kiyori.platform.services.core
+
+import com.ai.assistance.operit.data.model.ChatMessage
+import com.ai.assistance.operit.data.model.InputProcessingState
+import com.kiyori.capability.engines.AdmittedRun
+import com.kiyori.capability.engines.BindingId
+import com.kiyori.capability.engines.CapabilityEvidence
+import com.kiyori.capability.engines.CapabilitySnapshot
+import com.kiyori.capability.engines.CloseReason
+import com.kiyori.capability.engines.EngineAdapter
+import com.kiyori.capability.engines.EngineDescriptor
+import com.kiyori.capability.engines.EngineEvent
+import com.kiyori.capability.engines.EngineEventSink
+import com.kiyori.capability.engines.EngineId
+import com.kiyori.capability.engines.EngineItemKind
+import com.kiyori.capability.engines.EngineRunPhase
+import com.kiyori.capability.engines.EngineSession
+import com.kiyori.capability.engines.EngineTerminalStatus
+import com.kiyori.capability.engines.EntryOrigin
+import com.kiyori.capability.engines.EvidenceSource
+import com.kiyori.capability.engines.FundingRef
+import com.kiyori.capability.engines.InterruptAckState
+import com.kiyori.capability.engines.InterruptReceipt
+import com.kiyori.capability.engines.PendingRequestRef
+import com.kiyori.capability.engines.ProbeInput
+import com.kiyori.capability.engines.ReconcileResult
+import com.kiyori.capability.engines.ReconcileStatus
+import com.kiyori.capability.engines.ResumeRef
+import com.kiyori.capability.engines.RunId
+import com.kiyori.capability.engines.RuntimeId
+import com.kiyori.capability.engines.RuntimeInstallState
+import com.kiyori.capability.engines.SecurityLevel
+import com.kiyori.capability.engines.SelectionStamp
+import com.kiyori.capability.engines.TurnPlan
+import com.kiyori.capability.engines.UserDecision
+import com.kiyori.feature.chat.viewmodel.PendingMessageQueueStore
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ExternalEngineTurnRunnerTest {
+    private class FakeDshAdapter : EngineAdapter {
+        override val descriptor = EngineDescriptor(
+            id = EngineId("fake-dsh"),
+            runtimeId = RuntimeId("test:fake-dsh"),
+            builtIn = false,
+            productionVisible = false,
+            supportsUninstall = false,
+            defaultMaxSecurityLevel = SecurityLevel.L1_TEXT_ONLY,
+        )
+
+        override suspend fun inspect(input: ProbeInput): CapabilitySnapshot {
+            val yes = CapabilityEvidence(true, EvidenceSource.STATIC_DECLARATION, 1L)
+            val no = CapabilityEvidence(false, EvidenceSource.STATIC_DECLARATION, 1L)
+            return CapabilitySnapshot(
+                engineId = descriptor.id,
+                runtimeId = descriptor.runtimeId,
+                runtimeState = RuntimeInstallState.READY,
+                cliVersion = "0.3.0-rc.4",
+                protocolDigest = "fake-acp",
+                maxSecurityLevel = SecurityLevel.L1_TEXT_ONLY,
+                capabilityRevision = "fake:1",
+                textInput = yes, streaming = yes, functionTools = no, webSearch = no,
+                structuredOutput = no, attachments = no, interrupt = yes, resume = no,
+                workspaceRead = no, patchProposal = no, commandExecution = no, approvals = yes, usageReporting = no,
+            )
+        }
+
+        override suspend fun open(plan: TurnPlan, resume: ResumeRef?): EngineSession = object : EngineSession {
+            override suspend fun start(run: AdmittedRun, sink: EngineEventSink) {
+                sink.onEvent(EngineEvent.Started(run.runId, "thr_fake", "trn_fake", 1L))
+                sink.onEvent(EngineEvent.ItemUpsert(run.runId, "itm_1", EngineItemKind.AGENT_MESSAGE, "IN_PROGRESS", "Answering"))
+                sink.onEvent(EngineEvent.TextDelta(run.runId, "itm_1", "Hello "))
+                sink.onEvent(EngineEvent.TextDelta(run.runId, "itm_1", "from fake-dsh"))
+                sink.onEvent(EngineEvent.ItemUpsert(run.runId, "itm_1", EngineItemKind.AGENT_MESSAGE, "COMPLETED", "Done", "Hello from fake-dsh"))
+                sink.onEvent(EngineEvent.Terminal(run.runId, EngineTerminalStatus.COMPLETED))
+            }
+
+            override suspend fun interrupt(run: RunId) = InterruptReceipt(run, InterruptAckState.ACCEPTED_WAITING_TERMINAL)
+            override suspend fun decide(request: PendingRequestRef, decision: UserDecision) = Unit
+            override suspend fun reconcile(run: RunId) = ReconcileResult(run, ReconcileStatus.COMPLETED_RECONCILED)
+            override suspend fun close(reason: CloseReason) = Unit
+        }
+    }
+
+    @Test
+    fun `executes fake-dsh turn through shared receipt and completes final assistant message`() = runBlocking {
+        val adapter = FakeDshAdapter()
+        val runner = ExternalEngineTurnRunner(
+            adapterResolver = { if (it == adapter.id) adapter else null },
+            bindingRepository = null,
+            runRepository = null,
+        )
+        val receipt = ChatTurnSubmissionReceipt(submissionId = "sub_1", chatId = "chat_1", turnId = 1L)
+        val plan = TurnPlan(
+            chatId = "chat_1",
+            bindingId = BindingId("bind_1"),
+            revision = 1L,
+            engine = adapter.id,
+            runtime = adapter.descriptor.runtimeId,
+            funding = FundingRef.ExistingConfig("cfg_1", "1", "Test"),
+            modelId = "deepseek-chat",
+            effortId = null,
+            capabilityRevision = "fake:1",
+            workspaceGrantId = null,
+            policyRevision = 1L,
+            origin = EntryOrigin.FOREGROUND_COMPOSER,
+        )
+        val messages = mutableListOf<ChatMessage>()
+        val port = object : TurnPublicationPort {
+            override suspend fun persistUserMessage(chatId: String, text: String): ChatMessage =
+                ChatMessage(sender = "user", content = text, timestamp = 10L).also { messages += it }
+
+            override suspend fun allocateAssistantMessage(chatId: String, providerLabel: String, modelLabel: String): ChatMessage =
+                ChatMessage(sender = "ai", content = "", timestamp = 11L, provider = providerLabel, modelName = modelLabel)
+
+            override suspend fun updateAssistantMessage(chatId: String, message: ChatMessage) {
+                messages.removeAll { it.timestamp == message.timestamp }
+                messages += message
+            }
+
+            override fun updateInputProcessingState(chatId: String, state: InputProcessingState) = Unit
+
+            override fun publishFinalReceipt(
+                receipt: ChatTurnSubmissionReceipt,
+                finalState: InputProcessingState,
+                finalAssistantMessage: ChatMessage?,
+            ) {
+                receipt.completeTerminal(finalState, finalAssistantMessage)
+            }
+        }
+
+        runner.execute(receipt, plan, "Ping", port)
+
+        assertEquals(InputProcessingState.Completed, receipt.terminalStateDeferred.await())
+        assertEquals("Hello from fake-dsh", receipt.finalAssistantMessageDeferred.await()?.content)
+        assertEquals(EngineRunPhase.COMPLETED, runner.activityByChat.value["chat_1"]?.phase)
+    }
+
+    @Test
+    fun `blocks automatic queue dequeue for Codex items until user confirms manually`() {
+        val queue = PendingMessageQueueStore()
+        val stamp = SelectionStamp(
+            bindingId = BindingId("b_codex"),
+            revision = 1L,
+            engineId = EngineId.CODEX,
+            fundingKind = "chatgpt_plan",
+            modelId = "gpt-5.2-codex",
+        )
+        val item = queue.enqueue("chat_codex", "Apply fix", isQueueBlocked = true, selectionStamp = stamp)
+        assertTrue(item.requiresManualConfirm)
+        queue.syncAutoDequeueEligibility("chat_codex", isQueueBlocked = false)
+        assertNull(queue.claimHeadForAutoDequeue("chat_codex", isQueueBlocked = false))
+    }
+}
